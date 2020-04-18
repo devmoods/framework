@@ -1,5 +1,5 @@
 import { Pool, PoolConfig, QueryResult } from 'pg';
-import { SQLStatement } from 'sql-template-strings';
+import { SQLStatement, SQL } from 'sql-template-strings';
 
 type PostgresOptions = PoolConfig & {
   onError: (error: Error, client: any) => void;
@@ -55,3 +55,5 @@ export function createPostgres(config: PostgresOptions) {
     },
   };
 }
+
+export const sql = SQL;
