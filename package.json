@@ -25,6 +25,7 @@
     "@types/cls-hooked": "^4.3.0",
     "@types/helmet": "0.0.45",
     "@types/pg": "^7.14.3",
+    "@types/redis": "^2.8.18",
     "@types/uuid": "^7.0.2",
     "ajv": "^6.12.0",
     "bunyan": "^1.8.12",
@@ -32,6 +33,7 @@
     "express": "^4.17.1",
     "helmet": "^3.22.0",
     "pg": "^8.0.2",
+    "redis": "^3.0.2",
     "sql-template-strings": "^2.2.2",
     "uuid": "^7.0.3"
   },
