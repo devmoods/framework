@@ -1,0 +1,47 @@
+import { createFetch } from '@devmoods/fetch';
+
+type SlackOptions = {
+  webhookUrl: string;
+};
+
+type Message = string;
+type Blocks = unknown[];
+
+/**
+ * Send messages to Slack using Incoming Webhooks
+ *
+ * Returns a HTTP Client wrapper with a function
+ * `postMessage` that can be used to send a message
+ * to the channel configured for the webhook.
+ *
+ * See https://api.slack.com/messaging/webhooks
+ */
+export function createSlack({ webhookUrl }: SlackOptions) {
+  const fetch = createFetch();
+
+  /**
+   * Post a message to Slack
+   *
+   * `message` can be formatted using [mrkdown](https://api.slack.com/reference/surfaces/formatting#basics).
+   *
+   * @param message
+   */
+  async function postMessage(message: Message, blocks?: Blocks) {
+    const response = await fetch(webhookUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        text: message,
+        blocks,
+      }),
+    });
+
+    return response.jsonData;
+  }
+
+  return {
+    postMessage,
+  };
+}

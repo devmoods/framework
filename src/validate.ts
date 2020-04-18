@@ -1,0 +1,114 @@
+import Ajv, { ErrorObject } from 'ajv';
+import { RequestHandler } from 'express';
+import { BadRequest } from './errors';
+
+export type Schema =
+  | {
+      type?:
+        | 'string'
+        | 'number'
+        | 'integer'
+        | 'boolean'
+        | 'array'
+        | 'object'
+        | 'null';
+      minimum?: number;
+      maximum?: number;
+      minItems?: number;
+      maxItems?: number;
+      minLength?: number;
+      pattern?: string;
+      contains?: Schema;
+      const?: any;
+      properties?: { [key: string]: Schema };
+      required?: string[];
+      allOf?: Schema[];
+      anyOf?: Schema[];
+      oneOf?: Schema[];
+      if?: Schema;
+      then?: Schema;
+      else?: Schema;
+      title?: string;
+      description?: string;
+    }
+  | boolean;
+
+export function validateBody(schema: Schema): RequestHandler {
+  return (req, res, next) => {
+    const result = validateSchema(req.body, schema);
+    if (!result.isValid) {
+      return next(BadRequest({ body: result.errors }));
+    }
+    next();
+  };
+}
+
+export function validateQuery(schema: Schema): RequestHandler {
+  return (req, res, next) => {
+    const result = validateSchema(req.query, schema);
+    if (!result.isValid) {
+      return next(BadRequest({ query: result.errors }));
+    }
+    next();
+  };
+}
+
+type ValidationResult =
+  | {
+      isValid: true;
+      errors: null;
+    }
+  | {
+      isValid: false;
+      errors: { [key: string]: any };
+    };
+
+export function validateSchema(data: any, schema: Schema): ValidationResult {
+  const ajv = new Ajv({
+    errorDataPath: 'property',
+    allErrors: true,
+    jsonPointers: true,
+    unknownFormats: 'ignore',
+  });
+
+  const valid = ajv.validate(schema, data);
+
+  if (valid) {
+    return {
+      isValid: true,
+      errors: null,
+    };
+  }
+
+  const errors = transformAjvErrors(ajv.errors) || {};
+  ajv.errors = null;
+
+  return {
+    isValid: false,
+    errors,
+  };
+}
+
+function transformAjvErrors(errors: ErrorObject[] | null | undefined) {
+  if (errors == null) {
+    return [];
+  }
+
+  return errors
+    .map((error) => {
+      const { dataPath, keyword, params } = error;
+      const property = dataPath || '/';
+
+      const messageWithArgs = { message: `errors.${keyword}`, args: params };
+      return [property, messageWithArgs] as const;
+    })
+    .reduce<{ [key: string]: any[] }>((result, item) => {
+      const [key, value] = item;
+      if (Array.isArray(result[key])) {
+        result[key].push(value);
+      } else {
+        result[key] = [value];
+      }
+      return result;
+    }, {});
+}

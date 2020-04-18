@@ -1,0 +1,68 @@
+import { Request, Response, NextFunction } from 'express';
+import { STATUS_CODES } from 'http';
+
+export class ApiError extends Error {
+  status: number | null | undefined;
+  payload: unknown;
+}
+
+export const BadRequest = (reason: any) =>
+  makeError(400, 'Invalid Params', { reason });
+
+export const NotFound = (detail: string = 'Could not find resource') =>
+  makeError(404, detail);
+
+export const Unauthorized = (detail: string = 'Invalid token') =>
+  makeError(401, detail);
+
+export const Conflict = (detail: string = '') => makeError(409, detail);
+
+export function makeError(status: number, detail?: string, payload?: any) {
+  const error = new ApiError(detail || STATUS_CODES[status]);
+  error.status = status;
+  error.payload = payload;
+  return error;
+}
+
+export function mapToProblem(error: Error) {
+  if (error instanceof ApiError) {
+    const statusMessage = STATUS_CODES[error.status || '500']!;
+    return {
+      type: `/api/problems/${statusMessage
+        .toLocaleLowerCase()
+        .replace(/ /g, '-')}`,
+      title: statusMessage,
+      detail: error.message,
+      status: error.status,
+      ...(error.payload as any),
+    };
+  }
+
+  return {
+    type: 'internal-error',
+    title: 'Internal Server Error',
+    status: 500,
+  };
+}
+
+type ErrorHandlerOptions = {
+  onError: (error: Error) => void;
+};
+
+export function errorHandler({ onError }: ErrorHandlerOptions) {
+  return (
+    err: Error | ApiError,
+    req: Request,
+    res: Response,
+    next: NextFunction // eslint-disable-line
+  ) => {
+    if (!err) {
+      err = makeError(500);
+    }
+
+    onError(err);
+
+    const problem = mapToProblem(err);
+    res.status(problem.status).send(problem);
+  };
+}
