@@ -115,7 +115,7 @@ app.use(
 
 app.use(
   errorHandler({
-    logError(error) {
+    onError(error) {
       if (error instanceof ApiError && error.status < 500) {
         logger.warn(error.message, { error });
       } else {
