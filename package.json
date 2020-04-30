@@ -4,6 +4,9 @@
   "description": "Kubernetes-ready utilities for rapid Node.js application development",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
+  "bin": {
+    "migrate": "./bin/migrate"
+  },
   "scripts": {
     "test": "jest",
     "build": "tsc --declaration --project tsconfig.build.json",
@@ -19,6 +22,7 @@
     "url": "https://github.com/devmoods/express-extras.git"
   },
   "files": [
+    "bin",
     "dist",
     "README.md"
   ],
@@ -46,6 +50,7 @@
     "cls-hooked": "^4.2.2",
     "express": "^4.17.1",
     "helmet": "^3.22.0",
+    "meow": "^6.1.0",
     "pg": "^8.0.2",
     "redis": "^3.0.2",
     "sql-template-strings": "^2.2.2",
