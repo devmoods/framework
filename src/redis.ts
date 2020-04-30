@@ -15,7 +15,10 @@ export function createRedis({ onError }: RedisOptions) {
     del: promisify(client.del).bind(client),
     hget: promisify(client.hget).bind(client),
     hgetall: promisify(client.hgetall).bind(client),
-    sadd: promisify(client.sadd).bind(client),
+    sadd: promisify(client.sadd).bind(client) as (
+      key: string,
+      ...members: any[]
+    ) => Promise<number>,
     smembers: promisify(client.smembers).bind(client),
     sismember: promisify(client.sismember).bind(client),
     client,
