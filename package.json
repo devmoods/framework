@@ -8,9 +8,10 @@
     "migrate": "./bin/migrate"
   },
   "scripts": {
+    "clean": "rm -rf dist",
     "test": "jest",
     "build": "tsc --declaration --project tsconfig.build.json",
-    "prepublishOnly": "yarn build",
+    "prepublishOnly": "yarn clean && yarn build",
     "format": "prettier 'src/**/*.{js,ts,tsx,css,md}' --write"
   },
   "author": {
