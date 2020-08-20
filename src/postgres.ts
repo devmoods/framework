@@ -1,10 +1,17 @@
 import { Pool, PoolConfig, QueryResult } from 'pg';
 import { SQLStatement, SQL } from 'sql-template-strings';
 
-type PostgresOptions = PoolConfig & {
+export interface PostgresOptions extends PoolConfig {
   onError: (error: Error, client: any) => void;
-};
+}
 
+/**
+ * Create a new Postgres connection pool with
+ * conveience methods for executing queries using
+ * one of the available connections.
+ *
+ * @param config
+ */
 export function createPostgres(config: PostgresOptions) {
   const pool = new Pool(config);
   pool.on('error', config.onError);

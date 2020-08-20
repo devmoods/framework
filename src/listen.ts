@@ -5,6 +5,12 @@ import { createLogger } from './logger';
 const READINESS_PERIOD_MS =
   parseInt(process.env.READINESS_PERIOD_MS || '0') || 0;
 
+/**
+ * Listen on the given port and setup proper signal
+ * handlers for terminating the process properly.
+ *
+ * Kubernetes friendly.
+ */
 export function listen(
   server: http.Server,
   options: {

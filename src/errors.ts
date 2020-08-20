@@ -17,6 +17,9 @@ export const Unauthorized = (detail: string = 'Invalid token') =>
 
 export const Conflict = (detail: string = '') => makeError(409, detail);
 
+/**
+ * Create a new ApiError instance
+ */
 export function makeError(status: number, detail?: string, payload?: any) {
   const error = new ApiError(detail || STATUS_CODES[status]);
   error.status = status;
@@ -24,7 +27,19 @@ export function makeError(status: number, detail?: string, payload?: any) {
   return error;
 }
 
-export function mapToProblem(error: Error) {
+/**
+ * Problem Details for HTTP APIs
+ *
+ * @see https://tools.ietf.org/html/rfc7807
+ */
+export type APIProblem = {
+  type: string;
+  title: string;
+  detail?: string;
+  status: number;
+} & { [key: string]: any };
+
+export function mapToProblem(error: Error): APIProblem {
   if (error instanceof ApiError) {
     const statusMessage = STATUS_CODES[error.status || '500']!;
     return {
@@ -45,9 +60,13 @@ export function mapToProblem(error: Error) {
   };
 }
 
-type ErrorHandlerOptions = {
+export interface ErrorHandlerOptions {
+  /**
+   * Intended for side-effects such as reporting
+   * to an external service.
+   */
   onError: (error: Error) => void;
-};
+}
 
 export function errorHandler({ onError }: ErrorHandlerOptions) {
   return (

@@ -1,6 +1,5 @@
-import fs from 'fs';
+import { promises as fs } from 'fs';
 import path from 'path';
-import { promisify } from 'util';
 import chalk from 'chalk';
 import meow from 'meow';
 import { createPostgres } from './postgres';
@@ -8,9 +7,6 @@ import { createPostgres } from './postgres';
 const postgres = createPostgres({
   onError() {},
 });
-
-const readdir = promisify(fs.readdir);
-const writeFile = promisify(fs.writeFile);
 
 type Migration = {
   name: string;
@@ -104,7 +100,7 @@ async function create(name: string | null | undefined) {
   const template =
     '\nmodule.exports = {\n  up() {\n\n  },\n  down() {\n\n  }\n}';
 
-  await writeFile(filename, template);
+  await fs.writeFile(filename, template);
   return filename;
 }
 
@@ -205,7 +201,7 @@ function notNullOrUndefined<T>(x: T | null | undefined): x is T {
 }
 
 async function getMigrations() {
-  const files = await readdir(pathToMigrations);
+  const files = await fs.readdir(pathToMigrations);
   return (files || [])
     .map((filename) => filename.match(filenameRegExp))
     .filter(notNullOrUndefined)
