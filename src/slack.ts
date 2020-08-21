@@ -1,7 +1,7 @@
 import { createFetch } from '@devmoods/fetch';
 
 type SlackOptions = {
-  webhookUrl: string;
+  webhookUrl?: string;
 };
 
 type Message = string;
@@ -16,7 +16,9 @@ type Blocks = unknown[];
  *
  * See https://api.slack.com/messaging/webhooks
  */
-export function createSlack({ webhookUrl }: SlackOptions) {
+export function createSlack({
+  webhookUrl = process.env.SLACK_WEBHOOK_URL!,
+}: SlackOptions) {
   const fetch = createFetch();
 
   /**

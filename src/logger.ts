@@ -1,9 +1,16 @@
 import bunyan from 'bunyan';
 
-type LoggerOptions = {
+export interface LoggerOptions {
+  /**
+   * Name of the logger
+   */
   name: string;
+
+  /**
+   * Context to attach to each log line
+   */
   getContext: () => { [key: string]: any };
-};
+}
 
 export function createLogger({ name, getContext }: LoggerOptions) {
   const logger = bunyan.createLogger({

@@ -1,10 +1,14 @@
 import { RequestHandler } from 'express';
+import { requestHandler } from '@sentry/node/dist/handlers';
 
 export function asyncMiddleware(fn: RequestHandler): RequestHandler {
   return (req, res, next) => {
     return Promise.resolve(fn(req, res, next))
       .then((result) => {
-        if (Array.isArray(result)) {
+        if (
+          Array.isArray(result) &&
+          (result.length === 2 || result.length === 3)
+        ) {
           const [status, body, headers = {}] = result;
           for (const header in headers) {
             res.setHeader(header, headers[header]);

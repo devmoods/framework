@@ -133,3 +133,16 @@ listen(server, {
   },
 });
 ```
+
+## Configure
+
+```bash
+READINESS_PROBE_MS=0
+SLACK_WEBHOOK_URL=
+REDIS_URL=
+PGUSER=you
+PGHOST=localhost
+PGPASSWORD=
+PGDATABASE=my_database
+PGPORT=5432
+```

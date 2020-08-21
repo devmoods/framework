@@ -1,12 +1,16 @@
 import redis from 'redis';
 import { promisify } from 'util';
 
-type RedisOptions = {
+export interface RedisOptions {
+  url?: string;
   onError: (error: Error) => void;
-};
+}
 
-export function createRedis({ onError }: RedisOptions) {
-  const client = redis.createClient(process.env.REDIS_URL!);
+export function createRedis({
+  url = process.env.REDIS_URL!,
+  onError,
+}: RedisOptions) {
+  const client = redis.createClient(url);
   client.on('error', onError);
 
   return {
