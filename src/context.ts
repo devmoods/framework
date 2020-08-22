@@ -1,6 +1,6 @@
-import { v4 as uuid } from 'uuid';
 import { createNamespace } from 'cls-hooked';
 import { Request, RequestHandler } from 'express';
+import { v4 as uuid } from 'uuid';
 
 const requestContext = createNamespace('@requestContext');
 

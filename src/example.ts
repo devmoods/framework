@@ -1,21 +1,23 @@
 import http from 'http';
-import express from 'express';
+
 import * as Sentry from '@sentry/node';
-import helmet from 'helmet';
 import bodyParser from 'body-parser';
+import express from 'express';
+import helmet from 'helmet';
+
 import {
-  errorHandler,
-  validateBody,
-  asyncMiddleware,
-  listen,
-  withRequestContext,
   ApiError,
+  asyncMiddleware,
   createLogger,
   createPostgres,
   createRedis,
   createSlack,
+  errorHandler,
   getRequestId,
+  listen,
   sql,
+  validateBody,
+  withRequestContext,
 } from '.';
 
 const app = express();
@@ -41,11 +43,14 @@ app.use(bodyParser.json());
 app.use(withRequestContext());
 
 app.get(
-  '/posts',
+  '/',
   asyncMiddleware(async () => {
     const posts = await postgres.query<{ title: string }>(
       'SELECT * FROM posts'
     );
+
+    logger.info('returned a bunch of posts');
+
     return [200, posts];
   })
 );
