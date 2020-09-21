@@ -1,5 +1,5 @@
-import { RequestHandler } from 'express';
 import { requestHandler } from '@sentry/node/dist/handlers';
+import { RequestHandler } from 'express';
 
 export function asyncMiddleware(fn: RequestHandler): RequestHandler {
   return (req, res, next) => {
@@ -7,7 +7,8 @@ export function asyncMiddleware(fn: RequestHandler): RequestHandler {
       .then((result) => {
         if (
           Array.isArray(result) &&
-          (result.length === 2 || result.length === 3)
+          (result.length === 2 || result.length === 3) &&
+          typeof result[0] === 'number'
         ) {
           const [status, body, headers = {}] = result;
           for (const header in headers) {

@@ -1,5 +1,6 @@
-import redis from 'redis';
 import { promisify } from 'util';
+
+import redis from 'redis';
 
 export interface RedisOptions {
   url?: string;
@@ -26,7 +27,7 @@ export function createRedis({
     smembers: promisify(client.smembers).bind(client),
     sismember: promisify(client.sismember).bind(client),
     client,
-    end: promisify(client.quit),
+    end: promisify(client.quit).bind(client),
     instance: client,
   };
 }

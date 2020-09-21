@@ -14,17 +14,17 @@ import {
   createSlack,
   errorHandler,
   getRequestId,
-  listen,
   sql,
   validateBody,
   withRequestContext,
-} from '.';
+} from '..';
 
 const app = express();
 const server = http.createServer(app);
-const postgres = createPostgres({ onError: () => {} });
-const redis = createRedis({ onError: () => {} });
-const logger = createLogger({
+
+export const postgres = createPostgres({ onError: () => {} });
+export const redis = createRedis({ onError: () => {} });
+export const logger = createLogger({
   name: 'example-app',
   getContext() {
     return {
@@ -32,6 +32,7 @@ const logger = createLogger({
     };
   },
 });
+
 const slack = createSlack({
   webhookUrl: process.env.SLACK_WEBHOOK_URL,
 });
@@ -48,8 +49,6 @@ app.get(
     const posts = await postgres.query<{ title: string }>(
       'SELECT * FROM posts'
     );
-
-    logger.info('returned a bunch of posts');
 
     return [200, posts];
   })
@@ -105,10 +104,4 @@ app.use(
   })
 );
 
-listen(server, {
-  port: app.get('port'),
-  logger,
-  async onShutdown() {
-    await Promise.all([redis.end(), postgres.end()]);
-  },
-});
+export { app, server };
