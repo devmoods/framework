@@ -1,9 +1,14 @@
-import { createTerminus } from '@godaddy/terminus';
 import http from 'http';
+
+import { createTerminus } from '@godaddy/terminus';
+
 import { createLogger } from './logger';
 
 const READINESS_PERIOD_MS =
-  parseInt(process.env.READINESS_PERIOD_MS || '0') || 0;
+  parseInt(process.env.DM_READINESS_PERIOD_MS || '', 10) || 0;
+
+const FORCE_EXIT_TIMEOUT =
+  parseInt(process.env.DM_FORCE_EXIT_TIMEOUT || '', 10) || 1000;
 
 /**
  * Listen on the given port and setup proper signal
@@ -17,9 +22,11 @@ export function listen(
     port: number;
     logger: ReturnType<typeof createLogger>;
     onShutdown?: () => void | Promise<void>;
+    isHealthy?: () => Promise<unknown> | unknown;
   }
 ) {
   createTerminus(server, {
+    timeout: FORCE_EXIT_TIMEOUT,
     signals: ['SIGTERM', 'SIGINT'],
     async onShutdown() {
       options.logger.info('cleanup finished. shutting down.');
@@ -30,11 +37,17 @@ export function listen(
       });
     },
     async onSignal() {
-      options.logger.info(`received termination signal. starting cleanup.`);
+      options.logger.info('received termination signal. starting cleanup.');
       await options?.onShutdown?.();
     },
+    async onSendFailureDuringShutdown() {
+      options.logger.info('sent service not available message to client.');
+    },
     healthChecks: {
-      '/health': async () => {},
+      '/health': async () => {
+        const content = await options?.isHealthy?.();
+        return content;
+      },
     },
   });
 
