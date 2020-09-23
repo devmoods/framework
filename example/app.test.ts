@@ -55,6 +55,19 @@ test('create post', async () => {
   expect(response.status).toEqual(201);
 });
 
+test('resource not found', async () => {
+  const response = await request(app).get('/random-page-not-found');
+
+  expect(response.body).toMatchInlineSnapshot(`
+    Object {
+      "detail": "Could not find resource",
+      "status": 404,
+      "title": "Not Found",
+      "type": "/api/problems/not-found",
+    }
+  `);
+});
+
 afterAll(async () => {
   await Promise.all([postgres.end(), redis.end()]);
 });
