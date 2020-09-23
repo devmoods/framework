@@ -1,5 +1,5 @@
+import { listen } from '../src';
 import { app, logger, postgres, redis, server } from './app';
-import { listen } from '..';
 
 listen(server, {
   port: app.get('port'),
