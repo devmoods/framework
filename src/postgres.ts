@@ -29,11 +29,11 @@ export function createPostgres({ onError, ...config }: PostgresOptions) {
     const client = await pool.connect();
     try {
       const result = await callback(client.query.bind(client));
-      client.release();
       return result;
     } catch (error) {
-      client.release();
       throw error;
+    } finally {
+      client.release();
     }
   }
 
@@ -65,6 +65,24 @@ export function createPostgres({ onError, ...config }: PostgresOptions) {
     });
   }
 
+  async function transaction(
+    callback: (
+      query: (text: string, values?: unknown[]) => Promise<QueryResult<any>>
+    ) => Promise<void> | void
+  ) {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const result = await callback(client.query.bind(client));
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
   return {
     withConnection,
     query,
@@ -72,6 +90,7 @@ export function createPostgres({ onError, ...config }: PostgresOptions) {
     insert: first,
     instance: pool,
     clear,
+    transaction,
     end() {
       return pool.end();
     },
