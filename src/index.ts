@@ -1,4 +1,3 @@
-import { requestHandler } from '@sentry/node/dist/handlers';
 import { RequestHandler } from 'express';
 
 export function asyncMiddleware(fn: RequestHandler): RequestHandler {
