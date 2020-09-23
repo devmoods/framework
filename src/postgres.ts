@@ -13,12 +13,7 @@ export interface PostgresOptions extends PoolConfig {
  * @param config
  */
 export function createPostgres({ onError, ...config }: PostgresOptions) {
-  const poolConfig = {
-    user: process.env.PGUSER,
-    ...config,
-  };
-
-  const pool = new Pool(poolConfig);
+  const pool = new Pool(config);
   pool.on('error', onError);
 
   async function withConnection(
@@ -52,10 +47,13 @@ export function createPostgres({ onError, ...config }: PostgresOptions) {
     text: string | SQLStatement,
     values?: (null | string | number | Date)[]
   ): Promise<T | null> {
-    const rows = await query<T>(text, values);
-    return rows.length ? rows[0] : null;
+    const result = await pool.query(text, values);
+    return result.rows && result.rows.length ? result.rows[0] : null;
   }
 
+  /**
+   * Wipe the database schema
+   */
   async function clear(force = false) {
     if (!force) return;
 
@@ -65,6 +63,9 @@ export function createPostgres({ onError, ...config }: PostgresOptions) {
     });
   }
 
+  /**
+   * Run queries inside a BEGIN, COMMIT / ROLLBACK transaction.
+   */
   async function transaction(
     callback: (
       query: (text: string, values?: unknown[]) => Promise<QueryResult<any>>
@@ -73,7 +74,7 @@ export function createPostgres({ onError, ...config }: PostgresOptions) {
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
-      const result = await callback(client.query.bind(client));
+      await callback(client.query.bind(client));
       await client.query('COMMIT');
     } catch (error) {
       await client.query('ROLLBACK');
