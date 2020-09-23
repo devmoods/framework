@@ -1,5 +1,5 @@
 import { Pool, PoolConfig, QueryResult } from 'pg';
-import { SQLStatement, SQL } from 'sql-template-strings';
+import { SQL, SQLStatement } from 'sql-template-strings';
 
 export interface PostgresOptions extends PoolConfig {
   onError: (error: Error, client: any) => void;
@@ -12,18 +12,23 @@ export interface PostgresOptions extends PoolConfig {
  *
  * @param config
  */
-export function createPostgres(config: PostgresOptions) {
-  const pool = new Pool(config);
-  pool.on('error', config.onError);
+export function createPostgres({ onError, ...config }: PostgresOptions) {
+  const poolConfig = {
+    user: process.env.PGUSER,
+    ...config,
+  };
+
+  const pool = new Pool(poolConfig);
+  pool.on('error', onError);
 
   async function withConnection(
     callback: (
-      query: (text: string, values?: unknown[]) => QueryResult<any>
-    ) => Promise<QueryResult<any>[]>
+      query: (text: string, values?: unknown[]) => Promise<QueryResult<any>>
+    ) => Promise<void>
   ) {
     const client = await pool.connect();
     try {
-      const result = await callback(client.query);
+      const result = await callback(client.query.bind(client));
       client.release();
       return result;
     } catch (error) {
@@ -51,12 +56,22 @@ export function createPostgres(config: PostgresOptions) {
     return rows.length ? rows[0] : null;
   }
 
+  async function clear(force = false) {
+    if (!force) return;
+
+    return withConnection(async (query) => {
+      await query('DROP SCHEMA public CASCADE');
+      await query(`CREATE SCHEMA public`);
+    });
+  }
+
   return {
     withConnection,
     query,
     first,
     insert: first,
     instance: pool,
+    clear,
     end() {
       return pool.end();
     },

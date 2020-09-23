@@ -1,0 +1,60 @@
+import 'isomorphic-fetch';
+
+import request from 'supertest';
+
+import { app, postgres, redis } from './app';
+
+beforeAll(async () => {
+  await postgres.clear(true);
+  await postgres.withConnection(async (query) => {
+    await query(
+      'CREATE TABLE posts (id SERIAL PRIMARY KEY, title text, content text)'
+    );
+  });
+});
+
+test('show posts', async () => {
+  const response = await request(app).get('/');
+
+  expect(response.body).toHaveLength(0);
+});
+
+test('validate post body', async () => {
+  const response = await request(app).post('/posts').send({
+    title: 'Hello World',
+  });
+
+  expect(response.body).toMatchInlineSnapshot(`
+    Object {
+      "detail": "Invalid Params",
+      "reason": Object {
+        "body": Object {
+          "/content": Array [
+            Object {
+              "args": Object {
+                "missingProperty": "content",
+              },
+              "message": "errors.required",
+            },
+          ],
+        },
+      },
+      "status": 400,
+      "title": "Bad Request",
+      "type": "/api/problems/bad-request",
+    }
+  `);
+});
+
+test('create post', async () => {
+  const response = await request(app).post('/posts').send({
+    title: 'Hello World',
+    content: 'This is great',
+  });
+
+  expect(response.status).toEqual(201);
+});
+
+afterAll(async () => {
+  await Promise.all([postgres.end(), redis.end()]);
+});

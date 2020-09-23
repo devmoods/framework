@@ -17,12 +17,15 @@ import {
   sql,
   validateBody,
   withRequestContext,
-} from '..';
+} from '../src';
 
 const app = express();
 const server = http.createServer(app);
 
-export const postgres = createPostgres({ onError: () => {} });
+export const postgres = createPostgres({
+  user: 'hanse',
+  onError: () => {},
+});
 export const redis = createRedis({ onError: () => {} });
 export const logger = createLogger({
   name: 'example-app',

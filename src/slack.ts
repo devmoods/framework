@@ -2,6 +2,7 @@ import { createFetch } from '@devmoods/fetch';
 
 type SlackOptions = {
   webhookUrl?: string;
+  dry?: boolean;
 };
 
 type Message = string;
@@ -18,6 +19,7 @@ type Blocks = unknown[];
  */
 export function createSlack({
   webhookUrl = process.env.SLACK_WEBHOOK_URL!,
+  dry = process.env.NODE_ENV === 'test',
 }: SlackOptions) {
   const fetch = createFetch();
 
@@ -29,6 +31,9 @@ export function createSlack({
    * @param message
    */
   async function postMessage(message: Message, blocks?: Blocks) {
+    if (dry) {
+      return;
+    }
     const response = await fetch(webhookUrl, {
       method: 'POST',
       headers: {
