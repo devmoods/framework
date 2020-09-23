@@ -18,6 +18,10 @@ export function createLogger({ name, getContext }: LoggerOptions) {
     serializers: bunyan.stdSerializers,
   });
 
+  if (process.env.NODE_ENV === 'test') {
+    logger.level(bunyan.FATAL + 1);
+  }
+
   return {
     debug(message: string, context: { [key: string]: any } = {}) {
       return logger.child(getContext(), true).debug(context, message);
