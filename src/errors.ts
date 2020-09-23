@@ -1,5 +1,6 @@
-import { Request, Response, NextFunction } from 'express';
 import { STATUS_CODES } from 'http';
+
+import { NextFunction, Request, Response } from 'express';
 
 export class ApiError extends Error {
   status: number | null | undefined;
@@ -82,6 +83,6 @@ export function errorHandler({ onError }: ErrorHandlerOptions) {
     onError(err);
 
     const problem = mapToProblem(err);
-    res.status(problem.status).send(problem);
+    res.status(problem.status).json(problem);
   };
 }

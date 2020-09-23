@@ -7,6 +7,7 @@ import helmet from 'helmet';
 
 import {
   ApiError,
+  NotFound,
   asyncMiddleware,
   createLogger,
   createPostgres,
@@ -86,6 +87,10 @@ app.post(
     return [201, post];
   })
 );
+
+app.use((req, res, next) => {
+  next(NotFound());
+});
 
 app.use(
   Sentry.Handlers.errorHandler({

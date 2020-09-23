@@ -105,6 +105,10 @@ app.post(
   })
 );
 
+app.use((req, res, next) => {
+  next(NotFound());
+});
+
 app.use(
   Sentry.Handlers.errorHandler({
     shouldHandleError(error) {
