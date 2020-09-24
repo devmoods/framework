@@ -10,7 +10,7 @@
   "scripts": {
     "clean": "rm -rf dist",
     "test": "NODE_ENV=test jest",
-    "build": "tsc --declaration --project tsconfig.build.json",
+    "build": "npm run clean && tsc --declaration --project tsconfig.build.json",
     "prepublishOnly": "npm run clean && npm run build",
     "format": "prettier 'src/**/*.{js,ts,tsx,css,md}' --write"
   },
