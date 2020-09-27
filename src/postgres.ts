@@ -2,7 +2,7 @@ import { Pool, PoolConfig, QueryResult } from 'pg';
 import { SQL, SQLStatement } from 'sql-template-strings';
 
 export interface PostgresOptions extends PoolConfig {
-  onError: (error: Error, client: any) => void;
+  onError?: (error: Error, client: any) => void;
 }
 
 /**
@@ -12,7 +12,10 @@ export interface PostgresOptions extends PoolConfig {
  *
  * @param config
  */
-export function createPostgres({ onError, ...config }: PostgresOptions) {
+export function createPostgres({
+  onError = () => {},
+  ...config
+}: PostgresOptions = {}) {
   const pool = new Pool(config);
   pool.on('error', onError);
 
