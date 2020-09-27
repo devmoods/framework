@@ -1,5 +1,6 @@
 import Ajv, { ErrorObject } from 'ajv';
 import { RequestHandler } from 'express';
+
 import { BadRequest } from './errors';
 
 export type Schema =
@@ -12,6 +13,7 @@ export type Schema =
         | 'array'
         | 'object'
         | 'null';
+      format?: string;
       minimum?: number;
       maximum?: number;
       minItems?: number;
