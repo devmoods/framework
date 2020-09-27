@@ -85,7 +85,7 @@ export class Migrator {
   private postgres: ReturnType<typeof createPostgres>;
   private migrationTableName: string;
   private pathToMigrations: string;
-  private filenameRegExp = /(\d+)_(.*)\.(js)/;
+  private filenameRegExp = /(\d+)_(.*)\.(js|ts)/;
   private verbose: boolean;
 
   constructor({
@@ -122,7 +122,7 @@ export class Migrator {
 
     const filename = path.join(
       this.pathToMigrations,
-      `${lastVersion + 1}_${name}.js`
+      `${lastVersion + 1}_${name}.ts`
     );
     const template = `// Generated ${new Date()}\n\nexport function up(query: any) {\n\n}\n\nexport function down(query: any) {\n\n}\n`;
 
@@ -198,7 +198,7 @@ export class Migrator {
     return this.postgres.query(sql);
   }
 
-  migrate(migration: Migration, direction: 'up' | 'down') {
+  async migrate(migration: Migration, direction: 'up' | 'down') {
     const migrator = require(migration.filename);
 
     if (!migrator.up || !migrator.down) {
@@ -207,7 +207,13 @@ export class Migrator {
       );
     }
 
-    return Promise.resolve(migrator[direction](this.queryWithLog.bind(this)));
+    const returnValue = migrator[direction](this.queryWithLog.bind(this));
+
+    if (typeof returnValue === 'string') {
+      return this.queryWithLog(returnValue);
+    }
+
+    return returnValue;
   }
 
   updateCurrentVersion(version: number) {
