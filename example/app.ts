@@ -112,4 +112,8 @@ app.use(
   })
 );
 
+export async function onShutdown() {
+  await Promise.all([redis.end(), postgres.end()]);
+}
+
 export { app, server };

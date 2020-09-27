@@ -2,7 +2,7 @@ import 'isomorphic-fetch';
 
 import request from 'supertest';
 
-import { app, postgres, redis } from './app';
+import { app, onShutdown, postgres, redis } from './app';
 
 beforeAll(async () => {
   await postgres.clear(true);
@@ -12,6 +12,8 @@ beforeAll(async () => {
     );
   });
 });
+
+afterAll(onShutdown);
 
 test('show posts', async () => {
   const response = await request(app).get('/');
@@ -66,8 +68,4 @@ test('resource not found', async () => {
       "type": "/api/problems/not-found",
     }
   `);
-});
-
-afterAll(async () => {
-  await Promise.all([postgres.end(), redis.end()]);
 });
