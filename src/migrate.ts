@@ -1,18 +1,20 @@
 import { promises as fs } from 'fs';
 import path from 'path';
+
 import chalk from 'chalk';
 import meow from 'meow';
+
 import { createPostgres } from './postgres';
 
 const postgres = createPostgres({
   onError() {},
 });
 
-type Migration = {
+interface Migration {
   name: string;
   filename: string;
   version: number;
-};
+}
 
 type MigrationAction = 'up' | 'down' | 'init' | 'create';
 
@@ -46,7 +48,7 @@ function isValidAction(
 
 run(action, ...args);
 
-async function run(action: string | undefined, ...args: Array<string>) {
+async function run(action: string | undefined, ...args: string[]) {
   try {
     if (!isValidAction(action)) {
       cli.showHelp();
@@ -114,14 +116,14 @@ async function runMigrations(direction: 'up' | 'down') {
   return executeMigration(migrations, currentVersion, direction);
 }
 
-function log(...args: Array<any>) {
+function log(...args: any[]) {
   if (verbose) {
     console.log(...args);
   }
 }
 
 async function executeMigration(
-  migrations: Array<Migration>,
+  migrations: Migration[],
   currentVersion: number,
   direction: 'up' | 'down'
 ) {
@@ -214,7 +216,7 @@ async function getMigrations() {
 }
 
 function getPreviousMigrations(
-  migrations: Array<Migration>,
+  migrations: Migration[],
   currentVersion: number
 ) {
   const reversedMigrations = migrations.reverse();
@@ -223,9 +225,6 @@ function getPreviousMigrations(
   );
 }
 
-function getPendingMigrations(
-  migrations: Array<Migration>,
-  currentVersion: number
-) {
+function getPendingMigrations(migrations: Migration[], currentVersion: number) {
   return migrations.filter((migration) => migration.version > currentVersion);
 }
