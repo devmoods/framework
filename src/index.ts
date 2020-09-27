@@ -31,4 +31,5 @@ export * from './listen';
 export * from './logger';
 export * from './postgres';
 export * from './redis';
+export * from './routes';
 export * from './slack';
