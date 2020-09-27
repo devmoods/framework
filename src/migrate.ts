@@ -124,8 +124,7 @@ export class Migrator {
       this.pathToMigrations,
       `${lastVersion + 1}_${name}.js`
     );
-    const template =
-      '\nmodule.exports = {\n  up() {\n\n  },\n  down() {\n\n  }\n}';
+    const template = `// Generated ${new Date()}\n\nexport function up(query: any) {\n\n}\n\nexport function down(query: any) {\n\n}\n`;
 
     await fs.writeFile(filename, template);
     return filename;
