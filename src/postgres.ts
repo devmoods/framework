@@ -1,4 +1,4 @@
-import { Pool, PoolConfig, QueryResult } from 'pg';
+import { ClientBase, Pool, PoolConfig } from 'pg';
 import { SQL, SQLStatement } from 'sql-template-strings';
 
 export interface PostgresOptions extends PoolConfig {
@@ -20,9 +20,7 @@ export function createPostgres({
   pool.on('error', onError);
 
   async function withConnection(
-    callback: (
-      query: (text: string, values?: unknown[]) => Promise<QueryResult<any>>
-    ) => Promise<void>
+    callback: (query: QueryFunction) => Promise<void>
   ) {
     const client = await pool.connect();
     try {
@@ -34,6 +32,8 @@ export function createPostgres({
       client.release();
     }
   }
+
+  type QueryFunction = typeof query;
 
   async function query<T>(
     text: string | SQLStatement,
@@ -69,16 +69,15 @@ export function createPostgres({
   /**
    * Run queries inside a BEGIN, COMMIT / ROLLBACK transaction.
    */
-  async function transaction(
-    callback: (
-      query: (text: string, values?: unknown[]) => Promise<QueryResult<any>>
-    ) => Promise<void> | void
+  async function transaction<T>(
+    callback: (query: QueryFunction) => Promise<T> | T
   ) {
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
-      await callback(client.query.bind(client));
+      const result = await callback(client.query.bind(client));
       await client.query('COMMIT');
+      return result;
     } catch (error) {
       await client.query('ROLLBACK');
       throw error;

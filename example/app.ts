@@ -78,9 +78,11 @@ app.post(
     const { title, content } = body;
     const post = { title, content };
 
-    await postgres.insert(
-      sql`INSERT INTO posts (title, content) VALUES (${title}, ${content})`
-    );
+    await postgres.transaction(async (query) => {
+      await query(
+        sql`INSERT INTO posts (title, content) VALUES (${title}, ${content})`
+      );
+    });
 
     slack.postMessage(`New post created with title ${title}`);
 
