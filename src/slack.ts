@@ -19,7 +19,7 @@ type Blocks = unknown[];
  */
 export function createSlack({
   webhookUrl = process.env.SLACK_WEBHOOK_URL!,
-  dryRun = process.env.NODE_ENV === 'test',
+  dryRun = process.env.NODE_ENV !== 'production',
 }: SlackOptions) {
   const fetch = createFetch();
 
