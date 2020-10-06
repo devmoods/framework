@@ -5,12 +5,13 @@
 _Extremely opinionated_ set of utilities for cranking out Node.js apps in a timely manner.
 
 - Express (`asyncMiddleware` to make `async/await` just work)
-- PostgreSQL
+- PostgreSQL (w/ transactions)
 - Redis
 - Slack Notifications
 - JSON Schema validation of incoming Request Bodies
 - Logging
 - Graceful Shutdown
+- Read configuration from `.env` files
 - [RFC 7807 Problem Details for HTTP APIs](https://tools.ietf.org/html/rfc7807)
 
 ## Goals
@@ -140,14 +141,16 @@ listen(server, {
 
 ## Configure
 
+Put environment variables in `.env` at the application will automatically read those on startup. For test configuration in unit and integrations tests, use `.env.test`.
+
 ```bash
 READINESS_PROBE_MS=0
 FORCE_EXIT_TIMEOUT=
 SLACK_WEBHOOK_URL=
 REDIS_URL=
-PGUSER=you
+PGUSER=my_database
 PGHOST=localhost
 PGPASSWORD=
-PGDATABASE=my_database
+PGDATABASE=my_database_dev
 PGPORT=5432
 ```
