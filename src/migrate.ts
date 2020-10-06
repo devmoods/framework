@@ -159,7 +159,7 @@ export class Migrator {
 
       if (!pendingMigrations.length) {
         this.log(chalk.green('No pending migrations'));
-        return Promise.resolve();
+        return;
       }
 
       for (const migration of pendingMigrations) {
@@ -184,7 +184,7 @@ export class Migrator {
         this.log(
           chalk.green('No migrations have been run, so nothing to rollback to.')
         );
-        return Promise.resolve();
+        return;
       }
 
       this.log('Rolling back migration', migrationToRollback.filename);
