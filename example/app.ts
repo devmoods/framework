@@ -8,32 +8,39 @@ import helmet from 'helmet';
 import {
   ApiError,
   NotFound,
-  asyncMiddleware,
   createLogger,
   createPostgres,
   createRedis,
   createSlack,
   errorHandler,
   getRequestId,
+  route,
   sql,
   validateBody,
   withRequestContext,
 } from '../src';
 
-const app = express();
-const server = http.createServer(app);
+export const app = express();
+export const server = http.createServer(app);
 
-export const postgres = createPostgres({
-  user: 'hanse',
-  onError: () => {},
-});
-export const redis = createRedis({ onError: () => {} });
 export const logger = createLogger({
   name: 'example-app',
   getContext() {
     return {
       requestId: getRequestId(),
     };
+  },
+});
+
+export const postgres = createPostgres({
+  onError: (err) => {
+    logger.error(err);
+  },
+});
+
+export const redis = createRedis({
+  onError: (err) => {
+    logger.error(err);
   },
 });
 
@@ -49,7 +56,7 @@ app.use(withRequestContext());
 
 app.get(
   '/',
-  asyncMiddleware(async () => {
+  route(async () => {
     const posts = await postgres.all<{ title: string }>(
       sql`SELECT * FROM posts`
     );
@@ -74,7 +81,7 @@ app.post(
     },
     required: ['title', 'content'],
   }),
-  asyncMiddleware(async ({ body }) => {
+  route(async ({ body }) => {
     const { title, content } = body;
 
     const post = await postgres.transaction(async (query) => {
@@ -122,5 +129,3 @@ app.use(
 export async function onShutdown() {
   await Promise.all([redis.end(), postgres.end()]);
 }
-
-export { app, server };
