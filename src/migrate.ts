@@ -223,12 +223,12 @@ export class Migrator {
     );
   }
 
-  getCurrentVersion() {
-    return this.postgres
-      .query<Pick<Migration, 'version'>>(
-        `SELECT version FROM ${this.migrationTableName} ORDER BY run_at DESC LIMIT 1`
-      )
-      .then((result) => (result[0] ? result[0].version : 0));
+  async getCurrentVersion() {
+    const result = await this.postgres.first<Pick<Migration, 'version'>>(
+      `SELECT version FROM ${this.migrationTableName} ORDER BY run_at DESC LIMIT 1`
+    );
+
+    return result ? result.version : 0;
   }
 
   async getMigrations() {
