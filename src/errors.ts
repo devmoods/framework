@@ -10,6 +10,8 @@ export class ApiError extends Error {
 export const BadRequest = (reason: any) =>
   makeError(400, 'Invalid Params', { reason });
 
+export const Forbidden = (detail: string = '') => makeError(403, detail);
+
 export const NotFound = (detail: string = 'Could not find resource') =>
   makeError(404, detail);
 
