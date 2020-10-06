@@ -50,8 +50,8 @@ app.use(withRequestContext());
 app.get(
   '/',
   asyncMiddleware(async () => {
-    const posts = await postgres.query<{ title: string }>(
-      'SELECT * FROM posts'
+    const posts = await postgres.all<{ title: string }>(
+      sql`SELECT * FROM posts`
     );
 
     return [200, posts];
@@ -76,12 +76,17 @@ app.post(
   }),
   asyncMiddleware(async ({ body }) => {
     const { title, content } = body;
-    const post = { title, content };
 
-    await postgres.transaction(async (query) => {
-      await query(
-        sql`INSERT INTO posts (title, content) VALUES (${title}, ${content})`
+    const post = await postgres.transaction(async (query) => {
+      const result = await query.first<{
+        id: number;
+        title: string;
+        content: string;
+      }>(
+        sql`INSERT INTO posts (title, content) VALUES (${title}, ${content}) RETURNING *`
       );
+
+      return result;
     });
 
     slack.postMessage(`New post created with title ${title}`);

@@ -19,12 +19,16 @@ export function createPostgres({
   const pool = new Pool(config);
   pool.on('error', onError);
 
+  const defaultQuery = pool.query.bind(pool);
+
   async function withConnection(
-    callback: (query: QueryFunction) => Promise<void>
+    callback: (query: ReturnType<typeof makeQueryFunctions>) => Promise<void>
   ) {
     const client = await pool.connect();
     try {
-      const result = await callback(client.query.bind(client));
+      const result = await callback(
+        makeQueryFunctions(client.query.bind(client))
+      );
       return result;
     } catch (error) {
       throw error;
@@ -33,25 +37,32 @@ export function createPostgres({
     }
   }
 
-  type QueryFunction = typeof query;
+  type QueryFunction = typeof pool.query;
+  type QueryOptions = { query: QueryFunction };
 
-  async function query<T>(
-    text: string | SQLStatement,
-    values?: (null | string | number | Date)[]
-  ): Promise<T[]> {
-    const result = await pool.query(text, values);
-    if (result.rows) {
-      return result.rows as T[];
+  function makeQueryFunctions(defaultQuery: QueryFunction) {
+    async function all<T>(
+      text: string | SQLStatement,
+      values?: (null | string | number | Date)[],
+      options: QueryOptions = { query: defaultQuery }
+    ): Promise<T[]> {
+      const result = await options.query(text, values);
+      if (result.rows) {
+        return result.rows as T[];
+      }
+      return [];
     }
-    return [];
-  }
 
-  async function first<T>(
-    text: string | SQLStatement,
-    values?: (null | string | number | Date)[]
-  ): Promise<T | null> {
-    const result = await pool.query(text, values);
-    return result.rows && result.rows.length ? result.rows[0] : null;
+    async function first<T>(
+      text: string | SQLStatement,
+      values?: (null | string | number | Date)[],
+      options: QueryOptions = { query: defaultQuery }
+    ): Promise<T | null> {
+      const result = await options.query(text, values);
+      return result.rows && result.rows.length ? result.rows[0] : null;
+    }
+
+    return { query: defaultQuery, first, all, insert: first };
   }
 
   /**
@@ -60,7 +71,7 @@ export function createPostgres({
   async function clear(force = false) {
     if (!force) return;
 
-    return withConnection(async (query) => {
+    return withConnection(async ({ query }) => {
       await query('DROP SCHEMA public CASCADE');
       await query(`CREATE SCHEMA public`);
     });
@@ -70,12 +81,14 @@ export function createPostgres({
    * Run queries inside a BEGIN, COMMIT / ROLLBACK transaction.
    */
   async function transaction<T>(
-    callback: (query: QueryFunction) => Promise<T> | T
+    callback: (query: ReturnType<typeof makeQueryFunctions>) => Promise<T> | T
   ) {
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
-      const result = await callback(client.query.bind(client));
+      const result = await callback(
+        makeQueryFunctions(client.query.bind(client))
+      );
       await client.query('COMMIT');
       return result;
     } catch (error) {
@@ -87,13 +100,11 @@ export function createPostgres({
   }
 
   return {
+    ...makeQueryFunctions(defaultQuery),
     withConnection,
-    query,
-    first,
-    insert: first,
+    transaction,
     instance: pool,
     clear,
-    transaction,
     end() {
       return pool.end();
     },
