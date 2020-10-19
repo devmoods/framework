@@ -4,14 +4,15 @@
 
 _Extremely opinionated_ set of utilities for cranking out Node.js apps in a timely manner.
 
-- Express (`asyncMiddleware` to make `async/await` just work)
-- PostgreSQL (w/ transactions)
+- Express (with cool helpers for simple async/await)
+- PostgreSQL (w/ transactions) + Migrations
 - Redis
 - Slack Notifications
-- JSON Schema validation of incoming Request Bodies
+- JSON Schema validation of incoming requests
 - Logging
 - Graceful Shutdown
 - Read configuration from `.env` files
+- Request Context using Continuation-Local-Storage
 - [RFC 7807 Problem Details for HTTP APIs](https://tools.ietf.org/html/rfc7807)
 
 ## Goals
@@ -23,6 +24,8 @@ _Extremely opinionated_ set of utilities for cranking out Node.js apps in a time
 - Be extremely flexible and configurable
 
 ## Example
+
+> See the [example/](./example) folder for a complete example.
 
 ```typescript
 require('dotenv-safe').config({
@@ -59,7 +62,7 @@ const logger = createLogger({
   },
 });
 const slack = createSlack({
-  webhookUrl: process.env.SLACK_WEBHOOK_URL,
+  webhookUrl: process.env.SLACK_WEBHOOK_URL!,
 });
 
 app.set('port', parseInt(process.env.PORT!, 10) || 3000);
@@ -71,7 +74,7 @@ app.use(withRequestContext());
 app.get(
   '/posts',
   asyncMiddleware(async () => {
-    const posts = await postgres.query('SELECT * FROM posts');
+    const posts = await postgres.query('SELECT * FROM posts LIMIT 10');
     return posts;
   })
 );
@@ -83,7 +86,7 @@ app.post(
     properties: {
       title: {
         type: 'string',
-        minLenth: 3,
+        minLength: 3,
       },
       content: {
         type: 'string',
@@ -92,8 +95,7 @@ app.post(
     },
     required: ['title', 'content'],
   }),
-  asyncMiddleware(async ({ body }) => {
-    const { title, content } = body;
+  route(async ({ body: { title, content } }) => {
     const post = { title, content };
 
     await postgres.insert(
