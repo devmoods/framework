@@ -4,17 +4,17 @@ import { v4 as uuid } from 'uuid';
 
 const requestContext = createNamespace('@requestContext');
 
-type RequestContextOptions = {
+interface RequestContextOptions {
   getRequestId?: (req: Request) => string | undefined;
-};
+}
 
+/**
+ * Middleware for setting a `requestId` on the request context.
+ */
 export function withRequestContext({
   getRequestId = (req) => req.headers['X-Request-ID'] as string | undefined,
 }: RequestContextOptions = {}): RequestHandler {
   return (req, res, next) => {
-    requestContext.bind(req as any);
-    requestContext.bind(res as any);
-
     const requestId = getRequestId(req) || uuid();
     requestContext.run(() => {
       requestContext.set('requestId', requestId);
@@ -23,12 +23,18 @@ export function withRequestContext({
   };
 }
 
+/**
+ * Return a value from the request context
+ */
 export function getContext<T>(key: string): T | undefined {
   if (requestContext && requestContext.active) {
     return requestContext.get(key);
   }
 }
 
+/**
+ * Set a value on the request context
+ */
 export function setContext<T>(key: string, value: T) {
   if (requestContext && requestContext.active) {
     return requestContext.set(key, value);
