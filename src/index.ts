@@ -1,3 +1,4 @@
+import bodyParser from 'body-parser';
 import { RequestHandler } from 'express';
 
 export function asyncMiddleware(fn: RequestHandler): RequestHandler {
@@ -22,7 +23,7 @@ export function asyncMiddleware(fn: RequestHandler): RequestHandler {
   };
 }
 
-export const route = asyncMiddleware;
+export { bodyParser, asyncMiddleware as route };
 
 export * from './context';
 export * from './errors';

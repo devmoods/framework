@@ -1,13 +1,13 @@
 import http from 'http';
 
 import * as Sentry from '@sentry/node';
-import bodyParser from 'body-parser';
 import express from 'express';
 import helmet from 'helmet';
 
 import {
   ApiError,
   NotFound,
+  bodyParser,
   createLogger,
   createPostgres,
   createRedis,
