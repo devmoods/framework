@@ -70,28 +70,22 @@ app.post(
   validateBody({
     type: 'object',
     properties: {
-      title: {
-        type: 'string',
-        minLength: 3,
-      },
-      content: {
-        type: 'string',
-        minLength: 3,
-      },
+      title: { type: 'string', minLength: 3 },
+      content: { type: 'string', minLength: 3 },
     },
     required: ['title', 'content'],
   }),
-  route(async ({ body }) => {
-    const { title, content } = body;
-
+  route(async ({ body: { title, content } }) => {
     const post = await postgres.transaction(async (query) => {
       const result = await query.first<{
         id: number;
         title: string;
         content: string;
-      }>(
-        sql`INSERT INTO posts (title, content) VALUES (${title}, ${content}) RETURNING *`
-      );
+      }>(sql`
+        INSERT INTO posts (title, content)
+        VALUES (${title}, ${content})
+        RETURNING *
+      `);
 
       return result;
     });
