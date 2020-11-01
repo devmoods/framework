@@ -1,6 +1,7 @@
 import http from 'http';
 
 import * as Sentry from '@sentry/node';
+import * as Tracing from '@sentry/tracing';
 import express from 'express';
 import helmet from 'helmet';
 
@@ -23,6 +24,15 @@ import {
 export const app = express();
 export const server = http.createServer(app);
 
+Sentry.init({
+  dsn: process.env.SENTRY_DSN,
+  integrations: [
+    new Sentry.Integrations.Http({ tracing: true }),
+    new Tracing.Integrations.Express({ app }),
+  ],
+  tracesSampleRate: 1.0,
+});
+
 export const logger = createLogger({
   name: 'example-app',
   getContext() {
@@ -44,12 +54,13 @@ export const redis = createRedis({
   },
 });
 
-const slack = createSlack({
+export const slack = createSlack({
   webhookUrl: process.env.SLACK_WEBHOOK_URL,
 });
 
 app.set('port', parseInt(process.env.PORT!, 10) || 3000);
 app.use(Sentry.Handlers.requestHandler());
+app.use(Sentry.Handlers.tracingHandler());
 app.use(helmet());
 app.use(bodyParser.json());
 app.use(withRequestContext());
