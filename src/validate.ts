@@ -1,3 +1,4 @@
+import ajv from 'ajv';
 import Ajv, { ErrorObject } from 'ajv';
 import { RequestHandler } from 'express';
 
@@ -36,8 +37,9 @@ export type Schema =
   | boolean;
 
 export function validateBody(schema: Schema): RequestHandler {
+  const validate = compileValidateSchema(schema);
   return (req, res, next) => {
-    const result = validateSchema(req.body, schema);
+    const result = validate(req.body);
     if (!result.isValid) {
       return next(BadRequest({ body: result.errors }));
     }
@@ -46,10 +48,22 @@ export function validateBody(schema: Schema): RequestHandler {
 }
 
 export function validateQuery(schema: Schema): RequestHandler {
+  const validate = compileValidateSchema(schema);
   return (req, res, next) => {
-    const result = validateSchema(req.query, schema);
+    const result = validate(req.query);
     if (!result.isValid) {
       return next(BadRequest({ query: result.errors }));
+    }
+    next();
+  };
+}
+
+export function validateParams(schema: Schema): RequestHandler {
+  const validate = compileValidateSchema(schema);
+  return (req, res, next) => {
+    const result = validate(req.params);
+    if (!result.isValid) {
+      return next(BadRequest({ params: result.errors }));
     }
     next();
   };
@@ -64,6 +78,35 @@ type ValidationResult =
       isValid: false;
       errors: { [key: string]: any };
     };
+
+export function compileValidateSchema(schema: Schema) {
+  const ajv = new Ajv({
+    errorDataPath: 'property',
+    allErrors: true,
+    jsonPointers: true,
+    unknownFormats: 'ignore',
+  });
+
+  const validate = ajv.compile(schema);
+
+  return (data: any) => {
+    const valid = validate(data);
+    if (valid) {
+      return {
+        isValid: true,
+        errors: null,
+      };
+    }
+
+    const errors = transformAjvErrors(validate.errors) || {};
+    validate.errors = null;
+
+    return {
+      isValid: false,
+      errors,
+    };
+  };
+}
 
 export function validateSchema(data: any, schema: Schema): ValidationResult {
   const ajv = new Ajv({
