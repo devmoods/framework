@@ -1,0 +1,22 @@
+import { Request } from 'express';
+
+export function parseAuthorizationHeader(req: Request): string | null {
+  if (!req.headers.authorization) {
+    return null;
+  }
+
+  const [type, token] = req.headers.authorization
+    .split(' ')
+    .map((s) => s.trim());
+
+  if (type !== 'Bearer') {
+    throw new Error('Only Bearer type supported in jwt()');
+  }
+
+  // No token given, this is not necessarilly an error case
+  if (!token) {
+    return null;
+  }
+
+  return token;
+}
