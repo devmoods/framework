@@ -1,4 +1,3 @@
-import ajv from 'ajv';
 import Ajv, { ErrorObject } from 'ajv';
 import { RequestHandler } from 'express';
 
