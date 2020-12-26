@@ -1,5 +1,7 @@
 import bunyan from 'bunyan';
 
+import { getRequestId } from './context';
+
 export interface LoggerOptions {
   /**
    * Name of the logger
@@ -9,7 +11,13 @@ export interface LoggerOptions {
   /**
    * Context to attach to each log line
    */
-  getContext: () => { [key: string]: any };
+  getContext?: () => { [key: string]: any };
+}
+
+function defaultGetContext() {
+  return {
+    requestId: getRequestId(),
+  };
 }
 
 export function createLogger({ name, getContext }: LoggerOptions) {
@@ -22,23 +30,30 @@ export function createLogger({ name, getContext }: LoggerOptions) {
     logger.level(bunyan.FATAL + 1);
   }
 
+  function getFinalContext() {
+    return {
+      ...defaultGetContext(),
+      ...getContext?.(),
+    };
+  }
+
   return {
     debug(message: string, context: { [key: string]: any } = {}) {
-      return logger.child(getContext(), true).debug(context, message);
+      return logger.child(getFinalContext(), true).debug(context, message);
     },
     info(message: string, context: { [key: string]: any } = {}) {
-      return logger.child(getContext(), true).info(context, message);
+      return logger.child(getFinalContext(), true).info(context, message);
     },
     warn(message: string, context: { [key: string]: any } = {}) {
-      return logger.child(getContext(), true).warn(context, message);
+      return logger.child(getFinalContext(), true).warn(context, message);
     },
     error(error: Error | null, message?: string) {
       return logger
-        .child(getContext(), true)
+        .child(getFinalContext(), true)
         .error(error, message || error?.message);
     },
     fatal(error: Error | null, message?: string) {
-      return logger.child(getContext(), true).fatal(error, message);
+      return logger.child(getFinalContext(), true).fatal(error, message);
     },
   };
 }

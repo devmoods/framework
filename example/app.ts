@@ -1,40 +1,30 @@
 import http from 'http';
 
-import * as Sentry from '@sentry/node';
-import * as Tracing from '@sentry/tracing';
 import express from 'express';
-import helmet from 'helmet';
 
 import {
   ApiError,
   NotFound,
-  bodyParser,
   createLogger,
   createPostgres,
   createRedis,
   createSlack,
+  envPort,
   errorHandler,
-  getRequestId,
   initSentry,
+  postMiddlewares,
+  preMiddlewares,
   route,
   sql,
   validateBody,
-  withRequestContext,
 } from '../src';
 
 export const app = express();
 export const server = http.createServer(app);
 
-const sentry = initSentry(app);
+initSentry(app);
 
-export const logger = createLogger({
-  name: 'example-app',
-  getContext() {
-    return {
-      requestId: getRequestId(),
-    };
-  },
-});
+export const logger = createLogger({ name: 'example-app' });
 
 export const postgres = createPostgres({
   onError: (err) => {
@@ -48,15 +38,10 @@ export const redis = createRedis({
   },
 });
 
-export const slack = createSlack({
-  webhookUrl: process.env.SLACK_WEBHOOK_URL,
-});
+export const slack = createSlack();
 
-app.set('port', parseInt(process.env.PORT!, 10) || 3000);
-app.use(sentry.pre());
-app.use(helmet());
-app.use(bodyParser.json());
-app.use(withRequestContext());
+app.set('port', envPort());
+app.use(preMiddlewares());
 
 app.get(
   '/',
@@ -64,6 +49,8 @@ app.get(
     const posts = await postgres.all<{ title: string }>(
       sql`SELECT * FROM posts`
     );
+
+    logger.info('Hello World');
 
     return [200, posts];
   })
@@ -104,7 +91,7 @@ app.use((req, res, next) => {
   next(NotFound());
 });
 
-app.use(sentry.post());
+app.use(postMiddlewares());
 
 app.use(
   errorHandler({
