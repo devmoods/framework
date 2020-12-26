@@ -1,5 +1,6 @@
 import * as Sentry from '@sentry/node';
 import * as Tracing from '@sentry/tracing';
+import { compose } from 'compose-middleware';
 import { Application } from 'express';
 
 export function initSentry(
@@ -18,4 +19,20 @@ export function initSentry(
   };
 
   Sentry.init(getOptions(defaultOptions));
+
+  return {
+    pre() {
+      return compose([
+        Sentry.Handlers.requestHandler(),
+        Sentry.Handlers.tracingHandler(),
+      ]);
+    },
+    post() {
+      return Sentry.Handlers.errorHandler({
+        shouldHandleError(error) {
+          return process.env.NODE_ENV === 'production';
+        },
+      }) as any;
+    },
+  };
 }

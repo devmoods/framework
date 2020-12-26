@@ -15,6 +15,7 @@ import {
   createSlack,
   errorHandler,
   getRequestId,
+  initSentry,
   route,
   sql,
   validateBody,
@@ -24,14 +25,7 @@ import {
 export const app = express();
 export const server = http.createServer(app);
 
-Sentry.init({
-  dsn: process.env.SENTRY_DSN,
-  integrations: [
-    new Sentry.Integrations.Http({ tracing: true }),
-    new Tracing.Integrations.Express({ app }),
-  ],
-  tracesSampleRate: 1.0,
-});
+const sentry = initSentry(app);
 
 export const logger = createLogger({
   name: 'example-app',
@@ -59,8 +53,7 @@ export const slack = createSlack({
 });
 
 app.set('port', parseInt(process.env.PORT!, 10) || 3000);
-app.use(Sentry.Handlers.requestHandler());
-app.use(Sentry.Handlers.tracingHandler());
+app.use(sentry.pre());
 app.use(helmet());
 app.use(bodyParser.json());
 app.use(withRequestContext());
@@ -111,13 +104,7 @@ app.use((req, res, next) => {
   next(NotFound());
 });
 
-app.use(
-  Sentry.Handlers.errorHandler({
-    shouldHandleError(error) {
-      return true;
-    },
-  })
-);
+app.use(sentry.post());
 
 app.use(
   errorHandler({
