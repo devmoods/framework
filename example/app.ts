@@ -4,16 +4,14 @@ import express from 'express';
 
 import {
   ApiError,
-  NotFound,
+  after,
+  before,
   createLogger,
   createPostgres,
   createRedis,
   createSlack,
   envPort,
-  errorHandler,
   initSentry,
-  postMiddlewares,
-  preMiddlewares,
   route,
   sql,
   validateBody,
@@ -41,7 +39,7 @@ export const redis = createRedis({
 export const slack = createSlack();
 
 app.set('port', envPort());
-app.use(preMiddlewares());
+app.use(before());
 
 app.get(
   '/',
@@ -87,14 +85,8 @@ app.post(
   })
 );
 
-app.use((req, res, next) => {
-  next(NotFound());
-});
-
-app.use(postMiddlewares());
-
 app.use(
-  errorHandler({
+  after({
     onError(error) {
       if (error instanceof ApiError && error.status && error.status < 500) {
         logger.warn(error.message, { error });

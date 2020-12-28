@@ -68,7 +68,7 @@ export interface ErrorHandlerOptions {
    * Intended for side-effects such as reporting
    * to an external service.
    */
-  onError: (error: Error) => void;
+  onError?: (error: Error) => void;
 }
 
 export function errorHandler({ onError }: ErrorHandlerOptions) {
@@ -82,7 +82,7 @@ export function errorHandler({ onError }: ErrorHandlerOptions) {
       err = makeError(500);
     }
 
-    onError(err);
+    onError?.(err);
 
     const problem = mapToProblem(err);
     res.status(problem.status).json(problem);
