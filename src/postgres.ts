@@ -1,9 +1,12 @@
-import { ClientBase, Pool, PoolConfig } from 'pg';
+import { Pool, PoolConfig } from 'pg';
 import { SQL, SQLStatement } from 'sql-template-strings';
 
 export interface PostgresOptions extends PoolConfig {
   onError?: (error: Error, client: any) => void;
 }
+
+export class DoesNotExistError extends Error {}
+export class MultipleRowsReturnedError extends Error {}
 
 /**
  * Create a new Postgres connection pool with
@@ -62,7 +65,24 @@ export function createPostgres({
       return result.rows && result.rows.length ? result.rows[0] : null;
     }
 
-    return { query: defaultQuery, first, all, insert: first };
+    async function get<T>(
+      text: string | SQLStatement,
+      values?: (null | string | number | Date)[],
+      options: QueryOptions = { query: defaultQuery }
+    ): Promise<T> {
+      const result = await options.query(text, values);
+      if (result.rowCount === 0) {
+        throw new DoesNotExistError('Row matching query not found');
+      }
+      if (result.rowCount > 1) {
+        throw new MultipleRowsReturnedError(
+          `Call to postgres.get() returned ${result.rowCount} rows. Expected 1.`
+        );
+      }
+      return result.rows[0];
+    }
+
+    return { query: defaultQuery, first, all, get, insert: first };
   }
 
   /**
