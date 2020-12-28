@@ -54,6 +54,8 @@ export function asyncMiddleware(fn: RequestHandler): RequestHandler {
             res.setHeader(header, headers[header]);
           }
           res.status(status).send(body);
+        } else if (typeof result === 'number') {
+          res.status(result);
         } else if (typeof result !== 'undefined') {
           res.send(result);
         }
