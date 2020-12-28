@@ -1,5 +1,6 @@
 export * from './context';
 export * from './errors';
+export * from './jwt';
 export * from './validate';
 export * from './listen';
 export * from './logger';

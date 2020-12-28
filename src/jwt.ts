@@ -9,7 +9,7 @@ export function parseAuthorizationHeader(req: Request): string | null {
     .split(' ')
     .map((s) => s.trim());
 
-  if (type !== 'Bearer') {
+  if (token && type !== 'Bearer') {
     throw new Error('Only Bearer type supported in jwt()');
   }
 
