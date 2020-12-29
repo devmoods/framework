@@ -1,6 +1,6 @@
 import * as Sentry from '@sentry/node';
 import bodyParser from 'body-parser';
-import { compose } from 'compose-middleware';
+import { compose, errors } from 'compose-middleware';
 import cookieParser from 'cookie-parser';
 import { RequestHandler } from 'express';
 import helmet from 'helmet';
@@ -37,19 +37,12 @@ export interface AfterMiddlewareOptions {
 /**
  * Register middlewares that must come after the app routes.
  */
-export function after({ onError }: AfterMiddlewareOptions = {}) {
+export function after() {
   const notFound: RequestHandler = (req, res, next) => {
     next(NotFound());
   };
-  return compose([
-    notFound,
-    Sentry.Handlers.errorHandler({
-      shouldHandleError(error) {
-        return process.env.NODE_ENV === 'production';
-      },
-    }) as any,
-    errorHandler({ onError }),
-  ]);
+
+  return notFound;
 }
 
 export function asyncMiddleware(fn: RequestHandler): RequestHandler {

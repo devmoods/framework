@@ -11,6 +11,7 @@ import {
   createRedis,
   createSlack,
   envPort,
+  errorHandler,
   initSentry,
   route,
   sql,
@@ -85,8 +86,9 @@ app.post(
   })
 );
 
+app.use(after());
 app.use(
-  after({
+  errorHandler({
     onError(error) {
       if (error instanceof ApiError && error.status && error.status < 500) {
         logger.warn(error.message, { error });

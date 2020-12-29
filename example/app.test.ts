@@ -26,6 +26,7 @@ test('validate post body', async () => {
     title: 'Hello World',
   });
 
+  expect(response.status).toEqual(400);
   expect(response.body).toMatchInlineSnapshot(`
     Object {
       "detail": "Invalid Params",

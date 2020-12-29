@@ -1,5 +1,7 @@
 import { STATUS_CODES } from 'http';
 
+import * as Sentry from '@sentry/node';
+import { errors } from 'compose-middleware';
 import { NextFunction, Request, Response } from 'express';
 
 export class ApiError extends Error {
@@ -71,7 +73,7 @@ export interface ErrorHandlerOptions {
   onError?: (error: Error) => void;
 }
 
-export function errorHandler({ onError }: ErrorHandlerOptions) {
+function _errorHandler({ onError }: ErrorHandlerOptions) {
   return (
     err: Error | ApiError,
     req: Request,
@@ -87,4 +89,15 @@ export function errorHandler({ onError }: ErrorHandlerOptions) {
     const problem = mapToProblem(err);
     res.status(problem.status).json(problem);
   };
+}
+
+export function errorHandler({ onError }: ErrorHandlerOptions) {
+  return errors([
+    Sentry.Handlers.errorHandler({
+      shouldHandleError(error) {
+        return process.env.NODE_ENV === 'production';
+      },
+    }) as any,
+    _errorHandler({ onError }),
+  ]);
 }

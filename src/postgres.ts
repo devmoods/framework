@@ -5,8 +5,19 @@ export interface PostgresOptions extends PoolConfig {
   onError?: (error: Error, client: any) => void;
 }
 
-export class DoesNotExistError extends Error {}
-export class MultipleRowsReturnedError extends Error {}
+export class DoesNotExistError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'DoesNotExistError';
+  }
+}
+
+export class MultipleRowsReturnedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'MultipleRowsReturnedError';
+  }
+}
 
 /**
  * Create a new Postgres connection pool with
