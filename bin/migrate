@@ -1,11 +1,14 @@
 #!/usr/bin/env node
 
-require('ts-node').register({});
-
 require('dotenv').config({
   allowEmptyValues: true,
 });
 
-const { cli } = require('../dist/migrate.js');
-
-cli();
+if (process.env.NODE_ENV === 'production') {
+  const { cli } = require('../dist/migrate.js');
+  cli();
+} else {
+  require('ts-node').register({});
+  const { cli } = require('../src/migrate.ts');
+  cli();
+}
