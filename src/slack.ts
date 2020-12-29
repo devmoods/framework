@@ -11,6 +11,10 @@ type Blocks = unknown[];
 /**
  * Send messages to Slack using Incoming Webhooks
  *
+ * This can also be used to post messages to Discord
+ * as they have more or less compatible webhooks.
+ * Just append `/slack` after the webhook url for your channel.
+ *
  * Returns a HTTP Client wrapper with a function
  * `postMessage` that can be used to send a message
  * to the channel configured for the webhook.

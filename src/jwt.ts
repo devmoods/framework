@@ -1,5 +1,9 @@
 import { Request } from 'express';
 
+/**
+ * Extract a Bearer token from the HTTP Authorization header
+ * of `req`.
+ */
 export function parseAuthorizationHeader(req: Request): string | null {
   if (!req.headers.authorization) {
     return null;

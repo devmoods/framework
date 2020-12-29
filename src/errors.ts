@@ -91,6 +91,11 @@ function _errorHandler({ onError }: ErrorHandlerOptions) {
   };
 }
 
+/**
+ * Generic error handler for JSON-based apps.
+ *
+ * Composed together with the Sentry error handler.
+ */
 export function errorHandler({ onError }: ErrorHandlerOptions) {
   return errors([
     Sentry.Handlers.errorHandler({
