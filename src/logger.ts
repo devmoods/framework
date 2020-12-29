@@ -20,11 +20,21 @@ function defaultGetContext() {
   };
 }
 
+const _loggers = new Map<string, Logger>();
+
+type Logger = ReturnType<typeof createLogger>;
+
 export function createLogger({ name, getContext }: LoggerOptions) {
+  if (_loggers.has(name)) {
+    throw new Error(`A logger named ${name} already exists`);
+  }
+
   const logger = bunyan.createLogger({
     name,
     serializers: bunyan.stdSerializers,
   });
+
+  _loggers.set(name, logger);
 
   if (process.env.NODE_ENV === 'test') {
     logger.level(bunyan.FATAL + 1);
@@ -56,4 +66,16 @@ export function createLogger({ name, getContext }: LoggerOptions) {
       return logger.child(getFinalContext(), true).fatal(error, message);
     },
   };
+}
+
+export function getLogger(name: string): Logger {
+  const logger = _loggers.get(name);
+  if (!logger) {
+    return createLogger({ name });
+  }
+  return logger;
+}
+
+export function getLoggers() {
+  return _loggers;
 }
