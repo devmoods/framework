@@ -9,10 +9,10 @@ import {
   createLogger,
   createPostgres,
   createRedis,
+  createSentry,
   createSlack,
   envPort,
   errorHandler,
-  initSentry,
   route,
   sql,
   validateBody,
@@ -20,23 +20,23 @@ import {
 
 export const app = express();
 export const server = http.createServer(app);
-
-initSentry(app);
+export const sentry = createSentry();
+sentry.init(app);
 
 export const logger = createLogger({ name: 'example-app' });
-
 export const postgres = createPostgres({
   onError: (err) => {
     logger.error(err);
+    sentry.client.captureException(err);
   },
 });
 
 export const redis = createRedis({
   onError: (err) => {
     logger.error(err);
+    sentry.client.captureException(err);
   },
 });
-
 export const slack = createSlack();
 
 app.set('port', envPort());

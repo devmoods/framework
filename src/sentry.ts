@@ -5,8 +5,9 @@ import { Application } from 'express';
 /**
  * Create a pre-configured Sentry client
  */
-export function createSentry(options: Sentry.NodeOptions) {
+export function createSentry(options: Sentry.NodeOptions = {}) {
   return {
+    client: Sentry,
     init(
       app: Application,
       getOptions: (defaultOptions: Sentry.NodeOptions) => Sentry.NodeOptions = (
