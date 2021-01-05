@@ -2,7 +2,7 @@ import 'isomorphic-fetch';
 
 import request from 'supertest';
 
-import { app, onShutdown, postgres, redis } from './app';
+import { app, onShutdown, postgres } from './app';
 
 beforeAll(async () => {
   await postgres.clear(true);
@@ -73,10 +73,33 @@ test('resource not found', async () => {
 
   expect(response.body).toMatchInlineSnapshot(`
     Object {
-      "detail": "Could not find resource",
+      "detail": "Could not GET /random-page-not-found",
       "status": 404,
       "title": "Not Found",
       "type": "/api/problems/not-found",
     }
   `);
+});
+
+test('parse authorization header', async () => {
+  let response = await request(app).get('/auth-header-no-bearer');
+  expect(response.status).toEqual(200);
+  expect(response.body).toEqual({ token: null });
+
+  response = await request(app)
+    .get('/auth-header-no-bearer')
+    .set('Authorization', 'RandomToken');
+  expect(response.status).toEqual(200);
+  expect(response.body).toEqual({ token: 'RandomToken' });
+
+  response = await request(app)
+    .get('/auth-header-no-bearer')
+    .set('Authorization', 'Bearer RandomToken');
+  expect(response.status).toEqual(200);
+  expect(response.body).toEqual({ token: 'RandomToken' });
+
+  response = await request(app)
+    .get('/auth-header-no-bearer')
+    .set('Authorization', 'Invalid RandomToken');
+  expect(response.status).toEqual(400);
 });

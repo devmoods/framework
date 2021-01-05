@@ -17,6 +17,8 @@ import {
   sql,
   validateBody,
   validateQuery,
+  parseAuthorizationHeader,
+  BadRequest,
 } from '../src';
 
 export const app = express();
@@ -26,6 +28,7 @@ export const sentry = createSentry();
 sentry.init(app);
 
 export const logger = createLogger({ name: 'example-app' });
+
 export const postgres = createPostgres({
   onError: (err) => {
     logger.error(err);
@@ -39,6 +42,7 @@ export const redis = createRedis({
     sentry.client.captureException(err);
   },
 });
+
 export const slack = createSlack();
 
 app.set('port', envPort());
@@ -105,6 +109,22 @@ app.get(
   '/return-status-code',
   route(() => {
     return 202;
+  })
+);
+
+app.get(
+  '/auth-header-no-bearer',
+  route(async (req) => {
+    try {
+      return [
+        200,
+        {
+          token: parseAuthorizationHeader(req),
+        },
+      ];
+    } catch (error) {
+      throw BadRequest(`invalid token: ${error.message}`);
+    }
   })
 );
 

@@ -39,8 +39,9 @@ import helmet from 'helmet';
 import bodyParser from 'body-parser';
 import {
   errorHandler,
+  envPort,
   validateBody,
-  asyncMiddleware,
+  route,
   listen,
   withRequestContext,
   ApiError,
@@ -65,7 +66,7 @@ const slack = createSlack({
   webhookUrl: process.env.SLACK_WEBHOOK_URL!,
 });
 
-app.set('port', parseInt(process.env.PORT!, 10) || 3000);
+app.set('port', envPort());
 app.use(Sentry.Handlers.requestHandler());
 app.use(helmet());
 app.use(bodyParser.json());
@@ -73,7 +74,7 @@ app.use(withRequestContext());
 
 app.get(
   '/posts',
-  asyncMiddleware(async () => {
+  route(async () => {
     const posts = await postgres.query('SELECT * FROM posts LIMIT 10');
     return posts;
   })

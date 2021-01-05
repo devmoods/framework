@@ -4,7 +4,10 @@ import { Request } from 'express';
  * Extract a Bearer token from the HTTP Authorization header
  * of `req`.
  */
-export function parseAuthorizationHeader(req: Request): string | null {
+export function parseAuthorizationHeader(
+  req: Request,
+  requireBearerPrefix = true
+): string | null {
   if (!req.headers.authorization) {
     return null;
   }
@@ -19,6 +22,9 @@ export function parseAuthorizationHeader(req: Request): string | null {
 
   // No token given, this is not necessarilly an error case
   if (!token) {
+    if (type) {
+      return type;
+    }
     return null;
   }
 

@@ -1,33 +1,46 @@
 import * as Sentry from '@sentry/node';
 import bodyParser from 'body-parser';
-import { compose, errors } from 'compose-middleware';
+import { compose } from 'compose-middleware';
 import cookieParser from 'cookie-parser';
 import { RequestHandler } from 'express';
 import helmet from 'helmet';
 
 import { withRequestContext } from './context';
-import { ErrorHandlerOptions, NotFound, errorHandler } from './errors';
+import { ErrorHandlerOptions, NotFound } from './errors';
 
 export { bodyParser, asyncMiddleware as route };
 
-interface BeforeMiddlewareOptions {
+export interface BeforeMiddlewareOptions {
   cookies?: boolean;
+  helmet?: boolean;
+  json?: boolean;
 }
 
 /**
  * Register middleware that must come before the app routes.
  */
-export function before({ cookies = false }: BeforeMiddlewareOptions = {}) {
+export function before({
+  cookies = false,
+  helmet: useHelmet = true,
+  json = true,
+}: BeforeMiddlewareOptions = {}) {
   return compose(
     [
       Sentry.Handlers.requestHandler(),
       Sentry.Handlers.tracingHandler(),
-      helmet(),
-      bodyParser.json(),
+      useHelmet && helmet(),
+      json && bodyParser.json(),
       cookies && cookieParser(),
       withRequestContext() as any,
     ].filter(Boolean)
   );
+}
+
+export function notFound(): RequestHandler {
+  return (req, res, next) => {
+    const path = req.path;
+    next(NotFound(`Could not ${req.method} ${path}`));
+  };
 }
 
 export interface AfterMiddlewareOptions {
@@ -36,15 +49,17 @@ export interface AfterMiddlewareOptions {
 
 /**
  * Register middlewares that must come after the app routes.
+ *
+ * Currently attaches:
+ * - notFound()
  */
 export function after() {
-  const notFound: RequestHandler = (req, res, next) => {
-    next(NotFound());
-  };
-
-  return notFound;
+  return notFound();
 }
 
+/**
+ * Alias of `route()`
+ */
 export function asyncMiddleware(fn: RequestHandler): RequestHandler {
   return (req, res, next) => {
     return Promise.resolve(fn(req, res, next))

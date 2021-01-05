@@ -12,6 +12,11 @@ export interface LoggerOptions {
    * Context to attach to each log line
    */
   getContext?: () => { [key: string]: any };
+
+  /**
+   * Defaults to `process.env.NODE_ENV === 'test'`
+   */
+  silent?: () => boolean;
 }
 
 function defaultGetContext() {
@@ -24,7 +29,11 @@ const _loggers = new Map<string, Logger>();
 
 type Logger = ReturnType<typeof createLogger>;
 
-export function createLogger({ name, getContext }: LoggerOptions) {
+export function createLogger({
+  name,
+  getContext,
+  silent = () => process.env.NODE_ENV === 'test',
+}: LoggerOptions) {
   if (_loggers.has(name)) {
     throw new Error(`A logger named ${name} already exists`);
   }
@@ -36,7 +45,7 @@ export function createLogger({ name, getContext }: LoggerOptions) {
 
   _loggers.set(name, logger);
 
-  if (process.env.NODE_ENV === 'test') {
+  if (silent()) {
     logger.level(bunyan.FATAL + 1);
   }
 
