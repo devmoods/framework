@@ -36,10 +36,15 @@ export function before({
   );
 }
 
+/**
+ * Middleware that sends a 404
+ *
+ * Add this after your routes to send a 404 for all
+ * unknown routes.
+ */
 export function notFound(): RequestHandler {
   return (req, res, next) => {
-    const path = req.path;
-    next(NotFound(`Could not ${req.method} ${path}`));
+    next(NotFound(`Could not ${req.method} ${req.path}`));
   };
 }
 

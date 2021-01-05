@@ -19,6 +19,7 @@ import {
   validateQuery,
   parseAuthorizationHeader,
   BadRequest,
+  validateParams,
 } from '../src';
 
 export const app = express();
@@ -106,6 +107,19 @@ app.get(
 );
 
 app.get(
+  '/params/:limit',
+  validateParams({
+    type: 'object',
+    properties: {
+      limit: { type: 'integer', maximum: 50 },
+    },
+  }),
+  route(() => {
+    return [];
+  })
+);
+
+app.get(
   '/return-status-code',
   route(() => {
     return 202;
@@ -113,7 +127,7 @@ app.get(
 );
 
 app.get(
-  '/auth-header-no-bearer',
+  '/auth-header',
   route(async (req) => {
     try {
       return [

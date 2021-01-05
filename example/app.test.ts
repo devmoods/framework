@@ -21,8 +21,15 @@ test('show posts', async () => {
   expect(response.body).toHaveLength(0);
 });
 
-test('validate post body', async () => {
-  const response = await request(app).post('/posts').send({
+test('validate body', async () => {
+  let response = await request(app).post('/posts').send({
+    title: 'Hello World',
+    content: 'This is great',
+  });
+
+  expect(response.status).toEqual(201);
+
+  response = await request(app).post('/posts').send({
     title: 'Hello World',
   });
 
@@ -50,8 +57,19 @@ test('validate post body', async () => {
 });
 
 test('validate query', async () => {
-  const response = await request(app).get('/paginated?limit=10');
+  let response = await request(app).get('/paginated?limit=10');
   expect(response.status).toEqual(200);
+
+  response = await request(app).get('/paginated?limit=51');
+  expect(response.status).toEqual(400);
+});
+
+test('validate params', async () => {
+  let response = await request(app).get('/params/10');
+  expect(response.status).toEqual(200);
+
+  response = await request(app).get('/params/51');
+  expect(response.status).toEqual(400);
 });
 
 test('return status code from route()', async () => {
@@ -82,24 +100,24 @@ test('resource not found', async () => {
 });
 
 test('parse authorization header', async () => {
-  let response = await request(app).get('/auth-header-no-bearer');
+  let response = await request(app).get('/auth-header');
   expect(response.status).toEqual(200);
   expect(response.body).toEqual({ token: null });
 
   response = await request(app)
-    .get('/auth-header-no-bearer')
+    .get('/auth-header')
     .set('Authorization', 'RandomToken');
   expect(response.status).toEqual(200);
   expect(response.body).toEqual({ token: 'RandomToken' });
 
   response = await request(app)
-    .get('/auth-header-no-bearer')
+    .get('/auth-header')
     .set('Authorization', 'Bearer RandomToken');
   expect(response.status).toEqual(200);
   expect(response.body).toEqual({ token: 'RandomToken' });
 
   response = await request(app)
-    .get('/auth-header-no-bearer')
+    .get('/auth-header')
     .set('Authorization', 'Invalid RandomToken');
   expect(response.status).toEqual(400);
 });
