@@ -137,7 +137,7 @@ listen(server, {
   port: app.get('port'),
   logger,
   async onShutdown() {
-    await Promise.all([redis.end(), postgres.end()]);
+    await Promise.all([redis.quit(), postgres.end()]);
   },
 });
 ```
