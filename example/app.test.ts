@@ -49,6 +49,16 @@ test('validate post body', async () => {
   `);
 });
 
+test('validate query', async () => {
+  const response = await request(app).get('/paginated?limit=10');
+  expect(response.status).toEqual(200);
+});
+
+test('return status code from route()', async () => {
+  const response = await request(app).get('/return-status-code');
+  expect(response.status).toEqual(202);
+});
+
 test('create post', async () => {
   const response = await request(app).post('/posts').send({
     title: 'Hello World',

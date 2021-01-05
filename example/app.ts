@@ -16,6 +16,7 @@ import {
   route,
   sql,
   validateBody,
+  validateQuery,
 } from '../src';
 
 export const app = express();
@@ -84,6 +85,26 @@ app.post(
     slack.postMessage(`New post created with title ${title}`);
 
     return [201, post];
+  })
+);
+
+app.get(
+  '/paginated',
+  validateQuery({
+    type: 'object',
+    properties: {
+      limit: { type: 'integer', maximum: 50 },
+    },
+  }),
+  route(() => {
+    return [];
+  })
+);
+
+app.get(
+  '/return-status-code',
+  route(() => {
+    return 202;
   })
 );
 

@@ -47,7 +47,7 @@ export function validateBody(schema: Schema): RequestHandler {
 }
 
 export function validateQuery(schema: Schema): RequestHandler {
-  const validate = compileValidateSchema(schema);
+  const validate = compileValidateSchema(schema, { coerceTypes: true });
   return (req, res, next) => {
     const result = validate(req.query);
     if (!result.isValid) {
@@ -58,7 +58,7 @@ export function validateQuery(schema: Schema): RequestHandler {
 }
 
 export function validateParams(schema: Schema): RequestHandler {
-  const validate = compileValidateSchema(schema);
+  const validate = compileValidateSchema(schema, { coerceTypes: true });
   return (req, res, next) => {
     const result = validate(req.params);
     if (!result.isValid) {
@@ -78,12 +78,16 @@ type ValidationResult =
       errors: { [key: string]: any };
     };
 
-export function compileValidateSchema(schema: Schema) {
+export function compileValidateSchema(
+  schema: Schema,
+  options: Ajv.Options = {}
+) {
   const ajv = new Ajv({
     errorDataPath: 'property',
     allErrors: true,
     jsonPointers: true,
     unknownFormats: 'ignore',
+    ...options,
   });
 
   const validate = ajv.compile(schema);

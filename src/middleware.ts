@@ -48,7 +48,7 @@ export function after() {
 export function asyncMiddleware(fn: RequestHandler): RequestHandler {
   return (req, res, next) => {
     return Promise.resolve(fn(req, res, next))
-      .then((result) => {
+      .then((result: any) => {
         if (
           Array.isArray(result) &&
           (result.length === 2 || result.length === 3) &&
@@ -60,7 +60,7 @@ export function asyncMiddleware(fn: RequestHandler): RequestHandler {
           }
           res.status(status).send(body);
         } else if (typeof result === 'number') {
-          res.status(result);
+          res.status(result).end();
         } else if (typeof result !== 'undefined') {
           res.send(result);
         }
