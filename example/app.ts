@@ -21,6 +21,7 @@ import {
 export const app = express();
 export const server = http.createServer(app);
 export const sentry = createSentry();
+
 sentry.init(app);
 
 export const logger = createLogger({ name: 'example-app' });
