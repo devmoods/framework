@@ -37,12 +37,13 @@ export function makeError(status: number, detail?: string, payload?: any) {
  *
  * @see https://tools.ietf.org/html/rfc7807
  */
-export type APIProblem = {
+export interface APIProblem {
   type: string;
   title: string;
   detail?: string;
   status: number;
-} & { [key: string]: any };
+  [key: string]: any;
+}
 
 export function mapToProblem(error: Error): APIProblem {
   if (error instanceof ApiError) {

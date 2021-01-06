@@ -1,9 +1,9 @@
 import { createFetch } from '@devmoods/fetch';
 
-type SlackOptions = {
+export interface SlackOptions {
   webhookUrl?: string;
   dryRun?: boolean;
-};
+}
 
 type Message = string;
 type Blocks = unknown[];
