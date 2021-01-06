@@ -9,7 +9,7 @@ export function createSentry(options: Sentry.NodeOptions = {}) {
   return {
     client: Sentry,
     init(
-      app: Application,
+      app: Application | null,
       getOptions: (defaultOptions: Sentry.NodeOptions) => Sentry.NodeOptions = (
         defaultOptions
       ) => defaultOptions
@@ -18,8 +18,8 @@ export function createSentry(options: Sentry.NodeOptions = {}) {
         dsn: process.env.SENTRY_DSN,
         integrations: [
           new Sentry.Integrations.Http({ tracing: true }),
-          new Tracing.Integrations.Express({ app }),
-        ],
+          app && new Tracing.Integrations.Express({ app }),
+        ].filter(Boolean) as Sentry.NodeOptions['integrations'],
         tracesSampleRate: 1.0,
         ...options,
       };
