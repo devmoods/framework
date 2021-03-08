@@ -19,7 +19,9 @@ export type Schema =
       minItems?: number;
       maxItems?: number;
       minLength?: number;
+      maxLength?: number;
       pattern?: string;
+      enum?: unknown[];
       contains?: Schema;
       const?: any;
       properties?: { [key: string]: Schema };
