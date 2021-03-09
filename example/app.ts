@@ -4,8 +4,10 @@ import express from 'express';
 
 import {
   ApiError,
+  BadRequest,
   after,
   before,
+  createAuth,
   createLogger,
   createPostgres,
   createRedis,
@@ -13,13 +15,13 @@ import {
   createSlack,
   envPort,
   errorHandler,
+  hashPassword,
+  parseAuthorizationHeader,
   route,
   sql,
   validateBody,
-  validateQuery,
-  parseAuthorizationHeader,
-  BadRequest,
   validateParams,
+  validateQuery,
 } from '../src';
 
 export const app = express();
@@ -46,11 +48,38 @@ export const redis = createRedis({
 
 export const slack = createSlack();
 
+async function getUser(email: string) {
+  const USERS = new Map();
+
+  USERS.set('test@example.com', {
+    name: 'Test User',
+    password: await hashPassword('123456'),
+  });
+
+  return USERS.get(email);
+}
+
+const auth = createAuth({
+  async getUserByToken(decoded) {
+    return { name: decoded.name };
+  },
+  methods: {
+    async emailAndPassword(email, verifyPassword) {
+      const user = await getUser(email);
+      await verifyPassword(user.password);
+      return user;
+    },
+  },
+});
+
 app.set('port', envPort());
 app.use(before());
 
+app.use('/auth', auth.createRouter());
+
 app.get(
   '/',
+  auth.middleware(false),
   route(async () => {
     const posts = await postgres.all<{ title: string }>(
       sql`SELECT * FROM posts`
