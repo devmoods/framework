@@ -1,6 +1,7 @@
 import bcrypt from 'bcrypt';
 import { Request, RequestHandler, Response, Router } from 'express';
 import jwt from 'jsonwebtoken';
+import { RedisError } from 'redis';
 import { v4 } from 'uuid';
 
 import { getContext, setContext } from './context';
@@ -10,11 +11,13 @@ import { route } from './middleware';
 import { RedisClient } from './redis';
 import { validateBody } from './validate';
 
+const TOKEN_EXPIRES_IN = 3600 * 48;
+
 export function createAuthToken(
   payload: any,
   secret = process.env.APP_JWT_SECRET!
 ) {
-  return jwt.sign(payload, secret, { expiresIn: '48h' });
+  return jwt.sign(payload, secret, { expiresIn: TOKEN_EXPIRES_IN });
 }
 
 interface LoginMethods<User = any> {
@@ -35,6 +38,7 @@ export function createAuth<UserModel>({
   getUserByToken,
   methods: { emailAndPassword },
   filterUser = (x) => x,
+  redis,
 }: AuthOptions<UserModel>) {
   const useCurrentUser = () => getContext<UserModel>('currentUser');
 
@@ -67,6 +71,7 @@ export function createAuth<UserModel>({
               checkIfPasswordsMatch(realPassword, password)
             );
             const token = createAuthToken(user);
+            await redis.set(token, '1', ['EX', TOKEN_EXPIRES_IN]);
             setAccessTokenCookie(res, token);
             return [201, { token }];
           } catch (error) {
@@ -79,7 +84,11 @@ export function createAuth<UserModel>({
 
     router.get(
       '/logout',
-      route((req, res) => {
+      route(async (req, res) => {
+        const token = extractAccessTokenFromRequest(req);
+        if (token) {
+          await redis.del(token);
+        }
         setAccessTokenCookie(res, null);
         res.redirect('/');
       })
@@ -98,6 +107,11 @@ export function createAuth<UserModel>({
             return next();
           }
           throw new InvalidToken('token missing');
+        }
+
+        const valid = await redis.get(token);
+        if (!valid) {
+          throw new InvalidToken('token expired');
         }
 
         const decoded = jwt.verify(token.trim(), process.env.APP_JWT_SECRET!);

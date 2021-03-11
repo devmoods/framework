@@ -8,6 +8,7 @@
     "migrate": "./bin/migrate"
   },
   "scripts": {
+    "start": "ts-node example",
     "clean": "rm -rf dist",
     "test": "NODE_ENV=test jest",
     "build": "npm run clean && tsc --declaration --project tsconfig.build.json",
