@@ -1,7 +1,6 @@
 import bcrypt from 'bcrypt';
 import { Request, RequestHandler, Response, Router } from 'express';
 import jwt from 'jsonwebtoken';
-import { RedisError } from 'redis';
 import { v4 } from 'uuid';
 
 import { getContext, setContext } from './context';

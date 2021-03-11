@@ -1,5 +1,7 @@
 import { createFetch } from '@devmoods/fetch';
 
+import { getLogger } from './logger';
+
 export interface SlackOptions {
   webhookUrl?: string;
   dryRun?: boolean;
@@ -39,18 +41,23 @@ export function createSlack({
       return;
     }
 
-    const response = await fetch(webhookUrl, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        text: message,
-        blocks,
-      }),
-    });
+    try {
+      const response = await fetch(webhookUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          text: message,
+          blocks,
+        }),
+      });
 
-    return response.jsonData;
+      return response.jsonData;
+    } catch (error) {
+      getLogger('core').error(error);
+      throw error;
+    }
   }
 
   return {
