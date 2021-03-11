@@ -48,20 +48,29 @@ export const redis = createRedis({
 
 export const slack = createSlack();
 
-async function getUser(email: string) {
+interface User {
+  name: string;
+  password: string;
+  email: string;
+}
+
+async function getUser(email: string): Promise<User> {
   const USERS = new Map();
 
   USERS.set('test@example.com', {
     name: 'Test User',
+    email: 'test@example.com',
+    // For demo
     password: await hashPassword('123456'),
   });
 
   return USERS.get(email);
 }
 
-const auth = createAuth({
+const auth = createAuth<User>({
+  redis,
   async getUserByToken(decoded) {
-    return { name: decoded.name };
+    return decoded;
   },
   methods: {
     async emailAndPassword(email, verifyPassword) {
@@ -69,6 +78,11 @@ const auth = createAuth({
       await verifyPassword(user.password);
       return user;
     },
+  },
+  filterUser(user) {
+    return {
+      name: user.name,
+    };
   },
 });
 

@@ -7,6 +7,7 @@ import { getContext, setContext } from './context';
 import { NotFound, Unauthorized } from './errors';
 import { getLogger } from './logger';
 import { route } from './middleware';
+import { RedisClient } from './redis';
 import { validateBody } from './validate';
 
 export function createAuthToken(
@@ -16,21 +17,24 @@ export function createAuthToken(
   return jwt.sign(payload, secret, { expiresIn: '48h' });
 }
 
-interface LoginMethods {
+interface LoginMethods<User = any> {
   emailAndPassword?: (
     email: string,
     verifyPassword: (realPassword: string) => Promise<boolean>
-  ) => Promise<void>;
+  ) => Promise<User>;
 }
 
-interface AuthOptions<UserModel> {
+interface AuthOptions<UserModel extends Record<string, any>> {
   getUserByToken: (token: any) => Promise<UserModel>;
-  methods: LoginMethods;
+  methods: LoginMethods<UserModel>;
+  redis: RedisClient;
+  filterUser?: (user: UserModel) => { [key: string]: any };
 }
 
 export function createAuth<UserModel>({
   getUserByToken,
   methods: { emailAndPassword },
+  filterUser = (x) => x,
 }: AuthOptions<UserModel>) {
   const useCurrentUser = () => getContext<UserModel>('currentUser');
 
@@ -42,7 +46,7 @@ export function createAuth<UserModel>({
       middleware(),
       route(() => {
         const user = useCurrentUser()!;
-        return user;
+        return filterUser(user);
       })
     );
 
@@ -101,6 +105,7 @@ export function createAuth<UserModel>({
         setContext('currentUser', user);
         next();
       } catch (error) {
+        getLogger('core').error(error);
         next(NotFound('Invalid token'));
         return;
       }
