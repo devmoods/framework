@@ -121,13 +121,15 @@ export function compileValidateSchema(
 
 export function validateSchema(
   data: any,
-  schema: ValidationSchema
+  schema: ValidationSchema,
+  options: Ajv.Options = {}
 ): ValidationResult {
   const ajv = new Ajv({
     errorDataPath: 'property',
     allErrors: true,
     jsonPointers: true,
     unknownFormats: 'ignore',
+    ...options,
   });
 
   const valid = ajv.validate(schema, data);
