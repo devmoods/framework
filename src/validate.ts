@@ -3,7 +3,7 @@ import { RequestHandler } from 'express';
 
 import { BadRequest } from './errors';
 
-export type Schema =
+export type ValidationSchema =
   | {
       type?:
         | 'string'
@@ -22,22 +22,28 @@ export type Schema =
       maxLength?: number;
       pattern?: string;
       enum?: unknown[];
-      contains?: Schema;
+      contains?: ValidationSchema;
       const?: any;
-      properties?: { [key: string]: Schema };
+      properties?: { [key: string]: ValidationSchema };
+      items?: ValidationSchema;
       required?: string[];
-      allOf?: Schema[];
-      anyOf?: Schema[];
-      oneOf?: Schema[];
-      if?: Schema;
-      then?: Schema;
-      else?: Schema;
+      allOf?: ValidationSchema[];
+      anyOf?: ValidationSchema[];
+      oneOf?: ValidationSchema[];
+      if?: ValidationSchema;
+      then?: ValidationSchema;
+      else?: ValidationSchema;
       title?: string;
       description?: string;
     }
   | boolean;
 
-export function validateBody(schema: Schema): RequestHandler {
+/**
+ * @deprecated 2021-04-17
+ */
+export type Schema = ValidationSchema;
+
+export function validateBody(schema: ValidationSchema): RequestHandler {
   const validate = compileValidateSchema(schema);
   return (req, res, next) => {
     const result = validate(req.body);
@@ -48,7 +54,7 @@ export function validateBody(schema: Schema): RequestHandler {
   };
 }
 
-export function validateQuery(schema: Schema): RequestHandler {
+export function validateQuery(schema: ValidationSchema): RequestHandler {
   const validate = compileValidateSchema(schema, { coerceTypes: true });
   return (req, res, next) => {
     const result = validate(req.query);
@@ -59,7 +65,7 @@ export function validateQuery(schema: Schema): RequestHandler {
   };
 }
 
-export function validateParams(schema: Schema): RequestHandler {
+export function validateParams(schema: ValidationSchema): RequestHandler {
   const validate = compileValidateSchema(schema, { coerceTypes: true });
   return (req, res, next) => {
     const result = validate(req.params);
@@ -81,7 +87,7 @@ type ValidationResult =
     };
 
 export function compileValidateSchema(
-  schema: Schema,
+  schema: ValidationSchema,
   options: Ajv.Options = {}
 ) {
   const ajv = new Ajv({
@@ -113,7 +119,10 @@ export function compileValidateSchema(
   };
 }
 
-export function validateSchema(data: any, schema: Schema): ValidationResult {
+export function validateSchema(
+  data: any,
+  schema: ValidationSchema
+): ValidationResult {
   const ajv = new Ajv({
     errorDataPath: 'property',
     allErrors: true,
