@@ -1,11 +1,11 @@
 {
   "name": "@devmoods/express-extras",
-  "version": "0.7.1",
+  "version": "0.7.2",
   "description": "Kubernetes-ready utilities for rapid Node.js application development",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "bin": {
-    "migrate": "./bin/migrate"
+    "migrate": "bin/migrate"
   },
   "scripts": {
     "start": "ts-node example",
