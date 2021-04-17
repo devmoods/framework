@@ -26,11 +26,16 @@ export function withRequestContext({
 /**
  * Return a value from the request context
  */
-export function getContext<T>(key: string): T | undefined {
+export function useContext<T>(key: string): T | undefined {
   if (requestContext && requestContext.active) {
     return requestContext.get(key);
   }
 }
+
+/**
+ * @deprecated
+ */
+export const getContext = useContext;
 
 /**
  * Set a value on the request context
@@ -41,6 +46,11 @@ export function setContext<T>(key: string, value: T) {
   }
 }
 
-export function getRequestId() {
-  return getContext<string>('requestId');
+export function useRequestId() {
+  return useContext<string>('requestId');
 }
+
+/**
+ * @deprecated
+ */
+export const getRequestId = useRequestId;
