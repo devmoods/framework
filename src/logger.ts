@@ -1,6 +1,6 @@
 import bunyan from 'bunyan';
 
-import { getRequestId } from './context';
+import { useRequestId } from './context';
 
 export interface LoggerOptions {
   /**
@@ -21,7 +21,7 @@ export interface LoggerOptions {
 
 function defaultGetContext() {
   return {
-    requestId: getRequestId(),
+    requestId: useRequestId(),
   };
 }
 

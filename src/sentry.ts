@@ -14,17 +14,25 @@ export function createSentry(options: Sentry.NodeOptions = {}) {
         defaultOptions
       ) => defaultOptions
     ) {
-      const defaultOptions = {
-        dsn: process.env.SENTRY_DSN,
-        integrations: [
-          new Sentry.Integrations.Http({ tracing: true }),
-          app && new Tracing.Integrations.Express({ app }),
-        ].filter(Boolean) as Sentry.NodeOptions['integrations'],
-        tracesSampleRate: 1.0,
-        ...options,
-      };
-
-      Sentry.init(getOptions(defaultOptions));
+      Sentry.init(getOptions(createSentryOptions(app, options)));
     },
+  };
+}
+
+/**
+ * Construct sensible Sentry default options for an Express-based app.
+ */
+export function createSentryOptions(
+  app: Application | null,
+  options: Sentry.NodeOptions = {}
+) {
+  return {
+    dsn: process.env.SENTRY_DSN,
+    integrations: [
+      new Sentry.Integrations.Http({ tracing: true }),
+      app && new Tracing.Integrations.Express({ app }),
+    ].filter(Boolean) as Sentry.NodeOptions['integrations'],
+    tracesSampleRate: 1.0,
+    ...options,
   };
 }
