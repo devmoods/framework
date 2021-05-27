@@ -121,3 +121,26 @@ test('parse authorization header', async () => {
     .set('Authorization', 'Invalid RandomToken');
   expect(response.status).toEqual(400);
 });
+
+test('auth me', async () => {
+  process.env.APP_JWT_SECRET = 'test';
+  let response = await request(app).post('/auth/login').send({
+    email: 'test@example.com',
+    password: '123456',
+  });
+
+  expect(response.status).toEqual(201);
+
+  const token = response.body.token;
+  expect(token).toBeTruthy();
+
+  response = await request(app).get('/auth/me');
+
+  expect(response.status).toEqual(401);
+
+  response = await request(app)
+    .get('/auth/me')
+    .set('Authorization', `Bearer ${token}`);
+
+  expect(response.body).toEqual({ name: 'Test User' });
+});

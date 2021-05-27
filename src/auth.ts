@@ -75,7 +75,7 @@ export function createAuth<UserModel>({
             return [201, { token }];
           } catch (error) {
             getLogger('core').error(error);
-            throw Unauthorized();
+            throw Unauthorized(error.message);
           }
         })
       );
@@ -119,7 +119,7 @@ export function createAuth<UserModel>({
         next();
       } catch (error) {
         getLogger('core').error(error);
-        next(NotFound('Invalid token'));
+        next(Unauthorized('Invalid token'));
         return;
       }
     };

@@ -17,7 +17,7 @@ export const Forbidden = (detail: string = '') => makeError(403, detail);
 export const NotFound = (detail: string = 'Could not find resource') =>
   makeError(404, detail);
 
-export const Unauthorized = (detail: string = 'Invalid token') =>
+export const Unauthorized = (detail: string = 'Unauthorized') =>
   makeError(401, detail);
 
 export const Conflict = (detail: string = '') => makeError(409, detail);
