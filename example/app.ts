@@ -8,6 +8,7 @@ import {
   after,
   before,
   createAuth,
+  createEmail,
   createLogger,
   createPostgres,
   createRedis,
@@ -31,6 +32,14 @@ export const sentry = createSentry();
 sentry.init(app);
 
 export const logger = createLogger({ name: 'example-app' });
+
+export const email = createEmail({
+  host: process.env.EMAIL_HOST,
+  user: process.env.EMAIL_USER,
+  pass: process.env.EMAIL_PASS,
+  senderName: process.env.EMAIL_SENDER_NAME || '',
+  senderAddress: process.env.EMAIL_SENDER_ADDRESS || '',
+});
 
 export const postgres = createPostgres({
   onError: (err) => {
@@ -182,6 +191,19 @@ app.get(
     } catch (error) {
       throw BadRequest(`invalid token: ${error.message}`);
     }
+  })
+);
+
+app.post(
+  '/email',
+  route(async () => {
+    await email.send({
+      to: 'test@koren.im',
+      subject: 'Hello World',
+      message: 'Hi',
+    });
+
+    return 201;
   })
 );
 

@@ -1,5 +1,6 @@
 export * from './auth';
 export * from './context';
+export * from './email';
 export * from './errors';
 export * from './listen';
 export * from './logger';

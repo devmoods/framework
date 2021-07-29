@@ -1,0 +1,47 @@
+import nodemailer from 'nodemailer';
+
+import { getLogger } from './logger';
+
+export interface EmailOptions {
+  host?: string;
+  port?: string;
+  user?: string;
+  pass?: string;
+  senderName: string;
+  senderAddress: string;
+}
+
+export interface SendEmailOptions {
+  to: string;
+  subject: string;
+  message: string;
+}
+
+export function createEmail({
+  host,
+  port,
+  user,
+  pass,
+  senderName,
+  senderAddress,
+}: EmailOptions) {
+  const transporter = nodemailer.createTransport({
+    host,
+    port: parseInt(port || '587', 10),
+    secure: false,
+    auth: { user, pass },
+  });
+
+  const send = async ({ to, subject, message }: SendEmailOptions) => {
+    const result = await transporter.sendMail({
+      from: `${senderName} <${senderAddress}>`,
+      to,
+      subject,
+      text: message, // plain text
+    });
+
+    getLogger('core').info('email-sent', { email: result });
+  };
+
+  return { send };
+}
