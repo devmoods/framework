@@ -38,11 +38,6 @@ export type ValidationSchema =
     }
   | boolean;
 
-/**
- * @deprecated 2021-04-17
- */
-export type Schema = ValidationSchema;
-
 export function validateBody(schema: ValidationSchema): RequestHandler {
   const validate = compileValidateSchema(schema);
   return (req, res, next) => {
@@ -76,7 +71,7 @@ export function validateParams(schema: ValidationSchema): RequestHandler {
   };
 }
 
-type ValidationResult =
+export type ValidationResult =
   | {
       isValid: true;
       errors: null;
