@@ -64,7 +64,7 @@ Usage
           migrator.log(chalk.green('Created migration', createdMigration));
           break;
       }
-    } catch (error) {
+    } catch (error: any) {
       console.error(chalk.red(error.message));
     } finally {
       process.exit(0);

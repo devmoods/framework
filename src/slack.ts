@@ -54,7 +54,7 @@ export function createSlack({
       });
 
       return response.jsonData;
-    } catch (error) {
+    } catch (error: any) {
       getLogger('core').error(error);
       throw error;
     }

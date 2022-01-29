@@ -1,4 +1,4 @@
-import Ajv, { ErrorObject } from 'ajv';
+import Ajv, { ErrorObject, Options } from 'ajv';
 import { RequestHandler } from 'express';
 
 import { BadRequest } from './errors';
@@ -88,13 +88,10 @@ type ValidationResult =
 
 export function compileValidateSchema(
   schema: ValidationSchema,
-  options: Ajv.Options = {}
+  options: Options = {}
 ) {
   const ajv = new Ajv({
-    errorDataPath: 'property',
     allErrors: true,
-    jsonPointers: true,
-    unknownFormats: 'ignore',
     ...options,
   });
 
@@ -122,13 +119,10 @@ export function compileValidateSchema(
 export function validateSchema(
   data: any,
   schema: ValidationSchema,
-  options: Ajv.Options = {}
+  options: Options = {}
 ): ValidationResult {
   const ajv = new Ajv({
-    errorDataPath: 'property',
     allErrors: true,
-    jsonPointers: true,
-    unknownFormats: 'ignore',
     ...options,
   });
 
@@ -157,8 +151,8 @@ function transformAjvErrors(errors: ErrorObject[] | null | undefined) {
 
   return errors
     .map((error) => {
-      const { dataPath, keyword, params } = error;
-      const property = dataPath || '/';
+      const { instancePath, keyword, params } = error;
+      const property = instancePath || '/';
 
       const messageWithArgs = { message: `errors.${keyword}`, args: params };
       return [property, messageWithArgs] as const;

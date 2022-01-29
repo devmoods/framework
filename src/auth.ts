@@ -73,7 +73,7 @@ export function createAuth<UserModel>({
             await redis.set(token, '1', ['EX', TOKEN_EXPIRES_IN]);
             setAccessTokenCookie(res, token);
             return [201, { token }];
-          } catch (error) {
+          } catch (error: any) {
             getLogger('core').error(error);
             throw Unauthorized(error.message);
           }
@@ -117,7 +117,7 @@ export function createAuth<UserModel>({
         const user = await getUserByToken(decoded);
         setContext('currentUser', user);
         next();
-      } catch (error) {
+      } catch (error: any) {
         getLogger('core').error(error);
         next(Unauthorized('Invalid token'));
         return;

@@ -188,7 +188,7 @@ app.get(
           token: parseAuthorizationHeader(req),
         },
       ];
-    } catch (error) {
+    } catch (error: any) {
       throw BadRequest(`invalid token: ${error.message}`);
     }
   })

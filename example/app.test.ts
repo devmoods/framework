@@ -39,7 +39,7 @@ test('validate body', async () => {
       "detail": "Invalid Params",
       "reason": Object {
         "body": Object {
-          "/content": Array [
+          "/": Array [
             Object {
               "args": Object {
                 "missingProperty": "content",
