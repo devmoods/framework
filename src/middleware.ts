@@ -1,5 +1,8 @@
 import * as Sentry from '@sentry/node';
-import bodyParser from 'body-parser';
+import {
+  json as jsonParser,
+  urlencoded as urlencodedParser,
+} from 'body-parser';
 import { compose } from 'compose-middleware';
 import cookieParser from 'cookie-parser';
 import { RequestHandler } from 'express';
@@ -8,7 +11,7 @@ import helmet from 'helmet';
 import { withRequestContext } from './context';
 import { ErrorHandlerOptions, NotFound } from './errors';
 
-export { bodyParser, asyncMiddleware as route };
+export { urlencodedParser, jsonParser, asyncMiddleware as route };
 
 export interface BeforeMiddlewareOptions {
   cookies?: boolean;
@@ -22,14 +25,14 @@ export interface BeforeMiddlewareOptions {
 export function before({
   cookies = false,
   helmet: useHelmet = true,
-  json = true,
+  json: useJson = true,
 }: BeforeMiddlewareOptions = {}) {
   return compose(
     [
       Sentry.Handlers.requestHandler(),
       Sentry.Handlers.tracingHandler(),
       useHelmet && helmet(),
-      json && bodyParser.json(),
+      useJson && jsonParser(),
       cookies && cookieParser(),
       withRequestContext() as any,
     ].filter(Boolean)
