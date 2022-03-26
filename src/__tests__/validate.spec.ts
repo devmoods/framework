@@ -1,6 +1,6 @@
-import { Schema, validateSchema } from '../validate';
+import { ValidationSchema, validateSchema } from '../validate';
 
-const schema: Schema = {
+const schema: ValidationSchema = {
   type: 'object',
   properties: {
     name: {

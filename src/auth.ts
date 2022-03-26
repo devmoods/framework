@@ -95,6 +95,22 @@ export function createAuth<UserModel>({
       })
     );
 
+    router.get(
+      '/token/refresh',
+      middleware(false),
+      route(async (req, res) => {
+        const user = useCurrentUser()!;
+        if (!user) {
+          throw Unauthorized();
+        }
+        const { exp, iat, ...rest } = user as any;
+        const token = createAuthToken(rest);
+        await redis.set(token, '1', ['EX', tokenExpiry]);
+        setAccessTokenCookie(res, token);
+        return { token };
+      })
+    );
+
     return router;
   };
 

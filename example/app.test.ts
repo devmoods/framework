@@ -1,5 +1,6 @@
 import 'isomorphic-fetch';
 
+import { delay } from '@devmoods/fetch';
 import request from 'supertest';
 
 import { app, onShutdown, postgres } from './app';
@@ -143,4 +144,30 @@ test('auth me', async () => {
     .set('Authorization', `Bearer ${token}`);
 
   expect(response.body).toEqual({ name: 'Test User' });
+});
+
+test('auth refresh', async () => {
+  process.env.APP_JWT_SECRET = 'test';
+  let response = await request(app).post('/auth/login').send({
+    email: 'test@example.com',
+    password: '123456',
+  });
+
+  expect(response.status).toEqual(201);
+
+  const token = response.body.token;
+  expect(token).toBeTruthy();
+
+  response = await request(app).get('/auth/token/refresh');
+
+  expect(response.status).toEqual(401);
+
+  await delay(1000);
+
+  response = await request(app)
+    .get('/auth/token/refresh')
+    .set('Authorization', `Bearer ${token}`);
+
+  expect(response.body.token).toBeTruthy();
+  expect(response.body.token).not.toEqual(token);
 });

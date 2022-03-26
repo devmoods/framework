@@ -1,0 +1,9 @@
+import { createAuthToken } from '../auth';
+
+test('createAuthToken', async () => {
+  const first = createAuthToken({});
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+  const second = createAuthToken({});
+
+  expect(first).not.toEqual(second);
+});
