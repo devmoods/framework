@@ -3,8 +3,8 @@ import { Request, RequestHandler, Response, Router } from 'express';
 import jwt from 'jsonwebtoken';
 import { v4 } from 'uuid';
 
-import { getContext, setContext } from './context';
-import { NotFound, Unauthorized } from './errors';
+import { setContext, useContext } from './context';
+import { Unauthorized } from './errors';
 import { getLogger } from './logger';
 import { route } from './middleware';
 import { RedisClient } from './redis';
@@ -31,6 +31,7 @@ interface AuthOptions<UserModel extends Record<string, any>> {
   methods: LoginMethods<UserModel>;
   redis: RedisClient;
   filterUser?: (user: UserModel) => { [key: string]: any };
+  tokenExpiry?: number;
 }
 
 export function createAuth<UserModel>({
@@ -38,8 +39,9 @@ export function createAuth<UserModel>({
   methods: { emailAndPassword },
   filterUser = (x) => x,
   redis,
+  tokenExpiry = TOKEN_EXPIRES_IN,
 }: AuthOptions<UserModel>) {
-  const useCurrentUser = () => getContext<UserModel>('currentUser');
+  const useCurrentUser = () => useContext<UserModel>('currentUser');
 
   const createRouter = () => {
     const router = Router();
@@ -70,7 +72,7 @@ export function createAuth<UserModel>({
               checkIfPasswordsMatch(realPassword, password)
             );
             const token = createAuthToken(user);
-            await redis.set(token, '1', ['EX', TOKEN_EXPIRES_IN]);
+            await redis.set(token, '1', ['EX', tokenExpiry]);
             setAccessTokenCookie(res, token);
             return [201, { token }];
           } catch (error: any) {
