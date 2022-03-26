@@ -2,10 +2,12 @@ import * as Sentry from '@sentry/node';
 import * as Tracing from '@sentry/tracing';
 import { Application } from 'express';
 
+export interface SentryOptions extends Sentry.NodeOptions {}
+
 /**
  * Create a pre-configured Sentry client
  */
-export function createSentry(options: Sentry.NodeOptions = {}) {
+export function createSentry(options: SentryOptions = {}) {
   return {
     client: Sentry,
     init(
@@ -24,7 +26,7 @@ export function createSentry(options: Sentry.NodeOptions = {}) {
  */
 export function createSentryOptions(
   app: Application | null,
-  options: Sentry.NodeOptions = {}
+  options: SentryOptions = {}
 ) {
   return {
     dsn: process.env.SENTRY_DSN,
