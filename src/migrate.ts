@@ -85,7 +85,7 @@ export class Migrator {
   private postgres: ReturnType<typeof createPostgres>;
   private migrationTableName: string;
   private pathToMigrations: string;
-  private filenameRegExp = /(\d+)_(.*)\.(js|ts)/;
+  private filenameRegExp = /(\d+)_(.*)\.(js|ts|mjs|mts)/;
   private verbose: boolean;
 
   constructor({
@@ -194,7 +194,7 @@ export class Migrator {
   }
 
   queryWithLog(sql: string) {
-    this.log(chalk.yellow(sql));
+    this.log(chalk.yellow(sql.toString()));
     return this.postgres.query(sql);
   }
 
