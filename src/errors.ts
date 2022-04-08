@@ -101,6 +101,9 @@ export function errorHandler({ onError }: ErrorHandlerOptions) {
   return errors([
     Sentry.Handlers.errorHandler({
       shouldHandleError(error) {
+        if (error instanceof ApiError && error.status! < 500) {
+          return false;
+        }
         return process.env.NODE_ENV === 'production';
       },
     }) as any,
