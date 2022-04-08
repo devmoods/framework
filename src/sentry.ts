@@ -2,6 +2,8 @@ import * as Sentry from '@sentry/node';
 import * as Tracing from '@sentry/tracing';
 import { Application } from 'express';
 
+export type { Sentry };
+
 export interface SentryOptions extends Sentry.NodeOptions {}
 
 /**
