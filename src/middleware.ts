@@ -31,7 +31,14 @@ export function before({
     [
       Sentry.Handlers.requestHandler(),
       Sentry.Handlers.tracingHandler(),
-      useHelmet && helmet(),
+      useHelmet &&
+        helmet({
+          contentSecurityPolicy: {
+            directives: {
+              'img-src': ["'self'", 'data:', 'blob:'],
+            },
+          },
+        }),
       useJson && jsonParser(),
       cookies && cookieParser(),
       withRequestContext() as any,
