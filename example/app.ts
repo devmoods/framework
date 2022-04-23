@@ -108,6 +108,8 @@ app.get(
       sql`SELECT * FROM posts`
     );
 
+    await redis.set('foo', 'bar');
+
     logger.info('Hello World');
 
     return [200, posts];

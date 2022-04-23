@@ -72,7 +72,7 @@ export function createAuth<UserModel>({
               checkIfPasswordsMatch(realPassword, password)
             );
             const token = createAuthToken(user);
-            await redis.set(token, '1', ['EX', tokenExpiry]);
+            await redis.set(token, '1', { EX: tokenExpiry });
             setAccessTokenCookie(res, token);
             return [201, { token }];
           } catch (error: any) {
@@ -105,7 +105,7 @@ export function createAuth<UserModel>({
         }
         const { exp, iat, ...rest } = user as any;
         const token = createAuthToken(rest);
-        await redis.set(token, '1', ['EX', tokenExpiry]);
+        await redis.set(token, '1', { EX: tokenExpiry });
         setAccessTokenCookie(res, token);
         return { token };
       })

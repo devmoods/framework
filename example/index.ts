@@ -1,8 +1,14 @@
 import { listen } from '../src';
-import { app, logger, onShutdown, server } from './app';
+import { app, logger, onShutdown, redis, server } from './app';
 
-listen(server, {
-  port: app.get('port'),
-  logger,
-  onShutdown,
-});
+async function main() {
+  await redis.connect();
+
+  listen(server, {
+    port: app.get('port'),
+    logger,
+    onShutdown,
+  });
+}
+
+main();

@@ -1,4 +1,4 @@
-import { createNodeRedisClient } from 'handy-redis';
+import { createClient } from 'redis';
 
 export type RedisClient = ReturnType<typeof createRedis>;
 
@@ -11,7 +11,7 @@ export function createRedis({
   url = process.env.REDIS_URL!,
   onError,
 }: RedisOptions) {
-  const client = createNodeRedisClient(url);
-  client.nodeRedis.on('error', onError);
+  const client = createClient({ url });
+  client.on('error', onError);
   return client;
 }
