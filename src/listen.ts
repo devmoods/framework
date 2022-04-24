@@ -22,7 +22,7 @@ export function listen(
     port: number;
     logger: ReturnType<typeof createLogger>;
     onShutdown?: () => void | Promise<void>;
-    isHealthy?: () => Promise<unknown> | unknown;
+    healthCheck?: () => Promise<void>;
   }
 ) {
   createTerminus(server, {
@@ -44,9 +44,12 @@ export function listen(
       options.logger.info('sent service not available message to client.');
     },
     healthChecks: {
-      '/health': async () => {
-        const content = await options?.isHealthy?.();
-        return content;
+      '/health': async ({ state }) => {
+        if (state.isShuttingDown) {
+          return false;
+        }
+
+        await options?.healthCheck?.();
       },
     },
   });

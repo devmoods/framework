@@ -222,6 +222,10 @@ app.use(
   })
 );
 
+export async function healthCheck() {
+  await postgres.query('SELECT 1');
+}
+
 export async function onShutdown() {
   await Promise.all([redis.quit(), postgres.end()]);
 }
