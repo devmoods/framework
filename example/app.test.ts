@@ -3,7 +3,7 @@ import 'isomorphic-fetch';
 import { delay } from '@devmoods/fetch';
 import request from 'supertest';
 
-import { app, onShutdown, postgres } from './app';
+import { app, onShutdown, postgres, redis } from './app';
 
 beforeAll(async () => {
   await postgres.clear(true);
@@ -12,6 +12,7 @@ beforeAll(async () => {
       'CREATE TABLE posts (id SERIAL PRIMARY KEY, title text, content text)'
     );
   });
+  await redis.connect();
 });
 
 afterAll(onShutdown);
