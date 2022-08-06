@@ -27,10 +27,10 @@ interface LoginMethods<User = any> {
 }
 
 interface AuthOptions<UserModel extends Record<string, any>> {
-  getUserByToken: (token: any) => Promise<UserModel>;
+  getUserByToken: (token: Record<string, any>) => Promise<UserModel>;
   methods: LoginMethods<UserModel>;
   redis: RedisClient;
-  filterUser?: (user: UserModel) => { [key: string]: any };
+  filterUser?: (user: UserModel) => Partial<UserModel>;
   tokenExpiry?: number;
 }
 
@@ -71,7 +71,7 @@ export function createAuth<UserModel>({
             const user = await emailAndPassword(email, (realPassword) =>
               checkIfPasswordsMatch(realPassword, password)
             );
-            const token = createAuthToken(user);
+            const token = createAuthToken(filterUser(user));
             await redis.set(token, '1', { EX: tokenExpiry });
             setAccessTokenCookie(res, token);
             return [201, { token }];
@@ -132,7 +132,10 @@ export function createAuth<UserModel>({
         }
 
         const decoded = jwt.verify(token.trim(), process.env.APP_JWT_SECRET!);
-        const user = await getUserByToken(decoded);
+        if (typeof decoded === 'string') {
+          throw new Error('Failed to decode token');
+        }
+        const user = await getUserByToken({ ...decoded });
         setContext('currentUser', user);
         next();
       } catch (error: any) {

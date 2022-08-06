@@ -79,7 +79,7 @@ async function getUser(email: string): Promise<User> {
 const auth = createAuth<User>({
   redis,
   async getUserByToken(decoded) {
-    return decoded;
+    return decoded as User;
   },
   methods: {
     async emailAndPassword(email, verifyPassword) {
