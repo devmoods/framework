@@ -37,13 +37,13 @@ test('validate body', async () => {
 
   expect(response.status).toEqual(400);
   expect(response.body).toMatchInlineSnapshot(`
-    Object {
+    {
       "detail": "Invalid Params",
-      "reason": Object {
-        "body": Object {
-          "/": Array [
-            Object {
-              "args": Object {
+      "reason": {
+        "body": {
+          "/": [
+            {
+              "args": {
                 "missingProperty": "content",
               },
               "message": "errors.required",
@@ -92,7 +92,7 @@ test('resource not found', async () => {
   const response = await request(app).get('/random-page-not-found');
 
   expect(response.body).toMatchInlineSnapshot(`
-    Object {
+    {
       "detail": "Could not GET /random-page-not-found",
       "status": 404,
       "title": "Not Found",

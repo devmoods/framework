@@ -34,7 +34,7 @@ interface AuthOptions<UserModel extends Record<string, any>> {
   tokenExpiry?: number;
 }
 
-export function createAuth<UserModel>({
+export function createAuth<UserModel extends Record<string, any>>({
   getUserByToken,
   methods: { emailAndPassword },
   filterUser = (x) => x,
