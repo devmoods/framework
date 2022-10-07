@@ -29,7 +29,7 @@ export function listen(
     timeout: FORCE_EXIT_TIMEOUT,
     signals: ['SIGTERM', 'SIGINT'],
     async onShutdown() {
-      options.logger.info('cleanup finished. shutting down.');
+      options.logger.info('app shutting down');
     },
     beforeShutdown() {
       return new Promise((resolve) => {
@@ -37,11 +37,11 @@ export function listen(
       });
     },
     async onSignal() {
-      options.logger.info('received termination signal. starting cleanup.');
+      options.logger.info('app received shutdown signal');
       await options?.onShutdown?.();
     },
     async onSendFailureDuringShutdown() {
-      options.logger.info('sent service not available message to client.');
+      options.logger.info('app sent service not available message to client');
     },
     healthChecks: {
       '/health': async ({ state }) => {
