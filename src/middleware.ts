@@ -6,7 +6,7 @@ import {
 import { compose } from 'compose-middleware';
 import cookieParser from 'cookie-parser';
 import { RequestHandler } from 'express';
-import helmet from 'helmet';
+import helmet, { HelmetOptions } from 'helmet';
 
 import { withRequestContext } from './context';
 import { ErrorHandlerOptions, NotFound } from './errors';
@@ -35,7 +35,17 @@ export function before({
         helmet({
           contentSecurityPolicy: {
             directives: {
+              'default-src': ["'self'"],
+              'base-uri': ["'self'"],
+              'font-src': ["'self'", 'https:', 'data:'],
+              'form-action': ["'self'"],
+              'frame-ancestors': ["'self'"],
               'img-src': ["'self'", 'data:', 'blob:'],
+              'object-src': ["'none'"],
+              'script-src': ["'self'"],
+              'script-src-attr': ["'none'"],
+              'style-src': ["'self'", 'https:', "'unsafe-inline'"],
+              'upgrade-insecure-requests': [],
             },
           },
         }),
