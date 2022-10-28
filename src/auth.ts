@@ -128,6 +128,9 @@ export function createAuth<UserModel extends Record<string, any>>({
 
         const valid = await redis.get(token);
         if (!valid) {
+          if (!authorize) {
+            return next();
+          }
           throw new InvalidToken('token expired');
         }
 
