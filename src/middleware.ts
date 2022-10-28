@@ -37,6 +37,7 @@ export function before({
             directives: {
               'default-src': ["'self'"],
               'base-uri': ["'self'"],
+              'connect-src': ["'self'", 'ws:'],
               'font-src': ["'self'", 'https:', 'data:'],
               'form-action': ["'self'"],
               'frame-ancestors': ["'self'"],
