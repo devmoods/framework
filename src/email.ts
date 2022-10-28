@@ -11,9 +11,7 @@ export interface EmailOptions {
   senderAddress: string;
 }
 
-export interface SendEmailOptions {
-  to: string;
-  subject: string;
+export interface SendEmailOptions extends nodemailer.SendMailOptions {
   message: string;
 }
 
@@ -32,12 +30,13 @@ export function createEmail({
     auth: { user, pass },
   });
 
-  const send = async ({ to, subject, message }: SendEmailOptions) => {
+  const send = async ({ to, subject, message, ...rest }: SendEmailOptions) => {
     const result = await transporter.sendMail({
       from: `${senderName} <${senderAddress}>`,
       to,
       subject,
-      text: message, // plain text
+      text: message, // plain text,
+      ...rest,
     });
 
     getLogger('core').info('email-sent', { email: result });
