@@ -42,7 +42,12 @@ export function before({
               'frame-ancestors': ["'self'"],
               'img-src': ["'self'", 'data:', 'blob:'],
               'object-src': ["'none'"],
-              'script-src': ["'self'"],
+              'script-src': [
+                "'self'",
+                ...(process.env.NODE_ENV !== 'production'
+                  ? ["'unsafe-inline'"]
+                  : []),
+              ],
               'script-src-attr': ["'none'"],
               'style-src': ["'self'", 'https:', "'unsafe-inline'"],
               'upgrade-insecure-requests': [],
