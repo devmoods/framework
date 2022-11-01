@@ -6,7 +6,7 @@ import {
 import { compose } from 'compose-middleware';
 import cookieParser from 'cookie-parser';
 import { RequestHandler } from 'express';
-import helmet, { HelmetOptions } from 'helmet';
+import helmet from 'helmet';
 
 import { withRequestContext } from './context';
 import { ErrorHandlerOptions, NotFound } from './errors';
@@ -17,6 +17,7 @@ export interface BeforeMiddlewareOptions {
   cookies?: boolean;
   helmet?: boolean;
   json?: boolean;
+  allowUnsafeInlineScripts?: boolean;
 }
 
 /**
@@ -26,6 +27,7 @@ export function before({
   cookies = false,
   helmet: useHelmet = true,
   json: useJson = true,
+  allowUnsafeInlineScripts = false,
 }: BeforeMiddlewareOptions = {}) {
   return compose(
     [
@@ -45,9 +47,7 @@ export function before({
               'object-src': ["'none'"],
               'script-src': [
                 "'self'",
-                ...(process.env.NODE_ENV !== 'production'
-                  ? ["'unsafe-inline'"]
-                  : []),
+                ...(allowUnsafeInlineScripts ? ["'unsafe-inline'"] : []),
               ],
               'script-src-attr': ["'none'"],
               'style-src': ["'self'", 'https:', "'unsafe-inline'"],
