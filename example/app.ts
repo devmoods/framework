@@ -6,6 +6,7 @@ import {
   ApiError,
   BadRequest,
   after,
+  attachSentryClientToLoggers,
   before,
   createAuth,
   createEmail,
@@ -28,6 +29,8 @@ import {
 export const app = express();
 export const server = http.createServer(app);
 export const sentry = createSentry();
+
+attachSentryClientToLoggers(sentry.client);
 
 sentry.init(app);
 

@@ -6,6 +6,8 @@ export type { Sentry };
 
 export interface SentryOptions extends Sentry.NodeOptions {}
 
+export type CreateSentry = ReturnType<typeof createSentry>;
+
 /**
  * Create a pre-configured Sentry client
  */

@@ -1,6 +1,7 @@
 import bunyan from 'bunyan';
 
 import { useRequestId } from './context';
+import { CreateSentry } from './sentry';
 
 export interface LoggerOptions {
   /**
@@ -26,8 +27,15 @@ function defaultGetContext() {
 }
 
 const _loggers = new Map<string, Logger>();
+let _sentryClient: CreateSentry['client'] | undefined;
 
-type Logger = ReturnType<typeof createLogger>;
+export function attachSentryClientToLoggers(
+  sentryClient: CreateSentry['client']
+) {
+  _sentryClient = sentryClient;
+}
+
+export type Logger = ReturnType<typeof createLogger>;
 
 export function createLogger({
   name,
@@ -67,12 +75,28 @@ export function createLogger({
       return logger.child(getFinalContext(), true).warn(context, message);
     },
     error(error: Error | null, message?: string) {
+      const context = getFinalContext();
+
+      if (_sentryClient != null) {
+        _sentryClient.captureException(error, {
+          tags: context,
+        });
+      }
+
       return logger
-        .child(getFinalContext(), true)
+        .child(context, true)
         .error(error, message || error?.message);
     },
     fatal(error: Error | null, message?: string) {
-      return logger.child(getFinalContext(), true).fatal(error, message);
+      const context = getFinalContext();
+
+      if (_sentryClient != null) {
+        _sentryClient.captureException(error, {
+          tags: context,
+        });
+      }
+
+      return logger.child(context, true).fatal(error, message);
     },
   };
 }
