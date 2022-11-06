@@ -49,7 +49,12 @@ export function listen(
           return false;
         }
 
-        await options?.healthCheck?.();
+        try {
+          await options?.healthCheck?.();
+        } catch (error: any) {
+          options.logger.error(error, 'health check failed');
+          throw error;
+        }
       },
     },
   });
