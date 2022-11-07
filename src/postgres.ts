@@ -44,8 +44,6 @@ export function createPostgres({
         makeQueryFunctions(client.query.bind(client))
       );
       return result;
-    } catch (error) {
-      throw error;
     } finally {
       client.release();
     }

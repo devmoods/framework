@@ -2,7 +2,7 @@ import * as Sentry from '@sentry/node';
 import bodyParser from 'body-parser';
 import { compose } from 'compose-middleware';
 import cookieParser from 'cookie-parser';
-import { RequestHandler } from 'express';
+import type { RequestHandler } from 'express';
 import helmet from 'helmet';
 
 import { withRequestContext } from './context.js';
@@ -100,7 +100,7 @@ export function asyncMiddleware(fn: RequestHandler): RequestHandler {
           typeof result[0] === 'number'
         ) {
           const [status, body, headers = {}] = result;
-          for (const header in headers) {
+          for (const header of Object.keys(headers)) {
             res.setHeader(header, headers[header]);
           }
           res.status(status).send(body);

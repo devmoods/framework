@@ -1,7 +1,10 @@
-#!/usr/bin/env node
+#!/usr/bin/env -S node --loader ts-node/esm
 
 import 'dotenv/config';
 
-import { cli } from '../dist/migrate.js';
+async function run() {
+  const { cli } = await import('../dist/migrate.js');
+  cli();
+}
 
-cli();
+run();

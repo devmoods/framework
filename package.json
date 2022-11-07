@@ -11,6 +11,7 @@
   "scripts": {
     "start": "ts-node --esm example/index.ts",
     "clean": "rm -rf dist",
+    "lint": "eslint src",
     "test": "NODE_ENV=test jest",
     "build": "npm run clean && tsc --project tsconfig.build.json",
     "prepublishOnly": "npm run clean && npm run build",
@@ -33,9 +34,16 @@
   ],
   "license": "ISC",
   "devDependencies": {
+    "@devmoods/eslint-config": "^1.0.0",
     "@types/jest": "29.2.2",
     "@types/node": "18.11.9",
     "@types/supertest": "2.0.12",
+    "@typescript-eslint/eslint-plugin": "^5.42.0",
+    "eslint": "^8.27.0",
+    "eslint-plugin-jsx-a11y": "^6.6.1",
+    "eslint-plugin-prettier": "^4.2.1",
+    "eslint-plugin-react": "^7.31.10",
+    "eslint-plugin-react-hooks": "^4.6.0",
     "import-sort-cli": "6.0.0",
     "import-sort-style-module": "6.0.0",
     "isomorphic-fetch": "3.0.0",
@@ -83,6 +91,14 @@
   "importSort": {
     ".js, .jsx, .ts, .tsx": {
       "style": "module"
+    }
+  },
+  "eslintConfig": {
+    "extends": "@devmoods/eslint-config",
+    "rules": {
+      "@typescript-eslint/consistent-type-imports": "warn",
+      "@typescript-eslint/no-shadow": "off",
+      "react-hooks/rules-of-hooks": "off"
     }
   }
 }

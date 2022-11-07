@@ -1,6 +1,6 @@
 import * as Sentry from '@sentry/node';
 import * as Tracing from '@sentry/tracing';
-import { Application } from 'express';
+import { type Application } from 'express';
 
 export type { Sentry };
 

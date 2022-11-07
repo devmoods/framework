@@ -1,5 +1,10 @@
-import bcrypt from 'bcrypt';
-import { Request, RequestHandler, Response, Router } from 'express';
+import * as bcrypt from 'bcrypt';
+import {
+  type Request,
+  type RequestHandler,
+  type Response,
+  Router,
+} from 'express';
 import jwt from 'jsonwebtoken';
 import { v4 } from 'uuid';
 
@@ -7,7 +12,7 @@ import { setContext, useContext } from './context.js';
 import { Unauthorized } from './errors.js';
 import { getLogger } from './logger.js';
 import { route } from './middleware.js';
-import { RedisClient } from './redis.js';
+import type { RedisClient } from './redis.js';
 import { validateBody } from './validate.js';
 
 const TOKEN_EXPIRES_IN = 3600 * 48;

@@ -1,6 +1,6 @@
 import * as Sentry from '@sentry/node';
 import { errors } from 'compose-middleware';
-import { NextFunction, Request, Response } from 'express';
+import type { NextFunction, Request, Response } from 'express';
 import { STATUS_CODES } from 'node:http';
 
 export class ApiError extends Error {

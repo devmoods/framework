@@ -1,8 +1,7 @@
-import http from 'http';
-
 import { createTerminus } from '@godaddy/terminus';
+import type * as http from 'node:http';
 
-import { createLogger } from './logger.js';
+import { type Logger } from './logger.js';
 
 const READINESS_PERIOD_MS =
   parseInt(process.env.DM_READINESS_PERIOD_MS || '', 10) || 0;
@@ -20,7 +19,7 @@ export function listen(
   server: http.Server,
   options: {
     port: number;
-    logger: ReturnType<typeof createLogger>;
+    logger: Logger;
     onShutdown?: () => void | Promise<void>;
     healthCheck?: () => Promise<void>;
   }

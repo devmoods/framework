@@ -1,4 +1,4 @@
-import { Application } from 'express';
+import type { Application } from 'express';
 
 function split(value: any): string {
   if (typeof value === 'string') {
@@ -8,9 +8,9 @@ function split(value: any): string {
   } else {
     const match = value
       .toString()
-      .replace('\\/?', '')
-      .replace('(?=\\/|$)', '$')
-      .match(/^\/\^((?:\\[.*+?^${}()|[\]\\\/]|[^.*+?^${}()|[\]\\\/])*)\$\//);
+      .replace('/?', '')
+      .replace('(?=/|$)', '$')
+      .match(/^\/\^((?:\[.*+?^${}()|[\]\\/]|[^.*+?^${}()|[\]\\/])*)\$\//);
 
     return match
       ? match[1].replace(/\\(.)/g, '$1')

@@ -28,7 +28,7 @@ Usage
     }
   );
 
-  let verbose = !cli.flags.silent;
+  const verbose = !cli.flags.silent;
 
   const args = cli.input.slice();
   const action = args.shift();
@@ -59,10 +59,11 @@ Usage
           migrator.log(chalk.green('Migrations table was successfully setup.'));
           break;
 
-        case 'create':
+        case 'create': {
           const createdMigration = await migrator.create(args[0]);
           migrator.log(chalk.green('Created migration', createdMigration));
           break;
+        }
       }
     } catch (error: any) {
       console.error(chalk.red(error.message));
@@ -199,7 +200,7 @@ export class Migrator {
   }
 
   async migrate(migration: Migration, direction: 'up' | 'down') {
-    const migrator = require(migration.filename);
+    const migrator = await import(migration.filename);
 
     if (!migrator.up || !migrator.down) {
       throw new Error(

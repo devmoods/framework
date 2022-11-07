@@ -1,5 +1,5 @@
-import _Ajv, { ErrorObject, Options } from 'ajv';
-import { RequestHandler } from 'express';
+import _Ajv, { type ErrorObject, type Options } from 'ajv';
+import { type RequestHandler } from 'express';
 
 import { BadRequest } from './errors.js';
 
