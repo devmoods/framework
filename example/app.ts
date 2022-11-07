@@ -107,7 +107,10 @@ app.use('/auth', auth.createRouter());
 app.get(
   '/docs',
   route(() => {
-    return listRoutes(app);
+    return {
+      routes: listRoutes(app),
+      env: JSON.parse(JSON.stringify(process.env)),
+    };
   })
 );
 
