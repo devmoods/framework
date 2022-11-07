@@ -24,6 +24,7 @@ Usage
 `,
     {
       description: 'PostgreSQL migration tool',
+      importMeta: import.meta,
     }
   );
 
