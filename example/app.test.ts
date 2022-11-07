@@ -3,7 +3,7 @@ import 'isomorphic-fetch';
 import { delay } from '@devmoods/fetch';
 import request from 'supertest';
 
-import { app, onShutdown, postgres, redis } from './app';
+import { app, onShutdown, postgres, redis } from './app.js';
 
 beforeAll(async () => {
   await postgres.clear(true);

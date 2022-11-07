@@ -1,15 +1,14 @@
 import * as Sentry from '@sentry/node';
-import {
-  json as jsonParser,
-  urlencoded as urlencodedParser,
-} from 'body-parser';
+import bodyParser from 'body-parser';
 import { compose } from 'compose-middleware';
 import cookieParser from 'cookie-parser';
 import { RequestHandler } from 'express';
 import helmet from 'helmet';
 
-import { withRequestContext } from './context';
-import { ErrorHandlerOptions, NotFound } from './errors';
+import { withRequestContext } from './context.js';
+import { type ErrorHandlerOptions, NotFound } from './errors.js';
+
+const { urlencoded: urlencodedParser, json: jsonParser } = bodyParser;
 
 export { urlencodedParser, jsonParser, asyncMiddleware as route };
 

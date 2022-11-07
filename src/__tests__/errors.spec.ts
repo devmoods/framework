@@ -1,4 +1,4 @@
-import { DoesNotExistError, MultipleRowsReturnedError } from '../postgres';
+import { DoesNotExistError, MultipleRowsReturnedError } from '../postgres.js';
 
 test('DoesNotExistError', () => {
   const error = new DoesNotExistError('Hello World');

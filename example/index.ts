@@ -1,5 +1,5 @@
-import { listen } from '../src';
-import { app, healthCheck, logger, onShutdown, redis, server } from './app';
+import { listen } from '../src/index.js';
+import { app, healthCheck, logger, onShutdown, redis, server } from './app.js';
 
 async function main() {
   await redis.connect();

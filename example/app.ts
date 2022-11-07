@@ -18,13 +18,14 @@ import {
   envPort,
   errorHandler,
   hashPassword,
+  listRoutes,
   parseAuthorizationHeader,
   route,
   sql,
   validateBody,
   validateParams,
   validateQuery,
-} from '../src';
+} from '../src/index.js';
 
 export const app = express();
 export const server = http.createServer(app);
@@ -102,6 +103,13 @@ app.set('port', envPort());
 app.use(before());
 
 app.use('/auth', auth.createRouter());
+
+app.get(
+  '/docs',
+  route(() => {
+    return listRoutes(app);
+  })
+);
 
 app.get(
   '/',

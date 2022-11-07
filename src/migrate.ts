@@ -1,10 +1,9 @@
-import { promises as fs } from 'fs';
-import path from 'path';
-
 import chalk from 'chalk';
 import meow from 'meow';
+import { promises as fs } from 'node:fs';
+import * as path from 'node:path';
 
-import { createPostgres } from './postgres';
+import { createPostgres } from './postgres.js';
 
 interface Migration {
   name: string;

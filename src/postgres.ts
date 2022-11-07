@@ -1,7 +1,7 @@
-import { Pool, PoolConfig } from 'pg';
-import { SQL, SQLStatement } from 'sql-template-strings';
+import pg from 'pg';
+import { SQL, type SQLStatement } from 'sql-template-strings';
 
-export interface PostgresOptions extends PoolConfig {
+export interface PostgresOptions extends pg.PoolConfig {
   onError?: (error: Error, client: any) => void;
 }
 
@@ -30,7 +30,7 @@ export function createPostgres({
   onError = () => {},
   ...config
 }: PostgresOptions = {}) {
-  const pool = new Pool(config);
+  const pool = new pg.Pool(config);
   pool.on('error', onError);
 
   const defaultQuery = pool.query.bind(pool);

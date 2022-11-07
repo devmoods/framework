@@ -1,7 +1,7 @@
 import bunyan from 'bunyan';
 
-import { useRequestId } from './context';
-import { CreateSentry } from './sentry';
+import { useRequestId } from './context.js';
+import type { CreateSentry } from './sentry.js';
 
 export interface LoggerOptions {
   /**

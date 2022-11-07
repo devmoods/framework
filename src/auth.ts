@@ -3,12 +3,12 @@ import { Request, RequestHandler, Response, Router } from 'express';
 import jwt from 'jsonwebtoken';
 import { v4 } from 'uuid';
 
-import { setContext, useContext } from './context';
-import { Unauthorized } from './errors';
-import { getLogger } from './logger';
-import { route } from './middleware';
-import { RedisClient } from './redis';
-import { validateBody } from './validate';
+import { setContext, useContext } from './context.js';
+import { Unauthorized } from './errors.js';
+import { getLogger } from './logger.js';
+import { route } from './middleware.js';
+import { RedisClient } from './redis.js';
+import { validateBody } from './validate.js';
 
 const TOKEN_EXPIRES_IN = 3600 * 48;
 

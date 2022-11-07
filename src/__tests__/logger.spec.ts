@@ -1,4 +1,4 @@
-import { createLogger, getLogger, getLoggers } from '../logger';
+import { createLogger, getLogger, getLoggers } from '../logger.js';
 
 test('createLogger', () => {
   createLogger({ name: 'foo' });

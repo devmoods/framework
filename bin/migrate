@@ -1,9 +1,0 @@
-#!/usr/bin/env node
-
-require('dotenv').config({
-  allowEmptyValues: true,
-});
-
-require('ts-node').register({});
-const { cli } = require('../dist/migrate.js');
-cli();

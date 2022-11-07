@@ -2,7 +2,7 @@ import http from 'http';
 
 import { createTerminus } from '@godaddy/terminus';
 
-import { createLogger } from './logger';
+import { createLogger } from './logger.js';
 
 const READINESS_PERIOD_MS =
   parseInt(process.env.DM_READINESS_PERIOD_MS || '', 10) || 0;

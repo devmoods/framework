@@ -1,4 +1,4 @@
-import { ValidationSchema, validateSchema } from '../validate';
+import { ValidationSchema, validateSchema } from '../validate.js';
 
 const schema: ValidationSchema = {
   type: 'object',

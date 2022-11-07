@@ -2,16 +2,17 @@
   "name": "@devmoods/express-extras",
   "version": "0.13.9",
   "description": "Kubernetes-ready utilities for rapid Node.js application development",
+  "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "bin": {
-    "migrate": "bin/migrate"
+    "migrate": "bin/migrate.js"
   },
   "scripts": {
-    "start": "ts-node example",
+    "start": "ts-node --esm example/index.ts",
     "clean": "rm -rf dist",
     "test": "NODE_ENV=test jest",
-    "build": "npm run clean && tsc --declaration --project tsconfig.build.json",
+    "build": "npm run clean && tsc --project tsconfig.build.json",
     "prepublishOnly": "npm run clean && npm run build",
     "prettier": "prettier --write '**/*.{js,css,md,ts,tsx}'",
     "import-sort": "import-sort --write '**/*.{js,jsx,ts,tsx}'",

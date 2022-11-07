@@ -1,6 +1,6 @@
-import crypto from 'crypto';
+import * as crypto from 'node:crypto';
 
-import { createSlack } from '../slack';
+import { createSlack } from '../slack.js';
 
 // @ts-ignore
 globalThis.crypto = crypto;

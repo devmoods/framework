@@ -1,7 +1,9 @@
-import Ajv, { ErrorObject, Options } from 'ajv';
+import _Ajv, { ErrorObject, Options } from 'ajv';
 import { RequestHandler } from 'express';
 
-import { BadRequest } from './errors';
+import { BadRequest } from './errors.js';
+
+const Ajv = _Ajv as unknown as typeof _Ajv.default;
 
 export type ValidationSchema =
   | {

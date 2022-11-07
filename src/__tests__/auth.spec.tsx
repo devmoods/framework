@@ -1,4 +1,4 @@
-import { createAuthToken } from '../auth';
+import { createAuthToken } from '../auth.js';
 
 test('createAuthToken', async () => {
   process.env.APP_JWT_SECRET = 'test';

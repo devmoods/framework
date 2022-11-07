@@ -1,6 +1,6 @@
 import * as nodemailer from 'nodemailer';
 
-import { getLogger } from './logger';
+import { getLogger } from './logger.js';
 
 export interface EmailOptions {
   host?: string;
