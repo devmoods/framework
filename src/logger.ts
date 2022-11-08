@@ -3,6 +3,8 @@ import bunyan from 'bunyan';
 import { useRequestId } from './context.js';
 import type { CreateSentry } from './sentry.js';
 
+export type LoggerContext = Record<string, any>;
+
 export interface LoggerOptions {
   /**
    * Name of the logger
@@ -12,18 +14,12 @@ export interface LoggerOptions {
   /**
    * Context to attach to each log line
    */
-  getContext?: () => { [key: string]: any };
+  getContext?: () => LoggerContext;
 
   /**
    * Defaults to `process.env.NODE_ENV === 'test'`
    */
   silent?: () => boolean;
-}
-
-function defaultGetContext() {
-  return {
-    requestId: useRequestId(),
-  };
 }
 
 const _loggers = new Map<string, Logger>();
@@ -33,6 +29,19 @@ export function attachSentryClientToLoggers(
   sentryClient: CreateSentry['client']
 ) {
   _sentryClient = sentryClient;
+}
+
+let _globalGetContext: (() => LoggerContext) | undefined;
+
+export function setGlobalLoggerContext(getContext: () => LoggerContext) {
+  _globalGetContext = getContext;
+}
+
+function defaultGetContext() {
+  return {
+    requestId: useRequestId(),
+    ..._globalGetContext?.(),
+  };
 }
 
 export type Logger = ReturnType<typeof createLogger>;
