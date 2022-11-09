@@ -2,6 +2,8 @@ import { createFetch } from '@devmoods/fetch';
 
 import { getLogger } from './logger.js';
 
+const logger = getLogger();
+
 export interface SlackOptions {
   webhookUrl?: string;
   dryRun?: boolean;
@@ -38,6 +40,7 @@ export function createSlack({
    */
   async function postMessage(message: Message, blocks?: Blocks) {
     if (dryRun) {
+      logger.info('slack post message (dry run)', { message });
       return;
     }
 
@@ -55,7 +58,7 @@ export function createSlack({
 
       return response.jsonData;
     } catch (error: any) {
-      getLogger('core').error(error);
+      logger.error(error);
       throw error;
     }
   }
