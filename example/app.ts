@@ -5,6 +5,7 @@ import express from 'express';
 import {
   ApiError,
   BadRequest,
+  DoesNotExistError,
   after,
   attachSentryClientToLoggers,
   before,
@@ -77,7 +78,12 @@ async function getUser(email: string): Promise<User> {
     password: await hashPassword('123456'),
   });
 
-  return USERS.get(email);
+  const user = USERS.get(email);
+  if (!user) {
+    throw new DoesNotExistError('User does not exist');
+  }
+
+  return user;
 }
 
 const auth = createAuth<User>({
@@ -96,6 +102,18 @@ const auth = createAuth<User>({
     return {
       name: user.name,
     };
+  },
+  async onResetRequested(user, temporaryToken) {
+    logger.info('user requested reset', {
+      email: user.email,
+      token: temporaryToken,
+    });
+  },
+  async onPasswordChanged(user, newPassword) {
+    logger.info('user updated password', {
+      email: user.email,
+      password: newPassword,
+    });
   },
 });
 

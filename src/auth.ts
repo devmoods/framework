@@ -6,6 +6,7 @@ import {
   Router,
 } from 'express';
 import jwt from 'jsonwebtoken';
+import * as crypto from 'node:crypto';
 import { v4 } from 'uuid';
 
 import { setContext, useContext } from './context.js';
@@ -13,9 +14,16 @@ import { Unauthorized } from './errors.js';
 import { getLogger } from './logger.js';
 import { route } from './middleware.js';
 import type { RedisClient } from './redis.js';
-import { validateBody } from './validate.js';
+import {
+  type ValidationSchema,
+  validateBody,
+  validateParams,
+} from './validate.js';
+
+const logger = getLogger('auth');
 
 const TOKEN_EXPIRES_IN = 3600 * 48;
+const TEMP_TOKEN_EXIRES_IN = 3600;
 
 export function createAuthToken(
   payload: any,
@@ -24,19 +32,24 @@ export function createAuthToken(
   return jwt.sign(payload, secret, { expiresIn: TOKEN_EXPIRES_IN });
 }
 
-interface LoginMethods<User = any> {
+export interface AuthLoginMethods<User = any> {
   emailAndPassword?: (
     email: string,
     verifyPassword: (realPassword: string) => Promise<boolean>
   ) => Promise<User>;
 }
 
-interface AuthOptions<UserModel extends Record<string, any>> {
-  getUserByToken: (token: Record<string, any>) => Promise<UserModel>;
-  methods: LoginMethods<UserModel>;
+export interface AuthOptions<UserModel extends Record<string, any>> {
+  getUserByToken(token: Record<string, any>): Promise<UserModel>;
+  methods: AuthLoginMethods<UserModel>;
   redis: RedisClient;
-  filterUser?: (user: UserModel) => Partial<UserModel>;
+  filterUser(user: UserModel): Partial<UserModel>;
   tokenExpiry?: number;
+  onResetRequested?(
+    user: UserModel,
+    temporaryToken: string
+  ): void | Promise<void>;
+  onPasswordChanged?(user: UserModel, newPassword: string): Promise<void>;
 }
 
 export function createAuth<UserModel extends Record<string, any>>({
@@ -45,6 +58,8 @@ export function createAuth<UserModel extends Record<string, any>>({
   filterUser = (x) => x,
   redis,
   tokenExpiry = TOKEN_EXPIRES_IN,
+  onResetRequested,
+  onPasswordChanged,
 }: AuthOptions<UserModel>) {
   const useCurrentUser = () => useContext<UserModel>('currentUser');
 
@@ -100,10 +115,95 @@ export function createAuth<UserModel extends Record<string, any>>({
       })
     );
 
+    const skipPasswordCheck = async () => true;
+
+    const tokenSchema: ValidationSchema = {
+      type: 'object',
+      properties: {
+        token: { type: 'string', minLength: 50, maxLength: 64 },
+      },
+    };
+
+    const emailSchema: ValidationSchema = {
+      type: 'string',
+      minLength: 4,
+      format: 'email',
+    };
+
+    router.post(
+      '/reset/:token',
+      validateParams(tokenSchema),
+      validateBody({
+        type: 'object',
+        properties: {
+          email: emailSchema,
+          password: { type: 'string' },
+        },
+        required: ['email', 'password'],
+      }),
+      route(async (req) => {
+        const { email, password } = req.body;
+        const { token } = req.params;
+
+        if (!emailAndPassword) {
+          throw new Error('Not applicable for login method');
+        }
+
+        const user = await emailAndPassword(email, skipPasswordCheck);
+        const tokenEmail = await redis.get(token);
+        if (!tokenEmail || email !== tokenEmail) {
+          return [400, { message: 'invalid email' }];
+        }
+
+        await onPasswordChanged?.(user, await hashPassword(password));
+        logger.info('user changed password', { email: tokenEmail });
+        return 200;
+      })
+    );
+
+    router.get(
+      '/reset/:token',
+      validateParams(tokenSchema),
+      route(async (req) => {
+        const token = req.params.token;
+        const email = await redis.get(token);
+
+        if (!email) {
+          return 404;
+        }
+
+        return 200;
+      })
+    );
+
     router.post(
       '/reset',
       middleware(false),
-      route(async () => {
+      validateBody({
+        type: 'object',
+        properties: {
+          email: emailSchema,
+        },
+        required: ['email'],
+      }),
+      route(async (req) => {
+        const email = req.body.email;
+
+        if (!emailAndPassword) {
+          throw new Error('Not applicable for login method');
+        }
+
+        try {
+          const user = await emailAndPassword(email, skipPasswordCheck);
+          const temporaryToken = crypto.randomBytes(32).toString('hex');
+          await redis.set(temporaryToken, user.email, {
+            EX: TEMP_TOKEN_EXIRES_IN,
+          });
+          await onResetRequested?.(user, temporaryToken);
+        } catch (error: any) {
+          logger.error(error, 'auth reset failed');
+        }
+
         return 202;
       })
     );
