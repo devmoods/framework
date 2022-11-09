@@ -10,7 +10,7 @@ import * as crypto from 'node:crypto';
 import { v4 } from 'uuid';
 
 import { setContext, useContext } from './context.js';
-import { Unauthorized } from './errors.js';
+import { NotFound, Unauthorized } from './errors.js';
 import { getLogger } from './logger.js';
 import { route } from './middleware.js';
 import type { RedisClient } from './redis.js';
@@ -168,7 +168,7 @@ export function createAuth<UserModel extends Record<string, any>>({
         const email = await redis.get(token);
 
         if (!email) {
-          return 404;
+          throw NotFound();
         }
 
         return 200;
