@@ -10,7 +10,7 @@ import * as crypto from 'node:crypto';
 import { v4 } from 'uuid';
 
 import { setContext, useContext } from './context.js';
-import { NotFound, Unauthorized } from './errors.js';
+import { BadRequest, NotFound, Unauthorized } from './errors.js';
 import { getLogger } from './logger.js';
 import { route } from './middleware.js';
 import type { RedisClient } from './redis.js';
@@ -151,7 +151,7 @@ export function createAuth<UserModel extends Record<string, any>>({
         const user = await emailAndPassword(email, skipPasswordCheck);
         const tokenEmail = await redis.get(token);
         if (!tokenEmail || email !== tokenEmail) {
-          return [400, { message: 'invalid email' }];
+          throw BadRequest('invalid email');
         }
 
         await onPasswordChanged?.(user, await hashPassword(password));
