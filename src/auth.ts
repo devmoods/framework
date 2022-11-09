@@ -155,6 +155,7 @@ export function createAuth<UserModel extends Record<string, any>>({
         }
 
         await onPasswordChanged?.(user, await hashPassword(password));
+        await redis.del(token);
         logger.info('user changed password', { email: tokenEmail });
         return 200;
       })
