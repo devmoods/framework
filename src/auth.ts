@@ -96,7 +96,7 @@ export function createAuth<UserModel extends Record<string, any>>({
             setAccessTokenCookie(res, token);
             return [201, { token }];
           } catch (error: any) {
-            getLogger('core').error(error);
+            logger.error(error);
             throw Unauthorized(error.message);
           }
         })
@@ -255,7 +255,7 @@ export function createAuth<UserModel extends Record<string, any>>({
         setContext('currentUser', user);
         next();
       } catch (error: any) {
-        getLogger('core').error(error);
+        logger.error(error);
         next(Unauthorized('Invalid token'));
         return;
       }
