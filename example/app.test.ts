@@ -172,3 +172,11 @@ test('auth refresh', async () => {
   expect(response.body.token).toBeTruthy();
   expect(response.body.token).not.toEqual(token);
 });
+
+test('auth reset', async () => {
+  const response = await request(app).post('/auth/reset').send({
+    email: 'invalid@example.com',
+  });
+
+  expect(response.status).toEqual(202);
+});

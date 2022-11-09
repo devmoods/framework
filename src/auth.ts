@@ -100,6 +100,14 @@ export function createAuth<UserModel extends Record<string, any>>({
       })
     );
 
+    router.post(
+      '/reset',
+      middleware(false),
+      route(async () => {
+        return 202;
+      })
+    );
+
     router.get(
       '/token/refresh',
       middleware(false),
