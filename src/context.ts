@@ -4,7 +4,7 @@ import { v4 as uuid } from 'uuid';
 
 const requestContext = createNamespace('@requestContext');
 
-interface RequestContextOptions {
+export interface RequestContextOptions {
   getRequestId?: (req: Request) => string | undefined;
 }
 

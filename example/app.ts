@@ -11,13 +11,13 @@ import {
   before,
   createAuth,
   createEmail,
-  createLogger,
   createPostgres,
   createRedis,
   createSentry,
   createSlack,
   envPort,
   errorHandler,
+  getLogger,
   hashPassword,
   listRoutes,
   parseAuthorizationHeader,
@@ -36,7 +36,7 @@ attachSentryClientToLoggers(sentry.client);
 
 sentry.init(app);
 
-export const logger = createLogger({ name: 'example-app' });
+export const logger = getLogger();
 
 export const email = createEmail({
   host: process.env.EMAIL_HOST,

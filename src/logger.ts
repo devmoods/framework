@@ -110,7 +110,7 @@ export function createLogger({
   };
 }
 
-export function getLogger(name: string): Logger {
+export function getLogger(name: string = 'default'): Logger {
   const logger = _loggers.get(name);
   if (!logger) {
     return createLogger({ name });

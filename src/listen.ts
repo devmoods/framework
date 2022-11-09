@@ -1,7 +1,9 @@
 import { createTerminus } from '@godaddy/terminus';
 import type * as http from 'node:http';
 
-import { type Logger } from './logger.js';
+import { getLogger } from './logger.js';
+
+const logger = getLogger();
 
 const READINESS_PERIOD_MS =
   parseInt(process.env.DM_READINESS_PERIOD_MS || '', 10) || 0;
@@ -19,7 +21,6 @@ export function listen(
   server: http.Server,
   options: {
     port: number;
-    logger: Logger;
     onShutdown?: () => void | Promise<void>;
     healthCheck?: () => Promise<void>;
   }
@@ -28,7 +29,7 @@ export function listen(
     timeout: FORCE_EXIT_TIMEOUT,
     signals: ['SIGTERM', 'SIGINT'],
     async onShutdown() {
-      options.logger.info('app shutting down');
+      logger.info('app shutting down');
     },
     beforeShutdown() {
       return new Promise((resolve) => {
@@ -36,11 +37,11 @@ export function listen(
       });
     },
     async onSignal() {
-      options.logger.info('app received shutdown signal');
+      logger.info('app received shutdown signal');
       await options?.onShutdown?.();
     },
     async onSendFailureDuringShutdown() {
-      options.logger.info('app sent service not available message to client');
+      logger.info('app sent service not available message to client');
     },
     healthChecks: {
       '/health': async ({ state }) => {
@@ -51,7 +52,7 @@ export function listen(
         try {
           await options?.healthCheck?.();
         } catch (error: any) {
-          options.logger.error(error, 'health check failed');
+          logger.error(error, 'health check failed');
           throw error;
         }
       },
@@ -60,6 +61,6 @@ export function listen(
 
   const port = options.port;
   server.listen(port, () => {
-    options.logger.info('app listening', { port });
+    logger.info('app listening', { port });
   });
 }

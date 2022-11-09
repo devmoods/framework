@@ -127,7 +127,6 @@ export function createAuth<UserModel extends Record<string, any>>({
     const emailSchema: ValidationSchema = {
       type: 'string',
       minLength: 4,
-      format: 'email',
     };
 
     router.post(
