@@ -135,28 +135,28 @@ export function createAuth<UserModel extends Record<string, any>>({
       validateBody({
         type: 'object',
         properties: {
-          email: emailSchema,
-          password: { type: 'string' },
+          password: { type: 'string', minLength: 8 },
         },
-        required: ['email', 'password'],
+        required: ['password'],
       }),
       route(async (req) => {
-        const { email, password } = req.body;
+        const { password } = req.body;
         const { token } = req.params;
 
         if (!emailAndPassword) {
           throw new Error('Not applicable for login method');
         }
+        const email = await redis.get(token);
+
+        if (!email) {
+          throw BadRequest('invalid reset token');
+        }
 
         const user = await emailAndPassword(email, skipPasswordCheck);
-        const tokenEmail = await redis.get(token);
-        if (!tokenEmail || email !== tokenEmail) {
-          throw BadRequest('invalid email');
-        }
 
         await onPasswordChanged?.(user, await hashPassword(password));
         await redis.del(token);
-        logger.info('user changed password', { email: tokenEmail });
+        logger.info('user changed password', { email });
         return 200;
       })
     );
