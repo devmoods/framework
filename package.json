@@ -39,6 +39,7 @@
     "@types/node": "18.11.9",
     "@types/supertest": "2.0.12",
     "@typescript-eslint/eslint-plugin": "^5.42.1",
+    "@typescript-eslint/parser": "^5.42.1",
     "eslint": "^8.27.0",
     "eslint-plugin-jsx-a11y": "^6.6.1",
     "eslint-plugin-prettier": "^4.2.1",
@@ -57,8 +58,8 @@
   "dependencies": {
     "@devmoods/fetch": "^3.3.0",
     "@godaddy/terminus": "^4.11.2",
-    "@sentry/node": "^7.18.0",
-    "@sentry/tracing": "^7.18.0",
+    "@sentry/node": "^7.19.0",
+    "@sentry/tracing": "^7.19.0",
     "@types/bcrypt": "^5.0.0",
     "@types/bunyan": "^1.8.8",
     "@types/cls-hooked": "^4.3.3",
@@ -81,7 +82,7 @@
     "meow": "^11.0.0",
     "nodemailer": "^6.8.0",
     "pg": "^8.8.0",
-    "redis": "^4.4.0",
+    "redis": "^4.5.0",
     "sql-template-strings": "^2.2.2",
     "uuid": "^9.0.0"
   },
