@@ -1,4 +1,4 @@
-import pg from 'pg';
+import pg, { type PoolClient, type QueryResult, type QueryResultRow } from 'pg';
 import { SQL, type SQLStatement } from 'sql-template-strings';
 
 export interface PostgresOptions extends pg.PoolConfig {
@@ -19,6 +19,61 @@ export class MultipleRowsReturnedError extends Error {
   }
 }
 
+type Value = null | string | number | Date;
+
+class API {
+  client: PoolClient;
+  constructor(client: PoolClient) {
+    this.client = client;
+  }
+
+  async query<T extends QueryResultRow>(
+    text: string | SQLStatement,
+    values?: Value[]
+  ): Promise<QueryResult<T>> {
+    return this.client.query(text, values);
+  }
+
+  async all<T>(text: string | SQLStatement, values?: Value[]): Promise<T[]> {
+    const result = await this.client.query(text, values);
+    if (result.rows) {
+      return result.rows as T[];
+    }
+    return [];
+  }
+
+  async insert<T>(
+    text: string | SQLStatement,
+    values?: Value[]
+  ): Promise<T | null> {
+    const result = await this.client.query(text, values);
+    return result.rows && result.rows.length ? result.rows[0] : null;
+  }
+
+  async first<T>(
+    text: string | SQLStatement,
+    values?: Value[]
+  ): Promise<T | null> {
+    const result = await this.client.query(text, values);
+    return result.rows && result.rows.length ? result.rows[0] : null;
+  }
+
+  async get<T>(text: string | SQLStatement, values?: Value[]): Promise<T> {
+    const result = await this.client.query(text, values);
+    if (result.rowCount === 0) {
+      throw new DoesNotExistError('Row matching query not found');
+    }
+
+    if (result.rowCount > 1) {
+      throw new MultipleRowsReturnedError(
+        `Call to postgres.get() returned ${result.rowCount} rows. Expected 1.`
+      );
+    }
+
+    return result.rows[0];
+  }
+}
+
 /**
  * Create a new Postgres connection pool with
  * conveience methods for executing queries using
@@ -33,65 +88,14 @@ export function createPostgres({
   const pool = new pg.Pool(config);
   pool.on('error', onError);
 
-  const defaultQuery = pool.query.bind(pool);
-
-  async function withConnection(
-    callback: (query: ReturnType<typeof makeQueryFunctions>) => Promise<void>
-  ) {
+  async function withConnection<T>(callback: (connection: API) => Promise<T>) {
     const client = await pool.connect();
     try {
-      const result = await callback(
-        makeQueryFunctions(client.query.bind(client))
-      );
+      const result = await callback(new API(client));
       return result;
     } finally {
       client.release();
     }
-  }
-
-  type QueryFunction = typeof pool.query;
-  type QueryOptions = { query: QueryFunction };
-
-  function makeQueryFunctions(defaultQuery: QueryFunction) {
-    async function all<T>(
-      text: string | SQLStatement,
-      values?: (null | string | number | Date)[],
-      options: QueryOptions = { query: defaultQuery }
-    ): Promise<T[]> {
-      const result = await options.query(text, values);
-      if (result.rows) {
-        return result.rows as T[];
-      }
-      return [];
-    }
-
-    async function first<T>(
-      text: string | SQLStatement,
-      values?: (null | string | number | Date)[],
-      options: QueryOptions = { query: defaultQuery }
-    ): Promise<T | null> {
-      const result = await options.query(text, values);
-      return result.rows && result.rows.length ? result.rows[0] : null;
-    }
-
-    async function get<T>(
-      text: string | SQLStatement,
-      values?: (null | string | number | Date)[],
-      options: QueryOptions = { query: defaultQuery }
-    ): Promise<T> {
-      const result = await options.query(text, values);
-      if (result.rowCount === 0) {
-        throw new DoesNotExistError('Row matching query not found');
-      }
-      if (result.rowCount > 1) {
-        throw new MultipleRowsReturnedError(
-          `Call to postgres.get() returned ${result.rowCount} rows. Expected 1.`
-        );
-      }
-      return result.rows[0];
-    }
-
-    return { query: defaultQuery, first, all, get, insert: first };
   }
 
   /**
@@ -109,15 +113,11 @@ export function createPostgres({
   /**
    * Run queries inside a BEGIN, COMMIT / ROLLBACK transaction.
    */
-  async function transaction<T>(
-    callback: (query: ReturnType<typeof makeQueryFunctions>) => Promise<T> | T
-  ) {
+  async function transaction<T>(callback: (connection: API) => Promise<T> | T) {
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
-      const result = await callback(
-        makeQueryFunctions(client.query.bind(client))
-      );
+      const result = await callback(new API(client));
       await client.query('COMMIT');
       return result;
     } catch (error) {
@@ -128,8 +128,42 @@ export function createPostgres({
     }
   }
 
+  const query: API['query'] = async (...args) => {
+    return await withConnection(async (connection) => {
+      return connection.query(...args);
+    });
+  };
+
+  const insert: API['insert'] = async (...args) => {
+    return await withConnection(async (connection) => {
+      return connection.insert(...args);
+    });
+  };
+
+  const first: API['first'] = async (...args) => {
+    return await withConnection(async (connection) => {
+      return connection.first(...args);
+    });
+  };
+
+  const all: API['all'] = async (...args) => {
+    return await withConnection(async (connection) => {
+      return connection.all(...args);
+    });
+  };
+
+  const get: API['get'] = async (...args) => {
+    return await withConnection(async (connection) => {
+      return connection.get(...args);
+    });
+  };
+
   return {
-    ...makeQueryFunctions(defaultQuery),
+    insert,
+    query,
+    first,
+    all,
+    get,
     withConnection,
     transaction,
     instance: pool,
