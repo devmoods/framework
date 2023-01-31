@@ -104,9 +104,9 @@ export function createPostgres({
   async function clear(force = false) {
     if (!force) return;
 
-    return withConnection(async ({ query }) => {
-      await query('DROP SCHEMA public CASCADE');
-      await query(`CREATE SCHEMA public`);
+    return withConnection(async (connection) => {
+      await connection.query('DROP SCHEMA public CASCADE');
+      await connection.query(`CREATE SCHEMA public`);
     });
   }
 
