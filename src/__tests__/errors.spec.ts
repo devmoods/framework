@@ -1,3 +1,5 @@
+import { expect, test } from 'vitest';
+
 import { DoesNotExistError, MultipleRowsReturnedError } from '../postgres.js';
 
 test('DoesNotExistError', () => {

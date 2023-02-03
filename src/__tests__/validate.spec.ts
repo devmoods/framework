@@ -1,3 +1,5 @@
+import { expect, test } from 'vitest';
+
 import { type ValidationSchema, validateSchema } from '../validate.js';
 
 const schema: ValidationSchema = {

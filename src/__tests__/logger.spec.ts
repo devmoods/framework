@@ -1,3 +1,5 @@
+import { expect, test } from 'vitest';
+
 import { createLogger, getLogger, getLoggers } from '../logger.js';
 
 test('createLogger', () => {

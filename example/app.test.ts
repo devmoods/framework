@@ -2,6 +2,7 @@ import 'isomorphic-fetch';
 
 import { delay } from '@devmoods/fetch';
 import request from 'supertest';
+import { afterAll, beforeAll, expect, test } from 'vitest';
 
 import { app, onShutdown, postgres, redis } from './app.js';
 

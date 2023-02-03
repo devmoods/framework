@@ -1,3 +1,5 @@
+import { expect, test } from 'vitest';
+
 import { createAuthToken } from '../auth.js';
 
 test('createAuthToken', async () => {

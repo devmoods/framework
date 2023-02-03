@@ -1,3 +1,5 @@
+import { afterAll, beforeAll, expect, test } from 'vitest';
+
 import { createPostgres, sql } from '../postgres.js';
 
 let postgres: ReturnType<typeof createPostgres>;
