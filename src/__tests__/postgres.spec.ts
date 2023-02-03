@@ -119,3 +119,19 @@ test('postgres.all', async () => {
     },
   ]);
 });
+
+test('postgres.insert', async () => {
+  await postgres.query('DROP TABLE IF EXISTS posts');
+  await postgres.query(
+    'CREATE TABLE posts (id serial primary key, title varchar(255))'
+  );
+
+  const result = await postgres.insert(
+    sql`INSERT INTO posts (title) VALUES ('Hello World'), ('Goodbye') RETURNING *`
+  );
+  expect(result.rowCount).toEqual(2);
+  expect(result.rows).toEqual([
+    { id: 1, title: 'Hello World' },
+    { id: 2, title: 'Goodbye' },
+  ]);
+});

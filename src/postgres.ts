@@ -42,12 +42,11 @@ class API {
     return [];
   }
 
-  async insert<T>(
+  async insert<T extends QueryResultRow>(
     text: string | SQLStatement,
     values?: Value[]
-  ): Promise<T | null> {
-    const result = await this.client.query(text, values);
-    return result.rows && result.rows.length ? result.rows[0] : null;
+  ): Promise<QueryResult<T>> {
+    return await this.client.query(text, values);
   }
 
   async first<T>(
