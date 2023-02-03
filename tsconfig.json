@@ -10,7 +10,8 @@
     "target": "es2020",
     "module": "NodeNext",
     "strict": true,
-    "jsx": "preserve"
+    "jsx": "preserve",
+    "types": ["vitest/globals"]
   },
   "include": ["src/**/*", "example/**/*"],
   "exclude": ["node_modules", "dist"]
