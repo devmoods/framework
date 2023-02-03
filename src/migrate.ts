@@ -160,7 +160,7 @@ export class Migrator {
 
       if (!pendingMigrations.length) {
         this.log(chalk.green('No pending migrations'));
-        return;
+        return currentVersion;
       }
 
       for (const migration of pendingMigrations) {
@@ -170,7 +170,8 @@ export class Migrator {
       }
 
       this.log(chalk.green('Done!'));
-    } else {
+      return await this.getCurrentVersion();
+    } else if (direction === 'down') {
       const previousMigrations = this.getPreviousMigrations(
         migrations,
         currentVersion
@@ -185,13 +186,16 @@ export class Migrator {
         this.log(
           chalk.green('No migrations have been run, so nothing to rollback to.')
         );
-        return;
+        return currentVersion;
       }
 
       this.log('Rolling back migration', migrationToRollback.filename);
       await this.migrate(migrationToRollback, 'down');
       await this.updateCurrentVersion(updatedVersion);
+      return await this.getCurrentVersion();
     }
+
+    throw new Error(`Invalid direction ${direction}`);
   }
 
   queryWithLog(sql: string) {
