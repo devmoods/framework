@@ -25,7 +25,7 @@ afterAll(async () => {
 });
 
 test('migrate.init', async () => {
-  await postgres.query('DROP TABLE IF EXISTS migrations');
+  await postgres.clear(true);
   await migrator.init();
 
   // Make sure the migrations table exists
@@ -33,20 +33,26 @@ test('migrate.init', async () => {
 });
 
 test('migrate.getMigrations', async () => {
-  await postgres.query('DROP TABLE IF EXISTS migrations');
+  await postgres.clear(true);
   await migrator.init();
 
   const migrations = await migrator.getMigrations();
-  expect(migrations.length).toEqual(1);
-  expect(migrations[0].name).toEqual('test');
+  expect(migrations.length).toEqual(2);
+  expect(migrations[0].name).toEqual('a');
   expect(migrations[0].version).toEqual(1);
+
+  expect(migrations[1].name).toEqual('b');
+  expect(migrations[1].version).toEqual(2);
 });
 
 test('migrate.run', async () => {
-  await postgres.query('DROP TABLE IF EXISTS migrations');
+  await postgres.clear(true);
   await migrator.init();
 
   let version = await migrator.runMigrations('up');
+  expect(version).toEqual(2);
+
+  version = await migrator.runMigrations('down');
   expect(version).toEqual(1);
 
   version = await migrator.runMigrations('down');

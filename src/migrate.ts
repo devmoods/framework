@@ -3,7 +3,7 @@ import meow from 'meow';
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
 
-import { createPostgres } from './postgres.js';
+import { type Connection, createPostgres } from './postgres.js';
 
 interface Migration {
   name: string;
@@ -86,7 +86,7 @@ export class Migrator {
   private postgres: ReturnType<typeof createPostgres>;
   private migrationTableName: string;
   private pathToMigrations: string;
-  private filenameRegExp = /(\d+)_(.*)\.(js|ts|mjs|mts)/;
+  private filenameRegExp = /(\d+)_(.*)\.(js|ts|mjs|mts|sql)/;
   private verbose: boolean;
 
   constructor({
@@ -165,8 +165,11 @@ export class Migrator {
 
       for (const migration of pendingMigrations) {
         this.log('Running migration', migration.filename);
-        await this.migrate(migration, direction);
-        await this.updateCurrentVersion(migration.version);
+
+        await this.postgres.transaction(async (tx) => {
+          await this.migrate(tx, migration, direction);
+          await this.updateCurrentVersion(tx, migration.version);
+        });
       }
 
       this.log(chalk.green('Done!'));
@@ -190,21 +193,42 @@ export class Migrator {
       }
 
       this.log('Rolling back migration', migrationToRollback.filename);
-      await this.migrate(migrationToRollback, 'down');
-      await this.updateCurrentVersion(updatedVersion);
+
+      await this.postgres.transaction(async (tx) => {
+        await this.migrate(tx, migrationToRollback, 'down');
+        await this.updateCurrentVersion(tx, updatedVersion);
+      });
+
       return await this.getCurrentVersion();
     }
 
     throw new Error(`Invalid direction ${direction}`);
   }
 
-  queryWithLog(sql: string) {
-    this.log(chalk.yellow(sql.toString()));
-    return this.postgres.query(sql);
+  async readMigrationFile(filename: string) {
+    if (!filename.endsWith('.sql')) {
+      return import(filename);
+    }
+
+    const content = await fs.readFile(filename, 'utf-8');
+    const [up, down] = content.split('-- ROLLBACK --');
+
+    return {
+      up() {
+        return up.trim();
+      },
+      down() {
+        return (down || '').trim();
+      },
+    };
   }
 
-  async migrate(migration: Migration, direction: 'up' | 'down') {
-    const migrator = await import(migration.filename);
+  async migrate(
+    tx: Connection,
+    migration: Migration,
+    direction: 'up' | 'down'
+  ) {
+    const migrator = await this.readMigrationFile(migration.filename);
 
     if (!migrator.up || !migrator.down) {
       throw new Error(
@@ -212,17 +236,28 @@ export class Migrator {
       );
     }
 
-    const returnValue = migrator[direction](this.queryWithLog.bind(this));
+    try {
+      const queryWithLog = (sql: string) => {
+        this.log(chalk.yellow(sql.toString()));
+        return tx.query(sql);
+      };
 
-    if (typeof returnValue === 'string') {
-      return this.queryWithLog(returnValue);
+      const returnValue = await migrator[direction](queryWithLog.bind(tx));
+
+      if (typeof returnValue === 'string') {
+        if (returnValue !== '') {
+          await queryWithLog(returnValue);
+        }
+      } else {
+        await returnValue;
+      }
+    } catch (error: any) {
+      throw new Error(`Migration failed: ${error.message}`);
     }
-
-    return returnValue;
   }
 
-  updateCurrentVersion(version: number) {
-    return this.postgres.query(
+  updateCurrentVersion(connection: Connection, version: number) {
+    return connection.query(
       `INSERT INTO ${this.migrationTableName} (version, run_at) VALUES ($1, $2)`,
       [version, new Date()]
     );
