@@ -21,7 +21,7 @@ export class MultipleRowsReturnedError extends Error {
 
 type Value = null | string | number | Date;
 
-class API {
+export class Connection {
   client: PoolClient;
   constructor(client: PoolClient) {
     this.client = client;
@@ -73,6 +73,8 @@ class API {
   }
 }
 
+export class Transaction extends Connection {}
+
 /**
  * Create a new Postgres connection pool with
  * conveience methods for executing queries using
@@ -87,10 +89,12 @@ export function createPostgres({
   const pool = new pg.Pool(config);
   pool.on('error', onError);
 
-  async function withConnection<T>(callback: (connection: API) => Promise<T>) {
+  async function withConnection<T>(
+    callback: (connection: Connection) => Promise<T>
+  ) {
     const client = await pool.connect();
     try {
-      const result = await callback(new API(client));
+      const result = await callback(new Connection(client));
       return result;
     } finally {
       client.release();
@@ -112,11 +116,13 @@ export function createPostgres({
   /**
    * Run queries inside a BEGIN, COMMIT / ROLLBACK transaction.
    */
-  async function transaction<T>(callback: (connection: API) => Promise<T> | T) {
+  async function transaction<T>(
+    callback: (connection: Transaction) => Promise<T> | T
+  ) {
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
-      const result = await callback(new API(client));
+      const result = await callback(new Transaction(client));
       await client.query('COMMIT');
       return result;
     } catch (error) {
@@ -127,31 +133,31 @@ export function createPostgres({
     }
   }
 
-  const query: API['query'] = async (...args) => {
+  const query: Connection['query'] = async (...args) => {
     return await withConnection(async (connection) => {
       return connection.query(...args);
     });
   };
 
-  const insert: API['insert'] = async (...args) => {
+  const insert: Connection['insert'] = async (...args) => {
     return await withConnection(async (connection) => {
       return connection.insert(...args);
     });
   };
 
-  const first: API['first'] = async (...args) => {
+  const first: Connection['first'] = async (...args) => {
     return await withConnection(async (connection) => {
       return connection.first(...args);
     });
   };
 
-  const all: API['all'] = async (...args) => {
+  const all: Connection['all'] = async (...args) => {
     return await withConnection(async (connection) => {
       return connection.all(...args);
     });
   };
 
-  const get: API['get'] = async (...args) => {
+  const get: Connection['get'] = async (...args) => {
     return await withConnection(async (connection) => {
       return connection.get(...args);
     });
