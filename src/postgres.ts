@@ -19,6 +19,13 @@ export class MultipleRowsReturnedError extends Error {
   }
 }
 
+export class IntegrityError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'IntegrityError';
+  }
+}
+
 type Value = null | string | number | Date;
 
 export class Connection {
@@ -31,7 +38,14 @@ export class Connection {
     text: string | SQLStatement,
     values?: Value[]
   ): Promise<QueryResult<T>> {
-    return this.client.query(text, values);
+    try {
+      return await this.client.query(text, values);
+    } catch (error: any) {
+      if (error.code && error.code === '23505') {
+        throw new IntegrityError(`${error.message}: ${error.detail}`);
+      }
+      throw error;
+    }
   }
 
   async all<T>(text: string | SQLStatement, values?: Value[]): Promise<T[]> {
@@ -46,7 +60,7 @@ export class Connection {
     text: string | SQLStatement,
     values?: Value[]
   ): Promise<QueryResult<T>> {
-    return await this.client.query(text, values);
+    return await this.query(text, values);
   }
 
   async first<T>(

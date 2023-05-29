@@ -3,6 +3,8 @@ import { errors } from 'compose-middleware';
 import type { NextFunction, Request, Response } from 'express';
 import { STATUS_CODES } from 'node:http';
 
+import { IntegrityError } from './postgres.js';
+
 export class ApiError extends Error {
   status: number | null | undefined;
   payload: unknown;
@@ -73,6 +75,13 @@ export interface ErrorHandlerOptions {
   onError?: (error: Error) => void;
 }
 
+function convertToAPIError(error: Error) {
+  if (error instanceof IntegrityError) {
+    return Conflict(error.message);
+  }
+  return error;
+}
+
 function _errorHandler({ onError }: ErrorHandlerOptions) {
   return (
     err: Error | ApiError,
@@ -86,7 +95,8 @@ function _errorHandler({ onError }: ErrorHandlerOptions) {
 
     onError?.(err);
 
-    const problem = mapToProblem(err);
+    const apiError = convertToAPIError(err);
+    const problem = mapToProblem(apiError);
     res.status(problem.status).json(problem);
   };
 }

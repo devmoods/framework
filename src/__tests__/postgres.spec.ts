@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from 'vitest';
 
-import { createPostgres, sql } from '../postgres.js';
+import { IntegrityError, createPostgres, sql } from '../postgres.js';
 
 let postgres: ReturnType<typeof createPostgres>;
 beforeAll(() => {
@@ -136,4 +136,11 @@ test('postgres.insert', async () => {
     { id: 1, title: 'Hello World' },
     { id: 2, title: 'Goodbye' },
   ]);
+
+  const insert = () =>
+    postgres.insert(
+      sql`INSERT INTO posts (id, title) VALUES (${result.rows[0].id}, 'Hello World') RETURNING *`
+    );
+
+  await expect(insert()).rejects.toThrowError(IntegrityError);
 });
