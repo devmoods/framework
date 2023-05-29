@@ -42,5 +42,5 @@ export function createEmail({
     getLogger('core').info('email-sent', { email: result });
   };
 
-  return { send };
+  return { send, transporter };
 }
