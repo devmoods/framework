@@ -319,6 +319,7 @@ export function setAccessTokenCookie(res: Response, token: string | null) {
   } else {
     res.cookie('access_token', token, {
       httpOnly: true,
+      sameSite: 'strict',
       secure: process.env.NODE_ENV === 'production',
     });
   }
