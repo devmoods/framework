@@ -159,8 +159,8 @@ app.post(
     required: ['title', 'content'],
   }),
   route(async ({ body: { title, content } }) => {
-    const post = await postgres.transaction(async (query) => {
-      const result = await query.first<{
+    const post = await postgres.transaction(async (tx) => {
+      const result = await tx.first<{
         id: number;
         title: string;
         content: string;
