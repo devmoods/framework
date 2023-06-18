@@ -13,6 +13,12 @@ interface Migration {
 
 type MigrationAction = 'up' | 'down' | 'init' | 'create';
 
+interface MigrationFileAPI {
+  useTransaction?: boolean;
+  up(fn: any): Promise<string> | Promise<void> | string | void;
+  down(fn: any): Promise<string> | Promise<void> | string | void;
+}
+
 export async function cli() {
   const cli = meow(
     `
@@ -166,10 +172,25 @@ export class Migrator {
       for (const migration of pendingMigrations) {
         this.log('Running migration', migration.filename);
 
-        await this.postgres.transaction(async (tx) => {
-          await this.migrate(tx, migration, direction);
-          await this.updateCurrentVersion(tx, migration.version);
-        });
+        const migrator = await this.readMigrationFile(migration.filename);
+
+        if (!migrator.up || !migrator.down) {
+          throw new Error(
+            'Migrations must export both an up() and a down() function.'
+          );
+        }
+
+        if (migrator.useTransaction !== false) {
+          await this.postgres.transaction(async (tx) => {
+            await this.migrate(tx, migrator, direction);
+            await this.updateCurrentVersion(tx, migration.version);
+          });
+        } else {
+          await this.postgres.withConnection(async (tx) => {
+            await this.migrate(tx, migrator, direction);
+            await this.updateCurrentVersion(tx, migration.version);
+          });
+        }
       }
 
       this.log(chalk.green('Done!'));
@@ -194,10 +215,27 @@ export class Migrator {
 
       this.log('Rolling back migration', migrationToRollback.filename);
 
-      await this.postgres.transaction(async (tx) => {
-        await this.migrate(tx, migrationToRollback, 'down');
-        await this.updateCurrentVersion(tx, updatedVersion);
-      });
+      const migrator = await this.readMigrationFile(
+        migrationToRollback.filename
+      );
+
+      if (!migrator.up || !migrator.down) {
+        throw new Error(
+          'Migrations must export both an up() and a down() function.'
+        );
+      }
+
+      if (migrator.useTransaction !== false) {
+        await this.postgres.transaction(async (tx) => {
+          await this.migrate(tx, migrator, 'down');
+          await this.updateCurrentVersion(tx, updatedVersion);
+        });
+      } else {
+        await this.postgres.withConnection(async (tx) => {
+          await this.migrate(tx, migrator, 'down');
+          await this.updateCurrentVersion(tx, updatedVersion);
+        });
+      }
 
       return await this.getCurrentVersion();
     }
@@ -205,7 +243,7 @@ export class Migrator {
     throw new Error(`Invalid direction ${direction}`);
   }
 
-  async readMigrationFile(filename: string) {
+  async readMigrationFile(filename: string): Promise<MigrationFileAPI> {
     if (!filename.endsWith('.sql')) {
       return import(filename);
     }
@@ -214,6 +252,7 @@ export class Migrator {
     const [up, down] = content.split('-- ROLLBACK --');
 
     return {
+      useTransaction: content.includes('-- NO TRANSACTION --'),
       up() {
         return up.trim();
       },
@@ -225,17 +264,9 @@ export class Migrator {
 
   async migrate(
     tx: Connection,
-    migration: Migration,
+    migrator: MigrationFileAPI,
     direction: 'up' | 'down'
   ) {
-    const migrator = await this.readMigrationFile(migration.filename);
-
-    if (!migrator.up || !migrator.down) {
-      throw new Error(
-        'Migrations must export both an up() and a down() function.'
-      );
-    }
-
     try {
       const queryWithLog = (sql: string) => {
         this.log(chalk.yellow(sql.toString()));
