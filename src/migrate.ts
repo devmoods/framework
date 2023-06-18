@@ -252,7 +252,7 @@ export class Migrator {
     const [up, down] = content.split('-- ROLLBACK --');
 
     return {
-      useTransaction: content.includes('-- NO TRANSACTION --'),
+      useTransaction: !content.includes('-- NO TRANSACTION --'),
       up() {
         return up.trim();
       },
@@ -263,17 +263,19 @@ export class Migrator {
   }
 
   async migrate(
-    tx: Connection,
+    connection: Connection,
     migrator: MigrationFileAPI,
     direction: 'up' | 'down'
   ) {
     try {
       const queryWithLog = (sql: string) => {
         this.log(chalk.yellow(sql.toString()));
-        return tx.query(sql);
+        return connection.query(sql);
       };
 
-      const returnValue = await migrator[direction](queryWithLog.bind(tx));
+      const returnValue = await migrator[direction](
+        queryWithLog.bind(connection)
+      );
 
       if (typeof returnValue === 'string') {
         if (returnValue !== '') {
