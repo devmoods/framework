@@ -129,37 +129,35 @@ export function createAuth<UserModel extends Record<string, any>>({
       minLength: 4,
     };
 
-    router.post(
-      '/reset/:token',
-      validateParams(tokenSchema),
-      validateBody({
-        type: 'object',
-        properties: {
-          password: { type: 'string', minLength: 8 },
-        },
-        required: ['password'],
-      }),
-      route(async (req) => {
-        const { password } = req.body;
-        const { token } = req.params;
+    if (emailAndPassword) {
+      router.post(
+        '/reset/:token',
+        validateParams(tokenSchema),
+        validateBody({
+          type: 'object',
+          properties: {
+            password: { type: 'string', minLength: 8 },
+          },
+          required: ['password'],
+        }),
+        route(async (req) => {
+          const { password } = req.body;
+          const { token } = req.params;
+          const email = await redis.get(token);
 
-        if (!emailAndPassword) {
-          throw new Error('Not applicable for login method');
-        }
-        const email = await redis.get(token);
+          if (!email) {
+            throw BadRequest('invalid reset token');
+          }
 
-        if (!email) {
-          throw BadRequest('invalid reset token');
-        }
+          const user = await emailAndPassword(email, skipPasswordCheck);
 
-        const user = await emailAndPassword(email, skipPasswordCheck);
-
-        await onPasswordChanged?.(user, await hashPassword(password));
-        await redis.del(token);
-        logger.info('user changed password', { email });
-        return 200;
-      })
-    );
+          await onPasswordChanged?.(user, await hashPassword(password));
+          await redis.del(token);
+          logger.info('user changed password', { email });
+          return 200;
+        })
+      );
+    }
 
     router.get(
       '/reset/:token',
