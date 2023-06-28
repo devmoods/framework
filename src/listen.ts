@@ -1,5 +1,6 @@
-import { createTerminus } from '@godaddy/terminus';
 import type * as http from 'node:http';
+
+import { createTerminus } from '@godaddy/terminus';
 
 import { getLogger } from './logger.js';
 

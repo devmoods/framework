@@ -1,7 +1,8 @@
-import chalk from 'chalk';
-import meow from 'meow';
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
+
+import chalk from 'chalk';
+import meow from 'meow';
 
 import { type Connection, createPostgres } from './postgres.js';
 

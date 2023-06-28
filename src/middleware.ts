@@ -8,9 +8,13 @@ import helmet from 'helmet';
 import { withRequestContext } from './context.js';
 import { type ErrorHandlerOptions, NotFound } from './errors.js';
 
-const { urlencoded: urlencodedParser, json: jsonParser } = bodyParser;
+type UrlencodedParser = typeof bodyParser.urlencoded;
+type JsonParser = typeof bodyParser.json;
 
-export { urlencodedParser, jsonParser, asyncMiddleware as route };
+export const urlencodedParser: UrlencodedParser = bodyParser.urlencoded;
+export const jsonParser: JsonParser = bodyParser.json;
+
+export { asyncMiddleware as route };
 
 export interface BeforeMiddlewareOptions {
   cookies?: boolean;
@@ -83,7 +87,8 @@ export interface AfterMiddlewareOptions {
  * Currently attaches:
  * - notFound()
  */
-export function after() {
+type After = ReturnType<typeof notFound>;
+export function after(): After {
   return notFound();
 }
 

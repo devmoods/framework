@@ -1,4 +1,5 @@
 import * as path from 'node:path';
+
 import { afterAll, beforeAll, expect, test } from 'vitest';
 
 import { Migrator } from '../migrate.js';

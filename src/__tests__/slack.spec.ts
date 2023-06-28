@@ -1,4 +1,5 @@
 import * as crypto from 'node:crypto';
+
 import { test } from 'vitest';
 
 import { createSlack } from '../slack.js';

@@ -1,3 +1,5 @@
+import * as crypto from 'node:crypto';
+
 import * as bcrypt from 'bcrypt';
 import {
   type Request,
@@ -6,7 +8,6 @@ import {
   Router,
 } from 'express';
 import jwt from 'jsonwebtoken';
-import * as crypto from 'node:crypto';
 import { v4 } from 'uuid';
 
 import { setContext, useContext } from './context.js';
@@ -52,6 +53,12 @@ export interface AuthOptions<UserModel extends Record<string, any>> {
   onPasswordChanged?(user: UserModel, newPassword: string): Promise<void>;
 }
 
+interface CreateAuth<UserModel extends Record<string, any>> {
+  createRouter: () => Router;
+  useCurrentUser: () => UserModel | undefined;
+  middleware: (authorize?: boolean) => RequestHandler;
+}
+
 export function createAuth<UserModel extends Record<string, any>>({
   getUserByToken,
   methods: { emailAndPassword },
@@ -60,7 +67,7 @@ export function createAuth<UserModel extends Record<string, any>>({
   tokenExpiry = TOKEN_EXPIRES_IN,
   onResetRequested,
   onPasswordChanged,
-}: AuthOptions<UserModel>) {
+}: AuthOptions<UserModel>): CreateAuth<UserModel> {
   const useCurrentUser = () => useContext<UserModel>('currentUser');
 
   const createRouter = () => {
