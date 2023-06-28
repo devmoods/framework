@@ -2,4 +2,4 @@
 
 set -e
 
-node_modules/.bin/ts-node --esm dist/cli.js ${*:1}
+node_modules/.bin/ts-node --esm node_modules/@devmoods/express-extras/dist/cli.js ${*:1}
