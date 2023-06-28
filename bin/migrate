@@ -1,0 +1,5 @@
+#/bin/bash 
+
+set -e
+
+node_modules/.bin/ts-node --esm cli.cjs ${*:1}
