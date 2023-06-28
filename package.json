@@ -6,7 +6,7 @@
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "bin": {
-    "migrate": "bin/migrate.js"
+    "migrate": "bin/migrate"
   },
   "scripts": {
     "start": "ts-node --esm example/index.ts",
