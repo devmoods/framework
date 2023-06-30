@@ -10,8 +10,10 @@
     "target": "es2020",
     "module": "NodeNext",
     "strict": true,
-    "jsx": "preserve"
+    "jsx": "preserve",
+    "preserveSymlinks": true,
+    "skipLibCheck": true
   },
   "include": ["src/**/*", "example/**/*"],
-  "exclude": ["node_modules", "dist"]
+  "exclude": ["dist"]
 }

@@ -1,11 +1,11 @@
 import { createClient } from 'redis';
 
-export type RedisClient = ReturnType<typeof createClient>;
-
 export interface RedisOptions {
   url?: string;
   onError: (error: Error) => void;
 }
+
+export type RedisClient = ReturnType<typeof createClient>;
 
 export function createRedis({
   url = process.env.REDIS_URL!,

@@ -53,7 +53,7 @@ export interface AuthOptions<UserModel extends Record<string, any>> {
   onPasswordChanged?(user: UserModel, newPassword: string): Promise<void>;
 }
 
-interface CreateAuth<UserModel extends Record<string, any>> {
+export interface CreateAuth<UserModel extends Record<string, any>> {
   createRouter: () => Router;
   useCurrentUser: () => UserModel | undefined;
   middleware: (authorize?: boolean) => RequestHandler;

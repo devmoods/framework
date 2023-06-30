@@ -1,5 +1,4 @@
 import * as Sentry from '@sentry/node';
-import * as Tracing from '@sentry/tracing';
 import { type Application } from 'express';
 
 export type { Sentry };
@@ -36,7 +35,7 @@ export function createSentryOptions(
     dsn: process.env.SENTRY_DSN,
     integrations: [
       new Sentry.Integrations.Http({ tracing: true }),
-      app && new Tracing.Integrations.Express({ app }),
+      app && new Sentry.Integrations.Express({ app }),
     ].filter(Boolean) as Sentry.NodeOptions['integrations'],
     tracesSampleRate: 1.0,
     ...options,
