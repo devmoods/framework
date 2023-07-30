@@ -2,7 +2,7 @@ import { createFetch } from '@devmoods/fetch';
 
 import { getLogger } from './logger.js';
 
-const logger = getLogger();
+const logger = getLogger('slack');
 
 export interface SlackOptions {
   webhookUrl?: string;

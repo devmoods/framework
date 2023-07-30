@@ -66,25 +66,26 @@ export function createLogger({
     logger.level(bunyan.FATAL + 1);
   }
 
-  function getFinalContext() {
+  function getFinalContext(context: Record<string, any>) {
     return {
       ...defaultGetContext(),
       ...getContext?.(),
+      ...context,
     };
   }
 
   return {
     debug(message: string, context: { [key: string]: any } = {}) {
-      return logger.child(getFinalContext(), true).debug(context, message);
+      return logger.debug(getFinalContext(context), message);
     },
     info(message: string, context: { [key: string]: any } = {}) {
-      return logger.child(getFinalContext(), true).info(context, message);
+      return logger.info(getFinalContext(context), message);
     },
     warn(message: string, context: { [key: string]: any } = {}) {
-      return logger.child(getFinalContext(), true).warn(context, message);
+      return logger.warn(getFinalContext(context), message);
     },
     error(error: Error | null, message?: string) {
-      const context = getFinalContext();
+      const context = getFinalContext({ err: error });
 
       if (_sentryClient != null) {
         _sentryClient.captureException(error, {
@@ -92,12 +93,10 @@ export function createLogger({
         });
       }
 
-      return logger
-        .child(context, true)
-        .error(error, message || error?.message);
+      return logger.error(context, message || error?.message);
     },
     fatal(error: Error | null, message?: string) {
-      const context = getFinalContext();
+      const context = getFinalContext({ err: error });
 
       if (_sentryClient != null) {
         _sentryClient.captureException(error, {
@@ -105,7 +104,7 @@ export function createLogger({
         });
       }
 
-      return logger.child(context, true).fatal(error, message);
+      return logger.fatal(context, message);
     },
   };
 }
