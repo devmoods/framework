@@ -23,9 +23,6 @@ dependencies:
   '@types/bunyan':
     specifier: ^1.8.8
     version: 1.8.8
-  '@types/cls-hooked':
-    specifier: ^4.3.4
-    version: 4.3.4
   '@types/cookie-parser':
     specifier: ^1.4.3
     version: 1.4.3
@@ -926,12 +923,6 @@ packages:
   /@types/chai@4.3.5:
     resolution: {integrity: sha512-mEo1sAde+UCE6b2hxn332f1g1E8WfYRu6p5SvTKr2ZKC1f7gFJXk4h5PyGP9Dt6gCaG8y8XhwnXWC6Iy2cmBng==}
     dev: true
-
-  /@types/cls-hooked@4.3.4:
-    resolution: {integrity: sha512-IBarK4du6E+0vRg7Pt33RtbhvtmXIO1Jfwd825/RbGBEBR0uzUjPBRvYsQ9MWYmRq/mkWSesytux8aHZXi6kyw==}
-    dependencies:
-      '@types/node': 20.4.5
-    dev: false
 
   /@types/connect@3.4.35:
     resolution: {integrity: sha512-cdeYyv4KWoEgpBISTxWvqYsVy444DOqehiF3fM3ne10AmJ62RSyNkUnxMJXHQWRQQX2eR94m5y1IZyDwBjV9FQ==}
