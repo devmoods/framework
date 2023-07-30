@@ -27,6 +27,7 @@ import {
   validateParams,
   validateQuery,
 } from '../src/index.js';
+import { delay } from '@devmoods/fetch';
 
 export const app = express();
 export const server = http.createServer(app);
@@ -187,7 +188,8 @@ app.get(
       limit: { type: 'integer', maximum: 50 },
     },
   }),
-  route(() => {
+  route(async () => {
+    await delay(1000);
     return [];
   })
 );

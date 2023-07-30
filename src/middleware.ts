@@ -7,12 +7,15 @@ import helmet from 'helmet';
 
 import { withRequestContext } from './context.js';
 import { type ErrorHandlerOptions, NotFound } from './errors.js';
+import { getLogger } from './logger.js';
 
 type UrlencodedParser = typeof bodyParser.urlencoded;
 type JsonParser = typeof bodyParser.json;
 
 export const urlencodedParser: UrlencodedParser = bodyParser.urlencoded;
 export const jsonParser: JsonParser = bodyParser.json;
+
+const logger = getLogger('core');
 
 export { asyncMiddleware as route };
 
@@ -34,6 +37,8 @@ export function before({
 }: BeforeMiddlewareOptions = {}) {
   return compose(
     [
+      withRequestContext() as any,
+      logRequestDuration(),
       Sentry.Handlers.requestHandler(),
       Sentry.Handlers.tracingHandler(),
       useHelmet &&
@@ -60,9 +65,39 @@ export function before({
         }),
       useJson && jsonParser(),
       cookies && cookieParser(),
-      withRequestContext() as any,
     ].filter(Boolean)
   );
+}
+
+function logRequestDuration(): RequestHandler {
+  const getDurationInMilliseconds = (start: [number, number]) => {
+    const NS_PER_SEC = 1e9;
+    const NS_TO_MS = 1e6;
+    const diff = process.hrtime(start);
+
+    return (diff[0] * NS_PER_SEC + diff[1]) / NS_TO_MS;
+  };
+
+  return (req, res, next) => {
+    const start = process.hrtime();
+    logger.info('http_request', {
+      method: req.method,
+      url: req.originalUrl,
+      path: req.path,
+    });
+
+    res.on('finish', () => {
+      const duration = getDurationInMilliseconds(start);
+      logger.info('http_response', {
+        method: req.method,
+        url: req.originalUrl,
+        path: req.path,
+        duration,
+      });
+    });
+
+    next();
+  };
 }
 
 /**
