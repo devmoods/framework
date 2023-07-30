@@ -84,6 +84,7 @@ function logRequestDuration(): RequestHandler {
       method: req.method,
       url: req.originalUrl,
       path: req.path,
+      ip: req.ip,
     });
 
     res.on('finish', () => {
