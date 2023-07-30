@@ -64,6 +64,7 @@ export const redis = createRedis({
 export const slack = createSlack();
 
 interface User {
+  id: number;
   name: string;
   password: string;
   email: string;
@@ -73,6 +74,7 @@ async function getUser(email: string): Promise<User> {
   const USERS = new Map();
 
   USERS.set('test@example.com', {
+    id: 1,
     name: 'Test User',
     email: 'test@example.com',
     // For demo
@@ -87,7 +89,7 @@ async function getUser(email: string): Promise<User> {
   return user;
 }
 
-const auth = createAuth<User>({
+export const auth = createAuth<User>({
   redis,
   async getUserByToken(decoded) {
     return decoded as User;
@@ -101,7 +103,9 @@ const auth = createAuth<User>({
   },
   filterUser(user) {
     return {
+      id: user.id,
       name: user.name,
+      email: user.email,
     };
   },
   async onResetRequested(user, temporaryToken) {
@@ -130,7 +134,7 @@ app.get(
       routes: listRoutes(app),
       env: JSON.parse(JSON.stringify(process.env)),
     };
-  })
+  }),
 );
 
 app.get(
@@ -138,7 +142,7 @@ app.get(
   auth.middleware(false),
   route(async () => {
     const posts = await postgres.all<{ title: string }>(
-      sql`SELECT * FROM posts`
+      sql`SELECT * FROM posts`,
     );
 
     await redis.set('foo', 'bar');
@@ -146,7 +150,7 @@ app.get(
     logger.info('Hello World');
 
     return [200, posts];
-  })
+  }),
 );
 
 app.post(
@@ -177,7 +181,7 @@ app.post(
     slack.postMessage(`New post created with title ${title}`);
 
     return [201, post];
-  })
+  }),
 );
 
 app.get(
@@ -191,7 +195,7 @@ app.get(
   route(async () => {
     await delay(1000);
     return [];
-  })
+  }),
 );
 
 app.get(
@@ -204,14 +208,14 @@ app.get(
   }),
   route(() => {
     return [];
-  })
+  }),
 );
 
 app.get(
   '/return-status-code',
   route(() => {
     return 202;
-  })
+  }),
 );
 
 app.get(
@@ -227,7 +231,7 @@ app.get(
     } catch (error: any) {
       throw BadRequest(`invalid token: ${error.message}`);
     }
-  })
+  }),
 );
 
 app.post(
@@ -240,7 +244,7 @@ app.post(
     });
 
     return 201;
-  })
+  }),
 );
 
 app.use(after());
@@ -253,7 +257,7 @@ app.use(
         logger.error(error);
       }
     },
-  })
+  }),
 );
 
 export async function healthCheck() {

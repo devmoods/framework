@@ -1,8 +1,10 @@
-import { createNamespace } from 'cls-hooked';
 import { type Request, type RequestHandler } from 'express';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { v4 as uuid } from 'uuid';
 
-const requestContext = createNamespace('@requestContext');
+const requestContext = new AsyncLocalStorage<Map<string, any>>();
+
+const REQUEST_ID = 'requestId';
 
 export interface RequestContextOptions {
   getRequestId?: (req: Request) => string | undefined;
@@ -16,8 +18,11 @@ export function withRequestContext({
 }: RequestContextOptions = {}): RequestHandler {
   return (req, res, next) => {
     const requestId = getRequestId(req) || uuid();
-    requestContext.run(() => {
-      requestContext.set('requestId', requestId);
+    requestContext.run(new Map(), () => {
+      const store = requestContext.getStore();
+      if (store) {
+        store.set(REQUEST_ID, requestId);
+      }
       next();
     });
   };
@@ -27,30 +32,22 @@ export function withRequestContext({
  * Return a value from the request context
  */
 export function useContext<T>(key: string): T | undefined {
-  if (requestContext && requestContext.active) {
-    return requestContext.get(key);
+  const store = requestContext.getStore();
+  if (store) {
+    return store.get(key);
   }
 }
-
-/**
- * @deprecated
- */
-export const getContext = useContext;
 
 /**
  * Set a value on the request context
  */
 export function setContext<T>(key: string, value: T) {
-  if (requestContext && requestContext.active) {
-    return requestContext.set(key, value);
+  const store = requestContext.getStore();
+  if (store) {
+    return store.set(key, value);
   }
 }
 
 export function useRequestId() {
-  return useContext<string>('requestId');
+  return useContext<string>(REQUEST_ID);
 }
-
-/**
- * @deprecated
- */
-export const getRequestId = useRequestId;

@@ -218,6 +218,7 @@ export function createAuth<UserModel extends Record<string, any>>({
       middleware(false),
       route(async (req, res) => {
         const user = useCurrentUser()!;
+        logger.info('refreshed token', { user });
         if (!user) {
           throw Unauthorized();
         }
