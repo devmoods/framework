@@ -94,6 +94,7 @@ function logRequestDuration(): RequestHandler {
         url: req.originalUrl,
         path: req.path,
         duration,
+        status: res.statusCode,
       });
     });
 
