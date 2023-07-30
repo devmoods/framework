@@ -65,17 +65,17 @@ export function before({
         }),
       useJson && jsonParser(),
       cookies && cookieParser(),
-    ].filter(Boolean)
+    ].filter(Boolean),
   );
 }
 
 function logRequestDuration(): RequestHandler {
   const getDurationInMilliseconds = (start: [number, number]) => {
     const NS_PER_SEC = 1e9;
-    const NS_TO_MS = 1e6;
+    const NS_TO_S = 1e9;
     const diff = process.hrtime(start);
 
-    return (diff[0] * NS_PER_SEC + diff[1]) / NS_TO_MS;
+    return (diff[0] * NS_PER_SEC + diff[1]) / NS_TO_S;
   };
 
   return (req, res, next) => {
