@@ -77,7 +77,7 @@ app.get(
   route(async () => {
     const posts = await postgres.query('SELECT * FROM posts LIMIT 10');
     return posts;
-  })
+  }),
 );
 
 app.post(
@@ -100,13 +100,13 @@ app.post(
     const post = { title, content };
 
     await postgres.insert(
-      sql`INSERT INTO posts (title, content) VALUES (${title}, ${content})`
+      sql`INSERT INTO posts (title, content) VALUES (${title}, ${content})`,
     );
 
     slack.postMessage(`New post created with title ${title}`);
 
     return [201, post];
-  })
+  }),
 );
 
 app.use((req, res, next) => {
@@ -118,7 +118,7 @@ app.use(
     shouldHandleError(error) {
       return true;
     },
-  })
+  }),
 );
 
 app.use(
@@ -130,7 +130,7 @@ app.use(
         logger.error(error);
       }
     },
-  })
+  }),
 );
 
 listen(server, {
