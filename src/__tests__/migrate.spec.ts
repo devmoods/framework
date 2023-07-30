@@ -16,7 +16,7 @@ beforeAll(async () => {
       process.cwd(),
       'src',
       '__tests__',
-      '__migrations__'
+      '__migrations__',
     ),
   });
 });

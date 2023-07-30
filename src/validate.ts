@@ -85,7 +85,7 @@ export type ValidationResult =
 
 export function compileValidateSchema(
   schema: ValidationSchema,
-  options: Options = {}
+  options: Options = {},
 ) {
   const ajv = new Ajv({
     allErrors: true,
@@ -116,7 +116,7 @@ export function compileValidateSchema(
 export function validateSchema(
   data: any,
   schema: ValidationSchema,
-  options: Options = {}
+  options: Options = {},
 ): ValidationResult {
   const ajv = new Ajv({
     allErrors: true,

@@ -36,7 +36,7 @@ export class Connection {
 
   async query<T extends QueryResultRow>(
     text: string | SQLStatement,
-    values?: Value[]
+    values?: Value[],
   ): Promise<QueryResult<T>> {
     try {
       return await this.client.query(text, values);
@@ -58,14 +58,14 @@ export class Connection {
 
   async insert<T extends QueryResultRow>(
     text: string | SQLStatement,
-    values?: Value[]
+    values?: Value[],
   ): Promise<QueryResult<T>> {
     return await this.query(text, values);
   }
 
   async first<T>(
     text: string | SQLStatement,
-    values?: Value[]
+    values?: Value[],
   ): Promise<T | null> {
     const result = await this.client.query(text, values);
     return result.rows && result.rows.length ? result.rows[0] : null;
@@ -79,7 +79,7 @@ export class Connection {
 
     if (result.rowCount > 1) {
       throw new MultipleRowsReturnedError(
-        `Call to postgres.get() returned ${result.rowCount} rows. Expected 1.`
+        `Call to postgres.get() returned ${result.rowCount} rows. Expected 1.`,
       );
     }
 
@@ -104,7 +104,7 @@ export function createPostgres({
   pool.on('error', onError);
 
   async function withConnection<T>(
-    callback: (connection: Connection) => Promise<T>
+    callback: (connection: Connection) => Promise<T>,
   ) {
     const client = await pool.connect();
     try {
@@ -131,7 +131,7 @@ export function createPostgres({
    * Run queries inside a BEGIN, COMMIT / ROLLBACK transaction.
    */
   async function transaction<T>(
-    callback: (connection: Transaction) => Promise<T> | T
+    callback: (connection: Transaction) => Promise<T> | T,
   ) {
     const client = await pool.connect();
     try {

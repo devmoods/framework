@@ -32,7 +32,7 @@ Usage
     {
       description: 'PostgreSQL migration tool',
       importMeta: import.meta,
-    }
+    },
   );
 
   const verbose = !cli.flags.silent;
@@ -41,7 +41,7 @@ Usage
   const action = args.shift();
 
   function isValidAction(
-    action: string | null | undefined
+    action: string | null | undefined,
   ): action is MigrationAction {
     return action != null && ['init', 'up', 'down', 'create'].includes(action);
   }
@@ -130,7 +130,7 @@ export class Migrator {
 
     const filename = path.join(
       this.pathToMigrations,
-      `${lastVersion + 1}_${name}.ts`
+      `${lastVersion + 1}_${name}.ts`,
     );
     const template = `// Generated ${new Date()}\n\nexport function up(query: any) {\n\n}\n\nexport function down(query: any) {\n\n}\n`;
 
@@ -157,12 +157,12 @@ export class Migrator {
   async executeMigration(
     migrations: Migration[],
     currentVersion: number,
-    direction: 'up' | 'down'
+    direction: 'up' | 'down',
   ) {
     if (direction === 'up') {
       const pendingMigrations = this.getPendingMigrations(
         migrations,
-        currentVersion
+        currentVersion,
       );
 
       if (!pendingMigrations.length) {
@@ -177,7 +177,7 @@ export class Migrator {
 
         if (!migrator.up || !migrator.down) {
           throw new Error(
-            'Migrations must export both an up() and a down() function.'
+            'Migrations must export both an up() and a down() function.',
           );
         }
 
@@ -199,17 +199,19 @@ export class Migrator {
     } else if (direction === 'down') {
       const previousMigrations = this.getPreviousMigrations(
         migrations,
-        currentVersion
+        currentVersion,
       );
       const previousMigration = previousMigrations[0];
       const updatedVersion = previousMigration ? previousMigration.version : 0;
       const migrationToRollback = migrations.find(
-        (migration) => migration.version === currentVersion
+        (migration) => migration.version === currentVersion,
       );
 
       if (!migrationToRollback) {
         this.log(
-          chalk.green('No migrations have been run, so nothing to rollback to.')
+          chalk.green(
+            'No migrations have been run, so nothing to rollback to.',
+          ),
         );
         return currentVersion;
       }
@@ -217,12 +219,12 @@ export class Migrator {
       this.log('Rolling back migration', migrationToRollback.filename);
 
       const migrator = await this.readMigrationFile(
-        migrationToRollback.filename
+        migrationToRollback.filename,
       );
 
       if (!migrator.up || !migrator.down) {
         throw new Error(
-          'Migrations must export both an up() and a down() function.'
+          'Migrations must export both an up() and a down() function.',
         );
       }
 
@@ -266,7 +268,7 @@ export class Migrator {
   async migrate(
     connection: Connection,
     migrator: MigrationFileAPI,
-    direction: 'up' | 'down'
+    direction: 'up' | 'down',
   ) {
     try {
       const queryWithLog = (sql: string) => {
@@ -275,7 +277,7 @@ export class Migrator {
       };
 
       const returnValue = await migrator[direction](
-        queryWithLog.bind(connection)
+        queryWithLog.bind(connection),
       );
 
       if (typeof returnValue === 'string') {
@@ -293,13 +295,13 @@ export class Migrator {
   updateCurrentVersion(connection: Connection, version: number) {
     return connection.query(
       `INSERT INTO ${this.migrationTableName} (version, run_at) VALUES ($1, $2)`,
-      [version, new Date()]
+      [version, new Date()],
     );
   }
 
   async getCurrentVersion() {
     const result = await this.postgres.first<Pick<Migration, 'version'>>(
-      `SELECT version FROM ${this.migrationTableName} ORDER BY run_at DESC LIMIT 1`
+      `SELECT version FROM ${this.migrationTableName} ORDER BY run_at DESC LIMIT 1`,
     );
 
     return result ? result.version : 0;
@@ -321,7 +323,7 @@ export class Migrator {
   getPreviousMigrations(migrations: Migration[], currentVersion: number) {
     const reversedMigrations = migrations.reverse();
     return reversedMigrations.filter(
-      (migration) => migration.version < currentVersion
+      (migration) => migration.version < currentVersion,
     );
   }
 

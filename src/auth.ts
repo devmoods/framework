@@ -28,7 +28,7 @@ const TEMP_TOKEN_EXIRES_IN = 3600;
 
 export function createAuthToken(
   payload: any,
-  secret = process.env.APP_JWT_SECRET!
+  secret = process.env.APP_JWT_SECRET!,
 ) {
   return jwt.sign(payload, secret, { expiresIn: TOKEN_EXPIRES_IN });
 }
@@ -36,7 +36,7 @@ export function createAuthToken(
 export interface AuthLoginMethods<User = any> {
   emailAndPassword?: (
     email: string,
-    verifyPassword: (realPassword: string) => Promise<boolean>
+    verifyPassword: (realPassword: string) => Promise<boolean>,
   ) => Promise<User>;
 }
 
@@ -48,7 +48,7 @@ export interface AuthOptions<UserModel extends Record<string, any>> {
   tokenExpiry?: number;
   onResetRequested?(
     user: UserModel,
-    temporaryToken: string
+    temporaryToken: string,
   ): void | Promise<void>;
   onPasswordChanged?(user: UserModel, newPassword: string): Promise<void>;
 }
@@ -79,7 +79,7 @@ export function createAuth<UserModel extends Record<string, any>>({
       route(() => {
         const user = useCurrentUser()!;
         return filterUser(user);
-      })
+      }),
     );
 
     if (emailAndPassword) {
@@ -96,7 +96,7 @@ export function createAuth<UserModel extends Record<string, any>>({
         route(async ({ body: { email, password } }, res) => {
           try {
             const user = await emailAndPassword(email, (realPassword) =>
-              checkIfPasswordsMatch(realPassword, password)
+              checkIfPasswordsMatch(realPassword, password),
             );
             const token = createAuthToken(filterUser(user));
             await redis.set(token, '1', { EX: tokenExpiry });
@@ -106,7 +106,7 @@ export function createAuth<UserModel extends Record<string, any>>({
             logger.error(error);
             throw Unauthorized(error.message);
           }
-        })
+        }),
       );
     }
 
@@ -119,7 +119,7 @@ export function createAuth<UserModel extends Record<string, any>>({
         }
         setAccessTokenCookie(res, null);
         res.redirect('/');
-      })
+      }),
     );
 
     const skipPasswordCheck = async () => true;
@@ -162,7 +162,7 @@ export function createAuth<UserModel extends Record<string, any>>({
           await redis.del(token);
           logger.info('user changed password', { email });
           return 200;
-        })
+        }),
       );
     }
 
@@ -178,7 +178,7 @@ export function createAuth<UserModel extends Record<string, any>>({
         }
 
         return 200;
-      })
+      }),
     );
 
     router.post(
@@ -210,7 +210,7 @@ export function createAuth<UserModel extends Record<string, any>>({
         }
 
         return 202;
-      })
+      }),
     );
 
     router.get(
@@ -226,7 +226,7 @@ export function createAuth<UserModel extends Record<string, any>>({
         await redis.set(token, '1', { EX: tokenExpiry });
         setAccessTokenCookie(res, token);
         return { token };
-      })
+      }),
     );
 
     return router;
@@ -339,7 +339,7 @@ class InvalidToken extends Error {
 
 export async function checkIfPasswordsMatch(
   realPassword: string,
-  attemptedPassword: string
+  attemptedPassword: string,
 ) {
   if (!realPassword) {
     throw new Error('User has no defined password');

@@ -24,7 +24,7 @@ export function listen(
     port: number;
     onShutdown?: () => void | Promise<void>;
     healthCheck?: () => Promise<void>;
-  }
+  },
 ) {
   createTerminus(server, {
     timeout: FORCE_EXIT_TIMEOUT,

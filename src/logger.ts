@@ -26,7 +26,7 @@ const _loggers = new Map<string, Logger>();
 let _sentryClient: CreateSentry['client'] | undefined;
 
 export function attachSentryClientToLoggers(
-  sentryClient: CreateSentry['client']
+  sentryClient: CreateSentry['client'],
 ) {
   _sentryClient = sentryClient;
 }

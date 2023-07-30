@@ -16,8 +16,8 @@ export function createSentry(options: SentryOptions = {}) {
     init(
       app: Application | null,
       getOptions: (defaultOptions: Sentry.NodeOptions) => Sentry.NodeOptions = (
-        defaultOptions
-      ) => defaultOptions
+        defaultOptions,
+      ) => defaultOptions,
     ) {
       Sentry.init(getOptions(createSentryOptions(app, options)));
     },
@@ -29,7 +29,7 @@ export function createSentry(options: SentryOptions = {}) {
  */
 export function createSentryOptions(
   app: Application | null,
-  options: SentryOptions = {}
+  options: SentryOptions = {},
 ) {
   return {
     dsn: process.env.SENTRY_DSN,

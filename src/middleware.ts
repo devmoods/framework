@@ -80,7 +80,7 @@ function logRequestDuration(): RequestHandler {
 
   return (req, res, next) => {
     const start = process.hrtime();
-    logger.info('http_request', {
+    logger.info('http request', {
       method: req.method,
       url: req.originalUrl,
       path: req.path,
@@ -88,7 +88,7 @@ function logRequestDuration(): RequestHandler {
 
     res.on('finish', () => {
       const duration = getDurationInMilliseconds(start);
-      logger.info('http_response', {
+      logger.info('http response', {
         method: req.method,
         url: req.originalUrl,
         path: req.path,

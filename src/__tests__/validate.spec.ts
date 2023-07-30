@@ -53,7 +53,7 @@ test('validateSchema', () => {
           a: null,
         },
       },
-      schema
-    ).isValid
+      schema,
+    ).isValid,
   ).toEqual(false);
 });

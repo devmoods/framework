@@ -24,11 +24,11 @@ test('postgres select 1::text', async () => {
 test('postgres.query', async () => {
   await postgres.query('DROP TABLE IF EXISTS posts');
   await postgres.query(
-    'CREATE TABLE posts (id serial primary key, title varchar(255))'
+    'CREATE TABLE posts (id serial primary key, title varchar(255))',
   );
 
   const result = await postgres.query(
-    sql`INSERT INTO posts (title) VALUES ('Hello World 1'), ('Hello World 2') RETURNING *`
+    sql`INSERT INTO posts (title) VALUES ('Hello World 1'), ('Hello World 2') RETURNING *`,
   );
 
   expect(result.rowCount).toEqual(2);
@@ -49,7 +49,7 @@ test('postgres.query', async () => {
 test('postgres.transaction', async () => {
   await postgres.query('DROP TABLE IF EXISTS posts');
   await postgres.query(
-    'CREATE TABLE posts (id serial primary key, title varchar(255))'
+    'CREATE TABLE posts (id serial primary key, title varchar(255))',
   );
 
   try {
@@ -68,7 +68,7 @@ test('postgres.transaction', async () => {
 test('postgres.get', async () => {
   await postgres.query('DROP TABLE IF EXISTS posts');
   await postgres.query(
-    'CREATE TABLE posts (id serial primary key, title varchar(255))'
+    'CREATE TABLE posts (id serial primary key, title varchar(255))',
   );
 
   await postgres.insert(sql`INSERT INTO posts (title) VALUES ('ABC'), ('ABC')`);
@@ -76,20 +76,20 @@ test('postgres.get', async () => {
   const get = () => postgres.get(`SELECT * FROM posts WHERE title = 'ABC'`);
 
   await expect(get()).rejects.toThrowErrorMatchingInlineSnapshot(
-    `"Call to postgres.get() returned 2 rows. Expected 1."`
+    `"Call to postgres.get() returned 2 rows. Expected 1."`,
   );
 });
 
 test('postgres.first', async () => {
   await postgres.query('DROP TABLE IF EXISTS posts');
   await postgres.query(
-    'CREATE TABLE posts (id serial primary key, title varchar(255))'
+    'CREATE TABLE posts (id serial primary key, title varchar(255))',
   );
 
   await postgres.insert(sql`INSERT INTO posts (title) VALUES ('ABC'), ('ABC')`);
 
   const result = await postgres.first<{ id: number; title: string }>(
-    `SELECT * FROM posts WHERE title = 'ABC' ORDER BY id DESC`
+    `SELECT * FROM posts WHERE title = 'ABC' ORDER BY id DESC`,
   );
 
   expect(result).toEqual({
@@ -101,13 +101,13 @@ test('postgres.first', async () => {
 test('postgres.all', async () => {
   await postgres.query('DROP TABLE IF EXISTS posts');
   await postgres.query(
-    'CREATE TABLE posts (id serial primary key, title varchar(255))'
+    'CREATE TABLE posts (id serial primary key, title varchar(255))',
   );
 
   await postgres.insert(sql`INSERT INTO posts (title) VALUES ('ABC'), ('ABC')`);
 
   const result = await postgres.all<{ id: number; title: string }>(
-    `SELECT * FROM posts WHERE title = 'ABC' ORDER BY id DESC`
+    `SELECT * FROM posts WHERE title = 'ABC' ORDER BY id DESC`,
   );
 
   expect(result).toEqual([
@@ -125,11 +125,11 @@ test('postgres.all', async () => {
 test('postgres.insert', async () => {
   await postgres.query('DROP TABLE IF EXISTS posts');
   await postgres.query(
-    'CREATE TABLE posts (id serial primary key, title varchar(255))'
+    'CREATE TABLE posts (id serial primary key, title varchar(255))',
   );
 
   const result = await postgres.insert(
-    sql`INSERT INTO posts (title) VALUES ('Hello World'), ('Goodbye') RETURNING *`
+    sql`INSERT INTO posts (title) VALUES ('Hello World'), ('Goodbye') RETURNING *`,
   );
   expect(result.rowCount).toEqual(2);
   expect(result.rows).toEqual([
@@ -139,7 +139,7 @@ test('postgres.insert', async () => {
 
   const insert = () =>
     postgres.insert(
-      sql`INSERT INTO posts (id, title) VALUES (${result.rows[0].id}, 'Hello World') RETURNING *`
+      sql`INSERT INTO posts (id, title) VALUES (${result.rows[0].id}, 'Hello World') RETURNING *`,
     );
 
   await expect(insert()).rejects.toThrowError(IntegrityError);

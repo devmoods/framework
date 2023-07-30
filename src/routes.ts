@@ -24,14 +24,14 @@ function getRoutesOfLayer(path: string, layer: any): any[] {
   } else if (layer.route) {
     return getRoutesOfLayer(
       path + split(layer.route.path),
-      layer.route.stack[0]
+      layer.route.stack[0],
     );
   } else if (layer.name === 'router' && layer.handle.stack) {
     let routes: string[] = [];
 
     layer.handle.stack.forEach(function (stackItem: any) {
       routes = routes.concat(
-        getRoutesOfLayer(path + split(layer.regexp), stackItem)
+        getRoutesOfLayer(path + split(layer.regexp), stackItem),
       );
     });
 
