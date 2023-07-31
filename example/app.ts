@@ -17,10 +17,10 @@ import {
   createSlack,
   envPort,
   errorHandler,
+  extractAccessTokenFromRequest,
   getLogger,
   hashPassword,
   listRoutes,
-  parseAuthorizationHeader,
   route,
   sql,
   validateBody,
@@ -71,7 +71,7 @@ interface User {
 }
 
 async function getUser(email: string): Promise<User> {
-  const USERS = new Map();
+  const USERS = new Map<string, User>();
 
   USERS.set('test@example.com', {
     id: 1,
@@ -83,7 +83,7 @@ async function getUser(email: string): Promise<User> {
 
   const user = USERS.get(email);
   if (!user) {
-    throw new DoesNotExistError('User does not exist');
+    throw new DoesNotExistError(`User with email ${email} does not exist`);
   }
 
   return user;
@@ -117,6 +117,7 @@ export const auth = createAuth<User>({
   async onPasswordChanged(user, newPassword) {
     logger.info('user updated password', {
       email: user.email,
+      // FOR DEMO ONLY: Never log pw:)
       password: newPassword,
     });
   },
@@ -225,7 +226,7 @@ app.get(
       return [
         200,
         {
-          token: parseAuthorizationHeader(req),
+          token: extractAccessTokenFromRequest(req),
         },
       ];
     } catch (error: any) {

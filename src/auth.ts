@@ -70,6 +70,8 @@ export function createAuth<UserModel extends Record<string, any>>({
 }: AuthOptions<UserModel>): CreateAuth<UserModel> {
   const useCurrentUser = () => useContext<UserModel>('currentUser');
 
+  const setCurrentUser = (user: UserModel) => setContext('currentUser', user);
+
   const createRouter = () => {
     const router = Router();
 
@@ -101,6 +103,8 @@ export function createAuth<UserModel extends Record<string, any>>({
             const token = createAuthToken(filterUser(user));
             await redis.set(token, '1', { EX: tokenExpiry });
             setAccessTokenCookie(res, token);
+            setCurrentUser(user);
+            logger.info('access token created');
             return [201, { token }];
           } catch (error: any) {
             logger.error(error);
@@ -153,14 +157,16 @@ export function createAuth<UserModel extends Record<string, any>>({
           const email = await redis.get(token);
 
           if (!email) {
+            logger.info('invalid reset token', { token });
             throw BadRequest('invalid reset token');
           }
 
           const user = await emailAndPassword(email, skipPasswordCheck);
+          setCurrentUser(user);
 
           await onPasswordChanged?.(user, await hashPassword(password));
           await redis.del(token);
-          logger.info('user changed password', { email });
+          logger.info('user changed password');
           return 200;
         }),
       );
@@ -174,6 +180,7 @@ export function createAuth<UserModel extends Record<string, any>>({
         const email = await redis.get(token);
 
         if (!email) {
+          logger.info('invalid reset token', { token });
           throw NotFound();
         }
 
@@ -205,6 +212,7 @@ export function createAuth<UserModel extends Record<string, any>>({
             EX: TEMP_TOKEN_EXIRES_IN,
           });
           await onResetRequested?.(user, temporaryToken);
+          logger.info('password reset request', { email });
         } catch (error: any) {
           logger.error(error, 'auth reset failed');
         }
@@ -218,7 +226,6 @@ export function createAuth<UserModel extends Record<string, any>>({
       middleware(false),
       route(async (req, res) => {
         const user = useCurrentUser()!;
-        logger.info('refreshed token', { user });
         if (!user) {
           throw Unauthorized();
         }
@@ -226,6 +233,7 @@ export function createAuth<UserModel extends Record<string, any>>({
         const token = createAuthToken(rest);
         await redis.set(token, '1', { EX: tokenExpiry });
         setAccessTokenCookie(res, token);
+        logger.info('refreshed token', { user });
         return { token };
       }),
     );
@@ -246,8 +254,10 @@ export function createAuth<UserModel extends Record<string, any>>({
         }
 
         const valid = await redis.get(token);
+
         if (!valid) {
           if (!authorize) {
+            logger.warn('request with invalid access token');
             return next();
           }
           throw new InvalidToken('token expired');
@@ -258,7 +268,7 @@ export function createAuth<UserModel extends Record<string, any>>({
           throw new Error('Failed to decode token');
         }
         const user = await getUserByToken({ ...decoded });
-        setContext('currentUser', user);
+        setCurrentUser(user);
         next();
       } catch (error: any) {
         logger.error(error);
@@ -303,7 +313,14 @@ export function parseAuthorizationHeader(req: Request): string | null {
   return token;
 }
 
-function extractAccessTokenFromRequest(req: Request): string | null {
+/**
+ * Extract an access token from the `Request`-object.
+ *
+ * Checks multiple places and uses the first match. Priority:
+ *   1. Request header `Authorization: `
+ *   2. Cookie named `access_token`
+ */
+export function extractAccessTokenFromRequest(req: Request): string | null {
   const authorizationHeader = parseAuthorizationHeader(req);
 
   if (authorizationHeader) {
