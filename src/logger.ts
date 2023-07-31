@@ -1,4 +1,4 @@
-import bunyan from 'bunyan';
+import * as os from 'node:os';
 
 import { useRequestId } from './context.js';
 import type { CreateSentry } from './sentry.js';
@@ -21,6 +21,19 @@ export interface LoggerOptions {
    */
   silent?: () => boolean;
 }
+
+const LEVELS = {
+  TRACE: 10,
+  DEBUG: 20,
+  INFO: 30,
+  WARN: 40,
+  ERROR: 50,
+  FATAL: 60,
+} as const;
+
+const LEVELS_TO_NAME = Object.fromEntries(
+  Object.entries(LEVELS).map(([name, level]) => [level, name.toLowerCase()]),
+);
 
 const _loggers = new Map<string, Logger>();
 let _sentryClient: CreateSentry['client'] | undefined;
@@ -55,14 +68,10 @@ export function createLogger({
     throw new Error(`A logger named ${name} already exists`);
   }
 
-  const logger = bunyan.createLogger({
-    name,
-    serializers: bunyan.stdSerializers,
-  });
+  const hostname = os.hostname();
+  const pid = process.pid;
 
-  if (silent()) {
-    logger.level(bunyan.FATAL + 1);
-  }
+  const logLevel = silent() ? LEVELS.FATAL + 1 : LEVELS.INFO;
 
   function getFinalContext(context: Record<string, any>) {
     return {
@@ -72,18 +81,34 @@ export function createLogger({
     };
   }
 
+  function log(level: number, message: string, context: LoggerContext) {
+    const payload = JSON.stringify({
+      level: LEVELS_TO_NAME[level],
+      hostname,
+      pid,
+      message,
+      ...context,
+      time: new Date().toISOString(),
+      v: 1,
+    });
+
+    if (level >= logLevel) {
+      console.log(payload);
+    }
+  }
+
   const api = {
-    debug(message: string, context: { [key: string]: any } = {}) {
-      return logger.debug(getFinalContext(context), message);
+    debug(message: string, context: LoggerContext = {}) {
+      return log(LEVELS.DEBUG, message, getFinalContext(context));
     },
-    info(message: string, context: { [key: string]: any } = {}) {
-      return logger.info(getFinalContext(context), message);
+    info(message: string, context: LoggerContext = {}) {
+      return log(LEVELS.INFO, message, getFinalContext(context));
     },
-    warn(message: string, context: { [key: string]: any } = {}) {
-      return logger.warn(getFinalContext(context), message);
+    warn(message: string, context: LoggerContext = {}) {
+      return log(LEVELS.WARN, message, getFinalContext(context));
     },
     error(error: Error | null, message?: string) {
-      const context = getFinalContext({ err: error });
+      const context = getFinalContext({ err: error?.stack });
 
       if (_sentryClient != null) {
         _sentryClient.captureException(error, {
@@ -91,7 +116,7 @@ export function createLogger({
         });
       }
 
-      return logger.error(context, message || error?.message);
+      return log(LEVELS.ERROR, message || error?.message || '', context);
     },
     fatal(error: Error | null, message?: string) {
       const context = getFinalContext({ err: error });
@@ -102,7 +127,7 @@ export function createLogger({
         });
       }
 
-      return logger.fatal(context, message);
+      return log(LEVELS.FATAL, message || error?.message || '', context);
     },
   };
 
