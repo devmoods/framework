@@ -349,7 +349,7 @@ export async function checkIfPasswordsMatch(
   const validPassword = await bcrypt.compare(attemptedPassword, realPassword);
 
   if (!validPassword) {
-    throw new Error(`Passwords does not match`);
+    throw new Error(`Passwords do not match`);
   }
 
   return true;
