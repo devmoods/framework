@@ -39,7 +39,7 @@ export function createEmail({
       ...rest,
     });
 
-    getLogger('core').info('email-sent', { email: result });
+    getLogger('email').info('email-sent', { email: result });
   };
 
   return { send, transporter };

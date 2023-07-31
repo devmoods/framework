@@ -60,8 +60,6 @@ export function createLogger({
     serializers: bunyan.stdSerializers,
   });
 
-  _loggers.set(name, logger);
-
   if (silent()) {
     logger.level(bunyan.FATAL + 1);
   }
@@ -74,7 +72,7 @@ export function createLogger({
     };
   }
 
-  return {
+  const api = {
     debug(message: string, context: { [key: string]: any } = {}) {
       return logger.debug(getFinalContext(context), message);
     },
@@ -107,6 +105,9 @@ export function createLogger({
       return logger.fatal(context, message);
     },
   };
+
+  _loggers.set(name, api);
+  return api;
 }
 
 export function getLogger(name: string = 'default'): Logger {
