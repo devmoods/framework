@@ -23,7 +23,7 @@ export function listen(
   options: {
     port: number;
     onShutdown?: () => void | Promise<void>;
-    healthCheck?: () => Promise<void>;
+    healthCheck?: () => Promise<unknown>;
   },
 ) {
   createTerminus(server, {
@@ -51,12 +51,17 @@ export function listen(
         }
 
         try {
-          await options?.healthCheck?.();
+          const meta = await options?.healthCheck?.();
+          return {
+            meta,
+            timestamp: new Date().toISOString(),
+          };
         } catch (error: any) {
           logger.error(error, 'health check failed');
           throw error;
         }
       },
+      verbatim: true,
     },
   });
 
