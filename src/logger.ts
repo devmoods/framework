@@ -107,27 +107,33 @@ export function createLogger({
     warn(message: string, context: LoggerContext = {}) {
       return log(LEVELS.WARN, message, getFinalContext(context));
     },
-    error(error: Error | null, message?: string) {
-      const context = getFinalContext({ err: error?.stack });
+    error(error: Error | null, message?: string, context: LoggerContext = {}) {
+      const finalContext = getFinalContext(context);
 
       if (_sentryClient != null) {
         _sentryClient.captureException(error, {
-          tags: context,
+          tags: finalContext,
         });
       }
 
-      return log(LEVELS.ERROR, message || error?.message || '', context);
+      return log(LEVELS.ERROR, message || error?.message || '', {
+        ...finalContext,
+        err: error?.stack,
+      });
     },
-    fatal(error: Error | null, message?: string) {
-      const context = getFinalContext({ err: error });
+    fatal(error: Error | null, message?: string, context: LoggerContext = {}) {
+      const finalContext = getFinalContext(context);
 
       if (_sentryClient != null) {
         _sentryClient.captureException(error, {
-          tags: context,
+          tags: finalContext,
         });
       }
 
-      return log(LEVELS.FATAL, message || error?.message || '', context);
+      return log(LEVELS.FATAL, message || error?.message || '', {
+        ...finalContext,
+        err: error?.stack,
+      });
     },
   };
 
