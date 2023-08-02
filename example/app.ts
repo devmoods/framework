@@ -15,12 +15,12 @@ import {
   createRedis,
   createSentry,
   createSlack,
+  createDocsRouter,
   envPort,
   errorHandler,
   extractAccessTokenFromRequest,
   getLogger,
   hashPassword,
-  listRoutes,
   route,
   sql,
   validateBody,
@@ -126,17 +126,13 @@ export const auth = createAuth<User>({
 app.set('port', envPort());
 app.use(before());
 
-app.use('/auth', auth.createRouter());
-
-app.get(
+app.use(
   '/docs',
-  route(() => {
-    return {
-      routes: listRoutes(app),
-      env: JSON.parse(JSON.stringify(process.env)),
-    };
+  createDocsRouter(app, {
+    version: 1,
   }),
 );
+app.use('/auth', auth.createRouter());
 
 app.get(
   '/',
