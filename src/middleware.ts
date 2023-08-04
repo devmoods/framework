@@ -6,7 +6,7 @@ import type { RequestHandler } from 'express';
 import helmet from 'helmet';
 
 import { withRequestContext } from './context.js';
-import { type ErrorHandlerOptions, NotFound } from './errors.js';
+import { NotFound } from './errors.js';
 import { getLogger } from './logger.js';
 
 type UrlencodedParser = typeof bodyParser.urlencoded;
@@ -114,19 +114,27 @@ export function notFound(): RequestHandler {
   };
 }
 
-export interface AfterMiddlewareOptions {
-  onError?: ErrorHandlerOptions['onError'];
+/**
+ * In production, we could directly proxy the url
+ * to an analytics service from nginx, but in dev
+ * we serve a dummy script to avoid 404.
+ */
+function analyticsProxy(): RequestHandler {
+  return (req, res, next) => {
+    if (req.originalUrl === '/analytics.js') {
+      res.setHeader('Content-type', 'text/javascript');
+      return res.status(200).end('// no-op analytics proxy');
+    }
+
+    next();
+  };
 }
 
 /**
  * Register middlewares that must come after the app routes.
- *
- * Currently attaches:
- * - notFound()
  */
-type After = ReturnType<typeof notFound>;
-export function after(): After {
-  return notFound();
+export function after(): RequestHandler {
+  return compose([analyticsProxy(), notFound()]);
 }
 
 /**
