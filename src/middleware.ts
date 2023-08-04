@@ -41,6 +41,7 @@ export function before({
       logRequestDuration(),
       Sentry.Handlers.requestHandler(),
       Sentry.Handlers.tracingHandler(),
+      analyticsProxy(),
       useHelmet &&
         helmet({
           contentSecurityPolicy: {
@@ -134,7 +135,7 @@ function analyticsProxy(): RequestHandler {
  * Register middlewares that must come after the app routes.
  */
 export function after(): RequestHandler {
-  return compose([analyticsProxy(), notFound()]);
+  return compose([notFound()]);
 }
 
 /**
