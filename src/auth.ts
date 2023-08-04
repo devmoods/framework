@@ -148,8 +148,7 @@ export function createAuth<UserModel extends Record<string, any>>({
           required: ['token', 'password'],
         }),
         route(async (req) => {
-          const { password } = req.body;
-          const { token } = req.params;
+          const { password, token } = req.body;
           const email = await redis.get(token);
 
           if (!email) {
@@ -213,7 +212,7 @@ export function createAuth<UserModel extends Record<string, any>>({
         required: ['token'],
       }),
       route(async (req) => {
-        const token = req.params.token;
+        const { token } = req.params;
         const email = await redis.get(token);
 
         if (!email) {
