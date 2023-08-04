@@ -6,6 +6,7 @@ import express from 'express';
 import {
   ApiError,
   BadRequest,
+  Conflict,
   DoesNotExistError,
   after,
   before,
@@ -22,7 +23,7 @@ import {
   validateParams,
   validateQuery,
 } from '../src/index.js';
-import { pingJob } from './jobs.js';
+import { pingJob, sendEmailJob } from './jobs.js';
 import { email, postgres, redis, sentry, slack } from './setup.js';
 
 export const app = express();
@@ -34,23 +35,42 @@ const logger = getLogger();
 
 interface User {
   id: number;
-  name: string;
+  name: string | null | undefined;
   password: string;
   email: string;
+  verifiedAt: Date | null | undefined;
+}
+
+const USERS = new Map<string, User>();
+let userId = 1;
+
+type AtLeast<T, K extends keyof T> = Partial<T> & Pick<T, K>;
+
+async function createUser(user: AtLeast<User, 'email' | 'password'>) {
+  if (USERS.has(user.email!)) {
+    throw Conflict('User already exists');
+  }
+
+  USERS.set(user.email!, {
+    id: userId++,
+    name: user.name,
+    email: user.email,
+    password: await hashPassword(user.password),
+    verifiedAt: null,
+  });
+}
+
+async function verifyUser(email: string) {
+  const user = USERS.get(email);
+  if (!user) {
+    throw new Error('User does not exist');
+  }
+  user.verifiedAt = new Date();
 }
 
 async function getUser(email: string): Promise<User> {
-  const USERS = new Map<string, User>();
-
-  USERS.set('test@example.com', {
-    id: 1,
-    name: 'Test User',
-    email: 'test@example.com',
-    // For demo
-    password: await hashPassword('123456'),
-  });
-
   const user = USERS.get(email);
+
   if (!user) {
     throw new DoesNotExistError(`User with email ${email} does not exist`);
   }
@@ -86,9 +106,11 @@ export const auth = createAuth<User>({
   async onPasswordChanged(user, newPassword) {
     logger.info('user updated password', {
       email: user.email,
-      // FOR DEMO ONLY: Never log pw:)
-      password: newPassword,
+      password: '*'.repeat(newPassword.length),
     });
+  },
+  async onUserVerified(user) {
+    await verifyUser(user.email);
   },
 });
 
@@ -96,12 +118,7 @@ app.set('port', envPort());
 app.set('trust proxy', true);
 app.use(before({ cookies: true }));
 
-app.use(
-  '/docs',
-  createDocsRouter(app, {
-    version: 1,
-  }),
-);
+app.use('/docs', createDocsRouter(app, { version: 1 }));
 app.use('/auth', auth.createRouter());
 
 app.get(
@@ -117,6 +134,32 @@ app.get(
     logger.info('Hello World');
 
     return [200, posts];
+  }),
+);
+
+app.post(
+  '/users',
+  validateBody({
+    type: 'object',
+    properties: {
+      email: { type: 'string', minLength: 3 },
+      password: { type: 'string', minLength: 8 },
+    },
+    required: ['email', 'password'],
+  }),
+  route(async (req) => {
+    const { email, password } = req.body;
+    await createUser({
+      email,
+      password,
+    });
+
+    const verificationToken = await auth.createVerificationToken(email);
+    await sendEmailJob.delay({ to: email, message: verificationToken });
+
+    logger.info('user created', { email });
+
+    return 200;
   }),
 );
 

@@ -51,12 +51,14 @@ export interface AuthOptions<UserModel extends Record<string, any>> {
     temporaryToken: string,
   ): void | Promise<void>;
   onPasswordChanged?(user: UserModel, newPassword: string): Promise<void>;
+  onUserVerified?(user: UserModel): Promise<void>;
 }
 
 export interface CreateAuth<UserModel extends Record<string, any>> {
   createRouter: () => Router;
   useCurrentUser: () => UserModel | undefined;
   middleware: (authorize?: boolean) => RequestHandler;
+  createVerificationToken(email: string): Promise<string>;
 }
 
 export function createAuth<UserModel extends Record<string, any>>({
@@ -67,10 +69,13 @@ export function createAuth<UserModel extends Record<string, any>>({
   tokenExpiry = TOKEN_EXPIRES_IN,
   onResetRequested,
   onPasswordChanged,
+  onUserVerified,
 }: AuthOptions<UserModel>): CreateAuth<UserModel> {
   const useCurrentUser = () => useContext<UserModel>('currentUser');
 
   const setCurrentUser = (user: UserModel) => setContext('currentUser', user);
+
+  const skipPasswordCheck = async () => true;
 
   const createRouter = () => {
     const router = Router();
@@ -126,30 +131,21 @@ export function createAuth<UserModel extends Record<string, any>>({
       }),
     );
 
-    const skipPasswordCheck = async () => true;
-
     const tokenSchema: ValidationSchema = {
-      type: 'object',
-      properties: {
-        token: { type: 'string', minLength: 50, maxLength: 64 },
-      },
-    };
-
-    const emailSchema: ValidationSchema = {
       type: 'string',
-      minLength: 4,
+      minLength: 50,
+      maxLength: 64,
     };
+    const passwordSchema: ValidationSchema = { type: 'string', minLength: 8 };
+    const emailSchema: ValidationSchema = { type: 'string', minLength: 4 };
 
     if (emailAndPassword) {
       router.post(
-        '/reset/:token',
-        validateParams(tokenSchema),
+        '/change-password',
         validateBody({
           type: 'object',
-          properties: {
-            password: { type: 'string', minLength: 8 },
-          },
-          required: ['password'],
+          properties: { token: tokenSchema, password: passwordSchema },
+          required: ['token', 'password'],
         }),
         route(async (req) => {
           const { password } = req.body;
@@ -170,11 +166,52 @@ export function createAuth<UserModel extends Record<string, any>>({
           return 200;
         }),
       );
+
+      router.post(
+        '/verify-email',
+        validateBody({
+          type: 'object',
+          properties: { token: tokenSchema, email: emailSchema },
+          required: ['token', 'email'],
+        }),
+        route(async (req) => {
+          const { token } = req.body;
+          const email = await redis.get(token);
+
+          if (!email) {
+            logger.info('invalid verification token', { token });
+            throw BadRequest('invalid verification token');
+          }
+
+          if (email !== req.body.email) {
+            logger.info('email verification mismatch', {
+              expected: email,
+              actual: req.body.email,
+            });
+            throw BadRequest('invalid verification token');
+          }
+
+          const user = await emailAndPassword(email, skipPasswordCheck);
+          setCurrentUser(user);
+
+          await onUserVerified?.(user);
+          await redis.del(token);
+          logger.info('user verified');
+          return 200;
+        }),
+      );
     }
 
+    /**
+     * Check that a reset token is valid.
+     */
     router.get(
       '/reset/:token',
-      validateParams(tokenSchema),
+      validateParams({
+        type: 'object',
+        properties: { token: tokenSchema },
+        required: ['token'],
+      }),
       route(async (req) => {
         const token = req.params.token;
         const email = await redis.get(token);
@@ -188,14 +225,15 @@ export function createAuth<UserModel extends Record<string, any>>({
       }),
     );
 
+    /**
+     * Request password reset
+     */
     router.post(
       '/reset',
       middleware(false),
       validateBody({
         type: 'object',
-        properties: {
-          email: emailSchema,
-        },
+        properties: { email: emailSchema },
         required: ['email'],
       }),
       route(async (req) => {
@@ -278,10 +316,29 @@ export function createAuth<UserModel extends Record<string, any>>({
     };
   }
 
+  async function createVerificationToken(email: string) {
+    if (!emailAndPassword) {
+      throw new Error('Not applicable for login method');
+    }
+
+    try {
+      const user = await emailAndPassword(email, skipPasswordCheck);
+      const temporaryToken = crypto.randomBytes(32).toString('hex');
+      await redis.set(temporaryToken, user.email, {
+        EX: TEMP_TOKEN_EXIRES_IN,
+      });
+      return temporaryToken;
+    } catch (error: any) {
+      logger.error(error, 'could not create verification token');
+      throw error;
+    }
+  }
+
   return {
     createRouter,
     useCurrentUser,
     middleware,
+    createVerificationToken,
   };
 }
 

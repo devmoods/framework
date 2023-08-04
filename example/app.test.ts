@@ -128,9 +128,13 @@ test('parse authorization header', async () => {
 
 test('auth me', async () => {
   process.env.APP_JWT_SECRET = 'test';
+  await request(app).post('/users').send({
+    email: 'test@example.com',
+    password: '12345678',
+  });
   let response = await request(app).post('/auth/login').send({
     email: 'test@example.com',
-    password: '123456',
+    password: '12345678',
   });
 
   expect(response.status).toEqual(201);
@@ -146,14 +150,19 @@ test('auth me', async () => {
     .get('/auth/me')
     .set('Authorization', `Bearer ${token}`);
 
-  expect(response.body).toEqual({ name: 'Test User' });
+  expect(response.body).toEqual({ id: 1, email: 'test@example.com' });
 });
 
 test('auth refresh', async () => {
   process.env.APP_JWT_SECRET = 'test';
+  await request(app).post('/users').send({
+    email: 'test@example.com',
+    password: '12345678',
+  });
+
   let response = await request(app).post('/auth/login').send({
     email: 'test@example.com',
-    password: '123456',
+    password: '12345678',
   });
 
   expect(response.status).toEqual(201);
