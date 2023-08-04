@@ -46,12 +46,13 @@ export interface AuthOptions<UserModel extends Record<string, any>> {
   redis: RedisClient;
   filterUser(user: UserModel): Partial<UserModel>;
   tokenExpiry?: number;
-  onResetRequested?(
+  onPasswordResetRequested?(
     user: UserModel,
     temporaryToken: string,
   ): void | Promise<void>;
   onPasswordChanged?(user: UserModel, newPassword: string): Promise<void>;
-  onUserVerified?(user: UserModel): Promise<void>;
+  onEmailVerified?(user: UserModel): Promise<void>;
+  onEmailVerificationRequest?(email: string): Promise<void>;
 }
 
 export interface CreateAuth<UserModel extends Record<string, any>> {
@@ -67,9 +68,10 @@ export function createAuth<UserModel extends Record<string, any>>({
   filterUser = (x) => x,
   redis,
   tokenExpiry = TOKEN_EXPIRES_IN,
-  onResetRequested,
+  onPasswordResetRequested,
   onPasswordChanged,
-  onUserVerified,
+  onEmailVerified,
+  onEmailVerificationRequest,
 }: AuthOptions<UserModel>): CreateAuth<UserModel> {
   const useCurrentUser = () => useContext<UserModel>('currentUser');
 
@@ -167,6 +169,20 @@ export function createAuth<UserModel extends Record<string, any>>({
       );
 
       router.post(
+        '/verify-email-request',
+        validateBody({
+          type: 'object',
+          properties: { email: emailSchema },
+          required: ['email'],
+        }),
+        route(async (req) => {
+          const { email } = req.body;
+          await onEmailVerificationRequest?.(email);
+          return 202;
+        }),
+      );
+
+      router.post(
         '/verify-email',
         validateBody({
           type: 'object',
@@ -193,7 +209,7 @@ export function createAuth<UserModel extends Record<string, any>>({
           const user = await emailAndPassword(email, skipPasswordCheck);
           setCurrentUser(user);
 
-          await onUserVerified?.(user);
+          await onEmailVerified?.(user);
           await redis.del(token);
           logger.info('user verified');
           return 200;
@@ -248,7 +264,7 @@ export function createAuth<UserModel extends Record<string, any>>({
           await redis.set(temporaryToken, user.email, {
             EX: TEMP_TOKEN_EXIRES_IN,
           });
-          await onResetRequested?.(user, temporaryToken);
+          await onPasswordResetRequested?.(user, temporaryToken);
           logger.info('password reset request', { email });
         } catch (error: any) {
           logger.error(error, 'auth reset failed');
