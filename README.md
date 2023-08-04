@@ -2,18 +2,21 @@
 
 > Kubernetes-ready utilities for rapid Node.js application development
 
-_Extremely opinionated_ set of utilities for cranking out production-ready Node.js apps in a timely manner.
+_Extremely opinionated_ set of utilities for cranking out production-ready Node.js apps in a timely manner. We assume you are using PostgreSQL as the main database, Redis for data you don't want in Postgres and [Faktory](https://contribsys.com/faktory/) for background jobs.
 
-- Thin layer on top of Express with better support for `async`/`await`
+- Only works with [ECMAScript Modules (ESM)](https://nodejs.org/api/esm.html)
+- Thin layer on top of [Express](https://expressjs.com) with better support for `async`/`await`
 - PostgreSQL with transactions and migrations
 - Redis
 - Slack notifications
-- JSON Schema validation of incoming requests
-- Logging with context
+- Delayed jobs with [Faktory](https://contribsys.com/faktory/)
+- Validation of requests using [JSON Schemas](https://json-schema.org/)
+- Logging helpers
 - Graceful shutdown
 - Read configuration from `.env` files
-- Request Context using [AsyncLocalStorage](https://nodejs.org/api/async_context.html)
-- [RFC 7807 Problem Details for HTTP APIs](https://tools.ietf.org/html/rfc7807)
+- Request local context using [AsyncLocalStorage](https://nodejs.org/api/async_context.html)
+- [RFC 7807 Problem Details for HTTP APIs](https://tools.ietf.org/html/rfc7807) by default
+- Works best with the [PnPM](https://pnpm.io/) package manager
 
 ## Goals
 
@@ -21,7 +24,7 @@ _Extremely opinionated_ set of utilities for cranking out production-ready Node.
 
 ## Non-goals
 
-- _Allow deviating from the chosen path_
+- _Encourage deviating from the chosen path_
 
 ## Example
 
