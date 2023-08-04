@@ -134,7 +134,7 @@ export function createAuth<UserModel extends Record<string, any>>({
     const tokenSchema: ValidationSchema = {
       type: 'string',
       minLength: 50,
-      maxLength: 64,
+      maxLength: 256,
     };
     const passwordSchema: ValidationSchema = { type: 'string', minLength: 8 };
     const emailSchema: ValidationSchema = { type: 'string', minLength: 4 };
