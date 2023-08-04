@@ -7,6 +7,8 @@ import { getLogger } from './logger.js';
 
 const logger = getLogger('faktory');
 
+const JOB_ID = 'jobId';
+
 export interface JobsOptions {
   queueName: string;
 }
@@ -77,7 +79,7 @@ const context = new AsyncLocalStorage<Map<string, string>>();
 export function useJobId(): string | undefined {
   const store = context.getStore();
   if (store) {
-    return store.get('jobId');
+    return store.get(JOB_ID);
   }
 }
 
@@ -119,7 +121,7 @@ export async function createFaktoryWorker({
           await context.run(new Map(), async () => {
             const store = context.getStore();
             if (store) {
-              store.set('jobId', jobId);
+              store.set(JOB_ID, jobId);
             }
             await next();
           });

@@ -45,7 +45,7 @@ export function useContext<T>(key: string): T | undefined {
 export function setContext<T>(key: string, value: T) {
   const store = requestContext.getStore();
   if (store) {
-    return store.set(key, value);
+    store.set(key, value);
   }
 }
 
