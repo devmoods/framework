@@ -8,15 +8,9 @@ import {
   BadRequest,
   DoesNotExistError,
   after,
-  attachSentryClientToLoggers,
   before,
   createAuth,
   createDocsRouter,
-  createEmail,
-  createPostgres,
-  createRedis,
-  createSentry,
-  createSlack,
   envPort,
   errorHandler,
   extractAccessTokenFromRequest,
@@ -28,40 +22,15 @@ import {
   validateParams,
   validateQuery,
 } from '../src/index.js';
+import { pingJob } from './jobs.js';
+import { email, postgres, redis, sentry, slack } from './setup.js';
 
 export const app = express();
 export const server = http.createServer(app);
-export const sentry = createSentry();
-
-attachSentryClientToLoggers(sentry.client);
 
 sentry.init(app);
 
-export const logger = getLogger();
-
-export const email = createEmail({
-  host: process.env.EMAIL_HOST,
-  user: process.env.EMAIL_USER,
-  pass: process.env.EMAIL_PASS,
-  senderName: process.env.EMAIL_SENDER_NAME || '',
-  senderAddress: process.env.EMAIL_SENDER_ADDRESS || '',
-});
-
-export const postgres = createPostgres({
-  onError: (err) => {
-    logger.error(err);
-    sentry.client.captureException(err);
-  },
-});
-
-export const redis = createRedis({
-  onError: (err) => {
-    logger.error(err);
-    sentry.client.captureException(err);
-  },
-});
-
-export const slack = createSlack();
+const logger = getLogger();
 
 interface User {
   id: number;
@@ -124,7 +93,8 @@ export const auth = createAuth<User>({
 });
 
 app.set('port', envPort());
-app.use(before());
+app.set('trust proxy', true);
+app.use(before({ cookies: true }));
 
 app.use(
   '/docs',
@@ -186,12 +156,13 @@ app.get(
   validateQuery({
     type: 'object',
     properties: {
-      limit: { type: 'integer', maximum: 50 },
+      limit: { type: 'integer', maximum: 50, minimum: 1 },
     },
   }),
-  route(async () => {
+  route(async (req) => {
+    const { limit = 10 } = req.query;
     await delay(1000);
-    return [];
+    return { limit, results: [] };
   }),
 );
 
@@ -203,8 +174,9 @@ app.get(
       limit: { type: 'integer', maximum: 50 },
     },
   }),
-  route(() => {
-    return [];
+  route((req) => {
+    const { limit = 10 } = req.params;
+    return { limit, results: [] };
   }),
 );
 
@@ -258,7 +230,11 @@ app.use(
 );
 
 export async function healthCheck() {
-  await Promise.all([redis.ping(), postgres.query('SELECT 1')]);
+  await Promise.all([
+    redis.ping(),
+    postgres.query('SELECT 1'),
+    pingJob.delay(),
+  ]);
 }
 
 export async function onShutdown() {

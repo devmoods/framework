@@ -10,6 +10,7 @@
   },
   "scripts": {
     "start": "ts-node --esm example/index.ts",
+    "start:worker": "ts-node --esm example/worker.ts",
     "clean": "rm -rf dist",
     "lint": "eslint src",
     "test": "NODE_ENV=test vitest",
