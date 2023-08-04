@@ -37,7 +37,7 @@ export function before({
 }: BeforeMiddlewareOptions = {}) {
   return compose(
     [
-      withRequestContext() as any,
+      withRequestContext(),
       logRequestDuration(),
       Sentry.Handlers.requestHandler(),
       Sentry.Handlers.tracingHandler(),
@@ -143,7 +143,7 @@ export function after(): RequestHandler {
 export function asyncMiddleware(fn: RequestHandler): RequestHandler {
   return (req, res, next) => {
     return Promise.resolve(fn(req, res, next))
-      .then((result: any) => {
+      .then((result: unknown) => {
         if (
           Array.isArray(result) &&
           (result.length === 2 || result.length === 3) &&
