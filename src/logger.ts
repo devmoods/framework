@@ -86,6 +86,7 @@ export function createLogger({
       level: LEVELS_TO_NAME[level],
       hostname,
       pid,
+      name,
       message,
       ...context,
       time: new Date().toISOString(),
