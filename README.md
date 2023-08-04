@@ -2,17 +2,17 @@
 
 > Kubernetes-ready utilities for rapid Node.js application development
 
-_Extremely opinionated_ set of utilities for cranking out Node.js apps in a timely manner.
+_Extremely opinionated_ set of utilities for cranking out production-ready Node.js apps in a timely manner.
 
-- Express (with cool helpers for simple async/await)
-- PostgreSQL (w/ transactions) + Migrations
+- Thin layer on top of Express with better support for `async`/`await`
+- PostgreSQL with transactions and migrations
 - Redis
-- Slack Notifications
+- Slack notifications
 - JSON Schema validation of incoming requests
-- Logging
-- Graceful Shutdown
+- Logging with context
+- Graceful shutdown
 - Read configuration from `.env` files
-- Request Context using Continuation-Local-Storage
+- Request Context using [AsyncLocalStorage](https://nodejs.org/api/async_context.html)
 - [RFC 7807 Problem Details for HTTP APIs](https://tools.ietf.org/html/rfc7807)
 
 ## Goals
@@ -21,126 +21,11 @@ _Extremely opinionated_ set of utilities for cranking out Node.js apps in a time
 
 ## Non-goals
 
-- Be extremely flexible and configurable
+- _Allow deviating from the chosen path_
 
 ## Example
 
 > See the [example/](./example) folder for a complete example.
-
-```typescript
-require('dotenv-safe').config({
-  allowEmptyValues: true,
-});
-
-import http from 'http';
-import express from 'express';
-import * as Sentry from '@sentry/node';
-import helmet from 'helmet';
-import bodyParser from 'body-parser';
-import {
-  errorHandler,
-  envPort,
-  validateBody,
-  route,
-  listen,
-  withRequestContext,
-  ApiError,
-  createLogger,
-  createPostgres,
-  getRequestId,
-  sql,
-} from '@devmoods/express-extras';
-
-const app = express();
-const server = http.createServer(app);
-const postgres = createPostgres();
-const logger = createLogger({
-  name: 'example-app',
-  getContext() {
-    return {
-      requestId: getRequestId(),
-    };
-  },
-});
-const slack = createSlack({
-  webhookUrl: process.env.SLACK_WEBHOOK_URL!,
-});
-
-app.set('port', envPort());
-app.use(Sentry.Handlers.requestHandler());
-app.use(helmet());
-app.use(bodyParser.json());
-app.use(withRequestContext());
-
-app.get(
-  '/posts',
-  route(async () => {
-    const posts = await postgres.query('SELECT * FROM posts LIMIT 10');
-    return posts;
-  }),
-);
-
-app.post(
-  '/posts',
-  validateBody({
-    type: 'object',
-    properties: {
-      title: {
-        type: 'string',
-        minLength: 3,
-      },
-      content: {
-        type: 'string',
-        minLength: 3,
-      },
-    },
-    required: ['title', 'content'],
-  }),
-  route(async ({ body: { title, content } }) => {
-    const post = { title, content };
-
-    await postgres.insert(
-      sql`INSERT INTO posts (title, content) VALUES (${title}, ${content})`,
-    );
-
-    slack.postMessage(`New post created with title ${title}`);
-
-    return [201, post];
-  }),
-);
-
-app.use((req, res, next) => {
-  next(NotFound());
-});
-
-app.use(
-  Sentry.Handlers.errorHandler({
-    shouldHandleError(error) {
-      return true;
-    },
-  }),
-);
-
-app.use(
-  errorHandler({
-    onError(error) {
-      if (error instanceof ApiError && error.status < 500) {
-        logger.warn(error.message, { error });
-      } else {
-        logger.error(error);
-      }
-    },
-  }),
-);
-
-listen(server, {
-  port: app.get('port'),
-  logger,
-  async onShutdown() {
-    await Promise.all([redis.quit(), postgres.end()]);
-  },
-});
-```
 
 ## Configure
 
