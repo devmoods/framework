@@ -1,7 +1,7 @@
 import 'dotenv/config';
 
 import { listen, setGlobalLoggerContext } from '../src/index.js';
-import { app, healthCheck, onShutdown, redis, server, auth } from './app.js';
+import { app, auth, healthCheck, onShutdown, redis, server } from './app.js';
 
 setGlobalLoggerContext(function getContext() {
   const user = auth.useCurrentUser();

@@ -1,5 +1,6 @@
 import http from 'http';
 
+import { delay } from '@devmoods/fetch';
 import express from 'express';
 
 import {
@@ -10,12 +11,12 @@ import {
   attachSentryClientToLoggers,
   before,
   createAuth,
+  createDocsRouter,
   createEmail,
   createPostgres,
   createRedis,
   createSentry,
   createSlack,
-  createDocsRouter,
   envPort,
   errorHandler,
   extractAccessTokenFromRequest,
@@ -27,7 +28,6 @@ import {
   validateParams,
   validateQuery,
 } from '../src/index.js';
-import { delay } from '@devmoods/fetch';
 
 export const app = express();
 export const server = http.createServer(app);

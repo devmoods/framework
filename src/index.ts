@@ -2,6 +2,7 @@ export * from './auth.js';
 export * from './context.js';
 export * from './email.js';
 export * from './errors.js';
+export * from './faktory.js';
 export * from './listen.js';
 export * from './logger.js';
 export * from './middleware.js';
