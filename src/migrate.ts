@@ -291,10 +291,10 @@ export class Migrator {
     }
 
     const content = await fs.readFile(filename, 'utf-8');
-    const [up, down] = content.split('-- ROLLBACK --');
+    const [up, down] = content.split(/[-\s]+ROLLBACK[-\s]+/i);
 
     return {
-      useTransaction: !content.includes('-- NO TRANSACTION --'),
+      useTransaction: !/[-\s]+NO[\s]*TRANSACTION[-\s]+/i.test(content),
       up() {
         return up.trim();
       },
