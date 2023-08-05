@@ -4,7 +4,7 @@ import { createTerminus } from '@godaddy/terminus';
 
 import { getLogger } from './logger.js';
 
-const logger = getLogger('core');
+const logger = getLogger('http');
 
 const READINESS_PERIOD_MS =
   parseInt(process.env.DM_READINESS_PERIOD_MS || '', 10) || 0;

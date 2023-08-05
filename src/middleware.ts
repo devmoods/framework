@@ -16,7 +16,7 @@ type JsonParser = typeof bodyParser.json;
 export const urlencodedParser: UrlencodedParser = bodyParser.urlencoded;
 export const jsonParser: JsonParser = bodyParser.json;
 
-const logger = getLogger('core');
+const logger = getLogger('http');
 
 export { asyncMiddleware as route };
 
