@@ -27,7 +27,7 @@ Usage
   $ migrate init
   $ migrate up
   $ migrate down
-  $ migrate create <name> --ts
+  $ migrate create <name> [--typescript]
 `,
     {
       description: 'PostgreSQL migration tool',
@@ -61,10 +61,17 @@ Usage
           await migrator.runMigrations(action);
           break;
 
-        case 'init':
-          await migrator.init();
-          migrator.log(chalk.green('Migrations table was successfully setup.'));
+        case 'init': {
+          const created = await migrator.init();
+          if (created) {
+            migrator.log(
+              chalk.green('Migrations table was successfully setup.'),
+            );
+          } else {
+            migrator.log(chalk.green('Migrations table already existing.'));
+          }
           break;
+        }
 
         case 'create': {
           const createdMigration = await migrator.create(
@@ -85,7 +92,7 @@ Usage
   run(action, ...args);
 }
 
-interface MigratorOptions {
+export interface MigratorOptions {
   postgres?: ReturnType<typeof createPostgres>;
   migrationTableName?: string;
   verbose?: boolean;
@@ -112,14 +119,30 @@ export class Migrator {
   }
 
   async init() {
+    if (await this.isInstalled()) {
+      return false;
+    }
+
     await fs.mkdir(this.pathToMigrations, { recursive: true });
-    return this.postgres.query(`
-      CREATE TABLE ${this.migrationTableName} (
+    await this.postgres.query(`
+      CREATE TABLE IF NOT EXISTS ${this.migrationTableName} (
         id serial PRIMARY KEY,
         version int NOT NULL,
         run_at timestamp NOT NULL
       );
     `);
+
+    return true;
+  }
+
+  async isInstalled() {
+    try {
+      await this.postgres.query(`SELECT * FROM ${this.migrationTableName}`);
+      await fs.stat(this.pathToMigrations);
+      return true;
+    } catch (error: any) {
+      return false;
+    }
   }
 
   async create(name: string | null | undefined, format: 'ts' | 'sql' = 'sql') {
@@ -153,6 +176,10 @@ export class Migrator {
   async runMigrations(direction: 'up' | 'down') {
     if (direction !== 'up' && direction !== 'down') {
       throw new Error('Only up and down are supported.');
+    }
+
+    if (!(await this.isInstalled())) {
+      await this.init();
     }
 
     const migrations = await this.getMigrations();
