@@ -7,10 +7,10 @@ import { getLogger } from './logger.js';
 const logger = getLogger('http');
 
 const READINESS_PERIOD_MS =
-  parseInt(process.env.DM_READINESS_PERIOD_MS || '', 10) || 0;
+  parseInt(process.env.READINESS_PERIOD_MS || '', 10) || 0;
 
 const FORCE_EXIT_TIMEOUT =
-  parseInt(process.env.DM_FORCE_EXIT_TIMEOUT || '', 10) || 1000;
+  parseInt(process.env.FORCE_EXIT_TIMEOUT || '', 10) || 1000;
 
 /**
  * Listen on the given port and setup proper signal
