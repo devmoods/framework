@@ -4,6 +4,7 @@ import { IntegrityError, createPostgres, sql } from '../postgres.js';
 
 let postgres: ReturnType<typeof createPostgres>;
 beforeAll(() => {
+  process.env.PGDATABASE = 'express_extras';
   postgres = createPostgres();
 });
 
