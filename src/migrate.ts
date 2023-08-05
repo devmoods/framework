@@ -27,7 +27,7 @@ Usage
   $ migrate init
   $ migrate up
   $ migrate down
-  $ migrate create <name>
+  $ migrate create <name> --ts
 `,
     {
       description: 'PostgreSQL migration tool',
@@ -67,7 +67,10 @@ Usage
           break;
 
         case 'create': {
-          const createdMigration = await migrator.create(args[0]);
+          const createdMigration = await migrator.create(
+            args[0],
+            cli.flags.typescript ? 'ts' : 'sql',
+          );
           migrator.log(chalk.green('Created migration', createdMigration));
           break;
         }
@@ -118,7 +121,7 @@ export class Migrator {
     `);
   }
 
-  async create(name: string | null | undefined) {
+  async create(name: string | null | undefined, format: 'ts' | 'sql' = 'sql') {
     if (!name) {
       throw new Error('Missing positional argument <name>');
     }
@@ -130,11 +133,19 @@ export class Migrator {
 
     const filename = path.join(
       this.pathToMigrations,
-      `${lastVersion + 1}_${name}.ts`,
+      `${lastVersion + 1}_${name}.${format}`,
     );
-    const template = `// Generated ${new Date()}\n\nexport function up(query: any) {\n\n}\n\nexport function down(query: any) {\n\n}\n`;
 
-    await fs.writeFile(filename, template);
+    const getTemplate = () => {
+      switch (format) {
+        case 'sql':
+          return `-- Migration ${name} created ${new Date()}\n\nSELECT 1;\n\n-- ROLLBACK --\n\nSELECT 1;\n`;
+        case 'ts':
+          return `// Migration ${name} created ${new Date()}\n\nexport function up(query: any) {}\n\nexport function down(query: any) {}\n`;
+      }
+    };
+
+    await fs.writeFile(filename, getTemplate());
     return filename;
   }
 
