@@ -41,7 +41,6 @@ export function before({
       logRequestDuration(),
       Sentry.Handlers.requestHandler(),
       Sentry.Handlers.tracingHandler(),
-      analyticsProxy(),
       useHelmet &&
         helmet({
           contentSecurityPolicy: {
@@ -66,6 +65,7 @@ export function before({
         }),
       useJson && jsonParser(),
       cookies && cookieParser(),
+      analyticsProxy(),
     ].filter(Boolean),
   );
 }
