@@ -45,7 +45,7 @@ export function createJobs({ queueName }: JobsOptions) {
           await j.push();
           await client.close();
         } catch (error: any) {
-          logger.error(error, 'Failed to create job', {
+          logger.error(error, 'failed to create job', {
             jobId: jid,
             jobName,
             args: JSON.stringify(args),
