@@ -4,6 +4,7 @@ import { randomUUID } from 'crypto';
 import { type JobFunction, create } from 'faktory-worker';
 
 import { getLogger } from './logger.js';
+import { startTimer } from './utils.js';
 
 const logger = getLogger('faktory');
 
@@ -106,17 +107,9 @@ export async function createFaktoryWorker({
           availableJobs: availableJobs.map((j) => j.jobName),
         });
 
-        const getDurationInMilliseconds = (start: [number, number]) => {
-          const NS_PER_SEC = 1e9;
-          const NS_TO_S = 1e9;
-          const diff = process.hrtime(start);
-
-          return (diff[0] * NS_PER_SEC + diff[1]) / NS_TO_S;
-        };
-
         faktory.use(async (ctx, next) => {
           const jobId = ctx.job.jid;
-          const start = process.hrtime();
+          const timer = startTimer();
 
           await context.run(new Map(), async () => {
             const store = context.getStore();
@@ -126,7 +119,7 @@ export async function createFaktoryWorker({
             await next();
           });
 
-          const duration = getDurationInMilliseconds(start);
+          const duration = timer.getDuration();
 
           logger.info('job succeeded', {
             jobName: ctx.job.jobtype,

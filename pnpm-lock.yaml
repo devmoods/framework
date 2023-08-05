@@ -112,6 +112,9 @@ devDependencies:
   '@typescript-eslint/parser':
     specifier: ^6.2.1
     version: 6.2.1(eslint@8.46.0)(typescript@5.1.6)
+  '@vitest/expect':
+    specifier: ^0.34.1
+    version: 0.34.1
   chalk:
     specifier: ^5.3.0
     version: 5.3.0

@@ -8,6 +8,7 @@ import helmet from 'helmet';
 import { withRequestContext } from './context.js';
 import { NotFound } from './errors.js';
 import { getLogger } from './logger.js';
+import { startTimer } from './utils.js';
 
 type UrlencodedParser = typeof bodyParser.urlencoded;
 type JsonParser = typeof bodyParser.json;
@@ -71,16 +72,8 @@ export function before({
 }
 
 function logRequestDuration(): RequestHandler {
-  const getDurationInMilliseconds = (start: [number, number]) => {
-    const NS_PER_SEC = 1e9;
-    const NS_TO_S = 1e9;
-    const diff = process.hrtime(start);
-
-    return (diff[0] * NS_PER_SEC + diff[1]) / NS_TO_S;
-  };
-
   return (req, res, next) => {
-    const start = process.hrtime();
+    const timer = startTimer();
     logger.info('http request', {
       method: req.method,
       url: req.originalUrl,
@@ -89,7 +82,7 @@ function logRequestDuration(): RequestHandler {
     });
 
     res.on('finish', () => {
-      const duration = getDurationInMilliseconds(start);
+      const duration = timer.getDuration();
       logger.info('http response', {
         method: req.method,
         url: req.originalUrl,
