@@ -112,6 +112,7 @@ export class Migrator {
   }
 
   async init() {
+    await fs.mkdir(this.pathToMigrations, { recursive: true });
     return this.postgres.query(`
       CREATE TABLE ${this.migrationTableName} (
         id serial PRIMARY KEY,
