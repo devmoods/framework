@@ -46,20 +46,23 @@ export interface AuthOptions<UserModel extends Record<string, any>> {
   redis: RedisClient;
   filterUser(user: UserModel): Partial<UserModel>;
   tokenExpiry?: number;
-  onPasswordResetRequested?(
+  onPasswordResetRequest?(
     user: UserModel,
     temporaryToken: string,
   ): void | Promise<void>;
   onPasswordChanged?(user: UserModel, newPassword: string): Promise<void>;
+  onEmailVerificationRequest?(
+    user: UserModel,
+    verificationToken: string,
+  ): Promise<void>;
   onEmailVerified?(user: UserModel): Promise<void>;
-  onEmailVerificationRequest?(email: string): Promise<void>;
 }
 
 export interface CreateAuth<UserModel extends Record<string, any>> {
   createRouter: () => Router;
   useCurrentUser: () => UserModel | undefined;
   middleware: (authorize?: boolean) => RequestHandler;
-  createVerificationToken(email: string): Promise<string>;
+  createVerificationToken(user: UserModel): Promise<string>;
 }
 
 export function createAuth<UserModel extends Record<string, any>>({
@@ -68,7 +71,7 @@ export function createAuth<UserModel extends Record<string, any>>({
   filterUser = (x) => x,
   redis,
   tokenExpiry = TOKEN_EXPIRES_IN,
-  onPasswordResetRequested,
+  onPasswordResetRequest,
   onPasswordChanged,
   onEmailVerified,
   onEmailVerificationRequest,
@@ -177,7 +180,17 @@ export function createAuth<UserModel extends Record<string, any>>({
         }),
         route(async (req) => {
           const { email } = req.body;
-          await onEmailVerificationRequest?.(email);
+
+          if (!emailAndPassword) {
+            throw new Error('Not applicable for login method');
+          }
+
+          const user = await emailAndPassword(email, skipPasswordCheck);
+          const verificationToken = crypto.randomBytes(32).toString('hex');
+          await redis.set(verificationToken, user.email, {
+            EX: TEMP_TOKEN_EXIRES_IN,
+          });
+          await onEmailVerificationRequest?.(user, verificationToken);
           return 202;
         }),
       );
@@ -252,7 +265,7 @@ export function createAuth<UserModel extends Record<string, any>>({
         required: ['email'],
       }),
       route(async (req) => {
-        const email = req.body.email;
+        const { email } = req.body;
 
         if (!emailAndPassword) {
           throw new Error('Not applicable for login method');
@@ -264,7 +277,7 @@ export function createAuth<UserModel extends Record<string, any>>({
           await redis.set(temporaryToken, user.email, {
             EX: TEMP_TOKEN_EXIRES_IN,
           });
-          await onPasswordResetRequested?.(user, temporaryToken);
+          await onPasswordResetRequest?.(user, temporaryToken);
           logger.info('password reset request', { email });
         } catch (error: any) {
           logger.error(error, 'auth reset failed');
@@ -331,13 +344,8 @@ export function createAuth<UserModel extends Record<string, any>>({
     };
   }
 
-  async function createVerificationToken(email: string) {
-    if (!emailAndPassword) {
-      throw new Error('Not applicable for login method');
-    }
-
+  async function createVerificationToken(user: UserModel) {
     try {
-      const user = await emailAndPassword(email, skipPasswordCheck);
       const temporaryToken = crypto.randomBytes(32).toString('hex');
       await redis.set(temporaryToken, user.email, {
         EX: TEMP_TOKEN_EXIRES_IN,

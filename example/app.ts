@@ -97,7 +97,7 @@ export const auth = createAuth<User>({
       email: user.email,
     };
   },
-  async onPasswordResetRequested(user, temporaryToken) {
+  async onPasswordResetRequest(user, temporaryToken) {
     logger.info('user requested reset', {
       email: user.email,
       token: temporaryToken,
@@ -107,6 +107,12 @@ export const auth = createAuth<User>({
     logger.info('user updated password', {
       email: user.email,
       password: '*'.repeat(newPassword.length),
+    });
+  },
+  async onEmailVerificationRequest(user, verificationToken) {
+    logger.info('email verification needs resend', {
+      email: user.email,
+      token: verificationToken,
     });
   },
   async onEmailVerified(user) {
