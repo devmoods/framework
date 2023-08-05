@@ -152,7 +152,7 @@ export function createAuth<UserModel extends Record<string, any>>({
           properties: { token: tokenSchema, password: passwordSchema },
           required: ['token', 'password'],
         }),
-        route(async (req) => {
+        route<{ password: string; token: string }>(async (req) => {
           const { password, token } = req.body;
           const email = await redis.get(token);
 
@@ -178,7 +178,7 @@ export function createAuth<UserModel extends Record<string, any>>({
           properties: { email: emailSchema },
           required: ['email'],
         }),
-        route(async (req) => {
+        route<{ email: string }>(async (req) => {
           const { email } = req.body;
 
           if (!emailAndPassword) {
@@ -202,24 +202,24 @@ export function createAuth<UserModel extends Record<string, any>>({
           properties: { token: tokenSchema, email: emailSchema },
           required: ['token', 'email'],
         }),
-        route(async (req) => {
-          const { token } = req.body;
-          const email = await redis.get(token);
+        route<{ token: string; email: string }>(async (req) => {
+          const { token, email } = req.body;
+          const storedEmail = await redis.get(token);
 
-          if (!email) {
+          if (!storedEmail) {
             logger.info('invalid verification token', { token });
             throw BadRequest('invalid verification token');
           }
 
-          if (email !== req.body.email) {
+          if (storedEmail !== email) {
             logger.info('email verification mismatch', {
-              expected: email,
-              actual: req.body.email,
+              expected: storedEmail,
+              actual: email,
             });
             throw BadRequest('invalid verification token');
           }
 
-          const user = await emailAndPassword(email, skipPasswordCheck);
+          const user = await emailAndPassword(storedEmail, skipPasswordCheck);
           setCurrentUser(user);
 
           await onEmailVerified?.(user);
@@ -264,7 +264,7 @@ export function createAuth<UserModel extends Record<string, any>>({
         properties: { email: emailSchema },
         required: ['email'],
       }),
-      route(async (req) => {
+      route<{ email: string }>(async (req) => {
         const { email } = req.body;
 
         if (!emailAndPassword) {

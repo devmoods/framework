@@ -141,7 +141,9 @@ export function after(): RequestHandler {
 /**
  * Alias of `route()`
  */
-export function asyncMiddleware(fn: RequestHandler): RequestHandler {
+export function asyncMiddleware<RequestBody, RequestQuery = void>(
+  fn: RequestHandler<Record<string, string>, any, RequestBody, RequestQuery>,
+): RequestHandler<Record<string, string>, any, RequestBody, RequestQuery> {
   return (req, res, next) => {
     return Promise.resolve(fn(req, res, next))
       .then((result: unknown) => {
