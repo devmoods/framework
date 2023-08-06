@@ -10,10 +10,12 @@ import {
   useJobId,
 } from '../src/index.js';
 import * as appJobs from './jobs.js';
-import { jobs } from './setup.js';
+import { jobs, sentry } from './setup.js';
 
 // @ts-ignore
 globalThis.crypto = crypto;
+
+sentry.init(null);
 
 setGlobalLoggerContext(function getContext() {
   return {
