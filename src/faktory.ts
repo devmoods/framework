@@ -68,7 +68,7 @@ export function createJobs({ queueName }: JobsOptions) {
   return { job, queueName };
 }
 
-export type Task = ReturnType<ReturnType<typeof createJobs>['job']>;
+export type Job = ReturnType<ReturnType<typeof createJobs>['job']>;
 
 export interface FaktoryWorkerOptions {
   jobs: unknown[];
@@ -90,7 +90,7 @@ export async function createFaktoryWorker({
 }: FaktoryWorkerOptions) {
   const faktory = create();
 
-  const filter = (j: unknown): j is Task =>
+  const filter = (j: unknown): j is Job =>
     !!Object.prototype.hasOwnProperty.call(j, '$job');
 
   const availableJobs = jobs.filter(filter);
