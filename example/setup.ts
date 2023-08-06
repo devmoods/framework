@@ -1,5 +1,4 @@
 import {
-  attachSentryClientToLoggers,
   createEmail,
   createJobs,
   createPostgres,
@@ -12,8 +11,6 @@ import {
 const logger = getLogger();
 
 export const sentry = createSentry();
-
-attachSentryClientToLoggers(sentry.client);
 
 export const email = createEmail({
   host: process.env.EMAIL_HOST,

@@ -1,5 +1,6 @@
 import * as Sentry from '@sentry/node';
 import { type Application } from 'express';
+import { attachSentryClientToLoggers } from './logger.js';
 
 export type { Sentry };
 
@@ -11,14 +12,16 @@ export type CreateSentry = ReturnType<typeof createSentry>;
  * Create a pre-configured Sentry client
  */
 export function createSentry(options: SentryOptions = {}) {
+  const client = Sentry;
   return {
-    client: Sentry,
+    client,
     init(
       app: Application | null,
       getOptions: (defaultOptions: Sentry.NodeOptions) => Sentry.NodeOptions = (
         defaultOptions,
       ) => defaultOptions,
     ) {
+      attachSentryClientToLoggers(client);
       Sentry.init(getOptions(createSentryOptions(app, options)));
     },
   };
