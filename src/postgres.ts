@@ -3,6 +3,7 @@ import { SQL, type SQLStatement } from 'sql-template-strings';
 
 export interface PostgresOptions extends pg.PoolConfig {
   onError?: (error: Error, client: any) => void;
+  url?: pg.PoolConfig['connectionString'];
 }
 
 export class DoesNotExistError extends Error {
@@ -98,9 +99,10 @@ export class Transaction extends Connection {}
  */
 export function createPostgres({
   onError = () => {},
+  url = process.env.POSTGRES_URL,
   ...config
 }: PostgresOptions = {}) {
-  const pool = new pg.Pool(config);
+  const pool = new pg.Pool({ connectionString: url, ...config });
   pool.on('error', onError);
 
   async function withConnection<T>(

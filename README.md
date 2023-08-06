@@ -44,12 +44,7 @@ FORCE_EXIT_TIMEOUT=
 
 APP_JWT_SECRET=123456
 
-PGHOST=localhost
-PGUSER=my_database
-PGPASSWORD=
-PGDATABASE=my_database_dev
-PGPORT=5432
-
+POSTGRES_URL=postgresql://user:pass@localhost:5432/my_database
 REDIS_URL=
 
 SLACK_WEBHOOK_URL=
