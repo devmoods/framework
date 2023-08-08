@@ -57,3 +57,22 @@ test('validateSchema', () => {
     ).isValid,
   ).toEqual(false);
 });
+
+test('validateSchema simple', () => {
+  expect(validateSchema(1, { type: 'number' })).toEqual({
+    errors: null,
+    isValid: true,
+  });
+
+  expect(validateSchema(1, { type: 'number', minimum: 2 })).toEqual({
+    errors: {
+      '/': [
+        {
+          args: { comparison: '>=', limit: 2 },
+          message: 'errors.minimum',
+        },
+      ],
+    },
+    isValid: false,
+  });
+});

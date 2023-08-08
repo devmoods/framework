@@ -103,7 +103,7 @@ export function compileValidateSchema(
       };
     }
 
-    const errors = transformAjvErrors(validate.errors) || {};
+    const errors = transformAjvErrors(validate.errors);
     validate.errors = null;
 
     return {
@@ -132,7 +132,7 @@ export function validateSchema(
     };
   }
 
-  const errors = transformAjvErrors(ajv.errors) || {};
+  const errors = transformAjvErrors(ajv.errors);
   ajv.errors = null;
 
   return {
@@ -142,8 +142,9 @@ export function validateSchema(
 }
 
 function transformAjvErrors(errors: ErrorObject[] | null | undefined) {
+  /* c8 ignore next 3 */
   if (errors == null) {
-    return [];
+    return {};
   }
 
   return errors
