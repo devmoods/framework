@@ -52,7 +52,7 @@ export interface AuthOptions<UserModel extends Record<string, any>> {
   onPasswordChanged?(user: UserModel, newPassword: string): Promise<void>;
   onEmailVerificationRequest?(
     user: UserModel,
-    verificationToken: string,
+    temporaryToken: string,
   ): Promise<void>;
   onEmailVerified?(user: UserModel): Promise<void>;
 }
@@ -61,7 +61,7 @@ export interface CreateAuth<UserModel extends Record<string, any>> {
   createRouter: () => Router;
   useCurrentUser: () => UserModel | undefined;
   middleware: (authorize?: boolean) => RequestHandler;
-  createVerificationToken(user: UserModel): Promise<string>;
+  createTemporaryToken(user: UserModel): Promise<string>;
 }
 
 export function createAuth<UserModel extends Record<string, any>>({
@@ -185,11 +185,8 @@ export function createAuth<UserModel extends Record<string, any>>({
           }
 
           const user = await emailAndPassword(email, skipPasswordCheck);
-          const verificationToken = crypto.randomBytes(32).toString('hex');
-          await redis.set(verificationToken, user.email, {
-            EX: TEMP_TOKEN_EXIRES_IN,
-          });
-          await onEmailVerificationRequest?.(user, verificationToken);
+          const temporaryToken = await createTemporaryToken(user);
+          await onEmailVerificationRequest?.(user, temporaryToken);
           return 202;
         }),
       );
@@ -272,10 +269,7 @@ export function createAuth<UserModel extends Record<string, any>>({
 
         try {
           const user = await emailAndPassword(email, skipPasswordCheck);
-          const temporaryToken = crypto.randomBytes(32).toString('hex');
-          await redis.set(temporaryToken, user.email, {
-            EX: TEMP_TOKEN_EXIRES_IN,
-          });
+          const temporaryToken = await createTemporaryToken(user);
           await onPasswordResetRequest?.(user, temporaryToken);
           logger.info('password reset request', { email });
         } catch (error: any) {
@@ -343,7 +337,7 @@ export function createAuth<UserModel extends Record<string, any>>({
     };
   }
 
-  async function createVerificationToken(user: UserModel) {
+  async function createTemporaryToken(user: UserModel) {
     try {
       const temporaryToken = crypto.randomBytes(32).toString('hex');
       await redis.set(temporaryToken, user.email, {
@@ -360,7 +354,7 @@ export function createAuth<UserModel extends Record<string, any>>({
     createRouter,
     useCurrentUser,
     middleware,
-    createVerificationToken,
+    createTemporaryToken,
   };
 }
 
