@@ -187,3 +187,113 @@ test('auth reset', async () => {
 
   expect(response.status).toEqual(202);
 });
+
+test('docs', async () => {
+  const response = await request(app).get('/docs').send();
+
+  expect(response.status).toEqual(200);
+  expect(response.body).toMatchInlineSnapshot(`
+    {
+      "routes": [
+        {
+          "method": "get",
+          "path": "/auth/me",
+          "pathParams": [],
+        },
+        {
+          "method": "post",
+          "path": "/auth/login",
+          "pathParams": [],
+        },
+        {
+          "method": "get",
+          "path": "/auth/logout",
+          "pathParams": [],
+        },
+        {
+          "method": "post",
+          "path": "/auth/change-password",
+          "pathParams": [],
+        },
+        {
+          "method": "post",
+          "path": "/auth/verify-email-request",
+          "pathParams": [],
+        },
+        {
+          "method": "post",
+          "path": "/auth/verify-email",
+          "pathParams": [],
+        },
+        {
+          "method": "get",
+          "path": "/auth/reset/:token",
+          "pathParams": [
+            {
+              "in": "path",
+              "name": "token",
+              "required": true,
+            },
+          ],
+        },
+        {
+          "method": "post",
+          "path": "/auth/reset",
+          "pathParams": [],
+        },
+        {
+          "method": "get",
+          "path": "/auth/token/refresh",
+          "pathParams": [],
+        },
+        {
+          "method": "get",
+          "path": "/",
+          "pathParams": [],
+        },
+        {
+          "method": "post",
+          "path": "/users",
+          "pathParams": [],
+        },
+        {
+          "method": "post",
+          "path": "/posts",
+          "pathParams": [],
+        },
+        {
+          "method": "get",
+          "path": "/paginated",
+          "pathParams": [],
+        },
+        {
+          "method": "get",
+          "path": "/params/:limit",
+          "pathParams": [
+            {
+              "in": "path",
+              "name": "limit",
+              "required": true,
+            },
+          ],
+        },
+        {
+          "method": "get",
+          "path": "/return-status-code",
+          "pathParams": [],
+        },
+        {
+          "method": "get",
+          "path": "/auth-header",
+          "pathParams": [],
+        },
+        {
+          "method": "post",
+          "path": "/email",
+          "pathParams": [],
+        },
+      ],
+      "version": 1,
+    }
+  `);
+});
