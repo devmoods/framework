@@ -8,8 +8,9 @@ import { createPostgres } from '../postgres.js';
 let postgres: ReturnType<typeof createPostgres>;
 let migrator: Migrator;
 beforeAll(async () => {
-  process.env.PGDATABASE = 'express_extras_migrations';
-  postgres = createPostgres();
+  postgres = createPostgres({
+    url: 'postgresql://localhost:5432/express_extras_migrations',
+  });
 
   migrator = new Migrator({
     postgres,

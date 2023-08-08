@@ -125,7 +125,6 @@ test('parse authorization header', async () => {
 });
 
 test('auth me', async () => {
-  process.env.APP_JWT_SECRET = 'test';
   await request(app).post('/users').send({
     email: 'test@example.com',
     password: '12345678',
@@ -152,7 +151,6 @@ test('auth me', async () => {
 });
 
 test('auth refresh', async () => {
-  process.env.APP_JWT_SECRET = 'test';
   await request(app).post('/users').send({
     email: 'test@example.com',
     password: '12345678',

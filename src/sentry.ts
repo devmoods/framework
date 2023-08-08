@@ -1,6 +1,7 @@
 import * as Sentry from '@sentry/node';
 import { type Application } from 'express';
 import { attachSentryClientToLoggers } from './logger.js';
+import { readEnv } from './utils.js';
 
 export type { Sentry };
 
@@ -35,7 +36,7 @@ export function createSentryOptions(
   options: SentryOptions = {},
 ) {
   return {
-    dsn: process.env.SENTRY_DSN,
+    dsn: readEnv('SENTRY_DSN'),
     integrations: [
       new Sentry.Integrations.Http({ tracing: true }),
       app && new Sentry.Integrations.Express({ app }),

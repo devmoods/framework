@@ -1,5 +1,6 @@
 import pg, { type PoolClient, type QueryResult, type QueryResultRow } from 'pg';
 import { SQL, type SQLStatement } from 'sql-template-strings';
+import { readEnv } from './utils.js';
 
 export interface PostgresOptions extends pg.PoolConfig {
   onError?: (error: Error, client: any) => void;
@@ -99,7 +100,7 @@ export class Transaction extends Connection {}
  */
 export function createPostgres({
   onError = () => {},
-  url = process.env.POSTGRES_URL,
+  url = readEnv('POSTGRES_URL'),
   ...config
 }: PostgresOptions = {}) {
   const pool = new pg.Pool({ connectionString: url, ...config });

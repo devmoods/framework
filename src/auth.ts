@@ -20,16 +20,15 @@ import {
   validateBody,
   validateParams,
 } from './validate.js';
+import { readEnv } from './utils.js';
 
 const logger = getLogger('auth');
 
-const TOKEN_EXPIRES_IN = 3600 * 48;
-const TEMP_TOKEN_EXIRES_IN = 3600;
+const TOKEN_EXPIRES_IN = readEnv.number('AUTH_TOKEN_EXPIRES', 3600 * 48);
+const TEMP_TOKEN_EXIRES_IN = readEnv.number('AUTH_TEMP_TOKEN_EXPIRES', 3600);
+const AUTH_SECRET = readEnv('AUTH_JWT_SECRET', '');
 
-export function createAuthToken(
-  payload: any,
-  secret = process.env.APP_JWT_SECRET!,
-) {
+export function createAuthToken(payload: any, secret = AUTH_SECRET) {
   return jwt.sign(payload, secret, { expiresIn: TOKEN_EXPIRES_IN });
 }
 
@@ -329,7 +328,7 @@ export function createAuth<UserModel extends Record<string, any>>({
           throw new InvalidToken('token expired');
         }
 
-        const decoded = jwt.verify(token.trim(), process.env.APP_JWT_SECRET!);
+        const decoded = jwt.verify(token.trim(), AUTH_SECRET);
         if (typeof decoded === 'string') {
           throw new Error('Failed to decode token');
         }

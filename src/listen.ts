@@ -3,14 +3,12 @@ import type * as http from 'node:http';
 import { createTerminus } from '@godaddy/terminus';
 
 import { getLogger } from './logger.js';
+import { readEnv } from './utils.js';
 
 const logger = getLogger('http');
 
-const READINESS_PERIOD_MS =
-  parseInt(process.env.READINESS_PERIOD_MS || '', 10) || 0;
-
-const FORCE_EXIT_TIMEOUT =
-  parseInt(process.env.FORCE_EXIT_TIMEOUT || '', 10) || 1000;
+const READINESS_PERIOD_MS = readEnv.number('READINESS_PERIOD_MS', 0);
+const FORCE_EXIT_TIMEOUT = readEnv.number('FORCE_EXIT_TIMEOUT', 5000);
 
 /**
  * Listen on the given port and setup proper signal

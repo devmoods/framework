@@ -11,7 +11,5 @@ export * from './redis.js';
 export * from './routes.js';
 export * from './sentry.js';
 export * from './slack.js';
+export * from './utils.js';
 export * from './validate.js';
-
-export const envPort = (defaultPort = 3000) =>
-  parseInt(process.env.PORT!, 10) || defaultPort;
