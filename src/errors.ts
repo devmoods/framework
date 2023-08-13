@@ -4,7 +4,7 @@ import * as Sentry from '@sentry/node';
 import { errors } from 'compose-middleware';
 import type { NextFunction, Request, Response } from 'express';
 
-import { IntegrityError } from './postgres.js';
+import { DoesNotExistError, IntegrityError } from './postgres.js';
 
 export class ApiError extends Error {
   status: number | null | undefined;
@@ -79,6 +79,9 @@ export interface ErrorHandlerOptions {
 function convertToAPIError(error: Error) {
   if (error instanceof IntegrityError) {
     return Conflict(error.message);
+  }
+  if (error instanceof DoesNotExistError) {
+    return NotFound(error.message);
   }
   return error;
 }
