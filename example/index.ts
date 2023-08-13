@@ -4,10 +4,11 @@ import { listen, setGlobalLoggerContext } from '../src/index.js';
 import { app, auth, healthCheck, onShutdown, server } from './app.js';
 import { redis } from './setup.js';
 
-setGlobalLoggerContext(function getContext() {
+setGlobalLoggerContext(() => {
   const user = auth.useCurrentUser();
   return {
     app: 'example',
+    env: process.env.NODE_ENV,
     currentUser: user == null ? null : `${user.id}-${user.email}`,
   };
 });
