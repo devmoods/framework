@@ -222,7 +222,7 @@ export interface AuthProviderContext<UserModel extends AnyUser> {
   middleware: (authorize?: boolean) => RequestHandler;
 }
 
-type AnyUser = Record<string, any>;
+export type AnyUser = Record<string, any>;
 
 export interface AuthProvider<UserModel extends AnyUser> {
   setupRoutes(router: Router, context: AuthProviderContext<UserModel>): void;
