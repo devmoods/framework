@@ -8,6 +8,7 @@ import {
   BadRequest,
   Conflict,
   DoesNotExistError,
+  EmailAndPasswordAuthProvider,
   after,
   before,
   createAuth,
@@ -83,40 +84,42 @@ export const auth = createAuth<User>({
   async getUserByToken(decoded) {
     return decoded as User;
   },
-  methods: {
-    async emailAndPassword(email, verifyPassword) {
-      const user = await getUser(email);
-      await verifyPassword(user.password);
-      return user;
-    },
-  },
+  providers: [
+    EmailAndPasswordAuthProvider({
+      async login(email, verifyPassword) {
+        const user = await getUser(email);
+        await verifyPassword(user.password);
+        return user;
+      },
+      async onPasswordResetRequest(user, temporaryToken) {
+        logger.info('user requested reset', {
+          email: user.email,
+          token: temporaryToken,
+        });
+      },
+      async onPasswordChanged(user, newPassword) {
+        logger.info('user updated password', {
+          email: user.email,
+          password: '*'.repeat(newPassword.length),
+        });
+      },
+      async onEmailVerificationRequest(user, verificationToken) {
+        logger.info('email verification needs resend', {
+          email: user.email,
+          token: verificationToken,
+        });
+      },
+      async onEmailVerified(user) {
+        await verifyUser(user.email);
+      },
+    }),
+  ],
   filterUser(user) {
     return {
       id: user.id,
       name: user.name,
       email: user.email,
     };
-  },
-  async onPasswordResetRequest(user, temporaryToken) {
-    logger.info('user requested reset', {
-      email: user.email,
-      token: temporaryToken,
-    });
-  },
-  async onPasswordChanged(user, newPassword) {
-    logger.info('user updated password', {
-      email: user.email,
-      password: '*'.repeat(newPassword.length),
-    });
-  },
-  async onEmailVerificationRequest(user, verificationToken) {
-    logger.info('email verification needs resend', {
-      email: user.email,
-      token: verificationToken,
-    });
-  },
-  async onEmailVerified(user) {
-    await verifyUser(user.email);
   },
 });
 

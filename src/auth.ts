@@ -28,23 +28,26 @@ const TOKEN_EXPIRES_IN = readEnv.number('AUTH_TOKEN_EXPIRES', 3600 * 48);
 const TEMP_TOKEN_EXIRES_IN = readEnv.number('AUTH_TEMP_TOKEN_EXPIRES', 3600);
 const AUTH_SECRET = readEnv('AUTH_JWT_SECRET', '');
 
+const tokenSchema: ValidationSchema = {
+  type: 'string',
+  minLength: 50,
+  maxLength: 256,
+};
+const passwordSchema: ValidationSchema = { type: 'string', minLength: 8 };
+const emailSchema: ValidationSchema = { type: 'string', minLength: 4 };
+
+/**
+ * Returns a signed JWT token.
+ */
 export function createAuthToken(payload: any, secret = AUTH_SECRET) {
   return jwt.sign(payload, secret, { expiresIn: TOKEN_EXPIRES_IN });
 }
 
-export interface AuthLoginMethods<User = any> {
-  emailAndPassword?: (
+export interface EmailAndPasswordOptions<UserModel = AnyUser> {
+  login: (
     email: string,
     verifyPassword: (realPassword: string) => Promise<boolean>,
-  ) => Promise<User>;
-}
-
-export interface AuthOptions<UserModel extends Record<string, any>> {
-  getUserByToken(token: Record<string, any>): Promise<UserModel>;
-  methods: AuthLoginMethods<UserModel>;
-  redis: RedisClient;
-  filterUser(user: UserModel): Partial<UserModel>;
-  tokenExpiry?: number;
+  ) => Promise<UserModel>;
   onPasswordResetRequest?(
     user: UserModel,
     temporaryToken: string,
@@ -57,42 +60,13 @@ export interface AuthOptions<UserModel extends Record<string, any>> {
   onEmailVerified?(user: UserModel): Promise<void>;
 }
 
-export interface CreateAuth<UserModel extends Record<string, any>> {
-  createRouter: () => Router;
-  useCurrentUser: () => UserModel | undefined;
-  middleware: (authorize?: boolean) => RequestHandler;
-  createTemporaryToken(user: UserModel): Promise<string>;
-}
-
-export function createAuth<UserModel extends Record<string, any>>({
-  getUserByToken,
-  methods: { emailAndPassword },
-  filterUser = (x) => x,
-  redis,
-  onPasswordResetRequest,
-  onPasswordChanged,
-  onEmailVerified,
-  onEmailVerificationRequest,
-}: AuthOptions<UserModel>): CreateAuth<UserModel> {
-  const useCurrentUser = () => useContext<UserModel>('currentUser');
-
-  const setCurrentUser = (user: UserModel) => setContext('currentUser', user);
-
+export function EmailAndPasswordAuthProvider<UserModel extends AnyUser>(
+  options: EmailAndPasswordOptions<UserModel>,
+): AuthProvider<UserModel> {
   const skipPasswordCheck = async () => true;
 
-  const createRouter = () => {
-    const router = Router();
-
-    router.get(
-      '/me',
-      middleware(),
-      route(() => {
-        const user = useCurrentUser()!;
-        return filterUser(user);
-      }),
-    );
-
-    if (emailAndPassword) {
+  return {
+    setupRoutes(router, context) {
       router.post(
         '/login',
         validateBody({
@@ -105,13 +79,13 @@ export function createAuth<UserModel extends Record<string, any>>({
         }),
         route(async ({ body: { email, password } }, res) => {
           try {
-            const user = await emailAndPassword(email, (realPassword) =>
+            const user = await options.login(email, (realPassword) =>
               checkIfPasswordsMatch(realPassword, password),
             );
-            const token = createAuthToken(filterUser(user));
-            await redis.set(token, '1', { EX: TOKEN_EXPIRES_IN });
+            const token = createAuthToken(context.filterUser(user));
+            await context.redis.set(token, '1', { EX: TOKEN_EXPIRES_IN });
             setAccessTokenCookie(res, token);
-            setCurrentUser(user);
+            context.setCurrentUser(user);
             logger.info('access token created');
             return [201, { token }];
           } catch (error: any) {
@@ -120,29 +94,7 @@ export function createAuth<UserModel extends Record<string, any>>({
           }
         }),
       );
-    }
 
-    router.get(
-      '/logout',
-      route(async (req, res) => {
-        const token = extractAccessTokenFromRequest(req);
-        if (token) {
-          await redis.del(token);
-        }
-        setAccessTokenCookie(res, null);
-        res.redirect('/');
-      }),
-    );
-
-    const tokenSchema: ValidationSchema = {
-      type: 'string',
-      minLength: 50,
-      maxLength: 256,
-    };
-    const passwordSchema: ValidationSchema = { type: 'string', minLength: 8 };
-    const emailSchema: ValidationSchema = { type: 'string', minLength: 4 };
-
-    if (emailAndPassword) {
       router.post(
         '/change-password',
         validateBody({
@@ -152,18 +104,18 @@ export function createAuth<UserModel extends Record<string, any>>({
         }),
         route<{ password: string; token: string }>(async (req) => {
           const { password, token } = req.body;
-          const email = await redis.get(token);
+          const email = await context.redis.get(token);
 
           if (!email) {
             logger.info('invalid reset token', { token });
             throw BadRequest('invalid reset token');
           }
 
-          const user = await emailAndPassword(email, skipPasswordCheck);
-          setCurrentUser(user);
+          const user = await options.login(email, skipPasswordCheck);
+          context.setCurrentUser(user);
 
-          await onPasswordChanged?.(user, await hashPassword(password));
-          await redis.del(token);
+          await options.onPasswordChanged?.(user, await hashPassword(password));
+          await context.redis.del(token);
           logger.info('user changed password');
           return 200;
         }),
@@ -179,13 +131,9 @@ export function createAuth<UserModel extends Record<string, any>>({
         route<{ email: string }>(async (req) => {
           const { email } = req.body;
 
-          if (!emailAndPassword) {
-            throw new Error('Not applicable for login method');
-          }
-
-          const user = await emailAndPassword(email, skipPasswordCheck);
-          const temporaryToken = await createTemporaryToken(user);
-          await onEmailVerificationRequest?.(user, temporaryToken);
+          const user = await options.login(email, skipPasswordCheck);
+          const temporaryToken = await context.createTemporaryToken(user);
+          await options.onEmailVerificationRequest?.(user, temporaryToken);
           return 202;
         }),
       );
@@ -199,7 +147,7 @@ export function createAuth<UserModel extends Record<string, any>>({
         }),
         route<{ token: string; email: string }>(async (req) => {
           const { token, email } = req.body;
-          const storedEmail = await redis.get(token);
+          const storedEmail = await context.redis.get(token);
 
           if (!storedEmail) {
             logger.info('invalid verification token', { token });
@@ -214,17 +162,115 @@ export function createAuth<UserModel extends Record<string, any>>({
             throw BadRequest('invalid verification token');
           }
 
-          const user = await emailAndPassword(storedEmail, skipPasswordCheck);
-          setCurrentUser(user);
+          const user = await options.login(storedEmail, skipPasswordCheck);
+          context.setCurrentUser(user);
 
-          await onEmailVerified?.(user);
-          await redis.del(token);
+          await options.onEmailVerified?.(user);
+          await context.redis.del(token);
           logger.info('user verified');
           return 200;
         }),
       );
+
+      router.post(
+        '/reset',
+        context.middleware(false),
+        validateBody({
+          type: 'object',
+          properties: { email: emailSchema },
+          required: ['email'],
+        }),
+        route<{ email: string }>(async (req) => {
+          const { email } = req.body;
+
+          try {
+            const user = await options.login(email, skipPasswordCheck);
+            const temporaryToken = await context.createTemporaryToken(user);
+            await options.onPasswordResetRequest?.(user, temporaryToken);
+            logger.info('password reset request', { email });
+          } catch (error: any) {
+            logger.error(error, 'auth reset failed');
+          }
+
+          return 202;
+        }),
+      );
+    },
+  };
+}
+
+export interface AuthProviderContext<UserModel extends AnyUser> {
+  filterUser: AuthOptions<UserModel>['filterUser'];
+  redis: AuthOptions<UserModel>['redis'];
+  setCurrentUser: (user: UserModel) => void;
+  createTemporaryToken(user: UserModel): Promise<string>;
+  middleware: (authorize?: boolean) => RequestHandler;
+}
+
+type AnyUser = Record<string, any>;
+
+export interface AuthProvider<UserModel extends AnyUser> {
+  setupRoutes(router: Router, context: AuthProviderContext<UserModel>): void;
+}
+
+export interface AuthOptions<UserModel extends AnyUser> {
+  getUserByToken(token: Record<string, any>): Promise<UserModel>;
+  providers: AuthProvider<UserModel>[];
+  redis: RedisClient;
+  filterUser(user: UserModel): Partial<UserModel>;
+}
+
+export interface CreateAuth<UserModel extends AnyUser> {
+  createRouter: () => Router;
+  useCurrentUser: () => UserModel | undefined;
+  middleware: (authorize?: boolean) => RequestHandler;
+  createTemporaryToken(user: UserModel): Promise<string>;
+}
+
+export function createAuth<UserModel extends AnyUser>({
+  getUserByToken,
+  filterUser = (x) => x,
+  redis,
+  providers,
+}: AuthOptions<UserModel>): CreateAuth<UserModel> {
+  const useCurrentUser = () => useContext<UserModel>('currentUser');
+  const setCurrentUser = (user: UserModel) => setContext('currentUser', user);
+
+  const providerContext = {
+    filterUser,
+    redis,
+    setCurrentUser,
+    createTemporaryToken,
+    middleware,
+  };
+
+  const createRouter = () => {
+    const router = Router();
+
+    router.get(
+      '/me',
+      middleware(),
+      route(() => {
+        const user = useCurrentUser()!;
+        return filterUser(user);
+      }),
+    );
+
+    for (const provider of providers) {
+      provider.setupRoutes(router, providerContext);
     }
 
+    router.get(
+      '/logout',
+      route(async (req, res) => {
+        const token = extractAccessTokenFromRequest(req);
+        if (token) {
+          await redis.del(token);
+        }
+        setAccessTokenCookie(res, null);
+        res.redirect('/');
+      }),
+    );
     /**
      * Check that a reset token is valid.
      */
@@ -245,37 +291,6 @@ export function createAuth<UserModel extends Record<string, any>>({
         }
 
         return 200;
-      }),
-    );
-
-    /**
-     * Request password reset
-     */
-    router.post(
-      '/reset',
-      middleware(false),
-      validateBody({
-        type: 'object',
-        properties: { email: emailSchema },
-        required: ['email'],
-      }),
-      route<{ email: string }>(async (req) => {
-        const { email } = req.body;
-
-        if (!emailAndPassword) {
-          throw new Error('Not applicable for login method');
-        }
-
-        try {
-          const user = await emailAndPassword(email, skipPasswordCheck);
-          const temporaryToken = await createTemporaryToken(user);
-          await onPasswordResetRequest?.(user, temporaryToken);
-          logger.info('password reset request', { email });
-        } catch (error: any) {
-          logger.error(error, 'auth reset failed');
-        }
-
-        return 202;
       }),
     );
 
@@ -336,6 +351,10 @@ export function createAuth<UserModel extends Record<string, any>>({
     };
   }
 
+  /**
+   * Create a short-lived token tied to a user that can be
+   * used for different kinds of verification.
+   */
   async function createTemporaryToken(user: UserModel) {
     try {
       const temporaryToken = crypto.randomBytes(32).toString('hex');

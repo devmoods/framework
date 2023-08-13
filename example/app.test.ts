@@ -206,11 +206,6 @@ test('docs', async () => {
           "pathParams": [],
         },
         {
-          "method": "get",
-          "path": "/auth/logout",
-          "pathParams": [],
-        },
-        {
           "method": "post",
           "path": "/auth/change-password",
           "pathParams": [],
@@ -226,6 +221,16 @@ test('docs', async () => {
           "pathParams": [],
         },
         {
+          "method": "post",
+          "path": "/auth/reset",
+          "pathParams": [],
+        },
+        {
+          "method": "get",
+          "path": "/auth/logout",
+          "pathParams": [],
+        },
+        {
           "method": "get",
           "path": "/auth/reset/:token",
           "pathParams": [
@@ -235,11 +240,6 @@ test('docs', async () => {
               "required": true,
             },
           ],
-        },
-        {
-          "method": "post",
-          "path": "/auth/reset",
-          "pathParams": [],
         },
         {
           "method": "get",
