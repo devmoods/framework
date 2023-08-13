@@ -43,6 +43,17 @@ export function createAuthToken(payload: any, secret = AUTH_SECRET) {
   return jwt.sign(payload, secret, { expiresIn: TOKEN_EXPIRES_IN });
 }
 
+/**
+ * Decode the given JWT token.
+ */
+export function decodeAuthToken(token: string) {
+  const decoded = jwt.verify(token.trim(), AUTH_SECRET);
+  if (typeof decoded === 'string') {
+    throw new Error('Failed to decode token');
+  }
+  return { ...decoded };
+}
+
 export interface EmailAndPasswordOptions<UserModel = AnyUser> {
   login: (
     email: string,
@@ -336,11 +347,8 @@ export function createAuth<UserModel extends AnyUser>({
           throw new InvalidToken('token expired');
         }
 
-        const decoded = jwt.verify(token.trim(), AUTH_SECRET);
-        if (typeof decoded === 'string') {
-          throw new Error('Failed to decode token');
-        }
-        const user = await getUserByToken({ ...decoded });
+        const decoded = decodeAuthToken(token);
+        const user = await getUserByToken(decoded);
         setCurrentUser(user);
         next();
       } catch (error: any) {
@@ -425,7 +433,15 @@ export function extractAccessTokenFromRequest(req: Request): string | null {
   return null;
 }
 
-export function setAccessTokenCookie(res: Response, token: string | null) {
+/**
+ * Set or expire the access token cookie.
+ *
+ * If the provided token is `null` the cookie will be cleared.
+ */
+export function setAccessTokenCookie(
+  res: Response,
+  token: string | null,
+): void {
   if (token == null) {
     res.cookie('access_token', v4(), {
       expires: new Date(1970, 0, 1),
@@ -446,10 +462,13 @@ class InvalidToken extends Error {
   }
 }
 
+/**
+ * Compare two password hashes using bcrypt.
+ */
 export async function checkIfPasswordsMatch(
   realPassword: string,
   attemptedPassword: string,
-) {
+): Promise<boolean> {
   if (!realPassword) {
     throw new Error('User has no defined password');
   }
@@ -463,6 +482,9 @@ export async function checkIfPasswordsMatch(
   return true;
 }
 
+/**
+ * Returns a hash of a password suitable for storage.
+ */
 export function hashPassword(password: string) {
   return bcrypt.hash(password, 10);
 }
