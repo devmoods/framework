@@ -47,11 +47,15 @@ export function createAuthToken(payload: any, secret = AUTH_SECRET) {
  * Decode the given JWT token.
  */
 export function decodeAuthToken(token: string) {
-  const decoded = jwt.verify(token.trim(), AUTH_SECRET);
-  if (typeof decoded === 'string') {
-    throw new Error('Failed to decode token');
+  try {
+    const decoded = jwt.verify(token.trim(), AUTH_SECRET);
+    if (typeof decoded === 'string') {
+      throw new Error('decoded value not an object');
+    }
+    return { ...decoded };
+  } catch (error: any) {
+    throw new Error(`Failed to decode auth token: ${error.message}`);
   }
-  return { ...decoded };
 }
 
 export interface EmailAndPasswordOptions<UserModel = AnyUser> {
