@@ -134,7 +134,7 @@ export function after(): RequestHandler {
 /**
  * Alias of `route()`
  */
-export function asyncMiddleware<RequestBody, RequestQuery = void>(
+export function asyncMiddleware<RequestBody, RequestQuery = object>(
   fn: RequestHandler<Record<string, string>, any, RequestBody, RequestQuery>,
 ): RequestHandler<Record<string, string>, any, RequestBody, RequestQuery> {
   return (req, res, next) => {
