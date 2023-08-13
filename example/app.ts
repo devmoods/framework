@@ -1,4 +1,4 @@
-import http from 'http';
+import * as http from 'node:http';
 
 import { delay } from '@devmoods/fetch';
 import express from 'express';
@@ -6,8 +6,6 @@ import express from 'express';
 import {
   ApiError,
   BadRequest,
-  Conflict,
-  DoesNotExistError,
   EmailAndPasswordAuthProvider,
   after,
   before,
@@ -17,7 +15,6 @@ import {
   errorHandler,
   extractAccessTokenFromRequest,
   getLogger,
-  hashPassword,
   route,
   sql,
   validateBody,
@@ -27,57 +24,19 @@ import {
 import { pingJob, sendEmailJob } from './jobs.js';
 import { email, postgres, redis, sentry, slack } from './setup.js';
 
+import {
+  type User,
+  getUser,
+  createUser,
+  markUserEmailAsVerified,
+} from './db.js';
+
 export const app = express();
 export const server = http.createServer(app);
 
 sentry.init(app);
 
 const logger = getLogger();
-
-interface User {
-  id: number;
-  name: string | null | undefined;
-  password: string;
-  email: string;
-  verifiedAt: Date | null | undefined;
-}
-
-const USERS = new Map<string, User>();
-let userId = 1;
-
-type AtLeast<T, K extends keyof T> = Partial<T> & Pick<T, K>;
-
-async function createUser(user: AtLeast<User, 'email' | 'password'>) {
-  if (USERS.has(user.email!)) {
-    throw Conflict('User already exists');
-  }
-
-  USERS.set(user.email!, {
-    id: userId++,
-    name: user.name,
-    email: user.email,
-    password: await hashPassword(user.password),
-    verifiedAt: null,
-  });
-}
-
-async function verifyUser(email: string) {
-  const user = USERS.get(email);
-  if (!user) {
-    throw new Error('User does not exist');
-  }
-  user.verifiedAt = new Date();
-}
-
-async function getUser(email: string): Promise<User> {
-  const user = USERS.get(email);
-
-  if (!user) {
-    throw new DoesNotExistError(`User with email ${email} does not exist`);
-  }
-
-  return user;
-}
 
 export const auth = createAuth<User>({
   redis,
@@ -110,7 +69,7 @@ export const auth = createAuth<User>({
         });
       },
       async onEmailVerified(user) {
-        await verifyUser(user.email);
+        await markUserEmailAsVerified(user.email);
       },
     }),
   ],
