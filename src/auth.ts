@@ -256,10 +256,6 @@ export function createAuth<UserModel extends AnyUser>({
       }),
     );
 
-    for (const provider of providers) {
-      provider.setupRoutes(router, providerContext);
-    }
-
     router.get(
       '/logout',
       route(async (req, res) => {
@@ -310,6 +306,10 @@ export function createAuth<UserModel extends AnyUser>({
         return { token };
       }),
     );
+
+    for (const provider of providers) {
+      provider.setupRoutes(router, providerContext);
+    }
 
     return router;
   };

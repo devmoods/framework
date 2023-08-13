@@ -188,6 +188,30 @@ test('auth reset', async () => {
   expect(response.status).toEqual(202);
 });
 
+test('auth verify-email-request', async () => {
+  await request(app).post('/users').send({
+    email: 'test@example.com',
+    password: '12345678',
+  });
+
+  let response = await request(app).post('/auth/login').send({
+    email: 'test@example.com',
+    password: '12345678',
+  });
+
+  response = await request(app).post('/auth/verify-email-request').send({
+    email: 'test@example.com',
+  });
+
+  expect(response.status).toEqual(202);
+
+  response = await request(app).post('/auth/verify-email-request').send({
+    email: 'invalid@example.com',
+  });
+
+  expect(response.status).toEqual(404);
+});
+
 test('docs', async () => {
   const response = await request(app).get('/docs').send();
 
@@ -198,6 +222,27 @@ test('docs', async () => {
         {
           "method": "get",
           "path": "/auth/me",
+          "pathParams": [],
+        },
+        {
+          "method": "get",
+          "path": "/auth/logout",
+          "pathParams": [],
+        },
+        {
+          "method": "get",
+          "path": "/auth/reset/:token",
+          "pathParams": [
+            {
+              "in": "path",
+              "name": "token",
+              "required": true,
+            },
+          ],
+        },
+        {
+          "method": "get",
+          "path": "/auth/token/refresh",
           "pathParams": [],
         },
         {
@@ -223,27 +268,6 @@ test('docs', async () => {
         {
           "method": "post",
           "path": "/auth/reset",
-          "pathParams": [],
-        },
-        {
-          "method": "get",
-          "path": "/auth/logout",
-          "pathParams": [],
-        },
-        {
-          "method": "get",
-          "path": "/auth/reset/:token",
-          "pathParams": [
-            {
-              "in": "path",
-              "name": "token",
-              "required": true,
-            },
-          ],
-        },
-        {
-          "method": "get",
-          "path": "/auth/token/refresh",
           "pathParams": [],
         },
         {

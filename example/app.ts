@@ -9,6 +9,7 @@ import {
   Conflict,
   DoesNotExistError,
   EmailAndPasswordAuthProvider,
+  NotFound,
   after,
   before,
   createAuth,
@@ -87,9 +88,16 @@ export const auth = createAuth<User>({
   providers: [
     EmailAndPasswordAuthProvider({
       async login(email, verifyPassword) {
-        const user = await getUser(email);
-        await verifyPassword(user.password);
-        return user;
+        try {
+          const user = await getUser(email);
+          await verifyPassword(user.password);
+          return user;
+        } catch (error) {
+          if (error instanceof DoesNotExistError) {
+            throw NotFound();
+          }
+          throw error;
+        }
       },
       async onPasswordResetRequest(user, temporaryToken) {
         logger.info('user requested reset', {
