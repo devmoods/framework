@@ -69,7 +69,6 @@ export function createAuth<UserModel extends Record<string, any>>({
   methods: { emailAndPassword },
   filterUser = (x) => x,
   redis,
-  tokenExpiry = TOKEN_EXPIRES_IN,
   onPasswordResetRequest,
   onPasswordChanged,
   onEmailVerified,
@@ -110,7 +109,7 @@ export function createAuth<UserModel extends Record<string, any>>({
               checkIfPasswordsMatch(realPassword, password),
             );
             const token = createAuthToken(filterUser(user));
-            await redis.set(token, '1', { EX: tokenExpiry });
+            await redis.set(token, '1', { EX: TOKEN_EXPIRES_IN });
             setAccessTokenCookie(res, token);
             setCurrentUser(user);
             logger.info('access token created');
@@ -290,7 +289,7 @@ export function createAuth<UserModel extends Record<string, any>>({
         }
         const { exp, iat, ...rest } = user as any;
         const token = createAuthToken(rest);
-        await redis.set(token, '1', { EX: tokenExpiry });
+        await redis.set(token, '1', { EX: TOKEN_EXPIRES_IN });
         setAccessTokenCookie(res, token);
         logger.info('refreshed token', { user });
         return { token };
