@@ -160,7 +160,7 @@ app.post(
       password,
     });
 
-    const verificationToken = await auth.createVerificationToken(email);
+    const verificationToken = await auth.createTemporaryToken(email);
     await sendEmailJob.delay({ to: email, message: verificationToken });
 
     logger.info('user created', { email });
