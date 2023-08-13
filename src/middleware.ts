@@ -137,7 +137,12 @@ export function after(): RequestHandler {
 export function asyncMiddleware<RequestBody, RequestQuery = object>(
   fn: RequestHandler<Record<string, string>, any, RequestBody, RequestQuery>,
 ): RequestHandler<Record<string, string>, any, RequestBody, RequestQuery> {
-  return (req, res, next) => {
+  const handler: RequestHandler<
+    Record<string, string>,
+    any,
+    RequestBody,
+    RequestQuery
+  > = (req, res, next) => {
     return Promise.resolve(fn(req, res, next))
       .then((result: unknown) => {
         if (
@@ -158,4 +163,7 @@ export function asyncMiddleware<RequestBody, RequestQuery = object>(
       })
       .catch(next);
   };
+
+  Object.defineProperty(handler, 'name', { value: fn.name });
+  return handler;
 }
