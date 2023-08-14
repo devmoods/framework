@@ -73,6 +73,7 @@ export function createLogger({
 
   const hostname = os.hostname();
   const pid = process.pid;
+  const env = process.env.NODE_ENV;
 
   const logLevel = silent() ? LEVELS.FATAL + 1 : LEVELS.INFO;
 
@@ -87,6 +88,7 @@ export function createLogger({
   function log(level: number, message: string, context: LoggerContext) {
     const payload = JSON.stringify({
       level: LEVELS_TO_NAME[level],
+      env,
       hostname,
       pid,
       name,

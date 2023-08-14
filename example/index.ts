@@ -8,7 +8,6 @@ setGlobalLoggerContext(() => {
   const user = auth.useCurrentUser();
   return {
     app: 'example',
-    env: process.env.NODE_ENV,
     currentUser: user == null ? null : `${user.id}-${user.email}`,
   };
 });
