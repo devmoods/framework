@@ -36,9 +36,9 @@
   "license": "ISC",
   "devDependencies": {
     "@devmoods/eslint-config": "^1.2.0",
-    "@sentry/types": "^7.63.0",
+    "@sentry/types": "^7.64.0",
     "@types/express-serve-static-core": "^4.17.35",
-    "@types/node": "20.4.10",
+    "@types/node": "20.5.0",
     "@types/supertest": "^2.0.12",
     "@typescript-eslint/eslint-plugin": "^6.3.0",
     "@typescript-eslint/parser": "^6.3.0",
@@ -63,7 +63,7 @@
   "dependencies": {
     "@devmoods/fetch": "^3.3.0",
     "@godaddy/terminus": "^4.12.1",
-    "@sentry/node": "^7.63.0",
+    "@sentry/node": "^7.64.0",
     "@types/bcrypt": "^5.0.0",
     "@types/body-parser": "^1.19.2",
     "@types/cookie-parser": "^1.4.3",
