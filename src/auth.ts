@@ -317,8 +317,8 @@ export function createAuth<UserModel extends AnyUser>({
         const token = createAuthToken(rest);
         await redis.set(token, '1', { EX: TOKEN_EXPIRES_IN });
         setAccessTokenCookie(res, token);
-        logger.info('refreshed token', { user });
-        return { token };
+        logger.info('refreshed token');
+        return { token, user: filterUser(user) };
       }),
     );
 
