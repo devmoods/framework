@@ -40,6 +40,7 @@ export function createMemoryCacheAdapter(): CacheAdapter {
       }
       const [value, expires] = entry;
       if (expires != null && Date.now() >= expires) {
+        cache.delete(key);
         return null;
       }
 
