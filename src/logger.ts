@@ -20,6 +20,8 @@ export interface LoggerOptions {
    * Defaults to `process.env.NODE_ENV === 'test'`
    */
   silent?: () => boolean;
+
+  output?: NodeJS.WriteStream;
 }
 
 const LEVELS = {
@@ -63,6 +65,7 @@ export function createLogger({
   name,
   getContext,
   silent = () => process.env.NODE_ENV === 'test',
+  output = process.stdout,
 }: LoggerOptions) {
   if (_loggers.has(name)) {
     throw new Error(`A logger named ${name} already exists`);
@@ -94,7 +97,7 @@ export function createLogger({
     });
 
     if (level >= logLevel) {
-      console.log(payload);
+      output.write(payload + '\n');
     }
   }
 
