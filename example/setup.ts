@@ -1,8 +1,11 @@
 import {
+  createCache,
   createEmail,
   createJobs,
+  createMemoryCacheAdapter,
   createPostgres,
   createRedis,
+  createRedisCacheAdapter,
   createSentry,
   createSlack,
   getLogger,
@@ -33,6 +36,10 @@ export const redis = createRedis({
     sentry.client.captureException(err);
   },
 });
+
+export const redisCache = createCache(createRedisCacheAdapter(redis));
+
+export const memoryCache = createCache(createMemoryCacheAdapter());
 
 export const slack = createSlack();
 

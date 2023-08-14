@@ -1,4 +1,5 @@
 export * from './auth.js';
+export * from './cache.js';
 export * from './context.js';
 export * from './email.js';
 export * from './errors.js';

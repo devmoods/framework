@@ -1,7 +1,7 @@
 import { delay } from '@devmoods/fetch';
 
 import { type SendEmailOptions, getLogger } from '../src/index.js';
-import { jobs } from './setup.js';
+import { jobs, slack } from './setup.js';
 
 const logger = getLogger();
 
@@ -14,4 +14,14 @@ export const sendEmailJob = jobs.job(async function sendEmail(
   options: SendEmailOptions,
 ) {
   logger.info('sending email', { email: options });
+});
+
+interface PostSlackMessageJobOptions {
+  message: string;
+}
+
+export const postSlackMessageJob = jobs.job(function postSlackMessage({
+  message,
+}: PostSlackMessageJobOptions) {
+  return slack.postMessage(message);
 });

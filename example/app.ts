@@ -21,8 +21,8 @@ import {
   validateParams,
   validateQuery,
 } from '../src/index.js';
-import { pingJob, sendEmailJob } from './jobs.js';
-import { email, postgres, redis, sentry, slack } from './setup.js';
+import { pingJob, postSlackMessageJob, sendEmailJob } from './jobs.js';
+import { email, postgres, redis, sentry, redisCache } from './setup.js';
 
 import {
   type User,
@@ -93,13 +93,10 @@ app.get(
   '/',
   auth.middleware(false),
   route(async () => {
-    const posts = await postgres.all<{ title: string }>(
-      sql`SELECT * FROM posts`,
-    );
-
-    await redis.set('foo', 'bar');
-
-    logger.info('Hello World');
+    const posts = await redisCache.wrap('posts', 5000, async () => {
+      await delay(1000);
+      return postgres.all<{ title: string }>(sql`SELECT * FROM posts`);
+    });
 
     return [200, posts];
   }),
@@ -156,7 +153,9 @@ app.post(
       return result;
     });
 
-    slack.postMessage(`New post created with title ${title}`);
+    postSlackMessageJob.delay({
+      message: `New post created with title ${title}`,
+    });
 
     return [201, post];
   }),
