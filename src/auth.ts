@@ -311,6 +311,7 @@ export function createAuth<UserModel extends AnyUser>({
       route(async (req, res) => {
         const user = useCurrentUser()!;
         if (!user) {
+          setAccessTokenCookie(res, null);
           throw Unauthorized();
         }
         const { exp, iat, ...rest } = user as any;
