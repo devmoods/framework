@@ -2,6 +2,8 @@ import * as nodemailer from 'nodemailer';
 
 import { getLogger } from './logger.js';
 
+const logger = getLogger('email');
+
 export interface EmailOptions {
   host?: string;
   port?: string;
@@ -39,7 +41,7 @@ export function createEmail({
       ...rest,
     });
 
-    getLogger('email').info('email-sent', { email: result });
+    logger.info('email-sent', { email: result });
   };
 
   return { send, transporter };
