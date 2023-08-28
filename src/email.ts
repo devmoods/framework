@@ -32,17 +32,32 @@ export function createEmail({
     auth: { user, pass },
   });
 
+  const outbox: Record<string, any>[] = [];
+
   const send = async ({ to, subject, message, ...rest }: SendEmailOptions) => {
-    const result = await transporter.sendMail({
+    const payload = {
       from: `${senderName} <${senderAddress}>`,
       to,
       subject,
       text: message, // plain text,
       ...rest,
-    });
+    };
+
+    const result = await transporter.sendMail(payload);
+
+    outbox.push(payload);
+    if (outbox.length > 5) {
+      outbox.shift();
+    }
 
     logger.info('email-sent', { email: result });
   };
 
-  return { send, transporter };
+  return {
+    send,
+    transporter,
+    get outbox() {
+      return outbox;
+    },
+  };
 }
