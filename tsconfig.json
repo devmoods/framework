@@ -12,6 +12,7 @@
     "strict": true,
     "jsx": "preserve",
     "preserveSymlinks": true,
+    "verbatimModuleSyntax": true,
     "skipLibCheck": true
   },
   "include": ["src/**/*", "example/**/*"],

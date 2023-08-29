@@ -1,6 +1,5 @@
-import type * as http from 'node:http';
-
 import { createTerminus } from '@godaddy/terminus';
+import type * as http from 'node:http';
 
 import { getLogger } from './logger.js';
 import { readEnv } from './utils.js';
@@ -64,7 +63,11 @@ export function listen(
   });
 
   const port = options.port;
-  server.listen(port, () => {
-    logger.info('app listening', { port });
+
+  return new Promise((resolve) => {
+    server.listen(port, () => {
+      logger.info('app listening', { port });
+      resolve(undefined);
+    });
   });
 }
