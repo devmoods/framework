@@ -20,6 +20,10 @@ test('cache memory', async () => {
   expect(await cache.get('foo')).toEqual(1);
   await new Promise((resolve) => setTimeout(resolve, 500));
   expect(await cache.get('foo')).toEqual(null);
+
+  await cache.set('foo', 1);
+  await cache.clear();
+  expect(await cache.get('foo')).toEqual(null);
 });
 
 test('cache redis', async () => {
