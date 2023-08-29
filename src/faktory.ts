@@ -25,7 +25,7 @@ export function createJobs({ queueName }: JobsOptions) {
 
     let executionCount = 0;
 
-    if (jobName == null) {
+    if (!jobName) {
       throw new Error('Can not create job without a name');
     }
 
@@ -51,6 +51,7 @@ export function createJobs({ queueName }: JobsOptions) {
             args: JSON.stringify(args),
           });
         }
+        return jid;
       },
       async execute(args: Parameters<T>[0]) {
         try {
@@ -135,6 +136,9 @@ export async function createFaktoryWorker({
         logger.error(error);
         process.exit(1);
       }
+    },
+    async stop() {
+      return faktory.stop();
     },
   };
 }

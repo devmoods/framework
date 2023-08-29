@@ -64,7 +64,7 @@ export type Logger = ReturnType<typeof createLogger>;
 export function createLogger({
   name,
   getContext,
-  silent = () => process.env.NODE_ENV === 'test',
+  silent = () => false,
   output = process.stdout,
 }: LoggerOptions) {
   if (_loggers.has(name)) {
