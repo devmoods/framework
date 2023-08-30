@@ -1,4 +1,5 @@
 import { delay } from '@devmoods/fetch';
+import type { FaktoryControl } from 'faktory-worker';
 import { expect, test, vi } from 'vitest';
 
 import { createFaktoryWorker, createJobs, useJobId } from '../faktory.js';
@@ -49,4 +50,47 @@ test('faktory worker', async () => {
   expect(fn).toHaveBeenCalledWith(jobId);
 
   await worker.stop();
+});
+
+test('faktory worker work error', async () => {
+  const exit = vi.spyOn(process, 'exit').mockImplementation(() => {});
+
+  const jobs = createJobs({ queueName: 'test' });
+
+  const ping = jobs.job(async function ping() {
+    return 'pong';
+  });
+
+  const worker = await createFaktoryWorker({
+    queueName: 'test',
+    jobs: [ping],
+    faktory: () =>
+      ({
+        register: vi.fn(),
+        connect: vi.fn().mockRejectedValue(new Error('Failed to connect')),
+      }) as FaktoryControl,
+  });
+
+  await worker.start();
+
+  expect(exit).toHaveBeenCalledWith(1);
+
+  vi.clearAllMocks();
+  vi.resetAllMocks();
+});
+
+test('faktory fail to submit job', async () => {
+  const jobs = createJobs({
+    queueName: 'test',
+    faktory: () =>
+      ({
+        connect: vi.fn().mockRejectedValue(new Error('Failed to connect')),
+      }) as FaktoryControl,
+  });
+
+  const ping = jobs.job(async function ping() {
+    return 'pong';
+  });
+
+  await expect(ping.delay()).rejects.toThrow('Failed to connect');
 });

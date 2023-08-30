@@ -12,10 +12,14 @@ const JOB_ID = 'jobId';
 
 export interface JobsOptions {
   queueName: string;
+  faktory?: typeof create;
 }
 
-export function createJobs({ queueName }: JobsOptions) {
-  const faktory = create();
+export function createJobs({
+  queueName,
+  faktory: createFactory = create,
+}: JobsOptions) {
+  const faktory = createFactory();
 
   function job<
     K extends Record<string, any>,
@@ -50,6 +54,7 @@ export function createJobs({ queueName }: JobsOptions) {
             jobName,
             args: JSON.stringify(args),
           });
+          throw error;
         }
         return jid;
       },
@@ -74,6 +79,7 @@ export type Job = ReturnType<ReturnType<typeof createJobs>['job']>;
 export interface FaktoryWorkerOptions {
   jobs: unknown[];
   queueName: string;
+  faktory?: typeof create;
 }
 
 const context = new AsyncLocalStorage<Map<string, string>>();
@@ -88,8 +94,9 @@ export function useJobId(): string | undefined {
 export async function createFaktoryWorker({
   queueName,
   jobs,
+  faktory: createFactory = create,
 }: FaktoryWorkerOptions) {
-  const faktory = create();
+  const faktory = createFactory();
 
   const filter = (j: unknown): j is Job =>
     !!Object.prototype.hasOwnProperty.call(j, '$job');
