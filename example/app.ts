@@ -85,7 +85,6 @@ export const auth = createAuth<User>({
 app.set('port', envPort());
 app.set('trust proxy', true);
 app.use(before({ cookies: true }));
-
 app.use('/docs', createDocsRouter(app, { version: 1 }));
 app.use('/auth', auth.createRouter());
 
@@ -210,6 +209,17 @@ app.get(
     } catch (error: any) {
       throw BadRequest(`invalid token: ${error.message}`);
     }
+  }),
+);
+
+app.get(
+  '/text-plain',
+  route(async () => {
+    return [
+      200,
+      'Hello World',
+      { 'Content-Type': 'text/plain', 'X-Foo': 'bar' },
+    ];
   }),
 );
 

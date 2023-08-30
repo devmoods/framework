@@ -3,6 +3,7 @@ import { expect, test } from 'vitest';
 import {
   checkIfPasswordsMatch,
   createAuthToken,
+  decodeAuthToken,
   hashPassword,
 } from '../auth.js';
 
@@ -12,6 +13,22 @@ test('createAuthToken', async () => {
   const second = createAuthToken({});
 
   expect(first).not.toEqual(second);
+});
+
+test('decodeAuthToken', () => {
+  const token = createAuthToken({ foo: 'bar' });
+  expect(decodeAuthToken(token)).toEqual({
+    exp: expect.any(Number),
+    foo: 'bar',
+    iat: expect.any(Number),
+  });
+});
+
+test('decodeAuthToken: wrong secret', () => {
+  const token = createAuthToken({ foo: 'bar' }, 'f00');
+  expect(() => decodeAuthToken(token, 'b4r')).toThrow(
+    'Failed to decode auth token: invalid signature',
+  );
 });
 
 test('checkIfPasswordsMatch', async () => {

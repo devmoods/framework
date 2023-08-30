@@ -312,6 +312,11 @@ test('docs', async () => {
           "pathParams": [],
         },
         {
+          "method": "get",
+          "path": "/text-plain",
+          "pathParams": [],
+        },
+        {
           "method": "post",
           "path": "/email",
           "pathParams": [],
@@ -320,4 +325,20 @@ test('docs', async () => {
       "version": 1,
     }
   `);
+});
+
+test('GET /analytics.js', async () => {
+  const response = await request(app).get('/analytics.js').send();
+
+  expect(response.status).toEqual(200);
+  expect(response.text).toEqual('// no-op analytics proxy');
+});
+
+test('GET /text-plain', async () => {
+  const response = await request(app).get('/text-plain').send();
+
+  expect(response.status).toEqual(200);
+  expect(response.headers['content-type']).toEqual('text/plain; charset=utf-8');
+  expect(response.headers['x-foo']).toEqual('bar');
+  expect(response.text).toEqual('Hello World');
 });

@@ -46,9 +46,10 @@ export function createAuthToken(payload: any, secret = AUTH_SECRET) {
 /**
  * Decode the given JWT token.
  */
-export function decodeAuthToken(token: string) {
+export function decodeAuthToken(token: string, secret = AUTH_SECRET) {
   try {
-    const decoded = jwt.verify(token.trim(), AUTH_SECRET);
+    const decoded = jwt.verify(token.trim(), secret);
+    /* c8 ignore next 3 */
     if (typeof decoded === 'string') {
       throw new Error('decoded value not an object');
     }
