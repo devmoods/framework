@@ -54,6 +54,7 @@ export class Connection {
     const result = await this.client.query(text, values);
     if (result.rows) {
       return result.rows as T[];
+      /* c8 ignore next 2*/
     }
     return [];
   }
@@ -99,12 +100,15 @@ export class Transaction extends Connection {}
  * @param config
  */
 export function createPostgres({
-  onError = () => {},
+  onError,
   url = readEnv('POSTGRES_URL'),
   ...config
 }: PostgresOptions = {}) {
   const pool = new pg.Pool({ connectionString: url, ...config });
-  pool.on('error', onError);
+
+  if (onError) {
+    pool.on('error', onError);
+  }
 
   async function withConnection<T>(
     callback: (connection: Connection) => Promise<T>,
@@ -145,6 +149,7 @@ export function createPostgres({
     } catch (error) {
       await client.query('ROLLBACK');
       throw error;
+      /* c8 ignore next 3 */
     } finally {
       client.release();
     }

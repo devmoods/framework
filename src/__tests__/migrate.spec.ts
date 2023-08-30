@@ -26,6 +26,7 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
+  await postgres.clear(false);
   await postgres.clear(true);
 });
 

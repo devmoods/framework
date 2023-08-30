@@ -52,14 +52,12 @@ test('postgres.transaction', async () => {
     'CREATE TABLE posts (id serial primary key, title varchar(255))',
   );
 
-  try {
-    await postgres.transaction(async (tx) => {
+  await expect(
+    postgres.transaction(async (tx) => {
       await tx.insert(sql`INSERT INTO posts (title) VALUES ('Hello World')`);
       throw new Error('should rollback');
-    });
-  } catch {
-    //
-  }
+    }),
+  ).rejects.toThrow('should rollback');
 
   const posts = await postgres.all(sql`SELECT * FROM posts`);
   expect(posts.length).toEqual(0);
@@ -71,12 +69,21 @@ test('postgres.get', async () => {
     'CREATE TABLE posts (id serial primary key, title varchar(255))',
   );
 
-  await postgres.insert(sql`INSERT INTO posts (title) VALUES ('ABC'), ('ABC')`);
+  const get = () => postgres.get(sql`SELECT * FROM posts WHERE title = 'ABC'`);
 
-  const get = () => postgres.get(`SELECT * FROM posts WHERE title = 'ABC'`);
+  await expect(get()).rejects.toThrow('Row matching query not found');
 
-  await expect(get()).rejects.toThrowErrorMatchingInlineSnapshot(
-    `"Call to postgres.get() returned 2 rows. Expected 1."`,
+  await postgres.insert(sql`INSERT INTO posts (title) VALUES ('ABC')`);
+
+  await expect(get()).resolves.toEqual({
+    id: 1,
+    title: 'ABC',
+  });
+
+  await postgres.insert(sql`INSERT INTO posts (title) VALUES ('ABC')`);
+
+  await expect(get()).rejects.toThrow(
+    'Call to postgres.get() returned 2 rows. Expected 1',
   );
 });
 
@@ -120,6 +127,10 @@ test('postgres.all', async () => {
       title: 'ABC',
     },
   ]);
+
+  expect(await postgres.all(`SELECT * FROM posts WHERE title = 'CBA'`)).toEqual(
+    [],
+  );
 });
 
 test('postgres.insert', async () => {
