@@ -82,10 +82,10 @@ Usage
           break;
         }
       }
+      process.exit(0);
     } catch (error: any) {
       console.error(chalk.red(error.message));
-    } finally {
-      process.exit(0);
+      process.exit(1);
     }
   }
 
@@ -214,12 +214,6 @@ export class Migrator {
 
         const migrator = await this.readMigrationFile(migration.filename);
 
-        if (!migrator.up || !migrator.down) {
-          throw new Error(
-            'Migrations must export both an up() and a down() function.',
-          );
-        }
-
         if (migrator.useTransaction !== false) {
           await this.postgres.transaction(async (tx) => {
             await this.migrate(tx, migrator, direction);
@@ -261,12 +255,6 @@ export class Migrator {
         migrationToRollback.filename,
       );
 
-      if (!migrator.up || !migrator.down) {
-        throw new Error(
-          'Migrations must export both an up() and a down() function.',
-        );
-      }
-
       if (migrator.useTransaction !== false) {
         await this.postgres.transaction(async (tx) => {
           await this.migrate(tx, migrator, 'down');
@@ -282,6 +270,7 @@ export class Migrator {
       return await this.getCurrentVersion();
     }
 
+    /* c8 ignore next */
     throw new Error(`Invalid direction ${direction}`);
   }
 
@@ -348,7 +337,7 @@ export class Migrator {
 
   async getMigrations() {
     const files = await fs.readdir(this.pathToMigrations);
-    return (files || [])
+    return files
       .map((filename) => filename.match(this.filenameRegExp))
       .filter(notNullOrUndefined)
       .map(([filename, version, name]) => ({

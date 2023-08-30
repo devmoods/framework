@@ -1,12 +1,14 @@
+import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { afterEach } from 'node:test';
+import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 
-import { afterAll, beforeAll, expect, test } from 'vitest';
-
-import { Migrator } from '../migrate.js';
+import { Migrator, cli } from '../migrate.js';
 import { createPostgres } from '../postgres.js';
 
 let postgres: ReturnType<typeof createPostgres>;
 let migrator: Migrator;
+
 beforeAll(async () => {
   postgres = createPostgres({
     url: 'postgresql://localhost:5432/express_extras_migrations',
@@ -23,16 +25,24 @@ beforeAll(async () => {
   });
 });
 
+afterEach(() => {
+  vi.resetAllMocks();
+  vi.clearAllMocks();
+});
+
 afterAll(async () => {
   await postgres.end();
 });
 
 test('migrate.init', async () => {
   await postgres.clear(true);
-  await migrator.init();
+  expect(await migrator.init()).toEqual(true);
 
   // Make sure the migrations table exists
   await postgres.query('SELECT * FROM migrations');
+
+  // Should be fine to run twice
+  expect(await migrator.init()).toEqual(false);
 });
 
 test('migrate.getMigrations', async () => {
@@ -40,19 +50,32 @@ test('migrate.getMigrations', async () => {
   await migrator.init();
 
   const migrations = await migrator.getMigrations();
-  expect(migrations.length).toEqual(2);
+
+  expect(migrations.length).toEqual(3);
   expect(migrations[0].name).toEqual('a');
   expect(migrations[0].version).toEqual(1);
 
   expect(migrations[1].name).toEqual('b');
   expect(migrations[1].version).toEqual(2);
+
+  expect(migrations[2].name).toEqual('c');
+  expect(migrations[2].version).toEqual(3);
 });
 
 test('migrate.run', async () => {
   await postgres.clear(true);
-  await migrator.init();
+
+  // @ts-expect-error
+  expect(migrator.runMigrations('invalid')).rejects.toThrow();
 
   let version = await migrator.runMigrations('up');
+  expect(version).toEqual(3);
+
+  // No-op when running two many ups
+  version = await migrator.runMigrations('up');
+  expect(version).toEqual(3);
+
+  version = await migrator.runMigrations('down');
   expect(version).toEqual(2);
 
   version = await migrator.runMigrations('down');
@@ -60,4 +83,38 @@ test('migrate.run', async () => {
 
   version = await migrator.runMigrations('down');
   expect(version).toEqual(0);
+
+  // No-op when running two many downs
+  version = await migrator.runMigrations('down');
+  expect(version).toEqual(0);
+});
+
+test('migrate.create', async () => {
+  expect.assertions(3);
+
+  const oldFn = fs.promises.writeFile;
+  fs.promises.writeFile = vi.fn();
+
+  await migrator.create('foo', 'ts');
+  expect(fs.promises.writeFile).toHaveBeenCalledTimes(1);
+
+  await migrator.create('bar', 'sql');
+  expect(fs.promises.writeFile).toHaveBeenCalledTimes(2);
+
+  expect(migrator.create(null)).rejects.toThrow(
+    'Missing positional argument <name>',
+  );
+
+  fs.promises.writeFile = oldFn;
+});
+
+test('migrate cli', async () => {
+  expect.assertions(1);
+
+  const exit = vi.spyOn(process, 'exit').mockImplementation(() => {});
+
+  await cli();
+  expect(exit).toHaveBeenCalledWith(2);
+
+  vi.restoreAllMocks();
 });
