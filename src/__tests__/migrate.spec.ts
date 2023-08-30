@@ -1,9 +1,9 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { afterEach } from 'node:test';
-import { afterAll, beforeAll, expect, test, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 
-import { Migrator, cli } from '../migrate.js';
+import { Migrator, cli, runCli } from '../migrate.js';
 import { createPostgres } from '../postgres.js';
 
 let postgres: ReturnType<typeof createPostgres>;
@@ -25,6 +25,10 @@ beforeAll(async () => {
   });
 });
 
+beforeEach(async () => {
+  await postgres.clear(true);
+});
+
 afterEach(() => {
   vi.resetAllMocks();
   vi.clearAllMocks();
@@ -35,7 +39,6 @@ afterAll(async () => {
 });
 
 test('migrate.init', async () => {
-  await postgres.clear(true);
   expect(await migrator.init()).toEqual(true);
 
   // Make sure the migrations table exists
@@ -46,7 +49,6 @@ test('migrate.init', async () => {
 });
 
 test('migrate.getMigrations', async () => {
-  await postgres.clear(true);
   await migrator.init();
 
   const migrations = await migrator.getMigrations();
@@ -60,6 +62,32 @@ test('migrate.getMigrations', async () => {
 
   expect(migrations[2].name).toEqual('c');
   expect(migrations[2].version).toEqual(3);
+});
+
+test('migrate.runCli', async () => {
+  await postgres.clear(true);
+
+  const oldFn = fs.promises.writeFile;
+  fs.promises.writeFile = vi.fn();
+
+  const showHelp = vi.fn();
+  expect(runCli([], {}, showHelp)).rejects.toThrow();
+  expect(showHelp).toHaveBeenCalled();
+
+  expect(runCli(['invalid'], {})).rejects.toThrow('Invalid action invalid');
+
+  await runCli(['init'], {});
+  await runCli(['init'], {});
+  await runCli(['up'], {});
+  await runCli(['down'], {});
+
+  expect(runCli(['create'], { typescript: true })).rejects.toThrow(
+    'Missing positional argument <name>',
+  );
+
+  await runCli(['create', 'test'], { typescript: false });
+
+  fs.promises.writeFile = oldFn;
 });
 
 test('migrate.run', async () => {

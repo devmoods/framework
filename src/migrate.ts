@@ -35,9 +35,36 @@ Usage
     },
   );
 
-  const verbose = !cli.flags.silent;
+  let exitCode = 0;
+  try {
+    exitCode = await runCli(cli.input, cli.flags, () => cli.showHelp());
+  } catch (error: any) {
+    if (error instanceof CliError) {
+      exitCode = error.code;
+    }
+  } finally {
+    process.exit(exitCode);
+  }
+}
 
-  const args = cli.input.slice();
+class CliError extends Error {
+  constructor(
+    message: string,
+    public code: number,
+  ) {
+    super(message);
+    this.code = code;
+  }
+}
+
+export async function runCli(
+  input: string[],
+  flags: Record<string, any>,
+  showHelp?: () => void,
+): Promise<number> {
+  const verbose = !flags.silent;
+
+  const args = input.slice();
   const action = args.shift();
 
   function isValidAction(
@@ -51,8 +78,8 @@ Usage
   async function run(action: string | undefined, ...args: string[]) {
     try {
       if (!isValidAction(action)) {
-        cli.showHelp();
-        return;
+        showHelp?.();
+        throw new CliError(`Invalid action ${action}`, 2);
       }
 
       switch (action) {
@@ -76,20 +103,20 @@ Usage
         case 'create': {
           const createdMigration = await migrator.create(
             args[0],
-            cli.flags.typescript ? 'ts' : 'sql',
+            flags.typescript ? 'ts' : 'sql',
           );
           migrator.log(chalk.green('Created migration', createdMigration));
           break;
         }
       }
-      process.exit(0);
+      return 0;
     } catch (error: any) {
       console.error(chalk.red(error.message));
-      process.exit(1);
+      throw new CliError(error.message, 1);
     }
   }
 
-  run(action, ...args);
+  return run(action, ...args);
 }
 
 export interface MigratorOptions {
@@ -269,7 +296,6 @@ export class Migrator {
 
       return await this.getCurrentVersion();
     }
-
     /* c8 ignore next */
     throw new Error(`Invalid direction ${direction}`);
   }
@@ -315,6 +341,7 @@ export class Migrator {
       } else {
         await returnValue;
       }
+      /* c8 ignore next 3 */
     } catch (error: any) {
       throw new Error(`Migration failed: ${error.message}`);
     }
