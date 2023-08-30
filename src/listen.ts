@@ -11,9 +11,7 @@ const FORCE_EXIT_TIMEOUT = readEnv.number('FORCE_EXIT_TIMEOUT', 5000);
 
 /**
  * Listen on the given port and setup proper signal
- * handlers for terminating the process properly.
- *
- * Kubernetes friendly.
+ * handlers for terminating the process gracefully.
  */
 export function listen(
   server: http.Server,
