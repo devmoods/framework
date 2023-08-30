@@ -1,4 +1,5 @@
 import * as os from 'node:os';
+import type { Duplex } from 'node:stream';
 
 import { useRequestId } from './context.js';
 import type { CreateSentry } from './sentry.js';
@@ -21,7 +22,7 @@ export interface LoggerOptions {
    */
   silent?: () => boolean;
 
-  output?: NodeJS.WriteStream;
+  output?: Duplex;
 }
 
 const LEVELS = {

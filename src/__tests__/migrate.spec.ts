@@ -147,3 +147,12 @@ test('migrate cli', async () => {
 
   vi.restoreAllMocks();
 });
+
+test('migrate empty', async () => {
+  fs.rmdirSync('/tmp/migrations', { recursive: true });
+  const migrator = new Migrator({ pathToMigrations: '/tmp/migrations' });
+  await migrator.init();
+  await migrator.create('foo', 'sql');
+  const migrations = await migrator.getMigrations();
+  expect(migrations.length).toEqual(1);
+});

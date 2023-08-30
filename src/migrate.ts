@@ -295,8 +295,8 @@ export class Migrator {
       }
 
       return await this.getCurrentVersion();
+      /* c8 ignore next 2 */
     }
-    /* c8 ignore next */
     throw new Error(`Invalid direction ${direction}`);
   }
 
