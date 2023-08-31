@@ -275,7 +275,7 @@ export function createAuth<UserModel extends AnyUser>({
     router.get(
       '/logout',
       route(async (req, res) => {
-        const token = extractAccessTokenFromRequest(req);
+        const token = extractAccessTokenFromRequest(req as any);
         if (token) {
           await redis.del(token);
         }

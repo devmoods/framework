@@ -62,10 +62,7 @@ export function listen(
 
   const port = options.port;
 
-  return new Promise((resolve) => {
-    server.listen(port, () => {
-      logger.info('app listening', { port });
-      resolve(undefined);
-    });
+  server.listen(port, () => {
+    logger.info('app listening', { port });
   });
 }
