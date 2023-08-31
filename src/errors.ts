@@ -1,8 +1,7 @@
-import { STATUS_CODES } from 'node:http';
-
 import * as Sentry from '@sentry/node';
 import { errors } from 'compose-middleware';
 import type { NextFunction, Request, Response } from 'express';
+import { STATUS_CODES } from 'node:http';
 
 import { DoesNotExistError, IntegrityError } from './postgres.js';
 
@@ -55,7 +54,7 @@ export function mapToProblem(error: Error): APIProblem {
         .toLocaleLowerCase()
         .replace(/ /g, '-')}`,
       title: statusMessage,
-      detail: error.message,
+      detail: error.message ?? '',
       status: error.status,
       ...(error.payload as any),
     };
@@ -65,6 +64,7 @@ export function mapToProblem(error: Error): APIProblem {
     type: 'internal-error',
     title: 'Internal Server Error',
     status: 500,
+    detail: '',
   };
 }
 

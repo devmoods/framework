@@ -30,12 +30,7 @@ export const postgres = createPostgres({
   },
 });
 
-export const redis = createRedis({
-  onError: (err) => {
-    logger.error(err);
-    sentry.client.captureException(err);
-  },
-});
+export const redis = createRedis();
 
 export const redisCache = createCache(createRedisCacheAdapter(redis));
 

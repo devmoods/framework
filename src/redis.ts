@@ -1,9 +1,10 @@
 import { createClient } from 'redis';
+
 import { readEnv } from './utils.js';
 
 export interface RedisOptions {
   url?: string;
-  onError: (error: Error) => void;
+  onError?: (error: Error) => void;
 }
 
 export type RedisClient = ReturnType<typeof createClient>;
@@ -11,8 +12,10 @@ export type RedisClient = ReturnType<typeof createClient>;
 export function createRedis({
   url = readEnv('REDIS_URL', ''),
   onError,
-}: RedisOptions): RedisClient {
+}: RedisOptions = {}): RedisClient {
   const client = createClient({ url });
-  client.on('error', onError);
+  if (onError) {
+    client.on('error', onError);
+  }
   return client;
 }

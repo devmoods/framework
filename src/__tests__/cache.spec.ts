@@ -27,9 +27,7 @@ test('cache memory', async () => {
 });
 
 test('cache redis', async () => {
-  const redis = await createRedis({
-    onError: () => {},
-  });
+  const redis = await createRedis();
   await redis.connect();
 
   const cache = createCache(createRedisCacheAdapter(redis));
