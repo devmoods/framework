@@ -1,3 +1,5 @@
+import type { EventEmitter } from 'node:events';
+
 /**
  * Start a high resolution timer
  *
@@ -38,3 +40,11 @@ function readEnvBoolean(key: string, defaultValue: boolean): boolean {
 
 export const envPort = (defaultPort = 3000) =>
   readEnv.number('PORT', defaultPort);
+
+export async function waitForEvent(emitter: EventEmitter, event: string) {
+  return new Promise((resolve) => {
+    emitter.once(event, (...args: any[]) => {
+      resolve([args]);
+    });
+  });
+}

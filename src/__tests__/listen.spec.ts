@@ -1,7 +1,8 @@
 import * as http from 'node:http';
 import { expect, test, vi } from 'vitest';
 
-import { listen } from '../listen.js';
+import { listen, stoppable } from '../listen.js';
+import { waitForEvent } from '../utils.js';
 
 test('listen', async () => {
   // @ts-ignore
@@ -19,7 +20,7 @@ test('listen', async () => {
     res.end();
   });
 
-  await listen(server, { port: 1234, healthCheck, onShutdown });
+  listen(server, { port: 1234, healthCheck, onShutdown });
 
   let response = await fetch('http://127.0.0.1:1234/health');
   expect(response.status).toEqual(200);
@@ -34,4 +35,58 @@ test('listen', async () => {
   });
 
   expect(healthCheck).toHaveBeenCalled();
+});
+
+let port = 4500;
+const getPort = () => {
+  return port++;
+};
+
+test('stoppable.close', async () => {
+  const port = getPort();
+  const server = stoppable(http.createServer((req, res) => res.end('hello')));
+
+  server.listen(port);
+  await waitForEvent(server, 'listening');
+
+  const response = await fetch(`http://localhost:${port}`);
+  expect(await response.text()).toEqual('hello');
+
+  server.close();
+
+  await expect(fetch(`http://localhost:${port}`)).rejects.toThrow();
+
+  expect(server.inspect()).toEqual({
+    sockets: 1,
+  });
+});
+
+test('stoppable.stop()', async () => {
+  const onRequestHeadersReceived = vi.fn();
+  const port = getPort();
+
+  const server = stoppable(
+    http.createServer((req, res) => {
+      onRequestHeadersReceived(req.headers);
+      setTimeout(() => res.end('hello'), 200);
+    }),
+  );
+
+  server.listen(port);
+  await waitForEvent(server, 'listening');
+
+  const response = await fetch(`http://localhost:${port}`);
+
+  expect(server.inspect()).toEqual({ sockets: 1 });
+  expect(await response.text()).toEqual('hello');
+  expect(onRequestHeadersReceived).toHaveBeenCalledWith(
+    expect.objectContaining({ connection: 'keep-alive' }),
+  );
+
+  const gracefully = await server.stop();
+
+  await expect(fetch(`http://localhost:${port}`)).rejects.toThrow();
+
+  expect(gracefully).toEqual(true);
+  expect(server.inspect()).toEqual({ sockets: 0 });
 });

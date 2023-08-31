@@ -1,5 +1,6 @@
 import { createTerminus } from '@godaddy/terminus';
-import type * as http from 'node:http';
+import type { RequestListener, Server } from 'node:http';
+import type { Socket } from 'node:net';
 
 import { getLogger } from './logger.js';
 import { readEnv } from './utils.js';
@@ -14,7 +15,7 @@ const FORCE_EXIT_TIMEOUT = readEnv.number('FORCE_EXIT_TIMEOUT', 5000);
  * handlers for terminating the process gracefully.
  */
 export function listen(
-  server: http.Server,
+  server: Server,
   options: {
     port: number;
     onShutdown?: () => void | Promise<void>;
@@ -65,4 +66,86 @@ export function listen(
   server.listen(port, () => {
     logger.info('app listening', { port });
   });
+}
+
+interface StoppableServer extends Server {
+  inspect(): Record<string, any>;
+  stop(): Promise<boolean>;
+}
+
+export function stoppable(
+  server: Server,
+  grace: number = Infinity,
+): StoppableServer {
+  let stopped = false;
+  let gracefully = true;
+
+  const requestsPerSocket = new Map<Socket, number>();
+
+  const onConnection = (socket: Socket) => {
+    requestsPerSocket.set(socket, 0);
+    socket.once('close', () => requestsPerSocket.delete(socket));
+  };
+
+  const onRequest: RequestListener = (req, res) => {
+    requestsPerSocket.set(req.socket, requestsPerSocket.get(req.socket)! + 1);
+    res.once('finish', () => {
+      const pending = requestsPerSocket.get(req.socket)! - 1;
+      requestsPerSocket.set(req.socket, pending);
+
+      if (stopped && pending === 0) {
+        req.socket.end();
+      }
+    });
+  };
+
+  function stop(): Promise<boolean> {
+    return new Promise((resolve, reject) => {
+      setImmediate(() => {
+        stopped = true;
+        if (grace < Infinity) {
+          setTimeout(destroyAll, grace).unref();
+        }
+
+        server.close((e) => {
+          if (e) {
+            return reject(e);
+          }
+          resolve(gracefully);
+        });
+
+        for (const [socket, requests] of requestsPerSocket) {
+          if (requests === 0) {
+            socket.end();
+          }
+        }
+      });
+    });
+  }
+
+  function destroyAll() {
+    gracefully = false;
+
+    for (const socket of requestsPerSocket.keys()) {
+      socket.end();
+    }
+
+    setImmediate(() => {
+      for (const socket of requestsPerSocket.keys()) {
+        socket.destroy();
+      }
+    });
+  }
+
+  server.on('connection', onConnection);
+  server.on('request', onRequest);
+  // @ts-ignore
+  server.stop = stop;
+  // @ts-ignore
+  server.inspect = () => {
+    return {
+      sockets: requestsPerSocket.size,
+    };
+  };
+  return server as StoppableServer;
 }
