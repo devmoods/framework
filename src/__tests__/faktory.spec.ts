@@ -1,4 +1,3 @@
-import { delay } from '@devmoods/fetch';
 import type { FaktoryControl } from 'faktory-worker';
 import { expect, test, vi } from 'vitest';
 
@@ -36,9 +35,15 @@ test('faktory worker', async () => {
   const fn = vi.fn();
   const jobs = createJobs({ queueName: 'test' });
 
+  let resolve: (value: unknown) => void;
+  const promise = new Promise((_resolve) => {
+    resolve = _resolve;
+  });
+
   const ping = jobs.job(async function ping() {
     const jobId = useJobId();
     fn(jobId);
+    resolve(jobId);
   });
 
   const worker = await createFaktoryWorker({ queueName: 'test', jobs: [ping] });
@@ -46,7 +51,7 @@ test('faktory worker', async () => {
 
   const jobId = await ping.delay();
 
-  await delay(100);
+  await promise;
   expect(fn).toHaveBeenCalledWith(jobId);
 
   await worker.stop();
