@@ -2,13 +2,49 @@ import express from 'express';
 import request from 'supertest';
 import { expect, test, vi } from 'vitest';
 
-import { errorHandler } from '../errors.js';
+import {
+  ApiError,
+  Forbidden,
+  errorHandler,
+  makeError,
+  mapToProblem,
+} from '../errors.js';
 import { route } from '../middleware.js';
 import {
   DoesNotExistError,
   IntegrityError,
   MultipleRowsReturnedError,
 } from '../postgres.js';
+
+test('makeError()', () => {
+  const error = makeError(418);
+  expect(error).toBeInstanceOf(ApiError);
+  expect(error.status).toEqual(418);
+  expect(error.message).toEqual("I'm a Teapot");
+});
+
+test('mapToProblem()', () => {
+  expect(mapToProblem(new ApiError())).toEqual({
+    status: 500,
+    title: 'Internal Server Error',
+    type: '/api/problems/internal-server-error',
+    detail: '',
+  });
+
+  expect(mapToProblem(new ApiError('Test'))).toEqual({
+    status: 500,
+    title: 'Internal Server Error',
+    type: '/api/problems/internal-server-error',
+    detail: 'Test',
+  });
+
+  expect(mapToProblem(Forbidden('Test'))).toEqual({
+    status: 403,
+    title: 'Forbidden',
+    type: '/api/problems/forbidden',
+    detail: 'Test',
+  });
+});
 
 test('DoesNotExistError', () => {
   const error = new DoesNotExistError('Hello World');

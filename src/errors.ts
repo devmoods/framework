@@ -48,14 +48,15 @@ export interface APIProblem {
 
 export function mapToProblem(error: Error): APIProblem {
   if (error instanceof ApiError) {
-    const statusMessage = STATUS_CODES[error.status || '500']!;
+    const status = error.status || 500;
+    const statusMessage = STATUS_CODES[status]!;
     return {
       type: `/api/problems/${statusMessage
         .toLocaleLowerCase()
         .replace(/ /g, '-')}`,
       title: statusMessage,
-      detail: error.message ?? '',
-      status: error.status,
+      detail: error.message || '',
+      status,
       ...(error.payload as any),
     };
   }
@@ -93,10 +94,6 @@ function _errorHandler({ onError }: ErrorHandlerOptions) {
     res: Response,
     next: NextFunction, // eslint-disable-line
   ) => {
-    if (!err) {
-      err = makeError(500);
-    }
-
     onError?.(err);
 
     const apiError = convertToAPIError(err);
