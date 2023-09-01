@@ -132,7 +132,7 @@ export function createExpressServer(
     process.on(signal, onSignal);
   }
 
-  app.use(
+  app.get(
     '/health',
     route(async () => {
       const timestamp = new Date().toISOString();
