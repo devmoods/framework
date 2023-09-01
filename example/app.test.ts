@@ -221,6 +221,11 @@ test('docs', async () => {
       "routes": [
         {
           "method": "get",
+          "path": "/health",
+          "pathParams": [],
+        },
+        {
+          "method": "get",
           "path": "/auth/me",
           "pathParams": [],
         },
