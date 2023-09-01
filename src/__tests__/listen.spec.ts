@@ -109,3 +109,32 @@ test('stoppable.express', async () => {
 
   await expect(fetch('/health')).rejects.toThrow();
 });
+
+test('graceful shutdown', async () => {
+  const app = express();
+  app.set('port', getPort());
+
+  vi.spyOn(process, 'exit').mockImplementation((code) => {
+    throw new Error(`process.exit(${code})`);
+  });
+
+  const fetch = createFetch({
+    getRootUrl: () => `http://localhost:${app.get('port')}`,
+  });
+
+  const onShutdown = vi.fn();
+  const server = createExpressServer(app, { onShutdown });
+  server.start();
+
+  const response = await fetch('/health');
+  expect(response.jsonData).toContain({ status: 'ok' });
+
+  await expect(
+    Promise.all([server.terminate(), server.terminate(), fetch('/health')]),
+  ).rejects.toThrow('process.exit(1)');
+  await expect(fetch('/health')).rejects.toThrow();
+  expect(onShutdown).toHaveBeenCalled();
+
+  vi.clearAllMocks();
+  vi.resetAllMocks();
+});

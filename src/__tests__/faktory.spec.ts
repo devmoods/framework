@@ -58,7 +58,10 @@ test('faktory worker', async () => {
 });
 
 test('faktory worker work error', async () => {
-  const exit = vi.spyOn(process, 'exit').mockImplementation(() => {});
+  const exit = vi
+    .spyOn(process, 'exit')
+    // @ts-ignore
+    .mockImplementation(() => {});
 
   const jobs = createJobs({ queueName: 'test' });
 
@@ -73,7 +76,7 @@ test('faktory worker work error', async () => {
       ({
         register: vi.fn(),
         connect: vi.fn().mockRejectedValue(new Error('Failed to connect')),
-      }) as FaktoryControl,
+      }) as unknown as FaktoryControl,
   });
 
   await worker.start();
@@ -90,7 +93,7 @@ test('faktory fail to submit job', async () => {
     faktory: () =>
       ({
         connect: vi.fn().mockRejectedValue(new Error('Failed to connect')),
-      }) as FaktoryControl,
+      }) as unknown as FaktoryControl,
   });
 
   const ping = jobs.job(async function ping() {

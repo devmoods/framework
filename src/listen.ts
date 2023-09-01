@@ -10,7 +10,7 @@ import { readEnv } from './utils.js';
 
 const logger = getLogger('http');
 
-const READINESS_PERIOD_MS = readEnv.number('READINESS_PERIOD_MS', 0);
+const READINESS_PERIOD_MS = readEnv.number('READINESS_PERIOD_MS', 1000);
 const FORCE_EXIT_TIMEOUT = readEnv.number('FORCE_EXIT_TIMEOUT', 10000);
 
 interface StoppableServer extends Server {
@@ -158,6 +158,9 @@ export function createExpressServer(
     },
     stop() {
       return server.stop();
+    },
+    terminate() {
+      return onSignal('SIGTERM');
     },
   };
 }
