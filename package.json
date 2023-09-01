@@ -13,7 +13,7 @@
     "start:worker": "ts-node --esm example/worker.ts",
     "clean": "rm -rf dist",
     "lint": "eslint src",
-    "test": "NODE_ENV=test DOTENV_CONFIG_PATH=.env.test vitest",
+    "test": "./test.sh",
     "build": "pnpm run clean && tsc --project tsconfig.build.json",
     "prepublishOnly": "pnpm run clean && pnpm run build",
     "prettier": "prettier --write '**/*.{js,css,md,ts,tsx}'",

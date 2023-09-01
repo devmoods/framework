@@ -3,6 +3,7 @@ import type { Duplex } from 'node:stream';
 
 import { useRequestId } from './context.js';
 import type { CreateSentry } from './sentry.js';
+import { readEnv } from './utils.js';
 
 export type LoggerContext = Record<string, any>;
 
@@ -17,10 +18,8 @@ export interface LoggerOptions {
    */
   getContext?: () => LoggerContext;
 
-  /**
-   * Defaults to `process.env.NODE_ENV === 'test'`
-   */
-  silent?: () => boolean;
+  /* Default log level */
+  level?: string;
 
   output?: Duplex;
 }
@@ -65,7 +64,7 @@ export type Logger = ReturnType<typeof createLogger>;
 export function createLogger({
   name,
   getContext,
-  silent = () => false,
+  level = readEnv('LOG_LEVEL', 'INFO'),
   output = process.stdout,
 }: LoggerOptions) {
   if (_loggers.has(name)) {
@@ -76,7 +75,11 @@ export function createLogger({
   const pid = process.pid;
   const env = process.env.NODE_ENV;
 
-  const logLevel = silent() ? LEVELS.FATAL + 1 : LEVELS.INFO;
+  const logLevelName = level.toUpperCase();
+  const logLevel =
+    logLevelName in LEVELS
+      ? LEVELS[logLevelName as keyof typeof LEVELS]
+      : LEVELS.INFO;
 
   function getFinalContext(context: Record<string, any>) {
     return {
