@@ -1,29 +1,53 @@
+import * as http from 'node:http';
 import { expect, test } from 'vitest';
 
 import { createSlack } from '../slack.js';
 
-test.skip('slack', async () => {
+let port = 3000;
+const getPort = () => {
+  return port++;
+};
+
+test('slack', async () => {
   const slack = createSlack();
   await slack.postMessage('Hello World');
 });
 
-test.skip('slack real', async () => {
+test('slack real', async () => {
   const data = { data: '12345' };
-  // @ts-ignore
-  globalThis.fetch.mockResponseOnce(JSON.stringify(data));
 
-  const slack = createSlack({ dryRun: false });
+  const server = http.createServer((req, res) => {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify(data));
+  });
+
+  const port = getPort();
+
+  server.listen(port);
+
+  const slack = createSlack({
+    dryRun: false,
+    webhookUrl: `http://localhost:${port}`,
+  });
+
   const response = await slack.postMessage('Hello World');
   expect(response).toEqual(data);
 });
 
-test.skip('slack error', async () => {
-  const error = new Error('foo');
-  // @ts-ignore
-  globalThis.fetch.mockReject(error);
+test('slack error', async () => {
+  const server = http.createServer((req, res) => {
+    res.writeHead(500, { 'Content-Type': 'application/json' });
+    res.end();
+  });
 
-  const slack = createSlack({ dryRun: false });
+  const port = getPort();
+  server.listen(port);
+
+  const slack = createSlack({
+    dryRun: false,
+    webhookUrl: `http://localhost:${port}`,
+  });
 
   const post = () => slack.postMessage('Hello World');
-  await expect(post()).rejects.toThrow(error);
+  await expect(post()).rejects.toThrow('500 Internal Server Error');
 });
