@@ -137,11 +137,11 @@ export function createExpressServer(
     route(async () => {
       const timestamp = new Date().toISOString();
 
-      if (stopping) {
-        return [503, { status: 'error', timestamp }];
-      }
-
       try {
+        if (stopping) {
+          throw new Error();
+        }
+
         const meta = await options.healthCheck?.();
         return { status: 'ok', meta, timestamp };
       } catch (error: any) {
