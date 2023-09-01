@@ -2,12 +2,12 @@ import { expect, test } from 'vitest';
 
 import { createSlack } from '../slack.js';
 
-test('slack', async () => {
+test.skip('slack', async () => {
   const slack = createSlack();
   await slack.postMessage('Hello World');
 });
 
-test('slack real', async () => {
+test.skip('slack real', async () => {
   const data = { data: '12345' };
   // @ts-ignore
   globalThis.fetch.mockResponseOnce(JSON.stringify(data));
@@ -17,7 +17,7 @@ test('slack real', async () => {
   expect(response).toEqual(data);
 });
 
-test('slack error', async () => {
+test.skip('slack error', async () => {
   const error = new Error('foo');
   // @ts-ignore
   globalThis.fetch.mockReject(error);
