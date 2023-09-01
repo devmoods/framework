@@ -3,10 +3,15 @@ import express from 'express';
 import * as http from 'node:http';
 import { expect, test, vi } from 'vitest';
 
-import { createExpressServer, listen, stoppable } from '../listen.js';
+import { createExpressServer, stoppable } from '../listen.js';
 import { waitForEvent } from '../utils.js';
 
-test('listen', async () => {
+let port = 4500;
+const getPort = () => {
+  return port++;
+};
+
+test('createExpressServer', async () => {
   let i = 0;
   const healthCheck = vi.fn().mockImplementation(() => {
     if (i++ > 0) {
@@ -15,31 +20,27 @@ test('listen', async () => {
   });
   const onShutdown = vi.fn();
 
-  const server = http.createServer((req, res) => {
-    res.end();
-  });
+  const port = getPort();
+  const app = express();
+  app.set('port', port);
+  const server = createExpressServer(app, { onShutdown, healthCheck });
+  server.start();
 
-  listen(server, { port: 1234, healthCheck, onShutdown });
-
-  let response = await fetch('http://127.0.0.1:1234/health');
+  let response = await fetch(`http://127.0.0.1:${port}/health`);
   expect(response.status).toEqual(200);
   expect(await response.json()).toContain({
     status: 'ok',
   });
 
-  response = await fetch('http://127.0.0.1:1234/health');
+  response = await fetch(`http://127.0.0.1:${port}/health`);
   expect(response.status).toEqual(503);
   expect(await response.json()).toContain({
     status: 'error',
   });
 
   expect(healthCheck).toHaveBeenCalled();
+  await server.stop();
 });
-
-let port = 4500;
-const getPort = () => {
-  return port++;
-};
 
 test('stoppable.close', async () => {
   const port = getPort();
@@ -102,7 +103,7 @@ test('stoppable.express', async () => {
   server.start();
 
   const response = await fetch('/health');
-  expect(response.jsonData).toEqual({ status: 'ok' });
+  expect(response.jsonData).toContain({ status: 'ok' });
 
   await server.stop();
 

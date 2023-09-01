@@ -1,5 +1,4 @@
 import { delay } from '@devmoods/fetch';
-import { createTerminus } from '@godaddy/terminus';
 import type { Application } from 'express';
 import * as http from 'node:http';
 import type { RequestListener, Server } from 'node:http';
@@ -12,65 +11,7 @@ import { readEnv } from './utils.js';
 const logger = getLogger('http');
 
 const READINESS_PERIOD_MS = readEnv.number('READINESS_PERIOD_MS', 0);
-const FORCE_EXIT_TIMEOUT = readEnv.number('FORCE_EXIT_TIMEOUT', 5000);
-
-/**
- * Listen on the given port and setup proper signal
- * handlers for terminating the process gracefully.
- */
-export function listen(
-  server: Server,
-  options: {
-    port: number;
-    onShutdown?: () => void | Promise<void>;
-    healthCheck?: () => Promise<unknown>;
-  },
-) {
-  createTerminus(server, {
-    timeout: FORCE_EXIT_TIMEOUT,
-    signals: ['SIGTERM', 'SIGINT'],
-    async onShutdown() {
-      logger.info('app shutting down');
-    },
-    beforeShutdown() {
-      return new Promise((resolve) => {
-        setTimeout(resolve, READINESS_PERIOD_MS + 1000);
-      });
-    },
-    async onSignal() {
-      logger.info('app received shutdown signal');
-      await options?.onShutdown?.();
-    },
-    async onSendFailureDuringShutdown() {
-      logger.info('app sent service not available message to client');
-    },
-    healthChecks: {
-      '/health': async ({ state }) => {
-        if (state.isShuttingDown) {
-          return false;
-        }
-
-        try {
-          const meta = await options?.healthCheck?.();
-          return {
-            meta,
-            timestamp: new Date().toISOString(),
-          };
-        } catch (error: any) {
-          logger.error(error, 'health check failed');
-          throw error;
-        }
-      },
-      verbatim: true,
-    },
-  });
-
-  const port = options.port;
-
-  server.listen(port, () => {
-    logger.info('app listening', { port });
-  });
-}
+const FORCE_EXIT_TIMEOUT = readEnv.number('FORCE_EXIT_TIMEOUT', 10000);
 
 interface StoppableServer extends Server {
   inspect(): Record<string, any>;
@@ -163,7 +104,7 @@ export function createExpressServer(
   app: Application,
   options: ExpressServerOptions = {},
 ) {
-  const server = stoppable(http.createServer(app), 30000);
+  const server = stoppable(http.createServer(app), FORCE_EXIT_TIMEOUT);
 
   let stopping = false;
 
@@ -175,7 +116,7 @@ export function createExpressServer(
     stopping = true;
 
     try {
-      await delay(2000);
+      await delay(READINESS_PERIOD_MS);
       await server.stop();
       logger.info(`app shutting down due to ${signal}`);
       await options.onShutdown?.();
@@ -193,12 +134,18 @@ export function createExpressServer(
   app.use(
     '/health',
     route(async () => {
+      const timestamp = new Date().toISOString();
+
       if (stopping) {
-        return [503, { status: 'error' }];
+        return [503, { status: 'error', timestamp }];
       }
 
-      await options.healthCheck?.();
-      return { status: 'ok' };
+      try {
+        const meta = await options.healthCheck?.();
+        return { status: 'ok', meta, timestamp };
+      } catch (error: any) {
+        return [503, { status: 'error', timestamp }];
+      }
     }),
   );
 
