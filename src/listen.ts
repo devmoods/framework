@@ -1,8 +1,12 @@
+import { delay } from '@devmoods/fetch';
 import { createTerminus } from '@godaddy/terminus';
+import type { Application } from 'express';
+import * as http from 'node:http';
 import type { RequestListener, Server } from 'node:http';
 import type { Socket } from 'node:net';
 
 import { getLogger } from './logger.js';
+import { route } from './middleware.js';
 import { readEnv } from './utils.js';
 
 const logger = getLogger('http');
@@ -148,4 +152,65 @@ export function stoppable(
     };
   };
   return server as StoppableServer;
+}
+
+interface ExpressServerOptions {
+  onShutdown?(): Promise<void> | void;
+  healthCheck?(): Promise<unknown>;
+}
+
+export function createExpressServer(
+  app: Application,
+  options: ExpressServerOptions = {},
+) {
+  const server = stoppable(http.createServer(app), 30000);
+
+  let stopping = false;
+
+  async function onSignal(signal: string) {
+    if (stopping) {
+      return;
+    }
+
+    stopping = true;
+
+    try {
+      await delay(2000);
+      await server.stop();
+      logger.info(`app shutting down due to ${signal}`);
+      await options.onShutdown?.();
+      process.exit(0);
+    } catch (error: any) {
+      logger.error(error, 'error during shutdown');
+      process.exit(1);
+    }
+  }
+
+  for (const signal of ['SIGTERM', 'SIGINT']) {
+    process.on(signal, onSignal);
+  }
+
+  app.use(
+    '/health',
+    route(async () => {
+      if (stopping) {
+        return [503, { status: 'error' }];
+      }
+
+      await options.healthCheck?.();
+      return { status: 'ok' };
+    }),
+  );
+
+  return {
+    start() {
+      const port = app.get('port');
+      server.listen(port, () => {
+        logger.info('app listening', { port });
+      });
+    },
+    stop() {
+      return server.stop();
+    },
+  };
 }

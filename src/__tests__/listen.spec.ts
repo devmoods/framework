@@ -1,13 +1,12 @@
+import { createFetch } from '@devmoods/fetch';
+import express from 'express';
 import * as http from 'node:http';
 import { expect, test, vi } from 'vitest';
 
-import { listen, stoppable } from '../listen.js';
+import { createExpressServer, listen, stoppable } from '../listen.js';
 import { waitForEvent } from '../utils.js';
 
 test('listen', async () => {
-  // @ts-ignore
-  fetch.disableMocks();
-
   let i = 0;
   const healthCheck = vi.fn().mockImplementation(() => {
     if (i++ > 0) {
@@ -89,4 +88,23 @@ test('stoppable.stop()', async () => {
 
   expect(gracefully).toEqual(true);
   expect(server.inspect()).toEqual({ sockets: 0 });
+});
+
+test('stoppable.express', async () => {
+  const app = express();
+  app.set('port', getPort());
+
+  const fetch = createFetch({
+    getRootUrl: () => `http://localhost:${app.get('port')}`,
+  });
+
+  const server = createExpressServer(app);
+  server.start();
+
+  const response = await fetch('/health');
+  expect(response.jsonData).toEqual({ status: 'ok' });
+
+  await server.stop();
+
+  await expect(fetch('/health')).rejects.toThrow();
 });

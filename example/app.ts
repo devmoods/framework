@@ -1,5 +1,3 @@
-import * as http from 'node:http';
-
 import { delay } from '@devmoods/fetch';
 import express from 'express';
 
@@ -11,6 +9,7 @@ import {
   before,
   createAuth,
   createDocsRouter,
+  createExpressServer,
   envPort,
   errorHandler,
   extractAccessTokenFromRequest,
@@ -32,7 +31,10 @@ import {
 } from './db.js';
 
 export const app = express();
-export const server = http.createServer(app);
+export const server = createExpressServer(app, {
+  onShutdown,
+  healthCheck,
+});
 
 sentry.init(app);
 

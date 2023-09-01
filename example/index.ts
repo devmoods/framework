@@ -1,7 +1,7 @@
 import 'dotenv/config';
 
-import { listen, setGlobalLoggerContext } from '../src/index.js';
-import { app, auth, healthCheck, onShutdown, server } from './app.js';
+import { setGlobalLoggerContext } from '../src/index.js';
+import { auth, server } from './app.js';
 import { redis } from './setup.js';
 
 setGlobalLoggerContext(() => {
@@ -14,12 +14,7 @@ setGlobalLoggerContext(() => {
 
 async function main() {
   await redis.connect();
-
-  listen(server, {
-    port: app.get('port'),
-    onShutdown,
-    healthCheck,
-  });
+  server.start();
 }
 
 main();
