@@ -10,7 +10,7 @@ import { readEnv } from './utils.js';
 
 const logger = getLogger('http');
 
-const READINESS_PERIOD_MS = readEnv.number('READINESS_PERIOD_MS', 1000);
+const READINESS_PERIOD_MS = readEnv.number('READINESS_PERIOD_MS', 0);
 const FORCE_EXIT_TIMEOUT = readEnv.number('FORCE_EXIT_TIMEOUT', 10000);
 
 interface StoppableServer extends Server {
@@ -116,10 +116,11 @@ export function createExpressServer(
     stopping = true;
 
     try {
+      logger.info(`app shutting down due to ${signal}`);
       await delay(READINESS_PERIOD_MS);
       await server.stop();
-      logger.info(`app shutting down due to ${signal}`);
       await options.onShutdown?.();
+      logger.info('app shut down');
       process.exit(0);
     } catch (error: any) {
       logger.error(error, 'error during shutdown');
