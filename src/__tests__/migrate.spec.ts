@@ -140,6 +140,7 @@ test('migrate.create', async () => {
 test('migrate cli', async () => {
   expect.assertions(1);
 
+  // @ts-ignore
   const exit = vi.spyOn(process, 'exit').mockImplementation(() => {});
 
   await cli();

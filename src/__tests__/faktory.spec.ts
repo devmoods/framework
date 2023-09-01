@@ -1,7 +1,12 @@
 import type { FaktoryControl } from 'faktory-worker';
-import { expect, test, vi } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 
 import { createFaktoryWorker, createJobs, useJobId } from '../faktory.js';
+
+afterEach(() => {
+  vi.resetAllMocks();
+  vi.clearAllMocks();
+});
 
 test('faktory', async () => {
   const jobs = createJobs({ queueName: 'test' });
@@ -82,9 +87,6 @@ test('faktory worker work error', async () => {
   await worker.start();
 
   expect(exit).toHaveBeenCalledWith(1);
-
-  vi.clearAllMocks();
-  vi.resetAllMocks();
 });
 
 test('faktory fail to submit job', async () => {
