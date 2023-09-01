@@ -150,7 +150,7 @@ test('migrate cli', async () => {
 });
 
 test('migrate empty', async () => {
-  fs.rmdirSync('/tmp/migrations', { recursive: true });
+  fs.rmSync('/tmp/migrations', { recursive: true, force: true });
   const migrator = new Migrator({ pathToMigrations: '/tmp/migrations' });
   await migrator.init();
   await migrator.create('foo', 'sql');
