@@ -3,11 +3,6 @@ import { expect, test } from 'vitest';
 
 import { createSlack } from '../slack.js';
 
-let port = 3000;
-const getPort = () => {
-  return port++;
-};
-
 test('slack', async () => {
   const slack = createSlack();
   await slack.postMessage('Hello World');
@@ -21,9 +16,8 @@ test('slack real', async () => {
     res.end(JSON.stringify(data));
   });
 
-  const port = getPort();
-
-  server.listen(port);
+  server.listen(0);
+  const port = (server.address() as any).port;
 
   const slack = createSlack({
     dryRun: false,
@@ -40,8 +34,8 @@ test('slack error', async () => {
     res.end();
   });
 
-  const port = getPort();
-  server.listen(port);
+  server.listen(0);
+  const port = (server.address() as any).port;
 
   const slack = createSlack({
     dryRun: false,

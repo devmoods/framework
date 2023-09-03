@@ -11,11 +11,6 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-let port = 4500;
-const getPort = () => {
-  return port++;
-};
-
 test('createExpressServer', async () => {
   let i = 0;
   const healthCheck = vi.fn().mockImplementation(() => {
@@ -25,19 +20,17 @@ test('createExpressServer', async () => {
   });
   const onShutdown = vi.fn();
 
-  const port = getPort();
   const app = express();
-  app.set('port', port);
   const server = createExpressServer(app, { onShutdown, healthCheck });
   server.start();
 
-  let response = await fetch(`http://127.0.0.1:${port}/health`);
+  let response = await fetch(`http://127.0.0.1:${server.port}/health`);
   expect(response.status).toEqual(200);
   expect(await response.json()).toContain({
     status: 'ok',
   });
 
-  response = await fetch(`http://127.0.0.1:${port}/health`);
+  response = await fetch(`http://127.0.0.1:${server.port}/health`);
   expect(response.status).toEqual(503);
   expect(await response.json()).toContain({
     status: 'error',
@@ -48,11 +41,11 @@ test('createExpressServer', async () => {
 });
 
 test('stoppable.close', async () => {
-  const port = getPort();
   const server = stoppable(http.createServer((req, res) => res.end('hello')));
 
-  server.listen(port);
+  server.listen(0);
   await waitForEvent(server, 'listening');
+  const port = (server.address() as any).port;
 
   const response = await fetch(`http://localhost:${port}`);
   expect(await response.text()).toEqual('hello');
@@ -68,7 +61,6 @@ test('stoppable.close', async () => {
 
 test('stoppable.stop()', async () => {
   const onRequestHeadersReceived = vi.fn();
-  const port = getPort();
 
   const server = stoppable(
     http.createServer((req, res) => {
@@ -77,8 +69,9 @@ test('stoppable.stop()', async () => {
     }),
   );
 
-  server.listen(port);
+  server.listen(0);
   await waitForEvent(server, 'listening');
+  const port = (server.address() as any).port;
 
   const response = await fetch(`http://localhost:${port}`);
 
@@ -98,7 +91,6 @@ test('stoppable.stop()', async () => {
 
 test('stoppable stop error', async () => {
   const onRequestHeadersReceived = vi.fn();
-  const port = getPort();
 
   const server = stoppable(
     http.createServer((req, res) => {
@@ -107,7 +99,7 @@ test('stoppable stop error', async () => {
     }),
   );
 
-  server.listen(port);
+  server.listen(0);
   // @ts-ignore
   vi.spyOn(server, 'close').mockImplementation((callback) => {
     callback?.(new Error('Failed to close'));
@@ -117,8 +109,6 @@ test('stoppable stop error', async () => {
 });
 
 test('stoppable no pending', async () => {
-  const port = getPort();
-
   const server = stoppable(
     http.createServer((req, res) => {
       setTimeout(() => res.end('hello'), 500);
@@ -126,8 +116,9 @@ test('stoppable no pending', async () => {
     1000,
   );
 
-  server.listen(port);
+  server.listen(0);
   await waitForEvent(server, 'listening');
+  const port = (server.address() as any).port;
 
   await Promise.all([
     fetch(`http://localhost:${port}`),
@@ -137,8 +128,6 @@ test('stoppable no pending', async () => {
 });
 
 test('stoppable kill ongoing requests', async () => {
-  const port = getPort();
-
   const server = stoppable(
     http.createServer((req, res) => {
       setTimeout(() => res.end('hello'), 500);
@@ -146,8 +135,9 @@ test('stoppable kill ongoing requests', async () => {
     10,
   );
 
-  server.listen(port);
+  server.listen(0);
   await waitForEvent(server, 'listening');
+  const port = (server.address() as any).port;
 
   const [, gracefully] = await Promise.allSettled([
     fetch(`http://localhost:${port}`),
@@ -161,14 +151,13 @@ test('stoppable kill ongoing requests', async () => {
 
 test('stoppable.express', async () => {
   const app = express();
-  app.set('port', getPort());
-
-  const fetch = createFetch({
-    getRootUrl: () => `http://localhost:${app.get('port')}`,
-  });
 
   const server = createExpressServer(app);
   server.start();
+
+  const fetch = createFetch({
+    getRootUrl: () => `http://localhost:${server.port}`,
+  });
 
   const response = await fetch('/health');
   expect(response.jsonData).toContain({ status: 'ok' });
@@ -180,19 +169,18 @@ test('stoppable.express', async () => {
 
 test('graceful shutdown', async () => {
   const app = express();
-  app.set('port', getPort());
 
   vi.spyOn(process, 'exit').mockImplementation((code) => {
     throw new Error(`process.exit(${code})`);
   });
 
-  const fetch = createFetch({
-    getRootUrl: () => `http://localhost:${app.get('port')}`,
-  });
-
   const onShutdown = vi.fn();
   const server = createExpressServer(app, { onShutdown });
   server.start();
+
+  const fetch = createFetch({
+    getRootUrl: () => `http://localhost:${server.port}`,
+  });
 
   const response = await fetch('/health');
   expect(response.jsonData).toContain({ status: 'ok' });
