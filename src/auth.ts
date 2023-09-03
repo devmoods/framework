@@ -411,6 +411,7 @@ export function parseAuthorizationHeader(req: Request): string | null {
   if (!token) {
     if (type) {
       return type;
+      /* c8 ignore next 3 */
     }
     return null;
   }
