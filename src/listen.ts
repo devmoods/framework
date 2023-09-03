@@ -154,7 +154,7 @@ export function createExpressServer(
     start() {
       const port = app.get('port') ?? envPort(0);
       server.listen(port, () => {
-        logger.info('app listening', { port });
+        logger.info('app listening', { port: this.port });
       });
     },
     stop() {

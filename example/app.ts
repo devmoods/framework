@@ -84,7 +84,6 @@ export const auth = createAuth<User>({
   },
 });
 
-app.set('port', envPort());
 app.set('trust proxy', true);
 app.use(before({ cookies: true }));
 app.use('/docs', createDocsRouter(app, { version: 1 }));
