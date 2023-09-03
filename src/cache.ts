@@ -10,20 +10,36 @@ export interface CacheAdapter {
   clear(key?: string): Promise<void>;
 }
 
-export function createRedisCacheAdapter(redis: RedisClient): CacheAdapter {
+export interface RedisCacheAdapterOptions {
+  keyPrefix?: string;
+}
+
+export function createRedisCacheAdapter(
+  redis: RedisClient,
+  options: RedisCacheAdapterOptions = {},
+): CacheAdapter {
+  const { keyPrefix = 'cache:' } = options;
+
+  const createKey = (key: string) => `${keyPrefix}${key}`;
+
   return {
     async get(key: string) {
-      const value = await redis.get(key);
+      const value = await redis.get(createKey(key));
       if (value == null) {
         return null;
       }
       return JSON.parse(value);
     },
     async set(key: string, value: unknown, expires: number) {
-      await redis.set(key, JSON.stringify(value), { PX: expires });
+      await redis.set(createKey(key), JSON.stringify(value), { PX: expires });
     },
     async clear(key?: string) {
       if (key) {
+        await redis.del(createKey(key));
+      }
+
+      const keys = await redis.keys(`${keyPrefix}*`);
+      for (const key of keys) {
         await redis.del(key);
       }
     },
