@@ -8,10 +8,7 @@ import {
   createRedisCacheAdapter,
   createSentry,
   createSlack,
-  getLogger,
 } from '../src/index.js';
-
-const logger = getLogger();
 
 export const sentry = createSentry();
 
@@ -24,10 +21,7 @@ export const email = createEmail({
 });
 
 export const postgres = createPostgres({
-  onError: (err) => {
-    logger.error(err);
-    sentry.client.captureException(err);
-  },
+  url: 'postgresql://localhost:5432/express_extras_example',
 });
 
 export const redis = createRedis();

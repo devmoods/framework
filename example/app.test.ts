@@ -9,7 +9,7 @@ beforeAll(async () => {
   await postgres.clear(true);
   await postgres.withConnection(async (query) => {
     await query.insert(
-      'CREATE TABLE posts (id SERIAL PRIMARY KEY, title text, content text)',
+      'CREATE TABLE IF NOT EXISTS posts (id SERIAL PRIMARY KEY, title text, content text)',
     );
   });
   await redis.connect();

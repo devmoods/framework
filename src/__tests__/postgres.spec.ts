@@ -4,7 +4,9 @@ import { IntegrityError, createPostgres, sql } from '../postgres.js';
 
 let postgres: ReturnType<typeof createPostgres>;
 beforeAll(() => {
-  postgres = createPostgres();
+  postgres = createPostgres({
+    onError() {},
+  });
 });
 
 afterAll(async () => {

@@ -10,15 +10,15 @@ import { createRedis } from '../redis.js';
 test('cache memory', async () => {
   const cache = createCache(createMemoryCacheAdapter());
 
-  await cache.set('foo', 1, 500);
+  await cache.set('foo', 1, 100);
   expect(await cache.get('foo')).toEqual(1);
 
   await cache.clear('foo');
   expect(await cache.get('foo')).toEqual(null);
 
-  await cache.set('foo', 1, 500);
+  await cache.set('foo', 1, 100);
   expect(await cache.get('foo')).toEqual(1);
-  await new Promise((resolve) => setTimeout(resolve, 500));
+  await new Promise((resolve) => setTimeout(resolve, 200));
   expect(await cache.get('foo')).toEqual(null);
 
   await cache.set('foo', 1);
@@ -38,10 +38,12 @@ test('cache redis', async () => {
   await cache.clear('foo');
   expect(await cache.get('foo')).toEqual(null);
 
-  await cache.set('foo', 1, 500);
+  await cache.set('foo', 1, 100);
   expect(await cache.get('foo')).toEqual(1);
-  await new Promise((resolve) => setTimeout(resolve, 500));
+  await new Promise((resolve) => setTimeout(resolve, 200));
   expect(await cache.get('foo')).toEqual(null);
+
+  await cache.clear();
 
   await redis.quit();
 });
@@ -60,5 +62,6 @@ test('cache.wrap', async () => {
   await read();
   await read();
 
+  await cache.clear();
   expect(fn).toHaveBeenCalledTimes(1);
 });

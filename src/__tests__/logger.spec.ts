@@ -13,7 +13,9 @@ test('createLogger', () => {
   createLogger({ name: 'foo' });
   createLogger({ name: 'bar' });
 
-  expect(Array.from(getLoggers().keys())).toEqual(['foo', 'bar']);
+  createLogger({ name: 'baz', level: 'INVALID' });
+
+  expect(Array.from(getLoggers().keys())).toEqual(['foo', 'bar', 'baz']);
   expect(() => createLogger({ name: 'foo' })).toThrow();
 });
 
@@ -25,7 +27,6 @@ test('getLogger', () => {
 test('log levels', () => {
   const logger = createLogger({
     name: 'log-level-test',
-    silent: () => true,
     getContext() {
       return {
         foo: 'bar',
