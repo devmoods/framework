@@ -6,7 +6,7 @@ import type { Socket } from 'node:net';
 
 import { getLogger } from './logger.js';
 import { route } from './middleware.js';
-import { readEnv } from './utils.js';
+import { envPort, readEnv } from './utils.js';
 
 const logger = getLogger('http');
 
@@ -152,7 +152,7 @@ export function createExpressServer(
 
   return {
     start() {
-      const port = app.get('port');
+      const port = app.get('port') ?? envPort(0);
       server.listen(port, () => {
         logger.info('app listening', { port });
       });
@@ -162,6 +162,10 @@ export function createExpressServer(
     },
     terminate() {
       return onSignal('SIGTERM');
+    },
+    get port(): number {
+      // @ts-ignore
+      return server.address()!.port;
     },
   };
 }

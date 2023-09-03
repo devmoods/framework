@@ -43,7 +43,9 @@ test('cache redis', async () => {
   await new Promise((resolve) => setTimeout(resolve, 200));
   expect(await cache.get('foo')).toEqual(null);
 
+  cache.set('a', 1);
   await cache.clear();
+  expect(await cache.get('a')).toEqual(null);
 
   await redis.quit();
 });
