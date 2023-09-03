@@ -37,7 +37,12 @@ Usage
 
   let exitCode = 0;
   try {
-    exitCode = await runCli(cli.input, cli.flags, () => cli.showHelp());
+    exitCode = await runCli(
+      cli.input,
+      cli.flags,
+      /* c8 ignore next 2 */
+      () => cli.showHelp(),
+    );
   } catch (error: any) {
     if (error instanceof CliError) {
       exitCode = error.code;

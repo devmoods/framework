@@ -10,7 +10,6 @@ import {
   createAuth,
   createDocsRouter,
   createExpressServer,
-  envPort,
   errorHandler,
   extractAccessTokenFromRequest,
   getLogger,
