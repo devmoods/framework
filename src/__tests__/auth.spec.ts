@@ -33,10 +33,11 @@ test('app with auth', async () => {
     redis,
     providers: [
       EmailAndPasswordAuthProvider({
-        async login(email) {
+        async login(email, verifyPassword) {
           if (email !== 'test@example.com') {
             throw new Error('invalid email');
           }
+          await verifyPassword(await hashPassword('123456'));
           return { id: 1, email };
         },
         onPasswordResetRequest,
@@ -164,6 +165,18 @@ test('app with auth', async () => {
   ).resolves.toEqual({ token: expect.any(String) });
 
   await expect(
+    fetch('/auth/token/refresh', {}).then((r) => r.jsonData),
+  ).rejects.toThrow('401');
+
+  await expect(
+    fetch('/auth/token/refresh', {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    }).then((r) => r.jsonData),
+  ).resolves.toEqual({ token: expect.any(String), user: { id: 1 } });
+
+  await expect(
     fetch('/auth/me', {
       headers: {
         Authorization: `Bearer ${token}`,
@@ -179,6 +192,15 @@ test('app with auth', async () => {
       },
     }).then((r) => r.jsonData),
   ).resolves.toEqual({ id: 1 });
+
+  await expect(
+    fetch('/auth/me', {
+      headers: {
+        // Should work without 'Bearer' as well
+        Authorization: `ILLEGAL ${token}`,
+      },
+    }).then((r) => r.jsonData),
+  ).rejects.toThrow('401');
 
   await expect(
     fetch('/auth/me', {
@@ -205,6 +227,16 @@ test('app with auth', async () => {
   ).resolves.toEqual({
     loggedIn: false,
   });
+
+  await expect(
+    fetch('/auth/reset', {
+      method: 'POST',
+      headers: {
+        'Content-type': 'application/json',
+      },
+      body: JSON.stringify({ email: 'invalid@example.com' }),
+    }).then((r) => r.status),
+  ).resolves.toEqual(202);
 
   await expect(
     fetch('/auth/reset', {
