@@ -60,11 +60,14 @@ test('MultipleRowsReturnedError', () => {
 
 test.each([
   [new IntegrityError('Duplicate'), 409, 'Conflict', 'Duplicate'],
+  [new DoesNotExistError('User not found'), 404, 'Not Found', 'User not found'],
   [new Error('Message'), 500, 'Internal Server Error', ''],
+  [Forbidden('Message'), 403, 'Forbidden', 'Message'],
 ])('convertToAPIError', async (error, status, title, detail) => {
   const onError = vi.fn();
 
   const app = express();
+
   app.use(
     route(() => {
       throw error;
