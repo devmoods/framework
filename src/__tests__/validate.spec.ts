@@ -1,6 +1,16 @@
 import { expect, test } from 'vitest';
 
-import { type ValidationSchema, validateSchema } from '../validate.js';
+import express from 'express';
+import {
+  validateBody,
+  validateParams,
+  validateQuery,
+  validateSchema,
+  type ValidationSchema,
+} from '../validate.js';
+import { after, before, route } from '../middleware.js';
+import { createExpressServer } from '../listen.js';
+import { errorHandler } from '../errors.js';
 
 const schema: ValidationSchema = {
   type: 'object',
@@ -75,4 +85,75 @@ test('validateSchema simple', () => {
     },
     isValid: false,
   });
+});
+
+test('validate middlewares', async () => {
+  const app = express();
+  app.use(before());
+  app.post(
+    '/:id',
+    validateQuery({
+      type: 'object',
+      properties: { limit: { type: 'number', maximum: 10 } },
+    }),
+    validateParams({
+      type: 'object',
+      properties: { id: { type: 'string', minLength: 4 } },
+    }),
+    validateBody({
+      type: 'object',
+      properties: { title: { type: 'string' } },
+      required: ['title'],
+    }),
+    route(() => {
+      return {};
+    }),
+  );
+  app.use(after());
+  app.use(errorHandler({}));
+  const server = createExpressServer(app);
+  server.start();
+
+  await expect(
+    fetch(`http://localhost:${server.port}/123?limit=11`, {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'Content-type': 'application/json',
+      },
+      body: JSON.stringify({
+        title: 'test',
+      }),
+    })
+      .then((r) => r.json())
+      .then((r) => r.status),
+  ).resolves.toEqual(400);
+
+  await expect(
+    fetch(`http://localhost:${server.port}/123?limit=5`, {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'Content-type': 'application/json',
+      },
+      body: JSON.stringify({
+        title: 'test',
+      }),
+    })
+      .then((r) => r.json())
+      .then((r) => r.status),
+  ).resolves.toEqual(400);
+
+  await expect(
+    fetch(`http://localhost:${server.port}/1234?limit=5`, {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'Content-type': 'application/json',
+      },
+      body: JSON.stringify({
+        title: 'test',
+      }),
+    }).then((r) => r.status),
+  ).resolves.toEqual(200);
 });

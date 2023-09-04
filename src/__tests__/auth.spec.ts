@@ -61,6 +61,8 @@ test('app with auth', async () => {
   );
   server.start();
 
+  expect(auth.createTemporaryToken({})).rejects.toThrow();
+
   const fetch = createFetch({
     getRootUrl: () => `http://localhost:${server.port}`,
   });

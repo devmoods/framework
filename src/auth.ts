@@ -245,7 +245,7 @@ export interface CreateAuth<UserModel extends AnyUser> {
 
 export function createAuth<UserModel extends AnyUser>({
   getUserByToken,
-  filterUser = (x) => x,
+  filterUser,
   redis,
   providers,
 }: AuthOptions<UserModel>): CreateAuth<UserModel> {
