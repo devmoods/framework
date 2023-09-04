@@ -10,8 +10,8 @@ import { envPort, readEnv } from './utils.js';
 
 const logger = getLogger('http');
 
-const READINESS_PERIOD_MS = readEnv.number('READINESS_PERIOD_MS', 0);
-const FORCE_EXIT_TIMEOUT = readEnv.number('FORCE_EXIT_TIMEOUT', 5000);
+const READINESS_PERIOD = readEnv.number('READINESS_PERIOD_MS', 0);
+const GRACE_PERIOD = readEnv.number('GRACE_PERIOD_MS', 20000);
 
 interface StoppableServer extends Server {
   inspect(): Record<string, any>;
@@ -84,6 +84,7 @@ export function stoppable(
 
   server.on('connection', onConnection);
   server.on('request', onRequest);
+
   // @ts-ignore
   server.stop = stop;
   // @ts-ignore
@@ -104,7 +105,7 @@ export function createExpressServer(
   app: Application,
   options: ExpressServerOptions = {},
 ) {
-  const server = stoppable(http.createServer(app), FORCE_EXIT_TIMEOUT);
+  const server = stoppable(http.createServer(app), GRACE_PERIOD);
 
   let stopping = false;
 
@@ -117,7 +118,7 @@ export function createExpressServer(
 
     try {
       logger.info(`app shutting down due to ${signal}`);
-      await delay(READINESS_PERIOD_MS + 1000);
+      await delay(READINESS_PERIOD + 1000);
       await server.stop();
       await options.onShutdown?.();
       logger.info('app shut down');
