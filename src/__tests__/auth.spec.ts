@@ -33,11 +33,14 @@ test('app with auth', async () => {
   }
 
   const users = new Map<string, User>();
-  users.set('test@example.com', {
-    id: '1',
-    email: 'test@example.com',
-    password: await hashPassword('123456'),
-  });
+  for (let i = 0; i < 30; i++) {
+    const email = `u${i}@example.com`;
+    users.set(email, {
+      id: `${i}`,
+      email,
+      password: await hashPassword('123456'),
+    });
+  }
 
   async function getUser(id: string) {
     const user = users.get(id);
@@ -46,6 +49,11 @@ test('app with auth', async () => {
     }
     return user;
   }
+
+  const filterUser = (user: User) => {
+    const { password, ...rest } = user;
+    return rest;
+  };
 
   const auth = createAuth<User>({
     async getUserByToken(token) {
@@ -65,10 +73,7 @@ test('app with auth', async () => {
         onEmailVerified,
       }),
     ],
-    filterUser(user) {
-      const { password, ...rest } = user;
-      return rest;
-    },
+    filterUser,
   });
 
   app.use(before({ cookies: true }));
@@ -102,13 +107,13 @@ test('app with auth', async () => {
         'Content-type': 'application/json',
       },
       body: JSON.stringify({
-        email: 'test@example.com',
+        email: 'u1@example.com',
       }),
     }).then((r) => r.status),
   ).resolves.toEqual(202);
 
   expect(onEmailVerificationRequest).toHaveBeenCalledWith(
-    users.get('test@example.com'),
+    users.get('u1@example.com'),
     expect.any(String),
   );
 
@@ -134,7 +139,7 @@ test('app with auth', async () => {
         'Content-type': 'application/json',
       },
       body: JSON.stringify({
-        email: 'test@example.com',
+        email: 'u1@example.com',
         token: emailVerificationToken,
       }),
     }).then((r) => r.status),
@@ -147,13 +152,13 @@ test('app with auth', async () => {
         'Content-type': 'application/json',
       },
       body: JSON.stringify({
-        email: 'test@example.com',
+        email: 'u1@example.com',
         token: emailVerificationToken,
       }),
     }).then((r) => r.status),
   ).rejects.toThrow('400');
 
-  expect(onEmailVerified).toHaveBeenCalledWith(users.get('test@example.com'));
+  expect(onEmailVerified).toHaveBeenCalledWith(users.get('u1@example.com'));
 
   await expect(
     fetch('/auth/login', {
@@ -176,7 +181,7 @@ test('app with auth', async () => {
         'Content-type': 'application/json',
       },
       body: JSON.stringify({
-        email: 'test@example.com',
+        email: 'u1@example.com',
         password: '123456',
       }),
     }).then((r) => {
@@ -184,6 +189,36 @@ test('app with auth', async () => {
       return r.jsonData;
     }),
   ).resolves.toEqual({ token: expect.any(String) });
+
+  const userTokens = await Promise.all(
+    Array.from(users.keys()).map((email) => {
+      return fetch<{ token: string }>('/auth/login', {
+        method: 'POST',
+        headers: {
+          'Content-type': 'application/json',
+        },
+        body: JSON.stringify({
+          email,
+          password: '123456',
+        }),
+      }).then((r) => {
+        const token = r.jsonData!.token;
+        return { email, token };
+      });
+    }),
+  );
+
+  await expect(
+    Promise.all(
+      userTokens.map((u) =>
+        fetch('/auth/me', {
+          headers: {
+            Authorization: `Bearer ${u.token}`,
+          },
+        }).then((r) => r.jsonData),
+      ),
+    ),
+  ).resolves.toEqual(userTokens.map((u) => filterUser(users.get(u.email)!)));
 
   await expect(
     fetch('/auth/token/refresh', {}).then((r) => r.jsonData),
@@ -197,7 +232,7 @@ test('app with auth', async () => {
     }).then((r) => r.jsonData),
   ).resolves.toEqual({
     token: expect.any(String),
-    user: { id: '1', email: 'test@example.com' },
+    user: { id: '1', email: 'u1@example.com' },
   });
 
   await expect(
@@ -206,7 +241,7 @@ test('app with auth', async () => {
         Authorization: `Bearer ${token}`,
       },
     }).then((r) => r.jsonData),
-  ).resolves.toEqual({ id: '1', email: 'test@example.com' });
+  ).resolves.toEqual({ id: '1', email: 'u1@example.com' });
 
   await expect(
     fetch('/auth/me', {
@@ -215,7 +250,7 @@ test('app with auth', async () => {
         Authorization: `${token}`,
       },
     }).then((r) => r.jsonData),
-  ).resolves.toEqual({ id: '1', email: 'test@example.com' });
+  ).resolves.toEqual({ id: '1', email: 'u1@example.com' });
 
   await expect(
     fetch('/auth/me', {
@@ -232,7 +267,7 @@ test('app with auth', async () => {
         cookie: `access_token=${token};`,
       },
     }).then((r) => r.jsonData),
-  ).resolves.toEqual({ id: '1', email: 'test@example.com' });
+  ).resolves.toEqual({ id: '1', email: 'u1@example.com' });
 
   await expect(
     fetch('/test', {
@@ -268,12 +303,12 @@ test('app with auth', async () => {
       headers: {
         'Content-type': 'application/json',
       },
-      body: JSON.stringify({ email: 'test@example.com' }),
+      body: JSON.stringify({ email: 'u1@example.com' }),
     }).then((r) => r.status),
   ).resolves.toEqual(202);
 
   expect(onPasswordResetRequest).toHaveBeenCalledWith(
-    users.get('test@example.com'),
+    users.get('u1@example.com'),
     expect.any(String),
   );
 
@@ -304,7 +339,7 @@ test('app with auth', async () => {
   ).resolves.toEqual(200);
 
   expect(onPasswordChanged).toHaveBeenCalledWith(
-    users.get('test@example.com'),
+    users.get('u1@example.com'),
     expect.any(String),
   );
 
