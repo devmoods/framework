@@ -22,7 +22,7 @@ test('createExpressServer', async () => {
 
   const app = express();
   const server = createExpressServer(app, { onShutdown, healthCheck });
-  server.start();
+  await server.start();
 
   let response = await fetch(`http://127.0.0.1:${server.port}/health`);
   expect(response.status).toEqual(200);
@@ -153,7 +153,7 @@ test('stoppable.express', async () => {
   const app = express();
 
   const server = createExpressServer(app);
-  server.start();
+  await server.start();
 
   const fetch = createFetch({
     getRootUrl: () => `http://localhost:${server.port}`,
@@ -176,7 +176,7 @@ test('graceful shutdown', async () => {
 
   const onShutdown = vi.fn();
   const server = createExpressServer(app, { onShutdown });
-  server.start();
+  await server.start();
 
   const fetch = createFetch({
     getRootUrl: () => `http://localhost:${server.port}`,

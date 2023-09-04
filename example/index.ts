@@ -14,7 +14,7 @@ setGlobalLoggerContext(() => {
 
 async function main() {
   await redis.connect();
-  server.start();
+  await server.start();
 }
 
 main();

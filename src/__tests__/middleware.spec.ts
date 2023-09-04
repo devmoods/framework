@@ -24,7 +24,7 @@ test('middleware before()', async () => {
   app.use(after());
 
   const server = createExpressServer(app);
-  server.start();
+  await server.start();
 
   // helmet()
   let response = await fetch(`http://127.0.0.1:${server.port}`);

@@ -89,7 +89,8 @@ test('app with auth', async () => {
   );
   app.use(after());
   app.use(errorHandler({}));
-  server.start();
+
+  await server.start();
 
   expect(auth.createTemporaryToken({} as any)).rejects.toThrow();
 

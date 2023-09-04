@@ -112,7 +112,7 @@ test('validate middlewares', async () => {
   app.use(after());
   app.use(errorHandler({}));
   const server = createExpressServer(app);
-  server.start();
+  await server.start();
 
   await expect(
     fetch(`http://localhost:${server.port}/123?limit=11`, {

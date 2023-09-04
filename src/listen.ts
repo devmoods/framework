@@ -153,8 +153,11 @@ export function createExpressServer(
   return {
     start() {
       const port = app.get('port') ?? envPort(0);
-      server.listen(port, () => {
-        logger.info('app listening', { port: this.port });
+      return new Promise<void>((resolve) => {
+        server.listen(port, () => {
+          logger.info('app listening', { port: this.port });
+          resolve();
+        });
       });
     },
     stop() {
