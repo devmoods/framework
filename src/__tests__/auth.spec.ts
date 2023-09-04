@@ -1,4 +1,4 @@
-import { createFetch } from '@devmoods/fetch';
+import { createFetch, HttpError, type RequestOptions } from '@devmoods/fetch';
 import express from 'express';
 import { expect, test, vi } from 'vitest';
 
@@ -11,9 +11,10 @@ import {
   hashPassword,
 } from '../auth.js';
 import { createExpressServer } from '../listen.js';
-import { before, route } from '../middleware.js';
+import { after, before, route } from '../middleware.js';
 import { DoesNotExistError } from '../postgres.js';
 import { createRedis } from '../redis.js';
+import { errorHandler } from '../errors.js';
 
 test('app with auth', async () => {
   const onPasswordResetRequest = vi.fn();
@@ -86,19 +87,40 @@ test('app with auth', async () => {
       return { loggedIn: user != null };
     }),
   );
+  app.use(after());
+  app.use(errorHandler({}));
   server.start();
 
   expect(auth.createTemporaryToken({} as any)).rejects.toThrow();
 
-  const fetch = createFetch({
+  const baseFetch = createFetch({
     getRootUrl: () => `http://localhost:${server.port}`,
+    headers: {
+      Accept: 'application/json',
+    },
   });
 
-  await expect(fetch('/auth/me')).rejects.toThrow('401');
+  const fetch = <T>(url: string, options?: RequestOptions) => {
+    return baseFetch<T>(url, options).then(
+      (r) => [r.status, r.jsonData] as const,
+      (e: any) => {
+        if (e instanceof HttpError) {
+          return [e.response.status, e.response.jsonData] as const;
+        }
+        throw e;
+      },
+    );
+  };
 
-  await expect(fetch('/auth/login', { method: 'POST' })).rejects.toThrow(
-    'Bad Request',
-  );
+  await expect(fetch('/auth/me')).resolves.toEqual([
+    401,
+    expect.objectContaining({}),
+  ]);
+
+  await expect(fetch('/auth/login', { method: 'POST' })).resolves.toEqual([
+    400,
+    expect.objectContaining({}),
+  ]);
 
   await expect(
     fetch('/auth/verify-email-request', {
@@ -109,8 +131,8 @@ test('app with auth', async () => {
       body: JSON.stringify({
         email: 'u1@example.com',
       }),
-    }).then((r) => r.status),
-  ).resolves.toEqual(202);
+    }),
+  ).resolves.toEqual([202, undefined]);
 
   expect(onEmailVerificationRequest).toHaveBeenCalledWith(
     users.get('u1@example.com'),
@@ -129,8 +151,13 @@ test('app with auth', async () => {
         email: 'invalid@example.com',
         token: emailVerificationToken,
       }),
-    }).then((r) => r.status),
-  ).rejects.toThrow('400');
+    }),
+  ).resolves.toEqual([
+    400,
+    expect.objectContaining({
+      reason: 'invalid verification token',
+    }),
+  ]);
 
   await expect(
     fetch('/auth/verify-email', {
@@ -142,8 +169,8 @@ test('app with auth', async () => {
         email: 'u1@example.com',
         token: emailVerificationToken,
       }),
-    }).then((r) => r.status),
-  ).resolves.toEqual(200);
+    }),
+  ).resolves.toEqual([200, undefined]);
 
   await expect(
     fetch('/auth/verify-email', {
@@ -155,8 +182,13 @@ test('app with auth', async () => {
         email: 'u1@example.com',
         token: emailVerificationToken,
       }),
-    }).then((r) => r.status),
-  ).rejects.toThrow('400');
+    }),
+  ).resolves.toEqual([
+    400,
+    expect.objectContaining({
+      reason: 'invalid verification token',
+    }),
+  ]);
 
   expect(onEmailVerified).toHaveBeenCalledWith(users.get('u1@example.com'));
 
@@ -171,7 +203,10 @@ test('app with auth', async () => {
         password: '123456',
       }),
     }),
-  ).rejects.toThrow('Unauthorized');
+  ).resolves.toEqual([
+    401,
+    expect.objectContaining({ detail: 'User not found' }),
+  ]);
 
   let token: string = '';
   await expect(
@@ -185,10 +220,10 @@ test('app with auth', async () => {
         password: '123456',
       }),
     }).then((r) => {
-      token = r.jsonData!.token;
-      return r.jsonData;
+      token = r[1].token;
+      return r;
     }),
-  ).resolves.toEqual({ token: expect.any(String) });
+  ).resolves.toEqual([201, { token: expect.any(String) }]);
 
   const userTokens = await Promise.all(
     Array.from(users.keys()).map((email) => {
@@ -202,7 +237,7 @@ test('app with auth', async () => {
           password: '123456',
         }),
       }).then((r) => {
-        const token = r.jsonData!.token;
+        const token = r[1].token;
         return { email, token };
       });
     }),
@@ -215,33 +250,37 @@ test('app with auth', async () => {
           headers: {
             Authorization: `Bearer ${u.token}`,
           },
-        }).then((r) => r.jsonData),
+        }).then((r) => r[1]),
       ),
     ),
   ).resolves.toEqual(userTokens.map((u) => filterUser(users.get(u.email)!)));
 
-  await expect(
-    fetch('/auth/token/refresh', {}).then((r) => r.jsonData),
-  ).rejects.toThrow('401');
+  await expect(fetch('/auth/token/refresh', {})).resolves.toEqual([
+    401,
+    expect.objectContaining({}),
+  ]);
 
   await expect(
     fetch('/auth/token/refresh', {
       headers: {
         Authorization: `Bearer ${token}`,
       },
-    }).then((r) => r.jsonData),
-  ).resolves.toEqual({
-    token: expect.any(String),
-    user: { id: '1', email: 'u1@example.com' },
-  });
+    }),
+  ).resolves.toEqual([
+    200,
+    {
+      token: expect.any(String),
+      user: { id: '1', email: 'u1@example.com' },
+    },
+  ]);
 
   await expect(
     fetch('/auth/me', {
       headers: {
         Authorization: `Bearer ${token}`,
       },
-    }).then((r) => r.jsonData),
-  ).resolves.toEqual({ id: '1', email: 'u1@example.com' });
+    }),
+  ).resolves.toEqual([200, { id: '1', email: 'u1@example.com' }]);
 
   await expect(
     fetch('/auth/me', {
@@ -249,8 +288,8 @@ test('app with auth', async () => {
         // Should work without 'Bearer' as well
         Authorization: `${token}`,
       },
-    }).then((r) => r.jsonData),
-  ).resolves.toEqual({ id: '1', email: 'u1@example.com' });
+    }),
+  ).resolves.toEqual([200, { id: '1', email: 'u1@example.com' }]);
 
   await expect(
     fetch('/auth/me', {
@@ -258,34 +297,32 @@ test('app with auth', async () => {
         // Should work without 'Bearer' as well
         Authorization: `ILLEGAL ${token}`,
       },
-    }).then((r) => r.jsonData),
-  ).rejects.toThrow('401');
+    }),
+  ).resolves.toEqual([401, expect.objectContaining({})]);
 
   await expect(
     fetch('/auth/me', {
       headers: {
         cookie: `access_token=${token};`,
       },
-    }).then((r) => r.jsonData),
-  ).resolves.toEqual({ id: '1', email: 'u1@example.com' });
+    }),
+  ).resolves.toEqual([200, { id: '1', email: 'u1@example.com' }]);
 
   await expect(
     fetch('/test', {
       headers: {
         Authorization: `Bearer ${token}`,
       },
-    }).then((r) => r.jsonData),
-  ).resolves.toEqual({ loggedIn: true });
+    }),
+  ).resolves.toEqual([200, { loggedIn: true }]);
 
   await expect(
     fetch('/test', {
       headers: {
         Authorization: `Bearer very invalid token`,
       },
-    }).then((r) => r.jsonData),
-  ).resolves.toEqual({
-    loggedIn: false,
-  });
+    }),
+  ).resolves.toEqual([200, { loggedIn: false }]);
 
   await expect(
     fetch('/auth/reset', {
@@ -294,8 +331,8 @@ test('app with auth', async () => {
         'Content-type': 'application/json',
       },
       body: JSON.stringify({ email: 'invalid@example.com' }),
-    }).then((r) => r.status),
-  ).resolves.toEqual(202);
+    }),
+  ).resolves.toEqual([202, undefined]);
 
   await expect(
     fetch('/auth/reset', {
@@ -304,8 +341,8 @@ test('app with auth', async () => {
         'Content-type': 'application/json',
       },
       body: JSON.stringify({ email: 'u1@example.com' }),
-    }).then((r) => r.status),
-  ).resolves.toEqual(202);
+    }),
+  ).resolves.toEqual([202, undefined]);
 
   expect(onPasswordResetRequest).toHaveBeenCalledWith(
     users.get('u1@example.com'),
@@ -318,12 +355,13 @@ test('app with auth', async () => {
   await expect(
     fetch(
       `/auth/reset/b1e5aef252116c3696f16239be12ef5c81753ebce602b4c1c60711d2d62c60771231`,
-    ).then((r) => r.status),
-  ).rejects.toThrow('404');
+    ),
+  ).resolves.toEqual([404, expect.objectContaining({})]);
 
-  await expect(
-    fetch(`/auth/reset/${passwordResetToken}`).then((r) => r.status),
-  ).resolves.toEqual(200);
+  await expect(fetch(`/auth/reset/${passwordResetToken}`)).resolves.toEqual([
+    200,
+    undefined,
+  ]);
 
   await expect(
     fetch('/auth/change-password', {
@@ -335,8 +373,8 @@ test('app with auth', async () => {
         password: '87654321',
         token: passwordResetToken,
       }),
-    }).then((r) => r.status),
-  ).resolves.toEqual(200);
+    }),
+  ).resolves.toEqual([200, undefined]);
 
   expect(onPasswordChanged).toHaveBeenCalledWith(
     users.get('u1@example.com'),
@@ -354,17 +392,20 @@ test('app with auth', async () => {
         token: passwordResetToken,
       }),
     }),
-  ).rejects.toThrow('400');
+  ).resolves.toEqual([
+    400,
+    expect.objectContaining({ reason: 'invalid reset token' }),
+  ]);
 
   await expect(
-    fetch('/auth/logout', {
+    baseFetch('/auth/logout', {
       redirect: 'manual',
       headers: { Authorization: `Bearer ${token}` },
     }).then((r) => [r.status, r.headers.get('set-cookie')]),
   ).resolves.toEqual([302, expect.any(String)]);
 
   await expect(
-    fetch('/auth/logout', { redirect: 'manual' }).then((r) => [
+    baseFetch('/auth/logout', { redirect: 'manual' }).then((r) => [
       r.status,
       r.headers.get('set-cookie'),
     ]),
@@ -375,8 +416,8 @@ test('app with auth', async () => {
       headers: {
         Authorization: `Bearer ${token}`,
       },
-    }).then((r) => r.jsonData),
-  ).rejects.toThrow('401');
+    }),
+  ).resolves.toEqual([401, expect.objectContaining({})]);
 });
 
 test('createAuthToken', async () => {
