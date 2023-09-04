@@ -35,19 +35,3 @@ _Extremely opinionated_ set of utilities for cranking out production-ready Node.
 ## Configure
 
 Put environment variables in `.env` at the application will automatically read those on startup. For test configuration in unit and integrations tests, use `.env.test`.
-
-```bash
-NODE_ENV=development
-PORT=3000
-READINESS_PROBE_MS=
-FORCE_EXIT_TIMEOUT=
-
-AUTH_JWT_SECRET=123456
-
-POSTGRES_URL=postgresql://user:pass@localhost:5432/my_database
-REDIS_URL=
-
-SLACK_WEBHOOK_URL=
-SENTRY_DSN=
-SLACK_WEBHOOK_URL=
-```
