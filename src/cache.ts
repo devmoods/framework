@@ -63,7 +63,10 @@ export function createMemoryCacheAdapter(): CacheAdapter {
       return value;
     },
     async set(key: string, value: unknown, expires?: number) {
-      cache.set(key, [value, expires == null ? null : Date.now() + expires]);
+      cache.set(key, [
+        value,
+        expires == null ? null : Date.now() + expires * 1000,
+      ]);
     },
     async clear(key?: string) {
       if (key) {
