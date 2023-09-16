@@ -10,11 +10,11 @@ import {
   decodeAuthToken,
   hashPassword,
 } from '../auth.js';
+import { errorHandler } from '../errors.js';
 import { createExpressServer } from '../listen.js';
 import { after, before, route } from '../middleware.js';
 import { DoesNotExistError } from '../postgres.js';
 import { createRedis } from '../redis.js';
-import { errorHandler } from '../errors.js';
 
 test('app with auth', async () => {
   const onPasswordResetRequest = vi.fn();

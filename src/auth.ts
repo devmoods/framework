@@ -15,12 +15,12 @@ import { BadRequest, NotFound, Unauthorized } from './errors.js';
 import { getLogger } from './logger.js';
 import { route } from './middleware.js';
 import type { RedisClient } from './redis.js';
+import { readEnv } from './utils.js';
 import {
   type ValidationSchema,
   validateBody,
   validateParams,
 } from './validate.js';
-import { readEnv } from './utils.js';
 
 const logger = getLogger('auth');
 

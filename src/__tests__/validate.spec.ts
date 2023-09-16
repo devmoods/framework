@@ -1,6 +1,9 @@
+import express from 'express';
 import { expect, test } from 'vitest';
 
-import express from 'express';
+import { errorHandler } from '../errors.js';
+import { createExpressServer } from '../listen.js';
+import { after, before, route } from '../middleware.js';
 import {
   validateBody,
   validateParams,
@@ -8,9 +11,6 @@ import {
   validateSchema,
   type ValidationSchema,
 } from '../validate.js';
-import { after, before, route } from '../middleware.js';
-import { createExpressServer } from '../listen.js';
-import { errorHandler } from '../errors.js';
 
 const schema: ValidationSchema = {
   type: 'object',

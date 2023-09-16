@@ -1,7 +1,8 @@
+import { STATUS_CODES } from 'node:http';
+
 import * as Sentry from '@sentry/node';
 import { errors } from 'compose-middleware';
 import type { NextFunction, Request, Response } from 'express';
-import { STATUS_CODES } from 'node:http';
 
 import { DoesNotExistError, IntegrityError } from './postgres.js';
 

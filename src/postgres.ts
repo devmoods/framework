@@ -1,5 +1,6 @@
 import pg, { type PoolClient, type QueryResult, type QueryResultRow } from 'pg';
 import { SQL, type SQLStatement } from 'sql-template-strings';
+
 import { readEnv } from './utils.js';
 
 export interface PostgresOptions extends pg.PoolConfig {

@@ -1,8 +1,9 @@
-import { delay } from '@devmoods/fetch';
-import type { Application } from 'express';
 import * as http from 'node:http';
 import type { RequestListener, Server } from 'node:http';
 import type { Socket } from 'node:net';
+
+import { delay } from '@devmoods/fetch';
+import type { Application } from 'express';
 
 import { getLogger } from './logger.js';
 import { route } from './middleware.js';

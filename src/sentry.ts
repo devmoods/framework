@@ -1,5 +1,6 @@
 import * as Sentry from '@sentry/node';
 import { type Application } from 'express';
+
 import { attachSentryClientToLoggers } from './logger.js';
 import { readEnv } from './utils.js';
 

@@ -1,6 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { afterEach } from 'node:test';
+
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 
 import { Migrator, cli, runCli } from '../migrate.js';
