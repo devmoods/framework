@@ -8,7 +8,9 @@ jobs:
       postgres:
         image: postgres
         env:
+          POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
+          POSTGRES_PORT: 5432
         ports:
           - 5432:5432
         options: >-
@@ -25,6 +27,8 @@ jobs:
           - 7420:7420
       redis:
         image: redis
+        ports:
+          - 6379:6379
         options: >-
           --health-cmd "redis-cli ping"
           --health-interval 10s
@@ -62,4 +66,5 @@ jobs:
           CI: true
           PGUSER: postgres
           PGPASSWORD: postgres
+          PGPORT: 5432
           FAKTORY_URL: tcp://faktory:faktory@localhost:7419
