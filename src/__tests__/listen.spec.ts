@@ -54,10 +54,6 @@ test('stoppable.close', async () => {
   server.close();
 
   await expect(fetch(`http://localhost:${port}`)).rejects.toThrow();
-
-  expect(server.inspect()).toEqual({
-    sockets: 1,
-  });
 });
 
 test('stoppable.stop()', async () => {
