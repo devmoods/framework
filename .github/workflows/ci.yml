@@ -64,7 +64,7 @@ jobs:
         run: pnpm run test
         env:
           CI: true
-          PGHOST: postgres
+          PGHOST: localhost
           PGUSER: postgres
           PGPASSWORD: postgres
           PGPORT: 5432
