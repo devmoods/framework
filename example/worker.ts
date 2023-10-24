@@ -12,8 +12,10 @@ import {
 import * as appJobs from './jobs.js';
 import { jobs, sentry } from './setup.js';
 
-// @ts-ignore
-globalThis.crypto = crypto;
+try {
+  // @ts-ignore
+  globalThis.crypto = crypto;
+} catch (e) {}
 
 sentry.init(null);
 

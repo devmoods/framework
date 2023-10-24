@@ -2,5 +2,7 @@ import 'dotenv/config';
 
 import * as crypto from 'node:crypto';
 
-// @ts-ignore
-globalThis.crypto = crypto;
+try {
+  // @ts-ignore
+  globalThis.crypto = crypto;
+} catch (e) {}
