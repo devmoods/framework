@@ -15,7 +15,9 @@ import { jobs, sentry } from './setup.js';
 try {
   // @ts-ignore
   globalThis.crypto = crypto;
-} catch (e) {}
+} catch (e) {
+  // empty
+}
 
 sentry.init(null);
 
