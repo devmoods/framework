@@ -16,13 +16,27 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
+      faktory:
+        image: contribsys/faktory
+        env:
+          FAKTORY_PASSWORD: faktory
+        ports:
+          - 7419:7419
+          - 7420:7420
+      redis:
+        image: redis
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
 
     strategy:
       matrix:
         node-version: [18.x]
 
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v2
         with:
           version: 8
@@ -48,3 +62,4 @@ jobs:
           CI: true
           PGUSER: postgres
           PGPASSWORD: postgres
+          FAKTORY_URL: tcp://faktory:faktory@localhost:7419
