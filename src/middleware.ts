@@ -2,7 +2,7 @@ import * as Sentry from '@sentry/node';
 import bodyParser from 'body-parser';
 import { compose } from 'compose-middleware';
 import cookieParser from 'cookie-parser';
-import type { RequestHandler } from 'express';
+import { type RequestHandler } from 'express';
 import helmet from 'helmet';
 
 import { withRequestContext } from './context.js';

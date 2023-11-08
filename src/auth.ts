@@ -7,14 +7,14 @@ import {
   type Response,
   Router,
 } from 'express';
-import jwt from 'jsonwebtoken';
+import * as jwt from 'jsonwebtoken';
 import { v4 } from 'uuid';
 
 import { setContext, useContext } from './context.js';
 import { BadRequest, NotFound, Unauthorized } from './errors.js';
 import { getLogger } from './logger.js';
 import { route } from './middleware.js';
-import type { RedisClient } from './redis.js';
+import { type RedisClient } from './redis.js';
 import { readEnv } from './utils.js';
 import {
   type ValidationSchema,

@@ -1,8 +1,8 @@
 import * as os from 'node:os';
-import type { Duplex } from 'node:stream';
+import { type Duplex } from 'node:stream';
 
 import { useRequestId } from './context.js';
-import type { CreateSentry } from './sentry.js';
+import { type CreateSentry } from './sentry.js';
 import { readEnv } from './utils.js';
 
 export type LoggerContext = Record<string, any>;

@@ -2,6 +2,14 @@ import { delay } from '@devmoods/fetch';
 import express from 'express';
 
 import {
+  type User,
+  getUser,
+  createUser,
+  markUserEmailAsVerified,
+} from './db.js';
+import { pingJob, postSlackMessageJob, sendEmailJob } from './jobs.js';
+import { email, postgres, redis, sentry, redisCache } from './setup.js';
+import {
   ApiError,
   BadRequest,
   EmailAndPasswordAuthProvider,
@@ -19,15 +27,6 @@ import {
   validateParams,
   validateQuery,
 } from '../src/index.js';
-import { pingJob, postSlackMessageJob, sendEmailJob } from './jobs.js';
-import { email, postgres, redis, sentry, redisCache } from './setup.js';
-
-import {
-  type User,
-  getUser,
-  createUser,
-  markUserEmailAsVerified,
-} from './db.js';
 
 export const app = express();
 export const server = createExpressServer(app, {

@@ -1,4 +1,4 @@
-import type { Express, RequestHandler } from 'express';
+import { type Express, type RequestHandler } from 'express';
 import { parseExpressApp } from 'express-route-parser';
 
 import { route } from './middleware.js';

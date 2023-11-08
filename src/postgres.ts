@@ -1,11 +1,16 @@
-import pg, { type PoolClient, type QueryResult, type QueryResultRow } from 'pg';
+import pg, {
+  type PoolClient,
+  type PoolConfig,
+  type QueryResult,
+  type QueryResultRow,
+} from 'pg';
 import { SQL, type SQLStatement } from 'sql-template-strings';
 
 import { readEnv } from './utils.js';
 
-export interface PostgresOptions extends pg.PoolConfig {
+export interface PostgresOptions extends PoolConfig {
   onError?: (error: Error, client: any) => void;
-  url?: pg.PoolConfig['connectionString'];
+  url?: PoolConfig['connectionString'];
 }
 
 export class DoesNotExistError extends Error {
@@ -81,7 +86,7 @@ export class Connection {
       throw new DoesNotExistError('Row matching query not found');
     }
 
-    if (result.rowCount > 1) {
+    if (result.rowCount! > 1) {
       throw new MultipleRowsReturnedError(
         `Call to postgres.get() returned ${result.rowCount} rows. Expected 1.`,
       );
@@ -105,6 +110,7 @@ export function createPostgres({
   url = readEnv('POSTGRES_URL'),
   ...config
 }: PostgresOptions = {}) {
+  // eslint-disable-next-line import/no-named-as-default-member
   const pool = new pg.Pool({ connectionString: url, ...config });
 
   if (onError) {
