@@ -47,6 +47,9 @@ dependencies:
   body-parser:
     specifier: ^1.20.2
     version: 1.20.2
+  commander:
+    specifier: ^11.1.0
+    version: 11.1.0
   compose-middleware:
     specifier: ^5.0.1
     version: 5.0.1
@@ -1466,6 +1469,11 @@ packages:
     dependencies:
       delayed-stream: 1.0.0
     dev: true
+
+  /commander@11.1.0:
+    resolution: {integrity: sha512-yPVavfyCcRhmorC7rWlkHn15b4wDVgVmBA7kV4QVBsF7kv/9TKJAbAXVTxvTnwP8HHKjRCJDClKbciiYS7p0DQ==}
+    engines: {node: '>=16'}
+    dev: false
 
   /commander@9.5.0:
     resolution: {integrity: sha512-KRs7WVDKg86PWiuAqhDrAQnTXZKraVcCc6vFdL14qrZ/DcWwuRo7VoiYXalXO7S5GKpqYiVEwCbgFDfxNHKJBQ==}
