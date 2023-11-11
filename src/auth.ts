@@ -454,6 +454,8 @@ export function setAccessTokenCookie(
   if (token == null) {
     res.cookie('access_token', v4(), {
       expires: new Date(1970, 0, 1),
+      sameSite: 'strict',
+      secure: process.env.NODE_ENV === 'production',
     });
   } else {
     res.cookie('access_token', token, {
