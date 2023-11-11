@@ -1,13 +1,13 @@
 import * as crypto from 'node:crypto';
 
-import * as bcrypt from 'bcrypt';
+import bcrypt from 'bcrypt';
 import {
   type Request,
   type RequestHandler,
   type Response,
   Router,
 } from 'express';
-import * as jwt from 'jsonwebtoken';
+import jwt from 'jsonwebtoken';
 import { v4 } from 'uuid';
 
 import { setContext, useContext } from './context.js';
@@ -40,6 +40,7 @@ const emailSchema: ValidationSchema = { type: 'string', minLength: 4 };
  * Returns a signed JWT token.
  */
 export function createAuthToken(payload: any, secret = AUTH_SECRET) {
+  // eslint-disable-next-line import/no-named-as-default-member
   return jwt.sign(payload, secret, { expiresIn: TOKEN_EXPIRES_IN });
 }
 
@@ -48,6 +49,7 @@ export function createAuthToken(payload: any, secret = AUTH_SECRET) {
  */
 export function decodeAuthToken(token: string, secret = AUTH_SECRET) {
   try {
+    // eslint-disable-next-line import/no-named-as-default-member
     const decoded = jwt.verify(token.trim(), secret);
     /* c8 ignore next 3 */
     if (typeof decoded === 'string') {
@@ -480,6 +482,7 @@ export async function checkIfPasswordsMatch(
     throw new Error('User has no defined password');
   }
 
+  // eslint-disable-next-line import/no-named-as-default-member
   const validPassword = await bcrypt.compare(attemptedPassword, realPassword);
 
   if (!validPassword) {
@@ -493,5 +496,6 @@ export async function checkIfPasswordsMatch(
  * Returns a hash of a password suitable for storage.
  */
 export function hashPassword(password: string) {
+  // eslint-disable-next-line import/no-named-as-default-member
   return bcrypt.hash(password, 10);
 }
