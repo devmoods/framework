@@ -62,6 +62,7 @@ export function before({
               'script-src': [
                 "'self'",
                 ...(allowUnsafeInlineScripts ? ["'unsafe-inline'"] : []),
+                '*.cdn-apple.com',
               ],
               'script-src-attr': ["'none'"],
               'style-src': ["'self'", 'https:', "'unsafe-inline'"],
