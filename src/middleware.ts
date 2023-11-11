@@ -48,7 +48,12 @@ export function before({
             directives: {
               'default-src': ["'self'"],
               'base-uri': ["'self'"],
-              'connect-src': ["'self'", 'ws:', '*.sentry.io'],
+              'connect-src': [
+                "'self'",
+                'ws:',
+                '*.sentry.io',
+                '*.cdn-apple.com',
+              ],
               'font-src': ["'self'", 'https:', 'data:'],
               'form-action': ["'self'"],
               'frame-ancestors': ["'self'"],
