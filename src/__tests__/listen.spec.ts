@@ -27,13 +27,13 @@ test('createExpressServer', async () => {
 
   let response = await fetch(`http://127.0.0.1:${server.port}/health`);
   expect(response.status).toEqual(200);
-  expect(await response.json()).toContain({
+  expect(await response.json()).toMatchObject({
     status: 'ok',
   });
 
   response = await fetch(`http://127.0.0.1:${server.port}/health`);
   expect(response.status).toEqual(503);
-  expect(await response.json()).toContain({
+  expect(await response.json()).toMatchObject({
     status: 'error',
   });
 
@@ -157,7 +157,7 @@ test('stoppable.express', async () => {
   });
 
   const response = await fetch('/health');
-  expect(response.jsonData).toContain({ status: 'ok' });
+  expect(response.jsonData).toMatchObject({ status: 'ok' });
 
   await server.stop();
 
@@ -180,7 +180,7 @@ test('graceful shutdown', async () => {
   });
 
   const response = await fetch('/health');
-  expect(response.jsonData).toContain({ status: 'ok' });
+  expect(response.jsonData).toMatchObject({ status: 'ok' });
 
   await expect(
     Promise.all([server.terminate(), server.terminate(), fetch('/health')]),
