@@ -110,7 +110,6 @@ export function createPostgres({
   url = readEnv('POSTGRES_URL'),
   ...config
 }: PostgresOptions = {}) {
-  // eslint-disable-next-line import/no-named-as-default-member
   const pool = new pg.Pool({ connectionString: url, ...config });
 
   if (onError) {

@@ -86,9 +86,9 @@ export function stoppable(
   server.on('connection', onConnection);
   server.on('request', onRequest);
 
-  // @ts-ignore
+  // @ts-expect-error any
   server.stop = stop;
-  // @ts-ignore
+  // @ts-expect-error any
   server.inspect = () => {
     return {
       sockets: requestsPerSocket.size,
@@ -170,7 +170,7 @@ export function createExpressServer(
       return onSignal('SIGTERM');
     },
     get port(): number {
-      // @ts-ignore
+      // @ts-expect-error any
       return server.address()!.port;
     },
   };

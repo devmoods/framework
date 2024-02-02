@@ -23,7 +23,7 @@ export function createJobs({
 
   function job<
     K extends Record<string, any>,
-    T extends (input: K) => void | Promise<any>,
+    T extends (input: K) => undefined | Promise<any>,
   >(fn: T) {
     const jobName = fn.name;
 

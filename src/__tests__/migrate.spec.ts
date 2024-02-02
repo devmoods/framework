@@ -95,7 +95,7 @@ test('migrate.runCli', async () => {
 test('migrate.run', async () => {
   await postgres.clear(true);
 
-  // @ts-expect-error
+  // @ts-expect-error any
   expect(migrator.runMigrations('invalid')).rejects.toThrow();
 
   let version = await migrator.runMigrations('up');
@@ -141,7 +141,7 @@ test('migrate.create', async () => {
 test('migrate cli', async () => {
   expect.assertions(1);
 
-  // @ts-ignore
+  // @ts-expect-error any
   const exit = vi.spyOn(process, 'exit').mockImplementation(() => {});
 
   await cli();

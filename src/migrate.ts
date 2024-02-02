@@ -16,8 +16,8 @@ type MigrationAction = 'up' | 'down' | 'init' | 'create';
 
 interface MigrationFileAPI {
   useTransaction?: boolean;
-  up(fn: any): Promise<string> | Promise<void> | string | void;
-  down(fn: any): Promise<string> | Promise<void> | string | void;
+  up(fn: any): Promise<void> | Promise<void> | string | undefined;
+  down(fn: any): Promise<string> | Promise<void> | string | undefined;
 }
 
 export async function cli() {
