@@ -64,8 +64,5 @@ jobs:
         run: pnpm run test
         env:
           CI: true
-          PGHOST: localhost
-          PGUSER: postgres
-          PGPASSWORD: postgres
-          PGPORT: 5432
+          POSTGRES_URL: postgres://postgres:postgres@localhost:5432
           FAKTORY_URL: tcp://faktory:faktory@localhost:7419
