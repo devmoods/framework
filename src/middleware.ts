@@ -20,11 +20,21 @@ const logger = getLogger('http');
 
 export { asyncMiddleware as route };
 
+export interface BeforeMiddlewareCSPDirectives {
+  'script-src': string[];
+  'style-src': string[];
+  'connect-src': string[];
+  [key: string]: string[];
+}
+
 export interface BeforeMiddlewareOptions {
   cookies?: boolean;
   helmet?: boolean;
   json?: boolean;
   allowUnsafeInlineScripts?: boolean;
+  cspDirectives?: (
+    defaults: BeforeMiddlewareCSPDirectives,
+  ) => BeforeMiddlewareCSPDirectives;
 }
 
 /**
@@ -35,6 +45,7 @@ export function before({
   helmet: useHelmet = true,
   json: useJson = true,
   allowUnsafeInlineScripts = false,
+  cspDirectives = (x) => x,
 }: BeforeMiddlewareOptions = {}) {
   return compose(
     [
@@ -45,7 +56,7 @@ export function before({
       useHelmet &&
         helmet({
           contentSecurityPolicy: {
-            directives: {
+            directives: cspDirectives({
               'default-src': ["'self'"],
               'base-uri': ["'self'"],
               'connect-src': [
@@ -67,7 +78,7 @@ export function before({
               'script-src-attr': ["'none'"],
               'style-src': ["'self'", 'https:', "'unsafe-inline'"],
               'upgrade-insecure-requests': [],
-            },
+            }),
           },
         }),
       useJson && jsonParser(),
