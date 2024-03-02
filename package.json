@@ -82,7 +82,8 @@
     "pg": "^8.11.3",
     "redis": "^4.6.12",
     "sql-template-strings": "^2.2.2",
-    "uuid": "^9.0.1"
+    "uuid": "^9.0.1",
+    "vitest-fail-on-console": "^0.6.2"
   },
   "prettier": {
     "singleQuote": true

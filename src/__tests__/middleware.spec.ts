@@ -1,5 +1,4 @@
 import express from 'express';
-import { expect, test } from 'vitest';
 
 import { createExpressServer } from '../listen.js';
 import { after, before, route } from '../middleware.js';

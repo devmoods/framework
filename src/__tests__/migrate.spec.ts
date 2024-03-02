@@ -2,8 +2,6 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { afterEach } from 'node:test';
 
-import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
-
 import { Migrator, cli, runCli } from '../migrate.js';
 import { createPostgres } from '../postgres.js';
 
@@ -68,6 +66,7 @@ test('migrate.getMigrations', async () => {
 
 test('migrate.runCli', async () => {
   await postgres.clear(true);
+  vi.spyOn(console, 'error').mockImplementation(() => {});
 
   const oldFn = fs.promises.writeFile;
   fs.promises.writeFile = vi.fn();
@@ -140,6 +139,8 @@ test('migrate.create', async () => {
 
 test('migrate cli', async () => {
   expect.assertions(1);
+
+  vi.spyOn(console, 'error').mockImplementation(() => {});
 
   // @ts-expect-error any
   const exit = vi.spyOn(process, 'exit').mockImplementation(() => {});

@@ -1,5 +1,3 @@
-import { afterAll, beforeAll, expect, test } from 'vitest';
-
 import { IntegrityError, createPostgres, sql } from '../postgres.js';
 
 let postgres: ReturnType<typeof createPostgres>;

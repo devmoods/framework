@@ -1,5 +1,3 @@
-import { expect, test } from 'vitest';
-
 import { envPort, readEnv, startTimer } from '../utils.js';
 
 test('startTimer', async () => {

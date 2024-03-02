@@ -1,5 +1,3 @@
-import { expect, test, vi } from 'vitest';
-
 import { createEmail } from '../email.js';
 
 vi.mock('nodemailer', () => {

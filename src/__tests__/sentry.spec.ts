@@ -1,5 +1,4 @@
 import express from 'express';
-import { afterEach, expect, test, vi } from 'vitest';
 
 import { createLogger } from '../logger.js';
 import { createSentry } from '../sentry.js';

@@ -1,6 +1,5 @@
 import { createFetch, HttpError, type RequestOptions } from '@devmoods/fetch';
 import express from 'express';
-import { expect, test, vi } from 'vitest';
 
 import {
   EmailAndPasswordAuthProvider,

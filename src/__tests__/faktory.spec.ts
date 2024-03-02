@@ -1,5 +1,4 @@
 import { type FaktoryControl } from 'faktory-worker';
-import { afterEach, expect, test, vi } from 'vitest';
 
 import { createFaktoryWorker, createJobs, useJobId } from '../faktory.js';
 

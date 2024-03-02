@@ -1,6 +1,5 @@
 import express from 'express';
 import request from 'supertest';
-import { expect, test, vi } from 'vitest';
 
 import {
   ApiError,

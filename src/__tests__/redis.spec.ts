@@ -1,5 +1,3 @@
-import { expect, test, vi } from 'vitest';
-
 import { createRedis } from '../redis.js';
 
 test('redis', async () => {

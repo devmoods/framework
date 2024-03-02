@@ -1,10 +1,5 @@
 import 'dotenv/config';
 
-import * as crypto from 'node:crypto';
+import failOnConsole from 'vitest-fail-on-console';
 
-try {
-  // @ts-expect-error crypto
-  globalThis.crypto = crypto;
-} catch (e) {
-  // empty
-}
+failOnConsole();

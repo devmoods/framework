@@ -2,7 +2,6 @@ import * as http from 'node:http';
 
 import { createFetch, delay } from '@devmoods/fetch';
 import express from 'express';
-import { afterEach, expect, test, vi } from 'vitest';
 
 import { createExpressServer, stoppable } from '../listen.js';
 import { waitForEvent } from '../utils.js';

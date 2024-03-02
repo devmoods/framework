@@ -1,5 +1,4 @@
 import express from 'express';
-import { expect, test } from 'vitest';
 
 import { errorHandler } from '../errors.js';
 import { createExpressServer } from '../listen.js';

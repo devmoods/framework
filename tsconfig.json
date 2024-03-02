@@ -13,8 +13,9 @@
     "jsx": "preserve",
     "preserveSymlinks": true,
     "verbatimModuleSyntax": true,
-    "skipLibCheck": true
+    "skipLibCheck": true,
+    "types": ["vitest/globals"]
   },
-  "include": ["src/**/*", "example/**/*"],
+  "include": ["src/**/*", "example/**/*", "vitest.config.ts"],
   "exclude": ["dist"]
 }
