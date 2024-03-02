@@ -101,5 +101,8 @@
   },
   "peerDependencies": {
     "faktory-worker": "^4.5.1"
+  },
+  "engines": {
+    "node": ">=20.3.0 <22"
   }
 }
