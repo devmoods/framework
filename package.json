@@ -35,7 +35,7 @@
   "devDependencies": {
     "@devmoods/eslint-config": "^1.12.0",
     "@types/koa-compose": "^3.2.8",
-    "@types/node": "20.11.24",
+    "@types/node": "20.12.12",
     "@types/supertest": "^6.0.2",
     "@typescript-eslint/eslint-plugin": "^7.1.0",
     "@typescript-eslint/parser": "^7.1.0",
@@ -49,14 +49,14 @@
     "eslint-plugin-react-hooks": "^4.6.0",
     "faktory-worker": "^4.5.1",
     "prettier": "3.2.5",
-    "supertest": "6.3.4",
+    "supertest": "7.0.0",
     "ts-node": "10.9.2",
-    "typescript": "5.3.3",
+    "typescript": "5.4.5",
     "vitest": "^1.3.1"
   },
   "dependencies": {
     "@devmoods/fetch": "^4.0.1",
-    "@sentry/node": "^7.104.0",
+    "@sentry/node": "^7.116.0",
     "@types/bcrypt": "^5.0.2",
     "@types/body-parser": "^1.19.5",
     "@types/cookie-parser": "^1.4.7",
@@ -83,7 +83,7 @@
     "redis": "^4.6.13",
     "sql-template-strings": "^2.2.2",
     "uuid": "^9.0.1",
-    "vitest-fail-on-console": "^0.6.2"
+    "vitest-fail-on-console": "^0.7.0"
   },
   "prettier": {
     "singleQuote": true
