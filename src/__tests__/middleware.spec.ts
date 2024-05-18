@@ -39,7 +39,7 @@ test('middleware before()', async () => {
   let response = await fetch(`http://127.0.0.1:${server.port}`);
   expect(response.status).toEqual(200);
   expect(response.headers.get('content-security-policy')).toMatchInlineSnapshot(
-    `"default-src 'self';base-uri 'self';connect-src 'self' ws: *.sentry.io *.cdn-apple.com;font-src 'self' https: data:;form-action 'self';frame-ancestors 'self';img-src 'self' data: blob:;object-src 'none';script-src 'self' 'unsafe-inline' *.cdn-apple.com example.com;script-src-attr 'none';style-src 'self' https: 'unsafe-inline';upgrade-insecure-requests"`,
+    `"default-src 'self';base-uri 'self';connect-src 'self' ws: *.sentry.io *.ingest.sentry.io *.cdn-apple.com;font-src 'self' https: data:;form-action 'self';frame-ancestors 'self';img-src 'self' data: blob:;object-src 'none';script-src 'self' 'unsafe-inline' *.cdn-apple.com example.com;script-src-attr 'none';style-src 'self' https: 'unsafe-inline';upgrade-insecure-requests"`,
   );
 
   // analyticsProxy()

@@ -63,6 +63,7 @@ export function before({
                 "'self'",
                 'ws:',
                 '*.sentry.io',
+                '*.ingest.sentry.io',
                 '*.cdn-apple.com',
               ],
               'font-src': ["'self'", 'https:', 'data:'],
