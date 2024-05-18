@@ -96,7 +96,7 @@ test('stoppable stop error', async () => {
   );
 
   server.listen(0);
-  // @ts-expect-error any
+  // @ts-expect-error issues with mock
   vi.spyOn(server, 'close').mockImplementation((callback) => {
     callback?.(new Error('Failed to close'));
   });

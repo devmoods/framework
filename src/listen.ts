@@ -86,9 +86,9 @@ export function stoppable(
   server.on('connection', onConnection);
   server.on('request', onRequest);
 
-  // @ts-expect-error any
+  // @ts-expect-error attach stop
   server.stop = stop;
-  // @ts-expect-error any
+  // @ts-expect-error attach inspect
   server.inspect = () => {
     return {
       sockets: requestsPerSocket.size,
@@ -170,8 +170,11 @@ export function createExpressServer(
       return onSignal('SIGTERM');
     },
     get port(): number {
-      // @ts-expect-error any
-      return server.address()!.port;
+      const address = server.address();
+      if (address == null || typeof address === 'string') {
+        throw new Error('address was a string, should not happen');
+      }
+      return address.port;
     },
   };
 }

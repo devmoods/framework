@@ -64,7 +64,7 @@ test('faktory worker', async () => {
 test('faktory worker work error', async () => {
   const exit = vi
     .spyOn(process, 'exit')
-    // @ts-expect-error any
+    // @ts-expect-error issues with mock
     .mockImplementation(() => {});
 
   const jobs = createJobs({ queueName: 'test' });
