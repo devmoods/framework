@@ -83,14 +83,22 @@ export type ValidationResult =
       errors: { [key: string]: any };
     };
 
+function createAjv(options: Options) {
+  const ajv = new Ajv({
+    allErrors: true,
+    validateFormats: false,
+    ...options,
+  });
+  ajv.addKeyword('$enumNames');
+  ajv.addKeyword('$bitiforms');
+  return ajv;
+}
+
 export function compileValidateSchema(
   schema: ValidationSchema,
   options: Options = {},
 ) {
-  const ajv = new Ajv({
-    allErrors: true,
-    ...options,
-  });
+  const ajv = createAjv(options);
 
   const validate = ajv.compile(schema);
 
@@ -118,10 +126,7 @@ export function validateSchema(
   schema: ValidationSchema,
   options: Options = {},
 ): ValidationResult {
-  const ajv = new Ajv({
-    allErrors: true,
-    ...options,
-  });
+  const ajv = createAjv(options);
 
   const valid = ajv.validate(schema, data);
 
