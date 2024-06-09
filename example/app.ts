@@ -8,7 +8,7 @@ import {
   markUserEmailAsVerified,
 } from './db.js';
 import { pingJob, postSlackMessageJob, sendEmailJob } from './jobs.js';
-import { email, postgres, redis, sentry, redisCache } from './setup.js';
+import { email, postgres, redis, redisCache } from './setup.js';
 import {
   ApiError,
   BadRequest,
@@ -34,8 +34,6 @@ export const server = createExpressServer(app, {
   healthCheck,
 });
 
-sentry.init(app);
-
 const logger = getLogger();
 
 export const auth = createAuth<User>({
@@ -45,6 +43,7 @@ export const auth = createAuth<User>({
   },
   providers: [
     EmailAndPasswordAuthProvider({
+      // eslint-disable-next-line @typescript-eslint/no-shadow
       async login(email, verifyPassword) {
         const user = await getUser(email);
         await verifyPassword(user.password);
@@ -111,6 +110,7 @@ app.post(
     required: ['email', 'password'],
   }),
   route(async (req) => {
+    // eslint-disable-next-line @typescript-eslint/no-shadow
     const { email, password } = req.body;
     await createUser({
       email,

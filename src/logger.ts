@@ -1,8 +1,9 @@
 import * as os from 'node:os';
 import { type Duplex } from 'node:stream';
 
+import * as Sentry from '@sentry/node';
+
 import { useRequestId } from './context.js';
-import { type CreateSentry } from './sentry.js';
 import { readEnv } from './utils.js';
 
 export type LoggerContext = Record<string, any>;
@@ -38,13 +39,6 @@ const LEVELS_TO_NAME = Object.fromEntries(
 );
 
 const _loggers = new Map<string, Logger>();
-let _sentryClient: CreateSentry['client'] | undefined;
-
-export function attachSentryClientToLoggers(
-  sentryClient: CreateSentry['client'],
-) {
-  _sentryClient = sentryClient;
-}
 
 let _globalGetContext: (() => LoggerContext) | undefined;
 
@@ -121,8 +115,8 @@ export function createLogger({
     error(error: Error | null, message?: string, context: LoggerContext = {}) {
       const finalContext = getFinalContext(context);
 
-      if (_sentryClient != null) {
-        _sentryClient.captureException(error, {
+      if (Sentry.isInitialized()) {
+        Sentry.captureException(error, {
           tags: finalContext,
         });
       }
@@ -135,8 +129,8 @@ export function createLogger({
     fatal(error: Error | null, message?: string, context: LoggerContext = {}) {
       const finalContext = getFinalContext(context);
 
-      if (_sentryClient != null) {
-        _sentryClient.captureException(error, {
+      if (Sentry.isInitialized()) {
+        Sentry.captureException(error, {
           tags: finalContext,
         });
       }

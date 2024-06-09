@@ -6,11 +6,8 @@ import {
   createPostgres,
   createRedis,
   createRedisCacheAdapter,
-  createSentry,
   createSlack,
 } from '../src/index.js';
-
-export const sentry = createSentry();
 
 export const email = createEmail({
   host: process.env.EMAIL_HOST,

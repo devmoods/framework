@@ -110,7 +110,7 @@ function _errorHandler({ onError }: ErrorHandlerOptions) {
  */
 export function errorHandler({ onError }: ErrorHandlerOptions) {
   return errors([
-    Sentry.Handlers.errorHandler({
+    Sentry.expressErrorHandler({
       shouldHandleError(error) {
         if (error instanceof ApiError && error.status! < 500) {
           return false;

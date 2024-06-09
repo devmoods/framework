@@ -1,4 +1,3 @@
-import * as Sentry from '@sentry/node';
 import bodyParser from 'body-parser';
 import { compose } from 'compose-middleware';
 import cookieParser from 'cookie-parser';
@@ -51,8 +50,6 @@ export function before({
     [
       withRequestContext(),
       logRequestDuration(),
-      Sentry.Handlers.requestHandler(),
-      Sentry.Handlers.tracingHandler(),
       useHelmet &&
         helmet({
           contentSecurityPolicy: {

@@ -1,25 +1,13 @@
-/* eslint-disable react-hooks/rules-of-hooks */
-
 import 'dotenv/config';
+import './instrument.js';
 
-import * as crypto from 'node:crypto';
-
+import * as appJobs from './jobs.js';
+import { jobs } from './setup.js';
 import {
   createFaktoryWorker,
   setGlobalLoggerContext,
   useJobId,
 } from '../src/index.js';
-import * as appJobs from './jobs.js';
-import { jobs, sentry } from './setup.js';
-
-try {
-  // @ts-ignore
-  globalThis.crypto = crypto;
-} catch (e) {
-  // empty
-}
-
-sentry.init(null);
 
 setGlobalLoggerContext(function getContext() {
   return {

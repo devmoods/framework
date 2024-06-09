@@ -1,11 +1,9 @@
 import {
-  attachSentryClientToLoggers,
   createLogger,
   getLogger,
   getLoggers,
   setGlobalLoggerContext,
 } from '../logger.js';
-import { createSentry } from '../sentry.js';
 
 test('createLogger', () => {
   createLogger({ name: 'foo' });
@@ -31,8 +29,6 @@ test('log levels', () => {
       };
     },
   });
-
-  attachSentryClientToLoggers(createSentry({ dsn: '' }).client);
 
   setGlobalLoggerContext(() => ({
     app: 'vitest',
