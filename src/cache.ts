@@ -39,8 +39,8 @@ export function createRedisCacheAdapter(
       }
 
       const keys = await redis.keys(`${keyPrefix}*`);
-      for (const key of keys) {
-        await redis.del(key);
+      for (const existingKey of keys) {
+        await redis.del(existingKey);
       }
     },
   };

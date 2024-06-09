@@ -8,6 +8,8 @@ import { createPostgres } from '../postgres.js';
 let postgres: ReturnType<typeof createPostgres>;
 let migrator: Migrator;
 
+const TMP_PATH = '/tmp/devmoods-express-extras-migrations';
+
 beforeAll(async () => {
   postgres = createPostgres({
     url: 'postgresql://localhost:5432/express_extras_migrations',
@@ -152,8 +154,9 @@ test('migrate cli', async () => {
 });
 
 test('migrate empty', async () => {
-  fs.rmSync('/tmp/migrations', { recursive: true, force: true });
-  const migrator = new Migrator({ pathToMigrations: '/tmp/migrations' });
+  fs.rmSync(TMP_PATH, { recursive: true, force: true });
+  // eslint-disable-next-line @typescript-eslint/no-shadow
+  const migrator = new Migrator({ pathToMigrations: TMP_PATH });
   await migrator.init();
   await migrator.create('foo', 'sql');
   const migrations = await migrator.getMigrations();

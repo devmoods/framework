@@ -21,7 +21,7 @@ interface MigrationFileAPI {
 }
 
 export async function cli() {
-  const cli = meow(
+  const app = meow(
     `
 Usage
   $ migrate init
@@ -38,10 +38,10 @@ Usage
   let exitCode = 0;
   try {
     exitCode = await runCli(
-      cli.input,
-      cli.flags,
+      app.input,
+      app.flags,
       /* c8 ignore next 2 */
-      () => cli.showHelp(),
+      () => app.showHelp(),
     );
   } catch (error: any) {
     if (error instanceof CliError) {
@@ -62,6 +62,12 @@ class CliError extends Error {
   }
 }
 
+function isValidAction(
+  action: string | null | undefined,
+): action is MigrationAction {
+  return action != null && ['init', 'up', 'down', 'create'].includes(action);
+}
+
 export async function runCli(
   input: string[],
   flags: Record<string, any>,
@@ -69,14 +75,7 @@ export async function runCli(
 ): Promise<number> {
   const verbose = !flags.silent;
 
-  const args = input.slice();
-  const action = args.shift();
-
-  function isValidAction(
-    action: string | null | undefined,
-  ): action is MigrationAction {
-    return action != null && ['init', 'up', 'down', 'create'].includes(action);
-  }
+  const [inputAction, ...inputArgs] = input.slice();
 
   const migrator = new Migrator({ verbose });
 
@@ -121,7 +120,7 @@ export async function runCli(
     }
   }
 
-  return run(action, ...args);
+  return run(inputAction, ...inputArgs);
 }
 
 export interface MigratorOptions {

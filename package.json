@@ -89,15 +89,7 @@
     "singleQuote": true
   },
   "eslintConfig": {
-    "extends": "@devmoods/eslint-config",
-    "parserOptions": {
-      "project": "./tsconfig.json"
-    },
-    "rules": {
-      "@typescript-eslint/consistent-type-imports": "warn",
-      "@typescript-eslint/no-shadow": "off",
-      "react-hooks/rules-of-hooks": "off"
-    }
+    "extends": "@devmoods/eslint-config"
   },
   "peerDependencies": {
     "faktory-worker": "^4.5.1"

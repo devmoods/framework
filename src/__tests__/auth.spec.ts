@@ -237,8 +237,7 @@ test('app with auth', async () => {
           password: '123456',
         }),
       }).then((r) => {
-        const token = r[1].token;
-        return { email, token };
+        return { email, token: r[1].token };
       });
     }),
   );

@@ -89,6 +89,7 @@ export function createLogger({
     };
   }
 
+  // eslint-disable-next-line @typescript-eslint/no-shadow
   function log(level: number, message: string, context: LoggerContext) {
     const payload = JSON.stringify({
       level: LEVELS_TO_NAME[level],
