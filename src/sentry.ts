@@ -11,6 +11,7 @@ export function sentryOptions(options: SentryOptions = {}): SentryOptions {
   return {
     dsn: readEnv('SENTRY_DSN'),
     tracesSampleRate: 1.0,
+    profilesSampleRate: 1.0,
     integrations: [nodeProfilingIntegration()],
     ...options,
   };
