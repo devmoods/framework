@@ -147,7 +147,7 @@ export function createExpressServer(
 
         const meta = await options.healthCheck?.();
         return { status: 'ok', meta, timestamp };
-      } catch (error: any) {
+      } catch {
         return [503, { status: 'error', timestamp }];
       }
     }),

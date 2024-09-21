@@ -171,7 +171,7 @@ export class Migrator {
       await this.postgres.query(`SELECT * FROM ${this.migrationTableName}`);
       await fs.stat(this.pathToMigrations);
       return true;
-    } catch (error: any) {
+    } catch {
       return false;
     }
   }
