@@ -1,5 +1,4 @@
 import * as os from 'node:os';
-import { type Duplex } from 'node:stream';
 
 import * as Sentry from '@sentry/node';
 
@@ -7,6 +6,10 @@ import { useRequestId } from './context.js';
 import { readEnv } from './utils.js';
 
 export type LoggerContext = Record<string, any>;
+
+export interface LoggerOutputWriter {
+  write(chunk: any): boolean;
+}
 
 export interface LoggerOptions {
   /**
@@ -22,7 +25,7 @@ export interface LoggerOptions {
   /* Default log level */
   level?: string;
 
-  output?: Duplex;
+  output?: LoggerOutputWriter;
 }
 
 const LEVELS = {
