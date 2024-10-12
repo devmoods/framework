@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { afterEach } from 'node:test';
 
-import { Migrator, cli, runCli } from '../migrate.js';
+import { Migrator } from '../migrate.js';
 import { createPostgres } from '../postgres.js';
 
 let postgres: ReturnType<typeof createPostgres>;
@@ -67,33 +67,6 @@ test('migrate.getMigrations', async () => {
   expect(migrations[2].version).toEqual(3);
 });
 
-test('migrate.runCli', async () => {
-  await postgres.clear(true);
-  vi.spyOn(console, 'error').mockImplementation(() => {});
-
-  const oldFn = fs.promises.writeFile;
-  fs.promises.writeFile = vi.fn();
-
-  const showHelp = vi.fn();
-  expect(runCli([], {}, showHelp)).rejects.toThrow();
-  expect(showHelp).toHaveBeenCalled();
-
-  expect(runCli(['invalid'], {})).rejects.toThrow('Invalid action invalid');
-
-  await runCli(['init'], {});
-  await runCli(['init'], {});
-  await runCli(['up'], {});
-  await runCli(['down'], {});
-
-  expect(runCli(['create'], { typescript: true })).rejects.toThrow(
-    'Missing positional argument <name>',
-  );
-
-  await runCli(['create', 'test'], { typescript: false });
-
-  fs.promises.writeFile = oldFn;
-});
-
 test('migrate.run', async () => {
   await postgres.clear(true);
 
@@ -138,20 +111,6 @@ test('migrate.create', async () => {
   );
 
   fs.promises.writeFile = oldFn;
-});
-
-test('migrate cli', async () => {
-  expect.assertions(1);
-
-  vi.spyOn(console, 'error').mockImplementation(() => {});
-
-  // @ts-expect-error issues with mock
-  const exit = vi.spyOn(process, 'exit').mockImplementation(() => {});
-
-  await cli();
-  expect(exit).toHaveBeenCalledWith(2);
-
-  vi.restoreAllMocks();
 });
 
 test('migrate empty', async () => {
