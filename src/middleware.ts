@@ -1,7 +1,12 @@
 import bodyParser from 'body-parser';
 import { compose } from 'compose-middleware';
 import cookieParser from 'cookie-parser';
-import { type RequestHandler } from 'express';
+import {
+  type NextFunction,
+  type RequestHandler,
+  type Request,
+  type Response,
+} from 'express';
 import helmet from 'helmet';
 
 import { withRequestContext } from './context.js';
@@ -132,7 +137,8 @@ function analyticsProxy(): RequestHandler {
   return (req, res, next) => {
     if (req.originalUrl === '/analytics.js') {
       res.setHeader('Content-type', 'text/javascript');
-      return res.status(200).end('// no-op analytics proxy');
+      res.status(200).end('// no-op analytics proxy');
+      return;
     }
 
     next();
@@ -149,8 +155,22 @@ export function after(): RequestHandler {
 /**
  * Alias of `route()`
  */
-export function asyncMiddleware<RequestBody, RequestQuery = object>(
-  fn: RequestHandler<Record<string, string>, any, RequestBody, RequestQuery>,
+export function asyncMiddleware<
+  RequestBody,
+  RequestQuery = object,
+  ResponseBody = any,
+>(
+  fn: (
+    req: Request<
+      Record<string, string>,
+      ResponseBody,
+      RequestBody,
+      RequestQuery,
+      object
+    >,
+    res: Response<ResponseBody, object>,
+    next: NextFunction,
+  ) => ResponseBody | Promise<ResponseBody>,
 ): RequestHandler<Record<string, string>, any, RequestBody, RequestQuery> {
   const handler: RequestHandler<
     Record<string, string>,
