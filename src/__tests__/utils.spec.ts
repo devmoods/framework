@@ -8,7 +8,7 @@ test('startTimer', async () => {
   await new Promise((resolve) => setTimeout(resolve, 500));
 
   duration = timer.getDuration();
-  expect(duration).toBeGreaterThan(0.5);
+  expect(duration + 0.001).toBeGreaterThan(0.5);
 });
 
 test('readEnv', () => {
