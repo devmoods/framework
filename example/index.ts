@@ -8,7 +8,6 @@ import { setGlobalLoggerContext } from '../src/index.js';
 setGlobalLoggerContext(() => {
   const user = auth.useCurrentUser();
   return {
-    app: 'example',
     currentUser: user == null ? null : `${user.id}-${user.email}`,
   };
 });

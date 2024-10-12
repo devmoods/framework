@@ -50,7 +50,9 @@ export function setGlobalLoggerContext(getContext: () => LoggerContext) {
 }
 
 function defaultGetContext() {
+  const nameArgIndex = process.argv.indexOf('--name');
   return {
+    app: nameArgIndex > -1 ? process.argv.at(nameArgIndex + 1) : undefined,
     requestId: useRequestId(),
     ..._globalGetContext?.(),
   };

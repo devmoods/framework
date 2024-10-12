@@ -11,7 +11,6 @@ import {
 
 setGlobalLoggerContext(function getContext() {
   return {
-    app: 'example-worker',
     jobId: useJobId(),
   };
 });
