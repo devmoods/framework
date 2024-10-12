@@ -119,6 +119,10 @@ export class Migrator {
       throw new Error('Missing positional argument <name>');
     }
 
+    if (!(await this.isInstalled())) {
+      await this.init();
+    }
+
     const existingMigrations = await this.getMigrations();
     const lastVersion = existingMigrations.length
       ? existingMigrations[existingMigrations.length - 1].version
