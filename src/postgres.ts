@@ -112,9 +112,9 @@ export function createPostgres({
 }: PostgresOptions = {}) {
   const pool = new pg.Pool({ connectionString: url, ...config });
 
-  if (onError) {
-    pool.on('error', onError);
-  }
+  pool.on('error', (e, client) => {
+    onError?.(e, client);
+  });
 
   async function withConnection<T>(
     callback: (connection: Connection) => Promise<T>,
