@@ -1,5 +1,0 @@
-#/bin/bash 
-
-set -e
-
-node --no-warnings --loader ts-node/esm node_modules/@devmoods/express-extras/dist/cli/migrate.js ${*:1}

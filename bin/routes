@@ -1,5 +1,0 @@
-#/bin/bash 
-
-set -e
-
-node_modules/.bin/ts-node --esm node_modules/@devmoods/express-extras/dist/cli/routes.js ${*:1}

@@ -6,7 +6,8 @@
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "bin": {
-    "migrate": "bin/migrate"
+    "migrate": "./dist/cli/migrate.js",
+    "devmoods-manage": "./dist/cli/manage.js"
   },
   "scripts": {
     "start": "node --no-warnings --enable-source-maps --loader ts-node/esm example/index.ts",
