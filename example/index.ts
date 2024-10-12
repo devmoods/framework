@@ -1,7 +1,7 @@
 import 'dotenv/config';
 import './instrument.js';
 
-import { auth, server } from './app.js';
+import { auth, createServer } from './app.js';
 import { redis } from './setup.js';
 import { setGlobalLoggerContext } from '../src/index.js';
 
@@ -13,9 +13,6 @@ setGlobalLoggerContext(() => {
   };
 });
 
-async function main() {
-  await redis.connect();
-  await server.start();
-}
-
-main();
+const server = createServer();
+await redis.connect();
+await server.start();

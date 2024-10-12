@@ -29,10 +29,13 @@ import {
 } from '../src/index.js';
 
 export const app = express();
-export const server = createExpressServer(app, {
-  onShutdown,
-  healthCheck,
-});
+
+export function createServer() {
+  return createExpressServer(app, {
+    onShutdown,
+    healthCheck,
+  });
+}
 
 const logger = getLogger();
 

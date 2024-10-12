@@ -5,9 +5,6 @@
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
-  "bin": {
-    "migrate": "./dist/cli/migrate.js"
-  },
   "scripts": {
     "start": "node --no-warnings --enable-source-maps --loader ts-node/esm example/index.ts",
     "start:worker": "node --no-warnings --enable-source-maps --loader ts-node/esm example/worker.ts",
@@ -27,9 +24,7 @@
     "url": "https://github.com/devmoods/express-extras.git"
   },
   "files": [
-    "bin",
-    "dist",
-    "README.md"
+    "dist"
   ],
   "license": "ISC",
   "devDependencies": {

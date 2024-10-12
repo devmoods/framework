@@ -2,7 +2,7 @@ import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
 
 import chalk from 'chalk';
-import meow from 'meow';
+import { type Command } from 'commander';
 
 import { type Connection, createPostgres } from './postgres.js';
 
@@ -12,116 +12,50 @@ interface Migration {
   version: number;
 }
 
-type MigrationAction = 'up' | 'down' | 'init' | 'create';
-
 interface MigrationFileAPI {
   useTransaction?: boolean;
   up(fn: any): Promise<void> | Promise<void> | string | undefined;
   down(fn: any): Promise<string> | Promise<void> | string | undefined;
 }
 
-export async function cli() {
-  const app = meow(
-    `
-Usage
-  $ migrate init
-  $ migrate up
-  $ migrate down
-  $ migrate create <name> [--typescript]
-`,
-    {
-      description: 'PostgreSQL migration tool',
-      importMeta: import.meta,
-    },
-  );
+export const asCli = (command: Command) => {
+  command.command('up').action(async () => {
+    const migrator = new Migrator();
+    await migrator.runMigrations('up');
+    await migrator.end();
+  });
 
-  let exitCode = 0;
-  try {
-    exitCode = await runCli(
-      app.input,
-      app.flags,
-      /* c8 ignore next 2 */
-      () => app.showHelp(),
-    );
-  } catch (error: any) {
-    if (error instanceof CliError) {
-      exitCode = error.code;
+  command.command('down').action(async () => {
+    const migrator = new Migrator();
+    await migrator.runMigrations('down');
+    await migrator.end();
+  });
+
+  command.command('init').action(async () => {
+    const migrator = new Migrator();
+    const created = await migrator.init();
+    if (created) {
+      migrator.log(chalk.green('Migrations table was successfully setup.'));
+    } else {
+      migrator.log(chalk.green('Migrations table already existing.'));
     }
-  } finally {
-    process.exit(exitCode);
-  }
-}
+    await migrator.end();
+  });
 
-class CliError extends Error {
-  constructor(
-    message: string,
-    public code: number,
-  ) {
-    super(message);
-    this.code = code;
-  }
-}
-
-function isValidAction(
-  action: string | null | undefined,
-): action is MigrationAction {
-  return action != null && ['init', 'up', 'down', 'create'].includes(action);
-}
-
-export async function runCli(
-  input: string[],
-  flags: Record<string, any>,
-  showHelp?: () => void,
-): Promise<number> {
-  const verbose = !flags.silent;
-
-  const [inputAction, ...inputArgs] = input.slice();
-
-  const migrator = new Migrator({ verbose });
-
-  async function run(action: string | undefined, ...args: string[]) {
-    try {
-      if (!isValidAction(action)) {
-        showHelp?.();
-        throw new CliError(`Invalid action ${action}`, 2);
-      }
-
-      switch (action) {
-        case 'up':
-        case 'down':
-          await migrator.runMigrations(action);
-          break;
-
-        case 'init': {
-          const created = await migrator.init();
-          if (created) {
-            migrator.log(
-              chalk.green('Migrations table was successfully setup.'),
-            );
-          } else {
-            migrator.log(chalk.green('Migrations table already existing.'));
-          }
-          break;
-        }
-
-        case 'create': {
-          const createdMigration = await migrator.create(
-            args[0],
-            flags.typescript ? 'ts' : 'sql',
-          );
-          migrator.log(chalk.green('Created migration', createdMigration));
-          break;
-        }
-      }
-      return 0;
-    } catch (error: any) {
-      console.error(chalk.red(error.message));
-      throw new CliError(error.message, 1);
-    }
-  }
-
-  return run(inputAction, ...inputArgs);
-}
+  command
+    .command('create')
+    .argument('<string>', 'name of migration')
+    .option('--typescript', 'use typescript')
+    .action(async (name: string, flags: { typescript: boolean }) => {
+      const migrator = new Migrator();
+      const createdMigration = await migrator.create(
+        name,
+        flags.typescript ? 'ts' : 'sql',
+      );
+      migrator.log(chalk.green('Created migration', createdMigration));
+      await migrator.end();
+    });
+};
 
 export interface MigratorOptions {
   postgres?: ReturnType<typeof createPostgres>;
@@ -147,6 +81,10 @@ export class Migrator {
     this.pathToMigrations = pathToMigrations;
     this.migrationTableName = migrationTableName;
     this.verbose = verbose;
+  }
+
+  end() {
+    return this.postgres.end();
   }
 
   async init() {
