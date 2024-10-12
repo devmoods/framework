@@ -17,9 +17,7 @@ export const email = createEmail({
   senderAddress: process.env.EMAIL_SENDER_ADDRESS || '',
 });
 
-export const postgres = createPostgres({
-  url: 'postgresql://localhost:5432/express_extras_example',
-});
+export const postgres = createPostgres();
 
 export const redis = createRedis();
 
