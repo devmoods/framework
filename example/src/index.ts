@@ -3,7 +3,7 @@ import './instrument.js';
 
 import { auth, createServer } from './app.js';
 import { redis } from './setup.js';
-import { setGlobalLoggerContext } from '../src/index.js';
+import { setGlobalLoggerContext } from '../../src/index.js';
 
 setGlobalLoggerContext(() => {
   const user = auth.useCurrentUser();

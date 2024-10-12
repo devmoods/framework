@@ -7,7 +7,7 @@ import {
   createRedis,
   createRedisCacheAdapter,
   createSlack,
-} from '../src/index.js';
+} from '../../src/index.js';
 
 export const email = createEmail({
   host: process.env.EMAIL_HOST,

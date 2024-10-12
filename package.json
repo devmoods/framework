@@ -6,7 +6,7 @@
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "scripts": {
-    "start": "node --no-warnings --enable-source-maps --loader ts-node/esm example/index.ts --name fuckme",
+    "start": "node --no-warnings --enable-source-maps --loader ts-node/esm example/src/index.ts --name example",
     "start:worker": "node --no-warnings --enable-source-maps --loader ts-node/esm example/worker.ts",
     "clean": "rm -rf dist",
     "lint": "eslint src example",

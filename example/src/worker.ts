@@ -7,7 +7,7 @@ import {
   createFaktoryWorker,
   setGlobalLoggerContext,
   useJobId,
-} from '../src/index.js';
+} from '../../src/index.js';
 
 setGlobalLoggerContext(function getContext() {
   return {

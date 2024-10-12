@@ -1,8 +1,8 @@
 import { delay } from '@devmoods/fetch';
 import request from 'supertest';
 
-import { app, onShutdown } from './app.js';
-import { postgres, redis } from './setup.js';
+import { app, onShutdown } from '../app.js';
+import { postgres, redis } from '../setup.js';
 
 beforeAll(async () => {
   await postgres.clear(true);
