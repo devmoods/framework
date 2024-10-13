@@ -10,7 +10,7 @@
     "start:worker": "node --no-warnings --enable-source-maps --loader ts-node/esm example/worker.ts",
     "clean": "rm -rf dist",
     "lint": "eslint src example",
-    "test": "./test.sh src",
+    "test": "./test.sh",
     "build": "pnpm run clean && tsc --project tsconfig.build.json",
     "prepublishOnly": "pnpm run clean && pnpm run build",
     "format": "prettier --write '**/*.{js,css,md,ts,tsx}'"

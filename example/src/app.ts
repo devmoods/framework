@@ -30,13 +30,6 @@ import {
 
 export const app = express();
 
-export function createServer() {
-  return createExpressServer(app, {
-    onShutdown,
-    healthCheck,
-  });
-}
-
 const logger = getLogger();
 
 export const auth = createAuth<User>({
@@ -251,14 +244,29 @@ app.use(
   }),
 );
 
-export async function healthCheck() {
-  await Promise.all([
-    redis.ping(),
-    postgres.query('SELECT 1'),
-    pingJob.delay(),
-  ]);
-}
+export function createServer() {
+  const onShutdown = async () => {
+    await Promise.all([redis.quit(), postgres.end()]);
+  };
 
-export async function onShutdown() {
-  await Promise.all([redis.quit(), postgres.end()]);
+  const healthCheck = async () => {
+    await Promise.all([
+      redis.ping(),
+      postgres.query('SELECT 1'),
+      pingJob.delay(),
+    ]);
+  };
+
+  const server = createExpressServer(app, {
+    onShutdown,
+    healthCheck,
+  });
+
+  return {
+    app,
+    async start() {
+      await redis.connect();
+      await server.start();
+    },
+  };
 }
