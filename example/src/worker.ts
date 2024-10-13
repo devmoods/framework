@@ -1,5 +1,4 @@
 import 'dotenv/config';
-import './instrument.js';
 
 import * as appJobs from './jobs.js';
 import { jobs } from './setup.js';
@@ -9,13 +8,13 @@ import {
   useJobId,
 } from '../../src/index.js';
 
-setGlobalLoggerContext(function getContext() {
-  return {
-    jobId: useJobId(),
-  };
-});
+setGlobalLoggerContext(() => ({
+  jobId: useJobId(),
+}));
 
-createFaktoryWorker({
+const worker = await createFaktoryWorker({
   jobs: Object.values(appJobs),
   queueName: jobs.queueName,
-}).then((worker) => worker.start());
+});
+
+await worker.start();

@@ -8,8 +8,6 @@ import { asCli } from './migrate.js';
 
 type Command = typeof program.command;
 
-program.option('--verbose', 'Verbose mode');
-
 export function registerManagementCommand(
   register: (command: Command, cli: CLI) => void,
 ) {
@@ -18,6 +16,7 @@ export function registerManagementCommand(
 }
 
 export async function runManagementCommands() {
+  program.option('--verbose', 'Verbose mode');
   await program.parseAsync(process.argv);
 }
 
