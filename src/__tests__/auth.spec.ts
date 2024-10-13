@@ -106,6 +106,7 @@ test('app with auth', async () => {
       (e: any) => {
         if (e instanceof HttpError) {
           return [e.response.status, e.response.jsonData] as const;
+          /* v8 ignore next 3 */
         }
         throw e;
       },

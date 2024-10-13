@@ -7,11 +7,11 @@ import chalk from 'chalk';
 import { startTimer } from './utils.js';
 
 export interface CLIOptions {
-  printStackTraces: boolean;
+  printStackTraces?: boolean;
 }
 
 export class CLI {
-  constructor(private options: CLIOptions) {}
+  constructor(private options: CLIOptions = {}) {}
 
   writeLine(message: string, output: WriteStream = stdout) {
     output.write(`${message}`);
@@ -25,6 +25,7 @@ export class CLI {
     output.write(`${chalk.red(message)}\n`);
   }
 
+  /* v8 ignore next 10 */
   readInput(question: string): Promise<string> {
     const rl = readline.createInterface({ input: stdin, output: stderr });
     return new Promise((resolve) => {
