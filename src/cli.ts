@@ -6,7 +6,13 @@ import chalk from 'chalk';
 
 import { startTimer } from './utils.js';
 
+export interface CLIOptions {
+  printStackTraces: boolean;
+}
+
 export class CLI {
+  constructor(private options: CLIOptions) {}
+
   writeLine(message: string, output: WriteStream = stdout) {
     output.write(`${message}`);
   }
@@ -39,6 +45,10 @@ export class CLI {
         );
       } catch (error: any) {
         this.redLine(error.message);
+        if (this.options.printStackTraces) {
+          this.writeLine('\nStack trace:\n', stderr);
+          this.redLine(error.stack);
+        }
       }
     };
   }

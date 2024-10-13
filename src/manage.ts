@@ -8,10 +8,12 @@ import { asCli } from './migrate.js';
 
 type Command = typeof program.command;
 
+program.option('--verbose', 'Verbose mode');
+
 export function registerManagementCommand(
   register: (command: Command, cli: CLI) => void,
 ) {
-  const cli = new CLI();
+  const cli = new CLI({ printStackTraces: process.argv.includes('--verbose') });
   register(program.command.bind(program), cli);
 }
 
