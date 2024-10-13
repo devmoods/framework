@@ -4,6 +4,7 @@ import * as path from 'node:path';
 import chalk from 'chalk';
 import { type Command } from 'commander';
 
+import { type CLI } from './cli.js';
 import { type Connection, createPostgres } from './postgres.js';
 
 interface Migration {
@@ -18,43 +19,64 @@ interface MigrationFileAPI {
   down(fn: any): Promise<string> | Promise<void> | string | undefined;
 }
 
-export const asCli = (command: Command) => {
-  command.command('up').action(async () => {
-    const migrator = new Migrator();
-    await migrator.runMigrations('up');
-    await migrator.end();
-  });
+export const asCli = (command: Command, cli: CLI) => {
+  command.command('up').action(
+    cli.wrap(async () => {
+      const migrator = new Migrator();
+      try {
+        await migrator.runMigrations('up');
+      } finally {
+        await migrator.end();
+      }
+    }),
+  );
 
-  command.command('down').action(async () => {
-    const migrator = new Migrator();
-    await migrator.runMigrations('down');
-    await migrator.end();
-  });
+  command.command('down').action(
+    cli.wrap(async () => {
+      const migrator = new Migrator();
+      try {
+        await migrator.runMigrations('down');
+      } finally {
+        await migrator.end();
+      }
+    }),
+  );
 
-  command.command('init').action(async () => {
-    const migrator = new Migrator();
-    const created = await migrator.init();
-    if (created) {
-      migrator.log(chalk.green('Migrations table was successfully setup.'));
-    } else {
-      migrator.log(chalk.green('Migrations table already existing.'));
-    }
-    await migrator.end();
-  });
+  command.command('init').action(
+    cli.wrap(async () => {
+      const migrator = new Migrator();
+
+      try {
+        const created = await migrator.init();
+        if (created) {
+          cli.greenLine('Migrations table was successfully setup.');
+        } else {
+          cli.greenLine('Migrations table already existing.');
+        }
+      } finally {
+        await migrator.end();
+      }
+    }),
+  );
 
   command
     .command('create')
     .argument('<string>', 'name of migration')
     .option('--typescript', 'use typescript')
-    .action(async (name: string, flags: { typescript: boolean }) => {
-      const migrator = new Migrator();
-      const createdMigration = await migrator.create(
-        name,
-        flags.typescript ? 'ts' : 'sql',
-      );
-      migrator.log(chalk.green('Created migration', createdMigration));
-      await migrator.end();
-    });
+    .action(
+      cli.wrap(async (name: string, flags: { typescript: boolean }) => {
+        const migrator = new Migrator();
+        try {
+          const createdMigration = await migrator.create(
+            name,
+            flags.typescript ? 'ts' : 'sql',
+          );
+          migrator.log(chalk.green('Created migration', createdMigration));
+        } finally {
+          await migrator.end();
+        }
+      }),
+    );
 };
 
 export interface MigratorOptions {

@@ -1,6 +1,7 @@
 /* v8 ignore next 100 */
 export * from './auth.js';
 export * from './cache.js';
+export * from './cli.js';
 export * from './context.js';
 export * from './email.js';
 export * from './errors.js';
