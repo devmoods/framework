@@ -4,6 +4,8 @@ import { type WriteStream } from 'node:tty';
 
 import chalk from 'chalk';
 
+import { startTimer } from './utils.js';
+
 export class CLI {
   writeLine(message: string, output: WriteStream = stdout) {
     output.write(`${message}`);
@@ -29,8 +31,12 @@ export class CLI {
 
   wrap(action: (...args: any[]) => void | Promise<void>) {
     return async (...args: any[]) => {
+      const timer = startTimer();
       try {
         await action(...args);
+        this.greenLine(
+          `Command succeeded in ${timer.getDuration().toFixed(4)}s`,
+        );
       } catch (error: any) {
         this.redLine(error.message);
       }
