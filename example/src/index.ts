@@ -10,5 +10,5 @@ setGlobalLoggerContext(() => {
   };
 });
 
-const server = createServer();
+const server = await createServer();
 await server.start();

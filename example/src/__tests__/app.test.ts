@@ -1,7 +1,7 @@
 import { delay } from '@devmoods/fetch';
 import request from 'supertest';
 
-import { app } from '../app.js';
+import { createServer } from '../app.js';
 import { postgres, redis } from '../setup.js';
 
 beforeAll(async () => {
@@ -19,12 +19,15 @@ afterAll(async () => {
 });
 
 test('show posts', async () => {
+  const { app } = await createServer();
   const response = await request(app).get('/');
 
   expect(response.body).toHaveLength(0);
 });
 
 test('validate body', async () => {
+  const { app } = await createServer();
+
   let response = await request(app).post('/posts').send({
     title: 'Hello World',
     content: 'This is great',
@@ -60,6 +63,8 @@ test('validate body', async () => {
 });
 
 test('validate query', async () => {
+  const { app } = await createServer();
+
   let response = await request(app).get('/paginated?limit=10');
   expect(response.status).toEqual(200);
 
@@ -68,6 +73,8 @@ test('validate query', async () => {
 });
 
 test('validate params', async () => {
+  const { app } = await createServer();
+
   let response = await request(app).get('/params/10');
   expect(response.status).toEqual(200);
 
@@ -76,11 +83,15 @@ test('validate params', async () => {
 });
 
 test('return status code from route()', async () => {
+  const { app } = await createServer();
+
   const response = await request(app).get('/return-status-code');
   expect(response.status).toEqual(202);
 });
 
 test('create post', async () => {
+  const { app } = await createServer();
+
   const response = await request(app).post('/posts').send({
     title: 'Hello World',
     content: 'This is great',
@@ -90,6 +101,8 @@ test('create post', async () => {
 });
 
 test('resource not found', async () => {
+  const { app } = await createServer();
+
   const response = await request(app).get('/random-page-not-found');
 
   expect(response.body).toMatchInlineSnapshot(`
@@ -103,6 +116,8 @@ test('resource not found', async () => {
 });
 
 test('parse authorization header', async () => {
+  const { app } = await createServer();
+
   let response = await request(app).get('/auth-header');
   expect(response.status).toEqual(200);
   expect(response.body).toEqual({ token: null });
@@ -126,6 +141,8 @@ test('parse authorization header', async () => {
 });
 
 test('auth me', async () => {
+  const { app } = await createServer();
+
   await request(app).post('/users').send({
     email: 'test@example.com',
     password: '12345678',
@@ -152,6 +169,8 @@ test('auth me', async () => {
 });
 
 test('auth refresh', async () => {
+  const { app } = await createServer();
+
   await request(app).post('/users').send({
     email: 'test@example.com',
     password: '12345678',
@@ -182,6 +201,8 @@ test('auth refresh', async () => {
 });
 
 test('auth reset', async () => {
+  const { app } = await createServer();
+
   const response = await request(app).post('/auth/reset').send({
     email: 'invalid@example.com',
   });
@@ -190,6 +211,8 @@ test('auth reset', async () => {
 });
 
 test('auth verify-email-request', async () => {
+  const { app } = await createServer();
+
   await request(app).post('/users').send({
     email: 'test@example.com',
     password: '12345678',
@@ -214,6 +237,8 @@ test('auth verify-email-request', async () => {
 });
 
 test('docs', async () => {
+  const { app } = await createServer();
+
   const response = await request(app).get('/docs').send();
 
   expect(response.status).toEqual(200);
@@ -322,6 +347,11 @@ test('docs', async () => {
           "path": "/email",
           "pathParams": [],
         },
+        {
+          "method": "get",
+          "path": "/health",
+          "pathParams": [],
+        },
       ],
       "version": 1,
     }
@@ -329,6 +359,8 @@ test('docs', async () => {
 });
 
 test('GET /analytics.js', async () => {
+  const { app } = await createServer();
+
   const response = await request(app).get('/analytics.js').send();
 
   expect(response.status).toEqual(200);
@@ -336,10 +368,20 @@ test('GET /analytics.js', async () => {
 });
 
 test('GET /text-plain', async () => {
+  const { app } = await createServer();
+
   const response = await request(app).get('/text-plain').send();
 
   expect(response.status).toEqual(200);
   expect(response.headers['content-type']).toEqual('text/plain; charset=utf-8');
   expect(response.headers['x-foo']).toEqual('bar');
   expect(response.text).toEqual('Hello World');
+});
+
+test('GET /health', async () => {
+  const { app } = await createServer();
+
+  const response = await request(app).get('/health').send();
+
+  expect(response.status).toEqual(200);
 });

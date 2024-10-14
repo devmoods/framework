@@ -134,24 +134,28 @@ export function createExpressServer(
     process.on(signal, onSignal);
   }
 
-  app.get(
-    '/health',
-    before(),
-    route(async () => {
-      const timestamp = new Date().toISOString();
+  if (!app.get('__healthAttached')) {
+    app.get(
+      '/health',
+      before(),
+      route(async () => {
+        const timestamp = new Date().toISOString();
 
-      try {
-        if (stopping) {
-          throw new Error();
+        try {
+          if (stopping) {
+            throw new Error();
+          }
+
+          const meta = await options.healthCheck?.();
+          return { status: 'ok', meta, timestamp };
+        } catch {
+          return [503, { status: 'error', timestamp }];
         }
+      }),
+    );
 
-        const meta = await options.healthCheck?.();
-        return { status: 'ok', meta, timestamp };
-      } catch {
-        return [503, { status: 'error', timestamp }];
-      }
-    }),
-  );
+    app.set('__healthAttached', true);
+  }
 
   return {
     start() {

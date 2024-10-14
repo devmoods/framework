@@ -231,20 +231,7 @@ app.post(
   }),
 );
 
-app.use(after());
-app.use(
-  errorHandler({
-    onError(error) {
-      if (error instanceof ApiError && error.status && error.status < 500) {
-        logger.warn(error.message, { error });
-      } else {
-        logger.error(error);
-      }
-    },
-  }),
-);
-
-export function createServer() {
+export async function createServer() {
   const onShutdown = async () => {
     await Promise.all([redis.quit(), postgres.end()]);
   };
@@ -261,6 +248,19 @@ export function createServer() {
     onShutdown,
     healthCheck,
   });
+
+  app.use(after());
+  app.use(
+    errorHandler({
+      onError(error) {
+        if (error instanceof ApiError && error.status && error.status < 500) {
+          logger.warn(error.message, { error });
+        } else {
+          logger.error(error);
+        }
+      },
+    }),
+  );
 
   return {
     app,
