@@ -4,6 +4,7 @@ import * as Sentry from '@sentry/node';
 import { errors } from 'compose-middleware';
 import { type NextFunction, type Request, type Response } from 'express';
 
+import { getLogger } from './logger.js';
 import { DoesNotExistError, IntegrityError } from './postgres.js';
 
 export class ApiError extends Error {
@@ -108,7 +109,25 @@ function _errorHandler({ onError }: ErrorHandlerOptions) {
  *
  * Composed together with the Sentry error handler.
  */
-export function errorHandler({ onError }: ErrorHandlerOptions) {
+export function errorHandler({ onError }: ErrorHandlerOptions = {}) {
+  const logger = getLogger();
+
+  const _defaultErrorHandler = (error: Error) => {
+    if (process.env.NODE_ENV === 'test') {
+      return;
+    }
+    if (error instanceof ApiError && error.status! < 500) {
+      if (error.status === 404) {
+        return;
+      }
+      logger.warn(`${error.status}: ${error.message}`, {
+        reason: error.payload,
+      });
+    } else {
+      logger.error(error);
+    }
+  };
+
   return errors([
     Sentry.expressErrorHandler({
       shouldHandleError(error) {
@@ -118,6 +137,6 @@ export function errorHandler({ onError }: ErrorHandlerOptions) {
         return process.env.NODE_ENV === 'production';
       },
     }) as any,
-    _errorHandler({ onError }),
+    _errorHandler({ onError: onError || _defaultErrorHandler }),
   ]);
 }

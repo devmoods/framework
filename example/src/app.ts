@@ -10,10 +10,8 @@ import {
 import { pingJob, postSlackMessageJob, sendEmailJob } from './jobs.js';
 import { email, postgres, redis, redisCache } from './setup.js';
 import {
-  ApiError,
   BadRequest,
   EmailAndPasswordAuthProvider,
-  after,
   before,
   createAuth,
   createDocsRouter,
@@ -21,6 +19,7 @@ import {
   errorHandler,
   extractAccessTokenFromRequest,
   getLogger,
+  notFound,
   route,
   sql,
   validateBody,
@@ -249,18 +248,8 @@ export async function createServer() {
     healthCheck,
   });
 
-  app.use(after());
-  app.use(
-    errorHandler({
-      onError(error) {
-        if (error instanceof ApiError && error.status && error.status < 500) {
-          logger.warn(error.message, { error });
-        } else {
-          logger.error(error);
-        }
-      },
-    }),
-  );
+  app.use(notFound());
+  app.use(errorHandler());
 
   return {
     app,
