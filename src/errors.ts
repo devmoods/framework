@@ -113,13 +113,7 @@ export function errorHandler({ onError }: ErrorHandlerOptions = {}) {
   const logger = getLogger();
 
   const _defaultErrorHandler = (error: Error) => {
-    if (process.env.NODE_ENV === 'test') {
-      return;
-    }
     if (error instanceof ApiError && error.status! < 500) {
-      if (error.status === 404) {
-        return;
-      }
       logger.warn(`${error.status}: ${error.message}`, {
         reason: error.payload,
       });
