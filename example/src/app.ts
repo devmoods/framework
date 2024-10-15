@@ -25,7 +25,7 @@ import {
   validateBody,
   validateParams,
   validateQuery,
-} from '../../src/index.js';
+} from '../../dist/index.js';
 
 export const app = express();
 

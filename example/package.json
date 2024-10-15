@@ -1,0 +1,17 @@
+{
+  "name": "example",
+  "version": "1.0.0",
+  "description": "",
+  "type": "module",
+  "main": "index.js",
+  "scripts": {
+    "start": "bin/dx index",
+    "manage": "bin/dx manage",
+    "build": "tsup-node src/index.ts src/worker.ts src/manage.ts src/instrument-server.ts --format esm --dts"
+  },
+  "license": "ISC",
+  "devDependencies": {
+    "tsup": "^8.3.0",
+    "tsx": "^4.19.1"
+  }
+}

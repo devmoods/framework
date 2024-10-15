@@ -1,4 +1,4 @@
-import { DoesNotExistError, Conflict, hashPassword } from '../../src/index.js';
+import { DoesNotExistError, Conflict, hashPassword } from '../../dist/index.js';
 
 export interface User {
   id: number;

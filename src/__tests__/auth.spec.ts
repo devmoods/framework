@@ -87,7 +87,7 @@ test('app with auth', async () => {
     }),
   );
   app.use(after());
-  app.use(errorHandler({}));
+  app.use(errorHandler());
 
   await server.start();
 

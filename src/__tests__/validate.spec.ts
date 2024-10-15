@@ -109,7 +109,7 @@ test('validate middlewares', async () => {
     }),
   );
   app.use(after());
-  app.use(errorHandler({}));
+  app.use(errorHandler());
   const server = createExpressServer(app);
   await server.start();
 
