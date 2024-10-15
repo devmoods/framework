@@ -6,6 +6,7 @@
   "main": "index.js",
   "scripts": {
     "start": "bin/dx index",
+    "start:worker": "bin/dx worker",
     "manage": "bin/dx manage",
     "build": "tsup-node src/index.ts src/worker.ts src/manage.ts src/instrument-server.ts --format esm --dts"
   },
@@ -13,5 +14,6 @@
   "devDependencies": {
     "tsup": "^8.3.0",
     "tsx": "^4.19.1"
-  }
+  },
+  "dependencies": {}
 }

@@ -6,10 +6,10 @@
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "scripts": {
-    "start": "tsx example/src/index.ts --watch --name example",
-    "start:worker": "tsx example/src/worker.ts --watch",
+    "start": "pushd example; pnpm run start; popd example;",
+    "start:worker": "pushd example; pnpm run start:worker; popd example;",
     "clean": "rm -rf dist",
-    "lint": "eslint src example",
+    "lint": "eslint src example/src",
     "test": "./test.sh",
     "build": "pnpm run clean && tsc --project tsconfig.build.json",
     "prepublishOnly": "pnpm run clean && pnpm run build",

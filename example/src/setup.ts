@@ -19,7 +19,7 @@ export const email = createEmail({
 
 export const postgres = createPostgres();
 
-export const redis = createRedis();
+export const redis: ReturnType<typeof createRedis> = createRedis();
 
 export const redisCache = createCache(
   createRedisCacheAdapter(redis, { keyPrefix: 'example:cache:' }),

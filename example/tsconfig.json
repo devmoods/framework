@@ -15,10 +15,7 @@
     "moduleResolution": "NodeNext",
     "strict": true,
     "skipLibCheck": true,
-    "jsx": "react-jsx",
-    "paths": {
-      "@devmoods/express-extras": ["../dist/index.js"]
-    }
+    "jsx": "react-jsx"
   },
   "include": ["src/**/*"]
 }
