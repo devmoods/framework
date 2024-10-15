@@ -6,8 +6,8 @@
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "scripts": {
-    "start": "node --no-warnings --enable-source-maps --loader ts-node/esm example/src/index.ts --name example",
-    "start:worker": "node --no-warnings --enable-source-maps --loader ts-node/esm example/worker.ts",
+    "start": "tsx example/src/index.ts --watch --name example",
+    "start:worker": "tsx example/src/worker.ts --watch",
     "clean": "rm -rf dist",
     "lint": "eslint src example",
     "test": "./test.sh",
@@ -43,8 +43,10 @@
     "prettier": "3.3.3",
     "supertest": "7.0.0",
     "ts-node": "10.9.2",
+    "tsx": "^4.19.1",
     "typescript": "5.6.3",
-    "vitest": "^2.1.2"
+    "vitest": "^2.1.2",
+    "vitest-fail-on-console": "^0.7.1"
   },
   "dependencies": {
     "@devmoods/fetch": "^4.0.1",
@@ -70,13 +72,11 @@
     "express-route-parser": "^1.0.5",
     "helmet": "^8.0.0",
     "jsonwebtoken": "^9.0.2",
-    "meow": "^13.2.0",
     "nodemailer": "^6.9.15",
     "pg": "^8.13.0",
     "redis": "^4.7.0",
     "sql-template-strings": "^2.2.2",
-    "uuid": "^10.0.0",
-    "vitest-fail-on-console": "^0.7.1"
+    "uuid": "^10.0.0"
   },
   "prettier": {
     "singleQuote": true
