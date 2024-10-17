@@ -13,7 +13,7 @@ test('faktory', async () => {
     return 1;
   });
 
-  expect(await send.execute(undefined)).toEqual(1);
+  expect(await send.execute(undefined, {})).toEqual(1);
   expect(await send.delay(undefined)).toBeDefined();
   expect(send.executionCount).toEqual(1);
 });
@@ -24,7 +24,7 @@ test('faktory: execute error', async () => {
     throw new Error();
   });
 
-  expect(send.execute(undefined)).rejects.toThrow();
+  expect(send.execute(undefined, {})).rejects.toThrow();
 });
 
 test('faktory: job without name should fail', async () => {
@@ -37,6 +37,7 @@ test('faktory: job without name should fail', async () => {
 
 test('faktory worker', async () => {
   const fn = vi.fn();
+  const contextFn = vi.fn();
   const jobs = createJobs({ queueName: 'test' });
 
   let resolve: (value: unknown) => void;
@@ -44,19 +45,25 @@ test('faktory worker', async () => {
     resolve = _resolve;
   });
 
-  const ping = jobs.job(async function ping() {
+  const ping = jobs.job(async function ping(args, context) {
     const jobId = useJobId();
     fn(jobId);
+    contextFn(context);
     resolve(jobId);
   });
 
-  const worker = await createFaktoryWorker({ queueName: 'test', jobs: [ping] });
+  const worker = await createFaktoryWorker({
+    queueName: 'test',
+    jobs: [ping],
+    jobContext: { foo: 'bar' },
+  });
   await worker.start();
 
   const jobId = await ping.delay();
 
   await promise;
   expect(fn).toHaveBeenCalledWith(jobId);
+  expect(contextFn).toHaveBeenCalledWith({ foo: 'bar' });
 
   await worker.stop();
 });
