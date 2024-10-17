@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'async_hooks';
 import { randomUUID } from 'crypto';
 
-import { type JobFunction, create } from 'faktory-worker';
+import { type JobFunction, create, type WorkerOptions } from 'faktory-worker';
 
 import { getLogger } from './logger.js';
 import { startTimer } from './utils.js';
@@ -15,9 +15,7 @@ export interface JobsOptions {
   faktory?: typeof create;
 }
 
-interface JobContext {
-  [key: string]: any;
-}
+export type JobContext = Record<string, any>;
 
 export function createJobs({
   queueName,
@@ -100,7 +98,7 @@ export async function createFaktoryWorker({
   queueName,
   jobs,
   faktory: createFactory = create,
-  jobContext = {},
+  jobContext,
 }: FaktoryWorkerOptions) {
   const faktory = createFactory();
 
@@ -116,7 +114,7 @@ export async function createFaktoryWorker({
   }
 
   return {
-    async start() {
+    async start(workerOptions: WorkerOptions = {}) {
       try {
         logger.info('faktory started', {
           queueName,
@@ -146,6 +144,7 @@ export async function createFaktoryWorker({
 
         await faktory.work({
           queues: [queueName],
+          ...workerOptions,
         });
       } catch (error: any) {
         logger.error(error);
