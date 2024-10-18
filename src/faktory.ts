@@ -17,7 +17,7 @@ export interface JobsOptions {
 
 export type JobContext = Record<string, any>;
 
-export function createJobs({
+export function createJobs<GlobalContext extends JobContext>({
   queueName,
   faktory: createFactory = create,
 }: JobsOptions) {
@@ -25,7 +25,7 @@ export function createJobs({
 
   function job<
     K extends Record<string, any>,
-    T extends (input: K, ctx: JobContext) => undefined | Promise<any>,
+    T extends (input: K, ctx: GlobalContext) => undefined | Promise<any>,
   >(fn: T) {
     const jobName = fn.name;
 
@@ -60,7 +60,7 @@ export function createJobs({
         }
         return jid;
       },
-      async execute(args: Parameters<T>[0], context: JobContext) {
+      async execute(args: Parameters<T>[0], context: GlobalContext) {
         try {
           const result = await fn(args, context);
           executionCount += 1;
@@ -78,11 +78,11 @@ export function createJobs({
 
 export type Job = ReturnType<ReturnType<typeof createJobs>['job']>;
 
-export interface FaktoryWorkerOptions {
+export interface FaktoryWorkerOptions<GlobalContext> {
   jobs: unknown[];
   queueName: string;
   faktory?: typeof create;
-  jobContext?: JobContext;
+  jobContext?: GlobalContext;
 }
 
 const context = new AsyncLocalStorage<Map<string, string>>();
@@ -94,12 +94,12 @@ export function useJobId(): string | undefined {
   }
 }
 
-export async function createFaktoryWorker({
+export async function createFaktoryWorker<GlobalContext>({
   queueName,
   jobs,
   faktory: createFactory = create,
   jobContext,
-}: FaktoryWorkerOptions) {
+}: FaktoryWorkerOptions<GlobalContext>) {
   const faktory = createFactory();
 
   const filter = (j: unknown): j is Job =>

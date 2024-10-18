@@ -38,7 +38,7 @@ test('faktory: job without name should fail', async () => {
 test('faktory worker', async () => {
   const fn = vi.fn();
   const contextFn = vi.fn();
-  const jobs = createJobs({ queueName: 'test' });
+  const jobs = createJobs<{ foo: 'baz' }>({ queueName: 'test' });
 
   let resolve: (value: unknown) => void;
   const promise = new Promise((_resolve) => {
