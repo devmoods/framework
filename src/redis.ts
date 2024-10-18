@@ -14,8 +14,10 @@ export function createRedis({
   onError,
 }: RedisOptions = {}): RedisClient {
   const client = createClient({ url });
-  if (onError) {
-    client.on('error', onError);
-  }
+  // Always attach a listener even if
+  // onError is not provided.
+  client.on('error', (error) => {
+    onError?.(error);
+  });
   return client;
 }
