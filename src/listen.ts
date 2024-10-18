@@ -8,6 +8,7 @@ import { type Application } from 'express';
 import { getLogger } from './logger.js';
 import { before, route } from './middleware.js';
 import { envPort, readEnv } from './utils.js';
+import { validateQuery } from './validate.js';
 
 const logger = getLogger('http');
 
@@ -99,7 +100,7 @@ export function stoppable(
 
 interface ExpressServerOptions {
   onShutdown?(): Promise<void> | void;
-  healthCheck?(): Promise<unknown>;
+  healthCheck?(type?: 'live' | 'ready'): Promise<unknown>;
 }
 
 export function createExpressServer(
@@ -138,7 +139,13 @@ export function createExpressServer(
     app.get(
       '/health',
       before(),
-      route(async () => {
+      validateQuery({
+        type: 'object',
+        properties: {
+          type: { type: 'string', enum: ['live', 'ready'] },
+        },
+      }),
+      route<{}, { type: 'live' | 'ready' }>(async (req) => {
         const timestamp = new Date().toISOString();
 
         try {
@@ -146,9 +153,11 @@ export function createExpressServer(
             throw new Error();
           }
 
-          const meta = await options.healthCheck?.();
-          return { status: 'ok', meta, timestamp };
-        } catch {
+          const type = req.query.type;
+          const meta = await options.healthCheck?.(type);
+          return { status: 'ok', type, meta, timestamp };
+        } catch (error: any) {
+          logger.error(error, 'Failed health check');
           return [503, { status: 'error', timestamp }];
         }
       }),

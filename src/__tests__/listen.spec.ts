@@ -14,7 +14,7 @@ afterEach(() => {
 test('createExpressServer', async () => {
   let i = 0;
   const healthCheck = vi.fn().mockImplementation(() => {
-    if (i++ > 0) {
+    if (i++ > 2) {
       throw new Error();
     }
   });
@@ -29,6 +29,23 @@ test('createExpressServer', async () => {
   expect(await response.json()).toMatchObject({
     status: 'ok',
   });
+
+  response = await fetch(`http://127.0.0.1:${server.port}/health?type=live`);
+  expect(response.status).toEqual(200);
+  expect(await response.json()).toMatchObject({
+    status: 'ok',
+    type: 'live',
+  });
+
+  response = await fetch(`http://127.0.0.1:${server.port}/health?type=ready`);
+  expect(response.status).toEqual(200);
+  expect(await response.json()).toMatchObject({
+    status: 'ok',
+    type: 'ready',
+  });
+
+  response = await fetch(`http://127.0.0.1:${server.port}/health?type=unknown`);
+  expect(response.status).toEqual(400);
 
   response = await fetch(`http://127.0.0.1:${server.port}/health`);
   expect(response.status).toEqual(503);
