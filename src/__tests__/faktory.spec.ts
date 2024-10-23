@@ -18,6 +18,27 @@ test('faktory', async () => {
   expect(send.executionCount).toEqual(1);
 });
 
+test('faktory job options', async () => {
+  const jobs = createJobs({ queueName: 'test' });
+  const send = jobs.job(
+    {
+      retry: 1,
+      priority: 5,
+    },
+    async function send() {
+      return 1;
+    },
+  );
+
+  expect(await send.execute(undefined, {})).toEqual(1);
+  expect(await send.delay(undefined)).toBeDefined();
+  expect(send.executionCount).toEqual(1);
+  expect(send.options).toEqual({
+    retry: 1,
+    priority: 5,
+  });
+});
+
 test('faktory: execute error', async () => {
   const jobs = createJobs({ queueName: 'test' });
   const send = jobs.job(async function foo() {

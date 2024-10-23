@@ -17,6 +17,12 @@ export interface JobsOptions {
 
 export type JobContext = Record<string, any>;
 
+interface JobOptions {
+  retry?: number;
+  priority?: number;
+  at?: Date;
+}
+
 export function createJobs<GlobalContext extends JobContext>({
   queueName,
   faktory: createFactory = create,
@@ -29,7 +35,14 @@ export function createJobs<GlobalContext extends JobContext>({
       input: Arguments,
       ctx: GlobalContext,
     ) => undefined | Promise<any>,
-  >(fn: Fn) {
+  >(optionsOrFn: JobOptions | Fn, fnOrUndefined?: Fn) {
+    const fn = typeof optionsOrFn === 'function' ? optionsOrFn : fnOrUndefined;
+    const options = typeof optionsOrFn === 'function' ? {} : optionsOrFn;
+    if (!fn) {
+      throw new Error(
+        'job() must get a function has the first or second argument',
+      );
+    }
     const jobName = fn.name;
 
     let executionCount = 0;
@@ -41,6 +54,7 @@ export function createJobs<GlobalContext extends JobContext>({
     return {
       $job: true,
       jobName,
+      options,
       get executionCount() {
         return executionCount;
       },
@@ -51,6 +65,7 @@ export function createJobs<GlobalContext extends JobContext>({
           const j = client.job(jobName, args);
           j.jid = jid;
           j.queue = queueName;
+          Object.assign(j, options);
           await j.push();
           await client.close();
         } catch (error: any) {
