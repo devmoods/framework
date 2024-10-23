@@ -24,9 +24,12 @@ export function createJobs<GlobalContext extends JobContext>({
   const faktory = createFactory();
 
   function job<
-    K extends Record<string, any>,
-    T extends (input: K, ctx: GlobalContext) => undefined | Promise<any>,
-  >(fn: T) {
+    Arguments extends Record<string, any>,
+    Fn extends (
+      input: Arguments,
+      ctx: GlobalContext,
+    ) => undefined | Promise<any>,
+  >(fn: Fn) {
     const jobName = fn.name;
 
     let executionCount = 0;
@@ -41,7 +44,7 @@ export function createJobs<GlobalContext extends JobContext>({
       get executionCount() {
         return executionCount;
       },
-      async delay(args?: Parameters<T>[0]) {
+      async delay(args?: Parameters<Fn>[0]) {
         const jid = randomUUID();
         try {
           const client = await faktory.connect();
@@ -60,7 +63,7 @@ export function createJobs<GlobalContext extends JobContext>({
         }
         return jid;
       },
-      async execute(args: Parameters<T>[0], context: GlobalContext) {
+      async execute(args: Parameters<Fn>[0], context: GlobalContext) {
         try {
           const result = await fn(args, context);
           executionCount += 1;
