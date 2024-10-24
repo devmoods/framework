@@ -1,5 +1,9 @@
 import { type RedisClient } from './redis.js';
 
+export interface CacheOptions {
+  expiresMs?: number | null;
+}
+
 export interface CacheAdapter {
   get(key: string): Promise<any>;
   set(
@@ -78,7 +82,7 @@ export function createMemoryCacheAdapter(): CacheAdapter {
 export function createCache(adapter: CacheAdapter) {
   async function cached<T>(
     key: string,
-    expiresMs: number | null | undefined,
+    options: CacheOptions | number | null,
     fn: () => Promise<T>,
   ): Promise<T> {
     const cachedValue = await adapter.get(key);
@@ -87,6 +91,10 @@ export function createCache(adapter: CacheAdapter) {
       return cachedValue;
     }
 
+    const expiresMs =
+      typeof options === 'number' || options == null
+        ? options
+        : options.expiresMs;
     const result = await fn();
     await adapter.set(key, result, expiresMs);
 
@@ -95,7 +103,7 @@ export function createCache(adapter: CacheAdapter) {
 
   function cachedFn<T, Arguments extends any[]>(
     key: string,
-    expiresMs: number | null | undefined,
+    options: CacheOptions | number | null,
     fn: (...args: Arguments) => T | Promise<T>,
   ) {
     return async (...args: Arguments): Promise<T> => {
@@ -105,6 +113,11 @@ export function createCache(adapter: CacheAdapter) {
       if (cachedValue != null) {
         return cachedValue;
       }
+
+      const expiresMs =
+        typeof options === 'number' || options == null
+          ? options
+          : options.expiresMs;
 
       const result = await fn(...args);
       await adapter.set(cacheKey, result, expiresMs);
