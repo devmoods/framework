@@ -1,6 +1,7 @@
 import { type RedisClient } from './redis.js';
 
 export interface CacheOptions {
+  key?: string;
   expiresMs?: number | null;
 }
 
@@ -102,12 +103,15 @@ export function createCache(adapter: CacheAdapter) {
   }
 
   function cachedFn<T, Arguments extends any[]>(
-    key: string,
     options: CacheOptions | number | null,
     fn: (...args: Arguments) => T | Promise<T>,
   ) {
     return async (...args: Arguments): Promise<T> => {
-      const cacheKey = `${key}-${Buffer.from(fn.toString()).toString('hex')}-${JSON.stringify(args)}`;
+      const baseKey =
+        typeof options === 'object' && options != null
+          ? options.key
+          : undefined;
+      const cacheKey = `${baseKey ?? Buffer.from(fn.toString()).toString('hex')}-${JSON.stringify(args)}`;
       const cachedValue = await adapter.get(cacheKey);
 
       if (cachedValue != null) {

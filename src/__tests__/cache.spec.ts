@@ -69,7 +69,7 @@ test('cache.wrap', async () => {
 test('cache.decorate', async () => {
   const cache = createCache(createMemoryCacheAdapter());
   let i = 1;
-  const bar = cache.decorate('baz', { expiresMs: 1000 }, (value: string) => {
+  const bar = cache.decorate({}, (value: string) => {
     return value.split('').reverse().join('') + i;
   });
 
