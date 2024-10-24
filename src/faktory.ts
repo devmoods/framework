@@ -15,15 +15,15 @@ export interface JobsOptions {
   faktory?: typeof create;
 }
 
-export type JobContext = Record<string, any>;
+export type AnyJobContext = Record<string, any>;
 
-interface JobOptions {
+export interface JobOptions {
   retry?: number;
   priority?: number;
-  at?: Date;
+  at?: Date | string;
 }
 
-export function createJobs<GlobalContext extends JobContext>({
+export function createJobs<GlobalContext extends AnyJobContext>({
   queueName,
   faktory: createFactory = create,
 }: JobsOptions) {

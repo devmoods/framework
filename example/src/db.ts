@@ -17,18 +17,21 @@ let userId = 1;
 
 type AtLeast<T, K extends keyof T> = Partial<T> & Pick<T, K>;
 
-export async function createUser(user: AtLeast<User, 'email' | 'password'>) {
-  if (USERS.has(user.email!)) {
+export async function createUser(input: AtLeast<User, 'email' | 'password'>) {
+  if (USERS.has(input.email!)) {
     throw Conflict('User already exists');
   }
 
-  USERS.set(user.email!, {
+  const user = {
     id: userId++,
-    name: user.name,
-    email: user.email,
-    password: await hashPassword(user.password),
+    name: input.name,
+    email: input.email,
+    password: await hashPassword(input.password),
     verifiedAt: null,
-  });
+  };
+
+  USERS.set(user.email!, user);
+  return user;
 }
 
 export async function markUserEmailAsVerified(email: string) {

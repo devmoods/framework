@@ -13,6 +13,7 @@ export const pingJob = jobs.job(async function ping() {
 export const sendEmailJob = jobs.job(async function sendEmail(
   options: SendEmailOptions,
 ) {
+  await delay(5000);
   logger.info('sending email', { email: options });
 });
 

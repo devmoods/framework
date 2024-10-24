@@ -104,15 +104,15 @@ app.post(
     },
     required: ['email', 'password'],
   }),
-  route(async (req) => {
+  route<{ email: string; password: string }>(async (req) => {
     // eslint-disable-next-line @typescript-eslint/no-shadow
     const { email, password } = req.body;
-    await createUser({
+    const user = await createUser({
       email,
       password,
     });
 
-    const verificationToken = await auth.createTemporaryToken(email);
+    const verificationToken = await auth.createTemporaryToken(user);
     await sendEmailJob.delay({ to: email, message: verificationToken });
 
     logger.info('user created', { email });
