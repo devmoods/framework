@@ -65,3 +65,20 @@ test('cache.wrap', async () => {
   await cache.clear();
   expect(fn).toHaveBeenCalledTimes(1);
 });
+
+test('cache.decorate', async () => {
+  const cache = createCache(createMemoryCacheAdapter());
+  let i = 1;
+  const bar = cache.decorate('baz', 1000, (value: string) => {
+    return value.split('').reverse().join('') + i;
+  });
+
+  let value = await bar('foo');
+  assertType<string>(value);
+  expect(value).toEqual('oof1');
+
+  i += 1;
+  value = await bar('foo');
+  assertType<string>(value);
+  expect(value).toEqual('oof1');
+});

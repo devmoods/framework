@@ -93,10 +93,31 @@ export function createCache(adapter: CacheAdapter) {
     return result;
   }
 
+  function cachedFn<T, Arguments extends any[]>(
+    key: string,
+    expiresMs: number | null | undefined,
+    fn: (...args: Arguments) => T | Promise<T>,
+  ) {
+    return async (...args: Arguments): Promise<T> => {
+      const cacheKey = `${key}-${Buffer.from(fn.toString()).toString('hex')}-${JSON.stringify(args)}`;
+      const cachedValue = await adapter.get(cacheKey);
+
+      if (cachedValue != null) {
+        return cachedValue;
+      }
+
+      const result = await fn(...args);
+      await adapter.set(cacheKey, result, expiresMs);
+
+      return result;
+    };
+  }
+
   return {
     set: adapter.set.bind(adapter),
     get: adapter.get.bind(adapter),
     clear: adapter.clear.bind(adapter),
     wrap: cached,
+    decorate: cachedFn,
   };
 }
