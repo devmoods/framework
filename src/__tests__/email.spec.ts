@@ -11,12 +11,16 @@ vi.mock('nodemailer', () => {
 });
 
 test('email', async () => {
+  const outbox: Record<string, any>[] = [];
   const email = createEmail({
     senderAddress: 'test@example.com',
     senderName: 'Test',
+    onEmailSent(payload) {
+      outbox.push(payload);
+    },
   });
 
-  expect(email.outbox.at(-1)).toEqual(undefined);
+  expect(outbox.at(-1)).toEqual(undefined);
 
   await email.send({
     to: 'test2@example.com',
@@ -24,7 +28,7 @@ test('email', async () => {
     subject: 'Test',
   });
 
-  expect(email.outbox.at(-1)).toEqual({
+  expect(outbox.at(-1)).toEqual({
     to: 'test2@example.com',
     from: 'Test <test@example.com>',
     text: 'Hello World',
@@ -39,5 +43,5 @@ test('email', async () => {
     });
   }
 
-  expect(email.outbox.length).toEqual(5);
+  expect(outbox.length).toEqual(6);
 });

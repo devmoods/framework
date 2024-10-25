@@ -11,6 +11,7 @@ export interface EmailOptions {
   pass?: string;
   senderName: string;
   senderAddress: string;
+  onEmailSent?: (payload: Record<string, any>) => void | Promise<void>;
 }
 
 export interface SendEmailOptions extends nodemailer.SendMailOptions {
@@ -24,6 +25,7 @@ export function createEmail({
   pass,
   senderName,
   senderAddress,
+  onEmailSent,
 }: EmailOptions) {
   const transporter = nodemailer.createTransport({
     host,
@@ -31,8 +33,6 @@ export function createEmail({
     secure: false,
     auth: { user, pass },
   });
-
-  const outbox: Record<string, any>[] = [];
 
   const send = async ({ to, subject, message, ...rest }: SendEmailOptions) => {
     const payload = {
@@ -45,10 +45,7 @@ export function createEmail({
 
     const result = await transporter.sendMail(payload);
 
-    outbox.push(payload);
-    if (outbox.length > 5) {
-      outbox.shift();
-    }
+    await onEmailSent?.(payload);
 
     logger.info('email-sent', { email: result });
   };
@@ -56,8 +53,5 @@ export function createEmail({
   return {
     send,
     transporter,
-    get outbox() {
-      return outbox;
-    },
   };
 }
