@@ -1,10 +1,10 @@
 import { program } from 'commander';
 import { type Express } from 'express';
-import { parseExpressApp } from 'express-route-parser';
 
 import { hashPassword } from './auth.js';
 import { CLI } from './cli.js';
 import { asCli } from './migrate.js';
+import { parseRoutes } from './routes.js';
 
 type Command = typeof program.command;
 
@@ -30,7 +30,7 @@ export function registerDefaultCommands(app: Express | null) {
     command('routes').action(
       cli.wrap(async () => {
         if (!app) return;
-        const routes = parseExpressApp(app);
+        const routes = parseRoutes(app);
         for (const route of routes) {
           cli.writeLine(
             `${route.method.toLocaleUpperCase().padEnd(5)} ${route.path}\n`,

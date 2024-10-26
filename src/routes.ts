@@ -10,7 +10,11 @@ export function createDocsRouter(
   return route(async () => {
     return {
       ...extras,
-      routes: parseExpressApp(app),
+      routes: parseRoutes(app),
     };
   });
+}
+
+export function parseRoutes(app: Express) {
+  return parseExpressApp(app);
 }
