@@ -87,24 +87,34 @@ test('validateSchema simple', () => {
 });
 
 test('validate middlewares', async () => {
+  const queryCapture = vi.fn();
+  const paramsCapture = vi.fn();
+  const bodyCapture = vi.fn();
+
   const app = express();
   app.use(before());
   app.post(
-    '/:id',
+    '/:siteId/posts/:id',
     validateQuery({
       type: 'object',
       properties: { limit: { type: 'number', maximum: 10 } },
     }),
     validateParams({
       type: 'object',
-      properties: { id: { type: 'string', minLength: 4 } },
+      properties: {
+        siteId: { type: 'number' },
+        id: { type: 'string', minLength: 4 },
+      },
     }),
     validateBody({
       type: 'object',
       properties: { title: { type: 'string' } },
       required: ['title'],
     }),
-    route(() => {
+    route((req) => {
+      queryCapture(req.query);
+      paramsCapture(req.params);
+      bodyCapture(req.body);
       return {};
     }),
   );
@@ -114,7 +124,7 @@ test('validate middlewares', async () => {
   await server.start();
 
   await expect(
-    fetch(`http://localhost:${server.port}/123?limit=11`, {
+    fetch(`http://localhost:${server.port}/1/posts/123?limit=11`, {
       method: 'POST',
       headers: {
         Accept: 'application/json',
@@ -129,7 +139,7 @@ test('validate middlewares', async () => {
   ).resolves.toEqual(400);
 
   await expect(
-    fetch(`http://localhost:${server.port}/123?limit=5`, {
+    fetch(`http://localhost:${server.port}/1/posts/123?limit=5`, {
       method: 'POST',
       headers: {
         Accept: 'application/json',
@@ -144,7 +154,7 @@ test('validate middlewares', async () => {
   ).resolves.toEqual(400);
 
   await expect(
-    fetch(`http://localhost:${server.port}/1234?limit=5`, {
+    fetch(`http://localhost:${server.port}/1/posts/1234?limit=5`, {
       method: 'POST',
       headers: {
         Accept: 'application/json',
@@ -155,4 +165,8 @@ test('validate middlewares', async () => {
       }),
     }).then((r) => r.status),
   ).resolves.toEqual(200);
+
+  expect(queryCapture).toHaveBeenCalledWith({ limit: 5 });
+  expect(paramsCapture).toHaveBeenCalledWith({ siteId: 1, id: '1234' });
+  expect(bodyCapture).toHaveBeenCalledWith({ title: 'test' });
 });

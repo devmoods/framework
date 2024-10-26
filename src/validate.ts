@@ -78,13 +78,18 @@ export function validateQuery(schema: ValidationSchema): RequestHandler {
 
 export function validateParams(schema: ValidationSchema): RequestHandler {
   const validate = compileValidateSchema(schema, { coerceTypes: true });
-  return (req, res, next) => {
+
+  const middleware = (req: Request, res: Response, next: NextFunction) => {
     const result = validate(req.params);
     if (!result.isValid) {
       return next(BadRequest({ params: result.errors }));
     }
     next();
   };
+
+  middleware.metadata = { paramsSchema: schema };
+
+  return middleware;
 }
 
 export type ValidationResult =
