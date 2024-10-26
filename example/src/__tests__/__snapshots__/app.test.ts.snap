@@ -4,6 +4,7 @@ exports[`docs 1`] = `
 {
   "routes": [
     {
+      "body": null,
       "method": "GET",
       "params": {
         "properties": {},
@@ -11,8 +12,10 @@ exports[`docs 1`] = `
         "type": "object",
       },
       "path": "/auth/me",
+      "query": null,
     },
     {
+      "body": null,
       "method": "GET",
       "params": {
         "properties": {},
@@ -20,8 +23,10 @@ exports[`docs 1`] = `
         "type": "object",
       },
       "path": "/auth/logout",
+      "query": null,
     },
     {
+      "body": null,
       "method": "GET",
       "params": {
         "properties": {
@@ -35,8 +40,10 @@ exports[`docs 1`] = `
         "type": "object",
       },
       "path": "/auth/reset/:token",
+      "query": null,
     },
     {
+      "body": null,
       "method": "GET",
       "params": {
         "properties": {},
@@ -44,6 +51,7 @@ exports[`docs 1`] = `
         "type": "object",
       },
       "path": "/auth/token/refresh",
+      "query": null,
     },
     {
       "body": {
@@ -68,6 +76,7 @@ exports[`docs 1`] = `
         "type": "object",
       },
       "path": "/auth/login",
+      "query": null,
     },
     {
       "body": {
@@ -95,6 +104,7 @@ exports[`docs 1`] = `
         "type": "object",
       },
       "path": "/auth/change-password",
+      "query": null,
     },
     {
       "body": {
@@ -116,6 +126,7 @@ exports[`docs 1`] = `
         "type": "object",
       },
       "path": "/auth/verify-email-request",
+      "query": null,
     },
     {
       "body": {
@@ -143,6 +154,7 @@ exports[`docs 1`] = `
         "type": "object",
       },
       "path": "/auth/verify-email",
+      "query": null,
     },
     {
       "body": {
@@ -164,8 +176,10 @@ exports[`docs 1`] = `
         "type": "object",
       },
       "path": "/auth/reset",
+      "query": null,
     },
     {
+      "body": null,
       "method": "GET",
       "params": {
         "properties": {},
@@ -173,6 +187,7 @@ exports[`docs 1`] = `
         "type": "object",
       },
       "path": "/",
+      "query": null,
     },
     {
       "body": {
@@ -199,6 +214,7 @@ exports[`docs 1`] = `
         "type": "object",
       },
       "path": "/users",
+      "query": null,
     },
     {
       "body": {
@@ -225,8 +241,10 @@ exports[`docs 1`] = `
         "type": "object",
       },
       "path": "/posts",
+      "query": null,
     },
     {
+      "body": null,
       "method": "PUT",
       "params": {
         "properties": {
@@ -240,8 +258,10 @@ exports[`docs 1`] = `
         "type": "object",
       },
       "path": "/posts/:id",
+      "query": null,
     },
     {
+      "body": null,
       "method": "DELETE",
       "params": {
         "properties": {
@@ -255,8 +275,10 @@ exports[`docs 1`] = `
         "type": "object",
       },
       "path": "/posts/:id",
+      "query": null,
     },
     {
+      "body": null,
       "method": "GET",
       "params": {
         "properties": {},
@@ -276,6 +298,7 @@ exports[`docs 1`] = `
       },
     },
     {
+      "body": null,
       "method": "GET",
       "params": {
         "properties": {
@@ -289,8 +312,10 @@ exports[`docs 1`] = `
         "type": "object",
       },
       "path": "/params/:limit",
+      "query": null,
     },
     {
+      "body": null,
       "method": "GET",
       "params": {
         "properties": {},
@@ -298,8 +323,10 @@ exports[`docs 1`] = `
         "type": "object",
       },
       "path": "/return-status-code",
+      "query": null,
     },
     {
+      "body": null,
       "method": "GET",
       "params": {
         "properties": {},
@@ -307,8 +334,10 @@ exports[`docs 1`] = `
         "type": "object",
       },
       "path": "/auth-header",
+      "query": null,
     },
     {
+      "body": null,
       "method": "GET",
       "params": {
         "properties": {},
@@ -316,8 +345,10 @@ exports[`docs 1`] = `
         "type": "object",
       },
       "path": "/text-plain",
+      "query": null,
     },
     {
+      "body": null,
       "method": "POST",
       "params": {
         "properties": {},
@@ -325,8 +356,10 @@ exports[`docs 1`] = `
         "type": "object",
       },
       "path": "/email",
+      "query": null,
     },
     {
+      "body": null,
       "method": "GET",
       "params": {
         "properties": {},

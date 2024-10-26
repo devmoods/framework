@@ -51,6 +51,10 @@ const buildPathParamsSchema = (pathParams: Parameter[]) => {
     }
   }
 
+  if (params.length === 0) {
+    return null;
+  }
+
   return {
     type: 'object',
     properties: Object.fromEntries(params.map((p) => [p, { type: 'string' }])),

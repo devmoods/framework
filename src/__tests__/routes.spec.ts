@@ -19,11 +19,7 @@ test('parseRoutes()', () => {
     {
       path: '/',
       method: 'GET',
-      params: {
-        type: 'object',
-        properties: {},
-        required: [],
-      },
+      params: null,
       query: null,
       body: null,
     },
@@ -78,11 +74,7 @@ test('parseRoutes() validation schemas', () => {
     {
       path: '/users',
       method: 'POST',
-      params: {
-        type: 'object',
-        properties: {},
-        required: [],
-      },
+      params: null,
       query: {
         type: 'object',
         properties: { key: { type: 'number' } },
