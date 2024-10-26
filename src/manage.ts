@@ -27,15 +27,21 @@ export function registerDefaultCommands(app: Express | null) {
   });
 
   registerManagementCommand((command, cli) =>
-    command('routes').action(
-      cli.wrap(async () => {
-        if (!app) return;
-        const routes = parseRoutes(app);
-        for (const route of routes) {
-          cli.writeLine(`${route.method.padEnd(7)} ${route.path}\n`);
-        }
-      }),
-    ),
+    command('routes')
+      .option('--openapi', 'Output OpenAPI schema')
+      .action(
+        cli.wrap(async (options: { openapi: boolean }) => {
+          if (!app) return;
+          if (options.openapi) {
+            console.error('Not implemented yet');
+          } else {
+            const routes = parseRoutes(app);
+            for (const route of routes) {
+              cli.writeLine(`${route.method.padEnd(7)} ${route.path}\n`);
+            }
+          }
+        }),
+      ),
   );
 
   registerManagementCommand((command, cli) => {
