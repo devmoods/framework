@@ -1,5 +1,10 @@
 import _Ajv, { type ErrorObject, type Options } from 'ajv';
-import { type RequestHandler } from 'express';
+import {
+  type NextFunction,
+  type RequestHandler,
+  type Request,
+  type Response,
+} from 'express';
 
 import { BadRequest } from './errors.js';
 
@@ -42,24 +47,29 @@ export type ValidationSchema =
 
 export function validateBody(schema: ValidationSchema): RequestHandler {
   const validate = compileValidateSchema(schema);
-  return (req, res, next) => {
+  const middleware = (req: Request, res: Response, next: NextFunction) => {
     const result = validate(req.body);
     if (!result.isValid) {
       return next(BadRequest({ body: result.errors }));
     }
     next();
   };
+
+  return middleware;
 }
 
 export function validateQuery(schema: ValidationSchema): RequestHandler {
   const validate = compileValidateSchema(schema, { coerceTypes: true });
-  return (req, res, next) => {
+
+  const middleware = (req: Request, res: Response, next: NextFunction) => {
     const result = validate(req.query);
     if (!result.isValid) {
       return next(BadRequest({ query: result.errors }));
     }
     next();
   };
+
+  return middleware;
 }
 
 export function validateParams(schema: ValidationSchema): RequestHandler {

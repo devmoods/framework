@@ -32,9 +32,7 @@ export function registerDefaultCommands(app: Express | null) {
         if (!app) return;
         const routes = parseRoutes(app);
         for (const route of routes) {
-          cli.writeLine(
-            `${route.method.toLocaleUpperCase().padEnd(5)} ${route.path}\n`,
-          );
+          cli.writeLine(`${route.method.padEnd(7)} ${route.path}\n`);
         }
       }),
     ),

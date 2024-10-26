@@ -154,6 +154,20 @@ app.post(
   }),
 );
 
+app.put(
+  '/posts/:id',
+  route(async () => {
+    return 200;
+  }),
+);
+
+app.delete(
+  '/posts/:id',
+  route(async () => {
+    return 204;
+  }),
+);
+
 app.get(
   '/paginated',
   validateQuery({

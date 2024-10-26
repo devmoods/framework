@@ -1,0 +1,413 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`docs 1`] = `
+{
+  "routes": [
+    {
+      "body": {},
+      "method": "GET",
+      "params": {
+        "properties": {},
+        "required": [],
+        "type": "object",
+      },
+      "path": "/auth/me",
+      "query": {},
+    },
+    {
+      "body": {},
+      "method": "GET",
+      "params": {
+        "properties": {},
+        "required": [],
+        "type": "object",
+      },
+      "path": "/auth/logout",
+      "query": {},
+    },
+    {
+      "body": {},
+      "method": "GET",
+      "params": {
+        "properties": {
+          "token": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "token",
+        ],
+        "type": "object",
+      },
+      "path": "/auth/reset/:token",
+      "query": {},
+    },
+    {
+      "body": {},
+      "method": "GET",
+      "params": {
+        "properties": {},
+        "required": [],
+        "type": "object",
+      },
+      "path": "/auth/token/refresh",
+      "query": {},
+    },
+    {
+      "body": {},
+      "metadata": {
+        "body": {
+          "properties": {
+            "email": {
+              "type": "string",
+            },
+            "password": {
+              "type": "string",
+            },
+          },
+          "required": [
+            "email",
+            "password",
+          ],
+          "type": "object",
+        },
+      },
+      "method": "POST",
+      "params": {
+        "properties": {},
+        "required": [],
+        "type": "object",
+      },
+      "path": "/auth/login",
+      "query": {},
+    },
+    {
+      "body": {},
+      "metadata": {
+        "body": {
+          "properties": {
+            "password": {
+              "minLength": 8,
+              "type": "string",
+            },
+            "token": {
+              "maxLength": 256,
+              "minLength": 50,
+              "type": "string",
+            },
+          },
+          "required": [
+            "token",
+            "password",
+          ],
+          "type": "object",
+        },
+      },
+      "method": "POST",
+      "params": {
+        "properties": {},
+        "required": [],
+        "type": "object",
+      },
+      "path": "/auth/change-password",
+      "query": {},
+    },
+    {
+      "body": {},
+      "metadata": {
+        "body": {
+          "properties": {
+            "email": {
+              "minLength": 4,
+              "type": "string",
+            },
+          },
+          "required": [
+            "email",
+          ],
+          "type": "object",
+        },
+      },
+      "method": "POST",
+      "params": {
+        "properties": {},
+        "required": [],
+        "type": "object",
+      },
+      "path": "/auth/verify-email-request",
+      "query": {},
+    },
+    {
+      "body": {},
+      "metadata": {
+        "body": {
+          "properties": {
+            "email": {
+              "minLength": 4,
+              "type": "string",
+            },
+            "token": {
+              "maxLength": 256,
+              "minLength": 50,
+              "type": "string",
+            },
+          },
+          "required": [
+            "token",
+            "email",
+          ],
+          "type": "object",
+        },
+      },
+      "method": "POST",
+      "params": {
+        "properties": {},
+        "required": [],
+        "type": "object",
+      },
+      "path": "/auth/verify-email",
+      "query": {},
+    },
+    {
+      "body": {},
+      "metadata": {
+        "body": {
+          "properties": {
+            "email": {
+              "minLength": 4,
+              "type": "string",
+            },
+          },
+          "required": [
+            "email",
+          ],
+          "type": "object",
+        },
+      },
+      "method": "POST",
+      "params": {
+        "properties": {},
+        "required": [],
+        "type": "object",
+      },
+      "path": "/auth/reset",
+      "query": {},
+    },
+    {
+      "body": {},
+      "method": "GET",
+      "params": {
+        "properties": {},
+        "required": [],
+        "type": "object",
+      },
+      "path": "/",
+      "query": {},
+    },
+    {
+      "body": {},
+      "metadata": {
+        "body": {
+          "properties": {
+            "email": {
+              "minLength": 3,
+              "type": "string",
+            },
+            "password": {
+              "minLength": 8,
+              "type": "string",
+            },
+          },
+          "required": [
+            "email",
+            "password",
+          ],
+          "type": "object",
+        },
+      },
+      "method": "POST",
+      "params": {
+        "properties": {},
+        "required": [],
+        "type": "object",
+      },
+      "path": "/users",
+      "query": {},
+    },
+    {
+      "body": {},
+      "metadata": {
+        "body": {
+          "properties": {
+            "content": {
+              "minLength": 3,
+              "type": "string",
+            },
+            "title": {
+              "minLength": 3,
+              "type": "string",
+            },
+          },
+          "required": [
+            "title",
+            "content",
+          ],
+          "type": "object",
+        },
+      },
+      "method": "POST",
+      "params": {
+        "properties": {},
+        "required": [],
+        "type": "object",
+      },
+      "path": "/posts",
+      "query": {},
+    },
+    {
+      "body": {},
+      "method": "PUT",
+      "params": {
+        "properties": {
+          "id": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "id",
+        ],
+        "type": "object",
+      },
+      "path": "/posts/:id",
+      "query": {},
+    },
+    {
+      "body": {},
+      "method": "DELETE",
+      "params": {
+        "properties": {
+          "id": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "id",
+        ],
+        "type": "object",
+      },
+      "path": "/posts/:id",
+      "query": {},
+    },
+    {
+      "body": {},
+      "metadata": {
+        "query": {
+          "properties": {
+            "limit": {
+              "maximum": 50,
+              "minimum": 1,
+              "type": "integer",
+            },
+          },
+          "type": "object",
+        },
+      },
+      "method": "GET",
+      "params": {
+        "properties": {},
+        "required": [],
+        "type": "object",
+      },
+      "path": "/paginated",
+      "query": {},
+    },
+    {
+      "body": {},
+      "method": "GET",
+      "params": {
+        "properties": {
+          "limit": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "limit",
+        ],
+        "type": "object",
+      },
+      "path": "/params/:limit",
+      "query": {},
+    },
+    {
+      "body": {},
+      "method": "GET",
+      "params": {
+        "properties": {},
+        "required": [],
+        "type": "object",
+      },
+      "path": "/return-status-code",
+      "query": {},
+    },
+    {
+      "body": {},
+      "method": "GET",
+      "params": {
+        "properties": {},
+        "required": [],
+        "type": "object",
+      },
+      "path": "/auth-header",
+      "query": {},
+    },
+    {
+      "body": {},
+      "method": "GET",
+      "params": {
+        "properties": {},
+        "required": [],
+        "type": "object",
+      },
+      "path": "/text-plain",
+      "query": {},
+    },
+    {
+      "body": {},
+      "method": "POST",
+      "params": {
+        "properties": {},
+        "required": [],
+        "type": "object",
+      },
+      "path": "/email",
+      "query": {},
+    },
+    {
+      "body": {},
+      "metadata": {
+        "query": {
+          "properties": {
+            "type": {
+              "enum": [
+                "live",
+                "ready",
+              ],
+              "type": "string",
+            },
+          },
+          "type": "object",
+        },
+      },
+      "method": "GET",
+      "params": {
+        "properties": {},
+        "required": [],
+        "type": "object",
+      },
+      "path": "/health",
+      "query": {},
+    },
+  ],
+  "version": 1,
+}
+`;
