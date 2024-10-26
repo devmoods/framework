@@ -43,6 +43,7 @@ export class CLI {
         await action(...args);
         this.greenLine(
           `Command succeeded in ${timer.getDuration().toFixed(4)}s`,
+          stderr,
         );
       } catch (error: any) {
         this.redLine(error.message);
