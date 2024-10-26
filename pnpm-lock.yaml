@@ -68,9 +68,6 @@ importers:
       express:
         specifier: ^4.21.1
         version: 4.21.1
-      express-route-parser:
-        specifier: ^1.0.5
-        version: 1.0.5(@types/express@5.0.0)(express@4.21.1)
       helmet:
         specifier: ^8.0.0
         version: 8.0.0
@@ -1838,12 +1835,6 @@ packages:
   etag@1.8.1:
     resolution: {integrity: sha512-aIL5Fx7mawVa300al2BnEE4iNvo1qETxLrPI/o05L7z6go7fCw1J6EQmbK4FmJ2AS7kgVF/KEZWufBfdClMcPg==}
     engines: {node: '>= 0.6'}
-
-  express-route-parser@1.0.5:
-    resolution: {integrity: sha512-twfGYnLWH/KD5EtgXI2XokhavhRMxr5f24F7zNrr7bWvm4cGu5opnAfwHH4fFo7/J2FaelmfyM5BNnL1q4vHVw==}
-    peerDependencies:
-      '@types/express': ^4.x
-      express: ^4.x
 
   express@4.21.1:
     resolution: {integrity: sha512-YSFlK1Ee0/GC8QaO91tHcDxJiE/X4FbpAyQWkxAvG6AXCuR65YzK8ua6D9hvi/TzUfZMpc+BwuM1IPw8fmQBiQ==}
@@ -5186,11 +5177,6 @@ snapshots:
   esutils@2.0.3: {}
 
   etag@1.8.1: {}
-
-  express-route-parser@1.0.5(@types/express@5.0.0)(express@4.21.1):
-    dependencies:
-      '@types/express': 5.0.0
-      express: 4.21.1
 
   express@4.21.1:
     dependencies:

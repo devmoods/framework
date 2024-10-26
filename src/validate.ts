@@ -55,6 +55,8 @@ export function validateBody(schema: ValidationSchema): RequestHandler {
     next();
   };
 
+  middleware.metadata = { bodySchema: schema };
+
   return middleware;
 }
 
@@ -68,6 +70,8 @@ export function validateQuery(schema: ValidationSchema): RequestHandler {
     }
     next();
   };
+
+  middleware.metadata = { querySchema: schema };
 
   return middleware;
 }
