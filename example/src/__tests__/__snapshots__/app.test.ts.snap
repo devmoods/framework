@@ -150,6 +150,13 @@ exports[`docs 1`] = `
       "body": null,
       "method": "GET",
       "params": null,
+      "path": "/csrf",
+      "query": null,
+    },
+    {
+      "body": null,
+      "method": "GET",
+      "params": null,
       "path": "/",
       "query": null,
     },

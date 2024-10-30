@@ -25,6 +25,8 @@ import {
   validateBody,
   validateParams,
   validateQuery,
+  generateCsrfToken,
+  csrfExcempt,
 } from '../../dist/index.js';
 
 export const app = express();
@@ -77,9 +79,16 @@ export const auth = createAuth<User>({
 });
 
 app.set('trust proxy', true);
-app.use(before({ cookies: true }));
+app.use(before({ cookies: true, csrf: true }));
 app.use('/docs', createDocsRouter(app, { version: 1 }));
 app.use('/auth', auth.createRouter());
+
+app.get(
+  '/csrf',
+  route((req, res) => {
+    return { token: generateCsrfToken(req, res) };
+  }),
+);
 
 app.get(
   '/',
@@ -87,7 +96,7 @@ app.get(
   route(async () => {
     const posts = await redisCache.wrap('posts', 5000, async () => {
       await delay(1000);
-      return postgres.all<{ title: string }>(sql`SELECT * FROM posts`);
+      return [];
     });
 
     return [200, posts];
@@ -123,6 +132,7 @@ app.post(
 
 app.post(
   '/posts',
+  csrfExcempt(),
   validateBody({
     type: 'object',
     properties: {

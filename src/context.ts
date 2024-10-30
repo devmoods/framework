@@ -6,9 +6,11 @@ import { v4 as uuid } from 'uuid';
 const requestContext = new AsyncLocalStorage<Map<string, any>>();
 
 const REQUEST_ID = 'requestId';
+const CSRF_REQUIRED = 'csrfProtectionEnabled';
 
 export interface RequestContextOptions {
   getRequestId?: (req: Request) => string | undefined;
+  csrf?: boolean;
 }
 
 /**
@@ -16,6 +18,7 @@ export interface RequestContextOptions {
  */
 export function withRequestContext({
   getRequestId = (req) => req.headers['X-Request-ID'] as string | undefined,
+  csrf,
 }: RequestContextOptions = {}): RequestHandler {
   return (req, res, next) => {
     const requestId = getRequestId(req) || uuid();
@@ -23,6 +26,7 @@ export function withRequestContext({
       const store = requestContext.getStore();
       if (store) {
         store.set(REQUEST_ID, requestId);
+        store.set(CSRF_REQUIRED, csrf);
       }
       next();
     });
@@ -51,4 +55,12 @@ export function setContext<T>(key: string, value: T) {
 
 export function useRequestId() {
   return useContext<string>(REQUEST_ID);
+}
+
+export function setCsrfProtectionEnabled(enabled: boolean) {
+  setContext(CSRF_REQUIRED, enabled);
+}
+
+export function useCsrfProtectionEnabled() {
+  return useContext<boolean>(CSRF_REQUIRED);
 }

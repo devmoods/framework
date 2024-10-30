@@ -10,6 +10,7 @@ import {
 import helmet from 'helmet';
 
 import { withRequestContext } from './context.js';
+import { doubleCsrfProtection } from './csrf.js';
 import { NotFound } from './errors.js';
 import { getLogger } from './logger.js';
 import { startTimer } from './utils.js';
@@ -35,6 +36,7 @@ export interface BeforeMiddlewareOptions {
   cookies?: boolean;
   helmet?: boolean;
   json?: boolean;
+  csrf?: boolean;
   allowUnsafeInlineScripts?: boolean;
   cspDirectives?: (
     defaults: BeforeMiddlewareCSPDirectives,
@@ -48,12 +50,13 @@ export function before({
   cookies = false,
   helmet: useHelmet = true,
   json: useJson = true,
+  csrf = false,
   allowUnsafeInlineScripts = false,
   cspDirectives = (x) => x,
 }: BeforeMiddlewareOptions = {}) {
   return compose(
     [
-      withRequestContext(),
+      withRequestContext({ csrf }),
       logRequestDuration(),
       useHelmet &&
         helmet({
@@ -85,7 +88,7 @@ export function before({
           },
         }),
       useJson && jsonParser(),
-      cookies && cookieParser(),
+      (cookies || csrf) && cookieParser(),
       analyticsProxy(),
     ].filter(Boolean),
   );
@@ -178,7 +181,9 @@ export function asyncMiddleware<
     RequestBody,
     RequestQuery
   > = (req, res, next) => {
-    return Promise.resolve(fn(req, res, next))
+    return Promise.resolve()
+      .then(doubleCsrfProtection(req))
+      .then(() => fn(req, res, next))
       .then((result: unknown) => {
         if (
           Array.isArray(result) &&

@@ -1,0 +1,126 @@
+import { CookieAccessInfo } from 'cookiejar';
+import express from 'express';
+import request from 'supertest';
+
+import { csrfExcempt, generateCsrfToken } from '../csrf.js';
+import { errorHandler } from '../errors.js';
+import { after, before, route } from '../middleware.js';
+
+const createApp = (overwriteCsrf: boolean = false) => {
+  const app = express();
+  app.use(before({ csrf: true }));
+
+  app.get(
+    '/',
+    csrfExcempt(),
+    route((req, res) => {
+      const token = generateCsrfToken(req, res, { overwrite: overwriteCsrf });
+      return { token };
+    }),
+  );
+
+  app.post(
+    '/',
+    csrfExcempt(),
+    route(() => {
+      return 201;
+    }),
+  );
+
+  app.post(
+    '/w',
+    route(() => {
+      return 201;
+    }),
+  );
+
+  app.use(after());
+  app.use(errorHandler());
+
+  return app;
+};
+
+test('csrf', async () => {
+  const app = createApp();
+  const agent = request.agent(app);
+
+  let response = await agent.post('/');
+  expect(response.status).toBe(201);
+
+  response = await agent.post('/w');
+  expect(response.status).toBe(403);
+  expect(response.body).toMatchInlineSnapshot(`
+    {
+      "detail": "Missing CSRF cookie",
+      "status": 403,
+      "title": "Forbidden",
+      "type": "/api/problems/forbidden",
+    }
+  `);
+
+  response = await agent.get('/');
+  expect(response.status).toBe(200);
+  const csrfToken = response.body.token;
+  expect(csrfToken).toBeDefined();
+
+  const cookie = agent.jar.getCookie(
+    '__Host-devmoods.x-csrf-token',
+    CookieAccessInfo.All,
+  )!;
+  expect(cookie).toBeDefined();
+  expect(cookie.path).toEqual('/');
+
+  response = await agent.post('/w');
+  expect(response.status).toBe(403);
+  expect(response.body).toMatchInlineSnapshot(`
+    {
+      "detail": "Missing CSRF token",
+      "status": 403,
+      "title": "Forbidden",
+      "type": "/api/problems/forbidden",
+    }
+  `);
+
+  response = await agent.post('/w').set('X-CSRF-Token', 'fuck');
+  expect(response.status).toBe(403);
+  expect(response.body.detail).toEqual('CSRF token mismatch');
+
+  response = await agent.post('/w').set('X-CSRF-Token', csrfToken);
+  expect(response.status).toBe(201);
+});
+
+test('csrf unique', async () => {
+  const app = createApp();
+  const numAgents = 6;
+
+  const tokens = await Promise.all(
+    Array.from({ length: numAgents }).map(() =>
+      request
+        .agent(app)
+        .get('/')
+        .then((r) => r.body.token),
+    ),
+  );
+
+  expect(tokens.length).toEqual(numAgents);
+  expect(new Set(tokens).size).toEqual(numAgents);
+});
+
+test.each([true, false])(
+  'csrf same agent (overwrite=%s)',
+  async (overwrite) => {
+    const app = createApp(overwrite);
+    const numRequests = 6;
+
+    const agent = request.agent(app);
+
+    const tokens = [];
+    for (let i = 0; i < numRequests; i++) {
+      const token = await agent.get('/').then((r) => r.body.token);
+      tokens.push(token);
+    }
+
+    expect(tokens.length).toEqual(numRequests);
+    expect(new Set(tokens).size).toEqual(overwrite ? numRequests : 1);
+  },
+);

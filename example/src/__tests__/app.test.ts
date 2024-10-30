@@ -143,25 +143,39 @@ test('parse authorization header', async () => {
 test('auth me', async () => {
   const { app } = await createServer();
 
-  await request(app).post('/users').send({
+  const agent = request.agent(app);
+
+  let response = await agent.get('/csrf');
+  const csrfToken = response.body.token;
+  expect(csrfToken).toBeTruthy();
+
+  await agent.post('/users').set('X-CSRF-Token', csrfToken).send({
     email: 'test@example.com',
     password: '12345678',
   });
-  let response = await request(app).post('/auth/login').send({
-    email: 'test@example.com',
-    password: '12345678',
-  });
+
+  response = await agent
+    .post('/auth/login')
+    .set('X-CSRF-Token', csrfToken)
+    .send({
+      email: 'test@example.com',
+      password: '12345678',
+    });
 
   expect(response.status).toEqual(201);
 
   const token = response.body.token;
   expect(token).toBeTruthy();
 
-  response = await request(app).get('/auth/me');
+  // Same cookie
+  response = await agent.get('/auth/me');
+  expect(response.status).toEqual(200);
 
+  // No cookie
+  response = await request(app).get('/auth/me');
   expect(response.status).toEqual(401);
 
-  response = await request(app)
+  response = await agent
     .get('/auth/me')
     .set('Authorization', `Bearer ${token}`);
 
@@ -171,15 +185,24 @@ test('auth me', async () => {
 test('auth refresh', async () => {
   const { app } = await createServer();
 
-  await request(app).post('/users').send({
+  const agent = request.agent(app);
+
+  let response = await agent.get('/csrf');
+  const csrfToken = response.body.token;
+  expect(csrfToken).toBeTruthy();
+
+  await agent.post('/users').set('X-CSRF-Token', csrfToken).send({
     email: 'test@example.com',
     password: '12345678',
   });
 
-  let response = await request(app).post('/auth/login').send({
-    email: 'test@example.com',
-    password: '12345678',
-  });
+  response = await agent
+    .post('/auth/login')
+    .set('X-CSRF-Token', csrfToken)
+    .send({
+      email: 'test@example.com',
+      password: '12345678',
+    });
 
   expect(response.status).toEqual(201);
 
@@ -203,9 +226,18 @@ test('auth refresh', async () => {
 test('auth reset', async () => {
   const { app } = await createServer();
 
-  const response = await request(app).post('/auth/reset').send({
-    email: 'invalid@example.com',
-  });
+  const agent = request.agent(app);
+
+  let response = await agent.get('/csrf');
+  const csrfToken = response.body.token;
+  expect(csrfToken).toBeTruthy();
+
+  response = await agent
+    .post('/auth/reset')
+    .set('X-CSRF-Token', csrfToken)
+    .send({
+      email: 'invalid@example.com',
+    });
 
   expect(response.status).toEqual(202);
 });
@@ -213,25 +245,40 @@ test('auth reset', async () => {
 test('auth verify-email-request', async () => {
   const { app } = await createServer();
 
-  await request(app).post('/users').send({
+  const agent = request.agent(app);
+
+  let response = await agent.get('/csrf');
+  const csrfToken = response.body.token;
+  expect(csrfToken).toBeTruthy();
+
+  await agent.post('/users').set('X-CSRF-Token', csrfToken).send({
     email: 'test@example.com',
     password: '12345678',
   });
 
-  let response = await request(app).post('/auth/login').send({
-    email: 'test@example.com',
-    password: '12345678',
-  });
+  response = await agent
+    .post('/auth/login')
+    .set('X-CSRF-Token', csrfToken)
+    .send({
+      email: 'test@example.com',
+      password: '12345678',
+    });
 
-  response = await request(app).post('/auth/verify-email-request').send({
-    email: 'test@example.com',
-  });
+  response = await agent
+    .post('/auth/verify-email-request')
+    .set('X-CSRF-Token', csrfToken)
+    .send({
+      email: 'test@example.com',
+    });
 
   expect(response.status).toEqual(202);
 
-  response = await request(app).post('/auth/verify-email-request').send({
-    email: 'invalid@example.com',
-  });
+  response = await agent
+    .post('/auth/verify-email-request')
+    .set('X-CSRF-Token', csrfToken)
+    .send({
+      email: 'invalid@example.com',
+    });
 
   expect(response.status).toEqual(404);
 });
