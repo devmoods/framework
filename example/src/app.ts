@@ -96,7 +96,7 @@ app.get(
   route(async () => {
     const posts = await redisCache.wrap('posts', 5000, async () => {
       await delay(1000);
-      return [];
+      return postgres.all<{ title: string }>(sql`SELECT * FROM posts`);
     });
 
     return [200, posts];
@@ -156,7 +156,7 @@ app.post(
       return result;
     });
 
-    postSlackMessageJob.delay({
+    await postSlackMessageJob.delay({
       message: `New post created with title ${title}`,
     });
 
