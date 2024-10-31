@@ -26,7 +26,7 @@ import {
   validateParams,
   validateQuery,
   generateCsrfToken,
-  csrfExcempt,
+  csrf,
 } from '../../dist/index.js';
 
 export const app = express();
@@ -132,7 +132,7 @@ app.post(
 
 app.post(
   '/posts',
-  csrfExcempt(),
+  csrf({ excempt: true }),
   validateBody({
     type: 'object',
     properties: {

@@ -2,18 +2,19 @@ import { createHash, randomBytes } from 'node:crypto';
 
 import { type RequestHandler, type Request, type Response } from 'express';
 
-import {
-  setContext,
-  setCsrfProtectionEnabled,
-  useContext,
-  useCsrfProtectionEnabled,
-} from './context.js';
+import { setContext, useContext } from './context.js';
 import { Forbidden } from './errors.js';
 import { readEnv } from './utils.js';
 
-export function csrfExcempt(): RequestHandler {
-  return async (req, res, next) => {
-    setCsrfProtectionEnabled(false);
+export interface CsrfMiddlewareOptions {
+  excempt?: boolean;
+}
+
+export function csrf({
+  excempt = false,
+}: CsrfMiddlewareOptions = {}): RequestHandler {
+  return (req, res, next) => {
+    setCsrfProtectionEnabled(!excempt);
     next();
   };
 }
@@ -26,6 +27,16 @@ export function setCsrfIdentifier(identifier: string) {
 
 export function useCsrfIdentifier() {
   return useContext<string>(CSRF_IDENTIFIER_CONTEXT_KEY) ?? '';
+}
+
+const CSRF_REQUIRED = '@csrfProtectionEnabled';
+
+export function setCsrfProtectionEnabled(enabled: boolean) {
+  setContext(CSRF_REQUIRED, enabled);
+}
+
+export function useCsrfProtectionEnabled() {
+  return useContext<boolean>(CSRF_REQUIRED);
 }
 
 const ignoredMethods = new Set(['GET', 'HEAD', 'OPTIONS']);

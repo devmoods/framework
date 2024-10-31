@@ -2,7 +2,7 @@ import { CookieAccessInfo } from 'cookiejar';
 import express from 'express';
 import request from 'supertest';
 
-import { csrfExcempt, generateCsrfToken, setCsrfIdentifier } from '../csrf.js';
+import { csrf, generateCsrfToken, setCsrfIdentifier } from '../csrf.js';
 import { errorHandler } from '../errors.js';
 import { after, before, route } from '../middleware.js';
 
@@ -17,7 +17,7 @@ const createApp = (overwriteCsrf: boolean = false) => {
 
   app.get(
     '/',
-    csrfExcempt(),
+    csrf({ excempt: true }),
     route((req, res) => {
       const token = generateCsrfToken(req, res, { overwrite: overwriteCsrf });
       return { token };
@@ -26,7 +26,7 @@ const createApp = (overwriteCsrf: boolean = false) => {
 
   app.post(
     '/',
-    csrfExcempt(),
+    csrf({ excempt: true }),
     route(() => {
       return 201;
     }),

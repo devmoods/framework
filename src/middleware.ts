@@ -10,7 +10,7 @@ import {
 import helmet from 'helmet';
 
 import { withRequestContext } from './context.js';
-import { doubleCsrfProtection } from './csrf.js';
+import { csrf, doubleCsrfProtection } from './csrf.js';
 import { NotFound } from './errors.js';
 import { getLogger } from './logger.js';
 import { startTimer } from './utils.js';
@@ -50,13 +50,14 @@ export function before({
   cookies = false,
   helmet: useHelmet = true,
   json: useJson = true,
-  csrf = false,
+  csrf: useCsrf = false,
   allowUnsafeInlineScripts = false,
   cspDirectives = (x) => x,
 }: BeforeMiddlewareOptions = {}) {
   return compose(
     [
-      withRequestContext({ csrf }),
+      withRequestContext(),
+      useCsrf && csrf(),
       logRequestDuration(),
       useHelmet &&
         helmet({
@@ -88,7 +89,7 @@ export function before({
           },
         }),
       useJson && jsonParser(),
-      (cookies || csrf) && cookieParser(),
+      (cookies || useCsrf) && cookieParser(),
       analyticsProxy(),
     ].filter(Boolean),
   );
