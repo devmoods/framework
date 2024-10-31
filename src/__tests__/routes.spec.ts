@@ -8,6 +8,7 @@ test('parseRoutes()', () => {
   const app = express();
   expect(parseRoutes(app)).toEqual([]);
 
+  /* c8 ignore next 6 */
   app.get(
     '/',
     route(() => {
@@ -30,6 +31,7 @@ test('parseRoutes() with params', () => {
   const app = express();
   expect(parseRoutes(app)).toEqual([]);
 
+  /* c8 ignore next 6 */
   app.get(
     '/users/:id',
     route(() => {
@@ -54,6 +56,7 @@ test('parseRoutes() with params', () => {
 
 test('parseRoutes() validation schemas', () => {
   const app = express();
+
   app.post(
     '/users',
     validateBody({
@@ -65,6 +68,7 @@ test('parseRoutes() validation schemas', () => {
       type: 'object',
       properties: { key: { type: 'number' } },
     }),
+    /* c8 ignore next 3 */
     route(() => {
       return 201;
     }),

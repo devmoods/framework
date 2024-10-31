@@ -39,6 +39,13 @@ test('faktory job options', async () => {
   });
 });
 
+test('faktory job bad fn', () => {
+  const jobs = createJobs({ queueName: 'example' });
+  expect(() => jobs.job({}, undefined)).toThrowError(
+    'job() must get a function as the first or second argument',
+  );
+});
+
 test('faktory: execute error', async () => {
   const jobs = createJobs({ queueName: 'test' });
   const send = jobs.job(async function foo() {

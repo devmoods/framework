@@ -85,3 +85,22 @@ test.each([
 
   expect(onError).toHaveBeenCalledWith(error);
 });
+
+test('errorHandler(onError=undefined)', async () => {
+  const app = express();
+  app.use(
+    route(() => {
+      throw new Error();
+    }),
+  );
+  app.use(errorHandler());
+  const response = await request(app).get('/').send();
+
+  expect(response.status).toEqual(500);
+  expect(response.body).toEqual({
+    detail: '',
+    status: 500,
+    title: 'Internal Server Error',
+    type: 'internal-error',
+  });
+});

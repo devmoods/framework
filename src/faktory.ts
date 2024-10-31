@@ -40,7 +40,7 @@ export function createJobs<GlobalContext extends AnyJobContext>({
     const options = typeof optionsOrFn === 'function' ? {} : optionsOrFn;
     if (!fn) {
       throw new Error(
-        'job() must get a function has the first or second argument',
+        'job() must get a function as the first or second argument',
       );
     }
     const jobName = fn.name;
