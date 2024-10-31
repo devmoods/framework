@@ -3,6 +3,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { type RequestHandler, type Request, type Response } from 'express';
 
 import {
+  setContext,
   setCsrfProtectionEnabled,
   useContext,
   useCsrfProtectionEnabled,
@@ -17,17 +18,18 @@ export function csrfExcempt(): RequestHandler {
   };
 }
 
-export function useCsrfToken() {
-  return useContext<string>('csrfToken');
+const CSRF_IDENTIFIER_CONTEXT_KEY = '@csrfRequestIdentifier';
+
+export function setCsrfIdentifier(identifier: string) {
+  setContext(CSRF_IDENTIFIER_CONTEXT_KEY, identifier);
+}
+
+export function useCsrfIdentifier() {
+  return useContext<string>(CSRF_IDENTIFIER_CONTEXT_KEY) ?? '';
 }
 
 const ignoredMethods = new Set(['GET', 'HEAD', 'OPTIONS']);
 const cookieName = '__Host-devmoods.x-csrf-token';
-
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-const getSessionIdentifier = (req: Request) => {
-  return '';
-};
 
 interface TokenOptions {
   overwrite?: boolean;
@@ -38,7 +40,7 @@ const generateTokenAndHash = (
   { overwrite = false }: TokenOptions = {},
 ) => {
   const secret = readEnv('CSRF_SECRET', '')!;
-  const sessionIdentifier = getSessionIdentifier(req);
+  const sessionIdentifier = useCsrfIdentifier();
   const csrfCookie = req.cookies[cookieName];
   if (typeof csrfCookie === 'string' && !overwrite) {
     const [csrfToken, csrfTokenHash] = csrfCookie.split('|');
@@ -125,7 +127,7 @@ const validateRequest = (req: Request) => {
       csrfToken: csrfTokenFromRequest,
       csrfTokenHash,
       secret,
-      sessionIdentifier: getSessionIdentifier(req),
+      sessionIdentifier: useCsrfIdentifier(),
     })
   ) {
     throw Forbidden('Invalid CSRF token');

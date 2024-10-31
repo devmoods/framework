@@ -2,13 +2,18 @@ import { CookieAccessInfo } from 'cookiejar';
 import express from 'express';
 import request from 'supertest';
 
-import { csrfExcempt, generateCsrfToken } from '../csrf.js';
+import { csrfExcempt, generateCsrfToken, setCsrfIdentifier } from '../csrf.js';
 import { errorHandler } from '../errors.js';
 import { after, before, route } from '../middleware.js';
 
 const createApp = (overwriteCsrf: boolean = false) => {
   const app = express();
   app.use(before({ csrf: true }));
+
+  app.use((req, res, next) => {
+    setCsrfIdentifier(req.headers['authorization'] ?? '');
+    next();
+  });
 
   app.get(
     '/',
@@ -124,3 +129,24 @@ test.each([true, false])(
     expect(new Set(tokens).size).toEqual(overwrite ? numRequests : 1);
   },
 );
+
+test('csrf request identifier', async () => {
+  const app = createApp();
+
+  const agent = request.agent(app);
+
+  let response = await agent.get('/').set('Authorization', '123');
+  expect(response.status).toBe(200);
+  const csrfToken = response.body.token;
+  expect(csrfToken).toBeDefined();
+
+  response = await agent.post('/w').set('X-CSRF-Token', csrfToken);
+  expect(response.status).toEqual(403);
+  expect(response.body.detail).toEqual('Invalid CSRF token');
+
+  response = await agent
+    .post('/w')
+    .set('X-CSRF-Token', csrfToken)
+    .set('Authorization', '123');
+  expect(response.status).toEqual(201);
+});
