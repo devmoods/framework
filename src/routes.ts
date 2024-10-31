@@ -106,6 +106,7 @@ export interface Key {
   offset: number;
 }
 
+// Fork of express-route-parser
 class ExpressPathParser {
   private readonly _appPaths: RouteMetaData[];
 
@@ -122,14 +123,7 @@ class ExpressPathParser {
       }
     }
   }
-  /**
-   * Recursive traversal method for the express router and middleware tree.
-   *
-   * @param path The current path segment that we have traversed so far
-   * @param layer The current 'layer' of the router tree
-   * @param keys The keys for the parameter's in the current path branch of the traversal
-   * @returns void - base case saves result to internal object
-   */
+
   private traverse = (
     path: string,
     layer: Layer,
@@ -137,28 +131,20 @@ class ExpressPathParser {
   ): RouteMetaData | undefined => {
     keys = [...keys, ...layer.keys];
     if (layer.name === 'router' && layer.handle) {
-      layer.handle.stack.forEach((l) => {
-        path = path || '';
+      for (const l of layer.handle.stack) {
         this.traverse(
-          `${path}/${pathRegexParser(layer.regexp, layer.keys)}`,
+          `${path || ''}/${pathRegexParser(layer.regexp, layer.keys)}`,
           l as unknown as Layer,
           keys,
         );
-      });
+      }
     }
     if (!layer.route || !layer.route.stack.length) {
       return;
     }
     this._appPaths.push(this.parseRouteLayer(layer, keys, path));
   };
-  /**
-   * Parses a route object. Route objects are the leafs of an express router tree
-   *
-   * @param layer The layer of this route object - represents the stack of middleware and other meta data
-   * @param keys The full set of keys for this particular route
-   * @param basePath The base path as it was initial declared for this route
-   * @returns A ExpressPath object holding the meta data for a given route
-   */
+
   private parseRouteLayer = (
     layer: Layer,
     keys: Key[],
@@ -189,14 +175,6 @@ class ExpressPathParser {
   };
 }
 
-/** Parses an express layer's regex and converts it to the original format seen in code.
- *
- * @param layerRegexPath The layer's regex pattern
- * @param keys The keys that represent the layer's path parameters
- * @returns The path string for that layer
- * Code inspired and modify from:
- * https://github.com/expressjs/express/issues/3308#issuecomment-300957572
- */
 const pathRegexParser = (
   layerRegexPath: ExpressRegex | string,
   keys: Key[],
@@ -231,13 +209,6 @@ const pathRegexParser = (
   return layerRegexPath.toString();
 };
 
-/**
- * Map's the keys/path variables to the regex inside a given path
- *
- * @param layerRegexPath The regex for a react router with path parameters
- * @param keys The keys that represent the path parameters
- * @returns The regex for a path variable converted to original string on the express route
- */
 const mapKeysToPath = (layerRegexPath: ExpressRegex, keys: Key[]): string => {
   if (!keys || keys.length === 0) {
     throw Error('must include atleast one key to map');
