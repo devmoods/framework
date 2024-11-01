@@ -132,7 +132,9 @@ export function createPostgres({
    * Wipe the database schema
    */
   async function clear(force = false) {
-    if (!force) return;
+    if (!force) {
+      return;
+    }
 
     return withConnection(async (connection) => {
       await connection.query('DROP SCHEMA public CASCADE');

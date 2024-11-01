@@ -28,7 +28,7 @@
   ],
   "license": "ISC",
   "devDependencies": {
-    "@devmoods/eslint-config": "^1.14.0",
+    "@devmoods/eslint-config": "^1.15.0",
     "@types/koa-compose": "^3.2.8",
     "@types/node": "22.8.6",
     "@types/supertest": "^6.0.2",

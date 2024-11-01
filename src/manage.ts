@@ -32,7 +32,9 @@ export function registerDefaultCommands(app: Express | null) {
       .option('--json', 'Output JSON')
       .action(
         cli.wrap(async (options: { openapi: boolean; json: boolean }) => {
-          if (!app) return;
+          if (!app) {
+            return;
+          }
 
           if (options.openapi) {
             console.error('Not implemented yet');

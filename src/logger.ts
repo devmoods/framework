@@ -103,7 +103,7 @@ export function createLogger({
     });
 
     if (level >= logLevel) {
-      output.write(payload + '\n');
+      output.write(`${payload}\n`);
     }
   }
 
