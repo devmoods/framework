@@ -2,18 +2,22 @@ import { CookieAccessInfo } from 'cookiejar';
 import express from 'express';
 import request from 'supertest';
 
-import { csrf, generateCsrfToken, setCsrfIdentifier } from '../csrf.js';
+import { csrf, generateCsrfToken } from '../csrf.js';
 import { errorHandler } from '../errors.js';
 import { after, before, route } from '../middleware.js';
 
+const testCookieName = 'Test-cookie-name';
+
 const createApp = (overwriteCsrf: boolean = false) => {
   const app = express();
-  app.use(before({ csrf: true }));
-
-  app.use((req, res, next) => {
-    setCsrfIdentifier(req.headers['authorization'] ?? '');
-    next();
-  });
+  app.use(
+    before({
+      csrf: {
+        sessionIdentifier: (req) => req.headers['authorization'] ?? '',
+        cookieName: testCookieName,
+      },
+    }),
+  );
 
   app.get(
     '/',
@@ -68,10 +72,7 @@ test('csrf', async () => {
   const csrfToken = response.body.token;
   expect(csrfToken).toBeDefined();
 
-  const cookie = agent.jar.getCookie(
-    '__Host-devmoods.x-csrf-token',
-    CookieAccessInfo.All,
-  )!;
+  const cookie = agent.jar.getCookie(testCookieName, CookieAccessInfo.All)!;
   expect(cookie).toBeDefined();
   expect(cookie.path).toEqual('/');
 

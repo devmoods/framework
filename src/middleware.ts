@@ -10,7 +10,11 @@ import {
 import helmet from 'helmet';
 
 import { withRequestContext } from './context.js';
-import { csrf, doubleCsrfProtection } from './csrf.js';
+import {
+  csrf,
+  doubleCsrfProtection,
+  type CsrfMiddlewareOptions,
+} from './csrf.js';
 import { NotFound } from './errors.js';
 import { getLogger } from './logger.js';
 import { startTimer } from './utils.js';
@@ -36,7 +40,7 @@ export interface BeforeMiddlewareOptions {
   cookies?: boolean;
   helmet?: boolean;
   json?: boolean;
-  csrf?: boolean;
+  csrf?: boolean | CsrfMiddlewareOptions;
   allowUnsafeInlineScripts?: boolean;
   cspDirectives?: (
     defaults: BeforeMiddlewareCSPDirectives,
@@ -57,7 +61,11 @@ export function before({
   return compose(
     [
       withRequestContext(),
-      useCsrf && csrf(),
+      typeof useCsrf === 'object' && useCsrf != null
+        ? csrf(useCsrf)
+        : useCsrf
+          ? csrf()
+          : undefined,
       logRequestDuration(),
       useHelmet &&
         helmet({

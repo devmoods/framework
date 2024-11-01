@@ -6,41 +6,60 @@ import { setContext, useContext } from './context.js';
 import { Forbidden } from './errors.js';
 import { readEnv } from './utils.js';
 
+const ignoredMethods = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+const defaultCookieName = () => {
+  return process.env.NODE_ENV === 'production'
+    ? '__Host-devmoods.x-csrf-token'
+    : 'devmoods.x-csrf-token';
+};
+
 export interface CsrfMiddlewareOptions {
   excempt?: boolean;
+  cookieName?: string;
+  sessionIdentifier?: (req: Request) => string;
+}
+
+interface CsrfOptions {
+  excempt: boolean;
+  cookieName: string;
+  sessionIdentifier: string;
 }
 
 export function csrf({
   excempt = false,
+  sessionIdentifier,
+  cookieName,
 }: CsrfMiddlewareOptions = {}): RequestHandler {
   return (req, res, next) => {
-    setCsrfProtectionEnabled(!excempt);
+    const existingOptions = useCsrfOptions();
+    setCsrfOptions({
+      cookieName:
+        cookieName ?? existingOptions.cookieName ?? defaultCookieName(),
+      sessionIdentifier: sessionIdentifier
+        ? sessionIdentifier(req)
+        : existingOptions.sessionIdentifier,
+      excempt,
+    });
     next();
   };
 }
 
-const CSRF_IDENTIFIER_CONTEXT_KEY = '@csrfRequestIdentifier';
+const CSRF_CONTEXT_KEY = '@csrfConfig';
 
-export function setCsrfIdentifier(identifier: string) {
-  setContext(CSRF_IDENTIFIER_CONTEXT_KEY, identifier);
+export function setCsrfOptions(options: CsrfOptions) {
+  setContext(CSRF_CONTEXT_KEY, options);
 }
 
-export function useCsrfIdentifier() {
-  return useContext<string>(CSRF_IDENTIFIER_CONTEXT_KEY) ?? '';
+function useCsrfOptions(): CsrfOptions {
+  return (
+    useContext<CsrfOptions>(CSRF_CONTEXT_KEY) || {
+      excempt: true,
+      cookieName: defaultCookieName(),
+      sessionIdentifier: '',
+    }
+  );
 }
-
-const CSRF_REQUIRED = '@csrfProtectionEnabled';
-
-export function setCsrfProtectionEnabled(enabled: boolean) {
-  setContext(CSRF_REQUIRED, enabled);
-}
-
-export function useCsrfProtectionEnabled() {
-  return useContext<boolean>(CSRF_REQUIRED);
-}
-
-const ignoredMethods = new Set(['GET', 'HEAD', 'OPTIONS']);
-const cookieName = '__Host-devmoods.x-csrf-token';
 
 interface TokenOptions {
   overwrite?: boolean;
@@ -51,7 +70,7 @@ const generateTokenAndHash = (
   { overwrite = false }: TokenOptions = {},
 ) => {
   const secret = readEnv('CSRF_SECRET', '')!;
-  const sessionIdentifier = useCsrfIdentifier();
+  const { sessionIdentifier, cookieName } = useCsrfOptions();
   const csrfCookie = req.cookies[cookieName];
   if (typeof csrfCookie === 'string' && !overwrite) {
     const [csrfToken, csrfTokenHash] = csrfCookie.split('|');
@@ -84,6 +103,7 @@ export const generateCsrfToken = (
 ) => {
   const { csrfToken, csrfTokenHash } = generateTokenAndHash(req, options);
   const cookieContent = `${csrfToken}|${csrfTokenHash}`;
+  const { cookieName } = useCsrfOptions();
   res.cookie(cookieName, cookieContent, {
     sameSite: 'lax',
     path: '/',
@@ -116,6 +136,7 @@ const validateTokenHash = ({
 };
 
 const validateRequest = (req: Request) => {
+  const { cookieName, sessionIdentifier } = useCsrfOptions();
   const csrfCookie = req.cookies[cookieName];
   if (typeof csrfCookie !== 'string') {
     throw Forbidden('Missing CSRF cookie');
@@ -138,7 +159,7 @@ const validateRequest = (req: Request) => {
       csrfToken: csrfTokenFromRequest,
       csrfTokenHash,
       secret,
-      sessionIdentifier: useCsrfIdentifier(),
+      sessionIdentifier,
     })
   ) {
     throw Forbidden('Invalid CSRF token');
@@ -147,9 +168,9 @@ const validateRequest = (req: Request) => {
 
 export function doubleCsrfProtection(req: Request<any, any, any, any>) {
   return async () => {
-    const isCsrfProtectionEnabled = useCsrfProtectionEnabled();
+    const { excempt } = useCsrfOptions();
 
-    if (!isCsrfProtectionEnabled) {
+    if (excempt) {
       return;
     }
 
