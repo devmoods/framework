@@ -32,7 +32,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
-  /* v8 ignore next 3 */
+  /* c8 ignore next 3 */
   vi.resetAllMocks();
   vi.clearAllMocks();
 });

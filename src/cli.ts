@@ -25,7 +25,7 @@ export class CLI {
     output.write(`${chalk.red(message)}\n`);
   }
 
-  /* v8 ignore next 10 */
+  /* c8 ignore next 10 */
   readInput(question: string): Promise<string> {
     const rl = readline.createInterface({ input: stdin, output: stderr });
     return new Promise((resolve) => {

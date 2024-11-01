@@ -104,9 +104,8 @@ test('faktory worker work error', async () => {
 
   const jobs = createJobs({ queueName: 'test' });
 
-  const ping = jobs.job(async function ping() {
-    return 'pong';
-  });
+  const fn = vi.fn();
+  const ping = jobs.job(fn);
 
   const worker = await createFaktoryWorker({
     queueName: 'test',
@@ -121,6 +120,7 @@ test('faktory worker work error', async () => {
   await worker.start();
 
   expect(exit).toHaveBeenCalledWith(1);
+  expect(fn).not.toHaveBeenCalled();
 });
 
 test('faktory fail to submit job', async () => {
@@ -132,9 +132,9 @@ test('faktory fail to submit job', async () => {
       }) as unknown as FaktoryControl,
   });
 
-  const ping = jobs.job(async function ping() {
-    return 'pong';
-  });
+  const fn = vi.fn();
+  const ping = jobs.job(fn);
 
   await expect(ping.delay()).rejects.toThrow('Failed to connect');
+  expect(fn).not.toHaveBeenCalled();
 });

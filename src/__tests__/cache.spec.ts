@@ -1,3 +1,5 @@
+import { delay } from '@devmoods/fetch';
+
 import {
   createCache,
   createMemoryCacheAdapter,
@@ -66,6 +68,25 @@ test('cache.wrap', async () => {
   expect(fn).toHaveBeenCalledTimes(1);
 });
 
+test('cache.wrap(expiresMs)', async () => {
+  const fn = vi.fn();
+  const cache = createCache(createMemoryCacheAdapter());
+
+  function read() {
+    return cache.wrap('foo', { expiresMs: 1 }, async () => {
+      fn();
+      return {};
+    });
+  }
+
+  await read();
+  await delay(50);
+  await read();
+
+  await cache.clear();
+  expect(fn).toHaveBeenCalledTimes(2);
+});
+
 test('cache.decorate', async () => {
   const cache = createCache(createMemoryCacheAdapter());
   let i = 1;
@@ -81,4 +102,24 @@ test('cache.decorate', async () => {
   value = await bar('foo');
   assertType<string>(value);
   expect(value).toEqual('oof1');
+});
+
+test.each([
+  [null, 1],
+  [{ expiresMs: 1 }, 2],
+  [200, 1],
+] as const)('cache.decorate(%s, fn)', async (options, expected) => {
+  const fn = vi.fn();
+  const cache = createCache(createMemoryCacheAdapter());
+  const bar = cache.decorate(options, async (value: string) => {
+    fn(value);
+    return value;
+  });
+
+  await bar('foo');
+  await bar('foo');
+  await delay(100);
+  await bar('foo');
+
+  expect(fn).toHaveBeenCalledTimes(expected);
 });

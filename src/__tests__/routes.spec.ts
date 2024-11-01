@@ -1,8 +1,21 @@
 import express from 'express';
+import request from 'supertest';
 
 import { route } from '../middleware.js';
-import { parseRoutes } from '../routes.js';
+import { createDocsRouter, parseRoutes } from '../routes.js';
 import { validateBody, validateQuery } from '../validate.js';
+
+test('createDocsRouter', async () => {
+  const app = express();
+  app.get(
+    '/users/:id',
+    route(() => 200),
+  );
+  app.use('/docs', createDocsRouter(app));
+
+  const response = await request(app).get('/docs');
+  expect(response.body.routes.length).toEqual(1);
+});
 
 test('parseRoutes()', () => {
   const app = express();
@@ -90,4 +103,22 @@ test('parseRoutes() validation schemas', () => {
       },
     },
   ]);
+});
+
+test('parseRoutes(): nested', () => {
+  const app = express();
+  const a = express.Router();
+  a.get(
+    '/a',
+    route(() => 200),
+  );
+  app.use('/a', a);
+  const b = express.Router();
+  b.post(
+    '/a/{:name}',
+    route(() => 200),
+  );
+  app.use('/b', b);
+
+  expect(parseRoutes(app).map((r) => r.path)).toEqual(['/a/a', '/b/a/{:name}']);
 });

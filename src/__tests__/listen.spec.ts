@@ -105,6 +105,7 @@ test('stoppable.stop()', async () => {
 test('stoppable stop error', async () => {
   const onRequestHeadersReceived = vi.fn();
 
+  /* c8 ignore next 5 */
   const server = stoppable(
     http.createServer((req, res) => {
       onRequestHeadersReceived(req.headers);
