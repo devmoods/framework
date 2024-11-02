@@ -157,7 +157,7 @@ exports[`docs 1`] = `
       "body": null,
       "method": "GET",
       "params": null,
-      "path": "/",
+      "path": "/api/posts",
       "query": null,
     },
     {
@@ -180,7 +180,7 @@ exports[`docs 1`] = `
       },
       "method": "POST",
       "params": null,
-      "path": "/users",
+      "path": "/api/users",
       "query": null,
     },
     {
@@ -203,7 +203,7 @@ exports[`docs 1`] = `
       },
       "method": "POST",
       "params": null,
-      "path": "/posts",
+      "path": "/api/posts",
       "query": null,
     },
     {
@@ -220,7 +220,7 @@ exports[`docs 1`] = `
         ],
         "type": "object",
       },
-      "path": "/posts/:id",
+      "path": "/api/posts/:id",
       "query": null,
     },
     {
@@ -237,7 +237,14 @@ exports[`docs 1`] = `
         ],
         "type": "object",
       },
-      "path": "/posts/:id",
+      "path": "/api/posts/:id",
+      "query": null,
+    },
+    {
+      "body": null,
+      "method": "POST",
+      "params": null,
+      "path": "/api/internal",
       "query": null,
     },
     {
@@ -299,6 +306,13 @@ exports[`docs 1`] = `
       "method": "POST",
       "params": null,
       "path": "/email",
+      "query": null,
+    },
+    {
+      "body": null,
+      "method": "GET",
+      "params": null,
+      "path": "/",
       "query": null,
     },
     {

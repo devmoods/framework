@@ -1,3 +1,5 @@
+import { promises as fs } from 'node:fs';
+
 import { delay } from '@devmoods/fetch';
 import express from 'express';
 
@@ -79,7 +81,7 @@ export const auth = createAuth<User>({
 });
 
 app.set('trust proxy', true);
-app.use(before({ cookies: true, csrf: true }));
+app.use(before({ cookies: true, csrf: true, allowUnsafeInlineScripts: true }));
 app.use('/docs', createDocsRouter(app, { version: 1 }));
 app.use('/auth', auth.createRouter());
 
@@ -91,7 +93,7 @@ app.get(
 );
 
 app.get(
-  '/',
+  '/api/posts',
   auth.middleware(false),
   route(async () => {
     const posts = await redisCache.wrap('posts', 5000, async () => {
@@ -104,7 +106,7 @@ app.get(
 );
 
 app.post(
-  '/users',
+  '/api/users',
   validateBody({
     type: 'object',
     properties: {
@@ -131,8 +133,7 @@ app.post(
 );
 
 app.post(
-  '/posts',
-  csrf({ excempt: true }),
+  '/api/posts',
   validateBody({
     type: 'object',
     properties: {
@@ -165,16 +166,24 @@ app.post(
 );
 
 app.put(
-  '/posts/:id',
+  '/api/posts/:id',
   route(async () => {
     return 200;
   }),
 );
 
 app.delete(
-  '/posts/:id',
+  '/api/posts/:id',
   route(async () => {
     return 204;
+  }),
+);
+
+app.post(
+  '/api/internal',
+  csrf({ excempt: true }),
+  route(() => {
+    return 200;
   }),
 );
 
@@ -251,6 +260,18 @@ app.post(
     });
 
     return 201;
+  }),
+);
+
+app.get(
+  '/',
+  route(async (req, res) => {
+    const template = await fs.readFile(
+      new URL('./index.html', import.meta.url),
+      'utf-8',
+    );
+
+    return template.replaceAll('{{ csrf-token }}', generateCsrfToken(req, res));
   }),
 );
 

@@ -20,7 +20,7 @@ afterAll(async () => {
 
 test('show posts', async () => {
   const { app } = await createServer();
-  const response = await request(app).get('/');
+  const response = await request(app).get('/api/posts');
 
   expect(response.body).toHaveLength(0);
 });
@@ -28,14 +28,22 @@ test('show posts', async () => {
 test('validate body', async () => {
   const { app } = await createServer();
 
-  let response = await request(app).post('/posts').send({
-    title: 'Hello World',
-    content: 'This is great',
-  });
+  const agent = request.agent(app);
+
+  let response = await agent.get('/csrf');
+  const csrfToken = response.body.token;
+
+  response = await agent
+    .post('/api/posts')
+    .set('X-CSRF-Token', csrfToken)
+    .send({
+      title: 'Hello World',
+      content: 'This is great',
+    });
 
   expect(response.status).toEqual(201);
 
-  response = await request(app).post('/posts').send({
+  response = await agent.post('/api/posts').send({
     title: 'Hello World',
   });
 
@@ -92,10 +100,18 @@ test('return status code from route()', async () => {
 test('create post', async () => {
   const { app } = await createServer();
 
-  const response = await request(app).post('/posts').send({
-    title: 'Hello World',
-    content: 'This is great',
-  });
+  const agent = request.agent(app);
+
+  let response = await agent.get('/csrf');
+  const csrfToken = response.body.token;
+
+  response = await agent
+    .post('/api/posts')
+    .set('X-CSRF-Token', csrfToken)
+    .send({
+      title: 'Hello World',
+      content: 'This is great',
+    });
 
   expect(response.status).toEqual(201);
 });
@@ -149,7 +165,7 @@ test('auth me', async () => {
   const csrfToken = response.body.token;
   expect(csrfToken).toBeTruthy();
 
-  await agent.post('/users').set('X-CSRF-Token', csrfToken).send({
+  await agent.post('/api/users').set('X-CSRF-Token', csrfToken).send({
     email: 'test@example.com',
     password: '12345678',
   });
@@ -191,7 +207,7 @@ test('auth refresh', async () => {
   const csrfToken = response.body.token;
   expect(csrfToken).toBeTruthy();
 
-  await agent.post('/users').set('X-CSRF-Token', csrfToken).send({
+  await agent.post('/api/users').set('X-CSRF-Token', csrfToken).send({
     email: 'test@example.com',
     password: '12345678',
   });
@@ -251,7 +267,7 @@ test('auth verify-email-request', async () => {
   const csrfToken = response.body.token;
   expect(csrfToken).toBeTruthy();
 
-  await agent.post('/users').set('X-CSRF-Token', csrfToken).send({
+  await agent.post('/api/users').set('X-CSRF-Token', csrfToken).send({
     email: 'test@example.com',
     password: '12345678',
   });
@@ -317,5 +333,12 @@ test('GET /health', async () => {
 
   const response = await request(app).get('/health').send();
 
+  expect(response.status).toEqual(200);
+});
+
+test('POST /api/internal', async () => {
+  const { app } = await createServer();
+  const agent = request.agent(app);
+  const response = await agent.post('/api/internal').send();
   expect(response.status).toEqual(200);
 });

@@ -6,7 +6,7 @@
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "scripts": {
-    "start": "pushd example; pnpm run start; popd example;",
+    "start": "pushd example; pnpm run start --watch; popd example;",
     "start:worker": "pushd example; pnpm run start:worker; popd example;",
     "clean": "rm -rf dist",
     "lint": "eslint src example/src",
