@@ -9,7 +9,7 @@ import { readEnv } from './utils.js';
 const ignoredMethods = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 const defaultCookieName = () => {
-  return process.env.NODE_ENV === 'production'
+  return process.env.NODE_ENV === 'production' && !readEnv.boolean('CI', false)
     ? '__Host-devmoods.x-csrf-token'
     : 'devmoods.x-csrf-token';
 };
