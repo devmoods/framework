@@ -8,7 +8,7 @@
     "start": "bin/dx index",
     "start:worker": "bin/dx worker",
     "manage": "bin/dx manage",
-    "build": "tsup-node src/index.ts src/worker.ts src/manage.ts src/instrument-server.ts --format esm --dts"
+    "build": "tsup-node src/index.ts src/worker.ts src/manage.ts src/instrument-node.ts --format esm --dts"
   },
   "license": "ISC",
   "devDependencies": {

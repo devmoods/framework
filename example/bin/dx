@@ -1,11 +1,11 @@
-#!/usr/bin/env bash
+#!/usr/bin/env sh
 
 SCRIPT=${1:-"index"}
 shift 1
 
 if [ "$NODE_ENV" = "production" ]; then
-  node --import ./dist/instrument-server.js dist/$SCRIPT.js $@
-elif [[ "$@" == *"--watch"* ]]; then
+  node --import ./dist/instrument-node.js dist/$SCRIPT.js $@
+elif [ "$*" = *"--watch"* ]; then
   node_modules/.bin/tsx watch --ignore "vite.config.ts*.mjs" src/$SCRIPT.ts $@
 else
   node_modules/.bin/tsx src/$SCRIPT.ts $@
