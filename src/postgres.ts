@@ -1,10 +1,10 @@
 import pg, {
+  escapeIdentifier,
   type PoolClient,
   type PoolConfig,
   type QueryResult,
   type QueryResultRow,
 } from 'pg';
-import { SQL, type SQLStatement } from 'sql-template-strings';
 
 import { readEnv } from './utils.js';
 
@@ -209,4 +209,138 @@ export function createPostgres({
   };
 }
 
-export const sql = SQL;
+const isIdentifier = (
+  value: unknown,
+): value is { identifier: true; name: string } => {
+  return typeof value === 'object' && value !== null && 'identifier' in value;
+};
+
+class SQLStatement {
+  public stringsAndValues: [string, unknown | undefined][];
+
+  constructor(strings: string[], values: unknown[]) {
+    this.stringsAndValues = [];
+    this._extract(strings, values);
+  }
+
+  _extract(strings: string[], values: unknown[]) {
+    for (let i = 0; i < strings.length; i++) {
+      const string = strings[i]!;
+      const value = values[i];
+
+      if (isIdentifier(value)) {
+        this.stringsAndValues.push([string + value.name, undefined]);
+      } else if (value instanceof SQLStatement) {
+        this.stringsAndValues.push([string, undefined]);
+        this.stringsAndValues.push(...value.stringsAndValues);
+      } else {
+        this.stringsAndValues.push([string, value]);
+      }
+    }
+  }
+
+  append(statement: SQLStatement | string) {
+    if (statement instanceof SQLStatement) {
+      this.stringsAndValues.push(...statement.stringsAndValues);
+    } else {
+      this.stringsAndValues.push([statement, undefined]);
+    }
+    return this;
+  }
+
+  get values() {
+    return this.stringsAndValues
+      .map(([, value]) => value)
+      .filter((x) => x !== undefined);
+  }
+
+  get text() {
+    let i = 1;
+    let result = '';
+    for (const [string, value] of this.stringsAndValues) {
+      if (value == null) {
+        result += string;
+      } else {
+        result += `${string}$${i}`;
+        i += 1;
+      }
+    }
+    return result;
+  }
+}
+
+export const sql = (strings: TemplateStringsArray, ...values: unknown[]) => {
+  return new SQLStatement(Array.from(strings), values);
+};
+
+function spreadUpdate(data: Record<string, any>): SQLStatement {
+  const entries = Object.entries(data);
+  if (entries.length === 0) {
+    return sql``;
+  }
+
+  return joinStatements(
+    entries.map(([key, value]) => sql`${sql.identifier(key)} = ${value}`),
+    ', ',
+  );
+}
+
+function spreadInsert<TData extends Record<string, any>>(
+  data: TData | TData[],
+): SQLStatement {
+  const rows = Array.isArray(data) ? data : [data];
+  if (rows.length === 0) {
+    return sql``;
+  }
+
+  const statement = sql`(`;
+  statement.append(
+    Object.keys(rows[0])
+      .map((k) => escapeIdentifier(k))
+      .join(', '),
+  );
+  statement.append(sql`) VALUES `);
+
+  const toInsert = [];
+  for (const row of rows) {
+    const values = Object.values(row);
+    if (values.length === 0) {
+      continue;
+    }
+    toInsert.push(
+      sql`(${joinStatements(
+        values.map((value) => sql`${value ?? sql.raw('NULL')}`),
+        ', ',
+      )})`,
+    );
+  }
+
+  statement.append(joinStatements(toInsert, ', '));
+
+  return statement;
+}
+
+sql.identifier = (name: string) => {
+  return { name: escapeIdentifier(name), identifier: true };
+};
+
+sql.raw = (name: string) => {
+  return { name, identifier: true };
+};
+
+sql.spreadUpdate = spreadUpdate;
+sql.spreadInsert = spreadInsert;
+
+export function joinStatements(statements: SQLStatement[], separator: string) {
+  let i = 0;
+  const statement = sql``;
+  for (const o of statements) {
+    if (i++ !== 0) {
+      statement.append(separator);
+    }
+    statement.append(o);
+  }
+  return statement;
+}
+
+export { escapeIdentifier };
