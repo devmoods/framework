@@ -22,12 +22,22 @@ test('middleware before()', async () => {
   );
   app.get(
     '/text-plain',
-    route(async () => {
+    route<undefined, { limit: string }, string>(async (req) => {
       return [
         200,
         'Hello World',
-        { 'Content-Type': 'text/plain', 'X-Foo': 'bar' },
+        {
+          'Content-Type': 'text/plain',
+          'X-Foo': 'bar',
+          'X-Limit': req.query.limit,
+        },
       ];
+    }),
+  );
+  app.post(
+    '/',
+    route<{ name: string }, {}, { fullName: string }>((req) => {
+      return [201, { fullName: req.body.name }];
     }),
   );
   app.use(after());

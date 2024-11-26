@@ -164,13 +164,25 @@ export function after(): RequestHandler {
   return compose([notFound()]);
 }
 
+type ResponseHeaders = Record<string, string>;
+
+type AnyResponseBody = Record<string, any> | string;
+
+type HttpResponseCode = number;
+
+type ResponseWrapper<TResponseBody extends AnyResponseBody> =
+  | TResponseBody
+  | HttpResponseCode
+  | [HttpResponseCode, TResponseBody]
+  | [HttpResponseCode, TResponseBody, ResponseHeaders];
+
 /**
  * Alias of `route()`
  */
 export function asyncMiddleware<
   RequestBody,
   RequestQuery = object,
-  ResponseBody = any,
+  ResponseBody extends AnyResponseBody = object,
 >(
   fn: (
     req: Request<
@@ -182,18 +194,23 @@ export function asyncMiddleware<
     >,
     res: Response<ResponseBody, object>,
     next: NextFunction,
-  ) => ResponseBody | Promise<ResponseBody>,
-): RequestHandler<Record<string, string>, any, RequestBody, RequestQuery> {
+  ) => ResponseWrapper<ResponseBody> | Promise<ResponseWrapper<ResponseBody>>,
+): RequestHandler<
+  Record<string, string>,
+  ResponseBody,
+  RequestBody,
+  RequestQuery
+> {
   const handler: RequestHandler<
     Record<string, string>,
-    any,
+    ResponseBody,
     RequestBody,
     RequestQuery
   > = (req, res, next) => {
     return Promise.resolve()
       .then(doubleCsrfProtection(req))
       .then(() => fn(req, res, next))
-      .then((result: unknown) => {
+      .then((result) => {
         if (
           Array.isArray(result) &&
           (result.length === 2 || result.length === 3) &&
@@ -207,7 +224,7 @@ export function asyncMiddleware<
         } else if (typeof result === 'number') {
           res.status(result).end();
         } else if (typeof result !== 'undefined') {
-          res.send(result);
+          res.send(result as ResponseBody);
         }
       })
       .catch(next);
