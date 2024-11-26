@@ -22,14 +22,14 @@ test('middleware before()', async () => {
   );
   app.get(
     '/text-plain',
-    route<undefined, { limit: string }, string>(async (req) => {
+    route<undefined, { limit: string | undefined }, string>((req) => {
       return [
         200,
         'Hello World',
         {
           'Content-Type': 'text/plain',
           'X-Foo': 'bar',
-          'X-Limit': req.query.limit,
+          'X-Limit': `${parseInt(req.query.limit ?? '0')}`,
         },
       ];
     }),
