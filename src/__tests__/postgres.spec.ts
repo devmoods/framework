@@ -97,7 +97,13 @@ test('postgres.first', async () => {
     'CREATE TABLE posts (id serial primary key, title varchar(255))',
   );
 
-  await postgres.insert(sql`INSERT INTO posts (title) VALUES ('ABC'), ('ABC')`);
+  await postgres.insert(
+    sql`INSERT INTO posts ${sql.spreadInsert([
+      { title: 'ABC' },
+      { title: 'ABC' },
+      { title: null },
+    ])}`,
+  );
 
   const result = await postgres.first<{ id: number; title: string }>(
     sql`SELECT * FROM posts WHERE title = 'ABC' ORDER BY id DESC`,
@@ -237,4 +243,24 @@ test('sql', () => {
     'SELECT * FROM "users" WHERE "name"::text ILIKE $1 OR "bio"::text ILIKE $2 ORDER BY "id" DESC, "name" ASC LIMIT $3 OFFSET 10',
   );
   expect(statement.values).toEqual(['%foo%', '%foo%', 10]);
+});
+
+test('sql with INTERVAL', async () => {
+  await postgres.query(sql`DROP TABLE IF EXISTS events`);
+  await postgres.query(sql`
+    CREATE TABLE events (
+      id serial primary key,
+      title text,
+      timestamp timestamp with time zone
+    )
+  `);
+
+  const statement = sql`SELECT * FROM events WHERE timestamp > NOW() - INTERVAL ${sql.literal(`${10} days`)}`;
+
+  expect(statement.text).toEqual(
+    "SELECT * FROM events WHERE timestamp > NOW() - INTERVAL '10 days'",
+  );
+
+  const result = await postgres.all(statement);
+  expect(result).toEqual([]);
 });

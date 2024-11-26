@@ -1,5 +1,6 @@
 import pg, {
   escapeIdentifier,
+  escapeLiteral,
   type PoolClient,
   type PoolConfig,
   type QueryResult,
@@ -209,10 +210,10 @@ export function createPostgres({
   };
 }
 
-const isIdentifier = (
-  value: unknown,
-): value is { identifier: true; name: string } => {
-  return typeof value === 'object' && value !== null && 'identifier' in value;
+const isRaw = (value: unknown): value is { raw: true; name: string } => {
+  return (
+    typeof value === 'object' && value !== null && 'raw' in value && !!value.raw
+  );
 };
 
 class SQLStatement {
@@ -228,7 +229,7 @@ class SQLStatement {
       const string = strings[i]!;
       const value = values[i];
 
-      if (isIdentifier(value)) {
+      if (isRaw(value)) {
         this.stringsAndValues.push([string + value.name, undefined]);
       } else if (value instanceof SQLStatement) {
         this.stringsAndValues.push([string, undefined]);
@@ -320,12 +321,25 @@ function spreadInsert<TData extends Record<string, any>>(
   return statement;
 }
 
+/**
+ * Inject an identifier into the template string
+ */
 sql.identifier = (name: string) => {
-  return { name: escapeIdentifier(name), identifier: true };
+  return { name: escapeIdentifier(name), raw: true };
 };
 
+/**
+ * Inject a raw value into the template string
+ */
 sql.raw = (name: string) => {
-  return { name, identifier: true };
+  return { name, raw: true };
+};
+
+/**
+ * Inject a literal value into the template string
+ */
+sql.literal = (name: string) => {
+  return { name: escapeLiteral(name), raw: true };
 };
 
 sql.spreadUpdate = spreadUpdate;
@@ -343,4 +357,4 @@ export function joinStatements(statements: SQLStatement[], separator: string) {
   return statement;
 }
 
-export { escapeIdentifier };
+export { escapeIdentifier, escapeLiteral };
