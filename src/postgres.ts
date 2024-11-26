@@ -1,6 +1,4 @@
 import pg, {
-  escapeIdentifier,
-  escapeLiteral,
   type PoolClient,
   type PoolConfig,
   type QueryResult,
@@ -8,6 +6,9 @@ import pg, {
 } from 'pg';
 
 import { readEnv } from './utils.js';
+
+export const escapePostgresIdentifier = pg.escapeIdentifier;
+export const escapePostgresLiteral = pg.escapeLiteral;
 
 export interface PostgresOptions extends PoolConfig {
   onError?: (error: Error, client: any) => void;
@@ -297,7 +298,7 @@ function spreadInsert<TData extends Record<string, any>>(
   const statement = sql`(`;
   statement.append(
     Object.keys(rows[0])
-      .map((k) => escapeIdentifier(k))
+      .map((k) => escapePostgresIdentifier(k))
       .join(', '),
   );
   statement.append(sql`) VALUES `);
@@ -325,7 +326,7 @@ function spreadInsert<TData extends Record<string, any>>(
  * Inject an identifier into the template string
  */
 sql.identifier = (name: string) => {
-  return { name: escapeIdentifier(name), raw: true };
+  return { name: escapePostgresIdentifier(name), raw: true };
 };
 
 /**
@@ -339,7 +340,7 @@ sql.raw = (name: string) => {
  * Inject a literal value into the template string
  */
 sql.literal = (name: string) => {
-  return { name: escapeLiteral(name), raw: true };
+  return { name: escapePostgresLiteral(name), raw: true };
 };
 
 sql.spreadUpdate = spreadUpdate;
@@ -356,5 +357,3 @@ export function joinStatements(statements: SQLStatement[], separator: string) {
   }
   return statement;
 }
-
-export { escapeIdentifier, escapeLiteral };

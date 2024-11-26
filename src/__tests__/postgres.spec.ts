@@ -1,7 +1,7 @@
 import {
   IntegrityError,
   createPostgres,
-  escapeIdentifier,
+  escapePostgresIdentifier,
   joinStatements,
   sql,
 } from '../postgres.js';
@@ -210,14 +210,14 @@ test('sql', () => {
   const search = 'foo';
   const limit = 10;
 
-  const statement = sql`SELECT * FROM `.append(escapeIdentifier(table));
+  const statement = sql`SELECT * FROM `.append(escapePostgresIdentifier(table));
 
   statement.append(sql` WHERE `);
   statement.append(
     joinStatements(
       ['name', 'bio'].map((c) =>
         sql``
-          .append(`${escapeIdentifier(c)}::text`)
+          .append(`${escapePostgresIdentifier(c)}::text`)
           .append(sql` ILIKE ${`%${search}%`}`),
       ),
       ' OR ',
