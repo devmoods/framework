@@ -69,10 +69,13 @@ export class Connection {
     }
   }
 
-  async all<T>(text: string | SqlStatement, values?: Value[]): Promise<T[]> {
-    const result = await this.client.query(text, values);
+  async all<T extends QueryResultRow>(
+    text: string | SqlStatement,
+    values?: Value[],
+  ): Promise<T[]> {
+    const result = await this.query<T>(text, values);
     if (result.rows) {
-      return result.rows as T[];
+      return result.rows;
       /* c8 ignore next 2*/
     }
     return [];
@@ -85,16 +88,19 @@ export class Connection {
     return await this.query(text, values);
   }
 
-  async first<T>(
+  async first<T extends QueryResultRow>(
     text: string | SqlStatement,
     values?: Value[],
   ): Promise<T | null> {
-    const result = await this.client.query(text, values);
+    const result = await this.query<T>(text, values);
     return result.rows && result.rows.length ? result.rows[0] : null;
   }
 
-  async get<T>(text: string | SqlStatement, values?: Value[]): Promise<T> {
-    const result = await this.client.query(text, values);
+  async get<T extends QueryResultRow>(
+    text: string | SqlStatement,
+    values?: Value[],
+  ): Promise<T> {
+    const result = await this.query<T>(text, values);
     if (result.rowCount === 0) {
       throw new DoesNotExistError('Row matching query not found');
     }
