@@ -217,7 +217,7 @@ const isRaw = (value: unknown): value is { raw: true; name: string } => {
   );
 };
 
-class SQLStatement {
+export class SQLStatement {
   public stringsAndValues: [string, unknown | undefined][];
 
   constructor(strings: string[], values: unknown[]) {
