@@ -183,9 +183,11 @@ test('SQLStatement', () => {
 
 test('spreadUpdate', () => {
   expect(
-    sql`UPDATE users SET ${sql.spreadUpdate({ name: 'hanse' })} WHERE id = 1`
+    sql`UPDATE users SET ${sql.spreadUpdate({ name: 'hanse', bio: '', age: null, extra: undefined })} WHERE id = 1`
       .text,
-  ).toEqual('UPDATE users SET "name" = $1 WHERE id = 1');
+  ).toEqual(
+    'UPDATE users SET "name" = $1, "bio" = $2, "age" = NULL WHERE id = 1',
+  );
 });
 
 test('spreadInsert', () => {

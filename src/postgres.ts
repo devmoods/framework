@@ -282,7 +282,12 @@ function spreadUpdate(data: Record<string, any>): SQLStatement {
   }
 
   return joinStatements(
-    entries.map(([key, value]) => sql`${sql.identifier(key)} = ${value}`),
+    entries
+      .filter(([, value]) => typeof value !== 'undefined')
+      .map(
+        ([key, value]) =>
+          sql`${sql.identifier(key)} = ${value == null ? sql.raw('NULL') : value}`,
+      ),
     ', ',
   );
 }
@@ -339,7 +344,10 @@ sql.raw = (name: string) => {
 /**
  * Inject a literal value into the template string
  */
-sql.literal = (name: string) => {
+sql.literal = (name: string | null) => {
+  if (name === null) {
+    return { name: 'NULL', raw: true };
+  }
   return { name: escapePostgresLiteral(name), raw: true };
 };
 
