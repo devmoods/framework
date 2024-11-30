@@ -4,11 +4,22 @@ import pg, {
   type QueryResult,
   type QueryResultRow,
 } from 'pg';
+import { format } from 'sql-formatter';
 
 import { readEnv } from './utils.js';
 
 export const escapePostgresIdentifier = pg.escapeIdentifier;
 export const escapePostgresLiteral = pg.escapeLiteral;
+
+export const formatSql = (statement: SqlStatement | string) => {
+  const value = statement instanceof SqlStatement ? statement.text : statement;
+  return format(value, {
+    language: 'postgresql',
+    keywordCase: 'upper',
+    tabWidth: 2,
+    useTabs: false,
+  });
+};
 
 export interface PostgresOptions extends PoolConfig {
   onError?: (error: Error, client: any) => void;
@@ -45,7 +56,7 @@ export class Connection {
   }
 
   async query<T extends QueryResultRow>(
-    text: string | SQLStatement,
+    text: string | SqlStatement,
     values?: Value[],
   ): Promise<QueryResult<T>> {
     try {
@@ -58,7 +69,7 @@ export class Connection {
     }
   }
 
-  async all<T>(text: string | SQLStatement, values?: Value[]): Promise<T[]> {
+  async all<T>(text: string | SqlStatement, values?: Value[]): Promise<T[]> {
     const result = await this.client.query(text, values);
     if (result.rows) {
       return result.rows as T[];
@@ -68,21 +79,21 @@ export class Connection {
   }
 
   async insert<T extends QueryResultRow>(
-    text: string | SQLStatement,
+    text: string | SqlStatement,
     values?: Value[],
   ): Promise<QueryResult<T>> {
     return await this.query(text, values);
   }
 
   async first<T>(
-    text: string | SQLStatement,
+    text: string | SqlStatement,
     values?: Value[],
   ): Promise<T | null> {
     const result = await this.client.query(text, values);
     return result.rows && result.rows.length ? result.rows[0] : null;
   }
 
-  async get<T>(text: string | SQLStatement, values?: Value[]): Promise<T> {
+  async get<T>(text: string | SqlStatement, values?: Value[]): Promise<T> {
     const result = await this.client.query(text, values);
     if (result.rowCount === 0) {
       throw new DoesNotExistError('Row matching query not found');
@@ -217,7 +228,7 @@ const isRaw = (value: unknown): value is { raw: true; name: string } => {
   );
 };
 
-export class SQLStatement {
+export class SqlStatement {
   public stringsAndValues: [string, unknown | undefined][];
 
   constructor(strings: string[], values: unknown[]) {
@@ -232,7 +243,7 @@ export class SQLStatement {
 
       if (isRaw(value)) {
         this.stringsAndValues.push([string + value.name, undefined]);
-      } else if (value instanceof SQLStatement) {
+      } else if (value instanceof SqlStatement) {
         this.stringsAndValues.push([string, undefined]);
         this.stringsAndValues.push(...value.stringsAndValues);
       } else {
@@ -241,8 +252,8 @@ export class SQLStatement {
     }
   }
 
-  append(statement: SQLStatement | string) {
-    if (statement instanceof SQLStatement) {
+  append(statement: SqlStatement | string) {
+    if (statement instanceof SqlStatement) {
       this.stringsAndValues.push(...statement.stringsAndValues);
     } else {
       this.stringsAndValues.push([statement, undefined]);
@@ -272,10 +283,10 @@ export class SQLStatement {
 }
 
 export const sql = (strings: TemplateStringsArray, ...values: unknown[]) => {
-  return new SQLStatement(Array.from(strings), values);
+  return new SqlStatement(Array.from(strings), values);
 };
 
-function spreadUpdate(data: Record<string, any>): SQLStatement {
+function spreadUpdate(data: Record<string, any>): SqlStatement {
   const entries = Object.entries(data);
   if (entries.length === 0) {
     return sql``;
@@ -294,7 +305,7 @@ function spreadUpdate(data: Record<string, any>): SQLStatement {
 
 function spreadInsert<TData extends Record<string, any>>(
   data: TData | TData[],
-): SQLStatement {
+): SqlStatement {
   const rows = Array.isArray(data) ? data : [data];
   if (rows.length === 0) {
     return sql``;
@@ -354,7 +365,7 @@ sql.literal = (name: string | null) => {
 sql.spreadUpdate = spreadUpdate;
 sql.spreadInsert = spreadInsert;
 
-export function joinStatements(statements: SQLStatement[], separator: string) {
+export function joinStatements(statements: SqlStatement[], separator: string) {
   let i = 0;
   const statement = sql``;
   for (const o of statements) {

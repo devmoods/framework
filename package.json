@@ -75,6 +75,7 @@
     "nodemailer": "^6.9.16",
     "pg": "^8.13.1",
     "redis": "^4.7.0",
+    "sql-formatter": "^15.4.6",
     "uuid": "^11.0.3"
   },
   "prettier": {

@@ -2,6 +2,7 @@ import {
   IntegrityError,
   createPostgres,
   escapePostgresIdentifier,
+  formatSql,
   joinStatements,
   sql,
 } from '../postgres.js';
@@ -170,7 +171,7 @@ test('postgres.insert', async () => {
   await expect(insert()).rejects.toThrowError(IntegrityError);
 });
 
-test('SQLStatement', () => {
+test('SqlStatement', () => {
   expect(sql`SELECT * FROM ${sql.identifier('users')}`.text).toEqual(
     'SELECT * FROM "users"',
   );
@@ -265,4 +266,20 @@ test('sql with INTERVAL', async () => {
 
   const result = await postgres.all(statement);
   expect(result).toEqual([]);
+});
+
+test('formatSql', () => {
+  expect(
+    formatSql(
+      sql`SELECT * FROM posts LEFT JOIN users ON posts.user_id = users.id WHERE published_at > NOW() - INTERVAL '1 day'`,
+    ),
+  ).toMatchInlineSnapshot(`
+    "SELECT
+      *
+    FROM
+      posts
+      LEFT JOIN users ON posts.user_id = users.id
+    WHERE
+      published_at > NOW() - INTERVAL '1 day'"
+  `);
 });
