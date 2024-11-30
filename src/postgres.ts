@@ -21,7 +21,7 @@ export const formatSql = (statement: SqlStatement | string) => {
   });
 };
 
-export interface PostgresOptions extends PoolConfig {
+export interface PostgresOptions extends PoolConfig, ConnectionOptions {
   onError?: (error: Error, client: any) => void;
   url?: PoolConfig['connectionString'];
 }
@@ -49,9 +49,19 @@ export class IntegrityError extends Error {
 
 type Value = null | string | number | Date;
 
+export interface ConnectionOptions {
+  onLogStatement?: (
+    statement: SqlStatement | string,
+    values?: unknown[],
+  ) => void;
+}
+
 export class Connection {
   client: PoolClient;
-  constructor(client: PoolClient) {
+  constructor(
+    client: PoolClient,
+    private options: ConnectionOptions,
+  ) {
     this.client = client;
   }
 
@@ -60,6 +70,7 @@ export class Connection {
     values?: Value[],
   ): Promise<QueryResult<T>> {
     try {
+      this.options.onLogStatement?.(text, values);
       return await this.client.query(text, values);
     } catch (error: any) {
       if (error.code && error.code === '23505') {
@@ -140,7 +151,9 @@ export function createPostgres({
   ) {
     const client = await pool.connect();
     try {
-      const result = await callback(new Connection(client));
+      const result = await callback(
+        new Connection(client, { onLogStatement: config.onLogStatement }),
+      );
       return result;
     } finally {
       client.release();
@@ -170,7 +183,9 @@ export function createPostgres({
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
-      const result = await callback(new Transaction(client));
+      const result = await callback(
+        new Transaction(client, { onLogStatement: config.onLogStatement }),
+      );
       await client.query('COMMIT');
       return result;
     } catch (error) {
