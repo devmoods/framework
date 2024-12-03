@@ -98,10 +98,7 @@ export function EmailAndPasswordAuthProvider<UserModel extends AnyUser>(
             const user = await options.login(email, (realPassword) =>
               checkIfPasswordsMatch(realPassword, password),
             );
-            const token = createAuthToken(context.filterUser(user));
-            await context.redis.set(token, '1', { EX: TOKEN_EXPIRES_IN });
-            setAccessTokenCookie(res, token);
-            context.setCurrentUser(user);
+            const { token } = await context.login(res, user);
             logger.info('access token created');
             return [201, { token }];
           } catch (error: any) {
@@ -221,6 +218,7 @@ export interface AuthProviderContext<UserModel extends AnyUser> {
   setCurrentUser: (user: UserModel) => void;
   createTemporaryToken(user: UserModel): Promise<string>;
   middleware: (authorize?: boolean) => RequestHandler;
+  login: (res: Response, user: UserModel) => Promise<{ token: string }>;
 }
 
 export type AnyUser = Record<string, any>;
@@ -252,12 +250,21 @@ export function createAuth<UserModel extends AnyUser>({
   const useCurrentUser = () => useContext<UserModel>('currentUser');
   const setCurrentUser = (user: UserModel) => setContext('currentUser', user);
 
+  const login = async (res: Response, user: UserModel) => {
+    const token = createAuthToken(filterUser(user));
+    await redis.set(token, '1', { EX: TOKEN_EXPIRES_IN });
+    setAccessTokenCookie(res, token);
+    setCurrentUser(user);
+    return { token };
+  };
+
   const providerContext = {
     filterUser,
     redis,
     setCurrentUser,
     createTemporaryToken,
     middleware,
+    login,
   };
 
   const createRouter = () => {
