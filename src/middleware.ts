@@ -172,6 +172,7 @@ type HttpResponseCode = number;
 
 type ResponseWrapper<TResponseBody extends AnyResponseBody> =
   | TResponseBody
+  | TResponseBody[]
   | HttpResponseCode
   | [HttpResponseCode, TResponseBody]
   | [HttpResponseCode, TResponseBody, ResponseHeaders];

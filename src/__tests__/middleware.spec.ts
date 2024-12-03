@@ -40,6 +40,14 @@ test('middleware before()', async () => {
       return [201, { fullName: req.body.name }];
     }),
   );
+
+  app.get(
+    '/test',
+    route(() => {
+      return [].map((item) => item);
+    }),
+  );
+
   app.use(after());
 
   const server = createExpressServer(app);
