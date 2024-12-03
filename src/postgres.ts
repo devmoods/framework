@@ -6,7 +6,7 @@ import pg, {
 } from 'pg';
 import { format } from 'sql-formatter';
 
-import { readEnv } from './utils.js';
+import { readEnv, startTimer } from './utils.js';
 
 export const escapePostgresIdentifier = pg.escapeIdentifier;
 export const escapePostgresLiteral = pg.escapeLiteral;
@@ -52,7 +52,8 @@ type Value = null | string | number | Date;
 export interface ConnectionOptions {
   onLogStatement?: (
     statement: SqlStatement | string,
-    values?: unknown[],
+    values: unknown[] | undefined,
+    duration: number,
   ) => void;
 }
 
@@ -65,18 +66,36 @@ export class Connection {
     this.client = client;
   }
 
+  private onLogStatement(
+    text: string | SqlStatement,
+    values: unknown[] | undefined,
+    duration: number,
+  ) {
+    if (this.options.onLogStatement) {
+      return this.options.onLogStatement(text, values, duration);
+    }
+
+    if (readEnv.boolean('LOG_SQL', false)) {
+      console.log(
+        `\n${formatSql(text)}\n\nValues: ${JSON.stringify(values)}\nDuration: ${duration}ms\n`,
+      );
+    }
+  }
+
   async query<T extends QueryResultRow>(
     text: string | SqlStatement,
     values?: Value[],
   ): Promise<QueryResult<T>> {
+    const timer = startTimer();
     try {
-      this.options.onLogStatement?.(text, values);
       return await this.client.query(text, values);
     } catch (error: any) {
       if (error.code && error.code === '23505') {
         throw new IntegrityError(`${error.message}: ${error.detail}`);
       }
       throw error;
+    } finally {
+      this.onLogStatement?.(text, values, timer.getDuration());
     }
   }
 
