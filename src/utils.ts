@@ -5,8 +5,11 @@ import { type EventEmitter } from 'node:events';
  *
  */
 export function startTimer() {
-  const start = process.hrtime();
+  let start = process.hrtime();
   return {
+    reset() {
+      start = process.hrtime();
+    },
     getDuration() {
       const elapsed = process.hrtime(start);
       return (elapsed[0] * 1e9 + elapsed[1]) / 1e9;
