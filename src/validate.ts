@@ -121,13 +121,13 @@ export function compileValidateSchema(
 
   const validate = ajv.compile(schema);
 
-  return (data: any) => {
+  return (data: unknown) => {
     const valid = validate(data);
     if (valid) {
       return {
         isValid: true,
         errors: null,
-      };
+      } as const;
     }
 
     const errors = transformAjvErrors(validate.errors);
@@ -136,7 +136,7 @@ export function compileValidateSchema(
     return {
       isValid: false,
       errors,
-    };
+    } as const;
   };
 }
 
