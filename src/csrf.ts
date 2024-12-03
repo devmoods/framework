@@ -14,6 +14,14 @@ const defaultCookieName = () => {
     : 'devmoods.x-csrf-token';
 };
 
+export const getCsrfSecret = () => {
+  const secret = readEnv('CSRF_SECRET', '');
+  if (!secret) {
+    throw new Error('CSRF_SECRET is not set');
+  }
+  return secret;
+};
+
 export interface CsrfMiddlewareOptions {
   excempt?: boolean;
   cookieName?: string;
@@ -69,7 +77,7 @@ const generateTokenAndHash = (
   req: Request,
   { overwrite = false }: TokenOptions = {},
 ) => {
-  const secret = readEnv('CSRF_SECRET', '')!;
+  const secret = getCsrfSecret();
   const { sessionIdentifier, cookieName } = useCsrfOptions();
   const csrfCookie = req.cookies[cookieName];
   if (typeof csrfCookie === 'string' && !overwrite) {
@@ -144,7 +152,7 @@ const validateRequest = (req: Request) => {
 
   const [csrfToken, csrfTokenHash] = csrfCookie.split('|');
   const csrfTokenFromRequest = req.headers['x-csrf-token'];
-  const secret = readEnv('CSRF_SECRET', '')!;
+  const secret = getCsrfSecret();
 
   if (!csrfTokenFromRequest) {
     throw Forbidden('Missing CSRF token');
