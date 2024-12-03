@@ -111,7 +111,7 @@ test('validate middlewares', async () => {
       properties: { title: { type: 'string' } },
       required: ['title'],
     }),
-    route((req) => {
+    route<{ title: string }, { limit: string | undefined }, {}>((req) => {
       queryCapture(req.query);
       paramsCapture(req.params);
       bodyCapture(req.body);
