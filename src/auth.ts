@@ -11,7 +11,13 @@ import jwt from 'jsonwebtoken';
 import { v4 } from 'uuid';
 
 import { setContext, useContext } from './context.js';
-import { BadRequest, NotFound, Unauthorized } from './errors.js';
+import {
+  ApiError,
+  BadRequest,
+  Forbidden,
+  NotFound,
+  Unauthorized,
+} from './errors.js';
 import { getLogger } from './logger.js';
 import { route } from './middleware.js';
 import { type RedisClient } from './redis.js';
@@ -242,9 +248,8 @@ export interface CreateAuth<UserModel extends AnyUser> {
 }
 
 export type AuthMiddlewareOptions<UserModel extends AnyUser> =
-  | boolean
+  | false
   | {
-      authenticate?: boolean;
       isAuthorized?: (user: UserModel) => Promise<boolean> | boolean;
     };
 
@@ -346,12 +351,14 @@ export function createAuth<UserModel extends AnyUser>({
   };
 
   function middleware(
-    options: AuthMiddlewareOptions<UserModel> = true,
+    options: AuthMiddlewareOptions<UserModel> = {},
   ): RequestHandler {
+    let authenticate = true;
+    if (typeof options === 'boolean') {
+      authenticate = options;
+      options = {};
+    }
     return async (req, res, next) => {
-      const authenticate =
-        typeof options === 'boolean' ? options : (options.authenticate ?? true);
-
       try {
         const token = extractAccessTokenFromRequest(req);
 
@@ -374,11 +381,20 @@ export function createAuth<UserModel extends AnyUser>({
 
         const decoded = decodeAuthToken(token);
         const user = await getUserByToken(decoded);
+
+        if (options.isAuthorized && !(await options.isAuthorized(user))) {
+          throw Forbidden('Permission denied');
+        }
+
         setCurrentUser(user);
         next();
       } catch (error: any) {
         logger.error(error);
-        next(Unauthorized('Invalid token'));
+        if (error instanceof ApiError) {
+          next(error);
+        } else {
+          next(Unauthorized('Invalid token'));
+        }
       }
     };
   }

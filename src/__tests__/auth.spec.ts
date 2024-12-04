@@ -92,7 +92,7 @@ test('app with auth', async () => {
   app.use(
     '/test-2',
     auth.middleware({
-      authenticate: false,
+      isAuthorized: (user) => user.email === 'u1@example.com',
     }),
     route(() => {
       const user = auth.useCurrentUser();
@@ -104,7 +104,7 @@ test('app with auth', async () => {
 
   await server.start();
 
-  expect(auth.createTemporaryToken({} as any)).rejects.toThrow();
+  await expect(auth.createTemporaryToken({} as any)).rejects.toThrow();
 
   const baseFetch = createFetch({
     getRootUrl: () => `http://localhost:${server.port}`,
@@ -346,21 +346,13 @@ test('app with auth', async () => {
     }),
   ).resolves.toEqual([200, { loggedIn: false }]);
 
-  // await expect(
-  //   fetch('/test-2', {
-  //     headers: {
-  //       Authorization: `Bearer ${token}`,
-  //     },
-  //   }),
-  // ).resolves.toEqual([200, { loggedIn: true }]);
-
-  // await expect(
-  //   fetch('/test-2', {
-  //     headers: {
-  //       Authorization: `Bearer very invalid token`,
-  //     },
-  //   }),
-  // ).resolves.toEqual([200, { loggedIn: false }]);
+  await expect(
+    fetch('/test-2', {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    }),
+  ).resolves.toEqual([200, { loggedIn: true }]);
 
   await expect(
     fetch('/auth/reset', {
