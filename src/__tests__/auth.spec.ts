@@ -30,6 +30,7 @@ test('app with auth', async () => {
     id: string;
     email: string;
     password: string;
+    permissions: string[];
   }
 
   const users = new Map<string, User>();
@@ -39,6 +40,7 @@ test('app with auth', async () => {
       id: `${i}`,
       email,
       password: await hashPassword('123456'),
+      permissions: ['test'],
     });
   }
 
@@ -81,6 +83,17 @@ test('app with auth', async () => {
   app.use(
     '/test',
     auth.middleware(false),
+    route(() => {
+      const user = auth.useCurrentUser();
+      return { loggedIn: user != null };
+    }),
+  );
+
+  app.use(
+    '/test-2',
+    auth.middleware({
+      authenticate: false,
+    }),
     route(() => {
       const user = auth.useCurrentUser();
       return { loggedIn: user != null };
@@ -270,7 +283,7 @@ test('app with auth', async () => {
     200,
     {
       token: expect.any(String),
-      user: { id: '1', email: 'u1@example.com' },
+      user: { id: '1', email: 'u1@example.com', permissions: ['test'] },
     },
   ]);
 
@@ -280,7 +293,10 @@ test('app with auth', async () => {
         Authorization: `Bearer ${token}`,
       },
     }),
-  ).resolves.toEqual([200, { id: '1', email: 'u1@example.com' }]);
+  ).resolves.toEqual([
+    200,
+    { id: '1', email: 'u1@example.com', permissions: ['test'] },
+  ]);
 
   await expect(
     fetch('/auth/me', {
@@ -289,7 +305,10 @@ test('app with auth', async () => {
         Authorization: `${token}`,
       },
     }),
-  ).resolves.toEqual([200, { id: '1', email: 'u1@example.com' }]);
+  ).resolves.toEqual([
+    200,
+    { id: '1', email: 'u1@example.com', permissions: ['test'] },
+  ]);
 
   await expect(
     fetch('/auth/me', {
@@ -306,7 +325,10 @@ test('app with auth', async () => {
         cookie: `access_token=${token};`,
       },
     }),
-  ).resolves.toEqual([200, { id: '1', email: 'u1@example.com' }]);
+  ).resolves.toEqual([
+    200,
+    { id: '1', email: 'u1@example.com', permissions: ['test'] },
+  ]);
 
   await expect(
     fetch('/test', {
@@ -323,6 +345,22 @@ test('app with auth', async () => {
       },
     }),
   ).resolves.toEqual([200, { loggedIn: false }]);
+
+  // await expect(
+  //   fetch('/test-2', {
+  //     headers: {
+  //       Authorization: `Bearer ${token}`,
+  //     },
+  //   }),
+  // ).resolves.toEqual([200, { loggedIn: true }]);
+
+  // await expect(
+  //   fetch('/test-2', {
+  //     headers: {
+  //       Authorization: `Bearer very invalid token`,
+  //     },
+  //   }),
+  // ).resolves.toEqual([200, { loggedIn: false }]);
 
   await expect(
     fetch('/auth/reset', {

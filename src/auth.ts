@@ -217,7 +217,7 @@ export interface AuthProviderContext<UserModel extends AnyUser> {
   redis: AuthOptions<UserModel>['redis'];
   setCurrentUser: (user: UserModel) => void;
   createTemporaryToken(user: UserModel): Promise<string>;
-  middleware: (authorize?: boolean) => RequestHandler;
+  middleware: (options?: AuthMiddlewareOptions<UserModel>) => RequestHandler;
   login: (res: Response, user: UserModel) => Promise<{ token: string }>;
 }
 
@@ -237,9 +237,16 @@ export interface AuthOptions<UserModel extends AnyUser> {
 export interface CreateAuth<UserModel extends AnyUser> {
   createRouter: () => Router;
   useCurrentUser: () => UserModel | undefined;
-  middleware: (authorize?: boolean) => RequestHandler;
+  middleware: (options: AuthMiddlewareOptions<UserModel>) => RequestHandler;
   createTemporaryToken(user: UserModel): Promise<string>;
 }
+
+export type AuthMiddlewareOptions<UserModel extends AnyUser> =
+  | boolean
+  | {
+      authenticate?: boolean;
+      isAuthorized?: (user: UserModel) => Promise<boolean> | boolean;
+    };
 
 export function createAuth<UserModel extends AnyUser>({
   getUserByToken,
@@ -338,13 +345,18 @@ export function createAuth<UserModel extends AnyUser>({
     return router;
   };
 
-  function middleware(authorize = true): RequestHandler {
+  function middleware(
+    options: AuthMiddlewareOptions<UserModel> = true,
+  ): RequestHandler {
     return async (req, res, next) => {
+      const authenticate =
+        typeof options === 'boolean' ? options : (options.authenticate ?? true);
+
       try {
         const token = extractAccessTokenFromRequest(req);
 
         if (!token) {
-          if (!authorize) {
+          if (!authenticate) {
             return next();
           }
           throw new InvalidToken('token missing');
@@ -353,7 +365,7 @@ export function createAuth<UserModel extends AnyUser>({
         const valid = await redis.get(token);
 
         if (!valid) {
-          if (!authorize) {
+          if (!authenticate) {
             logger.warn('request with invalid access token');
             return next();
           }
@@ -367,7 +379,6 @@ export function createAuth<UserModel extends AnyUser>({
       } catch (error: any) {
         logger.error(error);
         next(Unauthorized('Invalid token'));
-        return;
       }
     };
   }
