@@ -243,7 +243,7 @@ export interface AuthOptions<UserModel extends AnyUser> {
 export interface CreateAuth<UserModel extends AnyUser> {
   createRouter: () => Router;
   useCurrentUser: () => UserModel | undefined;
-  middleware: (options: AuthMiddlewareOptions<UserModel>) => RequestHandler;
+  middleware: (options?: AuthMiddlewareOptions<UserModel>) => RequestHandler;
   createTemporaryToken(user: UserModel): Promise<string>;
 }
 
