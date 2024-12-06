@@ -9,7 +9,7 @@
     "start": "pushd example; pnpm run start --watch; popd example;",
     "start:worker": "pushd example; pnpm run start:worker; popd example;",
     "clean": "rm -rf dist",
-    "lint": "eslint src example/src",
+    "lint": "eslint",
     "test": "./test.sh",
     "build": "pnpm run clean && tsc --project tsconfig.build.json",
     "prepublishOnly": "pnpm run clean && pnpm run build",
@@ -28,19 +28,15 @@
   ],
   "license": "ISC",
   "devDependencies": {
-    "@devmoods/eslint-config": "^1.15.0",
+    "@devmoods/eslint-config": "^2.1.0",
     "@types/koa-compose": "^3.2.8",
     "@types/node": "22.10.1",
     "@types/supertest": "^6.0.2",
-    "@typescript-eslint/eslint-plugin": "^8.17.0",
-    "@typescript-eslint/parser": "^8.17.0",
     "@vitest/coverage-v8": "^2.1.8",
     "cookiejar": "^2.1.4",
-    "eslint": "^8.57.0",
-    "eslint-plugin-import": "^2.31.0",
-    "eslint-plugin-prettier": "^5.2.1",
+    "eslint": "^9.16.0",
     "faktory-worker": "^4.6.0",
-    "prettier": "3.4.1",
+    "prettier": "3.4.2",
     "supertest": "7.0.0",
     "ts-node": "10.9.2",
     "tsx": "^4.19.2",
@@ -68,7 +64,7 @@
     "commander": "^12.1.0",
     "compose-middleware": "^5.0.1",
     "cookie-parser": "^1.4.7",
-    "dotenv": "^16.4.6",
+    "dotenv": "^16.4.7",
     "express": "^4.21.1",
     "helmet": "^8.0.0",
     "jsonwebtoken": "^9.0.2",
@@ -81,20 +77,10 @@
   "prettier": {
     "singleQuote": true
   },
-  "eslintConfig": {
-    "extends": "@devmoods/eslint-config"
-  },
   "peerDependencies": {
     "faktory-worker": "^4.5.1"
   },
   "engines": {
     "node": ">=20.3.0 <23"
-  },
-  "pnpm": {
-    "updateConfig": {
-      "ignoreDependencies": [
-        "eslint"
-      ]
-    }
   }
 }
