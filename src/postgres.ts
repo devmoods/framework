@@ -6,7 +6,8 @@ import pg, {
 } from 'pg';
 import { format } from 'sql-formatter';
 
-import { readEnv, startTimer } from './utils.js';
+import { config } from './config.js';
+import { startTimer } from './utils.js';
 
 export const escapePostgresIdentifier = pg.escapeIdentifier;
 export const escapePostgresLiteral = pg.escapeLiteral;
@@ -75,7 +76,7 @@ export class Connection {
       return this.options.onLogStatement(text, values, duration);
     }
 
-    if (readEnv.boolean('LOG_SQL', false)) {
+    if (config.value.LOG_SQL) {
       console.log(
         `\n${formatSql(text)}\n\nValues: ${JSON.stringify(values)}\nDuration: ${duration}ms\n`,
       );
@@ -156,10 +157,10 @@ export class Transaction extends Connection {}
  */
 export function createPostgres({
   onError,
-  url = readEnv('POSTGRES_URL'),
-  ...config
+  url = config.value.POSTGRES_URL,
+  ...postgresOptions
 }: PostgresOptions = {}) {
-  const pool = new pg.Pool({ connectionString: url, ...config });
+  const pool = new pg.Pool({ connectionString: url, ...postgresOptions });
 
   pool.on('error', (e, client) => {
     onError?.(e, client);
@@ -171,7 +172,9 @@ export function createPostgres({
     const client = await pool.connect();
     try {
       const result = await callback(
-        new Connection(client, { onLogStatement: config.onLogStatement }),
+        new Connection(client, {
+          onLogStatement: postgresOptions.onLogStatement,
+        }),
       );
       return result;
     } finally {
@@ -203,7 +206,9 @@ export function createPostgres({
     try {
       await client.query('BEGIN');
       const result = await callback(
-        new Transaction(client, { onLogStatement: config.onLogStatement }),
+        new Transaction(client, {
+          onLogStatement: postgresOptions.onLogStatement,
+        }),
       );
       await client.query('COMMIT');
       return result;

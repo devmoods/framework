@@ -1,6 +1,6 @@
 import { createClient } from 'redis';
 
-import { readEnv } from './utils.js';
+import { config } from './config.js';
 
 export interface RedisOptions {
   url?: string;
@@ -10,7 +10,7 @@ export interface RedisOptions {
 export type RedisClient = ReturnType<typeof createClient>;
 
 export function createRedis({
-  url = readEnv('REDIS_URL', ''),
+  url = config.value.REDIS_URL,
   onError,
 }: RedisOptions = {}): RedisClient {
   const client = createClient({ url });

@@ -5,15 +5,16 @@ import { type Socket } from 'node:net';
 import { delay } from '@devmoods/fetch';
 import { type Application } from 'express';
 
+import { config } from './config.js';
 import { getLogger } from './logger.js';
 import { before, route } from './middleware.js';
-import { envPort, readEnv } from './utils.js';
+import { envPort } from './utils.js';
 import { validateQuery } from './validate.js';
 
 const logger = getLogger('http');
 
-const READINESS_PERIOD = readEnv.number('READINESS_PERIOD_MS', 0);
-const GRACE_PERIOD = readEnv.number('GRACE_PERIOD_MS', 20000);
+const READINESS_PERIOD = config.value.READINESS_PERIOD_MS;
+const GRACE_PERIOD = config.value.GRACE_PERIOD_MS;
 
 interface StoppableServer extends Server {
   inspect(): Record<string, any>;

@@ -3,7 +3,7 @@ import { sentryOptions } from '../sentry.js';
 test('sentryOptions', () => {
   expect(sentryOptions()).toMatchInlineSnapshot(`
     {
-      "dsn": undefined,
+      "dsn": "",
       "integrations": [
         {
           "_profiler": ContinuousProfiler {

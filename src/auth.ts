@@ -10,6 +10,7 @@ import {
 import jwt from 'jsonwebtoken';
 import { v4 } from 'uuid';
 
+import { config } from './config.js';
 import { setContext, useContext } from './context.js';
 import {
   ApiError,
@@ -21,7 +22,6 @@ import {
 import { getLogger } from './logger.js';
 import { route } from './middleware.js';
 import { type RedisClient } from './redis.js';
-import { readEnv } from './utils.js';
 import {
   type ValidationSchema,
   validateBody,
@@ -30,9 +30,9 @@ import {
 
 const logger = getLogger('auth');
 
-const TOKEN_EXPIRES_IN = readEnv.number('AUTH_TOKEN_EXPIRES', 3600 * 24 * 30);
-const TEMP_TOKEN_EXIRES_IN = readEnv.number('AUTH_TEMP_TOKEN_EXPIRES', 3600);
-const AUTH_SECRET = readEnv('AUTH_JWT_SECRET', '');
+const TOKEN_EXPIRES_IN = config.value.TOKEN_EXPIRES_IN;
+const TEMP_TOKEN_EXIRES_IN = config.value.TEMP_TOKEN_EXPIRES_IN;
+const AUTH_SECRET = config.value.AUTH_SECRET;
 
 const tokenSchema: ValidationSchema = {
   type: 'string',

@@ -1,0 +1,29 @@
+import { readEnv } from './utils.js';
+
+function lazy<T>(fn: () => T): { value: T } {
+  return {
+    get value() {
+      const value = fn();
+      Object.defineProperty(this, 'value', { value });
+      return value;
+    },
+  };
+}
+
+export const config = lazy(() => ({
+  CI: readEnv.boolean('CI', false),
+  PORT: readEnv.number('PORT', 0),
+  TOKEN_EXPIRES_IN: readEnv.number('AUTH_TOKEN_EXPIRES', 3600 * 24 * 30), // 30 days
+  TEMP_TOKEN_EXPIRES_IN: readEnv.number('AUTH_TEMP_TOKEN_EXPIRES', 3600),
+  AUTH_SECRET: readEnv('AUTH_JWT_SECRET', ''),
+  REDIS_URL: readEnv('REDIS_URL', ''),
+  POSTGRES_URL: readEnv('POSTGRES_URL', ''),
+  SENTRY_DSN: readEnv('SENTRY_DSN', ''),
+  LOG_LEVEL: readEnv('LOG_LEVEL', 'INFO'),
+  NODE_ENV: readEnv('NODE_ENV', 'development'),
+  CSRF_SECRET: readEnv('CSRF_SECRET', ''),
+  READINESS_PERIOD_MS: readEnv.number('READINESS_PERIOD_MS', 0),
+  GRACE_PERIOD_MS: readEnv.number('GRACE_PERIOD_MS', 20000),
+  LOG_SQL: readEnv.boolean('LOG_SQL', false),
+  SLACK_WEBHOOK_URL: readEnv('SLACK_WEBHOOK_URL', ''),
+}));

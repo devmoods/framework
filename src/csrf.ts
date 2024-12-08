@@ -2,20 +2,20 @@ import { createHash, randomBytes } from 'node:crypto';
 
 import { type RequestHandler, type Request, type Response } from 'express';
 
+import { config } from './config.js';
 import { setContext, useContext } from './context.js';
 import { Forbidden } from './errors.js';
-import { readEnv } from './utils.js';
 
 const ignoredMethods = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 const defaultCookieName = () => {
-  return process.env.NODE_ENV === 'production' && !readEnv.boolean('CI', false)
+  return config.value.NODE_ENV === 'production' && !config.value.CI
     ? '__Host-devmoods.x-csrf-token'
     : 'devmoods.x-csrf-token';
 };
 
 export const getCsrfSecret = () => {
-  const secret = readEnv('CSRF_SECRET', '');
+  const secret = config.value.CSRF_SECRET;
   if (!secret) {
     throw new Error('CSRF_SECRET is not set');
   }

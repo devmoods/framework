@@ -2,8 +2,8 @@ import * as os from 'node:os';
 
 import * as Sentry from '@sentry/node';
 
+import { config } from './config.js';
 import { useRequestId } from './context.js';
-import { readEnv } from './utils.js';
 
 export type LoggerContext = Record<string, any>;
 
@@ -63,7 +63,7 @@ export type Logger = ReturnType<typeof createLogger>;
 export function createLogger({
   name,
   getContext,
-  level = readEnv('LOG_LEVEL', 'INFO'),
+  level = config.value.LOG_LEVEL,
   output = process.stdout,
 }: LoggerOptions) {
   if (_loggers.has(name)) {
