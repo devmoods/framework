@@ -5,6 +5,8 @@ test('config', () => {
   expect(config.value).toMatchInlineSnapshot(`
     {
       "AUTH_SECRET": "cTm3skOxKdbq7adp/kHM7Zge4GLipyGlmZ9MBQwHdl2Cb2a8SlV95JiXoouadK4WXNFvAmTkdfQkHxm1WHTsIw==",
+      "AUTH_TEMP_TOKEN_EXPIRES_IN": 3600,
+      "AUTH_TOKEN_EXPIRES_IN": 3600,
       "CI": false,
       "CSRF_SECRET": "test",
       "GRACE_PERIOD_MS": 20000,
@@ -17,8 +19,6 @@ test('config', () => {
       "REDIS_URL": "redis://localhost:6379",
       "SENTRY_DSN": "",
       "SLACK_WEBHOOK_URL": "",
-      "TEMP_TOKEN_EXPIRES_IN": 3600,
-      "TOKEN_EXPIRES_IN": 3600,
     }
   `);
 });
