@@ -3,6 +3,7 @@ import { type Express } from 'express';
 
 import { hashPassword } from './auth.js';
 import { CLI } from './cli.js';
+import { config } from './config.js';
 import { asCli } from './migrate.js';
 import { parseRoutes } from './routes.js';
 
@@ -60,6 +61,14 @@ export function registerDefaultCommands(app: Express | null) {
         const password = await cli.readInput('Type a password: ');
         const hash = await hashPassword(password);
         cli.writeLine(`${hash}\n`);
+      }),
+    );
+  });
+
+  registerManagementCommand((command, cli) => {
+    command('show-config').action(
+      cli.wrap(async () => {
+        console.log(config.value);
       }),
     );
   });

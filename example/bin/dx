@@ -1,12 +1,18 @@
 #!/usr/bin/env sh
 
-SCRIPT=${1:-"index"}
+SCRIPT=${1}
+
+if [ -z "$SCRIPT" ]; then
+  echo "Error: script name is required"
+  exit 1
+fi
+
 shift 1
 
 if [ "$NODE_ENV" = "production" ]; then
   node --import ./dist/instrument-node.js dist/$SCRIPT.js $@
 elif [ "$*" = *"--watch"* ]; then
-  node_modules/.bin/tsx watch --ignore "vite.config.ts*.mjs" src/$SCRIPT.ts $@
+  node_modules/.bin/tsx watch src/$SCRIPT.ts $@
 else
   node_modules/.bin/tsx src/$SCRIPT.ts $@
 fi
