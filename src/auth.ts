@@ -30,8 +30,8 @@ import {
 
 const logger = getLogger('auth');
 
-const TOKEN_EXPIRES_IN = config.value.TOKEN_EXPIRES_IN;
-const TEMP_TOKEN_EXIRES_IN = config.value.TEMP_TOKEN_EXPIRES_IN;
+const TOKEN_EXPIRES_IN = config.value.AUTH_TOKEN_EXPIRES_IN;
+const TEMP_TOKEN_EXIRES_IN = config.value.AUTH_TEMP_TOKEN_EXPIRES_IN;
 const AUTH_SECRET = config.value.AUTH_SECRET;
 
 const tokenSchema: ValidationSchema = {
