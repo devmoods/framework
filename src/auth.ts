@@ -30,7 +30,7 @@ import {
 
 const logger = getLogger('auth');
 
-const TOKEN_EXPIRES_IN = readEnv.number('AUTH_TOKEN_EXPIRES', 3600 * 48);
+const TOKEN_EXPIRES_IN = readEnv.number('AUTH_TOKEN_EXPIRES', 3600 * 24 * 30);
 const TEMP_TOKEN_EXIRES_IN = readEnv.number('AUTH_TEMP_TOKEN_EXPIRES', 3600);
 const AUTH_SECRET = readEnv('AUTH_JWT_SECRET', '');
 
