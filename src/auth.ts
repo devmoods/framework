@@ -12,13 +12,7 @@ import { v4 } from 'uuid';
 
 import { config } from './config.js';
 import { setContext, useContext } from './context.js';
-import {
-  ApiError,
-  BadRequest,
-  Forbidden,
-  NotFound,
-  Unauthorized,
-} from './errors.js';
+import { BadRequest, Forbidden, NotFound, Unauthorized } from './errors.js';
 import { getLogger } from './logger.js';
 import { route } from './middleware.js';
 import { type RedisClient } from './redis.js';
@@ -61,7 +55,7 @@ export function decodeAuthToken(token: string, secret = AUTH_SECRET) {
     }
     return { ...decoded };
   } catch (error: any) {
-    throw new Error(`Failed to decode auth token: ${error.message}`);
+    throw new InvalidToken(`Failed to decode auth token: ${error.message}`);
   }
 }
 
@@ -238,6 +232,7 @@ export interface AuthOptions<UserModel extends AnyUser> {
   providers: AuthProvider<UserModel>[];
   redis: RedisClient;
   filterUser(user: UserModel): Partial<UserModel>;
+  loginUrl?: string;
 }
 
 export interface CreateAuth<UserModel extends AnyUser> {
@@ -258,6 +253,7 @@ export function createAuth<UserModel extends AnyUser>({
   filterUser,
   redis,
   providers,
+  loginUrl = '/',
 }: AuthOptions<UserModel>): CreateAuth<UserModel> {
   const useCurrentUser = () => useContext<UserModel>('currentUser');
   const setCurrentUser = (user: UserModel) => setContext('currentUser', user);
@@ -380,21 +376,31 @@ export function createAuth<UserModel extends AnyUser>({
         }
 
         const decoded = decodeAuthToken(token);
-        const user = await getUserByToken(decoded);
 
-        if (options.isAuthorized && !(await options.isAuthorized(user))) {
-          throw Forbidden('Permission denied');
+        try {
+          const user = await getUserByToken(decoded);
+
+          if (options.isAuthorized && !(await options.isAuthorized(user))) {
+            throw Forbidden('Permission denied');
+          }
+
+          setCurrentUser(user);
+        } catch {
+          throw new InvalidToken('User not found');
         }
 
-        setCurrentUser(user);
         next();
       } catch (error: any) {
         logger.error(error);
-        if (error instanceof ApiError) {
-          next(error);
-        } else {
+
+        if (error instanceof InvalidToken) {
+          if (req.accepts('html')) {
+            return res.redirect(loginUrl);
+          }
           next(Unauthorized('Invalid token'));
         }
+
+        next(error);
       }
     };
   }
@@ -438,7 +444,7 @@ export function parseAuthorizationHeader(req: Request): string | null {
     .map((s) => s.trim());
 
   if (token && type !== 'Bearer') {
-    throw new Error('Only Bearer type supported in jwt()');
+    throw new InvalidToken('Only Bearer type supported in jwt()');
   }
 
   // No token given, this is not necessarilly an error case
@@ -459,6 +465,7 @@ export function parseAuthorizationHeader(req: Request): string | null {
  * Checks multiple places and uses the first match. Priority:
  *   1. Request header `Authorization: `
  *   2. Cookie named `access_token`
+ *
  */
 export function extractAccessTokenFromRequest(req: Request): string | null {
   const authorizationHeader = parseAuthorizationHeader(req);

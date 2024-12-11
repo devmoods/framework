@@ -93,6 +93,14 @@ app.get(
 );
 
 app.get(
+  '/admin',
+  auth.middleware(),
+  route(() => {
+    return { message: 'Secret' };
+  }),
+);
+
+app.get(
   '/api/posts',
   auth.middleware(false),
   route(async () => {
