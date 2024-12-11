@@ -157,6 +157,13 @@ exports[`docs 1`] = `
       "body": null,
       "method": "GET",
       "params": null,
+      "path": "/admin",
+      "query": null,
+    },
+    {
+      "body": null,
+      "method": "GET",
+      "params": null,
       "path": "/api/posts",
       "query": null,
     },

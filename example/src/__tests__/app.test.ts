@@ -189,7 +189,7 @@ test('auth me', async () => {
 
   // No cookie
   response = await request(app).get('/auth/me');
-  expect(response.status).toEqual(401);
+  expect(response.status).toEqual(302);
 
   response = await agent
     .get('/auth/me')

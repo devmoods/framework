@@ -295,7 +295,7 @@ export function createAuth<UserModel extends AnyUser>({
           await redis.del(token);
         }
         setAccessTokenCookie(res, null);
-        res.redirect('/');
+        res.redirect(loginUrl);
       }),
     );
     /**
@@ -377,27 +377,35 @@ export function createAuth<UserModel extends AnyUser>({
 
         const decoded = decodeAuthToken(token);
 
+        let user: UserModel;
         try {
-          const user = await getUserByToken(decoded);
-
-          if (options.isAuthorized && !(await options.isAuthorized(user))) {
-            throw Forbidden('Permission denied');
-          }
-
-          setCurrentUser(user);
+          user = await getUserByToken(decoded);
         } catch {
           throw new InvalidToken('User not found');
         }
+
+        if (options.isAuthorized && !(await options.isAuthorized(user))) {
+          throw new PermissionDenied('Permission denied');
+        }
+
+        setCurrentUser(user);
 
         next();
       } catch (error: any) {
         logger.error(error);
 
+        if (error instanceof PermissionDenied) {
+          if (req.accepts('html')) {
+            return res.redirect(loginUrl);
+          }
+          return next(Forbidden('Permission denied'));
+        }
+
         if (error instanceof InvalidToken) {
           if (req.accepts('html')) {
             return res.redirect(loginUrl);
           }
-          next(Unauthorized('Invalid token'));
+          return next(Unauthorized('Invalid token'));
         }
 
         next(error);
@@ -509,6 +517,13 @@ class InvalidToken extends Error {
   constructor(message: string) {
     super(message);
     this.name = 'Invalid Token';
+  }
+}
+
+class PermissionDenied extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'Permission Denied';
   }
 }
 
