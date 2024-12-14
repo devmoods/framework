@@ -266,6 +266,9 @@ export function createAuth<UserModel extends AnyUser>({
     return { token };
   };
 
+  /**
+   * API for auth providers to use
+   */
   const providerContext = {
     filterUser,
     redis,
@@ -330,10 +333,7 @@ export function createAuth<UserModel extends AnyUser>({
           setAccessTokenCookie(res, null);
           throw Unauthorized();
         }
-        const { exp, iat, ...rest } = user as any;
-        const token = createAuthToken(rest);
-        await redis.set(token, '1', { EX: TOKEN_EXPIRES_IN });
-        setAccessTokenCookie(res, token);
+        const { token } = await providerContext.login(res, user);
         logger.info('refreshed token');
         return { token, user: filterUser(user) };
       }),
