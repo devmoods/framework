@@ -7,7 +7,7 @@ import { getLogger } from '../logger.js';
 import { route } from '../middleware.js';
 import { validateBody, type ValidationSchema } from '../validate.js';
 
-const passwordSchema: ValidationSchema = { type: 'string', minLength: 8 };
+const passwordSchema: ValidationSchema = { type: 'string', minLength: 4 };
 const emailSchema: ValidationSchema = { type: 'string', minLength: 4 };
 
 const logger = getLogger('auth');
@@ -41,8 +41,8 @@ export function EmailAndPasswordAuthProvider<UserModel extends AnyUser>(
         validateBody({
           type: 'object',
           properties: {
-            email: { type: 'string' },
-            password: { type: 'string' },
+            email: emailSchema,
+            password: passwordSchema,
           },
           required: ['email', 'password'],
         }),
