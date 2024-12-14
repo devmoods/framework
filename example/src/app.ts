@@ -1,6 +1,6 @@
 import { promises as fs } from 'node:fs';
 
-import { delay } from '@devmoods/fetch';
+import { delay, snakeToCamelCase } from '@devmoods/fetch';
 import express from 'express';
 
 import {
@@ -127,7 +127,7 @@ app.get(
       return postgres.all<{ title: string }>(sql`SELECT * FROM posts`);
     });
 
-    return [200, posts];
+    return [200, posts.map(snakeToCamelCase)];
   }),
 );
 
@@ -187,7 +187,7 @@ app.post(
       message: `New post created with title ${title}`,
     });
 
-    return [201, post];
+    return [201, snakeToCamelCase(post!)];
   }),
 );
 
