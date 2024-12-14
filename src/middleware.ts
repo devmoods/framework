@@ -1,3 +1,6 @@
+import * as crypto from 'node:crypto';
+import { type ServerResponse, type IncomingMessage } from 'node:http';
+
 import bodyParser from 'body-parser';
 import { compose } from 'compose-middleware';
 import cookieParser from 'cookie-parser';
@@ -9,7 +12,7 @@ import {
 } from 'express';
 import helmet from 'helmet';
 
-import { withRequestContext } from './context.js';
+import { setContext, useContext, withRequestContext } from './context.js';
 import {
   csrf,
   doubleCsrfProtection,
@@ -29,11 +32,15 @@ const logger = getLogger('http');
 
 export { asyncMiddleware as route };
 
+type ContentSecurityPolicyDirectiveValue =
+  | string
+  | ((req: IncomingMessage, res: ServerResponse) => string);
+
 export interface BeforeMiddlewareCSPDirectives {
-  'script-src': string[];
-  'style-src': string[];
-  'connect-src': string[];
-  [key: string]: string[];
+  'script-src': ContentSecurityPolicyDirectiveValue[];
+  'style-src': ContentSecurityPolicyDirectiveValue[];
+  'connect-src': ContentSecurityPolicyDirectiveValue[];
+  [key: string]: ContentSecurityPolicyDirectiveValue[];
 }
 
 export interface BeforeMiddlewareOptions {
@@ -45,6 +52,11 @@ export interface BeforeMiddlewareOptions {
   cspDirectives?: (
     defaults: BeforeMiddlewareCSPDirectives,
   ) => BeforeMiddlewareCSPDirectives;
+}
+
+const CSP_NONCE_KEY = 'csp-nonce';
+export function useCspNonce() {
+  return useContext<string>(CSP_NONCE_KEY) ?? 'fuck';
 }
 
 /**
@@ -67,6 +79,10 @@ export function before({
           ? csrf()
           : undefined,
       logRequestDuration(),
+      ((req, res, next) => {
+        setContext(CSP_NONCE_KEY, crypto.randomBytes(16).toString('base64'));
+        next();
+      }) as RequestHandler,
       useHelmet &&
         helmet({
           contentSecurityPolicy: {
@@ -87,6 +103,7 @@ export function before({
               'object-src': ["'none'"],
               'script-src': [
                 "'self'",
+                () => `'nonce-${useCspNonce()}'`,
                 ...(allowUnsafeInlineScripts ? ["'unsafe-inline'"] : []),
                 '*.cdn-apple.com',
               ],

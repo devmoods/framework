@@ -32,6 +32,7 @@ import {
   csrf,
   PasswordlessAuthProvider,
   readEnv,
+  useCspNonce,
 } from '../../dist/index.js';
 
 export const app = express();
@@ -98,7 +99,7 @@ export const auth = createAuth({
 });
 
 app.set('trust proxy', true);
-app.use(before({ cookies: true, csrf: true, allowUnsafeInlineScripts: true }));
+app.use(before({ cookies: true, csrf: true }));
 app.use('/docs', createDocsRouter(app, { version: 1 }));
 app.use('/auth', auth.createRouter());
 
@@ -296,7 +297,9 @@ app.get(
       'utf-8',
     );
 
-    return template.replaceAll('{{ csrf-token }}', generateCsrfToken(req, res));
+    return template
+      .replaceAll('{{ csrf-token }}', generateCsrfToken(req, res))
+      .replaceAll('{{ csp-nonce }}', useCspNonce());
   }),
 );
 
