@@ -104,7 +104,7 @@ test('app with auth', async () => {
 
   await server.start();
 
-  await expect(auth.createTemporaryToken({} as any)).rejects.toThrow();
+  await expect(auth.createTemporaryToken({} as User)).rejects.toThrow();
 
   const baseFetch = createFetch({
     getRootUrl: () => `http://localhost:${server.port}`,

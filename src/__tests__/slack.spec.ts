@@ -1,4 +1,5 @@
 import * as http from 'node:http';
+import { type AddressInfo } from 'node:net';
 
 import { createSlack } from '../slack.js';
 
@@ -16,7 +17,7 @@ test('slack real', async () => {
   });
 
   server.listen(0);
-  const port = (server.address() as any).port;
+  const port = (server.address() as AddressInfo).port;
 
   const slack = createSlack({
     dryRun: false,
@@ -34,7 +35,7 @@ test('slack error', async () => {
   });
 
   server.listen(0);
-  const port = (server.address() as any).port;
+  const port = (server.address() as AddressInfo).port;
 
   const slack = createSlack({
     dryRun: false,

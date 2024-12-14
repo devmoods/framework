@@ -182,8 +182,8 @@ type ResponseWrapper<TResponseBody extends AnyResponseBody> =
  */
 export function asyncMiddleware<
   RequestBody,
-  RequestQuery = object,
-  ResponseBody extends AnyResponseBody = object,
+  RequestQuery extends Record<string, any> = Record<string, any>,
+  ResponseBody extends AnyResponseBody = Record<string, any>,
 >(
   fn: (
     req: Request<
@@ -191,7 +191,7 @@ export function asyncMiddleware<
       ResponseBody,
       RequestBody,
       RequestQuery,
-      object
+      Record<string, any>
     >,
     res: Response<ResponseBody, object>,
     next: NextFunction,

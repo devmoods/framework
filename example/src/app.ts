@@ -238,7 +238,7 @@ app.get(
       return [
         200,
         {
-          token: extractAccessTokenFromRequest(req as any),
+          token: extractAccessTokenFromRequest(req),
         },
       ];
     } catch (error: any) {

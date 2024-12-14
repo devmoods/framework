@@ -7,9 +7,11 @@ import { type NextFunction, type Request, type Response } from 'express';
 import { getLogger } from './logger.js';
 import { DoesNotExistError, IntegrityError } from './postgres.js';
 
+type AnyPayload = Record<string, unknown>;
+
 export class ApiError extends Error {
   status: number | null | undefined;
-  payload: unknown;
+  payload: AnyPayload | undefined;
 }
 
 export const BadRequest = (reason: any) =>
@@ -28,7 +30,11 @@ export const Conflict = (detail: string = '') => makeError(409, detail);
 /**
  * Create a new ApiError instance
  */
-export function makeError(status: number, detail?: string, payload?: any) {
+export function makeError(
+  status: number,
+  detail?: string,
+  payload?: AnyPayload,
+) {
   const error = new ApiError(detail || STATUS_CODES[status]);
   error.status = status;
   error.payload = payload;
@@ -59,7 +65,7 @@ export function mapToProblem(error: Error): APIProblem {
       title: statusMessage,
       detail: error.message || '',
       status,
-      ...(error.payload as any),
+      ...error.payload,
     };
   }
 
@@ -130,7 +136,7 @@ export function errorHandler({ onError }: ErrorHandlerOptions = {}) {
         }
         return process.env.NODE_ENV === 'production';
       },
-    }) as any,
+    }),
     _errorHandler({ onError: onError || _defaultErrorHandler }),
   ]);
 }

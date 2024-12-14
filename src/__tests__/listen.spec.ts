@@ -1,4 +1,5 @@
 import * as http from 'node:http';
+import { type AddressInfo } from 'node:net';
 
 import { createFetch, delay } from '@devmoods/fetch';
 import express from 'express';
@@ -62,7 +63,7 @@ test('stoppable.close', async () => {
 
   server.listen(0);
   await waitForEvent(server, 'listening');
-  const port = (server.address() as any).port;
+  const port = (server.address() as AddressInfo).port;
 
   const response = await fetch(`http://localhost:${port}`);
   expect(await response.text()).toEqual('hello');
@@ -84,7 +85,7 @@ test('stoppable.stop()', async () => {
 
   server.listen(0);
   await waitForEvent(server, 'listening');
-  const port = (server.address() as any).port;
+  const port = (server.address() as AddressInfo).port;
 
   const response = await fetch(`http://localhost:${port}`);
 
@@ -132,7 +133,7 @@ test('stoppable no pending', async () => {
 
   server.listen(0);
   await waitForEvent(server, 'listening');
-  const port = (server.address() as any).port;
+  const port = (server.address() as AddressInfo).port;
 
   await Promise.all([
     fetch(`http://localhost:${port}`),
@@ -151,7 +152,7 @@ test('stoppable kill ongoing requests', async () => {
 
   server.listen(0);
   await waitForEvent(server, 'listening');
-  const port = (server.address() as any).port;
+  const port = (server.address() as AddressInfo).port;
 
   const [, gracefully] = await Promise.allSettled([
     fetch(`http://localhost:${port}`),

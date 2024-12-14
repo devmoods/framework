@@ -293,7 +293,7 @@ export function createAuth<UserModel extends AnyUser>({
     router.get(
       '/logout',
       route(async (req, res) => {
-        const token = extractAccessTokenFromRequest(req as any);
+        const token = extractAccessTokenFromRequest(req);
         if (token) {
           await redis.del(token);
         }
@@ -475,7 +475,9 @@ export function parseAuthorizationHeader(req: Request): string | null {
  *   2. Cookie named `access_token`
  *
  */
-export function extractAccessTokenFromRequest(req: Request): string | null {
+export function extractAccessTokenFromRequest<T extends Request>(
+  req: T,
+): string | null {
   const authorizationHeader = parseAuthorizationHeader(req);
 
   if (authorizationHeader) {
