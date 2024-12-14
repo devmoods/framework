@@ -8,7 +8,7 @@ import { type ValidationSchema } from '../validate.js';
 
 export const tokenSchema: ValidationSchema = {
   type: 'string',
-  minLength: 50,
+  minLength: 6,
   maxLength: 256,
 };
 

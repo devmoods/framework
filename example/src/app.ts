@@ -5,9 +5,10 @@ import express from 'express';
 
 import {
   type User,
-  getUser,
   createUser,
   markUserEmailAsVerified,
+  getUserById,
+  getUserByEmail,
 } from './db.js';
 import { pingJob, postSlackMessageJob, sendEmailJob } from './jobs.js';
 import { email, postgres, redis, redisCache } from './setup.js';
@@ -29,22 +30,38 @@ import {
   validateQuery,
   generateCsrfToken,
   csrf,
+  PasswordlessAuthProvider,
+  readEnv,
 } from '../../dist/index.js';
 
 export const app = express();
 
 const logger = getLogger();
 
-export const auth = createAuth<User>({
+export const auth = createAuth({
   redis,
   async getUserByToken(decoded) {
     return decoded as User;
   },
   providers: [
+    PasswordlessAuthProvider({
+      // eslint-disable-next-line @typescript-eslint/no-shadow
+      getUserByEmail: async (email) => {
+        return getUserByEmail(email);
+      },
+      async onLoginRequest(user, token) {
+        logger.info('user requested login', {
+          loginUrl: `${readEnv('PUBLIC_URL')}/auth/passwordless/login/${token}?email=${user.email}`,
+        });
+      },
+    }),
     EmailAndPasswordAuthProvider({
+      getUserById: async (id) => {
+        return getUserById(id);
+      },
       // eslint-disable-next-line @typescript-eslint/no-shadow
       async login(email, verifyPassword) {
-        const user = await getUser(email);
+        const user = await getUserByEmail(email);
         await verifyPassword(user.password);
         return user;
       },

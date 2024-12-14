@@ -26,6 +26,7 @@ const logger = getLogger('auth');
 
 export * from './auth/types.js';
 export * from './auth/emailAndPassword.js';
+export * from './auth/passwordless.js';
 export * from './auth/token.js';
 
 export interface CreateAuth<UserModel extends AnyUser> {
@@ -33,6 +34,11 @@ export interface CreateAuth<UserModel extends AnyUser> {
   useCurrentUser: () => UserModel | undefined;
   middleware: (options?: AuthMiddlewareOptions<UserModel>) => RequestHandler;
   createTemporaryToken(user: UserModel): Promise<string>;
+  verifyTemporaryToken(token: string, user: UserModel): Promise<void>;
+  decodeTemporaryToken(token: string): {
+    payload: { uid: string };
+    signature: string;
+  };
 }
 
 export function createAuth<UserModel extends AnyUser>({
@@ -61,6 +67,8 @@ export function createAuth<UserModel extends AnyUser>({
     redis,
     setCurrentUser,
     createTemporaryToken,
+    verifyTemporaryToken,
+    decodeTemporaryToken,
     middleware,
     login,
   };
@@ -206,8 +214,19 @@ export function createAuth<UserModel extends AnyUser>({
    */
   async function createTemporaryToken(user: UserModel) {
     try {
-      const temporaryToken = crypto.randomBytes(32).toString('hex');
-      await redis.set(temporaryToken, user.email, {
+      const randomBytes = crypto.randomBytes(8).toString('hex');
+      const payload = { uid: user.id, r: randomBytes };
+      const signature = crypto
+        .createHmac('sha256', config.value.AUTH_SECRET)
+        .update(JSON.stringify(payload))
+        .digest('base64')
+        .slice(0, 12);
+
+      const temporaryToken = Buffer.from(
+        JSON.stringify({ payload, signature }),
+      ).toString('base64url');
+
+      await redis.set(temporaryToken, user.id, {
         EX: config.value.AUTH_TEMP_TOKEN_EXPIRES_IN,
       });
       return temporaryToken;
@@ -217,10 +236,45 @@ export function createAuth<UserModel extends AnyUser>({
     }
   }
 
+  function decodeTemporaryToken(token: string): {
+    payload: { uid: string };
+    signature: string;
+  } {
+    return JSON.parse(Buffer.from(token, 'base64url').toString('utf-8'));
+  }
+
+  async function verifyTemporaryToken(token: string, user: UserModel) {
+    const decoded = decodeTemporaryToken(token);
+
+    const expectedSignature = crypto
+      .createHmac('sha256', config.value.AUTH_SECRET)
+      .update(JSON.stringify(decoded.payload))
+      .digest('base64')
+      .slice(0, 12);
+
+    if (expectedSignature !== decoded.signature) {
+      throw new InvalidToken('Invalid signature');
+    }
+
+    if (decoded.payload.uid !== user.id) {
+      throw new InvalidToken('Invalid user');
+    }
+
+    const storedUid = await redis.get(token);
+
+    if (storedUid !== user.id) {
+      throw new InvalidToken('Invalid user');
+    }
+
+    await redis.del(token);
+  }
+
   return {
     createRouter,
     useCurrentUser,
     middleware,
     createTemporaryToken,
+    verifyTemporaryToken,
+    decodeTemporaryToken,
   };
 }

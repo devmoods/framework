@@ -44,12 +44,21 @@ test('app with auth', async () => {
     });
   }
 
-  async function getUser(id: string) {
-    const user = users.get(id);
+  async function getUserByEmail(email: string) {
+    const user = users.get(email);
     if (user == null) {
-      throw new DoesNotExistError('User not found');
+      throw new DoesNotExistError(`User with email ${email} not found`);
     }
     return user;
+  }
+
+  async function getUserById(id: string) {
+    for (const user of users.values()) {
+      if (user.id === id) {
+        return user;
+      }
+    }
+    throw new DoesNotExistError(`User with id ${id} not found`);
   }
 
   const filterUser = (user: User) => {
@@ -58,14 +67,17 @@ test('app with auth', async () => {
   };
 
   const auth = createAuth<User>({
-    async getUserByToken(token) {
-      return getUser(token.email);
+    async getUserByToken(accessToken) {
+      return getUserByEmail(accessToken.email);
     },
     redis,
     providers: [
       EmailAndPasswordAuthProvider({
+        async getUserById(id: string) {
+          return getUserById(id);
+        },
         async login(email, verifyPassword) {
-          const user = await getUser(email);
+          const user = await getUserByEmail(email);
           await verifyPassword(user.password);
           return user;
         },
@@ -162,14 +174,14 @@ test('app with auth', async () => {
         'Content-type': 'application/json',
       },
       body: JSON.stringify({
-        email: 'invalid@example.com',
+        email: 'u2@example.com',
         token: emailVerificationToken,
       }),
     }),
   ).resolves.toEqual([
-    400,
+    401,
     expect.objectContaining({
-      reason: 'invalid verification token',
+      detail: 'Invalid token',
     }),
   ]);
 
@@ -198,9 +210,9 @@ test('app with auth', async () => {
       }),
     }),
   ).resolves.toEqual([
-    400,
+    401,
     expect.objectContaining({
-      reason: 'invalid verification token',
+      detail: 'Invalid token',
     }),
   ]);
 
@@ -219,7 +231,9 @@ test('app with auth', async () => {
     }),
   ).resolves.toEqual([
     401,
-    expect.objectContaining({ detail: 'User not found' }),
+    expect.objectContaining({
+      detail: 'User with email invalid@example.com not found',
+    }),
   ]);
 
   let token: string = '';
@@ -423,8 +437,10 @@ test('app with auth', async () => {
       }),
     }),
   ).resolves.toEqual([
-    400,
-    expect.objectContaining({ reason: 'invalid reset token' }),
+    401,
+    expect.objectContaining({
+      detail: 'Invalid token',
+    }),
   ]);
 
   await expect(

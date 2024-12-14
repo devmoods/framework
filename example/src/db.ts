@@ -1,7 +1,7 @@
 import { DoesNotExistError, Conflict, hashPassword } from '../../dist/index.js';
 
 export interface User {
-  id: number;
+  id: string;
   name: string | null | undefined;
   password: string;
   email: string;
@@ -15,6 +15,14 @@ export interface User {
 const USERS = new Map<string, User>();
 let userId = 1;
 
+USERS.set('admin@example.com', {
+  id: `${userId++}`,
+  name: 'Test User',
+  email: 'admin@example.com',
+  password: await hashPassword('password'),
+  verifiedAt: new Date(),
+});
+
 type AtLeast<T, K extends keyof T> = Partial<T> & Pick<T, K>;
 
 export async function createUser(input: AtLeast<User, 'email' | 'password'>) {
@@ -23,7 +31,7 @@ export async function createUser(input: AtLeast<User, 'email' | 'password'>) {
   }
 
   const user = {
-    id: userId++,
+    id: `${userId++}`,
     name: input.name,
     email: input.email,
     password: await hashPassword(input.password),
@@ -42,7 +50,7 @@ export async function markUserEmailAsVerified(email: string) {
   user.verifiedAt = new Date();
 }
 
-export async function getUser(email: string): Promise<User> {
+export async function getUserByEmail(email: string): Promise<User> {
   const user = USERS.get(email);
 
   if (!user) {
@@ -50,4 +58,13 @@ export async function getUser(email: string): Promise<User> {
   }
 
   return user;
+}
+
+export async function getUserById(id: string): Promise<User> {
+  for (const user of USERS.values()) {
+    if (user.id === id) {
+      return user;
+    }
+  }
+  throw new DoesNotExistError(`User with id ${id} does not exist`);
 }

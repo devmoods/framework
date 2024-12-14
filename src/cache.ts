@@ -123,8 +123,6 @@ export function createCache(adapter: CacheAdapter) {
           ? options
           : options.expiresMs;
 
-      console.log({ expiresMs });
-
       const result = await fn(...args);
       await adapter.set(cacheKey, result, expiresMs);
 

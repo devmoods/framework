@@ -2,7 +2,10 @@ import { type RequestHandler, type Router, type Response } from 'express';
 
 import { type RedisClient } from '../redis.js';
 
-export type AnyUser = Record<string, any>;
+export interface AnyUser {
+  id: string | number;
+  [key: string]: any;
+}
 
 export interface AuthOptions<UserModel extends AnyUser> {
   getUserByToken(token: Record<string, any>): Promise<UserModel>;
@@ -17,6 +20,11 @@ export interface AuthProviderContext<UserModel extends AnyUser> {
   redis: AuthOptions<UserModel>['redis'];
   setCurrentUser: (user: UserModel) => void;
   createTemporaryToken(user: UserModel): Promise<string>;
+  verifyTemporaryToken(token: string, user: UserModel): Promise<void>;
+  decodeTemporaryToken(token: string): {
+    payload: { uid: string };
+    signature: string;
+  };
   middleware: (options?: AuthMiddlewareOptions<UserModel>) => RequestHandler;
   login: (res: Response, user: UserModel) => Promise<{ token: string }>;
 }

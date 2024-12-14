@@ -47,7 +47,26 @@ exports[`docs 1`] = `
           "email": {
             "type": "string",
           },
+        },
+        "required": [
+          "email",
+        ],
+        "type": "object",
+      },
+      "method": "POST",
+      "params": null,
+      "path": "/auth/passwordless/request-token",
+      "query": null,
+    },
+    {
+      "body": {
+        "properties": {
+          "email": {
+            "minLength": 4,
+            "type": "string",
+          },
           "password": {
+            "minLength": 4,
             "type": "string",
           },
         },
@@ -66,12 +85,12 @@ exports[`docs 1`] = `
       "body": {
         "properties": {
           "password": {
-            "minLength": 8,
+            "minLength": 4,
             "type": "string",
           },
           "token": {
             "maxLength": 256,
-            "minLength": 50,
+            "minLength": 6,
             "type": "string",
           },
         },
@@ -113,7 +132,7 @@ exports[`docs 1`] = `
           },
           "token": {
             "maxLength": 256,
-            "minLength": 50,
+            "minLength": 6,
             "type": "string",
           },
         },

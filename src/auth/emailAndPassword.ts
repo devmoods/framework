@@ -2,7 +2,7 @@ import bcrypt from 'bcrypt';
 
 import { tokenSchema } from './token.js';
 import { type AnyUser, type AuthProvider } from './types.js';
-import { BadRequest, Unauthorized } from '../errors.js';
+import { Unauthorized } from '../errors.js';
 import { getLogger } from '../logger.js';
 import { route } from '../middleware.js';
 import { validateBody, type ValidationSchema } from '../validate.js';
@@ -13,6 +13,7 @@ const emailSchema: ValidationSchema = { type: 'string', minLength: 4 };
 const logger = getLogger('auth');
 
 export interface EmailAndPasswordOptions<UserModel = AnyUser> {
+  getUserById: (id: string) => Promise<UserModel>;
   login: (
     email: string,
     verifyPassword: (realPassword: string) => Promise<boolean>,
@@ -70,18 +71,18 @@ export function EmailAndPasswordAuthProvider<UserModel extends AnyUser>(
         }),
         route<{ password: string; token: string }>(async (req) => {
           const { password, token } = req.body;
-          const email = await context.redis.get(token);
+          const decoded = context.decodeTemporaryToken(token);
+          const user = await options.getUserById(decoded.payload.uid);
 
-          if (!email) {
-            logger.info('invalid reset token', { token });
-            throw BadRequest('invalid reset token');
+          try {
+            await context.verifyTemporaryToken(token, user);
+          } catch {
+            throw Unauthorized('Invalid token');
           }
 
-          const user = await options.login(email, skipPasswordCheck);
           context.setCurrentUser(user);
 
           await options.onPasswordChanged?.(user, await hashPassword(password));
-          await context.redis.del(token);
           logger.info('user changed password');
           return 200;
         }),
@@ -113,26 +114,14 @@ export function EmailAndPasswordAuthProvider<UserModel extends AnyUser>(
         }),
         route<{ token: string; email: string }>(async (req) => {
           const { token, email } = req.body;
-          const storedEmail = await context.redis.get(token);
-
-          if (!storedEmail) {
-            logger.info('invalid verification token', { token });
-            throw BadRequest('invalid verification token');
+          const user = await options.login(email, skipPasswordCheck);
+          try {
+            await context.verifyTemporaryToken(token, user);
+          } catch {
+            throw Unauthorized('Invalid token');
           }
-
-          if (storedEmail !== email) {
-            logger.info('email verification mismatch', {
-              expected: storedEmail,
-              actual: email,
-            });
-            throw BadRequest('invalid verification token');
-          }
-
-          const user = await options.login(storedEmail, skipPasswordCheck);
           context.setCurrentUser(user);
-
           await options.onEmailVerified?.(user);
-          await context.redis.del(token);
           logger.info('user verified');
           return 200;
         }),

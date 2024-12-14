@@ -195,7 +195,10 @@ test('auth me', async () => {
     .get('/auth/me')
     .set('Authorization', `Bearer ${token}`);
 
-  expect(response.body).toEqual({ id: 1, email: 'test@example.com' });
+  expect(response.body).toEqual({
+    id: '2',
+    email: 'test@example.com',
+  });
 });
 
 test('auth refresh', async () => {
