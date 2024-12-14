@@ -1,5 +1,3 @@
-import 'dotenv/config';
-
 import { auth, createServer } from './app.js';
 import { setGlobalLoggerContext } from '../../dist/index.js';
 

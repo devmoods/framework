@@ -1,5 +1,3 @@
-import 'dotenv/config';
-
 import * as appJobs from './jobs.js';
 import { jobs } from './setup.js';
 import {

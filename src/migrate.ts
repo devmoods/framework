@@ -5,7 +5,7 @@ import chalk from 'chalk';
 import { type Command } from 'commander';
 
 import { type CLI } from './cli.js';
-import { type Connection, createPostgres } from './postgres.js';
+import { type Connection, createPostgres, formatSql, sql } from './postgres.js';
 
 interface Migration {
   name: string;
@@ -94,7 +94,7 @@ export class Migrator {
   private verbose: boolean;
 
   constructor({
-    postgres = createPostgres(),
+    postgres = createPostgres({ onLogStatement: () => {} }),
     pathToMigrations = path.resolve(process.cwd(), 'db', 'migrations'),
     migrationTableName = 'migrations',
     verbose = true,
@@ -115,11 +115,11 @@ export class Migrator {
     }
 
     await fs.mkdir(this.pathToMigrations, { recursive: true });
-    await this.postgres.query(`
-      CREATE TABLE IF NOT EXISTS ${this.migrationTableName} (
-        id serial PRIMARY KEY,
+    await this.postgres.query(sql`
+      CREATE TABLE IF NOT EXISTS ${sql.identifier(this.migrationTableName)} (
+        id bigserial PRIMARY KEY,
         version int NOT NULL,
-        run_at timestamp NOT NULL
+        run_at timestamp with time zone NOT NULL
       );
     `);
 
@@ -128,7 +128,9 @@ export class Migrator {
 
   async isInstalled() {
     try {
-      await this.postgres.query(`SELECT * FROM ${this.migrationTableName}`);
+      await this.postgres.query(
+        sql`SELECT * FROM ${sql.identifier(this.migrationTableName)}`,
+      );
       await fs.stat(this.pathToMigrations);
       return true;
     } catch {
@@ -293,9 +295,9 @@ export class Migrator {
     direction: 'up' | 'down',
   ) {
     try {
-      const queryWithLog = (sql: string) => {
-        this.log(chalk.yellow(sql.toString()));
-        return connection.query(sql);
+      const queryWithLog = (statement: string) => {
+        this.log(chalk.yellow(formatSql(statement)));
+        return connection.query(statement);
       };
 
       const returnValue = await migrator[direction](

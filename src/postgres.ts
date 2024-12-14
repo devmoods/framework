@@ -12,6 +12,9 @@ import { startTimer } from './utils.js';
 export const escapePostgresIdentifier = pg.escapeIdentifier;
 export const escapePostgresLiteral = pg.escapeLiteral;
 
+/**
+ * Returns a pretty-printed SQL statement.
+ */
 export const formatSql = (statement: SqlStatement | string) => {
   const value = statement instanceof SqlStatement ? statement.text : statement;
   return format(value, {

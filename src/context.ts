@@ -49,6 +49,9 @@ export function setContext<T>(key: string, value: T) {
   }
 }
 
+/**
+ * Obtain the requestId from the current async request context.
+ */
 export function useRequestId() {
   return useContext<string>(REQUEST_ID);
 }

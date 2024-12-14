@@ -1,13 +1,14 @@
 import { readEnv } from './utils.js';
 
 function lazy<T>(fn: () => T): { value: T } {
-  return {
-    get value() {
-      const value = fn();
-      Object.defineProperty(this, 'value', { value });
-      return value;
-    },
-  };
+  return { value: fn() };
+  // return {
+  //   get value() {
+  //     const value = fn();
+  //     Object.defineProperty(this, 'value', { value });
+  //     return value;
+  //   },
+  // };
 }
 
 export const config = lazy(() => ({
