@@ -8,7 +8,7 @@ import { type Application } from 'express';
 import { config } from './config.js';
 import { getLogger } from './logger.js';
 import { before, route } from './middleware.js';
-import { envPort } from './utils.js';
+import { envPort, startTimer } from './utils.js';
 import { validateQuery } from './validate.js';
 
 const logger = getLogger('http');
@@ -118,16 +118,19 @@ export function createExpressServer(
     }
 
     stopping = true;
+    const timer = startTimer();
 
     try {
       logger.info(`app shutting down due to ${signal}`);
       await delay(READINESS_PERIOD + 1000);
       await server.stop();
       await options.onShutdown?.();
-      logger.info('app shut down');
+      logger.info('app shut down', { duration: timer.getDuration() });
       process.exit(0);
     } catch (error: any) {
-      logger.error(error, 'error during shutdown');
+      logger.error(error, 'error during shutdown', {
+        duration: timer.getDuration(),
+      });
       process.exit(1);
     }
   }
