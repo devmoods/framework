@@ -11,9 +11,7 @@ export interface PasswordlessAuthProviderOptions<UserModel = AnyUser> {
   onLoginRequest(user: UserModel, temporaryToken: string): Promise<void>;
 }
 
-export function PasswordlessAuthProvider<
-  UserModel extends AnyUser & { email: string },
->(
+export function PasswordlessAuthProvider<UserModel extends AnyUser>(
   options: PasswordlessAuthProviderOptions<UserModel>,
 ): AuthProvider<UserModel> {
   return {

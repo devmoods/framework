@@ -46,10 +46,7 @@ export const auth = createAuth({
   },
   providers: [
     PasswordlessAuthProvider({
-      // eslint-disable-next-line @typescript-eslint/no-shadow
-      getUserByEmail: async (email) => {
-        return getUserByEmail(email);
-      },
+      getUserByEmail,
       async onLoginRequest(user, token) {
         logger.info('user requested login', {
           loginUrl: `${readEnv('PUBLIC_URL')}/auth/passwordless/login/${token}?email=${user.email}`,
