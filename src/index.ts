@@ -2,6 +2,7 @@
 export * from './auth.js';
 export * from './cache.js';
 export * from './cli.js';
+export * from './config.js';
 export * from './context.js';
 export * from './csrf.js';
 export * from './email.js';
