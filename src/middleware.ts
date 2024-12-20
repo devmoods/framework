@@ -103,8 +103,9 @@ export function before({
               'object-src': ["'none'"],
               'script-src': [
                 "'self'",
-                () => `'nonce-${useCspNonce()}'`,
-                ...(allowUnsafeInlineScripts ? ["'unsafe-inline'"] : []),
+                ...(allowUnsafeInlineScripts
+                  ? ["'unsafe-inline'"]
+                  : [() => `'nonce-${useCspNonce()}'`]),
                 '*.cdn-apple.com',
               ],
               'script-src-attr': ["'none'"],
