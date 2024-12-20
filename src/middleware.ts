@@ -32,6 +32,8 @@ const logger = getLogger('http');
 
 export { asyncMiddleware as route };
 
+export { compose as composeMiddleware };
+
 type ContentSecurityPolicyDirectiveValue =
   | string
   | ((req: IncomingMessage, res: ServerResponse) => string);
