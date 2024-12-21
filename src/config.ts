@@ -2,16 +2,9 @@ import { readEnv } from './utils.js';
 
 function lazy<T>(fn: () => T): { value: T } {
   return { value: fn() };
-  // return {
-  //   get value() {
-  //     const value = fn();
-  //     Object.defineProperty(this, 'value', { value });
-  //     return value;
-  //   },
-  // };
 }
 
-const baseConfig = () => ({
+const baseConfig = {
   CI: readEnv.boolean('CI', false),
   PORT: readEnv.number('PORT', 0),
   AUTH_TOKEN_EXPIRES_IN: readEnv.number('AUTH_TOKEN_EXPIRES', 3600 * 24 * 30), // 30 days
@@ -27,12 +20,12 @@ const baseConfig = () => ({
   READINESS_PERIOD_MS: readEnv.number('READINESS_PERIOD_MS', 0),
   GRACE_PERIOD_MS: readEnv.number('GRACE_PERIOD_MS', 20000),
   SLACK_WEBHOOK_URL: readEnv('SLACK_WEBHOOK_URL', ''),
-});
-
-export const config = {
-  ...lazy(baseConfig),
-  extend: <T extends Record<string, unknown>>(appConfig: T) => {
-    const base = config.value;
-    return lazy(() => ({ ...base, ...appConfig }) as typeof base & T);
-  },
 };
+
+export const config = lazy(() => baseConfig);
+
+export function extendConfig<T extends Record<string, unknown>>(appConfig: T) {
+  return lazy(
+    () => Object.assign(baseConfig, appConfig) as typeof baseConfig & T,
+  );
+}

@@ -1,5 +1,4 @@
 import {
-  config,
   createCache,
   createEmail,
   createJobs,
@@ -8,10 +7,12 @@ import {
   createRedis,
   createRedisCacheAdapter,
   createSlack,
+  extendConfig,
 } from '../../dist/index.js';
 
-export const appConfig = config.extend({
+export const appConfig = extendConfig({
   FOO: 'BAR',
+  IS_EXAMPLE: true,
 });
 
 export const email = createEmail({

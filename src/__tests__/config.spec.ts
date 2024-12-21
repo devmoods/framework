@@ -1,11 +1,11 @@
-import { config } from '../config.js';
+import { extendConfig, config } from '../config.js';
 
 test('config', () => {
   expect(config.value).toBe(config.value);
 });
 
 test('config.extend', () => {
-  const appConfig = config.extend({
+  const appConfig = extendConfig({
     FOO: 'BAR',
   });
 
