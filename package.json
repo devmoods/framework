@@ -23,6 +23,12 @@
         "default": "./dist/vite/ssr.js",
         "types": "./dist/vite/ssr.d.ts"
       }
+    },
+    "./vite/types": {
+      "import": {
+        "default": "./dist/vite/types.js",
+        "types": "./dist/vite/types.d.ts"
+      }
     }
   },
   "scripts": {
