@@ -3,18 +3,26 @@
   "version": "0.47.2",
   "description": "Kubernetes-ready utilities for rapid Node.js application development",
   "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "default": "./dist/index.js",
-      "types": "./dist/index.d.ts"
+      "import": {
+        "default": "./dist/index.js",
+        "types": "./dist/index.d.ts"
+      }
     },
     "./vite": {
-      "default": "./dist/vite.js",
-      "types": "./dist/vite/types.js"
+      "import": {
+        "default": "./dist/vite.js",
+        "types": "./dist/vite/types.js"
+      }
     },
     "./vite/ssr": {
-      "default": "./dist/vite/ssr.js",
-      "types": "./dist/vite/ssr.d.ts"
+      "import": {
+        "default": "./dist/vite/ssr.js",
+        "types": "./dist/vite/ssr.d.ts"
+      }
     }
   },
   "scripts": {
