@@ -3,8 +3,13 @@
   "version": "0.47.0",
   "description": "Kubernetes-ready utilities for rapid Node.js application development",
   "type": "module",
-  "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
+  "exports": {
+    ".": "./dist/index.js",
+    "./vite": "./dist/vite.js",
+    "./vite/ssr": "./dist/vite/ssr.js",
+    "./vite/types": "./dist/vite/types.js"
+  },
   "scripts": {
     "start": "pushd example; pnpm run start --watch; popd example;",
     "start:worker": "pushd example; pnpm run start:worker; popd example;",
