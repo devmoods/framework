@@ -10,7 +10,7 @@ import {
   extendConfig,
 } from '../../dist/index.js';
 
-export const appConfig = extendConfig({
+export const config = extendConfig({
   FOO: 'BAR',
   IS_EXAMPLE: true,
 });

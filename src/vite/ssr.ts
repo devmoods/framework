@@ -5,8 +5,8 @@ import express, { type RequestHandler } from 'express';
 import { createServer as createViteServer, type Manifest } from 'vite';
 
 import { type EntryRenderFn, type SsrRenderOptions } from './types.js';
+import { config } from '../config.js';
 import { route, useCspNonce } from '../middleware.js';
-import { readEnv } from '../utils.js';
 
 export interface SsrMiddleWareOptions {
   root?: string;
@@ -17,7 +17,7 @@ export interface SsrMiddleWareOptions {
 export async function createSsrMiddleware({
   root = process.cwd(),
   getInitialData = async () => ({}),
-  useDevServer = readEnv.boolean('VITE_USE_DEV_SERVER', false),
+  useDevServer = config.value.VITE_USE_DEV_SERVER,
 }: SsrMiddleWareOptions = {}) {
   const resolve = (p: string) => path.resolve(root, p);
 

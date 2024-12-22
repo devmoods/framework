@@ -11,7 +11,7 @@ import {
   getUserByEmail,
 } from './db.js';
 import { pingJob, postSlackMessageJob, sendEmailJob } from './jobs.js';
-import { email, postgres, redis, redisCache } from './setup.js';
+import { config, email, postgres, redis, redisCache } from './setup.js';
 import {
   BadRequest,
   EmailAndPasswordAuthProvider,
@@ -31,7 +31,6 @@ import {
   generateCsrfToken,
   csrf,
   PasswordlessAuthProvider,
-  readEnv,
   useCspNonce,
 } from '../../dist/index.js';
 
@@ -49,7 +48,7 @@ export const auth = createAuth({
       getUserByEmail,
       async onLoginRequest(user, token) {
         logger.info('user requested login', {
-          loginUrl: `${readEnv('PUBLIC_URL')}/auth/passwordless/login/${token}?email=${user.email}`,
+          loginUrl: `${config.value.PUBLIC_URL}/auth/passwordless/login/${token}?email=${user.email}`,
         });
       },
     }),

@@ -7,6 +7,7 @@ function lazy<T>(fn: () => T): { value: T } {
 const baseConfig = {
   CI: readEnv.boolean('CI', false),
   PORT: readEnv.number('PORT', 0),
+  PUBLIC_URL: readEnv('PUBLIC_URL', ''),
   AUTH_TOKEN_EXPIRES_IN: readEnv.number('AUTH_TOKEN_EXPIRES', 3600 * 24 * 30), // 30 days
   AUTH_TEMP_TOKEN_EXPIRES_IN: readEnv.number('AUTH_TEMP_TOKEN_EXPIRES', 3600),
   AUTH_SECRET: readEnv('AUTH_JWT_SECRET', ''),
@@ -20,6 +21,7 @@ const baseConfig = {
   READINESS_PERIOD_MS: readEnv.number('READINESS_PERIOD_MS', 0),
   GRACE_PERIOD_MS: readEnv.number('GRACE_PERIOD_MS', 20000),
   SLACK_WEBHOOK_URL: readEnv('SLACK_WEBHOOK_URL', ''),
+  VITE_USE_DEV_SERVER: readEnv.boolean('VITE_USE_DEV_SERVER', false),
 };
 
 export const config = lazy(() => baseConfig);
