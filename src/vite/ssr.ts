@@ -44,8 +44,9 @@ export async function createSsrMiddleware({
         if (useDevServer) {
           render = (await vite.ssrLoadModule('/src/entry-server.tsx')).render;
         } else {
-          // @ts-expect-error foo foo fo
-          const result = await import('../../dist/server/entry-server.js');
+          const result = await import(
+            path.join(root, 'dist/server/entry-server.js')
+          );
           render = result.render;
         }
 
