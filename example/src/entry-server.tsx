@@ -11,7 +11,7 @@ import {
   createStaticRouter,
 } from 'react-router';
 
-import { Root, routes } from './Root.js';
+import { Root, routes } from './frontend/Root.js';
 
 export async function render(
   req: express.Request,

@@ -4,8 +4,8 @@ import {
   useJobId,
 } from '@devmoods/express-extras';
 
-import * as appJobs from './jobs.js';
-import { jobs } from './setup.js';
+import * as appJobs from './api/jobs.js';
+import { jobs } from './api/setup.js';
 
 setGlobalLoggerContext(() => ({
   jobId: useJobId(),

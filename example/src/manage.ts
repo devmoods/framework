@@ -3,7 +3,7 @@ import {
   runManagementCommands,
 } from '@devmoods/express-extras';
 
-import { app } from './app.js';
+import { app } from './api/index.js';
 
 registerDefaultCommands(app);
 await runManagementCommands();

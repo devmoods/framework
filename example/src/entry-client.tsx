@@ -6,7 +6,7 @@ import { hydrateRoot } from 'react-dom/client';
 
 import { createBrowserRouter, RouterProvider } from 'react-router';
 
-import { Root, routes } from './Root.js';
+import { Root, routes } from './frontend/Root.js';
 
 if (typeof (window as any).global === 'undefined') {
   (window as any).global = window;
