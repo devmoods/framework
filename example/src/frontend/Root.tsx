@@ -14,9 +14,7 @@ import { type ReactNode, StrictMode } from 'react';
 import { Helmet, HelmetProvider } from 'react-helmet-async';
 import { useRouteError, type RouteObject } from 'react-router';
 
-const App = () => {
-  return <div>Hello World</div>;
-};
+import { PostsPage } from './PostsPage.js';
 
 const theme = createTheme({});
 
@@ -42,8 +40,8 @@ function ErrorElement() {
 
 export const routes: RouteObject[] = [
   {
-    path: '*',
-    element: <App />,
+    path: '/',
+    element: <PostsPage />,
     errorElement: <ErrorElement />,
   },
 ];

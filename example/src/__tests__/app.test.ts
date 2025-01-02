@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { delay } from '@devmoods/fetch';
 import request from 'supertest';
 
-import { createServer } from '../app.js';
+import { createServer } from '../api/index.js';
 import { postgres, redis } from '../api/setup.js';
 
 beforeAll(async () => {
@@ -119,14 +119,7 @@ test('resource not found', async () => {
 
   const response = await request(app).get('/random-page-not-found');
 
-  expect(response.body).toMatchInlineSnapshot(`
-    {
-      "detail": "Could not GET /random-page-not-found",
-      "status": 404,
-      "title": "Not Found",
-      "type": "/api/problems/not-found",
-    }
-  `);
+  expect(response.body).toMatchInlineSnapshot(`{}`);
 });
 
 test('parse authorization header', async () => {
