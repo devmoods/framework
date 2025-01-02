@@ -1,3 +1,5 @@
+import { execFileSync } from 'node:child_process';
+
 import { delay } from '@devmoods/fetch';
 import request from 'supertest';
 
@@ -6,12 +8,8 @@ import { postgres, redis } from '../setup.js';
 
 beforeAll(async () => {
   await postgres.clear(true);
-  await postgres.withConnection(async (query) => {
-    await query.insert(
-      'CREATE TABLE IF NOT EXISTS posts (id SERIAL PRIMARY KEY, title text, content text)',
-    );
-  });
   await redis.connect();
+  execFileSync('pnpm', ['run', 'manage', 'migrate', 'up']);
 });
 
 afterAll(async () => {

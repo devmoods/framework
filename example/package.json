@@ -10,7 +10,8 @@
     "manage": "bin/server manage",
     "build": "tsup-node src/index.ts src/worker.ts src/manage.ts src/instrument-server.ts --format esm --dts",
     "lint": "eslint",
-    "format": "prettier --write '**/*.{md,js,mjs,ts,mts,tsx,css,scss,html,yml}'"
+    "format": "prettier --write '**/*.{md,js,mjs,ts,mts,tsx,css,scss,html,yml}'",
+    "test": "vitest"
   },
   "license": "ISC",
   "dependencies": {
