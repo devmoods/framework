@@ -53,9 +53,7 @@ export const auth = createAuth({
       },
     }),
     EmailAndPasswordAuthProvider({
-      getUserById: async (id) => {
-        return getUserById(id);
-      },
+      getUserById,
       // eslint-disable-next-line @typescript-eslint/no-shadow
       async login(email, verifyPassword) {
         const user = await getUserByEmail(email);
