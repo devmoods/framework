@@ -1,0 +1,67 @@
+import '@devmoods/ui/global.css';
+import '@devmoods/ui/styles.css';
+
+import './index.css';
+
+import {
+  ErrorBoundary,
+  Panel,
+  Stack,
+  ThemeProvider,
+  createTheme,
+} from '@devmoods/ui';
+import { type ReactNode, StrictMode } from 'react';
+import { Helmet, HelmetProvider } from 'react-helmet-async';
+import { useRouteError, type RouteObject } from 'react-router';
+
+const App = () => {
+  return <div>Hello World</div>;
+};
+
+const theme = createTheme({});
+
+function ErrorElement() {
+  const error: any = useRouteError();
+  return (
+    <Stack
+      alignItems="center"
+      justifyContent="center"
+      style={{ height: '100vh', width: '100vw' }}
+    >
+      <Panel style={{ maxWidth: 500, margin: '0 auto' }}>
+        <span className="dmk-text-headline">Internal error ❌</span>
+        <p className="dmk-margin-top-s">Something went wrong</p>
+
+        <pre className="dmk-margin-top-l" style={{ overflow: 'scroll' }}>
+          {error.message}
+        </pre>
+      </Panel>
+    </Stack>
+  );
+}
+
+export const routes: RouteObject[] = [
+  {
+    path: '*',
+    element: <App />,
+    errorElement: <ErrorElement />,
+  },
+];
+
+interface RootProps {
+  helmetContext?: Record<string, any>;
+  children: ReactNode;
+}
+
+export function Root({ children, helmetContext }: RootProps) {
+  return (
+    <StrictMode>
+      <HelmetProvider context={helmetContext}>
+        <ErrorBoundary>
+          <Helmet titleTemplate="%s - express-extras" />
+          <ThemeProvider theme={theme}>{children}</ThemeProvider>
+        </ErrorBoundary>
+      </HelmetProvider>
+    </StrictMode>
+  );
+}

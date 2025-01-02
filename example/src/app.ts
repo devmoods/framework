@@ -1,5 +1,3 @@
-import { promises as fs } from 'node:fs';
-
 import {
   BadRequest,
   EmailAndPasswordAuthProvider,
@@ -19,8 +17,8 @@ import {
   generateCsrfToken,
   csrf,
   PasswordlessAuthProvider,
-  useCspNonce,
 } from '@devmoods/express-extras';
+import { createSsrMiddleware } from '@devmoods/express-extras/vite/ssr';
 import { delay, snakeToCamelCase } from '@devmoods/fetch';
 import express from 'express';
 
@@ -283,20 +281,6 @@ app.post(
   }),
 );
 
-app.get(
-  '/',
-  route(async (req, res) => {
-    const template = await fs.readFile(
-      new URL('./index.html', import.meta.url),
-      'utf-8',
-    );
-
-    return template
-      .replaceAll('{{ csrf-token }}', generateCsrfToken(req, res))
-      .replaceAll('{{ csp-nonce }}', useCspNonce());
-  }),
-);
-
 export async function createServer() {
   const onShutdown = async () => {
     await Promise.all([redis.quit(), postgres.end()]);
@@ -314,6 +298,11 @@ export async function createServer() {
     onShutdown,
     healthCheck,
   });
+
+  const ssrMiddleware = await createSsrMiddleware();
+  for (const middleware of ssrMiddleware) {
+    app.use(middleware);
+  }
 
   app.use(notFound());
   app.use(errorHandler());

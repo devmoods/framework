@@ -8,18 +8,27 @@
     "start": "bin/server index",
     "start:worker": "bin/server worker",
     "manage": "bin/server manage",
-    "build": "tsup-node src/index.ts src/worker.ts src/manage.ts src/instrument-server.ts --format esm --dts",
+    "build": "pnpm run build:tsc && pnpm run build:client && pnpm build:server",
+    "build:tsc": "tsup-node src/index.ts src/worker.ts src/manage.ts src/instrument-server.ts --format esm --dts",
+    "build:client": "NODE_ENV=production vite build --outDir dist/client",
+    "build:server": "NODE_ENV=production vite build --outDir dist/server --ssr src/entry-server.tsx",
     "lint": "eslint",
     "format": "prettier --write '**/*.{md,js,mjs,ts,mts,tsx,css,scss,html,yml}'",
     "test": "vitest"
   },
   "license": "ISC",
   "dependencies": {
-    "@devmoods/express-extras": "workspace:*"
+    "@devmoods/express-extras": "workspace:*",
+    "@devmoods/ui": "^2.5.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "react-helmet-async": "^2.0.5",
+    "react-router": "^7.1.1"
   },
   "devDependencies": {
     "tsup": "^8.3.0",
-    "tsx": "^4.19.1"
+    "tsx": "^4.19.1",
+    "vite": "^6.0.6"
   },
   "prettier": {
     "singleQuote": true
