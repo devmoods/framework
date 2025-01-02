@@ -6,7 +6,8 @@ export default defineConfig({
     globals: true,
     coverage: {
       thresholds: { 100: true },
-      exclude: [...configDefaults.exclude, 'example/*'],
+      exclude: [...configDefaults.exclude, 'example/**/*'],
     },
+    exclude: [...configDefaults.exclude, 'example/**/*'],
   },
 });
