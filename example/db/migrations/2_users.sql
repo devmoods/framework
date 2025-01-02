@@ -1,0 +1,15 @@
+-- Migration users created Thu Jan 02 2025 19:04:02 GMT+0100 (Central European Standard Time)
+
+CREATE TABLE users (
+  id bigserial primary key,
+  name text not null,
+  email text unique not null,
+  email_verified_at timestamp with time zone,
+  password text,
+  created_at timestamp with time zone not null default now(),
+  updated_at timestamp with time zone not null default now()
+);
+
+-- ROLLBACK --
+
+DROP TABLE users;

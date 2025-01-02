@@ -1,7 +1,7 @@
 import { type SendEmailOptions, getLogger } from '@devmoods/express-extras';
 import { delay } from '@devmoods/fetch';
 
-import { jobs, slack } from './setup.js';
+import { email, jobs, slack } from './setup.js';
 
 const logger = getLogger();
 
@@ -13,8 +13,7 @@ export const pingJob = jobs.job(async function ping() {
 export const sendEmailJob = jobs.job(async function sendEmail(
   options: SendEmailOptions,
 ) {
-  await delay(5000);
-  logger.info('sending email', { email: options });
+  await email.send(options);
 });
 
 interface PostSlackMessageJobOptions {

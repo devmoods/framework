@@ -1,8 +1,6 @@
 import {
   BadRequest,
-  EmailAndPasswordAuthProvider,
   before,
-  createAuth,
   createDocsRouter,
   createExpressServer,
   errorHandler,
@@ -16,82 +14,22 @@ import {
   validateQuery,
   generateCsrfToken,
   csrf,
-  PasswordlessAuthProvider,
 } from '@devmoods/express-extras';
 import { createSsrMiddleware } from '@devmoods/express-extras/vite/ssr';
 import { delay, snakeToCamelCase } from '@devmoods/fetch';
 import express from 'express';
 
-import {
-  type User,
-  createUser,
-  markUserEmailAsVerified,
-  getUserById,
-  getUserByEmail,
-} from './db.js';
+import { auth } from './auth.js';
 import { pingJob, postSlackMessageJob, sendEmailJob } from './jobs.js';
-import { config, email, postgres, redis, redisCache } from './setup.js';
+import { email, postgres, redis, redisCache } from './setup.js';
+import { createUser } from './users.js';
 
 export const app = express();
 
 const logger = getLogger();
 
-export const auth = createAuth({
-  redis,
-  async getUserByToken(decoded) {
-    return decoded as User;
-  },
-  providers: [
-    PasswordlessAuthProvider({
-      getUserByEmail,
-      async onLoginRequest(user, token) {
-        logger.info('user requested login', {
-          loginUrl: `${config.value.PUBLIC_URL}/auth/passwordless/login/${token}?email=${user.email}`,
-        });
-      },
-    }),
-    EmailAndPasswordAuthProvider({
-      getUserById,
-      // eslint-disable-next-line @typescript-eslint/no-shadow
-      async login(email, verifyPassword) {
-        const user = await getUserByEmail(email);
-        await verifyPassword(user.password);
-        return user;
-      },
-      async onPasswordResetRequest(user, temporaryToken) {
-        logger.info('user requested reset', {
-          email: user.email,
-          token: temporaryToken,
-        });
-      },
-      async onPasswordChanged(user, newPassword) {
-        logger.info('user updated password', {
-          email: user.email,
-          password: '*'.repeat(newPassword.length),
-        });
-      },
-      async onEmailVerificationRequest(user, verificationToken) {
-        logger.info('email verification needs resend', {
-          email: user.email,
-          token: verificationToken,
-        });
-      },
-      async onEmailVerified(user) {
-        await markUserEmailAsVerified(user.email);
-      },
-    }),
-  ],
-  filterUser(user) {
-    return {
-      id: user.id,
-      name: user.name,
-      email: user.email,
-    };
-  },
-});
-
 app.set('trust proxy', true);
-app.use(before({ cookies: true, csrf: true }));
+app.use(before({ cookies: true, csrf: false }));
 app.use('/docs', createDocsRouter(app, { version: 1 }));
 app.use('/auth', auth.createRouter());
 
