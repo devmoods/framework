@@ -1,8 +1,9 @@
-import { app } from './app.js';
 import {
   registerDefaultCommands,
   runManagementCommands,
-} from '../../dist/manage.js';
+} from '@devmoods/express-extras';
+
+import { app } from './app.js';
 
 registerDefaultCommands(app);
 await runManagementCommands();

@@ -8,7 +8,7 @@ import {
   createRedisCacheAdapter,
   createSlack,
   extendConfig,
-} from '../../dist/index.js';
+} from '@devmoods/express-extras';
 
 export const config = extendConfig({
   FOO: 'BAR',

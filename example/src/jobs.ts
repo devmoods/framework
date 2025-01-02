@@ -1,7 +1,7 @@
+import { type SendEmailOptions, getLogger } from '@devmoods/express-extras';
 import { delay } from '@devmoods/fetch';
 
 import { jobs, slack } from './setup.js';
-import { type SendEmailOptions, getLogger } from '../../dist/index.js';
 
 const logger = getLogger();
 

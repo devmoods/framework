@@ -1,5 +1,6 @@
+import { setGlobalLoggerContext } from '@devmoods/express-extras';
+
 import { auth, createServer } from './app.js';
-import { setGlobalLoggerContext } from '../../dist/index.js';
 
 setGlobalLoggerContext(() => {
   const user = auth.useCurrentUser();

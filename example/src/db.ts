@@ -1,4 +1,8 @@
-import { DoesNotExistError, Conflict, hashPassword } from '../../dist/index.js';
+import {
+  DoesNotExistError,
+  Conflict,
+  hashPassword,
+} from '@devmoods/express-extras';
 
 export interface User {
   id: string;

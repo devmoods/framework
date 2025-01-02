@@ -1,17 +1,5 @@
 import { promises as fs } from 'node:fs';
 
-import { delay, snakeToCamelCase } from '@devmoods/fetch';
-import express from 'express';
-
-import {
-  type User,
-  createUser,
-  markUserEmailAsVerified,
-  getUserById,
-  getUserByEmail,
-} from './db.js';
-import { pingJob, postSlackMessageJob, sendEmailJob } from './jobs.js';
-import { config, email, postgres, redis, redisCache } from './setup.js';
 import {
   BadRequest,
   EmailAndPasswordAuthProvider,
@@ -32,7 +20,19 @@ import {
   csrf,
   PasswordlessAuthProvider,
   useCspNonce,
-} from '../../dist/index.js';
+} from '@devmoods/express-extras';
+import { delay, snakeToCamelCase } from '@devmoods/fetch';
+import express from 'express';
+
+import {
+  type User,
+  createUser,
+  markUserEmailAsVerified,
+  getUserById,
+  getUserByEmail,
+} from './db.js';
+import { pingJob, postSlackMessageJob, sendEmailJob } from './jobs.js';
+import { config, email, postgres, redis, redisCache } from './setup.js';
 
 export const app = express();
 

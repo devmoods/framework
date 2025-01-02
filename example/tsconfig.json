@@ -16,7 +16,7 @@
     "strict": true,
     "skipLibCheck": true,
     "jsx": "react-jsx",
-    "types": ["vitest/globals"],
+    "types": ["vitest/globals"]
   },
   "include": ["src/**/*"]
 }

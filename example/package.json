@@ -5,12 +5,17 @@
   "type": "module",
   "main": "index.js",
   "scripts": {
-    "start": "bin/dx index",
-    "start:worker": "bin/dx worker",
-    "manage": "bin/dx manage",
-    "build": "tsup-node src/index.ts src/worker.ts src/manage.ts src/instrument-node.ts --format esm --dts"
+    "start": "bin/server index",
+    "start:worker": "bin/server worker",
+    "manage": "bin/server manage",
+    "build": "tsup-node src/index.ts src/worker.ts src/manage.ts src/instrument-server.ts --format esm --dts",
+    "lint": "eslint",
+    "format": "prettier --write '**/*.{md,js,mjs,ts,mts,tsx,css,scss,html,yml}'"
   },
   "license": "ISC",
+  "dependencies": {
+    "@devmoods/express-extras": "workspace:*"
+  },
   "devDependencies": {
     "tsup": "^8.3.0",
     "tsx": "^4.19.1"

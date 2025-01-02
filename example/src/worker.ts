@@ -1,10 +1,11 @@
-import * as appJobs from './jobs.js';
-import { jobs } from './setup.js';
 import {
   createFaktoryWorker,
   setGlobalLoggerContext,
   useJobId,
-} from '../../dist/index.js';
+} from '@devmoods/express-extras';
+
+import * as appJobs from './jobs.js';
+import { jobs } from './setup.js';
 
 setGlobalLoggerContext(() => ({
   jobId: useJobId(),
