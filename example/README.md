@@ -7,13 +7,13 @@ cd example
 cp .env.example .env
 
 # Run migrations
-bin/dx manage migrate up
+bin/server manage migrate up
 
 # Run the application and watch for changes
-bin/dx index --watch
+bin/server index --watch
 
 # Show all API routes
-bin/dx manage routes
+bin/server manage routes
 
 # Get index route
 http get localhost:4000
