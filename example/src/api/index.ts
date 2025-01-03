@@ -13,12 +13,12 @@ import {
   csrf,
 } from '@devmoods/express-extras';
 import { createSsrMiddleware } from '@devmoods/express-extras/vite/ssr';
-import { delay, snakeToCamelCase } from '@devmoods/fetch';
+import { snakeToCamelCase } from '@devmoods/fetch';
 import express from 'express';
 
 import { auth, sendEmailVerification } from './auth.js';
 import { pingJob, postSlackMessageJob } from './jobs.js';
-import { postgres, redis, redisCache } from './setup.js';
+import { postgres, redis } from './setup.js';
 import { createUser } from './users.js';
 
 export const app = express();
@@ -57,15 +57,12 @@ app.get(
   route(async (req) => {
     const limit = Number(req.query.limit ?? '10');
 
-    const posts = await redisCache.wrap(`posts/${limit}`, 5000, async () => {
-      await delay(300);
-      return postgres.all<{ title: string }>(sql`
-        SELECT id, title, content
-        FROM posts
-        ORDER BY id DESC
-        LIMIT ${limit}
-      `);
-    });
+    const posts = await postgres.all<{ title: string }>(sql`
+      SELECT id, title, content
+      FROM posts
+      ORDER BY id DESC
+      LIMIT ${limit}
+    `);
 
     return posts.map(snakeToCamelCase);
   }),
