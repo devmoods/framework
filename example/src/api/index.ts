@@ -131,14 +131,40 @@ app.post(
 
 app.put(
   '/api/posts/:id',
-  route(async () => {
-    return 200;
+  validateBody({
+    type: 'object',
+    properties: {
+      title: { type: 'string', minLength: 3 },
+      content: { type: 'string', minLength: 3 },
+    },
+    required: ['title', 'content'],
+  }),
+  route(async ({ params, body: { title, content } }) => {
+    const post = await postgres.transaction(async (tx) => {
+      const result = await tx.get<{
+        id: number;
+        title: string;
+        content: string;
+      }>(sql`
+        UPDATE posts SET ${sql.spreadUpdate({ title, content })}
+        WHERE id = ${params.id}
+        RETURNING id, title, content
+      `);
+
+      return result;
+    });
+
+    return [200, snakeToCamelCase(post)];
   }),
 );
 
 app.delete(
   '/api/posts/:id',
-  route(async () => {
+  route(async ({ params }) => {
+    await postgres.transaction(async (tx) => {
+      await tx.query(sql`DELETE FROM posts WHERE id = ${params.id}`);
+    });
+
     return 204;
   }),
 );
