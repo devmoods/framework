@@ -6,7 +6,7 @@ import { createServer as createViteServer, type Manifest } from 'vite';
 
 import { type EntryRenderFn, type SsrRenderOptions } from './types.js';
 import { config } from '../config.js';
-import { route, useCspNonce } from '../middleware.js';
+import { composeMiddleware, route, useCspNonce } from '../middleware.js';
 
 export interface SsrMiddleWareOptions {
   root?: string;
@@ -116,7 +116,7 @@ export async function createSsrMiddleware({
     }),
   );
 
-  return middlewares;
+  return composeMiddleware(middlewares);
 }
 
 function replaceSsrPlaceholders(

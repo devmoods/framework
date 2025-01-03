@@ -238,11 +238,8 @@ export async function createServer() {
     healthCheck,
   });
 
-  const ssrMiddleware = await createSsrMiddleware();
-  for (const middleware of ssrMiddleware) {
-    app.use(middleware);
-  }
-
+  const ssr = await createSsrMiddleware();
+  app.use(ssr);
   app.use(notFound());
   app.use(errorHandler());
 
