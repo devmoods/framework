@@ -53,6 +53,7 @@ export function defineViteConfig({
     test: {
       setupFiles: ['./src/setupTests'],
       include: ['src/**/*.{test,spec}.?(c|m)[jt]s?(x)'],
+      globals: true,
     },
     css: {
       preprocessorOptions: {

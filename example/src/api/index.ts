@@ -19,8 +19,8 @@ import { createSsrMiddleware } from '@devmoods/express-extras/vite/ssr';
 import { delay, snakeToCamelCase } from '@devmoods/fetch';
 import express from 'express';
 
-import { auth } from './auth.js';
-import { pingJob, postSlackMessageJob, sendEmailJob } from './jobs.js';
+import { auth, verifyEmail } from './auth.js';
+import { pingJob, postSlackMessageJob } from './jobs.js';
 import { email, postgres, redis, redisCache } from './setup.js';
 import { createUser } from './users.js';
 
@@ -81,8 +81,7 @@ app.post(
       password,
     });
 
-    const verificationToken = await auth.createTemporaryToken(user);
-    await sendEmailJob.delay({ to: email, message: verificationToken });
+    await verifyEmail(user);
 
     logger.info('user created', { email });
 

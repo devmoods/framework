@@ -15,13 +15,7 @@ export const config = extendConfig({
   IS_EXAMPLE: true,
 });
 
-export const email = createEmail({
-  host: process.env.EMAIL_HOST,
-  user: process.env.EMAIL_USER,
-  pass: process.env.EMAIL_PASS,
-  senderName: process.env.EMAIL_SENDER_NAME || '',
-  senderAddress: process.env.EMAIL_SENDER_ADDRESS || '',
-});
+export const email = createEmail();
 
 export const postgres = createPostgres();
 

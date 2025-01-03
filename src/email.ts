@@ -1,5 +1,6 @@
 import * as nodemailer from 'nodemailer';
 
+import { config } from './config.js';
 import { getLogger } from './logger.js';
 
 const logger = getLogger('email');
@@ -9,8 +10,8 @@ export interface EmailOptions {
   port?: string;
   user?: string;
   pass?: string;
-  senderName: string;
-  senderAddress: string;
+  senderName?: string;
+  senderAddress?: string;
   onEmailSent?: (payload: Record<string, any>) => void | Promise<void>;
 }
 
@@ -19,20 +20,24 @@ export interface SendEmailOptions extends nodemailer.SendMailOptions {
 }
 
 export function createEmail({
-  host,
-  port,
-  user,
-  pass,
-  senderName,
-  senderAddress,
+  host = config.value.EMAIL_HOST,
+  port = config.value.EMAIL_PORT,
+  user = config.value.EMAIL_USER,
+  pass = config.value.EMAIL_PASS,
+  senderName = config.value.EMAIL_SENDER_NAME,
+  senderAddress = config.value.EMAIL_SENDER_ADDRESS,
   onEmailSent,
-}: EmailOptions) {
+}: EmailOptions = {}) {
   const transporter = nodemailer.createTransport({
     host,
     port: parseInt(port || '587', 10),
     secure: false,
-    auth: { user, pass },
+    auth: user && pass ? { user, pass } : undefined,
   });
+
+  if (!senderName || !senderAddress) {
+    throw new Error('Email: missing sender name or address');
+  }
 
   const send = async ({ to, subject, message, ...rest }: SendEmailOptions) => {
     const payload = {

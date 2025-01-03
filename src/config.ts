@@ -22,6 +22,16 @@ const baseConfig = {
   GRACE_PERIOD_MS: readEnv.number('GRACE_PERIOD_MS', 20000),
   SLACK_WEBHOOK_URL: readEnv('SLACK_WEBHOOK_URL', ''),
   VITE_USE_DEV_SERVER: readEnv.boolean('VITE_USE_DEV_SERVER', false),
+
+  /**
+   * Email configuration
+   */
+  EMAIL_HOST: readEnv('EMAIL_HOST', ''),
+  EMAIL_PORT: readEnv('EMAIL_PORT', '587'),
+  EMAIL_USER: readEnv('EMAIL_USER', ''),
+  EMAIL_PASS: readEnv('EMAIL_PASS', ''),
+  EMAIL_SENDER_NAME: readEnv('EMAIL_SENDER_NAME', ''),
+  EMAIL_SENDER_ADDRESS: readEnv('EMAIL_SENDER_ADDRESS', ''),
 };
 
 export const config = lazy(() => baseConfig);

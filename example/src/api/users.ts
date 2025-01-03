@@ -58,14 +58,15 @@ type AtLeast<T, K extends keyof T> = Partial<T> & Pick<T, K>;
 export async function createUser(input: AtLeast<User, 'email' | 'password'>) {
   const user = await postgres.transaction(async (tx) => {
     try {
-      const { id } = await tx.get<{ id: string }>(
-        sql`INSERT INTO users ${sql.spreadInsert({
+      const { id } = await tx.get<{ id: string }>(sql`
+        INSERT INTO users ${sql.spreadInsert({
           name: input.name || '',
           email: input.email || '',
           password: input.password ? await hashPassword(input.password) : null,
           email_verified_at: null,
-        })} RETURNING id`,
-      )!;
+        })}
+        RETURNING id
+      `)!;
 
       return getUserById(tx, id);
     } catch (error: any) {
@@ -95,12 +96,34 @@ export async function getUserAndPasswordByEmail(
   return [user, (user.password ?? '').trim()] as const;
 }
 
-export async function markUserEmailAsVerified(email: string) {
+/**
+ * Mark a user's email as verified.
+ */
+export async function markUserEmailAsVerified(
+  connection: Connection,
+  userId: string,
+) {
   const now = new Date();
-  await postgres.transaction((tx) =>
-    tx.query(sql`
-      UPDATE users ${sql.spreadUpdate({ email_verified_at: now, updated_at: now })}
-      WHERE email = ${email} AND email_verified_at IS NULL
-    `),
-  );
+  await connection.query(sql`
+    UPDATE users SET = email_verified_at = ${now}, updated_at = ${now} 
+    WHERE id = ${userId} AND email_verified_at IS NULL
+  `);
+}
+
+/**
+ * Update a user's password.
+ */
+export async function updatePassword(
+  connection: Connection,
+  userId: string,
+  password: string,
+): Promise<void> {
+  const result = await connection.query(sql`
+    UPDATE users SET password = ${password}, updated_at = ${new Date()}
+    WHERE id = ${userId}
+  `);
+
+  if (result.rowCount === 0) {
+    throw new Error('Failed to update password');
+  }
 }

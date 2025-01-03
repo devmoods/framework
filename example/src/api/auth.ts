@@ -1,11 +1,11 @@
 import {
   EmailAndPasswordAuthProvider,
   createAuth,
-  getLogger,
   PasswordlessAuthProvider,
 } from '@devmoods/express-extras';
 import express from 'express';
 
+import { sendEmailJob } from './jobs.js';
 import { config, postgres, redis } from './setup.js';
 import {
   markUserEmailAsVerified,
@@ -13,11 +13,11 @@ import {
   getUserByEmail,
   getUserAndPasswordByEmail,
   filterUser,
+  type User,
+  updatePassword,
 } from './users.js';
 
 export const app = express();
-
-const logger = getLogger();
 
 export const auth = createAuth({
   redis,
@@ -34,8 +34,16 @@ export const auth = createAuth({
         );
       },
       async onLoginRequest(user, token) {
-        logger.info('user requested login', {
-          loginUrl: `${config.value.PUBLIC_URL}/auth/passwordless/login/${token}?email=${user.email}`,
+        const link = `${process.env.PUBLIC_URL}/auth/login/${token}?email=${user.email}`;
+
+        if (!user.email) {
+          throw new Error(`User ${user.id} has no email`);
+        }
+
+        await sendEmailJob.delay({
+          to: user.email,
+          subject: 'Your one-time password',
+          message: `Use this temporary link to login: ${link}`,
         });
       },
     }),
@@ -45,7 +53,9 @@ export const auth = createAuth({
           getUserById(connection, value),
         );
       },
-
+      /**
+       * Lookup a user in the db and verify that the passwords match
+       */
       async login(email, verifyPassword) {
         return postgres.withConnection(async (connection) => {
           const [user, password] = await getUserAndPasswordByEmail(
@@ -56,28 +66,82 @@ export const auth = createAuth({
           return user;
         });
       },
+      /**
+       * Use this hook to let the users know that they can reset their password by
+       * sending them an email.
+       */
       async onPasswordResetRequest(user, temporaryToken) {
-        logger.info('user requested reset', {
-          email: user.email,
-          token: temporaryToken,
+        await sendEmailJob.delay({
+          to: user.email,
+          subject: 'Reset password',
+          message: resetPasswordEmailTemplate(temporaryToken),
         });
       },
+      /**
+       * Save the new password to the db
+       */
       async onPasswordChanged(user, newPassword) {
-        logger.info('user updated password', {
-          email: user.email,
-          password: '*'.repeat(newPassword.length),
+        return postgres.withConnection(async (connection) => {
+          return updatePassword(connection, user.id, newPassword);
         });
       },
+      /**
+       * Send an email to the user with a verification link
+       */
       async onEmailVerificationRequest(user, verificationToken) {
-        logger.info('email verification needs resend', {
-          email: user.email,
-          token: verificationToken,
-        });
+        await verifyEmail(user, verificationToken);
       },
+      /**
+       * Update the verification status after the verification link has been clicked
+       */
       async onEmailVerified(user) {
-        await markUserEmailAsVerified(user.email);
+        await postgres.withConnection(async (connection) => {
+          return markUserEmailAsVerified(connection, user.id);
+        });
       },
     }),
   ],
   filterUser,
 });
+
+export async function verifyEmail(user: User, verificationToken?: string) {
+  if (!verificationToken) {
+    verificationToken = await auth.createTemporaryToken(user);
+  }
+
+  const token = btoa(`${verificationToken}:${user.email}`);
+
+  await sendEmailJob.delay({
+    to: user.email,
+    subject: 'Verify email',
+    message: verifyEmailTemplate(user, token),
+  });
+}
+
+function resetPasswordEmailTemplate(token: string) {
+  return `
+Hi!
+  
+A password reset was requested for your account.
+
+Follow this link to reset the password: ${config.value.PUBLIC_URL!}/auth/forgot/${token}
+
+The link will expire in 1 hour.
+
+If this was not requested by you, this email
+can be safely ignored.
+  `;
+}
+
+function verifyEmailTemplate(user: User, token: string) {
+  return `
+Hi ${user.name}!
+
+You recently created an account. Finish the
+registration by following this link:
+
+${config.value.PUBLIC_URL}/auth/verify?token=${token}
+
+The link will expire in 1 hour.
+  `;
+}
