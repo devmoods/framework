@@ -1,5 +1,6 @@
 import { createFetch, HttpError, type RequestOptions } from '@devmoods/fetch';
 import express from 'express';
+import request from 'supertest';
 
 import {
   EmailAndPasswordAuthProvider,
@@ -7,9 +8,10 @@ import {
   createAuth,
   createAuthToken,
   decodeAuthToken,
+  extractAccessTokenFromRequest,
   hashPassword,
 } from '../auth.js';
-import { errorHandler } from '../errors.js';
+import { BadRequest, errorHandler } from '../errors.js';
 import { createExpressServer } from '../listen.js';
 import { after, before, route } from '../middleware.js';
 import { DoesNotExistError } from '../postgres.js';
@@ -503,4 +505,44 @@ test('checkIfPasswordsMatch', async () => {
   await expect(checkIfPasswordsMatch(realPassword, '123456')).resolves.toEqual(
     true,
   );
+});
+
+test('extractAccessTokenFromRequest()', async () => {
+  const app = express();
+  app.get(
+    '/auth-header',
+    route(async (req) => {
+      try {
+        return [
+          200,
+          {
+            token: extractAccessTokenFromRequest(req),
+          },
+        ];
+      } catch (error: any) {
+        throw BadRequest(`invalid token: ${error.message}`);
+      }
+    }),
+  );
+
+  let response = await request(app).get('/auth-header');
+  expect(response.status).toEqual(200);
+  expect(response.body).toEqual({ token: null });
+
+  response = await request(app)
+    .get('/auth-header')
+    .set('Authorization', 'RandomToken');
+  expect(response.status).toEqual(200);
+  expect(response.body).toEqual({ token: 'RandomToken' });
+
+  response = await request(app)
+    .get('/auth-header')
+    .set('Authorization', 'Bearer RandomToken');
+  expect(response.status).toEqual(200);
+  expect(response.body).toEqual({ token: 'RandomToken' });
+
+  response = await request(app)
+    .get('/auth-header')
+    .set('Authorization', 'Invalid RandomToken');
+  expect(response.status).toEqual(400);
 });
