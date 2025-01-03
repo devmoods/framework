@@ -42,7 +42,7 @@ app.get(
 
 app.get(
   '/admin',
-  auth.middleware(),
+  auth.middleware({ isAuthorized: (u) => u.isSuperUser }),
   route(() => {
     return { message: 'Secret' };
   }),

@@ -6,6 +6,7 @@ CREATE TABLE users (
   email text unique not null,
   email_verified_at timestamp with time zone,
   password text,
+  is_superuser boolean not null default false,
   created_at timestamp with time zone not null default now(),
   updated_at timestamp with time zone not null default now()
 );

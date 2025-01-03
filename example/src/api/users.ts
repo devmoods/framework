@@ -29,13 +29,15 @@ async function _findUserByAttribute(
     name: string;
     password: string;
     email_verified_at: Date | null;
+    is_superuser: boolean;
   }>(sql`
     SELECT
       users.id::text,
       users.email,
       users.name,
       users.password,
-      users.email_verified_at
+      users.email_verified_at,
+      users.is_superuser
     FROM users
     WHERE ${sql.identifier(attribute)} = ${value}
   `);
@@ -50,6 +52,7 @@ async function _findUserByAttribute(
     email: user.email,
     password: user.password,
     isEmailVerified: user.email_verified_at != null,
+    isSuperUser: user.is_superuser,
   };
 }
 
