@@ -16,14 +16,14 @@ afterAll(async () => {
   await redis.quit();
 });
 
-test('show posts', async () => {
+test('GET /api/posts', async () => {
   const { app } = await createServer();
   const response = await request(app).get('/api/posts');
 
   expect(response.body).toHaveLength(0);
 });
 
-test('validate body', async () => {
+test('POST /api/posts', async () => {
   const { app } = await createServer();
 
   const agent = request.agent(app);
@@ -68,34 +68,7 @@ test('validate body', async () => {
   `);
 });
 
-test('validate query', async () => {
-  const { app } = await createServer();
-
-  let response = await request(app).get('/paginated?limit=10');
-  expect(response.status).toEqual(200);
-
-  response = await request(app).get('/paginated?limit=51');
-  expect(response.status).toEqual(400);
-});
-
-test('validate params', async () => {
-  const { app } = await createServer();
-
-  let response = await request(app).get('/params/10');
-  expect(response.status).toEqual(200);
-
-  response = await request(app).get('/params/51');
-  expect(response.status).toEqual(400);
-});
-
-test('return status code from route()', async () => {
-  const { app } = await createServer();
-
-  const response = await request(app).get('/return-status-code');
-  expect(response.status).toEqual(202);
-});
-
-test('create post', async () => {
+test('POST /api/posts', async () => {
   const { app } = await createServer();
 
   const agent = request.agent(app);
@@ -114,40 +87,7 @@ test('create post', async () => {
   expect(response.status).toEqual(201);
 });
 
-test('resource not found', async () => {
-  const { app } = await createServer();
-
-  const response = await request(app).get('/random-page-not-found');
-
-  expect(response.body).toMatchInlineSnapshot(`{}`);
-});
-
-test('parse authorization header', async () => {
-  const { app } = await createServer();
-
-  let response = await request(app).get('/auth-header');
-  expect(response.status).toEqual(200);
-  expect(response.body).toEqual({ token: null });
-
-  response = await request(app)
-    .get('/auth-header')
-    .set('Authorization', 'RandomToken');
-  expect(response.status).toEqual(200);
-  expect(response.body).toEqual({ token: 'RandomToken' });
-
-  response = await request(app)
-    .get('/auth-header')
-    .set('Authorization', 'Bearer RandomToken');
-  expect(response.status).toEqual(200);
-  expect(response.body).toEqual({ token: 'RandomToken' });
-
-  response = await request(app)
-    .get('/auth-header')
-    .set('Authorization', 'Invalid RandomToken');
-  expect(response.status).toEqual(400);
-});
-
-test('auth me', async () => {
+test('GET /auth/me', async () => {
   const { app } = await createServer();
 
   const agent = request.agent(app);
@@ -187,12 +127,15 @@ test('auth me', async () => {
     .set('Authorization', `Bearer ${token}`);
 
   expect(response.body).toEqual({
-    id: '2',
+    id: '1',
     email: 'test@example.com',
+    isEmailVerified: false,
+    isSuperUser: false,
+    name: '',
   });
 });
 
-test('auth refresh', async () => {
+test('GET /auth/token/refresh', async () => {
   const { app } = await createServer();
 
   const agent = request.agent(app);
@@ -233,7 +176,7 @@ test('auth refresh', async () => {
   expect(response.body.token).not.toEqual(token);
 });
 
-test('auth reset', async () => {
+test('POST /auth/reset', async () => {
   const { app } = await createServer();
 
   const agent = request.agent(app);
@@ -252,7 +195,7 @@ test('auth reset', async () => {
   expect(response.status).toEqual(202);
 });
 
-test('auth verify-email-request', async () => {
+test('POST /auth/verify-email-request', async () => {
   const { app } = await createServer();
 
   const agent = request.agent(app);
@@ -293,7 +236,7 @@ test('auth verify-email-request', async () => {
   expect(response.status).toEqual(404);
 });
 
-test('docs', async () => {
+test('GET /docs', async () => {
   const { app } = await createServer();
 
   const response = await request(app).get('/docs').send();
@@ -311,17 +254,6 @@ test('GET /analytics.js', async () => {
   expect(response.text).toEqual('// no-op analytics proxy');
 });
 
-test('GET /text-plain', async () => {
-  const { app } = await createServer();
-
-  const response = await request(app).get('/text-plain').send();
-
-  expect(response.status).toEqual(200);
-  expect(response.headers['content-type']).toEqual('text/plain; charset=utf-8');
-  expect(response.headers['x-foo']).toEqual('bar');
-  expect(response.text).toEqual('Hello World');
-});
-
 test('GET /health', async () => {
   const { app } = await createServer();
 
@@ -332,7 +264,9 @@ test('GET /health', async () => {
 
 test('POST /api/internal', async () => {
   const { app } = await createServer();
+
   const agent = request.agent(app);
   const response = await agent.post('/api/internal').send();
-  expect(response.status).toEqual(200);
+
+  expect(response.status).toEqual(418);
 });

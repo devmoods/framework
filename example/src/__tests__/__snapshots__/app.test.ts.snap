@@ -1,6 +1,6 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`docs 1`] = `
+exports[`GET /docs 1`] = `
 {
   "routes": [
     {
@@ -184,7 +184,16 @@ exports[`docs 1`] = `
       "method": "GET",
       "params": null,
       "path": "/api/posts",
-      "query": null,
+      "query": {
+        "properties": {
+          "limit": {
+            "maximum": 50,
+            "minimum": 1,
+            "type": "integer",
+          },
+        },
+        "type": "object",
+      },
     },
     {
       "body": {
@@ -271,67 +280,6 @@ exports[`docs 1`] = `
       "method": "POST",
       "params": null,
       "path": "/api/internal",
-      "query": null,
-    },
-    {
-      "body": null,
-      "method": "GET",
-      "params": null,
-      "path": "/paginated",
-      "query": {
-        "properties": {
-          "limit": {
-            "maximum": 50,
-            "minimum": 1,
-            "type": "integer",
-          },
-        },
-        "type": "object",
-      },
-    },
-    {
-      "body": null,
-      "method": "GET",
-      "params": {
-        "properties": {
-          "limit": {
-            "type": "string",
-          },
-        },
-        "required": [
-          "limit",
-        ],
-        "type": "object",
-      },
-      "path": "/params/:limit",
-      "query": null,
-    },
-    {
-      "body": null,
-      "method": "GET",
-      "params": null,
-      "path": "/return-status-code",
-      "query": null,
-    },
-    {
-      "body": null,
-      "method": "GET",
-      "params": null,
-      "path": "/auth-header",
-      "query": null,
-    },
-    {
-      "body": null,
-      "method": "GET",
-      "params": null,
-      "path": "/text-plain",
-      "query": null,
-    },
-    {
-      "body": null,
-      "method": "POST",
-      "params": null,
-      "path": "/email",
       "query": null,
     },
     {

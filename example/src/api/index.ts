@@ -1,10 +1,8 @@
 import {
-  BadRequest,
   before,
   createDocsRouter,
   createExpressServer,
   errorHandler,
-  extractAccessTokenFromRequest,
   getLogger,
   notFound,
   route,
@@ -57,7 +55,7 @@ app.get(
     },
   }),
   route(async (req) => {
-    const limit = Number(req.query.limit);
+    const limit = Number(req.query.limit ?? '10');
 
     const posts = await redisCache.wrap(`posts/${limit}`, 5000, async () => {
       await delay(300);
@@ -152,34 +150,7 @@ app.post(
   '/api/internal',
   csrf({ excempt: true }),
   route(() => {
-    return 200;
-  }),
-);
-
-app.get(
-  '/auth-header',
-  route(async (req) => {
-    try {
-      return [
-        200,
-        {
-          token: extractAccessTokenFromRequest(req),
-        },
-      ];
-    } catch (error: any) {
-      throw BadRequest(`invalid token: ${error.message}`);
-    }
-  }),
-);
-
-app.get(
-  '/text-plain',
-  route(async () => {
-    return [
-      200,
-      'Hello World',
-      { 'Content-Type': 'text/plain', 'X-Foo': 'bar' },
-    ];
+    return 418;
   }),
 );
 
