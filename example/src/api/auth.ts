@@ -89,7 +89,7 @@ export const auth = createAuth({
        * Send an email to the user with a verification link
        */
       async onEmailVerificationRequest(user, verificationToken) {
-        await verifyEmail(user, verificationToken);
+        await sendEmailVerification(user, verificationToken);
       },
       /**
        * Update the verification status after the verification link has been clicked
@@ -104,7 +104,10 @@ export const auth = createAuth({
   filterUser,
 });
 
-export async function verifyEmail(user: User, verificationToken?: string) {
+export async function sendEmailVerification(
+  user: User,
+  verificationToken?: string,
+) {
   if (!verificationToken) {
     verificationToken = await auth.createTemporaryToken(user);
   }

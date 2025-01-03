@@ -10,7 +10,6 @@ import {
   route,
   sql,
   validateBody,
-  validateParams,
   validateQuery,
   generateCsrfToken,
   csrf,
@@ -19,9 +18,9 @@ import { createSsrMiddleware } from '@devmoods/express-extras/vite/ssr';
 import { delay, snakeToCamelCase } from '@devmoods/fetch';
 import express from 'express';
 
-import { auth, verifyEmail } from './auth.js';
+import { auth, sendEmailVerification } from './auth.js';
 import { pingJob, postSlackMessageJob } from './jobs.js';
-import { email, postgres, redis, redisCache } from './setup.js';
+import { postgres, redis, redisCache } from './setup.js';
 import { createUser } from './users.js';
 
 export const app = express();
@@ -51,15 +50,26 @@ app.get(
 app.get(
   '/api/posts',
   auth.middleware(false),
-  route(async () => {
-    const posts = await redisCache.wrap('posts', 5000, async () => {
+  validateQuery({
+    type: 'object',
+    properties: {
+      limit: { type: 'integer', maximum: 50, minimum: 1 },
+    },
+  }),
+  route(async (req) => {
+    const limit = Number(req.query.limit);
+
+    const posts = await redisCache.wrap(`posts/${limit}`, 5000, async () => {
       await delay(300);
-      return postgres.all<{ title: string }>(
-        sql`SELECT id, title, content FROM posts`,
-      );
+      return postgres.all<{ title: string }>(sql`
+        SELECT id, title, content
+        FROM posts
+        ORDER BY id DESC
+        LIMIT ${limit}
+      `);
     });
 
-    return [200, posts.map(snakeToCamelCase)];
+    return posts.map(snakeToCamelCase);
   }),
 );
 
@@ -74,18 +84,17 @@ app.post(
     required: ['email', 'password'],
   }),
   route<{ email: string; password: string }>(async (req) => {
-    // eslint-disable-next-line @typescript-eslint/no-shadow
     const { email, password } = req.body;
     const user = await createUser({
       email,
       password,
     });
 
-    await verifyEmail(user);
+    await sendEmailVerification(user);
 
     logger.info('user created', { email });
 
-    return 200;
+    return [201, auth.useCurrentUser()];
   }),
 );
 
@@ -101,14 +110,14 @@ app.post(
   }),
   route(async ({ body: { title, content } }) => {
     const post = await postgres.transaction(async (tx) => {
-      const result = await tx.first<{
+      const result = await tx.get<{
         id: number;
         title: string;
         content: string;
       }>(sql`
         INSERT INTO posts (title, content)
         VALUES (${title}, ${content})
-        RETURNING *
+        RETURNING id, title, content
       `);
 
       return result;
@@ -118,7 +127,7 @@ app.post(
       message: `New post created with title ${title}`,
     });
 
-    return [201, snakeToCamelCase(post!)];
+    return [201, snakeToCamelCase(post)];
   }),
 );
 
@@ -136,47 +145,14 @@ app.delete(
   }),
 );
 
+/**
+ * This endpoint does not enforce CSRF protection.
+ */
 app.post(
   '/api/internal',
   csrf({ excempt: true }),
   route(() => {
     return 200;
-  }),
-);
-
-app.get(
-  '/paginated',
-  validateQuery({
-    type: 'object',
-    properties: {
-      limit: { type: 'integer', maximum: 50, minimum: 1 },
-    },
-  }),
-  route(async (req) => {
-    const { limit = 10 } = req.query;
-    await delay(1000);
-    return { limit, results: [] };
-  }),
-);
-
-app.get(
-  '/params/:limit',
-  validateParams({
-    type: 'object',
-    properties: {
-      limit: { type: 'integer', maximum: 50 },
-    },
-  }),
-  route((req) => {
-    const { limit = 10 } = req.params;
-    return { limit, results: [] };
-  }),
-);
-
-app.get(
-  '/return-status-code',
-  route(() => {
-    return 202;
   }),
 );
 
@@ -204,19 +180,6 @@ app.get(
       'Hello World',
       { 'Content-Type': 'text/plain', 'X-Foo': 'bar' },
     ];
-  }),
-);
-
-app.post(
-  '/email',
-  route(async () => {
-    await email.send({
-      to: 'test@koren.im',
-      subject: 'Hello World',
-      message: 'Hi',
-    });
-
-    return 201;
   }),
 );
 
