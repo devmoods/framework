@@ -35,23 +35,30 @@ export function PostsPage() {
 
   return (
     <div>
-      <header className="dmk-padding-top-m">
-        <h1 className="dmk-text-title1">Blog</h1>
+      <header className="dmk-padding-top-xl">
+        <h1 className="dmk-text-title1 dmk-text-600">Blog</h1>
       </header>
 
-      <Stack className="dmk-margin-top-m">
+      <Stack className="dmk-margin-top-m" spacing="l">
+        {posts?.length === 0 && <div>No posts</div>}
         {posts?.map((post) => (
-          <article key={post.id} className="dmk-padding-m">
-            <h2 className="dmk-text-title2">{post.title}</h2>
-            {post.content}
+          <article key={post.id}>
+            <h2 className="dmk-text-title2 dmk-margin-bottom-s">
+              {post.title}
+            </h2>
+            <div>{post.content}</div>
 
-            <PostEditorModal post={post} onSubmit={counter.increase} />
-            <DeleteButton post={post} onSuccess={counter.increase} />
+            <Stack horizontal spacing="xs" className="dmk-margin-top-m">
+              <PostEditorModal post={post} onSubmit={counter.increase} />
+              <DeleteButton post={post} onSuccess={counter.increase} />
+            </Stack>
           </article>
         ))}
       </Stack>
 
-      <PostEditor post={null} onSubmit={counter.increase} />
+      <div className="dmk-padding-top-xl">
+        <PostEditor post={null} onSubmit={counter.increase} />
+      </div>
     </div>
   );
 }
@@ -85,8 +92,8 @@ function DeleteButton({
 }
 
 interface ActionState {
-  isSuccess?: boolean;
-  message?: string;
+  state: 'initial' | 'success' | 'error';
+  defaultValues?: PostRecord | null;
 }
 
 function PostEditor({
@@ -96,42 +103,64 @@ function PostEditor({
   onSubmit: () => void;
   post: PostRecord | null;
 }) {
-  const [state, formAction, isPending] = useActionState(async function action(
-    prevState: ActionState | null,
-    formData: FormData,
-  ): Promise<ActionState> {
-    try {
-      const id = formData.get('_id');
-      if (id) {
-        await fetch(`/posts/${id}`, {
-          method: 'PUT',
-          body: JSON.stringify(Object.fromEntries(formData.entries())),
-        });
-      } else {
-        await fetch('/posts', {
-          method: 'POST',
-          body: JSON.stringify(Object.fromEntries(formData.entries())),
-        });
+  const [state, formAction, isPending] = useActionState(
+    async function action(
+      prevState: ActionState,
+      formData: FormData | null,
+    ): Promise<ActionState> {
+      if (formData == null) {
+        return {
+          state: 'initial',
+          defaultValues: null,
+        };
       }
-      onSubmit();
-    } catch {
+      const formValues = Object.fromEntries(
+        formData.entries(),
+      ) as unknown as PostRecord;
+      try {
+        const id = formData.get('_id');
+        if (id) {
+          await fetch(`/posts/${id}`, {
+            method: 'PUT',
+            body: JSON.stringify(formValues),
+          });
+        } else {
+          await fetch('/posts', {
+            method: 'POST',
+            body: JSON.stringify(formValues),
+          });
+        }
+        onSubmit();
+      } catch {
+        return {
+          state: 'error',
+          defaultValues: formValues,
+        };
+      }
       return {
-        isSuccess: false,
-        message: 'Failed to submit',
+        state: 'success',
+        defaultValues: null,
       };
-    }
-    return {
-      isSuccess: true,
-      message: 'Post created',
-    };
-  }, null);
+    },
+    {
+      state: 'initial',
+      defaultValues: post as any,
+    },
+  );
 
   return (
     <Stack as="form" action={formAction}>
-      {state && (
+      {state.state !== 'initial' && (
         <Alert
-          intent={state.isSuccess ? 'success' : 'error'}
-          title={state.message}
+          intent={
+            state.state === 'success'
+              ? 'success'
+              : state.state === 'error'
+                ? 'error'
+                : 'none'
+          }
+          title={state.state === 'error' ? 'Failed to submit' : 'Post created'}
+          onClose={() => formAction(null)}
         />
       )}
       <Input
@@ -144,13 +173,13 @@ function PostEditor({
         type="text"
         name="title"
         label="Title"
-        defaultValue={post?.title}
+        defaultValue={state.defaultValues?.title}
       />
       <Input
         multiline
         name="content"
         label="Content"
-        defaultValue={post?.content}
+        defaultValue={state.defaultValues?.content}
       />
       <Button type="submit" disabled={isPending}>
         {post ? 'Update' : 'Create'}
