@@ -19,14 +19,17 @@ import express from 'express';
 import { auth, sendEmailVerification } from './auth.js';
 import { pingJob, postSlackMessageJob } from './jobs.js';
 import { postgres, redis } from './setup.js';
-import { createUser } from './users.js';
+import { createUser, filterUser } from './users.js';
 
 export const app = express();
 
 const logger = getLogger();
 
 app.set('trust proxy', true);
-app.use(before({ cookies: true, csrf: false }));
+
+app.use(before({ csrf: true }));
+app.use(auth.middleware(false));
+
 app.use('/api/docs', createDocsRouter(app, { version: 1 }));
 app.use('/api/auth', auth.createRouter());
 
@@ -195,7 +198,14 @@ export async function createServer() {
     healthCheck,
   });
 
-  const ssr = await createSsrMiddleware();
+  const ssr = await createSsrMiddleware({
+    async getInitialData() {
+      const user = auth.useCurrentUser();
+      return {
+        user: user ? filterUser(user) : undefined,
+      };
+    },
+  });
   app.use(ssr);
   app.use(notFound());
   app.use(errorHandler());

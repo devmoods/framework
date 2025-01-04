@@ -16,7 +16,13 @@ import { Root, routes } from './frontend/Root.js';
 export async function render(
   req: express.Request,
   res: express.Response,
-  { useDevServer, placeholders, nonce, preamble }: SsrRenderOptions,
+  {
+    useDevServer,
+    placeholders,
+    nonce,
+    preamble,
+    getInitialData,
+  }: SsrRenderOptions,
 ) {
   const { query } = createStaticHandler(routes);
   const internalRequest = createFetchRequest(req);
@@ -31,6 +37,8 @@ export async function render(
   const helmetContext: Record<string, any> = {};
 
   const csrfToken = generateCsrfToken(req, res);
+
+  const initialData = await getInitialData(req.path);
 
   const html = renderToString(
     <html lang="en">
@@ -69,6 +77,9 @@ export async function render(
         </div>
         {useDevServer && <script type="module" src="/src/entry-client.tsx" />}
         <script defer data-domain="devmoods.com" src="/analytics.js" />
+        <script nonce={nonce}>
+          {`window.store = ${JSON.stringify(initialData)};`}
+        </script>
       </body>
     </html>,
   );
