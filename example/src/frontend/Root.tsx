@@ -12,9 +12,15 @@ import {
 } from '@devmoods/ui';
 import { type ReactNode, StrictMode } from 'react';
 import { Helmet, HelmetProvider } from 'react-helmet-async';
-import { useRouteError, type RouteObject } from 'react-router';
+import { Outlet, useRouteError, type RouteObject } from 'react-router';
 
-import { Auth } from './Auth.js';
+import {
+  ChooseNewPassword,
+  ForgotPassword,
+  Login,
+  SignUp,
+  VerifyEmail,
+} from './Auth.js';
 import { PostsPage } from './PostsPage.js';
 
 const theme = createTheme({});
@@ -39,6 +45,10 @@ function ErrorElement() {
   );
 }
 
+function AuthRoot() {
+  return <Outlet />;
+}
+
 export const routes: RouteObject[] = [
   {
     path: '/',
@@ -47,7 +57,31 @@ export const routes: RouteObject[] = [
   },
   {
     path: '/auth',
-    element: <Auth />,
+    element: <AuthRoot />,
+    errorElement: <ErrorElement />,
+    children: [
+      {
+        path: 'verify',
+        element: <VerifyEmail />,
+      },
+      {
+        path: 'forgot/:token',
+        element: <ChooseNewPassword />,
+      },
+      {
+        path: 'forgot',
+        element: <ForgotPassword />,
+      },
+      {
+        path: 'signup',
+        element: <SignUp />,
+      },
+      {
+        path: '*',
+        index: true,
+        element: <Login />,
+      },
+    ],
   },
 ];
 

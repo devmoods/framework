@@ -27,11 +27,11 @@ const logger = getLogger();
 
 app.set('trust proxy', true);
 app.use(before({ cookies: true, csrf: false }));
-app.use('/docs', createDocsRouter(app, { version: 1 }));
-app.use('/auth', auth.createRouter());
+app.use('/api/docs', createDocsRouter(app, { version: 1 }));
+app.use('/api/auth', auth.createRouter());
 
 app.get(
-  '/csrf',
+  '/api/csrf',
   route((req, res) => {
     return { token: generateCsrfToken(req, res) };
   }),

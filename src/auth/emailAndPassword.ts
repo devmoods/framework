@@ -117,7 +117,12 @@ export function EmailAndPasswordAuthProvider<UserModel extends AnyUser>(
           const user = await options.login(email, skipPasswordCheck);
           try {
             await context.verifyTemporaryToken(token, user);
-          } catch {
+          } catch (error: any) {
+            logger.warn('failed to verify token', {
+              token,
+              user: context.filterUser(user),
+              error: error.message,
+            });
             throw Unauthorized('Invalid token');
           }
           context.setCurrentUser(user);

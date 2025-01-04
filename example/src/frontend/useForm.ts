@@ -9,8 +9,8 @@ interface ActionState<T> {
   defaultValues?: T | null;
 }
 
-export function useForm<T>(
-  fn: (formData: FormData) => void | Promise<void>,
+export function useForm<T, U>(
+  fn: (formData: FormData) => U | Promise<U>,
   defaultValues: T | null = null,
 ) {
   const [state, formAction, isPending] = useActionState(

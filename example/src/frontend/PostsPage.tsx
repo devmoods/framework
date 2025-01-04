@@ -3,6 +3,7 @@ import {
   Button,
   Input,
   Modal,
+  Panel,
   Stack,
   useCounter,
   useModal,
@@ -37,13 +38,13 @@ export function PostsPage() {
   return (
     <div>
       <header className="dmk-padding-top-xl">
-        <h1 className="dmk-text-title1 dmk-text-600">Blog</h1>
+        <h1 className="dmk-text-title1 dmk-text-600">devmoods.</h1>
       </header>
 
       <Stack className="dmk-margin-top-m" spacing="l">
         {posts?.length === 0 && <div>No posts</div>}
         {posts?.map((post) => (
-          <article key={post.id}>
+          <Panel key={post.id}>
             <h2 className="dmk-text-title2 dmk-margin-bottom-s">
               {post.title}
             </h2>
@@ -53,7 +54,7 @@ export function PostsPage() {
               <PostEditorModal post={post} onSubmit={counter.increase} />
               <DeleteButton post={post} onSuccess={counter.increase} />
             </Stack>
-          </article>
+          </Panel>
         ))}
       </Stack>
 

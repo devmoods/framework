@@ -108,7 +108,7 @@ export async function markUserEmailAsVerified(
 ) {
   const now = new Date();
   await connection.query(sql`
-    UPDATE users SET = email_verified_at = ${now}, updated_at = ${now} 
+    UPDATE users SET email_verified_at = ${now}, updated_at = ${now} 
     WHERE id = ${userId} AND email_verified_at IS NULL
   `);
 }
