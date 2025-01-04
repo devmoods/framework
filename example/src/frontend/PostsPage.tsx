@@ -8,9 +8,10 @@ import {
   useModal,
   useQuery,
 } from '@devmoods/ui';
-import { useActionState, useTransition } from 'react';
+import { useTransition } from 'react';
 
 import { fetch } from './fetch.js';
+import { jsonStringifyFormData, useForm } from './useForm.js';
 
 interface PostRecord {
   id: string;
@@ -91,11 +92,6 @@ function DeleteButton({
   );
 }
 
-interface ActionState {
-  state: 'initial' | 'success' | 'error';
-  defaultValues?: PostRecord | null;
-}
-
 function PostEditor({
   onSubmit,
   post,
@@ -103,64 +99,37 @@ function PostEditor({
   onSubmit: () => void;
   post: PostRecord | null;
 }) {
-  const [state, formAction, isPending] = useActionState(
-    async function action(
-      prevState: ActionState,
-      formData: FormData | null,
-    ): Promise<ActionState> {
-      if (formData == null) {
-        return {
-          state: 'initial',
-          defaultValues: null,
-        };
-      }
-      const formValues = Object.fromEntries(
-        formData.entries(),
-      ) as unknown as PostRecord;
-      try {
-        const id = formData.get('_id');
-        if (id) {
-          await fetch(`/posts/${id}`, {
-            method: 'PUT',
-            body: JSON.stringify(formValues),
-          });
-        } else {
-          await fetch('/posts', {
-            method: 'POST',
-            body: JSON.stringify(formValues),
-          });
-        }
-        onSubmit();
-      } catch {
-        return {
-          state: 'error',
-          defaultValues: formValues,
-        };
-      }
-      return {
-        state: 'success',
-        defaultValues: null,
-      };
-    },
-    {
-      state: 'initial',
-      defaultValues: post as any,
-    },
-  );
+  const form = useForm(async (formData) => {
+    const id = formData.get('_id');
+    if (id) {
+      await fetch(`/posts/${id}`, {
+        method: 'PUT',
+        body: jsonStringifyFormData(formData),
+      });
+    } else {
+      await fetch('/posts', {
+        method: 'POST',
+        body: jsonStringifyFormData(formData),
+      });
+    }
+    onSubmit();
+  }, post);
 
   return (
-    <Stack as="form" action={formAction}>
-      {state.state !== 'initial' && (
+    <Stack as="form" action={form.action}>
+      {form.state.state !== 'initial' && (
         <Alert
           intent={
-            state.state === 'success'
+            form.state.state === 'success'
               ? 'success'
-              : state.state === 'error'
+              : form.state.state === 'error'
                 ? 'error'
                 : 'none'
           }
-          title={state.state === 'error' ? 'Failed to submit' : 'Post created'}
-          onClose={() => formAction(null)}
+          title={
+            form.state.state === 'error' ? 'Failed to submit' : 'Post created'
+          }
+          onClose={form.resetState}
         />
       )}
       <Input
@@ -173,15 +142,15 @@ function PostEditor({
         type="text"
         name="title"
         label="Title"
-        defaultValue={state.defaultValues?.title}
+        defaultValue={form.state.defaultValues?.title}
       />
       <Input
         multiline
         name="content"
         label="Content"
-        defaultValue={state.defaultValues?.content}
+        defaultValue={form.state.defaultValues?.content}
       />
-      <Button type="submit" disabled={isPending}>
+      <Button type="submit" disabled={form.isPending}>
         {post ? 'Update' : 'Create'}
       </Button>
     </Stack>

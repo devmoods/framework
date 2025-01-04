@@ -14,6 +14,7 @@ import { type ReactNode, StrictMode } from 'react';
 import { Helmet, HelmetProvider } from 'react-helmet-async';
 import { useRouteError, type RouteObject } from 'react-router';
 
+import { Auth } from './Auth.js';
 import { PostsPage } from './PostsPage.js';
 
 const theme = createTheme({});
@@ -43,6 +44,10 @@ export const routes: RouteObject[] = [
     path: '/',
     element: <PostsPage />,
     errorElement: <ErrorElement />,
+  },
+  {
+    path: '/auth',
+    element: <Auth />,
   },
 ];
 
