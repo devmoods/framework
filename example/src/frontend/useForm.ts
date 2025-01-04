@@ -49,5 +49,6 @@ export function useForm<T, U>(
     action: formAction,
     isPending,
     resetState: () => formAction(null),
+    hasErrors: state.state === 'error',
   };
 }

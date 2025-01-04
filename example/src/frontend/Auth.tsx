@@ -1,14 +1,22 @@
 import {
   Alert,
   Button,
+  Divider,
   Input,
   Loader,
   requiredProp,
   Stack,
+  Switch,
   useMutation,
   useQuery,
 } from '@devmoods/ui';
-import { Link, Navigate, useParams, useSearchParams } from 'react-router';
+import {
+  Link,
+  Navigate,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from 'react-router';
 
 import { fetch } from './fetch.js';
 import { useForm } from './useForm.js';
@@ -25,7 +33,18 @@ export function ForgotPassword() {
 
   return (
     <>
-      <Stack as="form" action={form.action}>
+      <Stack spacing="s">
+        <h2 className="dmk-text-title2 dmk-text-600">Reset password</h2>
+        <p className="dmk-text-muted">
+          We'll send you a link on email. Use it to reset your password.
+        </p>
+      </Stack>
+      <Stack as="form" action={form.action} className="dmk-margin-top-m">
+        {form.state.state === 'success' && (
+          <Alert intent="success" title="Email sent">
+            Follow the link in the email we sent you
+          </Alert>
+        )}
         <Input name="email" type="email" label="Email" required />
         <Button type="submit" disabled={form.isPending}>
           Send reset email
@@ -100,26 +119,36 @@ export function VerifyEmail() {
 }
 
 export function Login() {
+  const navigate = useNavigate();
   const form = useForm(
     async (formData) => {
-      return fetch('/auth/login', {
+      await fetch('/auth/login', {
         method: 'POST',
         body: JSON.stringify({
           email: formData.get('email'),
           password: formData.get('password'),
         }),
       });
+
+      navigate('/', { replace: true });
     },
     { email: '', password: '' },
   );
 
-  if (form.state.state === 'success') {
-    return <Navigate replace to="/" />;
-  }
-
   return (
     <>
-      <Stack as="form" action={form.action}>
+      <Stack spacing="s">
+        <h2 className="dmk-text-title2 dmk-text-600">Login</h2>
+        <p className="dmk-text-muted">Sign in using your credentials</p>
+      </Stack>
+      <Stack as="form" action={form.action} className="dmk-margin-top-m">
+        {form.hasErrors && (
+          <Alert
+            intent="error"
+            title="Invalid username or password"
+            onClose={form.resetState}
+          />
+        )}
         <Input
           name="email"
           type="text"
@@ -137,6 +166,10 @@ export function Login() {
         <Button type="submit" disabled={form.isPending}>
           Login
         </Button>
+        <div className="dmk-padding-m">
+          <Divider horizontal title="or continue with" />
+        </div>
+        <Button>Send a magic link</Button>
         <Button as={Link} to="signup" variant="outlined">
           Sign up
         </Button>
@@ -149,42 +182,54 @@ export function Login() {
 }
 
 export function SignUp() {
+  const navigate = useNavigate();
   const form = useForm(
     async (formData) => {
-      return fetch('/users', {
+      await fetch('/users', {
         method: 'POST',
         body: JSON.stringify({
           email: formData.get('email'),
           password: formData.get('password'),
         }),
       });
+
+      navigate('/');
     },
     { email: '', password: '' },
   );
 
   return (
-    <Stack as="form" action={form.action}>
-      {form.state.state === 'error' && (
-        <Alert intent="error" title="Failed to sign up" />
-      )}
-      <Input
-        name="email"
-        type="text"
-        label="Email"
-        defaultValue={form.state.defaultValues?.email}
-        required
-      />
-      <Input
-        name="password"
-        type="password"
-        label="Password"
-        defaultValue={form.state.defaultValues?.password}
-        required
-      />
-      <Button type="submit" disabled={form.isPending}>
-        Sign up
-      </Button>
-    </Stack>
+    <>
+      <Stack spacing="s">
+        <h2 className="dmk-text-title2 dmk-text-600">Sign up</h2>
+        <p className="dmk-text-muted">Create a new account</p>
+      </Stack>
+      <Stack as="form" action={form.action} className="dmk-margin-top-m">
+        {form.state.state === 'error' && (
+          <Alert intent="error" title="Failed to sign up" />
+        )}
+        <Input
+          name="email"
+          type="text"
+          label="Email"
+          defaultValue={form.state.defaultValues?.email}
+          required
+        />
+        <Input
+          name="password"
+          type="password"
+          label="Password"
+          defaultValue={form.state.defaultValues?.password}
+          required
+        />
+        <Switch name="acceptTerms">
+          I accept the <Link to="/">terms of service</Link>
+        </Switch>
+        <Button type="submit" disabled={form.isPending}>
+          Sign up
+        </Button>
+      </Stack>
+    </>
   );
 }
 
@@ -230,11 +275,17 @@ export function ChooseNewPassword() {
 
   return (
     <>
-      <Stack as="form" action={form.action}>
+      <Stack spacing="s">
+        <h2 className="dmk-text-title2 dmk-text-600">Create a new password</h2>
+        <p className="dmk-text-muted">
+          From now on you'll sign in using this password
+        </p>
+      </Stack>
+      <Stack as="form" action={form.action} className="dmk-margin-top-m">
         <input name="token" type="hidden" value={token} />
-        <Input name="password" type="password" label="New password" />
+        <Input name="password" type="password" label="New password" required />
         <Button type="submit" disabled={form.isPending}>
-          Save changes
+          Update password
         </Button>
       </Stack>
       <div className="dmk-margin-top-xl">
