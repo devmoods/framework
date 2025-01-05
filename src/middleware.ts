@@ -1,7 +1,6 @@
 import * as crypto from 'node:crypto';
 import { type ServerResponse, type IncomingMessage } from 'node:http';
 
-import bodyParser from 'body-parser';
 import { compose } from 'compose-middleware';
 import cookieParser from 'cookie-parser';
 import {
@@ -9,6 +8,8 @@ import {
   type RequestHandler,
   type Request,
   type Response,
+  json as jsonParser,
+  urlencoded as urlencodedParser,
 } from 'express';
 import helmet from 'helmet';
 
@@ -22,11 +23,7 @@ import { NotFound } from './errors.js';
 import { getLogger } from './logger.js';
 import { startTimer } from './utils.js';
 
-type UrlencodedParser = typeof bodyParser.urlencoded;
-type JsonParser = typeof bodyParser.json;
-
-export const urlencodedParser: UrlencodedParser = bodyParser.urlencoded;
-export const jsonParser: JsonParser = bodyParser.json;
+export { urlencodedParser, jsonParser };
 
 const logger = getLogger('http');
 
@@ -117,6 +114,7 @@ export function before({
           },
         }),
       useJson && jsonParser(),
+      urlencodedParser(),
       (cookies || useCsrf) && cookieParser(),
       analyticsProxy(),
     ].filter(Boolean),
