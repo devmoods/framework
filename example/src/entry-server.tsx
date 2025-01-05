@@ -11,6 +11,7 @@ import {
   createStaticRouter,
 } from 'react-router';
 
+import { AuthProvider } from './frontend/Auth.js';
 import { Root, routes } from './frontend/Root.js';
 
 export async function render(
@@ -40,6 +41,8 @@ export async function render(
 
   const initialData = await getInitialData(req.path);
 
+  const currentUser = (initialData as any).user;
+
   const html = renderToString(
     <html lang="en">
       <head>
@@ -68,11 +71,13 @@ export async function render(
       <body>
         <div id="root">
           <Root helmetContext={helmetContext}>
-            <StaticRouterProvider
-              router={router}
-              context={context}
-              nonce={nonce}
-            />
+            <AuthProvider currentUser={currentUser}>
+              <StaticRouterProvider
+                router={router}
+                context={context}
+                nonce={nonce}
+              />
+            </AuthProvider>
           </Root>
         </div>
         {useDevServer && <script type="module" src="/src/entry-client.tsx" />}

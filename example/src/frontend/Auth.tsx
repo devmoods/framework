@@ -7,16 +7,12 @@ import {
   requiredProp,
   Stack,
   Switch,
+  useBoolean,
   useMutation,
   useQuery,
 } from '@devmoods/ui';
-import {
-  Link,
-  Navigate,
-  useNavigate,
-  useParams,
-  useSearchParams,
-} from 'react-router';
+import { createContext, use, type ReactNode } from 'react';
+import { Link, Navigate, useParams, useSearchParams } from 'react-router';
 
 import { fetch } from './fetch.js';
 import { useForm } from './useForm.js';
@@ -36,7 +32,7 @@ export function ForgotPassword() {
       <Stack spacing="s">
         <h2 className="dmk-text-title2 dmk-text-600">Reset password</h2>
         <p className="dmk-text-muted">
-          We'll send you a link on email. Use it to reset your password.
+          We'll send you a link on email. Use it to set a new password.
         </p>
       </Stack>
       <Stack as="form" action={form.action} className="dmk-margin-top-m">
@@ -55,6 +51,22 @@ export function ForgotPassword() {
       </div>
     </>
   );
+}
+
+export function useSendVerificationEmailMutation(
+  email: string | null | undefined,
+) {
+  return useMutation(async () => {
+    if (!email) {
+      throw new Error('Email is required');
+    }
+    return fetch('/auth/verify-email-request', {
+      method: 'POST',
+      body: JSON.stringify({
+        email,
+      }),
+    });
+  });
 }
 
 export function VerifyEmail() {
@@ -76,14 +88,7 @@ export function VerifyEmail() {
     [token, email],
   );
 
-  const [mutationResult, execute] = useMutation(async () => {
-    return fetch('/auth/verify-email-request', {
-      method: 'POST',
-      body: JSON.stringify({
-        email,
-      }),
-    });
-  });
+  const [mutationResult, execute] = useSendVerificationEmailMutation(email);
 
   if (result.error) {
     return (
@@ -119,18 +124,28 @@ export function VerifyEmail() {
 }
 
 export function Login() {
-  const navigate = useNavigate();
+  const passwordLogin = useBoolean();
+
   const form = useForm(
     async (formData) => {
-      await fetch('/auth/login', {
-        method: 'POST',
-        body: JSON.stringify({
-          email: formData.get('email'),
-          password: formData.get('password'),
-        }),
-      });
+      if (!passwordLogin.value) {
+        await fetch('/auth/passwordless/request-token', {
+          method: 'POST',
+          body: JSON.stringify({
+            email: formData.get('email'),
+          }),
+        });
+      } else {
+        await fetch('/auth/login', {
+          method: 'POST',
+          body: JSON.stringify({
+            email: formData.get('email'),
+            password: formData.get('password'),
+          }),
+        });
+      }
 
-      navigate('/', { replace: true });
+      window.location.href = '/';
     },
     { email: '', password: '' },
   );
@@ -139,7 +154,9 @@ export function Login() {
     <>
       <Stack spacing="s">
         <h2 className="dmk-text-title2 dmk-text-600">Login</h2>
-        <p className="dmk-text-muted">Sign in using your credentials</p>
+        <p className="dmk-text-muted">
+          Sign in using the email you signed up with.
+        </p>
       </Stack>
       <Stack as="form" action={form.action} className="dmk-margin-top-m">
         {form.hasErrors && (
@@ -156,20 +173,34 @@ export function Login() {
           required
           defaultValue={form.state.defaultValues?.email}
         />
-        <Input
-          name="password"
-          type="password"
-          label="Password"
-          required
-          defaultValue={form.state.defaultValues?.password}
-        />
-        <Button type="submit" disabled={form.isPending}>
-          Login
-        </Button>
+        {passwordLogin.value && (
+          <Input
+            ref={(el) => el?.focus()}
+            name="password"
+            type="password"
+            label="Password"
+            hint={
+              (
+                <>
+                  <Link to="forgot">Forgotten password?</Link>
+                </>
+              ) as any
+            }
+            required
+            defaultValue={form.state.defaultValues?.password}
+          />
+        )}
+        <Stack horizontal>
+          <Button type="submit" disabled={form.isPending}>
+            {passwordLogin.value ? 'Login' : 'Send link'}
+          </Button>
+          <Button onClick={passwordLogin.toggle} variant="outlined">
+            Use password
+          </Button>
+        </Stack>
         <div className="dmk-padding-m">
           <Divider horizontal title="or continue with" />
         </div>
-        <Button>Send a magic link</Button>
         <Button as={Link} to="signup" variant="outlined">
           Sign up
         </Button>
@@ -182,7 +213,6 @@ export function Login() {
 }
 
 export function SignUp() {
-  const navigate = useNavigate();
   const form = useForm(
     async (formData) => {
       await fetch('/users', {
@@ -193,7 +223,7 @@ export function SignUp() {
         }),
       });
 
-      navigate('/');
+      window.location.href = '/auth/login';
     },
     { email: '', password: '' },
   );
@@ -229,6 +259,9 @@ export function SignUp() {
           Sign up
         </Button>
       </Stack>
+      <div className="dmk-margin-top-xl">
+        <Link to="..">Back to login</Link>
+      </div>
     </>
   );
 }
@@ -293,4 +326,71 @@ export function ChooseNewPassword() {
       </div>
     </>
   );
+}
+
+export function VerifyEmailBanner() {
+  const currentUser = useCurrentUser();
+  const [result, execute] = useSendVerificationEmailMutation(
+    currentUser?.email,
+  );
+
+  if (!currentUser || currentUser.isEmailVerified) {
+    return null;
+  }
+
+  return (
+    <Alert intent="warning" title="Verify your email">
+      We have sent an email to <strong>{currentUser.email}</strong>. Please
+      check your inbox.
+      <Button onClick={execute} variant="text" disabled={result.loading}>
+        Resend email
+      </Button>
+    </Alert>
+  );
+}
+
+const AuthContext = createContext<Record<string, any> | undefined>(undefined);
+export function AuthProvider({
+  currentUser,
+  children,
+}: {
+  currentUser: Record<string, any> | undefined;
+  children: ReactNode;
+}) {
+  return <AuthContext value={currentUser}>{children}</AuthContext>;
+}
+
+export function useCurrentUser() {
+  return use(AuthContext);
+}
+
+export function OnlyUnauthenticated({ children }: { children: ReactNode }) {
+  const currentUser = useCurrentUser();
+  if (currentUser) {
+    return <Navigate to="/" />;
+  }
+  return children;
+}
+
+export function VerifyMagicLink() {
+  const [searchParams] = useSearchParams();
+  const { token = requiredProp() } = useParams<'token'>();
+  const email = searchParams.get('email');
+
+  const result = useQuery(
+    async (signal) => {
+      await fetch(`/auth/passwordless/login/${token}?email=${email}`, {
+        signal,
+      });
+
+      window.location.href = '/';
+    },
+    [token],
+  );
+
+  if (result.error) {
+    throw result.error;
+  }
+
+  return null;
 }

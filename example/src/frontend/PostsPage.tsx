@@ -10,14 +10,41 @@ import {
   useQuery,
 } from '@devmoods/ui';
 import { useTransition } from 'react';
+import { Link } from 'react-router';
 
+import { useCurrentUser, VerifyEmailBanner } from './Auth.js';
 import { fetch } from './fetch.js';
+import { Logo } from './Logo.js';
 import { jsonStringifyFormData, useForm } from './useForm.js';
 
 interface PostRecord {
   id: string;
   title: string;
   content: string;
+}
+
+function Header() {
+  const currentUser = useCurrentUser();
+
+  return (
+    <Stack
+      as="header"
+      horizontal
+      className="dmk-padding-top-xl"
+      alignItems="center"
+      justifyContent="space-between"
+    >
+      <Logo />
+      {currentUser ? (
+        <div>
+          Logged in as <strong>{currentUser.email}</strong>.{' '}
+          <a href="/api/auth/logout">Sign out</a>
+        </div>
+      ) : (
+        <Link to="/auth">Sign in</Link>
+      )}
+    </Stack>
+  );
 }
 
 export function PostsPage() {
@@ -37,11 +64,9 @@ export function PostsPage() {
 
   return (
     <div>
-      <header className="dmk-padding-top-xl">
-        <h1 className="dmk-text-title1 dmk-text-600">devmoods.</h1>
-      </header>
-
+      <Header />
       <Stack className="dmk-margin-top-m" spacing="l">
+        <VerifyEmailBanner />
         {posts?.length === 0 && <div>No posts</div>}
         {posts?.map((post) => (
           <Panel key={post.id}>

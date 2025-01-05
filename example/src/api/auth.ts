@@ -34,7 +34,7 @@ export const auth = createAuth({
         );
       },
       async onLoginRequest(user, token) {
-        const link = `${process.env.PUBLIC_URL}/auth/login/${token}?email=${user.email}`;
+        const link = `${process.env.PUBLIC_URL}/auth/magic-link/${token}?email=${user.email}`;
 
         if (!user.email) {
           throw new Error(`User ${user.id} has no email`);
@@ -143,7 +143,7 @@ Hi ${user.name}!
 You recently created an account. Finish the
 registration by following this link:
 
-${config.value.PUBLIC_URL}/auth/verify?token=${token}
+${config.value.PUBLIC_URL}/verify/email?token=${token}
 
 The link will expire in 1 hour.
   `;

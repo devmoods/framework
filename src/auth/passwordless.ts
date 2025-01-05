@@ -16,7 +16,7 @@ export function PasswordlessAuthProvider<UserModel extends AnyUser>(
 ): AuthProvider<UserModel> {
   return {
     setupRoutes(router, context) {
-      router.use(
+      router.post(
         '/passwordless/login/:token',
         validateQuery({
           type: 'object',

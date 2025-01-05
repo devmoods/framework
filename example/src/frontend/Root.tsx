@@ -18,9 +18,12 @@ import {
   ChooseNewPassword,
   ForgotPassword,
   Login,
+  OnlyUnauthenticated,
   SignUp,
   VerifyEmail,
+  VerifyMagicLink,
 } from './Auth.js';
+import { Logo } from './Logo.js';
 import { PostsPage } from './PostsPage.js';
 
 const theme = createTheme({});
@@ -46,7 +49,16 @@ function ErrorElement() {
 }
 
 function AuthRoot() {
-  return <Outlet />;
+  return (
+    <div style={{ maxWidth: 600, margin: '0 auto' }}>
+      <OnlyUnauthenticated>
+        <Logo />
+        <div className="dmk-margin-top-l">
+          <Outlet />
+        </div>
+      </OnlyUnauthenticated>
+    </div>
+  );
 }
 
 export const routes: RouteObject[] = [
@@ -56,13 +68,17 @@ export const routes: RouteObject[] = [
     errorElement: <ErrorElement />,
   },
   {
+    path: 'verify/email',
+    element: <VerifyEmail />,
+  },
+  {
     path: '/auth',
     element: <AuthRoot />,
     errorElement: <ErrorElement />,
     children: [
       {
-        path: 'verify',
-        element: <VerifyEmail />,
+        path: 'magic-link/:token',
+        element: <VerifyMagicLink />,
       },
       {
         path: 'forgot/:token',
