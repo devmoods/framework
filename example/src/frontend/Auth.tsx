@@ -342,6 +342,7 @@ export function VerifyEmailBanner() {
     <Alert intent="warning" title="Verify your email">
       We have sent an email to <strong>{currentUser.email}</strong>. Please
       check your inbox.
+      <br />
       <Button onClick={execute} variant="text" disabled={result.loading}>
         Resend email
       </Button>
@@ -380,6 +381,7 @@ export function VerifyMagicLink() {
   const result = useQuery(
     async (signal) => {
       await fetch(`/auth/passwordless/login/${token}?email=${email}`, {
+        method: 'POST',
         signal,
       });
 

@@ -34,7 +34,7 @@ app.use('/api/docs', createDocsRouter(app, { version: 1 }));
 app.use('/api/auth', auth.createRouter());
 
 app.get(
-  '/api/csrf',
+  '/csrf',
   route((req, res) => {
     return { token: generateCsrfToken(req, res) };
   }),

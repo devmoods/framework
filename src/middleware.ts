@@ -123,6 +123,10 @@ export function before({
 
 function logRequestDuration(): RequestHandler {
   return (req, res, next) => {
+    if (req.path.startsWith('/src')) {
+      return next();
+    }
+
     const timer = startTimer();
     logger.info('http request', {
       method: req.method,
