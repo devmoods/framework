@@ -57,12 +57,12 @@ export const auth = createAuth({
        * Lookup a user in the db and verify that the passwords match
        */
       async login(email, verifyPassword) {
-        return postgres.withConnection(async (connection) => {
-          const [user, password] = await getUserAndPasswordByEmail(
-            connection,
-            email,
-          );
-          await verifyPassword(password);
+        return postgres.transaction(async (tx) => {
+          const [user, password] = await getUserAndPasswordByEmail(tx, email);
+          const updatedHash = await verifyPassword(password);
+          if (password !== updatedHash) {
+            await updatePassword(tx, user.id, updatedHash);
+          }
           return user;
         });
       },

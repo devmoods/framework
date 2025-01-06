@@ -16,7 +16,7 @@ export interface EmailAndPasswordOptions<UserModel = AnyUser> {
   getUserById: (id: string) => Promise<UserModel>;
   login: (
     email: string,
-    verifyPassword: (realPassword: string) => Promise<boolean>,
+    verifyPassword: (realPassword: string) => Promise<string>,
   ) => Promise<UserModel>;
   onPasswordResetRequest?(
     user: UserModel,
@@ -33,7 +33,7 @@ export interface EmailAndPasswordOptions<UserModel = AnyUser> {
 export function EmailAndPasswordAuthProvider<UserModel extends AnyUser>(
   options: EmailAndPasswordOptions<UserModel>,
 ): AuthProvider<UserModel> {
-  const skipPasswordCheck = async () => true;
+  const skipPasswordCheck = async () => '';
 
   return {
     setupRoutes(router, context) {
@@ -163,20 +163,23 @@ export function EmailAndPasswordAuthProvider<UserModel extends AnyUser>(
  * Compare two password hashes using bcrypt.
  */
 export async function checkIfPasswordsMatch(
-  realPassword: string,
+  hashedUserPassword: string,
   attemptedPassword: string,
-): Promise<boolean> {
-  if (!realPassword) {
+): Promise<string> {
+  if (!hashedUserPassword) {
     throw new Error('User has no defined password');
   }
 
-  const validPassword = await bcrypt.compare(attemptedPassword, realPassword);
+  const validPassword = await bcrypt.compare(
+    attemptedPassword,
+    hashedUserPassword,
+  );
 
   if (!validPassword) {
     throw new Error(`Passwords do not match`);
   }
 
-  return true;
+  return hashedUserPassword;
 }
 
 /**

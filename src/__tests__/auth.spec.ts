@@ -503,7 +503,7 @@ test('checkIfPasswordsMatch', async () => {
   );
 
   await expect(checkIfPasswordsMatch(realPassword, '123456')).resolves.toEqual(
-    true,
+    realPassword,
   );
 });
 
