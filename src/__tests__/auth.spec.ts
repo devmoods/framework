@@ -493,8 +493,10 @@ test('decodeAuthToken: wrong secret', () => {
 });
 
 test('checkIfPasswordsMatch', async () => {
-  const realPassword = await hashPassword('123456');
-  await expect(checkIfPasswordsMatch(realPassword, '12345')).rejects.toThrow(
+  const bcryptHash = await hashPassword('123456', false);
+  expect(bcryptHash.startsWith('$2')).toEqual(true);
+
+  await expect(checkIfPasswordsMatch(bcryptHash, '12345')).rejects.toThrow(
     'Passwords do not match',
   );
 
@@ -502,8 +504,8 @@ test('checkIfPasswordsMatch', async () => {
     'User has no defined password',
   );
 
-  await expect(checkIfPasswordsMatch(realPassword, '123456')).resolves.toEqual(
-    realPassword,
+  await expect(checkIfPasswordsMatch(bcryptHash, '123456')).resolves.toMatch(
+    /^\$argon2id\$(.+)/,
   );
 });
 

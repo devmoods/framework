@@ -60,7 +60,7 @@ export const auth = createAuth({
         return postgres.transaction(async (tx) => {
           const [user, password] = await getUserAndPasswordByEmail(tx, email);
           const updatedHash = await verifyPassword(password);
-          if (password !== updatedHash) {
+          if (updatedHash && password !== updatedHash) {
             await updatePassword(tx, user.id, updatedHash);
           }
           return user;

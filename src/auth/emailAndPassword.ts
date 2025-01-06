@@ -1,3 +1,4 @@
+import argon2 from 'argon2';
 import bcrypt from 'bcrypt';
 
 import { tokenSchema } from './token.js';
@@ -160,7 +161,13 @@ export function EmailAndPasswordAuthProvider<UserModel extends AnyUser>(
 }
 
 /**
- * Compare two password hashes using bcrypt.
+ * Compare password against a stored hash.
+ *
+ * Supports both bcrypt and argon2id. A new argon2id hash will be returned
+ * when using bcrypt to allow gradually migrating. If the returned hash
+ * does not equal the currently stored hash in your db, you should update it.
+ *
+ * Returns a password hash.
  */
 export async function checkIfPasswordsMatch(
   hashedUserPassword: string,
@@ -170,13 +177,28 @@ export async function checkIfPasswordsMatch(
     throw new Error('User has no defined password');
   }
 
-  const validPassword = await bcrypt.compare(
-    attemptedPassword,
-    hashedUserPassword,
-  );
+  // Migrate from bcrypt to argon2id
+  if (hashedUserPassword.startsWith('$2')) {
+    const validPassword = await bcrypt.compare(
+      attemptedPassword,
+      hashedUserPassword,
+    );
 
-  if (!validPassword) {
-    throw new Error(`Passwords do not match`);
+    if (!validPassword) {
+      throw new Error(`Passwords do not match`);
+    }
+
+    // Return the new argon2id hash
+    return hashPassword(attemptedPassword);
+  } else {
+    const validPassword = await argon2.verify(
+      hashedUserPassword,
+      attemptedPassword,
+    );
+
+    if (!validPassword) {
+      throw new Error(`Passwords do not match`);
+    }
   }
 
   return hashedUserPassword;
@@ -185,6 +207,10 @@ export async function checkIfPasswordsMatch(
 /**
  * Returns a hash of a password suitable for storage.
  */
-export function hashPassword(password: string) {
+export function hashPassword(password: string, useArgon2Id: boolean = true) {
+  if (useArgon2Id) {
+    return argon2.hash(password);
+  }
+
   return bcrypt.hash(password, 10);
 }
