@@ -27,7 +27,10 @@ const logger = getLogger();
 
 app.set('trust proxy', true);
 
+// Enable CSRF protection
 app.use(before({ csrf: true }));
+
+// Set the current user on all requests
 app.use(auth.middleware(false));
 
 app.use('/api/docs', createDocsRouter(app, { version: 1 }));
@@ -107,14 +110,18 @@ app.post(
     required: ['title', 'content'],
   }),
   route(async ({ body: { title, content } }) => {
+    const user = auth.useCurrentUser();
     const post = await postgres.transaction(async (tx) => {
       const result = await tx.get<{
         id: number;
         title: string;
         content: string;
       }>(sql`
-        INSERT INTO posts (title, content)
-        VALUES (${title}, ${content})
+        INSERT INTO posts ${sql.spreadInsert({
+          title,
+          content,
+          user_id: user?.id,
+        })}
         RETURNING id, title, content
       `);
 
