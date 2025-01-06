@@ -33,9 +33,12 @@ export const auth = createAuth({
           getUserByEmail(connection, value),
         );
       },
-      async onLoginRequest(user, token) {
-        const link = `${process.env.PUBLIC_URL}/auth/magic-link/${token}?email=${user.email}`;
-
+      getUserById: (value) => {
+        return postgres.withConnection((connection) =>
+          getUserById(connection, value),
+        );
+      },
+      async onLoginRequest(user, temporaryToken) {
         if (!user.email) {
           throw new Error(`User ${user.id} has no email`);
         }
@@ -43,7 +46,7 @@ export const auth = createAuth({
         await sendEmailJob.delay({
           to: user.email,
           subject: 'Your one-time password',
-          message: `Use this temporary link to login: ${link}`,
+          message: passwordlessLoginTemplate(user, temporaryToken),
         });
       },
     }),
@@ -74,7 +77,7 @@ export const auth = createAuth({
         await sendEmailJob.delay({
           to: user.email,
           subject: 'Reset password',
-          message: resetPasswordEmailTemplate(temporaryToken),
+          message: resetPasswordEmailTemplate(user, temporaryToken),
         });
       },
       /**
@@ -121,18 +124,30 @@ export async function sendEmailVerification(
   });
 }
 
-function resetPasswordEmailTemplate(token: string) {
+function resetPasswordEmailTemplate(user: User, temporaryToken: string) {
   return `
-Hi!
+Hi ${user.name}!
   
 A password reset was requested for your account.
 
-Follow this link to reset the password: ${config.value.PUBLIC_URL!}/auth/forgot/${token}
+Follow this link to reset the password:
+${config.value.PUBLIC_URL!}/auth/forgot/${temporaryToken}
 
 The link will expire in 1 hour.
 
 If this was not requested by you, this email
 can be safely ignored.
+  `;
+}
+
+export function passwordlessLoginTemplate(user: User, temporaryToken: string) {
+  return `
+Hi ${user.name}!
+
+Use this link to login:
+${config.value.PUBLIC_URL}/auth/magic-link/${temporaryToken}
+
+The link will expire in 1 hour.
   `;
 }
 

@@ -214,7 +214,7 @@ export function createAuth<UserModel extends AnyUser>({
    */
   async function createTemporaryToken(user: UserModel) {
     try {
-      const randomBytes = crypto.randomBytes(8).toString('hex');
+      const randomBytes = crypto.randomBytes(32).toString('hex');
       const payload = { uid: user.id, r: randomBytes };
       const signature = crypto
         .createHmac('sha256', config.value.AUTH_SECRET)

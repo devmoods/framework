@@ -32,10 +32,20 @@ test('auth/passwordless', async () => {
     throw new DoesNotExistError(`User with email ${email} not found`);
   }
 
+  async function getUserById(id: string) {
+    for (const user of users.values()) {
+      if (user.id === id) {
+        return user;
+      }
+    }
+    throw new DoesNotExistError(`User with id ${id} not found`);
+  }
+
   const onLoginRequest = vi.fn();
 
   const provider = PasswordlessAuthProvider({
     getUserByEmail,
+    getUserById,
     onLoginRequest,
   });
 
@@ -54,7 +64,7 @@ test('auth/passwordless', async () => {
     name: 'Test',
   });
 
-  expect(temporaryToken).toHaveLength(98);
+  expect(temporaryToken).toHaveLength(162);
 
   await auth.verifyTemporaryToken(temporaryToken, {
     id: '1',
@@ -78,26 +88,22 @@ test('auth/passwordless', async () => {
   });
   expect(response.status).toEqual(202);
 
-  const token = onLoginRequest.mock.calls[0][1];
+  await request(app).post('/auth/passwordless/request-token').send({
+    email: 'u2@example.com',
+  });
 
-  // Try to use other peoples token
-  response = await agent.post(
-    `/auth/passwordless/login/${token}?email=u2@example.com`,
-  );
-  expect(response.status).toEqual(401);
+  const token = onLoginRequest.mock.calls[0][1];
 
   // This is legit
   response = await agent
-    .post(`/auth/passwordless/login/${token}?email=u1@example.com`)
+    .post(`/auth/passwordless/login/${token}`)
     .set('Accept', 'application/json');
 
   expect(response.body).toEqual({ token: expect.any(String) });
   expect(response.status).toEqual(200);
 
   // Try to re-use token, this should not be possible
-  response = await agent.post(
-    `/auth/passwordless/login/${token}?email=u1@example.com`,
-  );
+  response = await agent.post(`/auth/passwordless/login/${token}`);
 
   expect(response.body).toEqual(
     expect.objectContaining({ detail: 'Invalid token' }),

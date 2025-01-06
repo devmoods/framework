@@ -374,13 +374,11 @@ export function OnlyUnauthenticated({ children }: { children: ReactNode }) {
 }
 
 export function VerifyMagicLink() {
-  const [searchParams] = useSearchParams();
   const { token = requiredProp() } = useParams<'token'>();
-  const email = searchParams.get('email');
 
   const result = useQuery(
     async (signal) => {
-      await fetch(`/auth/passwordless/login/${token}?email=${email}`, {
+      await fetch(`/auth/passwordless/login/${token}`, {
         method: 'POST',
         signal,
       });

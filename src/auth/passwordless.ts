@@ -2,12 +2,13 @@ import { type AnyUser, type AuthProvider } from './types.js';
 import { Unauthorized } from '../errors.js';
 import { getLogger } from '../logger.js';
 import { route } from '../middleware.js';
-import { validateBody, validateQuery } from '../validate.js';
+import { validateBody } from '../validate.js';
 
 const logger = getLogger('auth');
 
 export interface PasswordlessAuthProviderOptions<UserModel = AnyUser> {
   getUserByEmail(email: string): Promise<UserModel>;
+  getUserById(id: string): Promise<UserModel>;
   onLoginRequest(user: UserModel, temporaryToken: string): Promise<void>;
 }
 
@@ -18,17 +19,11 @@ export function PasswordlessAuthProvider<UserModel extends AnyUser>(
     setupRoutes(router, context) {
       router.post(
         '/passwordless/login/:token',
-        validateQuery({
-          type: 'object',
-          properties: {
-            email: { type: 'string', minLength: 3 },
-          },
-          required: ['email'],
-        }),
-        route<{ email: string; token: string }>(async (req, res) => {
+        route(async (req, res) => {
           const { token: temporaryToken } = req.params;
-          const { email } = req.query;
-          const user = await options.getUserByEmail(email);
+
+          const decoded = context.decodeTemporaryToken(temporaryToken);
+          const user = await options.getUserById(decoded.payload.uid);
 
           try {
             await context.verifyTemporaryToken(temporaryToken, user);
