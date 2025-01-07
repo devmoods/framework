@@ -52,7 +52,7 @@ test('faktory: execute error', async () => {
     throw new Error();
   });
 
-  expect(send.execute(undefined, {})).rejects.toThrow();
+  await expect(send.execute(undefined, {})).rejects.toThrow();
 });
 
 test('faktory: job without name should fail', async () => {
