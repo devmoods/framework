@@ -18,7 +18,7 @@ import {
   ChooseNewPassword,
   ForgotPassword,
   Login,
-  OnlyUnauthenticated,
+  SignedOut,
   SignUp,
   VerifyEmail,
   VerifyMagicLink,
@@ -51,12 +51,12 @@ function ErrorElement() {
 function AuthRoot() {
   return (
     <div style={{ maxWidth: 600, margin: '0 auto' }}>
-      <OnlyUnauthenticated>
+      <SignedOut>
         <Logo />
         <div className="dmk-margin-top-l">
           <Outlet />
         </div>
-      </OnlyUnauthenticated>
+      </SignedOut>
     </div>
   );
 }

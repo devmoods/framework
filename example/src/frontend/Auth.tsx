@@ -365,7 +365,15 @@ export function useCurrentUser() {
   return use(AuthContext);
 }
 
-export function OnlyUnauthenticated({ children }: { children: ReactNode }) {
+export function SignedIn({ children }: { children: ReactNode }) {
+  const currentUser = useCurrentUser();
+  if (!currentUser) {
+    return null;
+  }
+  return children;
+}
+
+export function SignedOut({ children }: { children: ReactNode }) {
   const currentUser = useCurrentUser();
   if (currentUser) {
     return <Navigate to="/" />;
