@@ -2,6 +2,7 @@ import {
   EmailAndPasswordAuthProvider,
   createAuth,
   PasswordlessAuthProvider,
+  RedisTokenStorage,
 } from '@devmoods/express-extras';
 import express from 'express';
 
@@ -20,7 +21,7 @@ import {
 export const app = express();
 
 export const auth = createAuth({
-  redis,
+  tokenStorage: new RedisTokenStorage(redis),
   async getUserByToken(token) {
     return postgres.withConnection((connection) => {
       return getUserByEmail(connection, token.email);

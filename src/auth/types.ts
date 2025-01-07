@@ -1,23 +1,28 @@
 import { type RequestHandler, type Router, type Response } from 'express';
 
-import { type RedisClient } from '../redis.js';
-
 export interface AnyUser {
   id: string | number;
   [key: string]: any;
 }
 
+export abstract class TokenStorage {
+  abstract isValid(token: string): Promise<boolean>;
+  abstract add(userId: string, token: string, expiresIn: number): Promise<void>;
+  abstract get(token: string): Promise<string | null>;
+  abstract invalidate(token: string): Promise<void>;
+}
+
 export interface AuthOptions<UserModel extends AnyUser> {
   getUserByToken(token: Record<string, any>): Promise<UserModel>;
   providers: AuthProvider<UserModel>[];
-  redis: RedisClient;
+  tokenStorage: TokenStorage;
   filterUser(user: UserModel): Partial<UserModel>;
   loginUrl?: string;
 }
 
 export interface AuthProviderContext<UserModel extends AnyUser> {
   filterUser: AuthOptions<UserModel>['filterUser'];
-  redis: AuthOptions<UserModel>['redis'];
+  tokenStorage: AuthOptions<UserModel>['tokenStorage'];
   setCurrentUser: (user: UserModel) => void;
   createTemporaryToken(user: UserModel): Promise<string>;
   verifyTemporaryToken(token: string, user: UserModel): Promise<void>;

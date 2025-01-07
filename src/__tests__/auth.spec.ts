@@ -4,6 +4,7 @@ import request from 'supertest';
 
 import {
   EmailAndPasswordAuthProvider,
+  RedisTokenStorage,
   checkIfPasswordsMatch,
   createAuth,
   createAuthToken,
@@ -72,7 +73,7 @@ test('app with auth', async () => {
     async getUserByToken(accessToken) {
       return getUserByEmail(accessToken.email);
     },
-    redis,
+    tokenStorage: new RedisTokenStorage(redis),
     providers: [
       EmailAndPasswordAuthProvider({
         async getUserById(id: string) {

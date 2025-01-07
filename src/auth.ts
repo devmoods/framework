@@ -11,6 +11,7 @@ import {
   tokenSchema,
 } from './auth/token.js';
 import {
+  TokenStorage,
   type AnyUser,
   type AuthMiddlewareOptions,
   type AuthOptions,
@@ -20,6 +21,7 @@ import { setContext, useContext } from './context.js';
 import { Forbidden, NotFound, Unauthorized } from './errors.js';
 import { getLogger } from './logger.js';
 import { route } from './middleware.js';
+import { type RedisClient } from './redis.js';
 import { validateParams } from './validate.js';
 
 const logger = getLogger('auth');
@@ -41,10 +43,32 @@ export interface CreateAuth<UserModel extends AnyUser> {
   };
 }
 
+export class RedisTokenStorage extends TokenStorage {
+  constructor(private readonly redis: RedisClient) {
+    super();
+  }
+
+  async isValid(token: string): Promise<boolean> {
+    return Boolean(await this.redis.get(token));
+  }
+
+  async add(userId: string, token: string, expiresIn: number) {
+    await this.redis.set(token, userId, { EX: expiresIn });
+  }
+
+  async get(token: string): Promise<string | null> {
+    return this.redis.get(token);
+  }
+
+  async invalidate(token: string): Promise<void> {
+    await this.redis.del(token);
+  }
+}
+
 export function createAuth<UserModel extends AnyUser>({
   getUserByToken,
   filterUser,
-  redis,
+  tokenStorage,
   providers,
   loginUrl = '/',
 }: AuthOptions<UserModel>): CreateAuth<UserModel> {
@@ -53,7 +77,11 @@ export function createAuth<UserModel extends AnyUser>({
 
   const login = async (res: Response, user: UserModel) => {
     const token = createAuthToken(filterUser(user));
-    await redis.set(token, '1', { EX: config.value.AUTH_TOKEN_EXPIRES_IN });
+    await tokenStorage.add(
+      String(user.id),
+      token,
+      config.value.AUTH_TOKEN_EXPIRES_IN,
+    );
     setAccessTokenCookie(res, token);
     setCurrentUser(user);
     return { token };
@@ -64,7 +92,7 @@ export function createAuth<UserModel extends AnyUser>({
    */
   const providerContext = {
     filterUser,
-    redis,
+    tokenStorage,
     setCurrentUser,
     createTemporaryToken,
     verifyTemporaryToken,
@@ -90,7 +118,7 @@ export function createAuth<UserModel extends AnyUser>({
       route(async (req, res) => {
         const token = extractAccessTokenFromRequest(req);
         if (token) {
-          await redis.del(token);
+          await tokenStorage.invalidate(token);
         }
         setAccessTokenCookie(res, null);
         res.redirect(loginUrl);
@@ -108,9 +136,9 @@ export function createAuth<UserModel extends AnyUser>({
       }),
       route(async (req) => {
         const { token } = req.params;
-        const email = await redis.get(token);
+        const isValid = await tokenStorage.isValid(token);
 
-        if (!email) {
+        if (!isValid) {
           logger.info('invalid reset token', { token });
           throw NotFound();
         }
@@ -160,9 +188,9 @@ export function createAuth<UserModel extends AnyUser>({
           throw new InvalidToken('token missing');
         }
 
-        const valid = await redis.get(token);
+        const isValid = await tokenStorage.isValid(token);
 
-        if (!valid) {
+        if (!isValid) {
           if (!authenticate) {
             logger.warn('request with invalid access token');
             return next();
@@ -226,9 +254,16 @@ export function createAuth<UserModel extends AnyUser>({
         JSON.stringify({ payload, signature }),
       ).toString('base64url');
 
-      await redis.set(temporaryToken, user.id, {
-        EX: config.value.AUTH_TEMP_TOKEN_EXPIRES_IN,
-      });
+      if (!user.id) {
+        throw new Error('User ID is required to create a token');
+      }
+
+      await tokenStorage.add(
+        String(user.id),
+        temporaryToken,
+        config.value.AUTH_TEMP_TOKEN_EXPIRES_IN,
+      );
+
       return temporaryToken;
     } catch (error: any) {
       logger.error(error, 'could not create verification token');
@@ -260,13 +295,13 @@ export function createAuth<UserModel extends AnyUser>({
       throw new InvalidToken('Invalid user');
     }
 
-    const storedUid = await redis.get(token);
+    const storedUid = await tokenStorage.get(token);
 
     if (storedUid !== user.id) {
       throw new InvalidToken('Invalid user');
     }
 
-    await redis.del(token);
+    await tokenStorage.invalidate(token);
   }
 
   return {

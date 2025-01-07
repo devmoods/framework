@@ -1,7 +1,7 @@
 import express from 'express';
 import request from 'supertest';
 
-import { createAuth } from '../../auth.js';
+import { createAuth, RedisTokenStorage } from '../../auth.js';
 import { errorHandler } from '../../errors.js';
 import { createExpressServer } from '../../listen.js';
 import { after, before } from '../../middleware.js';
@@ -54,7 +54,7 @@ test('auth/passwordless', async () => {
       return getUserByEmail(token.email);
     },
     providers: [provider],
-    redis,
+    tokenStorage: new RedisTokenStorage(redis),
     filterUser: (user) => user,
   });
 
