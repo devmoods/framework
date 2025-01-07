@@ -20,16 +20,18 @@ export interface AuthOptions<UserModel extends AnyUser> {
   loginUrl?: string;
 }
 
+export interface DecodedTemporaryToken {
+  payload: { v: '1'; uid: string };
+  signature: string;
+}
+
 export interface AuthProviderContext<UserModel extends AnyUser> {
   filterUser: AuthOptions<UserModel>['filterUser'];
   tokenStorage: AuthOptions<UserModel>['tokenStorage'];
   setCurrentUser: (user: UserModel) => void;
   createTemporaryToken(user: UserModel): Promise<string>;
   verifyTemporaryToken(token: string, user: UserModel): Promise<void>;
-  decodeTemporaryToken(token: string): {
-    payload: { uid: string };
-    signature: string;
-  };
+  decodeTemporaryToken(token: string): DecodedTemporaryToken;
   middleware: (options?: AuthMiddlewareOptions<UserModel>) => RequestHandler;
   login: (res: Response, user: UserModel) => Promise<{ token: string }>;
 }

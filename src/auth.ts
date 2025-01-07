@@ -15,6 +15,7 @@ import {
   type AnyUser,
   type AuthMiddlewareOptions,
   type AuthOptions,
+  type DecodedTemporaryToken,
 } from './auth/types.js';
 import { config } from './config.js';
 import { setContext, useContext } from './context.js';
@@ -37,10 +38,7 @@ export interface CreateAuth<UserModel extends AnyUser> {
   middleware: (options?: AuthMiddlewareOptions<UserModel>) => RequestHandler;
   createTemporaryToken(user: UserModel): Promise<string>;
   verifyTemporaryToken(token: string, user: UserModel): Promise<void>;
-  decodeTemporaryToken(token: string): {
-    payload: { uid: string };
-    signature: string;
-  };
+  decodeTemporaryToken(token: string): DecodedTemporaryToken;
 }
 
 export class RedisTokenStorage extends TokenStorage {
@@ -243,7 +241,7 @@ export function createAuth<UserModel extends AnyUser>({
   async function createTemporaryToken(user: UserModel) {
     try {
       const randomBytes = crypto.randomBytes(32).toString('hex');
-      const payload = { uid: user.id, r: randomBytes };
+      const payload = { v: '1', uid: user.id, r: randomBytes };
       const signature = crypto
         .createHmac('sha256', config.value.AUTH_SECRET)
         .update(JSON.stringify(payload))
@@ -271,10 +269,7 @@ export function createAuth<UserModel extends AnyUser>({
     }
   }
 
-  function decodeTemporaryToken(token: string): {
-    payload: { uid: string };
-    signature: string;
-  } {
+  function decodeTemporaryToken(token: string): DecodedTemporaryToken {
     return JSON.parse(Buffer.from(token, 'base64url').toString('utf-8'));
   }
 

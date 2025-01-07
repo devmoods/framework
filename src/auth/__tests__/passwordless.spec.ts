@@ -64,7 +64,7 @@ test('auth/passwordless', async () => {
     name: 'Test',
   });
 
-  expect(temporaryToken).toHaveLength(162);
+  expect(temporaryToken).toHaveLength(172);
 
   await auth.verifyTemporaryToken(temporaryToken, {
     id: '1',
