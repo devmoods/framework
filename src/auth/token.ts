@@ -6,6 +6,8 @@ import { InvalidToken } from './errors.js';
 import { config } from '../config.js';
 import { type ValidationSchema } from '../validate.js';
 
+const ACCESS_TOKEN_COOKIE_NAME = 'access_token';
+
 export const tokenSchema: ValidationSchema = {
   type: 'string',
   minLength: 6,
@@ -89,8 +91,8 @@ export function extractAccessTokenFromRequest<T extends Request>(
     return authorizationHeader;
   }
 
-  if (req.cookies && 'access_token' in req.cookies) {
-    return req.cookies['access_token'];
+  if (req.cookies && ACCESS_TOKEN_COOKIE_NAME in req.cookies) {
+    return req.cookies[ACCESS_TOKEN_COOKIE_NAME];
   }
 
   return null;
@@ -106,13 +108,13 @@ export function setAccessTokenCookie(
   token: string | null,
 ): void {
   if (token == null) {
-    res.cookie('access_token', v4(), {
+    res.cookie(ACCESS_TOKEN_COOKIE_NAME, v4(), {
       expires: new Date(1970, 0, 1),
       sameSite: 'strict',
       secure: process.env.NODE_ENV === 'production',
     });
   } else {
-    res.cookie('access_token', token, {
+    res.cookie(ACCESS_TOKEN_COOKIE_NAME, token, {
       httpOnly: true,
       sameSite: 'strict',
       secure: process.env.NODE_ENV === 'production',
