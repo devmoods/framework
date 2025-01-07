@@ -8,7 +8,6 @@ const logger = getLogger('auth');
 
 export interface PasswordlessAuthProviderOptions<UserModel = AnyUser> {
   getUserByEmail(email: string): Promise<UserModel>;
-  getUserById(id: string): Promise<UserModel>;
   onLoginRequest(user: UserModel, temporaryToken: string): Promise<void>;
 }
 
@@ -23,7 +22,7 @@ export function PasswordlessAuthProvider<UserModel extends AnyUser>(
           const { token: temporaryToken } = req.params;
 
           const decoded = context.decodeTemporaryToken(temporaryToken);
-          const user = await options.getUserById(decoded.payload.uid);
+          const user = await context.getUserById(decoded.payload.uid);
 
           try {
             await context.verifyTemporaryToken(temporaryToken, user);

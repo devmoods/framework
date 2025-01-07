@@ -75,28 +75,41 @@ export class RedisTokenStorage extends TokenStorage {
 }
 
 export function createAuth<UserModel extends AnyUser>({
-  getUserByToken,
+  getUserById,
   filterUser,
   tokenStorage,
   providers,
   loginUrl = '/',
   onUserLoggedIn,
+  sessionTokenVersion = '1',
 }: AuthOptions<UserModel>): CreateAuth<UserModel> {
   const useCurrentUser = () => useContext<UserModel>('currentUser');
   const setCurrentUser = (user: UserModel) => setContext('currentUser', user);
 
   const login = async (req: Request, res: Response, user: UserModel) => {
-    const token = createAuthToken(filterUser(user));
+    const sessionId = crypto.randomBytes(32).toString('hex');
+
+    const token = createAuthToken(
+      {
+        uid: user.gid,
+        sessionId,
+      },
+      sessionTokenVersion,
+    );
+
     await tokenStorage.add(
-      String(user.id),
+      String(user.gid),
       token,
       config.value.AUTH_TOKEN_EXPIRES_IN,
     );
+
     setAccessTokenCookie(res, token);
     setCurrentUser(user);
+
     await onUserLoggedIn?.(user, {
       ip: req.ip,
       userAgent: req.headers['user-agent'],
+      sessionId,
     });
     return { token };
   };
@@ -120,6 +133,7 @@ export function createAuth<UserModel extends AnyUser>({
     decodeTemporaryToken,
     middleware,
     login,
+    getUserById,
   };
 
   const createRouter = () => {
@@ -219,9 +233,14 @@ export function createAuth<UserModel extends AnyUser>({
 
         const decoded = decodeAuthToken(token);
 
+        if (decoded.v !== sessionTokenVersion) {
+          await logout(res, token);
+          throw new InvalidToken('Invalid token version');
+        }
+
         let user: UserModel;
         try {
-          user = await getUserByToken(decoded);
+          user = await getUserById(decoded.uid);
         } catch {
           await logout(res, token);
           throw new InvalidToken('User not found');
@@ -248,7 +267,7 @@ export function createAuth<UserModel extends AnyUser>({
           if (req.accepts('html')) {
             return res.redirect(loginUrl);
           }
-          return next(Unauthorized('Invalid token'));
+          return next(Unauthorized(`Invalid token: ${error.message}`));
         }
 
         next(error);
@@ -263,7 +282,7 @@ export function createAuth<UserModel extends AnyUser>({
   async function createTemporaryToken(user: UserModel) {
     try {
       const randomBytes = crypto.randomBytes(32).toString('hex');
-      const payload = { v: '1', uid: user.id, r: randomBytes };
+      const payload = { v: '1', uid: user.gid, r: randomBytes };
       const signature = crypto
         .createHmac('sha256', config.value.AUTH_SECRET)
         .update(JSON.stringify(payload))
@@ -274,12 +293,12 @@ export function createAuth<UserModel extends AnyUser>({
         JSON.stringify({ payload, signature }),
       ).toString('base64url');
 
-      if (!user.id) {
+      if (!user.gid) {
         throw new Error('User ID is required to create a token');
       }
 
       await tokenStorage.add(
-        String(user.id),
+        String(user.gid),
         temporaryToken,
         config.value.AUTH_TEMP_TOKEN_EXPIRES_IN,
       );
@@ -308,14 +327,14 @@ export function createAuth<UserModel extends AnyUser>({
       throw new InvalidToken('Invalid signature');
     }
 
-    if (decoded.payload.uid !== user.id) {
-      throw new InvalidToken('Invalid user');
+    if (decoded.payload.uid !== user.gid) {
+      throw new InvalidToken(`Invalid user ${user.gid}`);
     }
 
     const storedUid = await tokenStorage.get(token);
 
-    if (storedUid !== user.id) {
-      throw new InvalidToken('Invalid user');
+    if (storedUid !== user.gid) {
+      throw new InvalidToken(`Invalid user ${user.gid}`);
     }
 
     await tokenStorage.invalidate(token);

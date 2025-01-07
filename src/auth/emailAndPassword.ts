@@ -14,7 +14,6 @@ const emailSchema: ValidationSchema = { type: 'string', minLength: 4 };
 const logger = getLogger('auth');
 
 export interface EmailAndPasswordOptions<UserModel = AnyUser> {
-  getUserById: (id: string) => Promise<UserModel>;
   login: (
     email: string,
     verifyPassword: (realPassword: string) => Promise<string>,
@@ -74,7 +73,7 @@ export function EmailAndPasswordAuthProvider<UserModel extends AnyUser>(
         route<{ password: string; token: string }>(async (req) => {
           const { password, token } = req.body;
           const decoded = context.decodeTemporaryToken(token);
-          const user = await options.getUserById(decoded.payload.uid);
+          const user = await context.getUserById(decoded.payload.uid);
 
           try {
             await context.verifyTemporaryToken(token, user);

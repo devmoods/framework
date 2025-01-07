@@ -32,7 +32,7 @@ test(
     await redis.connect();
 
     interface User {
-      id: string;
+      gid: string;
       email: string;
       password: string;
       permissions: string[];
@@ -42,7 +42,7 @@ test(
     for (let i = 0; i < 30; i++) {
       const email = `u${i}@example.com`;
       users.set(email, {
-        id: `${i}`,
+        gid: `${i}`,
         email,
         password: await hashPassword('123456'),
         permissions: ['test'],
@@ -59,7 +59,7 @@ test(
 
     async function getUserById(id: string) {
       for (const user of users.values()) {
-        if (user.id === id) {
+        if (user.gid === id) {
           return user;
         }
       }
@@ -72,15 +72,10 @@ test(
     };
 
     const auth = createAuth<User>({
-      async getUserByToken(accessToken) {
-        return getUserByEmail(accessToken.email);
-      },
+      getUserById,
       tokenStorage: new RedisTokenStorage(redis),
       providers: [
         EmailAndPasswordAuthProvider({
-          async getUserById(id: string) {
-            return getUserById(id);
-          },
           async login(email, verifyPassword) {
             const user = await getUserByEmail(email);
             await verifyPassword(user.password);
@@ -117,7 +112,13 @@ test(
       }),
     );
     app.use(after());
-    app.use(errorHandler());
+    app.use(
+      errorHandler({
+        onError(error) {
+          console.log('ERROR DURING REQUEST', error);
+        },
+      }),
+    );
 
     await server.start();
 
@@ -302,7 +303,7 @@ test(
       200,
       {
         token: expect.any(String),
-        user: { id: '1', email: 'u1@example.com', permissions: ['test'] },
+        user: { gid: '1', email: 'u1@example.com', permissions: ['test'] },
       },
     ]);
 
@@ -314,7 +315,7 @@ test(
       }),
     ).resolves.toEqual([
       200,
-      { id: '1', email: 'u1@example.com', permissions: ['test'] },
+      { gid: '1', email: 'u1@example.com', permissions: ['test'] },
     ]);
 
     await expect(
@@ -326,7 +327,7 @@ test(
       }),
     ).resolves.toEqual([
       200,
-      { id: '1', email: 'u1@example.com', permissions: ['test'] },
+      { gid: '1', email: 'u1@example.com', permissions: ['test'] },
     ]);
 
     await expect(
@@ -346,7 +347,7 @@ test(
       }),
     ).resolves.toEqual([
       200,
-      { id: '1', email: 'u1@example.com', permissions: ['test'] },
+      { gid: '1', email: 'u1@example.com', permissions: ['test'] },
     ]);
 
     await expect(
@@ -487,11 +488,12 @@ test('decodeAuthToken', () => {
     exp: expect.any(Number),
     foo: 'bar',
     iat: expect.any(Number),
+    v: '1',
   });
 });
 
 test('decodeAuthToken: wrong secret', () => {
-  const token = createAuthToken({ foo: 'bar' }, 'f00');
+  const token = createAuthToken({ foo: 'bar' }, '1', 'f00');
   expect(() => decodeAuthToken(token, 'b4r')).toThrow(
     'Failed to decode auth token: invalid signature',
   );

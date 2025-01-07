@@ -10,14 +10,14 @@ import { createRedis } from '../../redis.js';
 import { PasswordlessAuthProvider } from '../passwordless.js';
 
 interface User {
-  id: string;
+  gid: string;
   email: string;
   name: string;
 }
 
 const users = new Map<string, User>();
-users.set('1', { id: '1', email: 'u1@example.com', name: 'User 1' });
-users.set('2', { id: '2', email: 'u2@example.com', name: 'User 2' });
+users.set('1', { gid: '1', email: 'u1@example.com', name: 'User 1' });
+users.set('2', { gid: '2', email: 'u2@example.com', name: 'User 2' });
 
 test('auth/passwordless', async () => {
   const redis = createRedis();
@@ -34,32 +34,29 @@ test('auth/passwordless', async () => {
 
   async function getUserById(id: string) {
     for (const user of users.values()) {
-      if (user.id === id) {
+      if (user.gid === id) {
         return user;
       }
     }
-    throw new DoesNotExistError(`User with id ${id} not found`);
+    throw new DoesNotExistError(`User with gid ${id} not found`);
   }
 
   const onLoginRequest = vi.fn();
 
-  const provider = PasswordlessAuthProvider({
-    getUserByEmail,
-    getUserById,
-    onLoginRequest,
-  });
-
   const auth = createAuth({
-    async getUserByToken(token) {
-      return getUserByEmail(token.email);
-    },
-    providers: [provider],
+    getUserById,
+    providers: [
+      PasswordlessAuthProvider({
+        getUserByEmail,
+        onLoginRequest,
+      }),
+    ],
     tokenStorage: new RedisTokenStorage(redis),
     filterUser: (user) => user,
   });
 
   const temporaryToken = await auth.createTemporaryToken({
-    id: '1',
+    gid: '1',
     email: 'test@example.com',
     name: 'Test',
   });
@@ -67,7 +64,7 @@ test('auth/passwordless', async () => {
   expect(temporaryToken).toHaveLength(172);
 
   await auth.verifyTemporaryToken(temporaryToken, {
-    id: '1',
+    gid: '1',
     email: 'test@example.com',
     name: 'Test',
   });

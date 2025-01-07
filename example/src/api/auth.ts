@@ -23,9 +23,9 @@ export const app = express();
 
 export const auth = createAuth({
   tokenStorage: new RedisTokenStorage(redis),
-  async getUserByToken(token) {
+  async getUserById(id) {
     return postgres.withConnection((connection) => {
-      return getUserByEmail(connection, token.email);
+      return getUserById(connection, id);
     });
   },
   async onUserLoggedIn(user, metadata) {
@@ -38,14 +38,9 @@ export const auth = createAuth({
   },
   providers: [
     PasswordlessAuthProvider({
-      getUserByEmail: (value) => {
+      getUserByEmail(value) {
         return postgres.withConnection((connection) =>
           getUserByEmail(connection, value),
-        );
-      },
-      getUserById: (value) => {
-        return postgres.withConnection((connection) =>
-          getUserById(connection, value),
         );
       },
       async onLoginRequest(user, temporaryToken) {
@@ -61,11 +56,6 @@ export const auth = createAuth({
       },
     }),
     EmailAndPasswordAuthProvider({
-      getUserById: (value) => {
-        return postgres.withConnection((connection) =>
-          getUserById(connection, value),
-        );
-      },
       /**
        * Lookup a user in the db and verify that the passwords match
        */
@@ -95,6 +85,7 @@ export const auth = createAuth({
        */
       async onPasswordChanged(user, newPassword) {
         return postgres.withConnection(async (connection) => {
+          console.log('FUCK123', user);
           return updatePassword(connection, user.id, newPassword);
         });
       },

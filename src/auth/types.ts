@@ -6,7 +6,7 @@ import {
 } from 'express';
 
 export interface AnyUser {
-  id: string | number;
+  gid: string | number;
   [key: string]: any;
 }
 
@@ -18,7 +18,7 @@ export abstract class TokenStorage {
 }
 
 export interface AuthOptions<UserModel extends AnyUser> {
-  getUserByToken(token: Record<string, any>): Promise<UserModel>;
+  getUserById(id: string): Promise<UserModel>;
   providers: AuthProvider<UserModel>[];
   tokenStorage: TokenStorage;
   filterUser(user: UserModel): Partial<UserModel>;
@@ -27,6 +27,7 @@ export interface AuthOptions<UserModel extends AnyUser> {
     user: UserModel,
     metadata: Record<string, any>,
   ) => Promise<void>;
+  sessionTokenVersion?: string;
 }
 
 export interface DecodedTemporaryToken {
@@ -47,6 +48,7 @@ export interface AuthProviderContext<UserModel extends AnyUser> {
     res: Response,
     user: UserModel,
   ) => Promise<{ token: string }>;
+  getUserById(id: string): Promise<UserModel>;
 }
 
 export interface AuthProvider<UserModel extends AnyUser> {

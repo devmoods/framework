@@ -19,9 +19,10 @@ export const tokenSchema: ValidationSchema = {
  */
 export function createAuthToken(
   payload: any,
+  version: string = '1',
   secret = config.value.AUTH_SECRET,
 ) {
-  return jwt.sign(payload, secret, {
+  return jwt.sign({ v: version, ...payload }, secret, {
     expiresIn: config.value.AUTH_TOKEN_EXPIRES_IN,
   });
 }
