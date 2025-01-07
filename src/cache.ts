@@ -80,6 +80,8 @@ export function createMemoryCacheAdapter(): CacheAdapter {
   };
 }
 
+export type Cache = ReturnType<typeof createCache>;
+
 export function createCache(adapter: CacheAdapter) {
   async function cached<T>(
     key: string,
