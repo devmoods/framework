@@ -461,7 +461,7 @@ test(
         r.status,
         r.headers.get('set-cookie'),
       ]),
-    ).resolves.toEqual([302, expect.any(String)]);
+    ).resolves.toEqual([302, null]);
 
     await expect(
       fetch('/auth/me', {

@@ -74,6 +74,9 @@ export class RedisTokenStorage extends TokenStorage {
   }
 }
 
+const sha256 = (value: string) =>
+  crypto.createHash('sha256').update(value).digest('hex');
+
 export function createAuth<UserModel extends AnyUser>({
   getUserById,
   filterUser,
@@ -87,19 +90,12 @@ export function createAuth<UserModel extends AnyUser>({
   const setCurrentUser = (user: UserModel) => setContext('currentUser', user);
 
   const login = async (req: Request, res: Response, user: UserModel) => {
-    const sessionId = crypto.randomBytes(32).toString('hex');
-
-    const token = createAuthToken(
-      {
-        uid: user.id,
-        sessionId,
-      },
-      sessionTokenVersion,
-    );
+    const token = createAuthToken({ uid: user.id }, sessionTokenVersion);
+    const sessionId = sha256(token);
 
     await tokenStorage.add(
       String(user.id),
-      token,
+      sessionId,
       config.value.AUTH_TOKEN_EXPIRES_IN,
     );
 
@@ -111,13 +107,12 @@ export function createAuth<UserModel extends AnyUser>({
       userAgent: req.headers['user-agent'] ?? '',
       sessionId,
     });
+
     return { token };
   };
 
-  const logout = async (res: Response, token: string | null) => {
-    if (token) {
-      await tokenStorage.invalidate(token);
-    }
+  const logout = async (res: Response, sessionId: string) => {
+    await tokenStorage.invalidate(sessionId);
     setAccessTokenCookie(res, null);
   };
 
@@ -152,7 +147,9 @@ export function createAuth<UserModel extends AnyUser>({
       '/logout',
       route(async (req, res) => {
         const token = extractAccessTokenFromRequest(req);
-        await logout(res, token);
+        if (token) {
+          await logout(res, sha256(token));
+        }
         res.redirect(loginUrl);
       }),
     );
@@ -220,15 +217,16 @@ export function createAuth<UserModel extends AnyUser>({
           throw new InvalidToken('token missing');
         }
 
-        const isValid = await tokenStorage.isValid(token);
+        const sessionId = sha256(token);
+        const isValid = await tokenStorage.isValid(sessionId);
 
         if (!isValid) {
           if (!authenticate) {
             logger.warn('request with invalid access token');
             return next();
           }
-          await logout(res, token);
-          throw new InvalidToken('token expired');
+          await logout(res, sessionId);
+          throw new InvalidToken('session token expired');
         }
 
         const decoded = decodeAuthToken(token);
