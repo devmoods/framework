@@ -135,11 +135,20 @@ export async function updatePassword(
   }
 }
 
-export async function setLastLoginAt(connection: Connection, userId: string) {
+export async function setLastLoginAt(
+  connection: Connection,
+  userId: string,
+  metadata: { ip: string; userAgent: string },
+) {
   const now = new Date();
   await connection.query(sql`
     UPDATE users
-    SET last_login_at = ${now}, updated_at = ${now}
+    SET ${sql.spreadUpdate({
+      last_login_at: now,
+      last_login_ip: metadata.ip,
+      last_login_user_agent: metadata.userAgent,
+      updated_at: now,
+    })}
     WHERE id = ${userId}
   `);
 }

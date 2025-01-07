@@ -48,12 +48,13 @@ export function EmailAndPasswordAuthProvider<UserModel extends AnyUser>(
           },
           required: ['email', 'password'],
         }),
-        route(async ({ body: { email, password } }, res) => {
+        route(async (req, res) => {
+          const { email, password } = req.body;
           try {
             const user = await options.login(email, (realPassword) =>
               checkIfPasswordsMatch(realPassword, password),
             );
-            const { token } = await context.login(res, user);
+            const { token } = await context.login(req, res, user);
             logger.info('access token created');
             return [201, { token }];
           } catch (error: any) {

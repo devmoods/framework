@@ -1,4 +1,9 @@
-import { type RequestHandler, type Router, type Response } from 'express';
+import {
+  type RequestHandler,
+  type Router,
+  type Request,
+  type Response,
+} from 'express';
 
 export interface AnyUser {
   id: string | number;
@@ -18,7 +23,10 @@ export interface AuthOptions<UserModel extends AnyUser> {
   tokenStorage: TokenStorage;
   filterUser(user: UserModel): Partial<UserModel>;
   loginUrl?: string;
-  onUserLoggedIn?: (user: UserModel) => Promise<void>;
+  onUserLoggedIn?: (
+    user: UserModel,
+    metadata: Record<string, any>,
+  ) => Promise<void>;
 }
 
 export interface DecodedTemporaryToken {
@@ -34,7 +42,11 @@ export interface AuthProviderContext<UserModel extends AnyUser> {
   verifyTemporaryToken(token: string, user: UserModel): Promise<void>;
   decodeTemporaryToken(token: string): DecodedTemporaryToken;
   middleware: (options?: AuthMiddlewareOptions<UserModel>) => RequestHandler;
-  login: (res: Response, user: UserModel) => Promise<{ token: string }>;
+  login: (
+    req: Request,
+    res: Response,
+    user: UserModel,
+  ) => Promise<{ token: string }>;
 }
 
 export interface AuthProvider<UserModel extends AnyUser> {

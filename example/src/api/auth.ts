@@ -28,9 +28,12 @@ export const auth = createAuth({
       return getUserByEmail(connection, token.email);
     });
   },
-  async onUserLoggedIn(user) {
+  async onUserLoggedIn(user, metadata) {
     await postgres.withConnection(async (connection) => {
-      await setLastLoginAt(connection, user.id);
+      await setLastLoginAt(connection, user.id, {
+        ip: metadata.ip,
+        userAgent: metadata.userAgent,
+      });
     });
   },
   providers: [

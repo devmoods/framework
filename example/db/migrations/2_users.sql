@@ -8,6 +8,8 @@ CREATE TABLE users (
   email_verified_at timestamp with time zone,
   password varchar(255),
   last_login_at timestamp with time zone,
+  last_login_ip inet,
+  last_login_user_agent text,
   is_superuser boolean not null default false,
   created_at timestamp with time zone not null default now(),
   updated_at timestamp with time zone not null default now()

@@ -1,6 +1,11 @@
 import * as crypto from 'node:crypto';
 
-import { type RequestHandler, type Response, Router } from 'express';
+import {
+  type RequestHandler,
+  type Response,
+  type Request,
+  Router,
+} from 'express';
 
 import { InvalidToken, PermissionDenied } from './auth/errors.js';
 import {
@@ -15,6 +20,7 @@ import {
   type AnyUser,
   type AuthMiddlewareOptions,
   type AuthOptions,
+  type AuthProviderContext,
   type DecodedTemporaryToken,
 } from './auth/types.js';
 import { config } from './config.js';
@@ -79,7 +85,7 @@ export function createAuth<UserModel extends AnyUser>({
   const useCurrentUser = () => useContext<UserModel>('currentUser');
   const setCurrentUser = (user: UserModel) => setContext('currentUser', user);
 
-  const login = async (res: Response, user: UserModel) => {
+  const login = async (req: Request, res: Response, user: UserModel) => {
     const token = createAuthToken(filterUser(user));
     await tokenStorage.add(
       String(user.id),
@@ -88,7 +94,10 @@ export function createAuth<UserModel extends AnyUser>({
     );
     setAccessTokenCookie(res, token);
     setCurrentUser(user);
-    await onUserLoggedIn?.(user);
+    await onUserLoggedIn?.(user, {
+      ip: req.ip,
+      userAgent: req.headers['user-agent'],
+    });
     return { token };
   };
 
@@ -102,7 +111,7 @@ export function createAuth<UserModel extends AnyUser>({
   /**
    * API for auth providers to use
    */
-  const providerContext = {
+  const providerContext: AuthProviderContext<UserModel> = {
     filterUser,
     tokenStorage,
     setCurrentUser,
@@ -165,7 +174,7 @@ export function createAuth<UserModel extends AnyUser>({
           setAccessTokenCookie(res, null);
           throw Unauthorized();
         }
-        const { token } = await providerContext.login(res, user);
+        const { token } = await providerContext.login(req, res, user);
         logger.info('refreshed token');
         return { token, user: filterUser(user) };
       }),
@@ -214,6 +223,7 @@ export function createAuth<UserModel extends AnyUser>({
         try {
           user = await getUserByToken(decoded);
         } catch {
+          await logout(res, token);
           throw new InvalidToken('User not found');
         }
 

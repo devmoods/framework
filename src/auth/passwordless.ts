@@ -31,7 +31,7 @@ export function PasswordlessAuthProvider<UserModel extends AnyUser>(
             throw Unauthorized('Invalid token');
           }
 
-          const { token } = await context.login(res, user);
+          const { token } = await context.login(req, res, user);
           logger.info('passwordless login');
 
           if (req.accepts('html')) {
