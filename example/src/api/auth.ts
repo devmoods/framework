@@ -16,6 +16,7 @@ import {
   filterUser,
   type User,
   updatePassword,
+  setLastLoginAt,
 } from './users.js';
 
 export const app = express();
@@ -25,6 +26,11 @@ export const auth = createAuth({
   async getUserByToken(token) {
     return postgres.withConnection((connection) => {
       return getUserByEmail(connection, token.email);
+    });
+  },
+  async onUserLoggedIn(user) {
+    await postgres.withConnection(async (connection) => {
+      await setLastLoginAt(connection, user.id);
     });
   },
   providers: [

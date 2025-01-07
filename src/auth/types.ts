@@ -18,6 +18,7 @@ export interface AuthOptions<UserModel extends AnyUser> {
   tokenStorage: TokenStorage;
   filterUser(user: UserModel): Partial<UserModel>;
   loginUrl?: string;
+  onUserLoggedIn?: (user: UserModel) => Promise<void>;
 }
 
 export interface DecodedTemporaryToken {

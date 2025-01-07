@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import {
   Conflict,
   DoesNotExistError,
@@ -63,6 +65,7 @@ export async function createUser(input: AtLeast<User, 'email' | 'password'>) {
     try {
       const { id } = await tx.get<{ id: string }>(sql`
         INSERT INTO users ${sql.spreadInsert({
+          gid: randomUUID(),
           name: input.name || '',
           email: input.email || '',
           password: input.password ? await hashPassword(input.password) : null,
@@ -122,11 +125,21 @@ export async function updatePassword(
   password: string,
 ): Promise<void> {
   const result = await connection.query(sql`
-    UPDATE users SET password = ${password}, updated_at = ${new Date()}
+    UPDATE users
+    SET password = ${password}, updated_at = ${new Date()}
     WHERE id = ${userId}
   `);
 
   if (result.rowCount === 0) {
     throw new Error('Failed to update password');
   }
+}
+
+export async function setLastLoginAt(connection: Connection, userId: string) {
+  const now = new Date();
+  await connection.query(sql`
+    UPDATE users
+    SET last_login_at = ${now}, updated_at = ${now}
+    WHERE id = ${userId}
+  `);
 }

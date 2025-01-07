@@ -74,6 +74,7 @@ export function createAuth<UserModel extends AnyUser>({
   tokenStorage,
   providers,
   loginUrl = '/',
+  onUserLoggedIn,
 }: AuthOptions<UserModel>): CreateAuth<UserModel> {
   const useCurrentUser = () => useContext<UserModel>('currentUser');
   const setCurrentUser = (user: UserModel) => setContext('currentUser', user);
@@ -87,6 +88,7 @@ export function createAuth<UserModel extends AnyUser>({
     );
     setAccessTokenCookie(res, token);
     setCurrentUser(user);
+    await onUserLoggedIn?.(user);
     return { token };
   };
 
