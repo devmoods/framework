@@ -84,9 +84,14 @@ export const auth = createAuth({
        * Save the new password to the db
        */
       async onPasswordChanged(user, newPassword) {
-        return postgres.withConnection(async (connection) => {
-          console.log('FUCK123', user);
+        await postgres.withConnection(async (connection) => {
           return updatePassword(connection, user.id, newPassword);
+        });
+
+        await sendEmailJob.delay({
+          to: user.email,
+          subject: 'Password changed',
+          message: passwordChangedEmailTemplate(user),
         });
       },
       /**
@@ -162,5 +167,13 @@ registration by following this link:
 ${config.value.PUBLIC_URL}/verify/email?token=${token}
 
 The link will expire in 1 hour.
+  `;
+}
+
+function passwordChangedEmailTemplate(user: User) {
+  return `
+Hi ${user.name}!
+
+Your password has been changed.
   `;
 }
