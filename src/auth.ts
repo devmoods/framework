@@ -90,6 +90,13 @@ export function createAuth<UserModel extends AnyUser>({
     return { token };
   };
 
+  const logout = async (res: Response, token: string | null) => {
+    if (token) {
+      await tokenStorage.invalidate(token);
+    }
+    setAccessTokenCookie(res, null);
+  };
+
   /**
    * API for auth providers to use
    */
@@ -120,10 +127,7 @@ export function createAuth<UserModel extends AnyUser>({
       '/logout',
       route(async (req, res) => {
         const token = extractAccessTokenFromRequest(req);
-        if (token) {
-          await tokenStorage.invalidate(token);
-        }
-        setAccessTokenCookie(res, null);
+        await logout(res, token);
         res.redirect(loginUrl);
       }),
     );
@@ -198,6 +202,7 @@ export function createAuth<UserModel extends AnyUser>({
             logger.warn('request with invalid access token');
             return next();
           }
+          await logout(res, token);
           throw new InvalidToken('token expired');
         }
 
