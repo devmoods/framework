@@ -91,14 +91,14 @@ export function createAuth<UserModel extends AnyUser>({
 
     const token = createAuthToken(
       {
-        uid: user.gid,
+        uid: user.id,
         sessionId,
       },
       sessionTokenVersion,
     );
 
     await tokenStorage.add(
-      String(user.gid),
+      String(user.id),
       token,
       config.value.AUTH_TOKEN_EXPIRES_IN,
     );
@@ -282,7 +282,7 @@ export function createAuth<UserModel extends AnyUser>({
   async function createTemporaryToken(user: UserModel) {
     try {
       const randomBytes = crypto.randomBytes(32).toString('hex');
-      const payload = { v: '1', uid: user.gid, r: randomBytes };
+      const payload = { v: '1', uid: user.id, r: randomBytes };
       const signature = crypto
         .createHmac('sha256', config.value.AUTH_SECRET)
         .update(JSON.stringify(payload))
@@ -293,12 +293,12 @@ export function createAuth<UserModel extends AnyUser>({
         JSON.stringify({ payload, signature }),
       ).toString('base64url');
 
-      if (!user.gid) {
+      if (!user.id) {
         throw new Error('User ID is required to create a token');
       }
 
       await tokenStorage.add(
-        String(user.gid),
+        String(user.id),
         temporaryToken,
         config.value.AUTH_TEMP_TOKEN_EXPIRES_IN,
       );
@@ -327,14 +327,14 @@ export function createAuth<UserModel extends AnyUser>({
       throw new InvalidToken('Invalid signature');
     }
 
-    if (decoded.payload.uid !== user.gid) {
-      throw new InvalidToken(`Invalid user ${user.gid}`);
+    if (decoded.payload.uid !== user.id) {
+      throw new InvalidToken(`Invalid user ${user.id}`);
     }
 
     const storedUid = await tokenStorage.get(token);
 
-    if (storedUid !== user.gid) {
-      throw new InvalidToken(`Invalid user ${user.gid}`);
+    if (storedUid !== user.id) {
+      throw new InvalidToken(`Invalid user ${user.id}`);
     }
 
     await tokenStorage.invalidate(token);

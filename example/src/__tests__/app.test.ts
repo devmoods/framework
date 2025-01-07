@@ -127,8 +127,7 @@ test('GET /api/auth/me', async () => {
     .set('Authorization', `Bearer ${token}`);
 
   expect(response.body).toEqual({
-    gid: expect.any(String),
-    id: '1',
+    id: expect.any(String),
     email: 'test@example.com',
     isEmailVerified: false,
     isSuperUser: false,

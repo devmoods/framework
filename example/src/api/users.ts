@@ -1,5 +1,3 @@
-import { randomUUID } from 'node:crypto';
-
 import {
   Conflict,
   DoesNotExistError,
@@ -22,11 +20,10 @@ export function filterUser(user: User): FilteredUser {
 
 async function _findUserByAttribute(
   connection: Connection,
-  attribute: 'gid' | 'email',
+  attribute: 'id' | 'email',
   value: string,
 ) {
   const user = await connection.first<{
-    gid: string;
     id: string;
     email: string;
     name: string;
@@ -36,7 +33,6 @@ async function _findUserByAttribute(
   }>(sql`
     SELECT
       users.id::text,
-      users.gid::text,
       users.email,
       users.name,
       users.password,
@@ -51,7 +47,6 @@ async function _findUserByAttribute(
   }
 
   return {
-    gid: user.gid,
     id: user.id,
     name: user.name,
     email: user.email,
@@ -66,18 +61,17 @@ type AtLeast<T, K extends keyof T> = Partial<T> & Pick<T, K>;
 export async function createUser(input: AtLeast<User, 'email' | 'password'>) {
   const user = await postgres.transaction(async (tx) => {
     try {
-      const { gid } = await tx.get<{ gid: string }>(sql`
+      const { id } = await tx.get<{ id: string }>(sql`
         INSERT INTO users ${sql.spreadInsert({
-          gid: randomUUID(),
           name: input.name || '',
           email: input.email || '',
           password: input.password ? await hashPassword(input.password) : null,
           email_verified_at: null,
         })}
-        RETURNING gid
+        RETURNING id
       `)!;
 
-      return getUserById(tx, gid);
+      return getUserById(tx, id);
     } catch (error: any) {
       if (error instanceof IntegrityError) {
         throw Conflict('User with this email or phone number already exists');
@@ -90,7 +84,7 @@ export async function createUser(input: AtLeast<User, 'email' | 'password'>) {
 }
 
 export function getUserById(connection: Connection, id: string) {
-  return _findUserByAttribute(connection, 'gid', id);
+  return _findUserByAttribute(connection, 'id', id);
 }
 
 export function getUserByEmail(connection: Connection, email: string) {

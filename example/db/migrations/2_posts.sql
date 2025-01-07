@@ -1,7 +1,7 @@
--- Migration posts created Sat Oct 12 2024 17:19:55 GMT+0200 (Central European Summer Time)
 
 CREATE TABLE posts (
   id bigserial primary key,
+  user_id uuid references users(id),
   title text,
   content text,
   created_at timestamptz default (now() at time zone 'utc'),

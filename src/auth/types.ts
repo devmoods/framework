@@ -6,7 +6,7 @@ import {
 } from 'express';
 
 export interface AnyUser {
-  gid: string | number;
+  id: string | number;
   [key: string]: any;
 }
 

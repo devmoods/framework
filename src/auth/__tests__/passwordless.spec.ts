@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import express from 'express';
 import request from 'supertest';
 
@@ -10,14 +12,14 @@ import { createRedis } from '../../redis.js';
 import { PasswordlessAuthProvider } from '../passwordless.js';
 
 interface User {
-  gid: string;
+  id: string;
   email: string;
   name: string;
 }
 
 const users = new Map<string, User>();
-users.set('1', { gid: '1', email: 'u1@example.com', name: 'User 1' });
-users.set('2', { gid: '2', email: 'u2@example.com', name: 'User 2' });
+users.set('1', { id: '1', email: 'u1@example.com', name: 'User 1' });
+users.set('2', { id: '2', email: 'u2@example.com', name: 'User 2' });
 
 test('auth/passwordless', async () => {
   const redis = createRedis();
@@ -34,11 +36,11 @@ test('auth/passwordless', async () => {
 
   async function getUserById(id: string) {
     for (const user of users.values()) {
-      if (user.gid === id) {
+      if (user.id === id) {
         return user;
       }
     }
-    throw new DoesNotExistError(`User with gid ${id} not found`);
+    throw new DoesNotExistError(`User with id ${id} not found`);
   }
 
   const onLoginRequest = vi.fn();
@@ -55,16 +57,18 @@ test('auth/passwordless', async () => {
     filterUser: (user) => user,
   });
 
+  const userId = randomUUID();
+
   const temporaryToken = await auth.createTemporaryToken({
-    gid: '1',
+    id: userId,
     email: 'test@example.com',
     name: 'Test',
   });
 
-  expect(temporaryToken).toHaveLength(172);
+  expect(temporaryToken).toHaveLength(219);
 
   await auth.verifyTemporaryToken(temporaryToken, {
-    gid: '1',
+    id: userId,
     email: 'test@example.com',
     name: 'Test',
   });

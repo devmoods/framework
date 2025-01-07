@@ -1,8 +1,6 @@
--- Migration users created Thu Jan 02 2025 19:04:02 GMT+0100 (Central European Standard Time)
 
 CREATE TABLE users (
-  id bigserial primary key,
-  gid uuid not null,
+  id uuid primary key default gen_random_uuid(),
   name text not null,
   email text unique not null,
   email_verified_at timestamp with time zone,

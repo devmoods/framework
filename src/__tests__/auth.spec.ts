@@ -32,7 +32,7 @@ test(
     await redis.connect();
 
     interface User {
-      gid: string;
+      id: string;
       email: string;
       password: string;
       permissions: string[];
@@ -42,7 +42,7 @@ test(
     for (let i = 0; i < 30; i++) {
       const email = `u${i}@example.com`;
       users.set(email, {
-        gid: `${i}`,
+        id: `${i}`,
         email,
         password: await hashPassword('123456'),
         permissions: ['test'],
@@ -59,7 +59,7 @@ test(
 
     async function getUserById(id: string) {
       for (const user of users.values()) {
-        if (user.gid === id) {
+        if (user.id === id) {
           return user;
         }
       }
@@ -303,7 +303,7 @@ test(
       200,
       {
         token: expect.any(String),
-        user: { gid: '1', email: 'u1@example.com', permissions: ['test'] },
+        user: { id: '1', email: 'u1@example.com', permissions: ['test'] },
       },
     ]);
 
@@ -315,7 +315,7 @@ test(
       }),
     ).resolves.toEqual([
       200,
-      { gid: '1', email: 'u1@example.com', permissions: ['test'] },
+      { id: '1', email: 'u1@example.com', permissions: ['test'] },
     ]);
 
     await expect(
@@ -327,7 +327,7 @@ test(
       }),
     ).resolves.toEqual([
       200,
-      { gid: '1', email: 'u1@example.com', permissions: ['test'] },
+      { id: '1', email: 'u1@example.com', permissions: ['test'] },
     ]);
 
     await expect(
@@ -347,7 +347,7 @@ test(
       }),
     ).resolves.toEqual([
       200,
-      { gid: '1', email: 'u1@example.com', permissions: ['test'] },
+      { id: '1', email: 'u1@example.com', permissions: ['test'] },
     ]);
 
     await expect(
