@@ -107,8 +107,8 @@ export function createAuth<UserModel extends AnyUser>({
     setCurrentUser(user);
 
     await onUserLoggedIn?.(user, {
-      ip: req.ip,
-      userAgent: req.headers['user-agent'],
+      ip: req.ip ?? '',
+      userAgent: req.headers['user-agent'] ?? '',
       sessionId,
     });
     return { token };

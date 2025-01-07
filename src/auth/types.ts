@@ -17,6 +17,12 @@ export abstract class TokenStorage {
   abstract invalidate(token: string): Promise<void>;
 }
 
+export interface AuthLoginMetadata {
+  ip: string;
+  userAgent: string;
+  sessionId: string;
+}
+
 export interface AuthOptions<UserModel extends AnyUser> {
   getUserById(id: string): Promise<UserModel>;
   providers: AuthProvider<UserModel>[];
@@ -25,7 +31,7 @@ export interface AuthOptions<UserModel extends AnyUser> {
   loginUrl?: string;
   onUserLoggedIn?: (
     user: UserModel,
-    metadata: Record<string, any>,
+    metadata: AuthLoginMetadata,
   ) => Promise<void>;
   sessionTokenVersion?: string;
 }
