@@ -71,7 +71,7 @@ test('migrate.run', async () => {
   await postgres.clear(true);
 
   // @ts-expect-error test invalid value
-  expect(migrator.runMigrations('invalid')).rejects.toThrow();
+  await expect(migrator.runMigrations('invalid')).rejects.toThrow();
 
   let version = await migrator.runMigrations('up');
   expect(version).toEqual(3);
@@ -106,7 +106,7 @@ test('migrate.create', async () => {
   await migrator.create('bar', 'sql');
   expect(fs.promises.writeFile).toHaveBeenCalledTimes(2);
 
-  expect(migrator.create(null)).rejects.toThrow(
+  await expect(migrator.create(null)).rejects.toThrow(
     'Missing positional argument <name>',
   );
 

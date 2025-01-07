@@ -114,7 +114,7 @@ export function before({
           },
         }),
       useJson && jsonParser(),
-      urlencodedParser(),
+      urlencodedParser({ extended: true }),
       (cookies || useCsrf) && cookieParser(),
       analyticsProxy(),
     ].filter(Boolean),
