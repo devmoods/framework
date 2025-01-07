@@ -17,20 +17,22 @@ export const tokenSchema: ValidationSchema = {
 /**
  * Returns a signed JWT token.
  */
-export function createAuthToken(
+export function createAccessToken(
   payload: any,
   version: string = '1',
   secret = config.value.AUTH_SECRET,
 ) {
-  return jwt.sign({ v: version, ...payload }, secret, {
-    expiresIn: config.value.AUTH_TOKEN_EXPIRES_IN,
+  const expiresIn = config.value.AUTH_TOKEN_EXPIRES_IN;
+  const token = jwt.sign({ v: version, ...payload }, secret, {
+    expiresIn,
   });
+  return { token, tokenType: 'Bearer' as const, expiresIn };
 }
 
 /**
  * Decode the given JWT token.
  */
-export function decodeAuthToken(
+export function decodeAccessToken(
   token: string,
   secret = config.value.AUTH_SECRET,
 ) {

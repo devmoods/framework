@@ -9,8 +9,8 @@ import {
 
 import { InvalidToken, PermissionDenied } from './auth/errors.js';
 import {
-  createAuthToken,
-  decodeAuthToken,
+  createAccessToken,
+  decodeAccessToken,
   extractAccessTokenFromRequest,
   setAccessTokenCookie,
   tokenSchema,
@@ -90,16 +90,15 @@ export function createAuth<UserModel extends AnyUser>({
   const setCurrentUser = (user: UserModel) => setContext('currentUser', user);
 
   const login = async (req: Request, res: Response, user: UserModel) => {
-    const token = createAuthToken({ uid: user.id }, sessionTokenVersion);
-    const sessionId = sha256(token);
-
-    await tokenStorage.add(
-      String(user.id),
-      sessionId,
-      config.value.AUTH_TOKEN_EXPIRES_IN,
+    const accessToken = createAccessToken(
+      { uid: user.id },
+      sessionTokenVersion,
     );
+    const sessionId = sha256(accessToken.token);
 
-    setAccessTokenCookie(res, token);
+    await tokenStorage.add(String(user.id), sessionId, accessToken.expiresIn);
+
+    setAccessTokenCookie(res, accessToken.token);
     setCurrentUser(user);
 
     await onUserLoggedIn?.(user, {
@@ -108,7 +107,7 @@ export function createAuth<UserModel extends AnyUser>({
       sessionId,
     });
 
-    return { token };
+    return accessToken;
   };
 
   const logout = async (res: Response, sessionId: string) => {
@@ -229,7 +228,7 @@ export function createAuth<UserModel extends AnyUser>({
           throw new InvalidToken('session token expired');
         }
 
-        const decoded = decodeAuthToken(token);
+        const decoded = decodeAccessToken(token);
 
         if (decoded.v !== sessionTokenVersion) {
           await logout(res, token);

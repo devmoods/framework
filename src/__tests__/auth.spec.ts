@@ -7,8 +7,8 @@ import {
   RedisTokenStorage,
   checkIfPasswordsMatch,
   createAuth,
-  createAuthToken,
-  decodeAuthToken,
+  createAccessToken,
+  decodeAccessToken,
   extractAccessTokenFromRequest,
   hashPassword,
 } from '../auth.js';
@@ -474,17 +474,17 @@ test(
   { timeout: 10000 },
 );
 
-test('createAuthToken', async () => {
-  const first = createAuthToken({});
+test('createAccessToken', async () => {
+  const first = createAccessToken({});
   await new Promise((resolve) => setTimeout(resolve, 1000));
-  const second = createAuthToken({});
+  const second = createAccessToken({});
 
   expect(first).not.toEqual(second);
 });
 
-test('decodeAuthToken', () => {
-  const token = createAuthToken({ foo: 'bar' });
-  expect(decodeAuthToken(token)).toEqual({
+test('decodeAccessToken', () => {
+  const { token } = createAccessToken({ foo: 'bar' });
+  expect(decodeAccessToken(token)).toEqual({
     exp: expect.any(Number),
     foo: 'bar',
     iat: expect.any(Number),
@@ -492,9 +492,9 @@ test('decodeAuthToken', () => {
   });
 });
 
-test('decodeAuthToken: wrong secret', () => {
-  const token = createAuthToken({ foo: 'bar' }, '1', 'f00');
-  expect(() => decodeAuthToken(token, 'b4r')).toThrow(
+test('decodeAccessToken: wrong secret', () => {
+  const { token } = createAccessToken({ foo: 'bar' }, '1', 'f00');
+  expect(() => decodeAccessToken(token, 'b4r')).toThrow(
     'Failed to decode auth token: invalid signature',
   );
 });
