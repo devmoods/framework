@@ -73,7 +73,7 @@ test(
 
     const auth = createAuth<User>({
       getUserById,
-      tokenStorage: new RedisTokenStorage(redis),
+      tokenStorage: new RedisTokenStorage(redis, 'example:auth:'),
       providers: [
         EmailAndPasswordAuthProvider({
           async login(email, verifyPassword) {
@@ -112,13 +112,7 @@ test(
       }),
     );
     app.use(after());
-    app.use(
-      errorHandler({
-        onError(error) {
-          console.log('ERROR DURING REQUEST', error);
-        },
-      }),
-    );
+    app.use(errorHandler());
 
     await server.start();
 

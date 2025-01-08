@@ -50,23 +50,23 @@ export interface CreateAuth<UserModel extends AnyUser> {
 export class RedisTokenStorage extends TokenStorage {
   constructor(
     private readonly redis: RedisClient,
-    private readonly keyPrefix = 'auth',
+    private readonly keyPrefix = 'auth:',
   ) {
     super();
   }
 
   async set(token: string, userId: string, expiresIn: number) {
-    await this.redis.set(`${this.keyPrefix}:${token}`, userId, {
+    await this.redis.set(`${this.keyPrefix}${token}`, userId, {
       EX: expiresIn,
     });
   }
 
   async get(token: string): Promise<string | null> {
-    return this.redis.get(`${this.keyPrefix}:${token}`);
+    return this.redis.get(`${this.keyPrefix}${token}`);
   }
 
   async invalidate(token: string): Promise<void> {
-    await this.redis.del(`${this.keyPrefix}:${token}`);
+    await this.redis.del(`${this.keyPrefix}${token}`);
   }
 }
 
@@ -291,8 +291,8 @@ export function createAuth<UserModel extends AnyUser>({
       }
 
       await tokenStorage.set(
-        String(user.id),
         temporaryToken,
+        String(user.id),
         config.value.AUTH_TEMP_TOKEN_EXPIRES_IN,
       );
 
