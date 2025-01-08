@@ -56,7 +56,7 @@
   "devDependencies": {
     "@devmoods/eslint-config": "^2.5.0",
     "@types/koa-compose": "^3.2.8",
-    "@types/node": "22.10.3",
+    "@types/node": "22.10.5",
     "@types/supertest": "^6.0.2",
     "@vitejs/plugin-react": "^4.3.4",
     "@vitest/coverage-v8": "^2.1.8",
@@ -68,14 +68,14 @@
     "ts-node": "10.9.2",
     "tsx": "^4.19.2",
     "typescript": "5.7.2",
-    "vite": "^6.0.6",
+    "vite": "^6.0.7",
     "vitest": "^2.1.8",
     "vitest-fail-on-console": "^0.7.1"
   },
   "dependencies": {
     "@devmoods/fetch": "^4.0.1",
-    "@sentry/node": "^8.47.0",
-    "@sentry/profiling-node": "^8.47.0",
+    "@sentry/node": "^8.48.0",
+    "@sentry/profiling-node": "^8.48.0",
     "@types/bcrypt": "^5.0.2",
     "@types/cookie-parser": "^1.4.8",
     "@types/express": "^5.0.0",
@@ -98,8 +98,8 @@
     "nodemailer": "^6.9.16",
     "pg": "^8.13.1",
     "redis": "^4.7.0",
-    "sql-formatter": "^15.4.8",
-    "uuid": "^11.0.3"
+    "sql-formatter": "^15.4.9",
+    "uuid": "^11.0.4"
   },
   "prettier": {
     "singleQuote": true
