@@ -124,7 +124,7 @@ export function VerifyEmail() {
 }
 
 export function Login() {
-  const passwordLogin = useBoolean();
+  const passwordLogin = useBoolean(true);
   return (
     <>
       <Stack spacing="m">
@@ -248,7 +248,7 @@ export function PasswordLoginForm({ onUseLink }: { onUseLink: () => void }) {
           Login
         </Button>
         <Button onClick={onUseLink} variant="outlined">
-          Use link
+          Use magic link
         </Button>
       </Stack>
     </Stack>

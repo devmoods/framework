@@ -5,6 +5,8 @@ import {
   type Response,
 } from 'express';
 
+import { type AccessToken } from './token.js';
+
 export interface AnyUser {
   id: string | number;
   [key: string]: any;
@@ -49,11 +51,7 @@ export interface AuthProviderContext<UserModel extends AnyUser> {
   verifyTemporaryToken(token: string, user: UserModel): Promise<void>;
   decodeTemporaryToken(token: string): DecodedTemporaryToken;
   middleware: (options?: AuthMiddlewareOptions<UserModel>) => RequestHandler;
-  login: (
-    req: Request,
-    res: Response,
-    user: UserModel,
-  ) => Promise<{ token: string }>;
+  login: (req: Request, res: Response, user: UserModel) => Promise<AccessToken>;
   getUserById(id: string): Promise<UserModel>;
 }
 

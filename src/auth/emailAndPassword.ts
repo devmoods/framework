@@ -1,7 +1,7 @@
 import argon2 from 'argon2';
 import bcrypt from 'bcrypt';
 
-import { tokenSchema } from './token.js';
+import { createTokenResponse, tokenSchema } from './token.js';
 import { type AnyUser, type AuthProvider } from './types.js';
 import { Unauthorized } from '../errors.js';
 import { getLogger } from '../logger.js';
@@ -53,9 +53,10 @@ export function EmailAndPasswordAuthProvider<UserModel extends AnyUser>(
             const user = await options.login(email, (realPassword) =>
               checkIfPasswordsMatch(realPassword, password),
             );
-            const { token } = await context.login(req, res, user);
+
+            const accessToken = await context.login(req, res, user);
             logger.info('access token created');
-            return [201, { token }];
+            return createTokenResponse(accessToken);
           } catch (error: any) {
             logger.error(error);
             throw Unauthorized(error.message);

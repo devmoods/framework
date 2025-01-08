@@ -1,3 +1,4 @@
+import { createTokenResponse } from './token.js';
 import { type AnyUser, type AuthProvider } from './types.js';
 import { Unauthorized } from '../errors.js';
 import { getLogger } from '../logger.js';
@@ -30,14 +31,14 @@ export function PasswordlessAuthProvider<UserModel extends AnyUser>(
             throw Unauthorized('Invalid token');
           }
 
-          const { token } = await context.login(req, res, user);
+          const accessToken = await context.login(req, res, user);
           logger.info('passwordless login');
 
           if (req.accepts('html')) {
             return res.redirect('/');
           }
 
-          return { token };
+          return createTokenResponse(accessToken);
         }),
       );
 

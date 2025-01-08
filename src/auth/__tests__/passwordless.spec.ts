@@ -101,7 +101,7 @@ test('auth/passwordless', async () => {
     .set('Accept', 'application/json');
 
   expect(response.body).toEqual({ token: expect.any(String) });
-  expect(response.status).toEqual(200);
+  expect(response.status).toEqual(201);
 
   // Try to re-use token, this should not be possible
   response = await agent.post(`/auth/passwordless/login/${token}`);

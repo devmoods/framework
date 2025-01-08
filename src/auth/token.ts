@@ -14,6 +14,20 @@ export const tokenSchema: ValidationSchema = {
   maxLength: 256,
 };
 
+export function createTokenResponse(accessToken: AccessToken) {
+  return [
+    201,
+    {
+      token: accessToken.token,
+    },
+    {
+      'Cache-Control': 'no-store',
+    },
+  ] as const;
+}
+
+export type AccessToken = ReturnType<typeof createAccessToken>;
+
 /**
  * Returns a signed JWT token.
  */
