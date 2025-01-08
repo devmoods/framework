@@ -14,7 +14,7 @@
     "build:server": "NODE_ENV=production vite build --outDir dist/server --ssr src/entry-server.tsx",
     "lint": "eslint",
     "format": "prettier --write '**/*.{md,js,mjs,ts,mts,tsx,css,scss,html,yml}'",
-    "test": "vitest"
+    "test": "NODE_ENV=test DOTENV_CONFIG_PATH=.env.test vitest"
   },
   "license": "ISC",
   "dependencies": {

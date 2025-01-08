@@ -239,7 +239,7 @@ test('POST /api/auth/verify-email-request', async () => {
 test('GET /docs', async () => {
   const { app } = await createServer();
 
-  const response = await request(app).get('/docs').send();
+  const response = await request(app).get('/api/docs').send();
 
   expect(response.status).toEqual(200);
 });

@@ -125,83 +125,22 @@ export function VerifyEmail() {
 
 export function Login() {
   const passwordLogin = useBoolean();
-
-  const form = useForm(
-    async (formData) => {
-      if (!passwordLogin.value) {
-        await fetch('/auth/passwordless/request-token', {
-          method: 'POST',
-          body: JSON.stringify({
-            email: formData.get('email'),
-          }),
-        });
-      } else {
-        await fetch('/auth/login', {
-          method: 'POST',
-          body: JSON.stringify({
-            email: formData.get('email'),
-            password: formData.get('password'),
-          }),
-        });
-      }
-
-      window.location.href = '/';
-    },
-    { email: '', password: '' },
-  );
-
   return (
     <>
-      <Stack spacing="s">
+      <Stack spacing="m">
         <h2 className="dmk-text-title2 dmk-text-600">Login</h2>
         <p className="dmk-text-muted">
           Sign in using the email you signed up with.
         </p>
-      </Stack>
-      <Stack as="form" action={form.action} className="dmk-margin-top-m">
-        {form.hasErrors && (
-          <Alert
-            intent="error"
-            title="Invalid username or password"
-            onClose={form.resetState}
-          />
+        {passwordLogin.value ? (
+          <PasswordLoginForm onUseLink={passwordLogin.disable} />
+        ) : (
+          <MagicLinkLoginForm onUsePassword={passwordLogin.enable} />
         )}
-        <Input
-          name="email"
-          type="text"
-          label="Email"
-          required
-          defaultValue={form.state.defaultValues?.email}
-        />
-        {passwordLogin.value && (
-          <Input
-            ref={(el) => el?.focus()}
-            name="password"
-            type="password"
-            label="Password"
-            hint={
-              (
-                <>
-                  <Link to="forgot">Forgotten password?</Link>
-                </>
-              ) as any
-            }
-            required
-            defaultValue={form.state.defaultValues?.password}
-          />
-        )}
-        <Stack horizontal>
-          <Button type="submit" disabled={form.isPending}>
-            {passwordLogin.value ? 'Login' : 'Send link'}
-          </Button>
-          <Button onClick={passwordLogin.toggle} variant="outlined">
-            Use password
-          </Button>
-        </Stack>
         <div className="dmk-padding-m">
           <Divider horizontal title="or continue with" />
         </div>
-        <Button as={Link} to="signup" variant="outlined">
+        <Button as={Link} to="signup" variant="contained">
           Sign up
         </Button>
       </Stack>
@@ -209,6 +148,110 @@ export function Login() {
         <Link to="forgot">Forgotten password?</Link>
       </div>
     </>
+  );
+}
+
+export function MagicLinkLoginForm({
+  onUsePassword,
+}: {
+  onUsePassword: () => void;
+}) {
+  const form = useForm(
+    async (formData) => {
+      await fetch('/auth/passwordless/request-token', {
+        method: 'POST',
+        body: JSON.stringify({
+          email: formData.get('email'),
+        }),
+      });
+    },
+    { email: '', password: '' },
+  );
+
+  return (
+    <Stack as="form" action={form.action} className="dmk-margin-top-m">
+      {form.hasErrors && (
+        <Alert
+          intent="error"
+          title="Invalid username or password"
+          onClose={form.resetState}
+        />
+      )}
+      <Input
+        name="email"
+        type="text"
+        label="Email"
+        required
+        defaultValue={form.state.defaultValues?.email}
+      />
+      <Stack horizontal>
+        <Button type="submit" disabled={form.isPending}>
+          Send link
+        </Button>
+        <Button onClick={onUsePassword} variant="outlined">
+          Use password
+        </Button>
+      </Stack>
+    </Stack>
+  );
+}
+
+export function PasswordLoginForm({ onUseLink }: { onUseLink: () => void }) {
+  const form = useForm(
+    async (formData) => {
+      await fetch('/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({
+          email: formData.get('email'),
+          password: formData.get('password'),
+        }),
+      });
+
+      window.location.href = '/';
+    },
+    { email: '', password: '' },
+  );
+
+  return (
+    <Stack as="form" action={form.action} className="dmk-margin-top-m">
+      {form.hasErrors && (
+        <Alert
+          intent="error"
+          title="Invalid username or password"
+          onClose={form.resetState}
+        />
+      )}
+      <Input
+        name="email"
+        type="text"
+        label="Email"
+        required
+        defaultValue={form.state.defaultValues?.email}
+      />
+      <Input
+        name="password"
+        type="password"
+        label="Password"
+        hint={
+          (
+            <>
+              <Link to="forgot">Forgotten password?</Link>
+            </>
+          ) as any
+        }
+        required
+        defaultValue={form.state.defaultValues?.password}
+      />
+
+      <Stack horizontal>
+        <Button type="submit" disabled={form.isPending}>
+          Login
+        </Button>
+        <Button onClick={onUseLink} variant="outlined">
+          Use link
+        </Button>
+      </Stack>
+    </Stack>
   );
 }
 
