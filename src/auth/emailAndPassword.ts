@@ -6,6 +6,7 @@ import { type AnyUser, type AuthProvider } from './types.js';
 import { Unauthorized } from '../errors.js';
 import { getLogger } from '../logger.js';
 import { route } from '../middleware.js';
+import { startTimer } from '../utils.js';
 import { validateBody, type ValidationSchema } from '../validate.js';
 
 const passwordSchema: ValidationSchema = { type: 'string', minLength: 4 };
@@ -49,16 +50,19 @@ export function EmailAndPasswordAuthProvider<UserModel extends AnyUser>(
         }),
         route(async (req, res) => {
           const { email, password } = req.body;
+          const timer = startTimer();
           try {
             const user = await options.login(email, (realPassword) =>
               checkIfPasswordsMatch(realPassword, password),
             );
 
             const accessToken = await context.login(req, res, user);
+            await context.jitter(timer.getDuration());
             logger.info('access token created');
             return createTokenResponse(accessToken);
           } catch (error: any) {
             logger.error(error);
+            await context.jitter(timer.getDuration());
             throw Unauthorized(error.message);
           }
         }),
@@ -100,9 +104,13 @@ export function EmailAndPasswordAuthProvider<UserModel extends AnyUser>(
         route<{ email: string }>(async (req) => {
           const { email } = req.body;
 
+          const timer = startTimer();
+
           const user = await options.login(email, skipPasswordCheck);
           const temporaryToken = await context.createTemporaryToken(user);
           await options.onEmailVerificationRequest?.(user, temporaryToken);
+
+          await context.jitter(timer.getDuration());
           return 202;
         }),
       );
@@ -145,9 +153,12 @@ export function EmailAndPasswordAuthProvider<UserModel extends AnyUser>(
         route<{ email: string }>(async (req) => {
           const { email } = req.body;
 
+          const timer = startTimer();
+
           try {
             const user = await options.login(email, skipPasswordCheck);
             const temporaryToken = await context.createTemporaryToken(user);
+            await context.jitter(timer.getDuration());
             await options.onPasswordResetRequest?.(user, temporaryToken);
             logger.info('password reset request', { email });
           } catch (error: any) {

@@ -111,6 +111,13 @@ export function createAuth<UserModel extends AnyUser>({
     setAccessTokenCookie(res, null);
   };
 
+  // Make timing attacks harder
+  const jitter = (duration: number = 0) =>
+    new Promise<void>(
+      (resolve) =>
+        void setTimeout(resolve, Math.max((0.5 - duration) * 1000, 200)),
+    );
+
   /**
    * API for auth providers to use
    */
@@ -124,6 +131,7 @@ export function createAuth<UserModel extends AnyUser>({
     middleware,
     login,
     getUserById,
+    jitter,
   };
 
   const createRouter = () => {

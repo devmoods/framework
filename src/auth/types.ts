@@ -52,6 +52,7 @@ export interface AuthProviderContext<UserModel extends AnyUser> {
   middleware: (options?: AuthMiddlewareOptions<UserModel>) => RequestHandler;
   login: (req: Request, res: Response, user: UserModel) => Promise<AccessToken>;
   getUserById(id: string): Promise<UserModel>;
+  jitter(duration?: number): Promise<void>;
 }
 
 export interface AuthProvider<UserModel extends AnyUser> {
