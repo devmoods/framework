@@ -219,6 +219,11 @@ export function PasswordLoginForm({ onUseLink }: { onUseLink: () => void }) {
         />
       )}
       <Input
+        ref={(r) => {
+          if (r?.value.length === 0) {
+            r.focus();
+          }
+        }}
         name="email"
         type="text"
         label="Email"
@@ -280,6 +285,7 @@ export function SignUp() {
           <Alert intent="error" title="Failed to sign up" />
         )}
         <Input
+          autoFocus
           name="name"
           type="text"
           label="Your name"
