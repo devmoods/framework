@@ -373,10 +373,22 @@ export function SignedIn({ children }: { children: ReactNode }) {
   return children;
 }
 
-export function SignedOut({ children }: { children: ReactNode }) {
+/**
+ * Redirect to `redirect` or render `null` if the user is already signed in.
+ */
+export function SignedOut({
+  children,
+  redirectSignedInTo = false,
+}: {
+  children: ReactNode;
+  redirectSignedInTo?: string | false;
+}) {
   const currentUser = useCurrentUser();
   if (currentUser) {
-    return <Navigate to="/" />;
+    if (redirectSignedInTo === false) {
+      return null;
+    }
+    return <Navigate to={redirectSignedInTo} />;
   }
   return children;
 }
