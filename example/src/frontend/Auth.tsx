@@ -260,12 +260,13 @@ export function SignUp() {
         body: JSON.stringify({
           email: formData.get('email'),
           password: formData.get('password'),
+          name: formData.get('name'),
         }),
       });
 
       window.location.href = '/auth/login';
     },
-    { email: '', password: '' },
+    { email: '', password: '', name: '' },
   );
 
   return (
@@ -278,6 +279,13 @@ export function SignUp() {
         {form.state === 'error' && (
           <Alert intent="error" title="Failed to sign up" />
         )}
+        <Input
+          name="name"
+          type="text"
+          label="Your name"
+          defaultValue={form.defaultValues?.name}
+          required
+        />
         <Input
           name="email"
           type="text"

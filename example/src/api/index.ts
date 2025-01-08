@@ -81,22 +81,26 @@ app.post(
     properties: {
       email: { type: 'string', minLength: 3 },
       password: { type: 'string', minLength: 8 },
+      name: { type: 'string', minLength: 3 },
     },
     required: ['email', 'password'],
   }),
-  route<{ email: string; password: string }>(async (req) => {
-    const { email, password } = req.body;
-    const user = await createUser({
-      email,
-      password,
-    });
+  route<{ email: string; password: string; name?: string | null }>(
+    async (req) => {
+      const { email, password, name } = req.body;
+      const user = await createUser({
+        email,
+        password,
+        name: name ?? '',
+      });
 
-    await sendEmailVerification(user);
+      await sendEmailVerification(user);
 
-    logger.info('user created', { email });
+      logger.info('user created', { email });
 
-    return [201, auth.useCurrentUser()];
-  }),
+      return [201, auth.useCurrentUser()];
+    },
+  ),
 );
 
 app.post(

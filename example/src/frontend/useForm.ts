@@ -21,7 +21,7 @@ export function useForm<T, U>(
       if (formData == null) {
         return {
           state: 'initial',
-          defaultValues: null,
+          defaultValues,
         };
       }
       const formValues = Object.fromEntries(formData.entries()) as unknown as T;
