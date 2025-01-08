@@ -45,7 +45,7 @@ export function useForm<T, U>(
   );
 
   return {
-    state,
+    ...state,
     action: formAction,
     isPending,
     resetState: () => formAction(null),

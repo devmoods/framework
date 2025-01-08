@@ -143,18 +143,16 @@ function PostEditor({
 
   return (
     <Stack as="form" action={form.action}>
-      {form.state.state !== 'initial' && (
+      {form.state !== 'initial' && (
         <Alert
           intent={
-            form.state.state === 'success'
+            form.state === 'success'
               ? 'success'
-              : form.state.state === 'error'
+              : form.state === 'error'
                 ? 'error'
                 : 'none'
           }
-          title={
-            form.state.state === 'error' ? 'Failed to submit' : 'Post created'
-          }
+          title={form.state === 'error' ? 'Failed to submit' : 'Post created'}
           onClose={form.resetState}
         />
       )}
@@ -168,13 +166,13 @@ function PostEditor({
         type="text"
         name="title"
         label="Title"
-        defaultValue={form.state.defaultValues?.title}
+        defaultValue={form.defaultValues?.title}
       />
       <Input
         multiline
         name="content"
         label="Content"
-        defaultValue={form.state.defaultValues?.content}
+        defaultValue={form.defaultValues?.content}
       />
       <Button type="submit" disabled={form.isPending}>
         {post ? 'Update' : 'Create'}

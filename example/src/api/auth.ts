@@ -22,7 +22,7 @@ import {
 export const app = express();
 
 export const auth = createAuth({
-  tokenStorage: new RedisTokenStorage(redis),
+  tokenStorage: new RedisTokenStorage(redis, 'example:auth:'),
   async getUserById(id) {
     return postgres.withConnection((connection) => {
       return getUserById(connection, id);

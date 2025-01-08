@@ -36,7 +36,7 @@ export function ForgotPassword() {
         </p>
       </Stack>
       <Stack as="form" action={form.action} className="dmk-margin-top-m">
-        {form.state.state === 'success' && (
+        {form.state === 'success' && (
           <Alert intent="success" title="Email sent">
             Follow the link in the email we sent you
           </Alert>
@@ -116,7 +116,7 @@ export function VerifyEmail() {
       <Alert intent="success" title="Account verified!">
         Your account is now verified.
       </Alert>
-      <Button as={Link} to="/">
+      <Button as="a" href="/">
         Login now
       </Button>
     </Stack>
@@ -144,9 +144,6 @@ export function Login() {
           Sign up
         </Button>
       </Stack>
-      <div className="dmk-margin-top-xl">
-        <Link to="forgot">Forgotten password?</Link>
-      </div>
     </>
   );
 }
@@ -182,7 +179,7 @@ export function MagicLinkLoginForm({
         type="text"
         label="Email"
         required
-        defaultValue={form.state.defaultValues?.email}
+        defaultValue={form.defaultValues?.email}
       />
       <Stack horizontal>
         <Button type="submit" disabled={form.isPending}>
@@ -226,7 +223,7 @@ export function PasswordLoginForm({ onUseLink }: { onUseLink: () => void }) {
         type="text"
         label="Email"
         required
-        defaultValue={form.state.defaultValues?.email}
+        defaultValue={form.defaultValues?.email}
       />
       <Input
         name="password"
@@ -240,7 +237,7 @@ export function PasswordLoginForm({ onUseLink }: { onUseLink: () => void }) {
           ) as any
         }
         required
-        defaultValue={form.state.defaultValues?.password}
+        defaultValue={form.defaultValues?.password}
       />
 
       <Stack horizontal>
@@ -278,21 +275,21 @@ export function SignUp() {
         <p className="dmk-text-muted">Create a new account</p>
       </Stack>
       <Stack as="form" action={form.action} className="dmk-margin-top-m">
-        {form.state.state === 'error' && (
+        {form.state === 'error' && (
           <Alert intent="error" title="Failed to sign up" />
         )}
         <Input
           name="email"
           type="text"
           label="Email"
-          defaultValue={form.state.defaultValues?.email}
+          defaultValue={form.defaultValues?.email}
           required
         />
         <Input
           name="password"
           type="password"
           label="Password"
-          defaultValue={form.state.defaultValues?.password}
+          defaultValue={form.defaultValues?.password}
           required
         />
         <Switch name="acceptTerms">
@@ -320,19 +317,25 @@ export function ChooseNewPassword() {
   );
 
   const form = useForm(async (formData) => {
-    return fetch('/auth/change-password', {
+    await fetch('/auth/change-password', {
       method: 'POST',
       body: JSON.stringify({
         token,
         password: formData.get('password'),
       }),
     });
+
+    window.location.href = '/auth?passwordChanged=true';
   });
 
   if (result.error) {
     return (
       <Alert intent="error" title="Invalid token">
         The token is invalid or has expired.
+        <br />
+        <Button as="a" href="/auth/forgot" size="s" variant="text">
+          Try again
+        </Button>
       </Alert>
     );
   }
@@ -345,10 +348,6 @@ export function ChooseNewPassword() {
     );
   }
 
-  if (form.state.state === 'success') {
-    return <Navigate replace to="/auth" state={{ passwordChanged: true }} />;
-  }
-
   return (
     <>
       <Stack spacing="s">
@@ -358,6 +357,12 @@ export function ChooseNewPassword() {
         </p>
       </Stack>
       <Stack as="form" action={form.action} className="dmk-margin-top-m">
+        {form.state === 'error' && (
+          <Alert intent="error" title="Failed to update password">
+            Check that the password is good enough and that the token has not
+            expired.
+          </Alert>
+        )}
         <input name="token" type="hidden" value={token} />
         <Input name="password" type="password" label="New password" required />
         <Button type="submit" disabled={form.isPending}>

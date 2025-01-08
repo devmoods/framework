@@ -73,7 +73,7 @@ test(
 
     const auth = createAuth<User>({
       getUserById,
-      tokenStorage: new RedisTokenStorage(redis, 'example:auth:'),
+      tokenStorage: new RedisTokenStorage(redis),
       providers: [
         EmailAndPasswordAuthProvider({
           async login(email, verifyPassword) {
