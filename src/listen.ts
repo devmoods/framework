@@ -6,6 +6,7 @@ import { delay } from '@devmoods/fetch';
 import { type Application } from 'express';
 
 import { config } from './config.js';
+import { BadRequest } from './errors.js';
 import { getLogger } from './logger.js';
 import { before, route } from './middleware.js';
 import { envPort, startTimer } from './utils.js';
@@ -139,9 +140,12 @@ export function createExpressServer(
     process.on(signal, onSignal);
   }
 
+  const healthTypes = ['live', 'ready'] as const;
+  type HealthType = (typeof healthTypes)[number];
+
   if (!app.get('__healthAttached')) {
     app.get(
-      '/health',
+      '/health/:type?',
       before(),
       validateQuery({
         type: 'object',
@@ -149,7 +153,7 @@ export function createExpressServer(
           type: { type: 'string', enum: ['live', 'ready'] },
         },
       }),
-      route<{}, { type: 'live' | 'ready' }>(async (req) => {
+      route<{}, { type: HealthType }>(async (req) => {
         const timestamp = new Date().toISOString();
 
         try {
@@ -157,7 +161,15 @@ export function createExpressServer(
             throw new Error();
           }
 
-          const type = req.query.type;
+          const validateType = (type: string): type is HealthType => {
+            return healthTypes.includes(type as never);
+          };
+
+          const type = req.params.type || req.query.type || 'ready';
+          if (!validateType(type)) {
+            throw BadRequest('Invalid health type');
+          }
+
           const meta = await options.healthCheck?.(type);
           return { status: 'ok', type, meta, timestamp };
         } catch (error: any) {
