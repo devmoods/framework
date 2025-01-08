@@ -55,7 +55,7 @@ export class RedisTokenStorage extends TokenStorage {
     super();
   }
 
-  async add(token: string, userId: string, expiresIn: number) {
+  async set(token: string, userId: string, expiresIn: number) {
     await this.redis.set(`${this.keyPrefix}:${token}`, userId, {
       EX: expiresIn,
     });
@@ -92,7 +92,7 @@ export function createAuth<UserModel extends AnyUser>({
     );
     const sessionId = sha256(accessToken.token);
 
-    await tokenStorage.add(sessionId, String(user.id), accessToken.expiresIn);
+    await tokenStorage.set(sessionId, String(user.id), accessToken.expiresIn);
 
     setAccessTokenCookie(res, accessToken.token);
     setCurrentUser(user);
@@ -290,7 +290,7 @@ export function createAuth<UserModel extends AnyUser>({
         throw new Error('User ID is required to create a token');
       }
 
-      await tokenStorage.add(
+      await tokenStorage.set(
         String(user.id),
         temporaryToken,
         config.value.AUTH_TEMP_TOKEN_EXPIRES_IN,

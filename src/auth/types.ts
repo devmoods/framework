@@ -13,7 +13,7 @@ export interface AnyUser {
 }
 
 export abstract class TokenStorage {
-  abstract add(token: string, userId: string, expiresIn: number): Promise<void>;
+  abstract set(token: string, userId: string, expiresIn: number): Promise<void>;
   abstract get(token: string): Promise<string | null>;
   abstract invalidate(token: string): Promise<void>;
 }
