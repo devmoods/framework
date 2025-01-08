@@ -55,10 +55,6 @@ export class RedisTokenStorage extends TokenStorage {
     super();
   }
 
-  async isValid(token: string): Promise<boolean> {
-    return Boolean(await this.get(token));
-  }
-
   async add(userId: string, token: string, expiresIn: number) {
     await this.redis.set(`${this.keyPrefix}:${token}`, userId, {
       EX: expiresIn,
@@ -164,9 +160,9 @@ export function createAuth<UserModel extends AnyUser>({
       }),
       route(async (req) => {
         const { token } = req.params;
-        const isValid = await tokenStorage.isValid(token);
+        const value = await tokenStorage.get(token);
 
-        if (!isValid) {
+        if (!value) {
           logger.info('invalid reset token', { token });
           throw NotFound();
         }
@@ -217,9 +213,9 @@ export function createAuth<UserModel extends AnyUser>({
         }
 
         const sessionId = sha256(token);
-        const isValid = await tokenStorage.isValid(sessionId);
+        const value = await tokenStorage.get(sessionId);
 
-        if (!isValid) {
+        if (!value) {
           if (!authenticate) {
             logger.warn('request with invalid access token');
             return next();
