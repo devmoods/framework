@@ -50,6 +50,8 @@ export async function createSsrMiddleware({
           render = result.render;
         }
 
+        const nonce = useCspNonce();
+
         const rendered = await render(req, res, {
           useDevServer,
           getInitialData,
@@ -60,7 +62,7 @@ export async function createSsrMiddleware({
             {{ ssr-js }}
             {{ ssr-css }}
           `,
-          nonce: useCspNonce(),
+          nonce,
           preamble: `
             import RefreshRuntime from "/@react-refresh"
             RefreshRuntime.injectIntoGlobalHook(window)
@@ -91,6 +93,9 @@ export async function createSsrMiddleware({
         const ssrPlaceholders = Object.fromEntries(
           Object.entries(context).map(([k, v]) => [`ssr-${k}`, v!.toString()]),
         );
+
+        // Add nonce to all bare script tags
+        html = html.replace(/<script>/g, `<script nonce="${nonce}">`);
 
         html = replaceSsrPlaceholders(html, ssrPlaceholders);
         html = `<!DOCTYPE html>\n${html}`;
