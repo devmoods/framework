@@ -3,6 +3,7 @@
 import * as path from 'node:path';
 
 import react from '@vitejs/plugin-react';
+import Sonda from 'sonda/vite';
 import { defineConfig, type UserConfig } from 'vite';
 
 import { readEnv } from '../utils.js';
@@ -11,10 +12,12 @@ export function defineViteConfig({
   base = '',
   reactCompiler = false,
   ssr = false,
+  analyze = true,
 }: {
   base?: string;
   reactCompiler?: boolean;
   ssr?: boolean;
+  analyze?: boolean;
 }): UserConfig {
   const port = readEnv.number('VITE_PORT', 5173);
   return defineConfig({
@@ -28,11 +31,18 @@ export function defineViteConfig({
             }
           : {}),
       }),
+      Sonda({
+        enabled: analyze,
+        open: false,
+        detailed: true,
+        sources: true,
+      }),
     ],
     base,
     build: {
       chunkSizeWarningLimit: 750,
       manifest: true,
+      sourcemap: true,
       rollupOptions: {
         input: {
           index: path.resolve(process.cwd(), 'src/entry-client.tsx'),
