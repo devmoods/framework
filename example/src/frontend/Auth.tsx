@@ -4,14 +4,23 @@ import {
   Divider,
   Input,
   Loader,
+  ProgressBar,
   requiredProp,
   Stack,
   Switch,
   useBoolean,
+  useInputState,
   useMutation,
   useQuery,
 } from '@devmoods/ui';
-import { createContext, use, type ReactNode } from 'react';
+import {
+  createContext,
+  lazy,
+  Suspense,
+  use,
+  type ComponentProps,
+  type ReactNode,
+} from 'react';
 import { Link, Navigate, useParams, useSearchParams } from 'react-router';
 
 import { fetch } from './fetch.js';
@@ -263,7 +272,7 @@ export function SignUp() {
         }),
       });
 
-      window.location.href = '/auth/login';
+      window.location.href = '/auth';
     },
     { email: '', password: '', name: '' },
   );
@@ -293,7 +302,7 @@ export function SignUp() {
           defaultValue={form.defaultValues?.email}
           required
         />
-        <Input
+        <PasswordInput
           name="password"
           type="password"
           label="Password"
@@ -310,6 +319,23 @@ export function SignUp() {
       <div className="dmk-margin-top-xl">
         <Link to="..">Back to login</Link>
       </div>
+    </>
+  );
+}
+
+const PasswordStrength = lazy(async () => {
+  const { PasswordStrength: Component } = await import('./PasswordStrength.js');
+  return { default: Component };
+});
+
+function PasswordInput(props: ComponentProps<typeof Input>) {
+  const password = useInputState(String(props.defaultValue ?? ''));
+  return (
+    <>
+      <Input {...password} {...props} />
+      <Suspense fallback={<ProgressBar value={0} />}>
+        <PasswordStrength password={password.value} />
+      </Suspense>
     </>
   );
 }
