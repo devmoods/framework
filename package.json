@@ -14,7 +14,7 @@
     },
     "./vite": {
       "import": {
-        "types": "./dist/vite/types.js",
+        "types": "./dist/vite/vite.d.ts",
         "default": "./dist/vite.js"
       }
     },
