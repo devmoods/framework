@@ -64,7 +64,6 @@
     "eslint": "^9.18.0",
     "faktory-worker": "^4.6.0",
     "prettier": "3.4.2",
-    "sonda": "^0.7.1",
     "supertest": "7.0.0",
     "ts-node": "10.9.2",
     "tsx": "^4.19.2",
@@ -99,6 +98,7 @@
     "nodemailer": "^6.9.16",
     "pg": "^8.13.1",
     "redis": "^4.7.0",
+    "sonda": "^0.7.1",
     "sql-formatter": "^15.4.9",
     "uuid": "^11.0.5"
   },

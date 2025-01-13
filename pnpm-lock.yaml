@@ -83,6 +83,9 @@ importers:
       redis:
         specifier: ^4.7.0
         version: 4.7.0
+      sonda:
+        specifier: ^0.7.1
+        version: 0.7.1
       sql-formatter:
         specifier: ^15.4.9
         version: 15.4.9
@@ -120,9 +123,6 @@ importers:
       prettier:
         specifier: 3.4.2
         version: 3.4.2
-      sonda:
-        specifier: ^0.7.1
-        version: 0.7.1
       supertest:
         specifier: 7.0.0
         version: 7.0.0
