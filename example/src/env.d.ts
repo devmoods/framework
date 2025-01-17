@@ -10,6 +10,13 @@ interface ImportMeta {
 
 interface Window {
   readonly store: {
-    user: Record<string, any> | undefined;
+    user:
+      | {
+          id: string;
+          name: string;
+          email: string;
+          isEmailVerified: boolean;
+        }
+      | undefined;
   };
 }

@@ -432,12 +432,14 @@ export function VerifyEmailBanner() {
   );
 }
 
-const AuthContext = createContext<Record<string, any> | undefined>(undefined);
+type User = NonNullable<(typeof window)['store']['user']>;
+
+const AuthContext = createContext<User | undefined>(undefined);
 export function AuthProvider({
   currentUser,
   children,
 }: {
-  currentUser: Record<string, any> | undefined;
+  currentUser: User | undefined;
   children: ReactNode;
 }) {
   return <AuthContext value={currentUser}>{children}</AuthContext>;
