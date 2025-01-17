@@ -1,3 +1,4 @@
+import { type } from 'arktype';
 import express from 'express';
 
 import { errorHandler } from '../errors.js';
@@ -93,12 +94,14 @@ test('validate middlewares', async () => {
 
   const app = express();
   app.use(before());
+
+  const querySchema = type({
+    limit: 'number<=10',
+  });
+
   app.post(
     '/:siteId/posts/:id',
-    validateQuery({
-      type: 'object',
-      properties: { limit: { type: 'number', maximum: 10 } },
-    }),
+    validateQuery(querySchema.toJsonSchema()),
     validateParams({
       type: 'object',
       properties: {
