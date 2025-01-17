@@ -423,6 +423,10 @@ test(
     expect(onPasswordChanged).toHaveBeenCalledWith(
       users.get('u1@example.com'),
       expect.any(String),
+      {
+        ip: '::1',
+        userAgent: 'node',
+      },
     );
 
     await expect(
