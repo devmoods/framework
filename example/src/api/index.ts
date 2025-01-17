@@ -14,6 +14,7 @@ import {
 } from '@devmoods/express-extras';
 import { createSsrMiddleware } from '@devmoods/express-extras/vite/ssr';
 import { snakeToCamelCase } from '@devmoods/fetch';
+import { type } from 'arktype';
 import express from 'express';
 
 import { auth, sendEmailVerification } from './auth.js';
@@ -103,17 +104,18 @@ app.post(
   ),
 );
 
+const postBody = type({
+  title: 'string>=3',
+  content: 'string>=3',
+});
+
+type PostBody = typeof postBody.infer;
+
 app.post(
   '/api/posts',
-  validateBody({
-    type: 'object',
-    properties: {
-      title: { type: 'string', minLength: 3 },
-      content: { type: 'string', minLength: 3 },
-    },
-    required: ['title', 'content'],
-  }),
-  route(async ({ body: { title, content } }) => {
+  validateBody(postBody),
+  route<PostBody>(async (req) => {
+    const { title, content } = req.body;
     const user = auth.useCurrentUser();
     const post = await postgres.transaction(async (tx) => {
       const result = await tx.get<{
@@ -142,15 +144,10 @@ app.post(
 
 app.put(
   '/api/posts/:id',
-  validateBody({
-    type: 'object',
-    properties: {
-      title: { type: 'string', minLength: 3 },
-      content: { type: 'string', minLength: 3 },
-    },
-    required: ['title', 'content'],
-  }),
-  route(async ({ params, body: { title, content } }) => {
+  validateBody(postBody),
+  route<PostBody, {}, {}, 'id'>(async (req) => {
+    const { title, content } = req.body;
+    const id = req.params.id;
     const post = await postgres.transaction(async (tx) => {
       const result = await tx.get<{
         id: number;
@@ -158,7 +155,7 @@ app.put(
         content: string;
       }>(sql`
         UPDATE posts SET ${sql.spreadUpdate({ title, content })}
-        WHERE id = ${params.id}
+        WHERE id = ${id}
         RETURNING id, title, content
       `);
 
@@ -171,7 +168,7 @@ app.put(
 
 app.delete(
   '/api/posts/:id',
-  route(async ({ params }) => {
+  route<{}, {}, {}, 'id'>(async ({ params }) => {
     await postgres.transaction(async (tx) => {
       await tx.query(sql`DELETE FROM posts WHERE id = ${params.id}`);
     });

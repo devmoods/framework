@@ -1,4 +1,4 @@
-import { type } from 'arktype';
+import { Type, type } from 'arktype';
 import express from 'express';
 
 import { errorHandler } from '../errors.js';
@@ -99,9 +99,11 @@ test('validate middlewares', async () => {
     limit: 'number<=10',
   });
 
+  expect(querySchema instanceof Type).toEqual(true);
+
   app.post(
     '/:siteId/posts/:id',
-    validateQuery(querySchema.toJsonSchema()),
+    validateQuery(querySchema),
     validateParams({
       type: 'object',
       properties: {

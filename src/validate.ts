@@ -1,4 +1,5 @@
 import _Ajv, { type ErrorObject, type Options } from 'ajv';
+import { Type } from 'arktype';
 import {
   type NextFunction,
   type RequestHandler,
@@ -45,7 +46,17 @@ export type ValidationSchema =
     }
   | boolean;
 
-export function validateBody(schema: ValidationSchema): RequestHandler {
+type AnySchema = Type | ValidationSchema;
+
+const toValidationSchema = (schema: AnySchema) => {
+  if (schema instanceof Type) {
+    return schema.toJsonSchema() as ValidationSchema;
+  }
+  return schema;
+};
+
+export function validateBody(schema: AnySchema): RequestHandler {
+  schema = toValidationSchema(schema);
   const validate = compileValidateSchema(schema);
   const middleware = (req: Request, res: Response, next: NextFunction) => {
     const result = validate(req.body);
@@ -60,7 +71,8 @@ export function validateBody(schema: ValidationSchema): RequestHandler {
   return middleware;
 }
 
-export function validateQuery(schema: ValidationSchema): RequestHandler {
+export function validateQuery(schema: AnySchema): RequestHandler {
+  schema = toValidationSchema(schema);
   const validate = compileValidateSchema(schema, { coerceTypes: true });
 
   const middleware = (req: Request, res: Response, next: NextFunction) => {
@@ -76,7 +88,8 @@ export function validateQuery(schema: ValidationSchema): RequestHandler {
   return middleware;
 }
 
-export function validateParams(schema: ValidationSchema): RequestHandler {
+export function validateParams(schema: AnySchema): RequestHandler {
+  schema = toValidationSchema(schema);
   const validate = compileValidateSchema(schema, { coerceTypes: true });
 
   const middleware = (req: Request, res: Response, next: NextFunction) => {
@@ -142,9 +155,10 @@ export function compileValidateSchema(
 
 export function validateSchema(
   data: any,
-  schema: ValidationSchema,
+  schema: AnySchema,
   options: Options = {},
 ): ValidationResult {
+  schema = toValidationSchema(schema);
   const ajv = createAjv(options);
 
   const valid = ajv.validate(schema, data);

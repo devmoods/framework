@@ -206,10 +206,11 @@ export function asyncMiddleware<
   RequestBody,
   RequestQuery extends Record<string, any> = Record<string, any>,
   ResponseBody extends AnyResponseBody = Record<string, any>,
+  ParamKeys extends string = string,
 >(
   fn: (
     req: Request<
-      Record<string, string>,
+      Record<ParamKeys, string>,
       ResponseBody,
       RequestBody,
       RequestQuery,
