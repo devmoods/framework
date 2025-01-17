@@ -43,11 +43,19 @@ export function defineViteConfig({
       chunkSizeWarningLimit: 750,
       manifest: true,
       sourcemap: true,
-      rollupOptions: {
-        input: {
-          index: path.resolve(process.cwd(), 'src/entry-client.tsx'),
-        },
-      },
+      // Set via cli arg --outDir for ssr
+      outDir: ssr ? undefined : 'dist/client',
+      rollupOptions: ssr
+        ? {
+            input: {
+              index: path.resolve(process.cwd(), 'src/entry-client.tsx'),
+            },
+          }
+        : {
+            input: {
+              index: path.resolve(__dirname, '_index.html'),
+            },
+          },
     },
     server: !ssr
       ? {
