@@ -3,6 +3,7 @@ import {
   createAuth,
   PasswordlessAuthProvider,
   RedisTokenStorage,
+  type AuthPasswordChangedMetadata,
 } from '@devmoods/express-extras';
 import express from 'express';
 
@@ -83,7 +84,7 @@ export const auth = createAuth({
       /**
        * Save the new password to the db
        */
-      async onPasswordChanged(user, newPassword) {
+      async onPasswordChanged(user, newPassword, metadata) {
         await postgres.withConnection(async (connection) => {
           return updatePassword(connection, user.id, newPassword);
         });
@@ -91,7 +92,7 @@ export const auth = createAuth({
         await sendEmailJob.delay({
           to: user.email,
           subject: 'Password changed',
-          message: passwordChangedEmailTemplate(user),
+          message: passwordChangedEmailTemplate(user, metadata),
         });
       },
       /**
@@ -170,10 +171,16 @@ The link will expire in 1 hour.
   `;
 }
 
-function passwordChangedEmailTemplate(user: User) {
+function passwordChangedEmailTemplate(
+  user: User,
+  metadata: AuthPasswordChangedMetadata,
+) {
   return `
 Hi ${user.name}!
 
 Your password has been changed.
+
+IP: ${metadata.ip}
+User agent: ${metadata.userAgent}
   `;
 }

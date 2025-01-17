@@ -14,6 +14,11 @@ const emailSchema: ValidationSchema = { type: 'string', minLength: 4 };
 
 const logger = getLogger('auth');
 
+export interface AuthPasswordChangedMetadata {
+  ip: string;
+  userAgent: string;
+}
+
 export interface EmailAndPasswordOptions<UserModel = AnyUser> {
   login: (
     email: string,
@@ -23,7 +28,11 @@ export interface EmailAndPasswordOptions<UserModel = AnyUser> {
     user: UserModel,
     temporaryToken: string,
   ): void | Promise<void>;
-  onPasswordChanged?(user: UserModel, newPassword: string): Promise<void>;
+  onPasswordChanged?(
+    user: UserModel,
+    newPassword: string,
+    metadata: AuthPasswordChangedMetadata,
+  ): Promise<void>;
   onEmailVerificationRequest?(
     user: UserModel,
     temporaryToken: string,
@@ -88,7 +97,14 @@ export function EmailAndPasswordAuthProvider<UserModel extends AnyUser>(
 
           context.setCurrentUser(user);
 
-          await options.onPasswordChanged?.(user, await hashPassword(password));
+          await options.onPasswordChanged?.(
+            user,
+            await hashPassword(password),
+            {
+              ip: req.ip ?? '',
+              userAgent: req.headers['user-agent'] ?? '',
+            },
+          );
           logger.info('user changed password');
           return 200;
         }),
