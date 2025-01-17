@@ -53,7 +53,7 @@ export function defineViteConfig({
           }
         : {
             input: {
-              index: path.resolve(__dirname, '_index.html'),
+              index: path.resolve(process.cwd(), '_index.html'),
             },
           },
     },
