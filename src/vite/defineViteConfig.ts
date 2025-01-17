@@ -63,12 +63,12 @@ export function defineViteConfig({
           port,
           strictPort: true,
           origin: readEnv('VITE_ORIGIN', `http://localhost:${port}`),
-        }
-      : {
           proxy: {
             '/api': `http://localhost:${readEnv.number('PORT', 4000)}`,
+            '/analytics.js': `http://localhost:${readEnv.number('PORT', 4000)}`,
           },
-        },
+        }
+      : {},
     ssr: ssr
       ? {
           noExternal: ['react-helmet-async'],
