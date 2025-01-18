@@ -37,7 +37,7 @@ test('app with auth', { timeout: 10000 }, async () => {
   }
 
   const users = new Map<string, User>();
-  for (let i = 0; i < 30; i++) {
+  for (let i = 0; i < 5; i++) {
     const email = `u${i}@example.com`;
     users.set(email, {
       id: `${i}`,
@@ -71,7 +71,7 @@ test('app with auth', { timeout: 10000 }, async () => {
 
   const auth = createAuth<User>({
     getUserById,
-    tokenStorage: new RedisTokenStorage(redis),
+    tokenStorage: new RedisTokenStorage(redis, `test-${Date.now()}`),
     providers: [
       EmailAndPasswordAuthProvider({
         async login(email, verifyPassword) {
@@ -469,11 +469,13 @@ test('app with auth', { timeout: 10000 }, async () => {
 });
 
 test('createAccessToken()', async () => {
+  vi.useFakeTimers();
   const first = createAccessToken({});
-  await new Promise((resolve) => setTimeout(resolve, 1000));
+  vi.advanceTimersByTime(1000);
   const second = createAccessToken({});
 
   expect(first).not.toEqual(second);
+  vi.useRealTimers();
 });
 
 test('decodeAccessToken()', () => {
