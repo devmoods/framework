@@ -155,6 +155,7 @@ export function Login() {
         <Button as={Link} to="signup" variant="contained">
           Sign up
         </Button>
+        <Link to="forgot">Forgotten password?</Link>
       </Stack>
     </>
   );
@@ -246,7 +247,6 @@ export function PasswordLoginForm({ onUseLink }: { onUseLink: () => void }) {
         name="password"
         type="password"
         label="Password"
-        hint={<Link to="forgot">Forgotten password?</Link>}
         required
         defaultValue={form.defaultValues?.password}
       />
