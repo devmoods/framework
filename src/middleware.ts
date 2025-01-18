@@ -43,11 +43,35 @@ export interface BeforeMiddlewareCSPDirectives {
 }
 
 export interface BeforeMiddlewareOptions {
+  /**
+   * Enable cookie parsing
+   */
   cookies?: boolean;
+  /**
+   * Enable helmet security headers
+   *
+   * https://github.com/helmetjs/helmet
+   */
   helmet?: boolean;
+  /**
+   * Enable JSON body parsing
+   */
   json?: boolean;
+  /**
+   * Enable URL encoded body parsing
+   */
+  urlencoded?: boolean;
+  /**
+   * Enable CSRF protection
+   */
   csrf?: boolean | CsrfMiddlewareOptions;
+  /**
+   * Allow unsafe inline scripts
+   */
   allowUnsafeInlineScripts?: boolean;
+  /**
+   * Custom CSP directives
+   */
   cspDirectives?: (
     defaults: BeforeMiddlewareCSPDirectives,
   ) => BeforeMiddlewareCSPDirectives;
@@ -66,6 +90,7 @@ export function before({
   helmet: useHelmet = true,
   json: useJson = true,
   csrf: useCsrf = false,
+  urlencoded: useUrlencoded = false,
   allowUnsafeInlineScripts = false,
   cspDirectives = (x) => x,
 }: BeforeMiddlewareOptions = {}) {
@@ -114,7 +139,7 @@ export function before({
           },
         }),
       useJson && jsonParser(),
-      urlencodedParser({ extended: true }),
+      useUrlencoded && urlencodedParser({ extended: true }),
       (cookies || useCsrf) && cookieParser(),
       analyticsProxy(),
     ].filter(Boolean),
