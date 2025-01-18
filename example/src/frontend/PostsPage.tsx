@@ -10,6 +10,7 @@ import {
   useQuery,
 } from '@devmoods/ui';
 import { useTransition } from 'react';
+import { Helmet } from 'react-helmet-async';
 import { Link } from 'react-router';
 
 import { useCurrentUser, VerifyEmailBanner } from './Auth.js';
@@ -64,6 +65,7 @@ export function PostsPage() {
 
   return (
     <div>
+      <Helmet title="Posts" />
       <Header />
       <Stack className="dmk-margin-top-m" spacing="l">
         <VerifyEmailBanner />
