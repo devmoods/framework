@@ -468,7 +468,7 @@ test('app with auth', { timeout: 10000 }, async () => {
   ).resolves.toEqual([401, expect.objectContaining({})]);
 });
 
-test('createAccessToken', async () => {
+test('createAccessToken()', async () => {
   const first = createAccessToken({});
   await new Promise((resolve) => setTimeout(resolve, 1000));
   const second = createAccessToken({});
@@ -476,7 +476,7 @@ test('createAccessToken', async () => {
   expect(first).not.toEqual(second);
 });
 
-test('decodeAccessToken', () => {
+test('decodeAccessToken()', () => {
   const { token } = createAccessToken({ foo: 'bar' });
   expect(decodeAccessToken(token)).toEqual({
     exp: expect.any(Number),
@@ -486,14 +486,14 @@ test('decodeAccessToken', () => {
   });
 });
 
-test('decodeAccessToken: wrong secret', () => {
+test('decodeAccessToken() wrong secret', () => {
   const { token } = createAccessToken({ foo: 'bar' }, '1', 'f00');
   expect(() => decodeAccessToken(token, 'b4r')).toThrow(
     'Failed to decode auth token: invalid signature',
   );
 });
 
-test('checkIfPasswordsMatch', async () => {
+test('checkIfPasswordsMatch()', async () => {
   const bcryptHash = await hashPassword('123456', false);
   expect(bcryptHash.startsWith('$2')).toEqual(true);
 
@@ -507,6 +507,11 @@ test('checkIfPasswordsMatch', async () => {
 
   await expect(checkIfPasswordsMatch(bcryptHash, '123456')).resolves.toMatch(
     /^\$argon2id\$(.+)/,
+  );
+
+  const argon2idHash = await checkIfPasswordsMatch(bcryptHash, '123456');
+  await expect(checkIfPasswordsMatch(argon2idHash, '12345')).rejects.toThrow(
+    'Passwords do not match',
   );
 });
 
