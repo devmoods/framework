@@ -9,16 +9,19 @@ afterEach(() => {
 
 test('faktory', async () => {
   const jobs = createJobs({ queueName: 'test' });
+  let executionCount = 0;
   const send = jobs.job(async function send() {
+    executionCount++;
     return 1;
   });
 
   expect(await send.execute(undefined, {})).toEqual(1);
   expect(await send.delay(undefined)).toBeDefined();
-  expect(send.executionCount).toEqual(1);
+  expect(executionCount).toEqual(1);
 });
 
-test('faktory job options', async () => {
+test('faktory: job options', async () => {
+  let executionCount = 0;
   const jobs = createJobs({ queueName: 'test' });
   const send = jobs.job(
     {
@@ -26,20 +29,21 @@ test('faktory job options', async () => {
       priority: 5,
     },
     async function send() {
+      executionCount++;
       return 1;
     },
   );
 
   expect(await send.execute(undefined, {})).toEqual(1);
   expect(await send.delay(undefined)).toBeDefined();
-  expect(send.executionCount).toEqual(1);
+  expect(executionCount).toEqual(1);
   expect(send.options).toEqual({
     retry: 1,
     priority: 5,
   });
 });
 
-test('faktory job bad fn', () => {
+test('faktory: invalid job fn', () => {
   const jobs = createJobs({ queueName: 'example' });
   expect(() => jobs.job({}, undefined)).toThrowError(
     'job() must get a function as the first or second argument',

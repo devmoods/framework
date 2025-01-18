@@ -45,8 +45,6 @@ export function createJobs<GlobalContext extends AnyJobContext>({
     }
     const jobName = fn.name;
 
-    let executionCount = 0;
-
     if (!jobName) {
       throw new Error('Can not create job without a name');
     }
@@ -55,9 +53,6 @@ export function createJobs<GlobalContext extends AnyJobContext>({
       $job: true,
       jobName,
       options,
-      get executionCount() {
-        return executionCount;
-      },
       async delay(args?: Parameters<Fn>[0]) {
         const jid = randomUUID();
         try {
@@ -81,7 +76,6 @@ export function createJobs<GlobalContext extends AnyJobContext>({
       async execute(args: Parameters<Fn>[0], context: GlobalContext) {
         try {
           const result = await fn(args, context);
-          executionCount += 1;
           return result;
         } catch (error: any) {
           logger.error(error);
