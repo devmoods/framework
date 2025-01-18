@@ -23,6 +23,7 @@ export async function render(
     nonce,
     preamble,
     getInitialData,
+    publicUrl,
   }: SsrRenderOptions,
 ) {
   const { query } = createStaticHandler(routes);
@@ -81,7 +82,11 @@ export async function render(
           </Root>
         </div>
         {useDevServer && <script type="module" src="/src/entry-client.tsx" />}
-        <script defer data-domain="devmoods.com" src="/analytics.js" />
+        <script
+          defer
+          data-domain={new URL(publicUrl).hostname}
+          src="/analytics.js"
+        />
         <script nonce={nonce}>
           {`window.store = ${JSON.stringify(initialData)};`}
         </script>

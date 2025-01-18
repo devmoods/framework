@@ -70,6 +70,7 @@ export async function createSsrMiddleware({
             window.$RefreshSig$ = () => (type) => type
             window.__vite_plugin_react_preamble_installed__ = true
           `,
+          publicUrl: config.value.PUBLIC_URL,
         } satisfies SsrRenderOptions);
 
         const readManifest = async (): Promise<AssetLinks> => {
