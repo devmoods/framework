@@ -5,7 +5,6 @@ import {
   RedisTokenStorage,
   type AuthPasswordChangedMetadata,
 } from '@devmoods/express-extras';
-import express from 'express';
 
 import { sendEmailJob } from './jobs.js';
 import { config, postgres, redis } from './setup.js';
@@ -19,8 +18,6 @@ import {
   updatePassword,
   setLastLoginAt,
 } from './users.js';
-
-export const app = express();
 
 export const auth = createAuth({
   tokenStorage: new RedisTokenStorage(redis, 'example:auth:'),
