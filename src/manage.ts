@@ -66,10 +66,19 @@ export function registerDefaultCommands(app: Express | null) {
   });
 
   registerManagementCommand((command, cli) => {
-    command('show-config').action(
-      cli.wrap(async () => {
-        console.log(config.value);
-      }),
-    );
+    command('show-config')
+      .option('--json', 'Output JSON')
+      .action(
+        cli.wrap(async (options: { json: boolean }) => {
+          if (options.json) {
+            console.log(JSON.stringify(config.value, null, 2));
+            return;
+          }
+
+          for (const [key, value] of Object.entries(config.value)) {
+            cli.writeLine(`${key}=${value}\n`);
+          }
+        }),
+      );
   });
 }
