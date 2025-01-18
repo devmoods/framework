@@ -8,7 +8,7 @@ import { type Application } from 'express';
 import { config } from './config.js';
 import { BadRequest } from './errors.js';
 import { getLogger } from './logger.js';
-import { before, route } from './middleware.js';
+import { route } from './middleware.js';
 import { envPort, startTimer } from './utils.js';
 import { validateQuery } from './validate.js';
 
@@ -146,7 +146,6 @@ export function createExpressServer(
   if (!app.get('__healthAttached')) {
     app.get(
       '/health/:type?',
-      before(),
       validateQuery({
         type: 'object',
         properties: {
