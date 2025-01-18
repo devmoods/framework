@@ -97,7 +97,7 @@ export function VerifyEmail() {
     [token, email],
   );
 
-  const [mutationResult, execute] = useSendVerificationEmailMutation(email);
+  const sendVerificationEmailMutation = useSendVerificationEmailMutation(email);
 
   if (result.error) {
     return (
@@ -105,7 +105,10 @@ export function VerifyEmail() {
         <Alert intent="error" title="Invalid token">
           The token is invalid or has expired.
         </Alert>
-        <Button onClick={execute} disabled={mutationResult.loading}>
+        <Button
+          onClick={sendVerificationEmailMutation.mutate}
+          isPending={sendVerificationEmailMutation.isPending}
+        >
           Send new verification email
         </Button>
       </Stack>
@@ -412,7 +415,7 @@ export function ChooseNewPassword() {
 
 export function VerifyEmailBanner() {
   const currentUser = useCurrentUser();
-  const [result, execute] = useSendVerificationEmailMutation(
+  const sendVerificationEmailMutation = useSendVerificationEmailMutation(
     currentUser?.email,
   );
 
@@ -425,7 +428,11 @@ export function VerifyEmailBanner() {
       We have sent an email to <strong>{currentUser.email}</strong>. Please
       check your inbox.
       <br />
-      <Button onClick={execute} variant="text" disabled={result.loading}>
+      <Button
+        onClick={sendVerificationEmailMutation.mutate}
+        variant="text"
+        isPending={sendVerificationEmailMutation.isPending}
+      >
         Resend email
       </Button>
     </Alert>
