@@ -130,7 +130,7 @@ test('GET /api/auth/me', async () => {
     id: expect.any(String),
     email: 'test@example.com',
     isEmailVerified: false,
-    isSuperUser: false,
+    isSuperuser: false,
     name: '',
   });
 });

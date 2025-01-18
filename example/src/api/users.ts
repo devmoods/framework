@@ -8,14 +8,20 @@ import {
 } from '@devmoods/express-extras';
 
 import { postgres } from './setup.js';
+import { type DB } from '../types/db.js';
 
 export type User = Awaited<ReturnType<typeof _findUserByAttribute>>;
 
-interface FilteredUser extends Omit<User, 'password'> {}
+export type FilteredUser = ReturnType<typeof filterUser>;
 
-export function filterUser(user: User): FilteredUser {
-  const { password, ...rest } = user;
-  return rest;
+export function filterUser(user: User) {
+  return {
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    isEmailVerified: user.isEmailVerified,
+    isSuperuser: user.isSuperuser,
+  };
 }
 
 async function _findUserByAttribute(
@@ -23,14 +29,17 @@ async function _findUserByAttribute(
   attribute: 'id' | 'email',
   value: string,
 ) {
-  const user = await connection.first<{
-    id: string;
-    email: string;
-    name: string;
-    password: string;
-    email_verified_at: Date | null;
-    is_superuser: boolean;
-  }>(sql`
+  const user = await connection.first<
+    Pick<
+      DB['users'],
+      | 'id'
+      | 'email'
+      | 'name'
+      | 'password'
+      | 'email_verified_at'
+      | 'is_superuser'
+    >
+  >(sql`
     SELECT
       users.id::text,
       users.email,
@@ -52,7 +61,7 @@ async function _findUserByAttribute(
     email: user.email,
     password: user.password,
     isEmailVerified: user.email_verified_at != null,
-    isSuperUser: user.is_superuser,
+    isSuperuser: user.is_superuser,
   };
 }
 
@@ -61,7 +70,7 @@ type AtLeast<T, K extends keyof T> = Partial<T> & Pick<T, K>;
 export async function createUser(input: AtLeast<User, 'email' | 'password'>) {
   const user = await postgres.transaction(async (tx) => {
     try {
-      const { id } = await tx.get<{ id: string }>(sql`
+      const { id } = await tx.get<Pick<DB['users'], 'id'>>(sql`
         INSERT INTO users ${sql.spreadInsert({
           name: input.name || '',
           email: input.email || '',

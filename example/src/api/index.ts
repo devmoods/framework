@@ -21,6 +21,7 @@ import { auth, sendEmailVerification } from './auth.js';
 import { pingJob, postSlackMessageJob } from './jobs.js';
 import { postgres, redis } from './setup.js';
 import { createUser, filterUser } from './users.js';
+import { type DB } from '../types/db.js';
 
 export const app = express();
 
@@ -46,7 +47,7 @@ app.get(
 
 app.get(
   '/admin',
-  auth.middleware({ isAuthorized: (u) => u.isSuperUser }),
+  auth.middleware({ isAuthorized: (u) => u.isSuperuser }),
   route(() => {
     return { message: 'Secret' };
   }),
@@ -64,7 +65,9 @@ app.get(
   route(async (req) => {
     const limit = Number(req.query.limit ?? '10');
 
-    const posts = await postgres.all<{ title: string }>(sql`
+    const posts = await postgres.all<
+      Pick<DB['posts'], 'id' | 'title' | 'content'>
+    >(sql`
       SELECT id, title, content
       FROM posts
       ORDER BY id DESC
@@ -118,11 +121,9 @@ app.post(
     const { title, content } = req.body;
     const user = auth.useCurrentUser();
     const post = await postgres.transaction(async (tx) => {
-      const result = await tx.get<{
-        id: number;
-        title: string;
-        content: string;
-      }>(sql`
+      const result = await tx.get<
+        Pick<DB['posts'], 'id' | 'title' | 'content'>
+      >(sql`
         INSERT INTO posts ${sql.spreadInsert({
           title,
           content,
@@ -149,11 +150,9 @@ app.put(
     const { title, content } = req.body;
     const id = req.params.id;
     const post = await postgres.transaction(async (tx) => {
-      const result = await tx.get<{
-        id: number;
-        title: string;
-        content: string;
-      }>(sql`
+      const result = await tx.get<
+        Pick<DB['posts'], 'id' | 'title' | 'content'>
+      >(sql`
         UPDATE posts SET ${sql.spreadUpdate({ title, content })}
         WHERE id = ${id}
         RETURNING id, title, content
