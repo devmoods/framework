@@ -103,10 +103,7 @@ export function before({
           ? csrf()
           : undefined,
       logRequestDuration(),
-      ((req, res, next) => {
-        setContext(CSP_NONCE_KEY, crypto.randomBytes(16).toString('base64'));
-        next();
-      }) as RequestHandler,
+      setCspNonce(),
       useHelmet &&
         helmet({
           contentSecurityPolicy: {
@@ -184,6 +181,16 @@ function logRequestDuration(): RequestHandler {
 export function notFound(): RequestHandler {
   return (req, res, next) => {
     next(NotFound(`Could not ${req.method} ${req.path}`));
+  };
+}
+
+/**
+ * Set a CSP nonce for the request
+ */
+function setCspNonce(): RequestHandler {
+  return (req, res, next) => {
+    setContext(CSP_NONCE_KEY, crypto.randomBytes(16).toString('base64'));
+    next();
   };
 }
 
