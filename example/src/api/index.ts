@@ -47,7 +47,7 @@ app.get(
 
 app.get(
   '/admin',
-  auth.middleware({ isAuthorized: (u) => u.isSuperuser }),
+  auth.isAuthorized((u) => u.isSuperuser),
   route(() => {
     return { message: 'Secret' };
   }),
@@ -55,7 +55,6 @@ app.get(
 
 app.get(
   '/api/posts',
-  auth.middleware(false),
   validateQuery({
     type: 'object',
     properties: {

@@ -39,10 +39,11 @@ export * from './auth/passwordless.js';
 export * from './auth/token.js';
 
 export interface CreateAuth<UserModel extends AnyUser> {
-  before: () => RequestHandler;
   createRouter: () => Router;
   useCurrentUser: () => UserModel | undefined;
   middleware: (options?: AuthMiddlewareOptions<UserModel>) => RequestHandler;
+  before: () => RequestHandler;
+  isAuthorized: (fn?: (user: UserModel) => boolean) => RequestHandler;
   createTemporaryToken(user: UserModel): Promise<string>;
   verifyTemporaryToken(token: string, user: UserModel): Promise<void>;
   decodeTemporaryToken(token: string): DecodedTemporaryToken;
@@ -359,6 +360,7 @@ export function createAuth<UserModel extends AnyUser>({
 
   return {
     before: () => middleware(false),
+    isAuthorized: (fn) => middleware({ isAuthorized: fn || (() => true) }),
     createRouter,
     useCurrentUser,
     middleware,
