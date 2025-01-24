@@ -33,7 +33,7 @@ app.set('trust proxy', true);
 app.use(before({ csrf: true }));
 
 // Set the current user on all requests
-app.use(auth.middleware(false));
+app.use(auth.before());
 
 app.use('/api/docs', createDocsRouter(app, { version: 1 }));
 app.use('/api/auth', auth.createRouter());

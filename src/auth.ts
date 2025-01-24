@@ -39,6 +39,7 @@ export * from './auth/passwordless.js';
 export * from './auth/token.js';
 
 export interface CreateAuth<UserModel extends AnyUser> {
+  before: () => RequestHandler;
   createRouter: () => Router;
   useCurrentUser: () => UserModel | undefined;
   middleware: (options?: AuthMiddlewareOptions<UserModel>) => RequestHandler;
@@ -357,6 +358,7 @@ export function createAuth<UserModel extends AnyUser>({
   }
 
   return {
+    before: () => middleware(false),
     createRouter,
     useCurrentUser,
     middleware,
