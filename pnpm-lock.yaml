@@ -47,9 +47,6 @@ importers:
       argon2:
         specifier: ^0.41.1
         version: 0.41.1
-      arktype:
-        specifier: ^2.0.2
-        version: 2.0.2
       bcrypt:
         specifier: ^5.1.1
         version: 5.1.1
@@ -114,6 +111,9 @@ importers:
       '@vitest/coverage-v8':
         specifier: ^3.0.4
         version: 3.0.4(vitest@3.0.4(@types/node@22.10.10)(tsx@4.19.2))
+      arktype:
+        specifier: ^2.0.2
+        version: 2.0.2
       cookiejar:
         specifier: ^2.1.4
         version: 2.1.4
@@ -160,8 +160,8 @@ importers:
         specifier: ^3.0.4
         version: 3.0.4
       arktype:
-        specifier: ^2.0.0
-        version: 2.0.0
+        specifier: ^2.0.2
+        version: 2.0.2
       react:
         specifier: ^19.0.0
         version: 19.0.0
@@ -206,14 +206,8 @@ packages:
       react: ^17.0.0 || ^18.0.0 || ^19.0.0
       react-dom: ^17.0.0 || ^18.0.0 || ^19.0.0
 
-  '@ark/schema@0.35.0':
-    resolution: {integrity: sha512-cV3tiYpIFIt4JB4ZrXSUJ6v2nnAzbX5DqaNWRMpk4pVQV15HMEawg6wYn+JKEI16vfRCIcGqxxdGBvE0zIxqKw==}
-
   '@ark/schema@0.37.0':
     resolution: {integrity: sha512-uLkP3ixV6LgVEm8wLl0IkAVFfQ0o6IU+uI9AaFQHV4wLMAIwbE90uEDXAEm4H2kv18oypSIUNpz8Q5zzQDDIuw==}
-
-  '@ark/util@0.35.0':
-    resolution: {integrity: sha512-KxhwMOGMoV605zcqoBVyNFEtKAc3PKy95IWmVz9dwuUzIQ+sh7Bk9KEnlGPXcPAD8DCDs/10deHeO1kfWWONvg==}
 
   '@ark/util@0.37.0':
     resolution: {integrity: sha512-4x6wVil/IMnIlHSQczCOXw2Z6YdKPyay942M0FwOHRo5K4vYYcujMNDnBaaW2Xi5A8kJqe8Lnc061SlFX0yGzQ==}
@@ -1553,9 +1547,6 @@ packages:
   aria-query@5.3.2:
     resolution: {integrity: sha512-COROpnaoap1E2F000S62r6A60uHZnmlvomhfyT2DlTcrY1OrBKn2UhH7qn5wTC9zMvD0AY7csdPSNwKP+7WiQw==}
     engines: {node: '>= 0.4'}
-
-  arktype@2.0.0:
-    resolution: {integrity: sha512-LVuXndcKO+zB7Hg9laGJmXYD5BZYhm/cUFL5pgB/75/3sGnvN8fsQ/yuBlf4JSn90g4rOoU7+9aTvdn5lToWOg==}
 
   arktype@2.0.2:
     resolution: {integrity: sha512-bSTdxrlpzRKqHDbBx/Dy8MxqGftfRMUQf0aZbAM1bs8JNguI91zlgdUAfDNSLjKVruj2sdN2Yr/WWgXsdpANEA==}
@@ -3869,15 +3860,9 @@ snapshots:
       react: 19.0.0
       react-dom: 19.0.0(react@19.0.0)
 
-  '@ark/schema@0.35.0':
-    dependencies:
-      '@ark/util': 0.35.0
-
   '@ark/schema@0.37.0':
     dependencies:
       '@ark/util': 0.37.0
-
-  '@ark/util@0.35.0': {}
 
   '@ark/util@0.37.0': {}
 
@@ -5270,11 +5255,6 @@ snapshots:
   argparse@2.0.1: {}
 
   aria-query@5.3.2: {}
-
-  arktype@2.0.0:
-    dependencies:
-      '@ark/schema': 0.35.0
-      '@ark/util': 0.35.0
 
   arktype@2.0.2:
     dependencies:

@@ -54,6 +54,7 @@
   ],
   "license": "ISC",
   "devDependencies": {
+    "arktype": "^2.0.2",
     "@devmoods/eslint-config": "^2.6.0",
     "@types/koa-compose": "^3.2.8",
     "@types/node": "22.10.10",
@@ -86,7 +87,6 @@
     "@types/uuid": "^10.0.0",
     "ajv": "^8.17.1",
     "argon2": "^0.41.1",
-    "arktype": "^2.0.2",
     "bcrypt": "^5.1.1",
     "chalk": "^5.4.1",
     "commander": "^13.1.0",
@@ -109,7 +109,8 @@
   "peerDependencies": {
     "@vitejs/plugin-react": ">=4.3.4",
     "faktory-worker": ">=4.5.1",
-    "vite": ">=6.0.5"
+    "vite": ">=6.0.5",
+    "arktype": ">=2.0.2"
   },
   "engines": {
     "node": ">=20 <24"
