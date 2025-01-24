@@ -12,7 +12,7 @@ export function defineViteConfig({
   base = '',
   reactCompiler = false,
   ssr = false,
-  analyze = true,
+  analyze = readEnv.boolean('VITE_ANALYZE', false),
 }: {
   base?: string;
   reactCompiler?: boolean;
@@ -42,7 +42,7 @@ export function defineViteConfig({
     build: {
       chunkSizeWarningLimit: 750,
       manifest: true,
-      sourcemap: true,
+      sourcemap: analyze,
       // Set via cli arg --outDir for ssr
       outDir: ssr ? undefined : 'dist/client',
       rollupOptions: ssr
