@@ -85,7 +85,12 @@ export function createAuth<UserModel extends AnyUser>({
   const useCurrentUser = () => useContext<UserModel>('currentUser');
   const setCurrentUser = (user: UserModel) => setContext('currentUser', user);
 
-  const login = async (req: Request, res: Response, user: UserModel) => {
+  const login = async (
+    req: Request,
+    res: Response,
+    user: UserModel,
+    isRefresh: boolean = false,
+  ) => {
     const accessToken = createAccessToken(
       { uid: user.id },
       sessionTokenVersion,
@@ -97,11 +102,13 @@ export function createAuth<UserModel extends AnyUser>({
     setAccessTokenCookie(res, accessToken.token);
     setCurrentUser(user);
 
-    await onUserLoggedIn?.(user, {
-      ip: req.ip ?? '',
-      userAgent: req.headers['user-agent'] ?? '',
-      sessionId,
-    });
+    if (!isRefresh) {
+      await onUserLoggedIn?.(user, {
+        ip: req.ip ?? '',
+        userAgent: req.headers['user-agent'] ?? '',
+        sessionId,
+      });
+    }
 
     return accessToken;
   };
@@ -188,7 +195,7 @@ export function createAuth<UserModel extends AnyUser>({
           setAccessTokenCookie(res, null);
           throw Unauthorized();
         }
-        const { token } = await providerContext.login(req, res, user);
+        const { token } = await providerContext.login(req, res, user, true);
         logger.info('refreshed token');
         return { token, user: filterUser(user) };
       }),
@@ -247,8 +254,16 @@ export function createAuth<UserModel extends AnyUser>({
           throw new InvalidToken('User not found');
         }
 
+        const tokenLifetimeMs = decoded.exp! * 1000 - decoded.iat! * 1000;
+        const remainingMs = decoded.exp! * 1000 - Date.now();
+        const shouldRefresh = remainingMs < tokenLifetimeMs * 0.25;
+
         if (options.isAuthorized && !(await options.isAuthorized(user))) {
           throw new PermissionDenied('Permission denied');
+        }
+
+        if (shouldRefresh) {
+          await providerContext.login(req, res, user, true);
         }
 
         setCurrentUser(user);
