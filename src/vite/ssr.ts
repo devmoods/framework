@@ -6,19 +6,21 @@ import { createServer as createViteServer, type Manifest } from 'vite';
 
 import { type EntryRenderFn, type SsrRenderOptions } from './types.js';
 import { config } from '../config.js';
+import { generateCsrfToken } from '../csrf.js';
 import { composeMiddleware, route, useCspNonce } from '../middleware.js';
+import { createFetchRequest } from '../webapi.js';
 
-export interface SsrMiddleWareOptions {
+export interface SsrMiddlewareOptions<InitialData = unknown> {
   root?: string;
-  getInitialData?: (req: string) => Promise<unknown>;
+  getInitialData?: (req: Request) => Promise<InitialData>;
   useDevServer?: boolean;
 }
 
-export async function createSsrMiddleware({
+export async function createSsrMiddleware<InitialData = unknown>({
   root = process.cwd(),
-  getInitialData = async () => ({}),
+  getInitialData,
   useDevServer = config.value.VITE_USE_DEV_SERVER,
-}: SsrMiddleWareOptions = {}) {
+}: SsrMiddlewareOptions<InitialData> = {}) {
   const resolve = (p: string) => path.resolve(root, p);
 
   let vite: Awaited<ReturnType<typeof createViteServer>>;
@@ -52,12 +54,13 @@ export async function createSsrMiddleware({
 
         const nonce = useCspNonce();
 
-        const rendered = await render(req, res, {
+        const rendered = await render(createFetchRequest(req), {
           useDevServer,
-          getInitialData,
+          getInitialData: getInitialData || (async () => ({})),
           placeholders: `
             {{ ssr-title }}
             {{ ssr-meta }}
+            {{ ssr-fouc }}
             {{ ssr-preload }}
             {{ ssr-js }}
             {{ ssr-css }}
@@ -71,6 +74,7 @@ export async function createSsrMiddleware({
             window.__vite_plugin_react_preamble_installed__ = true
           `,
           publicUrl: new URL(config.value.PUBLIC_URL),
+          csrfToken: generateCsrfToken(req, res),
         } satisfies SsrRenderOptions);
 
         const readManifest = async (): Promise<AssetLinks> => {
@@ -87,7 +91,14 @@ export async function createSsrMiddleware({
 
         let html = rendered.html;
         const context = Object.assign(
-          {},
+          {
+            fouc: `
+              <style id="fouc">body { visibility: hidden; opacity: 0.0 }</style>
+              <script nonce="${nonce}">
+                setTimeout(() => { document.getElementById('fouc').remove(); }, 2000);
+              </script>
+            `,
+          },
           rendered.context,
           await readManifest(),
         );
@@ -97,7 +108,6 @@ export async function createSsrMiddleware({
 
         // Add nonce to all bare script tags
         html = html.replace(/<script>/g, `<script nonce="${nonce}">`);
-
         html = replaceSsrPlaceholders(html, ssrPlaceholders);
         html = `<!DOCTYPE html>\n${html}`;
         return [200, html, { 'Content-type': 'text/html' }];

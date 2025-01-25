@@ -284,7 +284,9 @@ export function SignUp() {
     <>
       <Stack spacing="s">
         <h2 className="dmk-text-title2 dmk-text-600">Sign up</h2>
-        <p className="dmk-text-muted">Create a new account</p>
+        <p className="dmk-text-muted">
+          Create a new account. <Link to="..">I already have one.</Link>
+        </p>
       </Stack>
       <Stack as="form" action={form.action} className="dmk-margin-top-m">
         {form.state === 'error' && (

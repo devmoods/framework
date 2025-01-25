@@ -1,9 +1,4 @@
-import {
-  createFetchRequest,
-  generateCsrfToken,
-} from '@devmoods/express-extras';
 import { type SsrRenderOptions } from '@devmoods/express-extras/vite/types';
-import type * as express from 'express';
 import { renderToString } from 'react-dom/server';
 import {
   StaticRouterProvider,
@@ -14,14 +9,9 @@ import {
 import { AuthProvider } from './frontend/Auth.js';
 import { Root, routes } from './frontend/Root.js';
 
-export async function render(
-  req: express.Request,
-  res: express.Response,
-  options: SsrRenderOptions,
-) {
+export async function render(req: Request, options: SsrRenderOptions) {
   const { query } = createStaticHandler(routes);
-  const internalRequest = createFetchRequest(req);
-  const context = await query(internalRequest);
+  const context = await query(req);
 
   if (context instanceof Response) {
     throw context;
@@ -31,17 +21,13 @@ export async function render(
 
   const helmetContext: Record<string, any> = {};
 
-  const csrfToken = generateCsrfToken(req, res);
-
-  const initialData = await options.getInitialData(req.path);
+  const initialData = await options.getInitialData(req);
 
   const currentUser = (initialData as any).user;
 
   const html = renderToString(
     <html lang="en">
       <head>
-        <style>{`body { visibility: hidden; opacity: 0.0 }`}</style>
-
         {options.useDevServer && (
           <script type="module" nonce={options.nonce}>
             {options.preamble}
@@ -60,7 +46,7 @@ export async function render(
 
         {options.placeholders}
 
-        <meta name="csrf-token" content={csrfToken} />
+        <meta name="csrf-token" content={options.csrfToken} />
       </head>
       <body>
         <div id="root">
