@@ -16,6 +16,7 @@ import { Link } from 'react-router';
 import { useCurrentUser, VerifyEmailBanner } from './Auth.js';
 import { fetch } from './fetch.js';
 import { Logo } from './Logo.js';
+import { Updates } from './Updates.js';
 import { jsonStringifyFormData, useForm } from './useForm.js';
 
 interface PostRecord {
@@ -88,6 +89,8 @@ export function PostsPage() {
       <div className="dmk-padding-top-xl">
         <PostEditor post={null} onSubmit={counter.increase} />
       </div>
+
+      <Updates />
     </div>
   );
 }
