@@ -6,7 +6,7 @@ export interface SsrRenderOptions {
   nonce: string;
   preamble: string;
   getInitialData: (req: string) => Promise<unknown>;
-  publicUrl: string;
+  publicUrl: URL;
 }
 
 export type EntryRenderFn = (

@@ -17,14 +17,7 @@ import { Root, routes } from './frontend/Root.js';
 export async function render(
   req: express.Request,
   res: express.Response,
-  {
-    useDevServer,
-    placeholders,
-    nonce,
-    preamble,
-    getInitialData,
-    publicUrl,
-  }: SsrRenderOptions,
+  options: SsrRenderOptions,
 ) {
   const { query } = createStaticHandler(routes);
   const internalRequest = createFetchRequest(req);
@@ -40,7 +33,7 @@ export async function render(
 
   const csrfToken = generateCsrfToken(req, res);
 
-  const initialData = await getInitialData(req.path);
+  const initialData = await options.getInitialData(req.path);
 
   const currentUser = (initialData as any).user;
 
@@ -49,9 +42,9 @@ export async function render(
       <head>
         <style>{`body { visibility: hidden; opacity: 0.0 }`}</style>
 
-        {useDevServer && (
-          <script type="module" nonce={nonce}>
-            {preamble}
+        {options.useDevServer && (
+          <script type="module" nonce={options.nonce}>
+            {options.preamble}
           </script>
         )}
         <meta charSet="utf-8" />
@@ -65,7 +58,7 @@ export async function render(
 
         <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 
-        {placeholders}
+        {options.placeholders}
 
         <meta name="csrf-token" content={csrfToken} />
       </head>
@@ -76,18 +69,20 @@ export async function render(
               <StaticRouterProvider
                 router={router}
                 context={context}
-                nonce={nonce}
+                nonce={options.nonce}
               />
             </AuthProvider>
           </Root>
         </div>
-        {useDevServer && <script type="module" src="/src/entry-client.tsx" />}
+        {options.useDevServer && (
+          <script type="module" src="/src/entry-client.tsx" />
+        )}
         <script
           defer
-          data-domain={new URL(publicUrl).hostname}
+          data-domain={options.publicUrl.hostname}
           src="/analytics.js"
         />
-        <script nonce={nonce}>
+        <script nonce={options.nonce}>
           {`window.store = ${JSON.stringify(initialData)};`}
         </script>
       </body>
