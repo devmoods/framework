@@ -12,6 +12,7 @@ const baseConfig = {
   AUTH_TEMP_TOKEN_EXPIRES_IN: readEnv.number('AUTH_TEMP_TOKEN_EXPIRES', 3600),
   AUTH_SECRET: readEnv('AUTH_JWT_SECRET', ''),
   REDIS_URL: readEnv('REDIS_URL', ''),
+  REDIS_KEY_PREFIX: readEnv('REDIS_KEY_PREFIX', ''),
   POSTGRES_URL: readEnv('POSTGRES_URL', ''),
   SENTRY_DSN: readEnv('SENTRY_DSN', ''),
   LOG_LEVEL: readEnv('LOG_LEVEL', 'INFO'),

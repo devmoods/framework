@@ -1,5 +1,6 @@
 import { type Request } from 'express';
 
+import { config } from './config.js';
 import { requestContext } from './context.js';
 import { getLogger } from './logger.js';
 import { route } from './middleware.js';
@@ -8,7 +9,8 @@ import { type RedisClient } from './redis.js';
 const logger = getLogger();
 
 export function createEventStream<Channels extends string>(redis: RedisClient) {
-  const keyPrefix = (key: string) => `events:${key}`;
+  const keyPrefix = `${config.value.REDIS_KEY_PREFIX}events:`;
+  const withKeyPrefix = (key: string) => `${keyPrefix}${key}`;
 
   const sse = ({
     channels,
@@ -55,7 +57,7 @@ export function createEventStream<Channels extends string>(redis: RedisClient) {
       await subscriber.connect();
 
       const _channels = await channels(req);
-      await subscriber.subscribe(_channels.map(keyPrefix), (message) => {
+      await subscriber.subscribe(_channels.map(withKeyPrefix), (message) => {
         listener(JSON.parse(message));
       });
 
@@ -73,7 +75,7 @@ export function createEventStream<Channels extends string>(redis: RedisClient) {
   };
 
   const publish = (channel: Channels, message: unknown) => {
-    return redis.publish(keyPrefix(channel), JSON.stringify(message));
+    return redis.publish(withKeyPrefix(channel), JSON.stringify(message));
   };
 
   return { sse, publish };

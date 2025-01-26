@@ -1,3 +1,4 @@
+import { config } from './config.js';
 import { type RedisClient } from './redis.js';
 
 export interface CacheOptions {
@@ -23,24 +24,25 @@ export function createRedisCacheAdapter(
   redis: RedisClient,
   options: RedisCacheAdapterOptions = {},
 ): CacheAdapter {
-  const { keyPrefix = 'cache:' } = options;
-
-  const createKey = (key: string) => `${keyPrefix}${key}`;
+  const { keyPrefix = `${config.value.REDIS_KEY_PREFIX}cache:` } = options;
+  const withKeyPrefix = (key: string) => `${keyPrefix}${key}`;
 
   return {
     async get(key: string) {
-      const value = await redis.get(createKey(key));
+      const value = await redis.get(withKeyPrefix(key));
       if (value == null) {
         return null;
       }
       return JSON.parse(value);
     },
     async set(key: string, value: unknown, expires: number) {
-      await redis.set(createKey(key), JSON.stringify(value), { PX: expires });
+      await redis.set(withKeyPrefix(key), JSON.stringify(value), {
+        PX: expires,
+      });
     },
     async clear(key?: string) {
       if (key) {
-        await redis.del(createKey(key));
+        await redis.del(withKeyPrefix(key));
       }
 
       const keys = await redis.keys(`${keyPrefix}*`);

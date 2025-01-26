@@ -21,9 +21,7 @@ export const postgres = createPostgres();
 
 export const redis: ReturnType<typeof createRedis> = createRedis();
 
-export const redisCache = createCache(
-  createRedisCacheAdapter(redis, { keyPrefix: 'example:cache:' }),
-);
+export const redisCache = createCache(createRedisCacheAdapter(redis));
 
 export const memoryCache = createCache(createMemoryCacheAdapter());
 
