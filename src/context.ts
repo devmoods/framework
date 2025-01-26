@@ -3,7 +3,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { type Request, type RequestHandler } from 'express';
 import { v4 as uuid } from 'uuid';
 
-const requestContext = new AsyncLocalStorage<Map<string, any>>();
+export const requestContext = new AsyncLocalStorage<Map<string, any>>();
 
 const REQUEST_ID = 'requestId';
 

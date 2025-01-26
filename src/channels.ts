@@ -1,5 +1,6 @@
 import { type Request } from 'express';
 
+import { requestContext } from './context.js';
 import { getLogger } from './logger.js';
 import { route } from './middleware.js';
 import { type RedisClient } from './redis.js';
@@ -36,12 +37,16 @@ export function createEventStream<Channels extends string>(redis: RedisClient) {
         }
       }, 15000);
 
+      const store = requestContext.getStore();
+
       const listener = (value: unknown) => {
         try {
-          if (!res.writableEnded) {
-            res.write('event: data\n');
-            res.write(`data: ${JSON.stringify(value)}\n\n`);
-          }
+          requestContext.run(store!, () => {
+            if (!res.writableEnded) {
+              res.write('event: data\n');
+              res.write(`data: ${JSON.stringify(value)}\n\n`);
+            }
+          });
         } catch (error: any) {
           logger.error(error);
         }
@@ -58,9 +63,12 @@ export function createEventStream<Channels extends string>(redis: RedisClient) {
       logger.info('event stream subscribe', { channels: _channels });
 
       res.on('close', () => {
-        clearInterval(heartbeat);
-        subscriber.quit();
-        res.end();
+        requestContext.run(store!, () => {
+          logger.info('event stream close');
+          clearInterval(heartbeat);
+          subscriber.quit();
+          res.end();
+        });
       });
     });
   };
