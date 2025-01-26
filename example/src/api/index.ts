@@ -152,7 +152,7 @@ app.post(
       message: `New post created with title ${title}`,
     });
 
-    await eventStream.publish('posts', snakeToCamelCase(post));
+    await eventStream.publish('posts', { type: 'postsUpdated' });
     return [201, snakeToCamelCase(post)];
   }),
 );
@@ -175,6 +175,7 @@ app.put(
       return result;
     });
 
+    await eventStream.publish('posts', { type: 'postsUpdated' });
     return [200, snakeToCamelCase(post)];
   }),
 );
@@ -186,6 +187,7 @@ app.delete(
       await tx.query(sql`DELETE FROM posts WHERE id = ${params.id}`);
     });
 
+    await eventStream.publish('posts', { type: 'postsUpdated' });
     return 204;
   }),
 );

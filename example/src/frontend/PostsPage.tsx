@@ -16,7 +16,7 @@ import { Link } from 'react-router';
 import { useCurrentUser, VerifyEmailBanner } from './Auth.js';
 import { fetch } from './fetch.js';
 import { Logo } from './Logo.js';
-import { Updates } from './Updates.js';
+import { useEventSource } from './useEventSource.js';
 import { jsonStringifyFormData, useForm } from './useForm.js';
 
 interface PostRecord {
@@ -51,7 +51,11 @@ function Header() {
 
 export function PostsPage() {
   const counter = useCounter();
-  const { data: posts, error } = useQuery(
+  const {
+    data: posts,
+    error,
+    refetch,
+  } = useQuery(
     (signal) => {
       return fetch<PostRecord[]>('/posts', {
         signal,
@@ -59,6 +63,14 @@ export function PostsPage() {
     },
     [counter.value],
   );
+
+  useEventSource('/api/updates', {
+    onMessage(message) {
+      if (message.type === 'postsUpdated') {
+        refetch();
+      }
+    },
+  });
 
   if (error) {
     throw error;
@@ -89,8 +101,6 @@ export function PostsPage() {
       <div className="dmk-padding-top-xl">
         <PostEditor post={null} onSubmit={counter.increase} />
       </div>
-
-      <Updates />
     </div>
   );
 }
