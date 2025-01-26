@@ -24,7 +24,6 @@ export function createEventStream<Channels extends string>(redis: RedisClient) {
 
       res.writeHead(200, headers);
       res.write('retry: 15000\n');
-      res.write('data: Hello, world!\n\n');
 
       const heartbeat = setInterval(() => {
         try {
