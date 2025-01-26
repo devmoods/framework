@@ -11,6 +11,7 @@ import {
   validateQuery,
   generateCsrfToken,
   csrf,
+  createEventStream,
 } from '@devmoods/express-extras';
 import { createSsrMiddleware } from '@devmoods/express-extras/vite/ssr';
 import { snakeToCamelCase } from '@devmoods/fetch';
@@ -53,53 +54,16 @@ app.get(
   }),
 );
 
+const eventStream = createEventStream<'posts' | `user:${string}`>(redis);
+
 app.get(
   '/api/updates',
-  route(async (req, res) => {
-    const headers = {
-      'Content-Type': 'text/event-stream',
-      'Cache-Control': 'no-cache',
-      Connection: 'keep-alive',
-    };
-
-    res.writeHead(200, headers);
-    res.write('retry: 15000\n');
-    res.write('data: Hello, world!\n\n');
-
-    const heartbeat = setInterval(() => {
-      try {
-        if (!res.writableEnded) {
-          res.write('event: heartbeat\n');
-          res.write('data: ping\n\n');
-        }
-      } catch (error: any) {
-        logger.error(error);
-      }
-    }, 15000);
-
-    const listener = (value: unknown) => {
-      try {
-        if (!res.writableEnded) {
-          res.write('event: data\n');
-          res.write(`data: ${JSON.stringify(value)}\n\n`);
-        }
-      } catch (error: any) {
-        logger.error(error);
-      }
-    };
-
-    const subscriber = redis.duplicate();
-    await subscriber.connect();
-
-    await subscriber.subscribe('sse:data', (message) => {
-      listener(JSON.parse(message));
-    });
-
-    res.on('close', () => {
-      clearInterval(heartbeat);
-      subscriber.quit();
-      res.end();
-    });
+  eventStream.sse({
+    channels() {
+      const user = auth.useCurrentUser();
+      const publicChannels = ['posts'];
+      return user ? [...publicChannels, `user:${user.id}`] : publicChannels;
+    },
   }),
 );
 
@@ -188,7 +152,7 @@ app.post(
       message: `New post created with title ${title}`,
     });
 
-    await redis.publish('sse:data', JSON.stringify(snakeToCamelCase(post)));
+    await eventStream.publish('posts', snakeToCamelCase(post));
     return [201, snakeToCamelCase(post)];
   }),
 );
