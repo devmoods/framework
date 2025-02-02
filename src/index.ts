@@ -1,6 +1,7 @@
 /* c8 ignore next 100 */
 export * from './auth.js';
 export * from './cache.js';
+export * from './cookie-consent.js';
 export * from './channels.js';
 export * from './cli.js';
 export * from './config.js';
