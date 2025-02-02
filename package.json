@@ -54,15 +54,15 @@
   ],
   "license": "ISC",
   "devDependencies": {
-    "arktype": "^2.0.2",
     "@devmoods/eslint-config": "^2.6.0",
     "@types/koa-compose": "^3.2.8",
-    "@types/node": "22.10.10",
+    "@types/node": "22.13.0",
     "@types/supertest": "^6.0.2",
     "@vitejs/plugin-react": "^4.3.4",
     "@vitest/coverage-v8": "^3.0.4",
+    "arktype": "^2.0.4",
     "cookiejar": "^2.1.4",
-    "eslint": "^9.18.0",
+    "eslint": "^9.19.0",
     "faktory-worker": "^4.6.0",
     "prettier": "3.4.2",
     "supertest": "7.0.0",
@@ -75,8 +75,8 @@
   },
   "dependencies": {
     "@devmoods/fetch": "^4.0.1",
-    "@sentry/node": "^8.51.0",
-    "@sentry/profiling-node": "^8.51.0",
+    "@sentry/node": "^8.53.0",
+    "@sentry/profiling-node": "^8.53.0",
     "@types/bcrypt": "^5.0.2",
     "@types/cookie-parser": "^1.4.8",
     "@types/express": "^5.0.0",
@@ -100,7 +100,7 @@
     "pg": "^8.13.1",
     "redis": "^4.7.0",
     "sonda": "^0.7.1",
-    "sql-formatter": "^15.4.9",
+    "sql-formatter": "^15.4.10",
     "uuid": "^11.0.5"
   },
   "prettier": {
@@ -108,9 +108,9 @@
   },
   "peerDependencies": {
     "@vitejs/plugin-react": ">=4.3.4",
+    "arktype": ">=2.0.2",
     "faktory-worker": ">=4.5.1",
-    "vite": ">=6.0.5",
-    "arktype": ">=2.0.2"
+    "vite": ">=6.0.5"
   },
   "engines": {
     "node": ">=20 <24"
