@@ -108,7 +108,7 @@
   },
   "peerDependencies": {
     "@vitejs/plugin-react": ">=4.3.4",
-    "arktype": ">=2.0.2",
+    "arktype": ">=2.0.0",
     "faktory-worker": ">=4.5.1",
     "vite": ">=6.0.5"
   },
