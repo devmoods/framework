@@ -24,7 +24,7 @@ import {
   VerifyMagicLink,
 } from './Auth.js';
 import { Logo } from './Logo.js';
-import { PostsPage } from './PostsPage.js';
+import { PostsPage, Subscribed } from './PostsPage.js';
 
 const theme = createTheme({});
 
@@ -71,6 +71,10 @@ export const routes: RouteObject[] = [
   {
     path: 'verify/email',
     element: <VerifyEmail />,
+  },
+  {
+    path: 'subscribed',
+    element: <Subscribed />,
   },
   {
     path: '/auth',

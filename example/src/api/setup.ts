@@ -8,11 +8,14 @@ import {
   createRedisCacheAdapter,
   createSlack,
   extendConfig,
+  readEnv,
 } from '@devmoods/express-extras';
 
 export const config = extendConfig({
   FOO: 'BAR',
   IS_EXAMPLE: true,
+  STRIPE_SECRET_KEY: readEnv('STRIPE_SECRET_KEY', ''),
+  STRIPE_WEBHOOK_SECRET: readEnv('STRIPE_WEBHOOK_SECRET', ''),
 });
 
 export const email = createEmail();

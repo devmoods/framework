@@ -1,0 +1,207 @@
+import {
+  BadRequest,
+  getLogger,
+  route,
+  validateBody,
+} from '@devmoods/express-extras';
+import express, { Router } from 'express';
+import Stripe from 'stripe';
+
+import { auth } from './auth.js';
+import { config, postgres } from './setup.js';
+import { getUserByStripeCustomerId, updateStripeCustomer } from './users.js';
+
+let _stripe: Stripe;
+function getStripe() {
+  if (!_stripe) {
+    _stripe = new Stripe(config.value.STRIPE_SECRET_KEY);
+  }
+  return _stripe;
+}
+
+const logger = getLogger();
+
+export const router = Router();
+
+router.get(
+  '/success',
+  auth.middleware(),
+  route(async () => {
+    const user = auth.useCurrentUser()!;
+    const stripeCustomerId = user.stripeCustomerId!;
+    await updateStripeSubscription(stripeCustomerId);
+    logger.info('stripe success', { user: user.id, stripeCustomerId });
+    return 200;
+  }),
+);
+
+router.post(
+  '/',
+  auth.middleware(),
+  validateBody({
+    properties: {
+      plan: { type: 'string' },
+    },
+    required: ['plan'],
+  }),
+  route<{ plan: string }>(async () => {
+    const user = auth.useCurrentUser()!;
+
+    const stripe = getStripe();
+
+    let stripeCustomerId = user.stripeCustomerId;
+
+    if (!stripeCustomerId) {
+      const customer = await stripe.customers.create({
+        email: user.email,
+        metadata: {
+          userId: user.id,
+        },
+      });
+
+      await postgres.transaction(async (tx) => {
+        await updateStripeCustomer(tx, user.id, customer.id, {});
+      });
+
+      stripeCustomerId = customer.id;
+    }
+
+    const checkout = await stripe.checkout.sessions.create({
+      customer: stripeCustomerId,
+      mode: 'subscription',
+      success_url: `${config.value.PUBLIC_URL}/subscribed`,
+      line_items: [
+        {
+          price: 'price_1QoVV2R6famB6VBhg71CyZoF',
+          quantity: 1,
+        },
+      ],
+    });
+
+    return [201, { url: checkout.url }];
+  }),
+);
+
+router.post(
+  '/stripe/webhook',
+  express.raw({ type: 'application/json' }),
+  route(async (req) => {
+    const body = req.body;
+    const signature = req.headers['stripe-signature'];
+
+    if (typeof signature !== 'string') {
+      throw BadRequest('Invalid signature');
+    }
+
+    const stripe = getStripe();
+
+    let event: Stripe.Event;
+
+    try {
+      event = stripe.webhooks.constructEvent(
+        body as string,
+        signature,
+        config.value.STRIPE_WEBHOOK_SECRET,
+      );
+      await processEvent(event);
+    } catch (err: any) {
+      logger.error(err);
+    }
+
+    return {
+      received: true,
+    };
+  }),
+);
+
+const allowedEvents: Stripe.Event.Type[] = [
+  'checkout.session.completed',
+  'customer.subscription.created',
+  'customer.subscription.updated',
+  'customer.subscription.deleted',
+  'customer.subscription.paused',
+  'customer.subscription.resumed',
+  'customer.subscription.pending_update_applied',
+  'customer.subscription.pending_update_expired',
+  'customer.subscription.trial_will_end',
+  'invoice.paid',
+  'invoice.payment_failed',
+  'invoice.payment_action_required',
+  'invoice.upcoming',
+  'invoice.marked_uncollectible',
+  'invoice.payment_succeeded',
+  'payment_intent.succeeded',
+  'payment_intent.payment_failed',
+  'payment_intent.canceled',
+];
+
+async function processEvent(event: Stripe.Event) {
+  if (!allowedEvents.includes(event.type)) {
+    return;
+  }
+
+  const { customer: customerId } = event?.data?.object as {
+    customer: string; // Sadly TypeScript does not know this
+  };
+
+  if (typeof customerId !== 'string') {
+    throw new Error(
+      `Stripe customer ID isn't string.\nEvent type: ${event.type}`,
+    );
+  }
+
+  return await updateStripeSubscription(customerId);
+}
+
+export async function updateStripeSubscription(customerId: string) {
+  const stripe = getStripe();
+
+  logger.info('updateStripeSubscription', { customerId });
+
+  // Fetch latest subscription data from Stripe
+  const subscriptions = await stripe.subscriptions.list({
+    customer: customerId,
+    limit: 1,
+    status: 'all',
+    expand: ['data.default_payment_method'],
+  });
+
+  logger.info('updateStripeSubscription.subscriptions', { subscriptions });
+
+  if (subscriptions.data.length === 0) {
+    const subData = { status: 'none' };
+    await postgres.transaction(async (tx) => {
+      const user = await getUserByStripeCustomerId(tx, customerId);
+      await updateStripeCustomer(tx, user.id, customerId, subData);
+    });
+    return subData;
+  }
+
+  // Only support single subscription per customer
+  const subscription = subscriptions.data[0];
+
+  // Store complete subscription state
+  const subData = {
+    subscriptionId: subscription.id,
+    status: subscription.status,
+    priceId: subscription.items.data[0].price.id,
+    currentPeriodEnd: subscription.current_period_end,
+    currentPeriodStart: subscription.current_period_start,
+    cancelAtPeriodEnd: subscription.cancel_at_period_end,
+    paymentMethod:
+      subscription.default_payment_method &&
+      typeof subscription.default_payment_method !== 'string'
+        ? {
+            brand: subscription.default_payment_method.card?.brand ?? null,
+            last4: subscription.default_payment_method.card?.last4 ?? null,
+          }
+        : null,
+  };
+
+  await postgres.transaction(async (tx) => {
+    const user = await getUserByStripeCustomerId(tx, customerId);
+    await updateStripeCustomer(tx, user.id, customerId, subData);
+  });
+
+  return subData;
+}

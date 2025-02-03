@@ -12,6 +12,8 @@ interface Users {
   is_superuser: boolean;
   created_at: Date;
   updated_at: Date;
+  stripe_customer_id: string | null;
+  stripe_subscription: Record<string, any> | null;
 }
 
 interface Posts {

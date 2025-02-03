@@ -7,13 +7,14 @@ import {
   Stack,
   useCounter,
   useModal,
+  useMutation,
   useQuery,
 } from '@devmoods/ui';
 import { useTransition } from 'react';
 import { Helmet } from 'react-helmet-async';
 import { Link } from 'react-router';
 
-import { useCurrentUser, VerifyEmailBanner } from './Auth.js';
+import { SignedIn, useCurrentUser, VerifyEmailBanner } from './Auth.js';
 import { fetch } from './fetch.js';
 import { Logo } from './Logo.js';
 import { useEventSource } from './useEventSource.js';
@@ -80,6 +81,9 @@ export function PostsPage() {
     <div>
       <Helmet title="Posts" />
       <Header />
+      <SignedIn>
+        <SubscriptionBanner />
+      </SignedIn>
       <Stack className="dmk-margin-top-m" spacing="l">
         <VerifyEmailBanner />
         {posts?.length === 0 && <div>No posts</div>}
@@ -223,4 +227,45 @@ export function PostEditorModal({
       )}
     </>
   );
+}
+
+function SubscriptionBanner() {
+  const currentUser = useCurrentUser();
+
+  if (currentUser) {
+    return null;
+  }
+
+  return <SubscribeButton />;
+}
+
+function SubscribeButton() {
+  const mutation = useMutation(async () => {
+    const response = await fetch<{ url: string }>('/subscriptions', {
+      method: 'POST',
+      body: JSON.stringify({
+        plan: 'pro',
+      }),
+    });
+
+    const { url } = response.jsonData!;
+
+    window.location.href = url;
+  });
+
+  return <Button onClick={mutation.mutate}>Subscribe</Button>;
+}
+
+export function Subscribed() {
+  useQuery(async (signal) => {
+    const response = await fetch('/subscriptions/success', {
+      signal,
+    });
+
+    if (response.ok) {
+      return response.jsonData;
+    }
+  }, []);
+
+  return <div>Subscribed</div>;
 }

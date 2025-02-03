@@ -21,9 +21,9 @@ import express from 'express';
 import { auth, sendEmailVerification } from './auth.js';
 import { pingJob, postSlackMessageJob } from './jobs.js';
 import { postgres, redis } from './setup.js';
+import { router as subscriptionsRouter } from './subscriptions.js';
 import { createUser, filterUser } from './users.js';
 import { type DB } from '../types/db.js';
-
 export const app = express();
 
 const logger = getLogger();
@@ -38,6 +38,7 @@ app.use(auth.before());
 
 app.use('/api/docs', createDocsRouter(app, { version: 1 }));
 app.use('/api/auth', auth.createRouter());
+app.use('/api/subscriptions', subscriptionsRouter);
 
 app.get(
   '/csrf',

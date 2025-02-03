@@ -26,7 +26,7 @@ export function filterUser(user: User) {
 
 async function _findUserByAttribute(
   connection: Connection,
-  attribute: 'id' | 'email',
+  attribute: 'id' | 'email' | 'stripe_customer_id',
   value: string,
 ) {
   const user = await connection.first<
@@ -38,6 +38,7 @@ async function _findUserByAttribute(
       | 'password'
       | 'email_verified_at'
       | 'is_superuser'
+      | 'stripe_customer_id'
     >
   >(sql`
     SELECT
@@ -46,7 +47,8 @@ async function _findUserByAttribute(
       users.name,
       users.password,
       users.email_verified_at,
-      users.is_superuser
+      users.is_superuser,
+      users.stripe_customer_id
     FROM users
     WHERE ${sql.identifier(attribute)} = ${value}
   `);
@@ -62,6 +64,7 @@ async function _findUserByAttribute(
     password: user.password,
     isEmailVerified: user.email_verified_at != null,
     isSuperuser: user.is_superuser,
+    stripeCustomerId: user.stripe_customer_id,
   };
 }
 
@@ -157,4 +160,36 @@ export async function setLastLoginAt(
     })}
     WHERE id = ${userId}
   `);
+}
+
+export async function updateStripeCustomer(
+  connection: Connection,
+  userId: string,
+  stripeCustomerId: string,
+  subscriptionData: Record<string, any>,
+): Promise<void> {
+  const result = await connection.query(sql`
+    UPDATE users
+    SET ${sql.spreadUpdate({
+      stripe_customer_id: stripeCustomerId,
+      stripe_subscription: subscriptionData,
+      updated_at: new Date(),
+    })}
+    WHERE id = ${userId}
+  `);
+
+  if (result.rowCount === 0) {
+    throw new Error('Failed to update password');
+  }
+}
+
+export function getUserByStripeCustomerId(
+  connection: Connection,
+  stripeCustomerId: string,
+) {
+  return _findUserByAttribute(
+    connection,
+    'stripe_customer_id',
+    stripeCustomerId,
+  );
 }
