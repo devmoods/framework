@@ -1,5 +1,6 @@
 import {
   BadRequest,
+  csrf,
   getLogger,
   route,
   validateBody,
@@ -82,8 +83,10 @@ router.post(
   }),
 );
 
-router.post(
-  '/stripe/webhook',
+export const stripeWebhookRouter = Router();
+stripeWebhookRouter.post(
+  '/',
+  csrf({ excempt: true }),
   express.raw({ type: 'application/json' }),
   route(async (req) => {
     const body = req.body;
@@ -104,8 +107,10 @@ router.post(
         config.value.STRIPE_WEBHOOK_SECRET,
       );
       await processEvent(event);
+      logger.info('stripe webhook processed', { event });
     } catch (err: any) {
       logger.error(err);
+      throw err;
     }
 
     return {

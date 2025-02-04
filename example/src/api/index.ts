@@ -12,6 +12,7 @@ import {
   generateCsrfToken,
   csrf,
   createEventStream,
+  jsonParser,
 } from '@devmoods/express-extras';
 import { createSsrMiddleware } from '@devmoods/express-extras/vite/ssr';
 import { snakeToCamelCase } from '@devmoods/fetch';
@@ -21,7 +22,10 @@ import express from 'express';
 import { auth, sendEmailVerification } from './auth.js';
 import { pingJob, postSlackMessageJob } from './jobs.js';
 import { postgres, redis } from './setup.js';
-import { router as subscriptionsRouter } from './subscriptions.js';
+import {
+  stripeWebhookRouter,
+  router as subscriptionsRouter,
+} from './subscriptions.js';
 import { createUser, filterUser } from './users.js';
 import { type DB } from '../types/db.js';
 export const app = express();
@@ -30,11 +34,21 @@ const logger = getLogger();
 
 app.set('trust proxy', true);
 
-// Enable CSRF protection
-app.use(before({ csrf: true }));
+app.use(
+  before({
+    // Enable CSRF protection
+    csrf: true,
+    // Disable default JSON parsing for the stripe webhooks, enabled for /api below
+    json: false,
+  }),
+);
 
 // Set the current user on all requests
 app.use(auth.before());
+
+app.use('/webhooks/stripe', stripeWebhookRouter);
+
+app.use('/api', jsonParser());
 
 app.use('/api/docs', createDocsRouter(app, { version: 1 }));
 app.use('/api/auth', auth.createRouter());
