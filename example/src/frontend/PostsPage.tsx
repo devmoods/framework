@@ -7,7 +7,6 @@ import {
   Stack,
   useCounter,
   useModal,
-  useMutation,
   useQuery,
 } from '@devmoods/ui';
 import { useTransition } from 'react';
@@ -17,6 +16,7 @@ import { Link } from 'react-router';
 import { SignedIn, useCurrentUser, VerifyEmailBanner } from './Auth.js';
 import { fetch } from './fetch.js';
 import { Logo } from './Logo.js';
+import { SubscriptionBanner } from './SubscriptionPlans.js';
 import { useEventSource } from './useEventSource.js';
 import { jsonStringifyFormData, useForm } from './useForm.js';
 
@@ -40,7 +40,8 @@ function Header() {
       <Logo />
       {currentUser ? (
         <div>
-          Logged in as <strong>{currentUser.email}</strong>.{' '}
+          Logged in as <strong>{currentUser.email}</strong>
+          {currentUser.isPremium && '⭐️'}.{' '}
           <a href="/api/auth/logout">Sign out</a>
         </div>
       ) : (
@@ -82,7 +83,9 @@ export function PostsPage() {
       <Helmet title="Posts" />
       <Header />
       <SignedIn>
-        <SubscriptionBanner />
+        <div className="dmk-padding-top-m">
+          <SubscriptionBanner />
+        </div>
       </SignedIn>
       <Stack className="dmk-margin-top-m" spacing="l">
         <VerifyEmailBanner />
@@ -227,45 +230,4 @@ export function PostEditorModal({
       )}
     </>
   );
-}
-
-function SubscriptionBanner() {
-  const currentUser = useCurrentUser();
-
-  if (currentUser) {
-    return null;
-  }
-
-  return <SubscribeButton />;
-}
-
-function SubscribeButton() {
-  const mutation = useMutation(async () => {
-    const response = await fetch<{ url: string }>('/subscriptions', {
-      method: 'POST',
-      body: JSON.stringify({
-        plan: 'pro',
-      }),
-    });
-
-    const { url } = response.jsonData!;
-
-    window.location.href = url;
-  });
-
-  return <Button onClick={mutation.mutate}>Subscribe</Button>;
-}
-
-export function Subscribed() {
-  useQuery(async (signal) => {
-    const response = await fetch('/subscriptions/success', {
-      signal,
-    });
-
-    if (response.ok) {
-      return response.jsonData;
-    }
-  }, []);
-
-  return <div>Subscribed</div>;
 }

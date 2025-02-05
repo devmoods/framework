@@ -16,6 +16,7 @@ interface Window {
           name: string;
           email: string;
           isEmailVerified: boolean;
+          isPremium: boolean;
         }
       | undefined;
   };

@@ -8,6 +8,7 @@ import {
   Panel,
   Stack,
   ThemeProvider,
+  ToastProvider,
   createTheme,
 } from '@devmoods/ui';
 import { type ReactNode, StrictMode } from 'react';
@@ -24,7 +25,8 @@ import {
   VerifyMagicLink,
 } from './Auth.js';
 import { Logo } from './Logo.js';
-import { PostsPage, Subscribed } from './PostsPage.js';
+import { PostsPage } from './PostsPage.js';
+import { SubscriptionSuccessPage } from './SubscriptionSuccessPage.js';
 
 const theme = createTheme({});
 
@@ -74,7 +76,7 @@ export const routes: RouteObject[] = [
   },
   {
     path: 'subscribed',
-    element: <Subscribed />,
+    element: <SubscriptionSuccessPage />,
   },
   {
     path: '/auth',
@@ -117,7 +119,9 @@ export function Root({ children, helmetContext }: RootProps) {
       <HelmetProvider context={helmetContext}>
         <ErrorBoundary>
           <Helmet titleTemplate="%s - express-extras" />
-          <ThemeProvider theme={theme}>{children}</ThemeProvider>
+          <ThemeProvider theme={theme}>
+            <ToastProvider>{children}</ToastProvider>
+          </ThemeProvider>
         </ErrorBoundary>
       </HelmetProvider>
     </StrictMode>

@@ -36,16 +36,41 @@ router.get(
   }),
 );
 
+const PLANS = {
+  standard_monthly: {
+    name: 'Standard monthly',
+  },
+  standard_yearly: {
+    name: 'Standard yearly',
+  },
+} as const;
+
+router.get(
+  '/plans',
+  route(async () => {
+    return Object.entries(PLANS).map(([key, value]) => {
+      return {
+        key,
+        name: value.name,
+      };
+    });
+  }),
+);
+
 router.post(
   '/',
   auth.middleware(),
   validateBody({
+    type: 'object',
     properties: {
-      plan: { type: 'string' },
+      plan: {
+        type: 'string',
+        enum: Object.keys(PLANS),
+      },
     },
     required: ['plan'],
   }),
-  route<{ plan: string }>(async () => {
+  route<{ plan: string }>(async (req) => {
     const user = auth.useCurrentUser()!;
 
     const stripe = getStripe();
@@ -67,13 +92,18 @@ router.post(
       stripeCustomerId = customer.id;
     }
 
+    const prices = await stripe.prices.list({
+      lookup_keys: [req.body.plan],
+      expand: ['data.product'],
+    });
+
     const checkout = await stripe.checkout.sessions.create({
       customer: stripeCustomerId,
       mode: 'subscription',
       success_url: `${config.value.PUBLIC_URL}/subscribed`,
       line_items: [
         {
-          price: 'price_1QoVV2R6famB6VBhg71CyZoF',
+          price: prices.data[0].id,
           quantity: 1,
         },
       ],
@@ -146,7 +176,7 @@ async function processEvent(event: Stripe.Event) {
   }
 
   const { customer: customerId } = event?.data?.object as {
-    customer: string; // Sadly TypeScript does not know this
+    customer: string;
   };
 
   if (typeof customerId !== 'string') {

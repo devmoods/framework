@@ -21,6 +21,7 @@ export function filterUser(user: User) {
     email: user.email,
     isEmailVerified: user.isEmailVerified,
     isSuperuser: user.isSuperuser,
+    isPremium: user.stripeSubscription != null,
   };
 }
 
@@ -39,6 +40,7 @@ async function _findUserByAttribute(
       | 'email_verified_at'
       | 'is_superuser'
       | 'stripe_customer_id'
+      | 'stripe_subscription'
     >
   >(sql`
     SELECT
@@ -48,7 +50,8 @@ async function _findUserByAttribute(
       users.password,
       users.email_verified_at,
       users.is_superuser,
-      users.stripe_customer_id
+      users.stripe_customer_id,
+      users.stripe_subscription
     FROM users
     WHERE ${sql.identifier(attribute)} = ${value}
   `);
@@ -65,6 +68,7 @@ async function _findUserByAttribute(
     isEmailVerified: user.email_verified_at != null,
     isSuperuser: user.is_superuser,
     stripeCustomerId: user.stripe_customer_id,
+    stripeSubscription: user.stripe_subscription,
   };
 }
 
