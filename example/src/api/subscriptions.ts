@@ -9,7 +9,7 @@ import express, { Router } from 'express';
 import Stripe from 'stripe';
 
 import { auth } from './auth.js';
-import { config, postgres } from './setup.js';
+import { config, postgres, redisCache } from './setup.js';
 import { getUserByStripeCustomerId, updateStripeCustomer } from './users.js';
 
 let _stripe: Stripe;
@@ -36,52 +36,10 @@ router.get(
   }),
 );
 
-const PLANS = {
-  standard_monthly: {
-    name: 'Standard monthly',
-  },
-  standard_yearly: {
-    name: 'Standard yearly',
-  },
-} as const;
-
 router.get(
   '/plans',
   route(async () => {
-    return [
-      {
-        id: 'standard',
-        name: 'Standard',
-        prices: [
-          {
-            id: 'standard_monthly',
-            value: 129,
-            currency: 'NOK',
-          },
-          {
-            id: 'standard_yearly',
-            value: 1290,
-            currency: 'NOK',
-          },
-        ],
-      },
-      {
-        id: 'premium',
-        name: 'Premium',
-        prices: [
-          {
-            id: 'premium_monthly',
-            value: 349,
-            currency: 'NOK',
-          },
-          {
-            id: 'premium_yearly',
-            value: 3490,
-            currency: 'NOK',
-          },
-        ],
-      },
-    ];
+    return getPlans();
   }),
 );
 
@@ -91,15 +49,20 @@ router.post(
   validateBody({
     type: 'object',
     properties: {
-      plan: {
-        type: 'string',
-        enum: Object.keys(PLANS),
-      },
+      plan: { type: 'string' },
     },
     required: ['plan'],
   }),
   route<{ plan: string }>(async (req) => {
     const user = auth.useCurrentUser()!;
+
+    const planKey = req.body.plan;
+    const plans = await getPlans();
+    const validPlanKeys = plans.flatMap((plan) => plan.prices.map((p) => p.id));
+
+    if (!validPlanKeys.includes(planKey)) {
+      throw BadRequest(`Invalid plan: ${planKey}`);
+    }
 
     const stripe = getStripe();
 
@@ -120,10 +83,9 @@ router.post(
       stripeCustomerId = customer.id;
     }
 
-    const prices = await stripe.prices.list({
-      lookup_keys: [req.body.plan],
-      expand: ['data.product'],
-    });
+    const price = plans
+      .flatMap((plan) => plan.prices)
+      .find((p) => p.id === planKey)!;
 
     const checkout = await stripe.checkout.sessions.create({
       customer: stripeCustomerId,
@@ -131,7 +93,7 @@ router.post(
       success_url: `${config.value.PUBLIC_URL}/subscribed`,
       line_items: [
         {
-          price: prices.data[0].id,
+          price: price.id,
           quantity: 1,
         },
       ],
@@ -267,4 +229,32 @@ export async function updateStripeSubscription(customerId: string) {
   });
 
   return subData;
+}
+
+function getPlans() {
+  const stripe = getStripe();
+  return redisCache.wrap('plans', { expiresMs: 1000 * 60 * 60 }, async () => {
+    const products = await stripe.products.list({
+      active: true,
+      expand: ['data.default_price'],
+    });
+
+    const prices = await stripe.prices.list({});
+
+    return products.data.map((product) => {
+      const productPrices = prices.data.filter(
+        (price) => price.product === product.id,
+      );
+
+      return {
+        id: product.id,
+        name: product.name,
+        prices: productPrices.map((price) => ({
+          id: price.lookup_key || price.id,
+          value: (price.unit_amount || 0) / 100,
+          currency: price.currency.toUpperCase(),
+        })),
+      };
+    });
+  });
 }

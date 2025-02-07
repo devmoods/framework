@@ -19,8 +19,8 @@ function PricingTable({ plans }: { plans: SubscriptionPlan[] }) {
   return (
     <Stack horizontal>
       {plans.map((plan) => (
-        <Panel elevation="1">
-          <Stack key={plan.id}>
+        <Panel key={plan.id} elevation="1">
+          <Stack>
             <h2 className="dmk-text-title2">{plan.name}</h2>
             <Stack horizontal>
               {plan.prices.map((price, i) => (
