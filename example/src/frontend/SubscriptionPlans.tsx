@@ -3,34 +3,51 @@ import { type ReactNode } from 'react';
 
 import { useCurrentUser } from './Auth.js';
 import { fetch } from './fetch.js';
+import { type SubscriptionPlan } from '../types/api.js';
 
-export function SubscriptionBanner() {
+export function SubscriptionBanner({ plans }: { plans: SubscriptionPlan[] }) {
   const currentUser = useCurrentUser();
 
   if (currentUser?.isPremium) {
     return null;
   }
 
-  return <PricingTable />;
+  return <PricingTable plans={plans} />;
 }
 
-function PricingTable() {
+function PricingTable({ plans }: { plans: SubscriptionPlan[] }) {
   return (
-    <Panel elevation="2">
-      <Stack horizontal>
-        <SubscribeButton plan="standard_monthly">Monthly</SubscribeButton>
-        <SubscribeButton plan="standard_yearly">Yearly</SubscribeButton>
-      </Stack>
-    </Panel>
+    <Stack horizontal>
+      {plans.map((plan) => (
+        <Panel elevation="1">
+          <Stack key={plan.id}>
+            <h2 className="dmk-text-title2">{plan.name}</h2>
+            <Stack horizontal>
+              {plan.prices.map((price, i) => (
+                <SubscribeButton
+                  key={price.id}
+                  plan={price.id}
+                  primary={i === 0}
+                >
+                  {price.value} {price.currency}
+                </SubscribeButton>
+              ))}
+            </Stack>
+          </Stack>
+        </Panel>
+      ))}
+    </Stack>
   );
 }
 
 function SubscribeButton({
   children,
   plan = 'standard_monthly',
+  primary = false,
 }: {
   children: ReactNode;
   plan?: string;
+  primary?: boolean;
 }) {
   const toast = useToast();
   const mutation = useMutation(async () => {
@@ -51,5 +68,13 @@ function SubscribeButton({
     }
   });
 
-  return <Button onClick={mutation.mutate}>{children}</Button>;
+  return (
+    <Button
+      onClick={mutation.mutate}
+      size="m"
+      variant={primary ? 'contained' : 'outlined'}
+    >
+      {children}
+    </Button>
+  );
 }

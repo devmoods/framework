@@ -11,7 +11,7 @@ import {
 } from '@devmoods/ui';
 import { useTransition } from 'react';
 import { Helmet } from 'react-helmet-async';
-import { Link } from 'react-router';
+import { Link, useLoaderData } from 'react-router';
 
 import { SignedIn, useCurrentUser, VerifyEmailBanner } from './Auth.js';
 import { fetch } from './fetch.js';
@@ -19,6 +19,7 @@ import { Logo } from './Logo.js';
 import { SubscriptionBanner } from './SubscriptionPlans.js';
 import { useEventSource } from './useEventSource.js';
 import { jsonStringifyFormData, useForm } from './useForm.js';
+import { type SubscriptionPlan } from '../types/api.js';
 
 interface PostRecord {
   id: string;
@@ -52,6 +53,8 @@ function Header() {
 }
 
 export function PostsPage() {
+  const data = useLoaderData<{ plans: SubscriptionPlan[] }>();
+
   const counter = useCounter();
   const {
     data: posts,
@@ -84,7 +87,7 @@ export function PostsPage() {
       <Header />
       <SignedIn>
         <div className="dmk-padding-top-m">
-          <SubscriptionBanner />
+          <SubscriptionBanner plans={data.plans} />
         </div>
       </SignedIn>
       <Stack className="dmk-margin-top-m" spacing="l">

@@ -24,6 +24,7 @@ import {
   VerifyEmail,
   VerifyMagicLink,
 } from './Auth.js';
+import { fetch } from './fetch.js';
 import { Logo } from './Logo.js';
 import { PostsPage } from './PostsPage.js';
 import { SubscriptionSuccessPage } from './SubscriptionSuccessPage.js';
@@ -67,6 +68,11 @@ function AuthRoot() {
 export const routes: RouteObject[] = [
   {
     path: '/',
+    loader: async () => {
+      const response = await fetch('/subscriptions/plans');
+      const plans = response.jsonData!;
+      return { plans };
+    },
     element: <PostsPage />,
     errorElement: <ErrorElement />,
   },

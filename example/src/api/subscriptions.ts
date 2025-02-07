@@ -48,12 +48,40 @@ const PLANS = {
 router.get(
   '/plans',
   route(async () => {
-    return Object.entries(PLANS).map(([key, value]) => {
-      return {
-        key,
-        name: value.name,
-      };
-    });
+    return [
+      {
+        id: 'standard',
+        name: 'Standard',
+        prices: [
+          {
+            id: 'standard_monthly',
+            value: 129,
+            currency: 'NOK',
+          },
+          {
+            id: 'standard_yearly',
+            value: 1290,
+            currency: 'NOK',
+          },
+        ],
+      },
+      {
+        id: 'premium',
+        name: 'Premium',
+        prices: [
+          {
+            id: 'premium_monthly',
+            value: 349,
+            currency: 'NOK',
+          },
+          {
+            id: 'premium_yearly',
+            value: 3490,
+            currency: 'NOK',
+          },
+        ],
+      },
+    ];
   }),
 );
 
