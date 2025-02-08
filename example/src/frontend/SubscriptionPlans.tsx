@@ -8,7 +8,7 @@ import { type SubscriptionPlan } from '../types/api.js';
 export function SubscriptionBanner({ plans }: { plans: SubscriptionPlan[] }) {
   const currentUser = useCurrentUser();
 
-  if (currentUser?.isPremium) {
+  if (currentUser?.subscriptionPlan) {
     return null;
   }
 

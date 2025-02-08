@@ -42,7 +42,7 @@ function Header() {
       {currentUser ? (
         <div>
           Logged in as <strong>{currentUser.email}</strong>
-          {currentUser.isPremium && '⭐️'}.{' '}
+          {currentUser.subscriptionPlan === 'premium' && '⭐️'}.{' '}
           <a href="/api/auth/logout">Sign out</a>
         </div>
       ) : (

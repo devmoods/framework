@@ -21,7 +21,7 @@ export function filterUser(user: User) {
     email: user.email,
     isEmailVerified: user.isEmailVerified,
     isSuperuser: user.isSuperuser,
-    isPremium: user.stripeSubscription != null,
+    subscriptionPlan: user.subscriptionPlan,
   };
 }
 
@@ -69,6 +69,8 @@ async function _findUserByAttribute(
     isSuperuser: user.is_superuser,
     stripeCustomerId: user.stripe_customer_id,
     stripeSubscription: user.stripe_subscription,
+    subscriptionPlan:
+      Object.keys(user.stripe_subscription ?? {}).length > 0 ? 'premium' : null,
   };
 }
 

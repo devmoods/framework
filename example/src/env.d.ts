@@ -1,5 +1,7 @@
 /// <reference types="vite/client" />
 
+import { type User } from './types/api.js';
+
 interface ImportMetaEnv {
   readonly VITE_SENTRY_DSN: string;
 }
@@ -10,14 +12,6 @@ interface ImportMeta {
 
 interface Window {
   readonly store: {
-    user:
-      | {
-          id: string;
-          name: string;
-          email: string;
-          isEmailVerified: boolean;
-          isPremium: boolean;
-        }
-      | undefined;
+    user: User | undefined;
   };
 }

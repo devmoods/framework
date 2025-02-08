@@ -7,3 +7,11 @@ export interface SubscriptionPlan {
     currency: string;
   }[];
 }
+
+export interface User {
+  id: string;
+  name: string;
+  email: string;
+  isEmailVerified: boolean;
+  subscriptionPlan: string | null;
+}
