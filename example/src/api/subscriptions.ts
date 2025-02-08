@@ -11,6 +11,7 @@ import Stripe from 'stripe';
 import { auth } from './auth.js';
 import { config, postgres, redisCache } from './setup.js';
 import { getUserByStripeCustomerId, updateStripeCustomer } from './users.js';
+import { type SubscriptionPlan } from '../types/api.js';
 
 let _stripe: Stripe;
 function getStripe() {
@@ -77,7 +78,9 @@ router.post(
       });
 
       await postgres.transaction(async (tx) => {
-        await updateStripeCustomer(tx, user.id, customer.id, {});
+        await updateStripeCustomer(tx, user.id, customer.id, {
+          status: 'none',
+        });
       });
 
       stripeCustomerId = customer.id;
@@ -175,7 +178,7 @@ async function processEvent(event: Stripe.Event) {
     );
   }
 
-  return await updateStripeSubscription(customerId);
+  await updateStripeSubscription(customerId);
 }
 
 export async function updateStripeSubscription(customerId: string) {
@@ -183,7 +186,6 @@ export async function updateStripeSubscription(customerId: string) {
 
   logger.info('updateStripeSubscription', { customerId });
 
-  // Fetch latest subscription data from Stripe
   const subscriptions = await stripe.subscriptions.list({
     customer: customerId,
     limit: 1,
@@ -202,11 +204,10 @@ export async function updateStripeSubscription(customerId: string) {
     return subData;
   }
 
-  // Only support single subscription per customer
+  // For now we only support one subscription per customer
   const subscription = subscriptions.data[0];
 
-  // Store complete subscription state
-  const subData = {
+  const subscriptionData = {
     subscriptionId: subscription.id,
     status: subscription.status,
     priceId: subscription.items.data[0].price.id,
@@ -225,12 +226,13 @@ export async function updateStripeSubscription(customerId: string) {
 
   await postgres.transaction(async (tx) => {
     const user = await getUserByStripeCustomerId(tx, customerId);
-    await updateStripeCustomer(tx, user.id, customerId, subData);
+    await updateStripeCustomer(tx, user.id, customerId, subscriptionData);
   });
-
-  return subData;
 }
 
+/**
+ * Fetch plans from Stripe and add them to our cache.
+ */
 function getPlans() {
   const stripe = getStripe();
   return redisCache.wrap('plans', { expiresMs: 1000 * 60 * 60 }, async () => {
@@ -249,14 +251,15 @@ function getPlans() {
       return {
         id: product.id,
         name: product.name,
+        isRecommended: product.metadata?.['recommended'] === '1',
         prices: productPrices.map((price) => ({
           id: price.lookup_key || price.id,
           value: (price.unit_amount || 0) / 100,
-          paymentInterval: price.recurring?.interval,
+          paymentInterval: price.recurring?.interval as any,
           currency: price.currency.toUpperCase(),
           stripeId: price.id,
         })),
-      };
+      } satisfies SubscriptionPlan;
     });
   });
 }

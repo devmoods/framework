@@ -1,5 +1,6 @@
 import {
   Button,
+  cx,
   Panel,
   Radio,
   RadioGroup,
@@ -45,9 +46,22 @@ function PricingTable({ plans }: { plans: SubscriptionPlan[] }) {
       </div>
       <Stack horizontal>
         {plans.map((plan) => (
-          <Panel key={plan.id} elevation="1">
+          <Panel
+            key={plan.id}
+            elevation="1"
+            style={{
+              transform: plan.isRecommended ? 'scale(1.12)' : undefined,
+            }}
+          >
             <Stack>
-              <h2 className="dmk-text-title2">{plan.name}</h2>
+              <h2
+                className={cx(
+                  'dmk-text-title2',
+                  plan.isRecommended && 'dmk-text-600',
+                )}
+              >
+                {plan.name}
+              </h2>
               <Stack horizontal>
                 {plan.prices
                   .filter((p) => p.paymentInterval === paymentInterval)
