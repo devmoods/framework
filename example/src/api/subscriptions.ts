@@ -93,7 +93,7 @@ router.post(
       success_url: `${config.value.PUBLIC_URL}/subscribed`,
       line_items: [
         {
-          price: price.id,
+          price: price.stripeId,
           quantity: 1,
         },
       ],
@@ -252,7 +252,9 @@ function getPlans() {
         prices: productPrices.map((price) => ({
           id: price.lookup_key || price.id,
           value: (price.unit_amount || 0) / 100,
+          paymentInterval: price.recurring?.interval,
           currency: price.currency.toUpperCase(),
+          stripeId: price.id,
         })),
       };
     });

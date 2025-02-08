@@ -1,3 +1,5 @@
+export type PaymentInterval = 'month' | 'year';
+
 export interface SubscriptionPlan {
   id: string;
   name: string;
@@ -5,6 +7,7 @@ export interface SubscriptionPlan {
     id: string;
     value: number;
     currency: string;
+    paymentInterval: PaymentInterval;
   }[];
 }
 

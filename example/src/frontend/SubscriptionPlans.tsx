@@ -1,9 +1,17 @@
-import { Button, Panel, Stack, useMutation, useToast } from '@devmoods/ui';
-import { type ReactNode } from 'react';
+import {
+  Button,
+  Panel,
+  Radio,
+  RadioGroup,
+  Stack,
+  useMutation,
+  useToast,
+} from '@devmoods/ui';
+import { type ReactNode, useState } from 'react';
 
 import { useCurrentUser } from './Auth.js';
 import { fetch } from './fetch.js';
-import { type SubscriptionPlan } from '../types/api.js';
+import { type PaymentInterval, type SubscriptionPlan } from '../types/api.js';
 
 export function SubscriptionBanner({ plans }: { plans: SubscriptionPlan[] }) {
   const currentUser = useCurrentUser();
@@ -16,26 +24,46 @@ export function SubscriptionBanner({ plans }: { plans: SubscriptionPlan[] }) {
 }
 
 function PricingTable({ plans }: { plans: SubscriptionPlan[] }) {
+  const [paymentInterval, setPaymentInterval] =
+    useState<PaymentInterval>('month');
+
   return (
-    <Stack horizontal>
-      {plans.map((plan) => (
-        <Panel key={plan.id} elevation="1">
-          <Stack>
-            <h2 className="dmk-text-title2">{plan.name}</h2>
-            <Stack horizontal>
-              {plan.prices.map((price, i) => (
-                <SubscribeButton
-                  key={price.id}
-                  plan={price.id}
-                  primary={i === 0}
-                >
-                  {price.value} {price.currency}
-                </SubscribeButton>
-              ))}
+    <Stack alignItems="center">
+      <div>
+        <RadioGroup
+          as={Stack}
+          horizontal
+          variant="toggleGroup"
+          value={paymentInterval}
+          onChange={(e) =>
+            setPaymentInterval(e.target.value as PaymentInterval)
+          }
+        >
+          <Radio value="month">Monthly</Radio>
+          <Radio value="year">Yearly</Radio>
+        </RadioGroup>
+      </div>
+      <Stack horizontal>
+        {plans.map((plan) => (
+          <Panel key={plan.id} elevation="1">
+            <Stack>
+              <h2 className="dmk-text-title2">{plan.name}</h2>
+              <Stack horizontal>
+                {plan.prices
+                  .filter((p) => p.paymentInterval === paymentInterval)
+                  .map((price) => (
+                    <SubscribeButton key={price.id} plan={price.id}>
+                      {price.value} {price.currency}
+                      <span className="dmk-text-muted">
+                        / {paymentInterval}
+                      </span>
+                    </SubscribeButton>
+                  ))}
+              </Stack>
             </Stack>
-          </Stack>
-        </Panel>
-      ))}
+          </Panel>
+        ))}
+      </Stack>
     </Stack>
   );
 }
