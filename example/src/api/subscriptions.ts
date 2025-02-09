@@ -181,7 +181,9 @@ async function processEvent(event: Stripe.Event) {
   await updateStripeSubscription(customerId);
 }
 
-export async function updateStripeSubscription(customerId: string) {
+export async function updateStripeSubscription(
+  customerId: string,
+): Promise<void> {
   const stripe = getStripe();
 
   logger.info('updateStripeSubscription', { customerId });
@@ -195,37 +197,34 @@ export async function updateStripeSubscription(customerId: string) {
 
   logger.info('updateStripeSubscription.subscriptions', { subscriptions });
 
-  if (subscriptions.data.length === 0) {
-    const subData = { status: 'none' };
-    await postgres.transaction(async (tx) => {
-      const user = await getUserByStripeCustomerId(tx, customerId);
-      await updateStripeCustomer(tx, user.id, customerId, subData);
-    });
-    return subData;
-  }
-
-  // For now we only support one subscription per customer
-  const subscription = subscriptions.data[0];
-
-  const subscriptionData = {
-    subscriptionId: subscription.id,
-    status: subscription.status,
-    priceId: subscription.items.data[0].price.id,
-    currentPeriodEnd: subscription.current_period_end,
-    currentPeriodStart: subscription.current_period_start,
-    cancelAtPeriodEnd: subscription.cancel_at_period_end,
-    paymentMethod:
-      subscription.default_payment_method &&
-      typeof subscription.default_payment_method !== 'string'
-        ? {
-            brand: subscription.default_payment_method.card?.brand ?? null,
-            last4: subscription.default_payment_method.card?.last4 ?? null,
-          }
-        : null,
-  };
-
   await postgres.transaction(async (tx) => {
     const user = await getUserByStripeCustomerId(tx, customerId);
+
+    if (subscriptions.data.length === 0) {
+      await updateStripeCustomer(tx, user.id, customerId, { status: 'none' });
+      return;
+    }
+
+    // We only support one subscription per customer
+    const subscription = subscriptions.data[0];
+
+    const subscriptionData = {
+      subscriptionId: subscription.id,
+      status: subscription.status,
+      priceId: subscription.items.data[0].price.id,
+      currentPeriodEnd: subscription.current_period_end,
+      currentPeriodStart: subscription.current_period_start,
+      cancelAtPeriodEnd: subscription.cancel_at_period_end,
+      paymentMethod:
+        subscription.default_payment_method &&
+        typeof subscription.default_payment_method !== 'string'
+          ? {
+              brand: subscription.default_payment_method.card?.brand ?? null,
+              last4: subscription.default_payment_method.card?.last4 ?? null,
+            }
+          : null,
+    };
+
     await updateStripeCustomer(tx, user.id, customerId, subscriptionData);
   });
 }

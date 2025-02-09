@@ -185,7 +185,7 @@ export async function updateStripeCustomer(
   `);
 
   if (result.rowCount === 0) {
-    throw new Error('Failed to update password');
+    throw new Error('Failed to update subscription data');
   }
 }
 
