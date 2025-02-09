@@ -47,7 +47,7 @@ function PricingTable({ plans }: { plans: SubscriptionPlan[] }) {
       <Stack horizontal>
         {plans.map((plan) => (
           <Panel
-            key={plan.id}
+            key={plan.planKey}
             elevation="1"
             style={{
               transform: plan.isRecommended ? 'scale(1.12)' : undefined,
@@ -66,7 +66,10 @@ function PricingTable({ plans }: { plans: SubscriptionPlan[] }) {
                 {plan.prices
                   .filter((p) => p.paymentInterval === paymentInterval)
                   .map((price) => (
-                    <SubscribeButton key={price.id} plan={price.id}>
+                    <SubscribeButton
+                      key={price.priceKey}
+                      priceKey={price.priceKey}
+                    >
                       {price.value} {price.currency}
                       <span className="dmk-text-muted">
                         / {paymentInterval}
@@ -84,19 +87,17 @@ function PricingTable({ plans }: { plans: SubscriptionPlan[] }) {
 
 function SubscribeButton({
   children,
-  plan = 'standard_monthly',
-  primary = false,
+  priceKey,
 }: {
   children: ReactNode;
-  plan?: string;
-  primary?: boolean;
+  priceKey: string;
 }) {
   const toast = useToast();
   const mutation = useMutation(async () => {
     try {
       const response = await fetch<{ url: string }>('/subscriptions', {
         method: 'POST',
-        body: JSON.stringify({ plan }),
+        body: JSON.stringify({ priceKey }),
       });
 
       const { url } = response.jsonData!;
@@ -111,11 +112,7 @@ function SubscribeButton({
   });
 
   return (
-    <Button
-      onClick={mutation.mutate}
-      size="m"
-      variant={primary ? 'contained' : 'outlined'}
-    >
+    <Button onClick={mutation.mutate} size="m" variant="outlined">
       {children}
     </Button>
   );

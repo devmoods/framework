@@ -50,19 +50,21 @@ router.post(
   validateBody({
     type: 'object',
     properties: {
-      plan: { type: 'string' },
+      priceKey: { type: 'string' },
     },
-    required: ['plan'],
+    required: ['priceKey'],
   }),
-  route<{ plan: string }>(async (req) => {
+  route<{ priceKey: string }>(async (req) => {
     const user = auth.useCurrentUser()!;
 
-    const planKey = req.body.plan;
+    const priceKey = req.body.priceKey;
     const plans = await getPlans();
-    const validPlanKeys = plans.flatMap((plan) => plan.prices.map((p) => p.id));
+    const validPriceKeys = plans.flatMap((plan) =>
+      plan.prices.map((p) => p.priceKey),
+    );
 
-    if (!validPlanKeys.includes(planKey)) {
-      throw BadRequest(`Invalid plan: ${planKey}`);
+    if (!validPriceKeys.includes(priceKey)) {
+      throw BadRequest(`Invalid plan: ${priceKey}`);
     }
 
     const stripe = getStripe();
@@ -78,17 +80,17 @@ router.post(
       });
 
       await postgres.transaction(async (tx) => {
-        await updateStripeCustomer(tx, user.id, customer.id, {
-          status: 'none',
-        });
+        await updateStripeCustomer(tx, user.id, customer.id, null);
       });
+
+      logger.info('stripe customer created', { userId: user.id, customer });
 
       stripeCustomerId = customer.id;
     }
 
     const price = plans
       .flatMap((plan) => plan.prices)
-      .find((p) => p.id === planKey)!;
+      .find((p) => p.priceKey === priceKey)!;
 
     const checkout = await stripe.checkout.sessions.create({
       customer: stripeCustomerId,
@@ -181,6 +183,9 @@ async function processEvent(event: Stripe.Event) {
   await updateStripeSubscription(customerId);
 }
 
+/**
+ * Update our database with the latest subscription data from Stripe.
+ */
 export async function updateStripeSubscription(
   customerId: string,
 ): Promise<void> {
@@ -201,31 +206,23 @@ export async function updateStripeSubscription(
     const user = await getUserByStripeCustomerId(tx, customerId);
 
     if (subscriptions.data.length === 0) {
-      await updateStripeCustomer(tx, user.id, customerId, { status: 'none' });
+      await updateStripeCustomer(tx, user.id, customerId, null);
       return;
     }
 
     // We only support one subscription per customer
     const subscription = subscriptions.data[0];
 
-    const subscriptionData = {
-      subscriptionId: subscription.id,
-      status: subscription.status,
-      priceId: subscription.items.data[0].price.id,
-      currentPeriodEnd: subscription.current_period_end,
-      currentPeriodStart: subscription.current_period_start,
-      cancelAtPeriodEnd: subscription.cancel_at_period_end,
-      paymentMethod:
-        subscription.default_payment_method &&
-        typeof subscription.default_payment_method !== 'string'
-          ? {
-              brand: subscription.default_payment_method.card?.brand ?? null,
-              last4: subscription.default_payment_method.card?.last4 ?? null,
-            }
-          : null,
-    };
+    const price = await getPriceById(subscription.items.data[0].price.id);
 
-    await updateStripeCustomer(tx, user.id, customerId, subscriptionData);
+    await updateStripeCustomer(tx, user.id, customerId, {
+      planKey: price.priceKey,
+      externalId: subscription.id,
+      status: subscription.status,
+      periodStart: new Date(subscription.current_period_start * 1000),
+      periodEnd: new Date(subscription.current_period_end * 1000),
+      metadata: JSON.parse(JSON.stringify(subscription)),
+    });
   });
 }
 
@@ -235,12 +232,11 @@ export async function updateStripeSubscription(
 function getPlans() {
   const stripe = getStripe();
   return redisCache.wrap('plans', { expiresMs: 1000 * 60 * 60 }, async () => {
-    const products = await stripe.products.list({
-      active: true,
-      expand: ['data.default_price'],
-    });
+    const products = await stripe.products.list({ active: true });
+    logger.info('fetched products from stripe', { products });
 
-    const prices = await stripe.prices.list({});
+    const prices = await stripe.prices.list({ active: true });
+    logger.info('fetched prices from stripe', { prices });
 
     return products.data.map((product) => {
       const productPrices = prices.data.filter(
@@ -248,11 +244,12 @@ function getPlans() {
       );
 
       return {
-        id: product.id,
+        stripeId: product.id,
         name: product.name,
+        planKey: product.metadata?.['plan_id'],
         isRecommended: product.metadata?.['recommended'] === '1',
         prices: productPrices.map((price) => ({
-          id: price.lookup_key || price.id,
+          priceKey: price.lookup_key!,
           value: (price.unit_amount || 0) / 100,
           paymentInterval: price.recurring?.interval as any,
           currency: price.currency.toUpperCase(),
@@ -261,4 +258,12 @@ function getPlans() {
       } satisfies SubscriptionPlan;
     });
   });
+}
+
+async function getPriceById(stripeId: string) {
+  const plans = await getPlans();
+  const price = plans
+    .flatMap((plan) => plan.prices)
+    .find((p) => p.stripeId === stripeId)!;
+  return price;
 }

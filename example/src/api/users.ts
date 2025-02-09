@@ -168,11 +168,20 @@ export async function setLastLoginAt(
   `);
 }
 
+interface SubscriptionData {
+  planKey: string;
+  externalId: string;
+  status: string;
+  periodStart: Date;
+  periodEnd: Date;
+  metadata: Record<string, string>;
+}
+
 export async function updateStripeCustomer(
   connection: Connection,
   userId: string,
   stripeCustomerId: string,
-  subscriptionData: Record<string, any>,
+  subscriptionData: SubscriptionData | null,
 ): Promise<void> {
   const result = await connection.query(sql`
     UPDATE users

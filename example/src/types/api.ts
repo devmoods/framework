@@ -1,14 +1,16 @@
 export type PaymentInterval = 'month' | 'year';
 
 export interface SubscriptionPlan {
-  id: string;
+  stripeId: string;
+  planKey: string;
   name: string;
   isRecommended: boolean;
   prices: {
-    id: string;
+    priceKey: string;
     value: number;
     currency: string;
     paymentInterval: PaymentInterval;
+    stripeId: string;
   }[];
 }
 
