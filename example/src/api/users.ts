@@ -170,7 +170,8 @@ export async function setLastLoginAt(
 
 interface SubscriptionData {
   planKey: string;
-  externalId: string;
+  provider: 'stripe';
+  providerSubscriptionId: string;
   status: string;
   periodStart: Date;
   periodEnd: Date;

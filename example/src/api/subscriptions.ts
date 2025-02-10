@@ -217,7 +217,8 @@ export async function updateStripeSubscription(
 
     await updateStripeCustomer(tx, user.id, customerId, {
       planKey: price.priceKey,
-      externalId: subscription.id,
+      provider: 'stripe',
+      providerSubscriptionId: subscription.id,
       status: subscription.status,
       periodStart: new Date(subscription.current_period_start * 1000),
       periodEnd: new Date(subscription.current_period_end * 1000),
