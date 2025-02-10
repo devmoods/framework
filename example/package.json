@@ -10,7 +10,7 @@
     "manage": "bin/server manage",
     "build": "pnpm run build:tsc && pnpm run build:client && pnpm build:server",
     "build:tsc": "tsup-node src/index.ts src/worker.ts src/manage.ts src/instrument-server.ts --format esm --dts",
-    "build:client": "NODE_ENV=production vite build --outDir dist/client",
+    "build:client": "tsc && NODE_ENV=production vite build --outDir dist/client",
     "build:server": "NODE_ENV=production vite build --outDir dist/server --ssr src/entry-server.tsx",
     "lint": "eslint",
     "format": "prettier --write '**/*.{md,js,mjs,ts,mts,tsx,css,scss,html,yml}'",
