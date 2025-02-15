@@ -244,7 +244,7 @@ export function createAuth<UserModel extends AnyUser>({
         const decoded = decodeAccessToken(token);
 
         if (decoded.v !== sessionTokenVersion) {
-          await logout(res, token);
+          await logout(res, sessionId);
           throw new InvalidToken('Invalid token version');
         }
 
@@ -252,7 +252,7 @@ export function createAuth<UserModel extends AnyUser>({
         try {
           user = await getUserById(decoded.uid);
         } catch {
-          await logout(res, token);
+          await logout(res, sessionId);
           throw new InvalidToken('User not found');
         }
 
