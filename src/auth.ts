@@ -47,6 +47,7 @@ export interface CreateAuth<UserModel extends AnyUser> {
   createTemporaryToken(user: UserModel): Promise<string>;
   verifyTemporaryToken(token: string, user: UserModel): Promise<void>;
   decodeTemporaryToken(token: string): DecodedTemporaryToken;
+  logout: (req: Request, res: Response) => Promise<void>;
 }
 
 export class RedisTokenStorage extends TokenStorage {
@@ -115,9 +116,12 @@ export function createAuth<UserModel extends AnyUser>({
     return accessToken;
   };
 
-  const logout = async (res: Response, sessionId: string) => {
-    await tokenStorage.invalidate(sessionId);
-    setAccessTokenCookie(res, null);
+  const logout = async (req: Request, res: Response) => {
+    const token = extractAccessTokenFromRequest(req);
+    if (token) {
+      await tokenStorage.invalidate(sha256(token));
+      setAccessTokenCookie(res, null);
+    }
   };
 
   // Make timing attacks harder
@@ -158,13 +162,11 @@ export function createAuth<UserModel extends AnyUser>({
     router.get(
       '/logout',
       route(async (req, res) => {
-        const token = extractAccessTokenFromRequest(req);
-        if (token) {
-          await logout(res, sha256(token));
-        }
+        await logout(req, res);
         res.redirect(loginUrl);
       }),
     );
+
     /**
      * Check that a reset token is valid.
      */
@@ -237,14 +239,14 @@ export function createAuth<UserModel extends AnyUser>({
             logger.warn('request with invalid access token');
             return next();
           }
-          await logout(res, sessionId);
+          await logout(req, res);
           throw new InvalidToken('session token expired');
         }
 
         const decoded = decodeAccessToken(token);
 
         if (decoded.v !== sessionTokenVersion) {
-          await logout(res, sessionId);
+          await logout(req, res);
           throw new InvalidToken('Invalid token version');
         }
 
@@ -252,7 +254,7 @@ export function createAuth<UserModel extends AnyUser>({
         try {
           user = await getUserById(decoded.uid);
         } catch {
-          await logout(res, sessionId);
+          await logout(req, res);
           throw new InvalidToken('User not found');
         }
 
@@ -367,5 +369,6 @@ export function createAuth<UserModel extends AnyUser>({
     createTemporaryToken,
     verifyTemporaryToken,
     decodeTemporaryToken,
+    logout,
   };
 }
