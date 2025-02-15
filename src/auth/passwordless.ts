@@ -3,18 +3,30 @@ import { type AnyUser, type AuthProvider } from './types.js';
 import { Unauthorized } from '../errors.js';
 import { getLogger } from '../logger.js';
 import { route } from '../middleware.js';
+import { DoesNotExistError } from '../postgres.js';
 import { validateBody } from '../validate.js';
 
 const logger = getLogger('auth');
 
 export interface PasswordlessAuthProviderOptions<UserModel = AnyUser> {
-  getUserByEmail(email: string): Promise<UserModel>;
+  getUserByEmail(email: string): Promise<UserModel | null>;
   onLoginRequest(user: UserModel, temporaryToken: string): Promise<void>;
 }
 
 export function PasswordlessAuthProvider<UserModel extends AnyUser>(
   options: PasswordlessAuthProviderOptions<UserModel>,
 ): AuthProvider<UserModel> {
+  const getUserOrNull = async (email: string) => {
+    try {
+      return await options.getUserByEmail(email);
+    } catch (error) {
+      if (error instanceof DoesNotExistError) {
+        return null;
+      }
+      throw error;
+    }
+  };
+
   return {
     setupRoutes(router, context) {
       router.post(
@@ -28,11 +40,12 @@ export function PasswordlessAuthProvider<UserModel extends AnyUser>(
           try {
             await context.verifyTemporaryToken(temporaryToken, user);
           } catch {
+            logger.warn('passwordless: invalid temp token', { uid: user.id });
             throw Unauthorized('Invalid token');
           }
 
           const accessToken = await context.login(req, res, user);
-          logger.info('passwordless login');
+          logger.info('passwordless login', { uid: user.id });
 
           if (req.accepts('html')) {
             return res.redirect('/');
@@ -56,7 +69,13 @@ export function PasswordlessAuthProvider<UserModel extends AnyUser>(
         }),
         route<{ email: string }>(async (req) => {
           const { email } = req.body;
-          const user = await options.getUserByEmail(email);
+          const user = await getUserOrNull(email);
+
+          if (!user) {
+            logger.warn('passwordless: user not found', { email });
+            return 202;
+          }
+
           const token = await context.createTemporaryToken(user);
           await options.onLoginRequest(user, token);
           logger.info('passwordless login requested', { email });
