@@ -11,6 +11,7 @@ const baseConfig = {
   AUTH_TOKEN_EXPIRES_IN: readEnv.number('AUTH_TOKEN_EXPIRES', 3600 * 24 * 30), // 30 days
   AUTH_TEMP_TOKEN_EXPIRES_IN: readEnv.number('AUTH_TEMP_TOKEN_EXPIRES', 3600),
   AUTH_SECRET: readEnv('AUTH_JWT_SECRET', ''),
+  AUTH_COOKIE_SAME_SITE: readEnv('AUTH_COOKIE_SAME_SITE', 'strict'),
   REDIS_URL: readEnv('REDIS_URL', ''),
   REDIS_KEY_PREFIX: readEnv('REDIS_KEY_PREFIX', ''),
   POSTGRES_URL: readEnv('POSTGRES_URL', ''),
