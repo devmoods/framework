@@ -123,3 +123,18 @@ test.each([
 
   expect(fn).toHaveBeenCalledTimes(expected);
 });
+
+test('cache.decorate().clear', async () => {
+  const cache = createCache(createMemoryCacheAdapter());
+  const fn = vi.fn();
+  const bar = cache.decorate({}, async (value: string) => {
+    fn();
+    return value;
+  });
+
+  await bar('foo');
+  await bar.clear('foo');
+  await bar('foo');
+
+  expect(fn).toHaveBeenCalledTimes(2);
+});

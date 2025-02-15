@@ -110,12 +110,16 @@ export function createCache(adapter: CacheAdapter) {
     options: CacheOptions | number | null,
     fn: (...args: Arguments) => T | Promise<T>,
   ) {
-    return async (...args: Arguments): Promise<T> => {
+    const getCacheKey = (...args: Arguments) => {
       const baseKey =
         typeof options === 'object' && options != null
           ? options.key
           : undefined;
-      const cacheKey = `${baseKey ?? Buffer.from(fn.toString()).toString('hex')}-${JSON.stringify(args)}`;
+      return `${baseKey ?? Buffer.from(fn.toString()).toString('hex')}-${hashKey(args)}`;
+    };
+
+    const wrapped = async (...args: Arguments): Promise<T> => {
+      const cacheKey = getCacheKey(...args);
       const cachedValue = await adapter.get(cacheKey);
 
       if (cachedValue != null) {
@@ -132,6 +136,10 @@ export function createCache(adapter: CacheAdapter) {
 
       return result;
     };
+
+    wrapped.clear = (...args: Arguments) => adapter.clear(getCacheKey(...args));
+
+    return wrapped;
   }
 
   return {
@@ -141,4 +149,26 @@ export function createCache(adapter: CacheAdapter) {
     wrap: cached,
     decorate: cachedFn,
   };
+}
+
+function hashKey(obj: unknown): string {
+  return JSON.stringify(obj, (key, value) => {
+    if (value === null || value === undefined) {
+      return String(value);
+    }
+
+    if (typeof value === 'object') {
+      if (Array.isArray(value)) {
+        return value;
+      }
+      return Object.keys(value)
+        .sort()
+        .reduce<Record<string, unknown>>((result, item) => {
+          result[item] = value[item];
+          return result;
+        }, {});
+    }
+
+    return value;
+  });
 }
