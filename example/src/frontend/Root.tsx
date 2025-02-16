@@ -102,13 +102,13 @@ export const routes: RouteObject[] = [
         element: <ForgotPassword />,
       },
       {
-        path: 'signup',
-        element: <SignUp />,
+        path: 'login/:type?',
+        element: <Login />,
       },
       {
         path: '*',
         index: true,
-        element: <Login />,
+        element: <SignUp />,
       },
     ],
   },

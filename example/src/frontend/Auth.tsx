@@ -8,7 +8,6 @@ import {
   requiredProp,
   Stack,
   Switch,
-  useBoolean,
   useInputState,
   useMutation,
   useQuery,
@@ -56,7 +55,7 @@ export function ForgotPassword() {
         </Button>
       </Stack>
       <div className="dmk-margin-top-xl">
-        <Link to="..">Back to login</Link>
+        <Link to="../login/password">Back to login</Link>
       </div>
     </>
   );
@@ -136,7 +135,7 @@ export function VerifyEmail() {
 }
 
 export function Login() {
-  const passwordLogin = useBoolean(true);
+  const { type = 'password' } = useParams<'type'>();
   return (
     <>
       <Stack spacing="m">
@@ -144,28 +143,19 @@ export function Login() {
         <p className="dmk-text-muted">
           Sign in using the email you signed up with.
         </p>
-        {passwordLogin.value ? (
-          <PasswordLoginForm onUseLink={passwordLogin.disable} />
-        ) : (
-          <MagicLinkLoginForm onUsePassword={passwordLogin.enable} />
-        )}
+        {type === 'password' ? <PasswordLoginForm /> : <MagicLinkLoginForm />}
         <div className="dmk-padding-m">
           <Divider horizontal title="or continue with" />
         </div>
-        <Button as={Link} to="signup" variant="contained">
+        <Button as={Link} to="../signup" variant="contained">
           Sign up
         </Button>
-        <Link to="forgot">Forgotten password?</Link>
       </Stack>
     </>
   );
 }
 
-export function MagicLinkLoginForm({
-  onUsePassword,
-}: {
-  onUsePassword: () => void;
-}) {
+export function MagicLinkLoginForm() {
   const form = useForm(
     async (formData) => {
       await fetch('/auth/passwordless/request-token', {
@@ -180,6 +170,11 @@ export function MagicLinkLoginForm({
 
   return (
     <Stack as="form" action={form.action} className="dmk-margin-top-m">
+      {form.state === 'success' && (
+        <Alert intent="success" title="Link sent">
+          Check your email
+        </Alert>
+      )}
       {form.hasErrors && (
         <Alert
           intent="error"
@@ -198,7 +193,7 @@ export function MagicLinkLoginForm({
         <Button type="submit" disabled={form.isPending}>
           Send link
         </Button>
-        <Button onClick={onUsePassword} variant="outlined">
+        <Button as={Link} to="../login/password" variant="outlined">
           Use password
         </Button>
       </Stack>
@@ -206,7 +201,7 @@ export function MagicLinkLoginForm({
   );
 }
 
-export function PasswordLoginForm({ onUseLink }: { onUseLink: () => void }) {
+export function PasswordLoginForm() {
   const form = useForm(
     async (formData) => {
       await fetch('/auth/login', {
@@ -255,10 +250,12 @@ export function PasswordLoginForm({ onUseLink }: { onUseLink: () => void }) {
         <Button type="submit" disabled={form.isPending}>
           Login
         </Button>
-        <Button onClick={onUseLink} variant="outlined">
+        <Button as={Link} to="../login/magic-link" variant="outlined">
           Use magic link
         </Button>
       </Stack>
+
+      <Link to="../forgot">Forgotten password?</Link>
     </Stack>
   );
 }
@@ -285,7 +282,7 @@ export function SignUp() {
       <Stack spacing="s">
         <h2 className="dmk-text-title2 dmk-text-600">Sign up</h2>
         <p className="dmk-text-muted">
-          Create a new account. <Link to="..">I already have one.</Link>
+          Create a new account. <Link to="../login">I already have one.</Link>
         </p>
       </Stack>
       <Stack as="form" action={form.action} className="dmk-margin-top-m">
@@ -322,7 +319,7 @@ export function SignUp() {
         </Button>
       </Stack>
       <div className="dmk-margin-top-xl">
-        <Link to="..">Back to login</Link>
+        <Link to="../login">Back to login</Link>
       </div>
     </>
   );
@@ -409,7 +406,7 @@ export function ChooseNewPassword() {
         </Button>
       </Stack>
       <div className="dmk-margin-top-xl">
-        <Link to="..">Back to login</Link>
+        <Link to="../login/password">Back to login</Link>
       </div>
     </>
   );
