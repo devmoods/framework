@@ -46,13 +46,7 @@ function PricingTable({ plans }: { plans: SubscriptionPlan[] }) {
       </div>
       <Stack horizontal>
         {plans.map((plan) => (
-          <Panel
-            key={plan.planKey}
-            elevation="1"
-            style={{
-              transform: plan.isRecommended ? 'scale(1.12)' : undefined,
-            }}
-          >
+          <Panel key={plan.planKey} elevation="0">
             <Stack>
               <h2
                 className={cx(
