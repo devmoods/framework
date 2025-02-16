@@ -212,7 +212,7 @@ app.delete(
  */
 app.post(
   '/api/internal',
-  csrf({ excempt: true }),
+  csrf({ exempt: true }),
   route(() => {
     return 418;
   }),

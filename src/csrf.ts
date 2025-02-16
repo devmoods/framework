@@ -23,19 +23,19 @@ export const getCsrfSecret = () => {
 };
 
 export interface CsrfMiddlewareOptions {
-  excempt?: boolean;
+  exempt?: boolean;
   cookieName?: string;
   sessionIdentifier?: (req: Request) => string;
 }
 
 interface CsrfOptions {
-  excempt: boolean;
+  exempt: boolean;
   cookieName: string;
   sessionIdentifier: string;
 }
 
 export function csrf({
-  excempt = false,
+  exempt = false,
   sessionIdentifier,
   cookieName,
 }: CsrfMiddlewareOptions = {}): RequestHandler {
@@ -47,7 +47,7 @@ export function csrf({
       sessionIdentifier: sessionIdentifier
         ? sessionIdentifier(req)
         : existingOptions.sessionIdentifier,
-      excempt,
+      exempt,
     });
     next();
   };
@@ -62,7 +62,7 @@ export function setCsrfOptions(options: CsrfOptions) {
 function useCsrfOptions(): CsrfOptions {
   return (
     useContext<CsrfOptions>(CSRF_CONTEXT_KEY) || {
-      excempt: true,
+      exempt: true,
       cookieName: defaultCookieName(),
       sessionIdentifier: '',
     }
@@ -176,9 +176,9 @@ const validateRequest = (req: Request) => {
 
 export function doubleCsrfProtection(req: Request<any, any, any, any>) {
   return async () => {
-    const { excempt } = useCsrfOptions();
+    const { exempt } = useCsrfOptions();
 
-    if (excempt) {
+    if (exempt) {
       return;
     }
 

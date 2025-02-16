@@ -111,7 +111,7 @@ router.post(
 export const stripeWebhookRouter = Router();
 stripeWebhookRouter.post(
   '/',
-  csrf({ excempt: true }),
+  csrf({ exempt: true }),
   express.raw({ type: 'application/json' }),
   route(async (req) => {
     const body = req.body;

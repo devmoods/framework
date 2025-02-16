@@ -21,7 +21,7 @@ const createApp = (overwriteCsrf: boolean = false) => {
 
   app.get(
     '/',
-    csrf({ excempt: true }),
+    csrf({ exempt: true }),
     route((req, res) => {
       const token = generateCsrfToken(req, res, { overwrite: overwriteCsrf });
       return { token };
@@ -30,7 +30,7 @@ const createApp = (overwriteCsrf: boolean = false) => {
 
   app.post(
     '/',
-    csrf({ excempt: true }),
+    csrf({ exempt: true }),
     route(() => {
       return 201;
     }),
