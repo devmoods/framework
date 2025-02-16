@@ -132,6 +132,7 @@ test('GET /api/auth/me', async () => {
     isEmailVerified: false,
     isSuperuser: false,
     name: '',
+    subscriptionPlan: null,
   });
 });
 
