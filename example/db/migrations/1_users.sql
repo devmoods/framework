@@ -2,9 +2,9 @@
 CREATE TABLE users (
   id uuid primary key default gen_random_uuid(),
   name text not null,
-  email text unique not null,
+  email text not null unique,
   email_verified_at timestamp with time zone,
-  password varchar(255),
+  password text not null,
   last_login_at timestamp with time zone,
   last_login_ip inet,
   last_login_user_agent text,

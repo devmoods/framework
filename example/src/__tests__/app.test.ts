@@ -16,14 +16,14 @@ afterAll(async () => {
   await redis.quit();
 });
 
-test('GET /api/posts', async () => {
+test('GET /api/reviews', async () => {
   const { app } = await createServer();
-  const response = await request(app).get('/api/posts');
+  const response = await request(app).get('/api/reviews');
 
   expect(response.body).toHaveLength(0);
 });
 
-test('POST /api/posts', async () => {
+test('POST /api/reviews', async () => {
   const { app } = await createServer();
 
   const agent = request.agent(app);
@@ -32,7 +32,7 @@ test('POST /api/posts', async () => {
   const csrfToken = response.body.token;
 
   response = await agent
-    .post('/api/posts')
+    .post('/api/reviews')
     .set('X-CSRF-Token', csrfToken)
     .send({
       title: 'Hello World',
@@ -41,7 +41,7 @@ test('POST /api/posts', async () => {
 
   expect(response.status).toEqual(201);
 
-  response = await agent.post('/api/posts').send({
+  response = await agent.post('/api/reviews').send({
     title: 'Hello World',
   });
 
@@ -68,7 +68,7 @@ test('POST /api/posts', async () => {
   `);
 });
 
-test('POST /api/posts', async () => {
+test('POST /api/reviews', async () => {
   const { app } = await createServer();
 
   const agent = request.agent(app);
@@ -77,7 +77,7 @@ test('POST /api/posts', async () => {
   const csrfToken = response.body.token;
 
   response = await agent
-    .post('/api/posts')
+    .post('/api/reviews')
     .set('X-CSRF-Token', csrfToken)
     .send({
       title: 'Hello World',

@@ -69,21 +69,21 @@ app.get(
   }),
 );
 
-const eventStream = createEventStream<'posts' | `user:${string}`>(redis);
+const eventStream = createEventStream<'reviews' | `user:${string}`>(redis);
 
 app.get(
   '/api/updates',
   eventStream.sse({
     channels() {
       const user = auth.useCurrentUser();
-      const publicChannels = ['posts'];
+      const publicChannels = ['reviews'];
       return user ? [...publicChannels, `user:${user.id}`] : publicChannels;
     },
   }),
 );
 
 app.get(
-  '/api/posts',
+  '/api/reviews',
   validateQuery({
     type: 'object',
     properties: {
@@ -93,16 +93,16 @@ app.get(
   route(async (req) => {
     const limit = Number(req.query.limit ?? '10');
 
-    const posts = await postgres.all<
-      Pick<DB['posts'], 'id' | 'title' | 'content'>
+    const reviews = await postgres.all<
+      Pick<DB['reviews'], 'id' | 'title' | 'content'>
     >(sql`
       SELECT id, title, content
-      FROM posts
+      FROM reviews
       ORDER BY id DESC
       LIMIT ${limit}
     `);
 
-    return posts.map(snakeToCamelCase);
+    return reviews.map(snakeToCamelCase);
   }),
 );
 
@@ -135,24 +135,24 @@ app.post(
   ),
 );
 
-const postBody = type({
+const reviewBody = type({
   title: 'string>=3',
   content: 'string>=3',
 });
 
-type PostBody = typeof postBody.infer;
+type ReviewBody = typeof reviewBody.infer;
 
 app.post(
-  '/api/posts',
-  validateBody(postBody),
-  route<PostBody>(async (req) => {
+  '/api/reviews',
+  validateBody(reviewBody),
+  route<ReviewBody>(async (req) => {
     const { title, content } = req.body;
     const user = auth.useCurrentUser();
-    const post = await postgres.transaction(async (tx) => {
+    const review = await postgres.transaction(async (tx) => {
       const result = await tx.get<
-        Pick<DB['posts'], 'id' | 'title' | 'content'>
+        Pick<DB['reviews'], 'id' | 'title' | 'content'>
       >(sql`
-        INSERT INTO posts ${sql.spreadInsert({
+        INSERT INTO reviews ${sql.spreadInsert({
           title,
           content,
           user_id: user?.id,
@@ -164,25 +164,25 @@ app.post(
     });
 
     await postSlackMessageJob.delay({
-      message: `New post created with title ${title}`,
+      message: `New review created with title ${title}`,
     });
 
-    await eventStream.publish('posts', { type: 'postsUpdated' });
-    return [201, snakeToCamelCase(post)];
+    await eventStream.publish('reviews', { type: 'reviewsUpdated' });
+    return [201, snakeToCamelCase(review)];
   }),
 );
 
 app.put(
-  '/api/posts/:id',
-  validateBody(postBody),
-  route<PostBody, {}, {}, 'id'>(async (req) => {
+  '/api/reviews/:id',
+  validateBody(reviewBody),
+  route<ReviewBody, {}, {}, 'id'>(async (req) => {
     const { title, content } = req.body;
     const id = req.params.id;
-    const post = await postgres.transaction(async (tx) => {
+    const review = await postgres.transaction(async (tx) => {
       const result = await tx.get<
-        Pick<DB['posts'], 'id' | 'title' | 'content'>
+        Pick<DB['reviews'], 'id' | 'title' | 'content'>
       >(sql`
-        UPDATE posts SET ${sql.spreadUpdate({ title, content })}
+        UPDATE reviews SET ${sql.spreadUpdate({ title, content })}
         WHERE id = ${id}
         RETURNING id, title, content
       `);
@@ -190,19 +190,19 @@ app.put(
       return result;
     });
 
-    await eventStream.publish('posts', { type: 'postsUpdated' });
-    return [200, snakeToCamelCase(post)];
+    await eventStream.publish('reviews', { type: 'reviewsUpdated' });
+    return [200, snakeToCamelCase(review)];
   }),
 );
 
 app.delete(
-  '/api/posts/:id',
+  '/api/reviews/:id',
   route<{}, {}, {}, 'id'>(async ({ params }) => {
     await postgres.transaction(async (tx) => {
-      await tx.query(sql`DELETE FROM posts WHERE id = ${params.id}`);
+      await tx.query(sql`DELETE FROM reviews WHERE id = ${params.id}`);
     });
 
-    await eventStream.publish('posts', { type: 'postsUpdated' });
+    await eventStream.publish('reviews', { type: 'reviewsUpdated' });
     return 204;
   }),
 );

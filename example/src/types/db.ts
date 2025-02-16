@@ -16,7 +16,7 @@ interface Users {
   stripe_subscription: Record<string, any> | null;
 }
 
-interface Posts {
+interface Reviews {
   id: number;
   user_id: string | null;
   title: string | null;
@@ -27,5 +27,5 @@ interface Posts {
 
 export interface DB {
   users: Users;
-  posts: Posts;
+  reviews: Reviews;
 }

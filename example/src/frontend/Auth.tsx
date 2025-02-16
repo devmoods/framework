@@ -272,7 +272,7 @@ export function SignUp() {
         }),
       });
 
-      window.location.href = '/auth';
+      window.location.href = '/auth/login';
     },
     { email: '', password: '', name: '' },
   );

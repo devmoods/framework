@@ -1,5 +1,5 @@
 
-CREATE TABLE posts (
+CREATE TABLE reviews (
   id bigserial primary key,
   user_id uuid references users(id),
   title text,
@@ -10,4 +10,4 @@ CREATE TABLE posts (
 
 -- ROLLBACK --
 
-DROP TABLE posts;
+DROP TABLE reviews;

@@ -25,8 +25,8 @@ import {
   VerifyMagicLink,
 } from './Auth.js';
 import { fetch } from './fetch.js';
+import { FrontPage } from './FrontPage.js';
 import { Logo } from './Logo.js';
-import { PostsPage } from './PostsPage.js';
 import { SubscriptionSuccessPage } from './SubscriptionSuccessPage.js';
 
 const theme = createTheme({});
@@ -34,13 +34,9 @@ const theme = createTheme({});
 function ErrorElement() {
   const error: any = useRouteError();
   return (
-    <Stack
-      alignItems="center"
-      justifyContent="center"
-      style={{ height: '100vh', width: '100vw' }}
-    >
-      <Panel style={{ maxWidth: 500, margin: '0 auto' }}>
-        <span className="dmk-text-headline">Internal error ❌</span>
+    <Stack alignItems="center" justifyContent="center">
+      <Panel>
+        <span className="dmk-text-headline">Internal error</span>
         <p className="dmk-margin-top-s">Something went wrong</p>
 
         <pre className="dmk-margin-top-l" style={{ overflow: 'scroll' }}>
@@ -73,7 +69,7 @@ export const routes: RouteObject[] = [
       const plans = response.jsonData!;
       return { plans };
     },
-    element: <PostsPage />,
+    element: <FrontPage />,
     errorElement: <ErrorElement />,
   },
   {

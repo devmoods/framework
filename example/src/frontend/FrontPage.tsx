@@ -21,7 +21,7 @@ import { useEventSource } from './useEventSource.js';
 import { jsonStringifyFormData, useForm } from './useForm.js';
 import { type SubscriptionPlan } from '../types/api.js';
 
-interface PostRecord {
+interface ReviewRecord {
   id: string;
   title: string;
   content: string;
@@ -52,17 +52,17 @@ function Header() {
   );
 }
 
-export function PostsPage() {
+export function FrontPage() {
   const data = useLoaderData<{ plans: SubscriptionPlan[] }>();
 
   const counter = useCounter();
   const {
-    data: posts,
+    data: reviews,
     error,
     refetch,
   } = useQuery(
     (signal) => {
-      return fetch<PostRecord[]>('/posts', {
+      return fetch<ReviewRecord[]>('/reviews', {
         signal,
       }).then((response) => response.jsonData!);
     },
@@ -71,7 +71,7 @@ export function PostsPage() {
 
   useEventSource('/api/updates', {
     onMessage(message) {
-      if (message.type === 'postsUpdated') {
+      if (message.type === 'reviewsUpdated') {
         refetch();
       }
     },
@@ -83,7 +83,7 @@ export function PostsPage() {
 
   return (
     <div>
-      <Helmet title="Posts" />
+      <Helmet title="Home" />
       <Header />
       <SignedIn>
         <div className="dmk-padding-top-m">
@@ -92,34 +92,37 @@ export function PostsPage() {
       </SignedIn>
       <Stack className="dmk-margin-top-m" spacing="l">
         <VerifyEmailBanner />
-        {posts?.length === 0 && <div>No posts</div>}
-        {posts?.map((post) => (
-          <Panel key={post.id}>
+        {reviews?.length === 0 && <div>No reviews</div>}
+        {reviews?.map((review) => (
+          <Panel key={review.id}>
             <h2 className="dmk-text-title2 dmk-margin-bottom-s">
-              {post.title}
+              {review.title}
             </h2>
-            <div>{post.content}</div>
+            <div>{review.content}</div>
 
             <Stack horizontal spacing="xs" className="dmk-margin-top-m">
-              <PostEditorModal post={post} onSubmit={counter.increase} />
-              <DeleteButton post={post} onSuccess={counter.increase} />
+              <ReviewEditorModal review={review} onSubmit={counter.increase} />
+              <DeleteButton review={review} onSuccess={counter.increase} />
             </Stack>
           </Panel>
         ))}
       </Stack>
 
       <div className="dmk-padding-top-xl">
-        <PostEditor post={null} onSubmit={counter.increase} />
+        <h2 className="dmk-text-title2 dmk-margin-bottom-m dmk-text-600">
+          Add a review
+        </h2>
+        <ReviewEditor review={null} onSubmit={counter.increase} />
       </div>
     </div>
   );
 }
 
 function DeleteButton({
-  post,
+  review,
   onSuccess,
 }: {
-  post: PostRecord;
+  review: ReviewRecord;
   onSuccess: () => void;
 }) {
   const [isPending, startTransition] = useTransition();
@@ -131,7 +134,7 @@ function DeleteButton({
       disabled={isPending}
       onClick={() => {
         startTransition(async () => {
-          await fetch(`/posts/${post.id}`, {
+          await fetch(`/reviews/${review.id}`, {
             method: 'DELETE',
           });
           onSuccess();
@@ -143,28 +146,28 @@ function DeleteButton({
   );
 }
 
-function PostEditor({
+function ReviewEditor({
   onSubmit,
-  post,
+  review,
 }: {
   onSubmit: () => void;
-  post: PostRecord | null;
+  review: ReviewRecord | null;
 }) {
   const form = useForm(async (formData) => {
     const id = formData.get('_id');
     if (id) {
-      await fetch(`/posts/${id}`, {
+      await fetch(`/reviews/${id}`, {
         method: 'PUT',
         body: jsonStringifyFormData(formData),
       });
     } else {
-      await fetch('/posts', {
+      await fetch('/reviews', {
         method: 'POST',
         body: jsonStringifyFormData(formData),
       });
     }
     onSubmit();
-  }, post);
+  }, review);
 
   return (
     <Stack as="form" action={form.action}>
@@ -177,14 +180,14 @@ function PostEditor({
                 ? 'error'
                 : 'none'
           }
-          title={form.state === 'error' ? 'Failed to submit' : 'Post created'}
+          title={form.state === 'error' ? 'Failed to submit' : 'Thank you!'}
           onClose={form.resetState}
         />
       )}
       <Input
         type="hidden"
         name="_id"
-        value={post?.id}
+        value={review?.id}
         style={{ display: 'none' }}
       />
       <Input
@@ -200,17 +203,17 @@ function PostEditor({
         defaultValue={form.defaultValues?.content}
       />
       <Button type="submit" disabled={form.isPending}>
-        {post ? 'Update' : 'Create'}
+        {review ? 'Update' : 'Publish'}
       </Button>
     </Stack>
   );
 }
 
-export function PostEditorModal({
-  post,
+export function ReviewEditorModal({
+  review,
   onSubmit,
 }: {
-  post: PostRecord | null;
+  review: ReviewRecord | null;
   onSubmit: () => void;
 }) {
   const modal = useModal();
@@ -221,9 +224,9 @@ export function PostEditorModal({
         Edit
       </Button>
       {modal.isOpen && (
-        <Modal title="Post Editor" onDismiss={modal.dismiss}>
-          <PostEditor
-            post={post}
+        <Modal title="Edit review" onDismiss={modal.dismiss}>
+          <ReviewEditor
+            review={review}
             onSubmit={() => {
               onSubmit();
               modal.dismiss();
