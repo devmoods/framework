@@ -125,16 +125,21 @@ export function setAccessTokenCookie(
   res: Response,
   token: string | null,
 ): void {
+  const sameSite = (config.value.AUTH_COOKIE_SAME_SITE || 'strict') as
+    | 'strict'
+    | 'lax'
+    | 'none';
+
   if (token == null) {
     res.cookie(ACCESS_TOKEN_COOKIE_NAME, v4(), {
       expires: new Date(1970, 0, 1),
-      sameSite: config.value.AUTH_COOKIE_SAME_SITE as 'strict' | 'lax' | 'none',
+      sameSite,
       secure: process.env.NODE_ENV === 'production',
     });
   } else {
     res.cookie(ACCESS_TOKEN_COOKIE_NAME, token, {
       httpOnly: true,
-      sameSite: config.value.AUTH_COOKIE_SAME_SITE as 'strict' | 'lax' | 'none',
+      sameSite,
       secure: process.env.NODE_ENV === 'production',
     });
   }
