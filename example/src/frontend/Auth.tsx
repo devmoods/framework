@@ -4,6 +4,7 @@ import {
   Divider,
   Input,
   Loader,
+  NumberInput,
   ProgressBar,
   requiredProp,
   Stack,
@@ -20,7 +21,13 @@ import {
   type ComponentProps,
   type ReactNode,
 } from 'react';
-import { Link, Navigate, useParams, useSearchParams } from 'react-router';
+import {
+  Link,
+  Navigate,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from 'react-router';
 
 import { fetch } from './fetch.js';
 import { useForm } from './useForm.js';
@@ -156,6 +163,7 @@ export function Login() {
 }
 
 export function MagicLinkLoginForm() {
+  const navigate = useNavigate();
   const form = useForm(
     async (formData) => {
       await fetch('/auth/passwordless/request-token', {
@@ -164,6 +172,8 @@ export function MagicLinkLoginForm() {
           email: formData.get('email'),
         }),
       });
+
+      navigate('/auth/magic-link/otp');
     },
     { email: '', password: '' },
   );
@@ -507,4 +517,34 @@ export function VerifyMagicLink() {
   }
 
   return null;
+}
+
+export function MagicLinkOtp() {
+  const form = useForm(async (formData) => {
+    await fetch('/auth/passwordless/login', {
+      method: 'POST',
+      body: JSON.stringify({
+        type: 'otp',
+        otp: formData.get('otp'),
+      }),
+    });
+
+    window.location.href = '/';
+  });
+
+  return (
+    <Stack as="form" action={form.action}>
+      {form.state === 'error' && (
+        <Alert intent="error" title="Invalid OTP">
+          The OTP is invalid or has expired.
+        </Alert>
+      )}
+      <NumberInput
+        name="otp"
+        label="Enter OTP"
+        hint="Check your email for the one-time password"
+      />
+      <Button type="submit">Login</Button>
+    </Stack>
+  );
 }

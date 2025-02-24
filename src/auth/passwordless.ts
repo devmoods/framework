@@ -9,7 +9,11 @@ const logger = getLogger('auth');
 
 export interface PasswordlessAuthProviderOptions<UserModel = AnyUser> {
   getUserByEmail(email: string): Promise<UserModel | null>;
-  onLoginRequest(user: UserModel, temporaryToken: string): Promise<void>;
+  onLoginRequest(
+    user: UserModel,
+    temporaryToken: string,
+    otp: string,
+  ): Promise<void>;
 }
 
 export function PasswordlessAuthProvider<UserModel extends AnyUser>(
@@ -85,7 +89,8 @@ export function PasswordlessAuthProvider<UserModel extends AnyUser>(
           }
 
           const token = await context.createTemporaryToken(user);
-          await options.onLoginRequest(user, token);
+          const otp = await context.createOtp(user);
+          await options.onLoginRequest(user, token, otp);
           logger.info('passwordless login requested', { email });
           return 202;
         }),

@@ -19,6 +19,7 @@ import {
   ChooseNewPassword,
   ForgotPassword,
   Login,
+  MagicLinkOtp,
   SignedOut,
   SignUp,
   VerifyEmail,
@@ -85,6 +86,10 @@ export const routes: RouteObject[] = [
     element: <AuthRoot />,
     errorElement: <ErrorElement />,
     children: [
+      {
+        path: 'magic-link/otp/',
+        element: <MagicLinkOtp />,
+      },
       {
         path: 'magic-link/:token',
         element: <VerifyMagicLink />,

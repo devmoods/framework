@@ -41,7 +41,7 @@ export const auth = createAuth({
           getUserByEmail(connection, value),
         );
       },
-      async onLoginRequest(user, temporaryToken) {
+      async onLoginRequest(user, temporaryToken, otp) {
         if (!user.email) {
           throw new Error(`User ${user.id} has no email`);
         }
@@ -49,7 +49,7 @@ export const auth = createAuth({
         await sendEmailJob.delay({
           to: user.email,
           subject: 'Your one-time password',
-          message: passwordlessLoginTemplate(user, temporaryToken),
+          message: passwordlessLoginTemplate(user, temporaryToken, otp),
         });
       },
     }),
@@ -144,12 +144,19 @@ can be safely ignored.
   `;
 }
 
-export function passwordlessLoginTemplate(user: User, temporaryToken: string) {
+export function passwordlessLoginTemplate(
+  user: User,
+  temporaryToken: string,
+  otp: string,
+) {
   return `
 Hi ${user.name}!
 
 Use this link to login:
 ${config.value.PUBLIC_URL}/auth/magic-link/${temporaryToken}
+
+You can also use this OTP to login:
+${otp}
 
 The link will expire in 1 hour.
   `;
