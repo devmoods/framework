@@ -45,8 +45,10 @@ export interface CreateAuth<UserModel extends AnyUser> {
   before: () => RequestHandler;
   isAuthorized: (fn?: (user: UserModel) => boolean) => RequestHandler;
   createTemporaryToken(user: UserModel): Promise<string>;
-  verifyTemporaryToken(token: string, user: UserModel): Promise<void>;
+  verifyTemporaryToken(token: string, user: UserModel | null): Promise<string>;
   decodeTemporaryToken(token: string): DecodedTemporaryToken;
+  createOtp(user: UserModel): Promise<string>;
+  verifyOtp(otp: string, user: UserModel | null): Promise<string>;
   logout: (req: Request, res: Response) => Promise<void>;
 }
 
@@ -141,6 +143,8 @@ export function createAuth<UserModel extends AnyUser>({
     createTemporaryToken,
     verifyTemporaryToken,
     decodeTemporaryToken,
+    createOtp,
+    verifyOtp,
     middleware,
     login,
     getUserById,
@@ -295,6 +299,40 @@ export function createAuth<UserModel extends AnyUser>({
     };
   }
 
+  async function createOtp(user: UserModel) {
+    const otp = crypto.randomInt(100000, 999999).toString();
+
+    await tokenStorage.set(
+      otp,
+      String(user.id),
+      config.value.AUTH_OTP_EXPIRES_IN,
+    );
+
+    return otp;
+  }
+
+  async function verifyOtp(
+    otp: string,
+    user: UserModel | null,
+    consume: boolean = true,
+  ) {
+    const storedUid = await tokenStorage.get(otp);
+
+    if (!storedUid) {
+      throw new InvalidToken('Invalid OTP');
+    }
+
+    if (user && storedUid !== user.id) {
+      throw new InvalidToken('Invalid OTP');
+    }
+
+    if (consume) {
+      await tokenStorage.invalidate(otp);
+    }
+
+    return storedUid;
+  }
+
   /**
    * Create a short-lived token tied to a user that can be
    * used for different kinds of verification.
@@ -334,7 +372,11 @@ export function createAuth<UserModel extends AnyUser>({
     return JSON.parse(Buffer.from(token, 'base64url').toString('utf-8'));
   }
 
-  async function verifyTemporaryToken(token: string, user: UserModel) {
+  async function verifyTemporaryToken(
+    token: string,
+    user: UserModel | null,
+    consume: boolean = true,
+  ) {
     const decoded = decodeTemporaryToken(token);
 
     const expectedSignature = crypto
@@ -347,17 +389,25 @@ export function createAuth<UserModel extends AnyUser>({
       throw new InvalidToken('Invalid signature');
     }
 
-    if (decoded.payload.uid !== user.id) {
+    if (user && decoded.payload.uid !== user.id) {
       throw new InvalidToken(`Invalid user ${user.id}`);
     }
 
     const storedUid = await tokenStorage.get(token);
 
-    if (storedUid !== user.id) {
+    if (!storedUid) {
+      throw new InvalidToken('Invalid token not found');
+    }
+
+    if (user && storedUid !== user.id) {
       throw new InvalidToken(`Invalid user ${user.id}`);
     }
 
-    await tokenStorage.invalidate(token);
+    if (consume) {
+      await tokenStorage.invalidate(token);
+    }
+
+    return storedUid;
   }
 
   return {
@@ -369,6 +419,8 @@ export function createAuth<UserModel extends AnyUser>({
     createTemporaryToken,
     verifyTemporaryToken,
     decodeTemporaryToken,
+    createOtp,
+    verifyOtp,
     logout,
   };
 }

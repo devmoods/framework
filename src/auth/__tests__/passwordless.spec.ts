@@ -97,17 +97,24 @@ test('auth/passwordless', async () => {
 
   // This is legit
   response = await agent
-    .post(`/auth/passwordless/login/${token}`)
+    .post(`/auth/passwordless/login`)
+    .send({
+      token,
+      type: 'token',
+    })
     .set('Accept', 'application/json');
 
   expect(response.body).toEqual({ token: expect.any(String) });
   expect(response.status).toEqual(201);
 
   // Try to re-use token, this should not be possible
-  response = await agent.post(`/auth/passwordless/login/${token}`);
+  response = await agent.post(`/auth/passwordless/login`).send({
+    token,
+    type: 'token',
+  });
 
   expect(response.body).toEqual(
-    expect.objectContaining({ detail: 'Invalid token' }),
+    expect.objectContaining({ detail: 'Invalid token not found' }),
   );
   expect(response.status).toEqual(401);
 });

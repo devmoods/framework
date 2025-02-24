@@ -1,6 +1,5 @@
 import { createTokenResponse } from './token.js';
 import { type AnyUser, type AuthProvider } from './types.js';
-import { Unauthorized } from '../errors.js';
 import { getLogger } from '../logger.js';
 import { route } from '../middleware.js';
 import { DoesNotExistError } from '../postgres.js';
@@ -30,22 +29,31 @@ export function PasswordlessAuthProvider<UserModel extends AnyUser>(
   return {
     setupRoutes(router, context) {
       router.post(
-        '/passwordless/login/:token',
+        '/passwordless/login',
+        validateBody({
+          type: 'object',
+          properties: {
+            type: { type: 'string', enum: ['otp', 'token'] },
+            otp: { type: 'string' },
+            token: { type: 'string' },
+          },
+          required: ['type'],
+        }),
         route(async (req, res) => {
-          const { token: temporaryToken } = req.params;
+          const { token: temporaryToken, otp, type: tokenType } = req.body;
 
-          const decoded = context.decodeTemporaryToken(temporaryToken);
-          const user = await context.getUserById(decoded.payload.uid);
+          const verify =
+            tokenType === 'otp'
+              ? context.verifyOtp
+              : context.verifyTemporaryToken;
+          const tokenValue = tokenType === 'otp' ? otp : temporaryToken;
 
-          try {
-            await context.verifyTemporaryToken(temporaryToken, user);
-          } catch {
-            logger.warn('passwordless: invalid temp token', { uid: user.id });
-            throw Unauthorized('Invalid token');
-          }
+          const uid = await verify(tokenValue, null, false);
+          const user = await context.getUserById(uid);
+          await verify(tokenValue, user);
 
           const accessToken = await context.login(req, res, user);
-          logger.info('passwordless login', { uid: user.id });
+          logger.info('passwordless login', { tokenType, uid: user.id });
 
           if (req.accepts('html')) {
             return res.redirect('/');

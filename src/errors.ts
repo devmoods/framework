@@ -4,6 +4,7 @@ import * as Sentry from '@sentry/node';
 import { errors } from 'compose-middleware';
 import { type NextFunction, type Request, type Response } from 'express';
 
+import { InvalidToken } from './auth/errors.js';
 import { getLogger } from './logger.js';
 import { DoesNotExistError, IntegrityError } from './postgres.js';
 
@@ -91,6 +92,9 @@ function convertToAPIError(error: Error) {
   }
   if (error instanceof DoesNotExistError) {
     return NotFound(error.message);
+  }
+  if (error instanceof InvalidToken) {
+    return Unauthorized(error.message);
   }
   return error;
 }

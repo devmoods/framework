@@ -47,8 +47,18 @@ export interface AuthProviderContext<UserModel extends AnyUser> {
   tokenStorage: AuthOptions<UserModel>['tokenStorage'];
   setCurrentUser: (user: UserModel) => void;
   createTemporaryToken(user: UserModel): Promise<string>;
-  verifyTemporaryToken(token: string, user: UserModel): Promise<void>;
+  verifyTemporaryToken(
+    token: string,
+    user: UserModel | null,
+    consume?: boolean,
+  ): Promise<string>;
   decodeTemporaryToken(token: string): DecodedTemporaryToken;
+  createOtp(user: UserModel): Promise<string>;
+  verifyOtp(
+    otp: string,
+    user: UserModel | null,
+    consume?: boolean,
+  ): Promise<string>;
   middleware: (options?: AuthMiddlewareOptions<UserModel>) => RequestHandler;
   login: (
     req: Request,

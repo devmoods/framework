@@ -488,9 +488,13 @@ export function VerifyMagicLink() {
 
   const result = useQuery(
     async (signal) => {
-      await fetch(`/auth/passwordless/login/${token}`, {
+      await fetch(`/auth/passwordless/login`, {
         method: 'POST',
         signal,
+        body: JSON.stringify({
+          type: 'token',
+          token,
+        }),
       });
 
       window.location.href = '/';
