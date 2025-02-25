@@ -117,7 +117,10 @@
   },
   "pnpm": {
     "onlyBuiltDependencies": [
-      "argon2"
+      "@sentry-internal/node-cpu-profiler",
+      "argon2",
+      "bcrypt",
+      "esbuild"
     ]
   }
 }
