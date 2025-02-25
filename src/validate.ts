@@ -123,6 +123,7 @@ function createAjv(options: Options) {
   });
   ajv.addKeyword('$enumNames');
   ajv.addKeyword('$bitiforms');
+  ajv.addKeyword('$forms');
   return ajv;
 }
 
