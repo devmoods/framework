@@ -5,7 +5,8 @@ import chalk from 'chalk';
 import { type Command } from 'commander';
 
 import { type CLI } from './cli.js';
-import { type Connection, createPostgres, formatSql, sql } from './postgres.js';
+import { type Connection, createPostgres } from './postgres.js';
+import { formatSql, sql } from './sql.js';
 
 interface Migration {
   name: string;

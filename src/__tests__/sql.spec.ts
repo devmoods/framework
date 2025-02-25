@@ -1,0 +1,103 @@
+import { escapePostgresIdentifier } from '../postgres.js';
+import { formatSql, joinStatements, sql } from '../sql.js';
+
+test('SqlStatement', () => {
+  expect(sql`SELECT * FROM ${sql.identifier('users')}`.text).toEqual(
+    'SELECT * FROM "users"',
+  );
+
+  expect(
+    sql`SELECT ${sql.identifier('name')} FROM ${sql.identifier('users')} WHERE "id" = ${1}`
+      .text,
+  ).toEqual('SELECT "name" FROM "users" WHERE "id" = $1');
+});
+
+test('spreadUpdate', () => {
+  expect(
+    sql`UPDATE users SET ${sql.spreadUpdate({ name: 'hanse', bio: '', age: null, extra: undefined })} WHERE id = 1`
+      .text,
+  ).toEqual(
+    'UPDATE users SET "name" = $1, "bio" = $2, "age" = NULL WHERE id = 1',
+  );
+});
+
+test('spreadInsert', () => {
+  expect(
+    sql`INSERT INTO users ${sql.spreadInsert({ name: 'hanse' })}`.text,
+  ).toEqual('INSERT INTO users ("name") VALUES ($1)');
+
+  expect(
+    sql`INSERT INTO users ${sql.spreadInsert([
+      { name: 'hanse', age: 10 },
+      { name: 'john', age: undefined },
+    ])}`.text,
+  ).toEqual('INSERT INTO users ("name", "age") VALUES ($1, $2), ($3, NULL)');
+});
+
+test('sql', () => {
+  const table = 'users';
+  const orderBy = [
+    { column: 'id', direction: 'DESC' },
+    { column: 'name', direction: 'ASC' },
+  ];
+  const search = 'foo';
+  const limit = 10;
+
+  const statement = sql`SELECT * FROM `.append(escapePostgresIdentifier(table));
+
+  statement.append(sql` WHERE `);
+  statement.append(
+    joinStatements(
+      ['name', 'bio'].map((c) =>
+        sql``
+          .append(`${escapePostgresIdentifier(c)}::text`)
+          .append(sql` ILIKE ${`%${search}%`}`),
+      ),
+      ' OR ',
+    ),
+  );
+
+  if (orderBy.length > 0) {
+    statement.append(sql` ORDER BY `);
+    statement.append(
+      joinStatements(
+        orderBy.map(
+          (o) => sql`${sql.identifier(o.column)} ${sql.raw(o.direction)}`,
+        ),
+        ', ',
+      ),
+    );
+  }
+
+  statement.append(sql` LIMIT ${limit}`);
+  statement.append(sql` OFFSET 10`);
+
+  expect(statement.text).toEqual(
+    'SELECT * FROM "users" WHERE "name"::text ILIKE $1 OR "bio"::text ILIKE $2 ORDER BY "id" DESC, "name" ASC LIMIT $3 OFFSET 10',
+  );
+  expect(statement.values).toEqual(['%foo%', '%foo%', 10]);
+});
+
+test('sql with INTERVAL', async () => {
+  const statement = sql`SELECT * FROM events WHERE timestamp > NOW() - INTERVAL ${sql.literal(`${10} days`)}`;
+
+  expect(statement.text).toEqual(
+    "SELECT * FROM events WHERE timestamp > NOW() - INTERVAL '10 days'",
+  );
+});
+
+test('formatSql', () => {
+  expect(
+    formatSql(
+      sql`SELECT * FROM posts LEFT JOIN users ON posts.user_id = users.id WHERE published_at > NOW() - INTERVAL '1 day'`,
+    ),
+  ).toMatchInlineSnapshot(`
+    "SELECT
+      *
+    FROM
+      posts
+      LEFT JOIN users ON posts.user_id = users.id
+    WHERE
+      published_at > NOW() - INTERVAL '1 day'"
+  `);
+});

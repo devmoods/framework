@@ -4,26 +4,13 @@ import pg, {
   type QueryResult,
   type QueryResultRow,
 } from 'pg';
-import { format } from 'sql-formatter';
 
 import { config } from './config.js';
+import { formatSql, type SqlStatement } from './sql.js';
 import { startTimer } from './utils.js';
 
 export const escapePostgresIdentifier = pg.escapeIdentifier;
 export const escapePostgresLiteral = pg.escapeLiteral;
-
-/**
- * Returns a pretty-printed SQL statement.
- */
-export const formatSql = (statement: SqlStatement | string) => {
-  const value = statement instanceof SqlStatement ? statement.text : statement;
-  return format(value, {
-    language: 'postgresql',
-    keywordCase: 'upper',
-    tabWidth: 2,
-    useTabs: false,
-  });
-};
 
 export interface PostgresOptions extends PoolConfig, ConnectionOptions {
   onError?: (error: Error, client: any) => void;
@@ -268,159 +255,4 @@ export function createPostgres({
       return pool.end();
     },
   };
-}
-
-const isRaw = (value: unknown): value is { raw: true; name: string } => {
-  return (
-    typeof value === 'object' && value !== null && 'raw' in value && !!value.raw
-  );
-};
-
-export class SqlStatement {
-  public stringsAndValues: [string, unknown | undefined][];
-
-  constructor(strings: string[], values: unknown[]) {
-    this.stringsAndValues = [];
-    this._extract(strings, values);
-  }
-
-  _extract(strings: string[], values: unknown[]) {
-    for (let i = 0; i < strings.length; i++) {
-      const string = strings[i]!;
-      const value = values[i];
-
-      if (isRaw(value)) {
-        this.stringsAndValues.push([string + value.name, undefined]);
-      } else if (value instanceof SqlStatement) {
-        this.stringsAndValues.push([string, undefined]);
-        this.stringsAndValues.push(...value.stringsAndValues);
-      } else {
-        this.stringsAndValues.push([string, value]);
-      }
-    }
-  }
-
-  append(statement: SqlStatement | string) {
-    if (statement instanceof SqlStatement) {
-      this.stringsAndValues.push(...statement.stringsAndValues);
-    } else {
-      this.stringsAndValues.push([statement, undefined]);
-    }
-    return this;
-  }
-
-  get values() {
-    return this.stringsAndValues
-      .map(([, value]) => value)
-      .filter((x) => x !== undefined);
-  }
-
-  get text() {
-    let i = 1;
-    let result = '';
-    for (const [string, value] of this.stringsAndValues) {
-      if (value == null) {
-        result += string;
-      } else {
-        result += `${string}$${i}`;
-        i += 1;
-      }
-    }
-    return result;
-  }
-}
-
-export const sql = (strings: TemplateStringsArray, ...values: unknown[]) => {
-  return new SqlStatement(Array.from(strings), values);
-};
-
-function spreadUpdate(data: Record<string, any>): SqlStatement {
-  const entries = Object.entries(data);
-  if (entries.length === 0) {
-    return sql``;
-  }
-
-  return joinStatements(
-    entries
-      .filter(([, value]) => typeof value !== 'undefined')
-      .map(
-        ([key, value]) =>
-          sql`${sql.identifier(key)} = ${value == null ? sql.raw('NULL') : value}`,
-      ),
-    ', ',
-  );
-}
-
-function spreadInsert<TData extends Record<string, any>>(
-  data: TData | TData[],
-): SqlStatement {
-  const rows = Array.isArray(data) ? data : [data];
-  if (rows.length === 0) {
-    return sql``;
-  }
-
-  const statement = sql`(`;
-  statement.append(
-    Object.keys(rows[0])
-      .map((k) => escapePostgresIdentifier(k))
-      .join(', '),
-  );
-  statement.append(sql`) VALUES `);
-
-  const toInsert = [];
-  for (const row of rows) {
-    const values = Object.values(row);
-    if (values.length === 0) {
-      continue;
-    }
-    toInsert.push(
-      sql`(${joinStatements(
-        values.map((value) => sql`${value ?? sql.raw('NULL')}`),
-        ', ',
-      )})`,
-    );
-  }
-
-  statement.append(joinStatements(toInsert, ', '));
-
-  return statement;
-}
-
-/**
- * Inject an identifier into the template string
- */
-sql.identifier = (name: string) => {
-  return { name: escapePostgresIdentifier(name), raw: true };
-};
-
-/**
- * Inject a raw value into the template string
- */
-sql.raw = (name: string) => {
-  return { name, raw: true };
-};
-
-/**
- * Inject a literal value into the template string
- */
-sql.literal = (name: string | null) => {
-  if (name === null) {
-    return { name: 'NULL', raw: true };
-  }
-  return { name: escapePostgresLiteral(name), raw: true };
-};
-
-sql.spreadUpdate = spreadUpdate;
-sql.spreadInsert = spreadInsert;
-
-export function joinStatements(statements: SqlStatement[], separator: string) {
-  let i = 0;
-  const statement = sql``;
-  for (const o of statements) {
-    if (i++ !== 0) {
-      statement.append(separator);
-    }
-    statement.append(o);
-  }
-  return statement;
 }
