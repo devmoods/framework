@@ -144,8 +144,18 @@ export function before({
 }
 
 function logRequestDuration(): RequestHandler {
+  const FILTERED_PATHS = [
+    '/src',
+    '/node_modules',
+    '/@fs',
+    '/@vite',
+    '/@react-refresh',
+    '/@id',
+    '/analytics.js',
+  ];
+
   return (req, res, next) => {
-    if (req.path.startsWith('/src')) {
+    if (FILTERED_PATHS.some((p) => req.path.startsWith(p))) {
       return next();
     }
 
