@@ -22,9 +22,10 @@ import express from 'express';
 import { auth, sendEmailVerification } from './auth.js';
 import { pingJob, postSlackMessageJob } from './jobs.js';
 import { postgres, redis } from './setup.js';
+import { createStripeWebhookRouter } from './stripe.js';
 import {
-  stripeWebhookRouter,
   router as subscriptionsRouter,
+  updateStripeSubscription,
 } from './subscriptions.js';
 import { createUser, filterUser } from './users.js';
 import { type DB } from '../types/db.js';
@@ -46,7 +47,14 @@ app.use(
 // Set the current user on all requests
 app.use(auth.before());
 
-app.use('/webhooks/stripe', stripeWebhookRouter);
+app.use(
+  '/webhooks/stripe',
+  createStripeWebhookRouter({
+    onEvent(customerId) {
+      return updateStripeSubscription(customerId);
+    },
+  }),
+);
 
 app.use('/api', jsonParser());
 
