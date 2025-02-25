@@ -52,8 +52,10 @@ test('postgres.transaction', async () => {
   );
 
   await expect(
-    postgres.transaction(async (tx) => {
-      await tx.insert(sql`INSERT INTO posts (title) VALUES ('Hello World')`);
+    postgres.transaction(async () => {
+      await postgres.insert(
+        sql`INSERT INTO posts (title) VALUES ('Hello World')`,
+      );
       throw new Error('should rollback');
     }),
   ).rejects.toThrow('should rollback');
@@ -163,4 +165,54 @@ test('postgres.insert', async () => {
   };
 
   await expect(insert()).rejects.toThrowError(IntegrityError);
+});
+
+test('postgres.transaction', async () => {
+  await postgres.query(sql`DROP TABLE IF EXISTS posts`);
+  await postgres.query(sql`
+    CREATE TABLE posts (
+      id serial primary key,
+      title varchar(255)
+    )
+  `);
+
+  try {
+    await postgres.transaction(async () => {
+      await postgres.insert(
+        "INSERT INTO posts (id, title) VALUES (1, 'Hello World')",
+      );
+      await postgres.insert(
+        "INSERT INTO posts (id, title) VALUES (2, 'Hello World')",
+      );
+
+      try {
+        await postgres.transaction(async () => {
+          await postgres.insert(
+            "INSERT INTO posts (id, title) VALUES (3, 'Hello World')",
+          );
+          throw new Error('should rollback');
+        });
+      } catch {}
+    });
+  } catch {}
+
+  await postgres.transaction(async () => {
+    const tx1 = postgres.getCurrentTransaction();
+    expect(tx1?.savepoints.length).toEqual(0);
+
+    await postgres.transaction(async () => {
+      const tx2 = postgres.getCurrentTransaction();
+      expect(tx2?.savepoints.length).toEqual(1);
+
+      await postgres.transaction(async () => {
+        const tx3 = postgres.getCurrentTransaction();
+        expect(tx3?.savepoints.length).toEqual(2);
+      });
+    });
+
+    const tx4 = postgres.getCurrentTransaction();
+    expect(tx4?.savepoints.length).toEqual(0);
+  });
+
+  expect((await postgres.all(sql`SELECT * FROM posts`)).length).toEqual(2);
 });

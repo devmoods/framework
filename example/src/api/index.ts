@@ -156,8 +156,8 @@ app.post(
   route<ReviewBody>(async (req) => {
     const { title, content } = req.body;
     const user = auth.useCurrentUser();
-    const review = await postgres.transaction(async (tx) => {
-      const result = await tx.get<
+    const review = await postgres.transaction(async () => {
+      const result = await postgres.get<
         Pick<DB['reviews'], 'id' | 'title' | 'content'>
       >(sql`
         INSERT INTO reviews ${sql.spreadInsert({
@@ -186,8 +186,8 @@ app.put(
   route<ReviewBody, {}, {}, 'id'>(async (req) => {
     const { title, content } = req.body;
     const id = req.params.id;
-    const review = await postgres.transaction(async (tx) => {
-      const result = await tx.get<
+    const review = await postgres.transaction(async () => {
+      const result = await postgres.get<
         Pick<DB['reviews'], 'id' | 'title' | 'content'>
       >(sql`
         UPDATE reviews SET ${sql.spreadUpdate({ title, content })}
@@ -206,8 +206,8 @@ app.put(
 app.delete(
   '/api/reviews/:id',
   route<{}, {}, {}, 'id'>(async ({ params }) => {
-    await postgres.transaction(async (tx) => {
-      await tx.query(sql`DELETE FROM reviews WHERE id = ${params.id}`);
+    await postgres.transaction(async () => {
+      await postgres.query(sql`DELETE FROM reviews WHERE id = ${params.id}`);
     });
 
     await eventStream.publish('reviews', { type: 'reviewsUpdated' });

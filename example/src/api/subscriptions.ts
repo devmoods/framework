@@ -73,8 +73,8 @@ router.post(
         },
       });
 
-      await postgres.transaction(async (tx) => {
-        await updateStripeCustomer(tx, user.id, customer.id, null);
+      await postgres.transaction(async () => {
+        await updateStripeCustomer(user.id, customer.id, null);
       });
 
       logger.info('stripe customer created', { userId: user.id, customer });
@@ -122,11 +122,11 @@ export async function updateStripeSubscription(
 
   const plans = await getPlans();
 
-  await postgres.transaction(async (tx) => {
-    const user = await getUserByStripeCustomerId(tx, customerId);
+  await postgres.transaction(async () => {
+    const user = await getUserByStripeCustomerId(customerId);
 
     if (subscriptions.data.length === 0) {
-      await updateStripeCustomer(tx, user.id, customerId, null);
+      await updateStripeCustomer(user.id, customerId, null);
       return;
     }
 
@@ -137,7 +137,7 @@ export async function updateStripeSubscription(
       .flatMap((plan) => plan.prices)
       .find((p) => p.providerId === subscription.items.data[0].price.id)!;
 
-    await updateStripeCustomer(tx, user.id, customerId, {
+    await updateStripeCustomer(user.id, customerId, {
       planKey: price.priceKey,
       provider: 'stripe',
       providerSubscriptionId: subscription.id,

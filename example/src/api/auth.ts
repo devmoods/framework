@@ -21,26 +21,16 @@ import {
 
 export const auth = createAuth({
   tokenStorage: new RedisTokenStorage(redis, 'example:auth:'),
-  async getUserById(id) {
-    return postgres.withConnection((connection) => {
-      return getUserById(connection, id);
-    });
-  },
+  getUserById,
   async onUserLoggedIn(user, metadata) {
-    await postgres.withConnection(async (connection) => {
-      await setLastLoginAt(connection, user.id, {
-        ip: metadata.ip,
-        userAgent: metadata.userAgent,
-      });
+    await setLastLoginAt(user.id, {
+      ip: metadata.ip,
+      userAgent: metadata.userAgent,
     });
   },
   providers: [
     PasswordlessAuthProvider({
-      getUserByEmail(value) {
-        return postgres.withConnection((connection) =>
-          getUserByEmail(connection, value),
-        );
-      },
+      getUserByEmail,
       async onLoginRequest(user, temporaryToken, otp) {
         if (!user.email) {
           throw new Error(`User ${user.id} has no email`);
@@ -58,11 +48,11 @@ export const auth = createAuth({
        * Lookup a user in the db and verify that the passwords match
        */
       async login(email, verifyPassword) {
-        return postgres.transaction(async (tx) => {
-          const [user, password] = await getUserAndPasswordByEmail(tx, email);
+        return postgres.transaction(async () => {
+          const [user, password] = await getUserAndPasswordByEmail(email);
           const updatedHash = await verifyPassword(password);
           if (updatedHash && password !== updatedHash) {
-            await updatePassword(tx, user.id, updatedHash);
+            await updatePassword(user.id, updatedHash);
           }
           return user;
         });
@@ -82,9 +72,7 @@ export const auth = createAuth({
        * Save the new password to the db
        */
       async onPasswordChanged(user, newPassword, metadata) {
-        await postgres.withConnection(async (connection) => {
-          return updatePassword(connection, user.id, newPassword);
-        });
+        await updatePassword(user.id, newPassword);
 
         await sendEmailJob.delay({
           to: user.email,
@@ -102,9 +90,7 @@ export const auth = createAuth({
        * Update the verification status after the verification link has been clicked
        */
       async onEmailVerified(user) {
-        await postgres.withConnection(async (connection) => {
-          return markUserEmailAsVerified(connection, user.id);
-        });
+        await markUserEmailAsVerified(user.id);
       },
     }),
   ],

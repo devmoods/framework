@@ -4,7 +4,6 @@ import {
   hashPassword,
   IntegrityError,
   sql,
-  type Connection,
 } from '@devmoods/express-extras';
 
 import { postgres } from './setup.js';
@@ -26,11 +25,10 @@ export function filterUser(user: User) {
 }
 
 async function _findUserByAttribute(
-  connection: Connection,
   attribute: 'id' | 'email' | 'stripe_customer_id',
   value: string,
 ) {
-  const user = await connection.first<
+  const user = await postgres.first<
     Pick<
       DB['users'],
       | 'id'
@@ -77,9 +75,9 @@ async function _findUserByAttribute(
 type AtLeast<T, K extends keyof T> = Partial<T> & Pick<T, K>;
 
 export async function createUser(input: AtLeast<User, 'email' | 'password'>) {
-  const user = await postgres.transaction(async (tx) => {
+  const user = await postgres.transaction(async () => {
     try {
-      const { id } = await tx.get<Pick<DB['users'], 'id'>>(sql`
+      const { id } = await postgres.get<Pick<DB['users'], 'id'>>(sql`
         INSERT INTO users ${sql.spreadInsert({
           name: input.name || '',
           email: input.email || '',
@@ -89,7 +87,7 @@ export async function createUser(input: AtLeast<User, 'email' | 'password'>) {
         RETURNING id
       `)!;
 
-      return getUserById(tx, id);
+      return getUserById(id);
     } catch (error: any) {
       if (error instanceof IntegrityError) {
         throw Conflict('User with this email or phone number already exists');
@@ -101,31 +99,25 @@ export async function createUser(input: AtLeast<User, 'email' | 'password'>) {
   return user;
 }
 
-export function getUserById(connection: Connection, id: string) {
-  return _findUserByAttribute(connection, 'id', id);
+export function getUserById(id: string) {
+  return _findUserByAttribute('id', id);
 }
 
-export function getUserByEmail(connection: Connection, email: string) {
-  return _findUserByAttribute(connection, 'email', email);
+export function getUserByEmail(email: string) {
+  return _findUserByAttribute('email', email);
 }
 
-export async function getUserAndPasswordByEmail(
-  connection: Connection,
-  email: string,
-) {
-  const user = await getUserByEmail(connection, email);
+export async function getUserAndPasswordByEmail(email: string) {
+  const user = await getUserByEmail(email);
   return [user, (user.password ?? '').trim()] as const;
 }
 
 /**
  * Mark a user's email as verified.
  */
-export async function markUserEmailAsVerified(
-  connection: Connection,
-  userId: string,
-) {
+export async function markUserEmailAsVerified(userId: string) {
   const now = new Date();
-  await connection.query(sql`
+  await postgres.query(sql`
     UPDATE users SET email_verified_at = ${now}, updated_at = ${now} 
     WHERE id = ${userId} AND email_verified_at IS NULL
   `);
@@ -135,11 +127,10 @@ export async function markUserEmailAsVerified(
  * Update a user's password.
  */
 export async function updatePassword(
-  connection: Connection,
   userId: string,
   password: string,
 ): Promise<void> {
-  const result = await connection.query(sql`
+  const result = await postgres.query(sql`
     UPDATE users
     SET password = ${password}, updated_at = ${new Date()}
     WHERE id = ${userId}
@@ -151,12 +142,11 @@ export async function updatePassword(
 }
 
 export async function setLastLoginAt(
-  connection: Connection,
-  userId: string,
+  userId: string | number,
   metadata: { ip: string; userAgent: string },
 ) {
   const now = new Date();
-  await connection.query(sql`
+  await postgres.query(sql`
     UPDATE users
     SET ${sql.spreadUpdate({
       last_login_at: now,
@@ -179,12 +169,11 @@ interface SubscriptionData {
 }
 
 export async function updateStripeCustomer(
-  connection: Connection,
-  userId: string,
+  userId: string | number,
   stripeCustomerId: string,
   subscriptionData: SubscriptionData | null,
 ): Promise<void> {
-  const result = await connection.query(sql`
+  const result = await postgres.query(sql`
     UPDATE users
     SET ${sql.spreadUpdate({
       stripe_customer_id: stripeCustomerId,
@@ -199,13 +188,6 @@ export async function updateStripeCustomer(
   }
 }
 
-export function getUserByStripeCustomerId(
-  connection: Connection,
-  stripeCustomerId: string,
-) {
-  return _findUserByAttribute(
-    connection,
-    'stripe_customer_id',
-    stripeCustomerId,
-  );
+export function getUserByStripeCustomerId(stripeCustomerId: string) {
+  return _findUserByAttribute('stripe_customer_id', stripeCustomerId);
 }

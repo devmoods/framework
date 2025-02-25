@@ -5,7 +5,7 @@ import chalk from 'chalk';
 import { type Command } from 'commander';
 
 import { type CLI } from './cli.js';
-import { type Connection, createPostgres } from './postgres.js';
+import { createPostgres } from './postgres.js';
 import { formatSql, sql } from './sql.js';
 
 interface Migration {
@@ -213,14 +213,14 @@ export class Migrator {
         const migrator = await this.readMigrationFile(migration.filename);
 
         if (migrator.useTransaction !== false) {
-          await this.postgres.transaction(async (tx) => {
-            await this.migrate(tx, migrator, direction);
-            await this.updateCurrentVersion(tx, migration.version);
+          await this.postgres.transaction(async () => {
+            await this.migrate(migrator, direction);
+            await this.updateCurrentVersion(migration.version);
           });
         } else {
-          await this.postgres.withConnection(async (tx) => {
-            await this.migrate(tx, migrator, direction);
-            await this.updateCurrentVersion(tx, migration.version);
+          await this.postgres.withConnection(async () => {
+            await this.migrate(migrator, direction);
+            await this.updateCurrentVersion(migration.version);
           });
         }
       }
@@ -254,14 +254,14 @@ export class Migrator {
       );
 
       if (migrator.useTransaction !== false) {
-        await this.postgres.transaction(async (tx) => {
-          await this.migrate(tx, migrator, 'down');
-          await this.updateCurrentVersion(tx, updatedVersion);
+        await this.postgres.transaction(async () => {
+          await this.migrate(migrator, 'down');
+          await this.updateCurrentVersion(updatedVersion);
         });
       } else {
-        await this.postgres.withConnection(async (tx) => {
-          await this.migrate(tx, migrator, 'down');
-          await this.updateCurrentVersion(tx, updatedVersion);
+        await this.postgres.withConnection(async () => {
+          await this.migrate(migrator, 'down');
+          await this.updateCurrentVersion(updatedVersion);
         });
       }
 
@@ -290,19 +290,15 @@ export class Migrator {
     };
   }
 
-  async migrate(
-    connection: Connection,
-    migrator: MigrationFileAPI,
-    direction: 'up' | 'down',
-  ) {
+  async migrate(migrator: MigrationFileAPI, direction: 'up' | 'down') {
     try {
       const queryWithLog = (statement: string) => {
         this.log(chalk.yellow(formatSql(statement)));
-        return connection.query(statement);
+        return this.postgres.query(statement);
       };
 
       const returnValue = await migrator[direction](
-        queryWithLog.bind(connection),
+        queryWithLog.bind(this.postgres),
       );
 
       if (typeof returnValue === 'string') {
@@ -318,8 +314,8 @@ export class Migrator {
     }
   }
 
-  updateCurrentVersion(connection: Connection, version: number) {
-    return connection.query(
+  updateCurrentVersion(version: number) {
+    return this.postgres.query(
       `INSERT INTO ${this.migrationTableName} (version, run_at) VALUES ($1, $2)`,
       [version, new Date()],
     );
