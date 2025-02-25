@@ -21,13 +21,14 @@ interface StripeWebhookRouterOptions {
 export function createStripeWebhookRouter({
   onEvent,
 }: StripeWebhookRouterOptions) {
-  const stripe = getStripe();
   const stripeWebhookRouter = Router();
   stripeWebhookRouter.post(
     '/',
     csrf({ exempt: true }),
     express.raw({ type: 'application/json' }),
     route(async (req) => {
+      const stripe = getStripe();
+
       const body = req.body;
       const signature = req.headers['stripe-signature'];
 
