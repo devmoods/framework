@@ -89,10 +89,10 @@ router.post(
     const checkout = await stripe.checkout.sessions.create({
       customer: stripeCustomerId,
       mode: 'subscription',
-      success_url: `${config.value.PUBLIC_URL}/subscribed`,
+      success_url: `${config.value.PUBLIC_URL}/`,
       line_items: [
         {
-          price: price.stripeId,
+          price: price.providerId,
           quantity: 1,
         },
       ],
@@ -120,6 +120,8 @@ export async function updateStripeSubscription(
 
   logger.info('updateStripeSubscription.subscriptions', { subscriptions });
 
+  const plans = await getPlans();
+
   await postgres.transaction(async (tx) => {
     const user = await getUserByStripeCustomerId(tx, customerId);
 
@@ -131,7 +133,9 @@ export async function updateStripeSubscription(
     // We only support one subscription per customer
     const subscription = subscriptions.data[0];
 
-    const price = await getPriceById(subscription.items.data[0].price.id);
+    const price = plans
+      .flatMap((plan) => plan.prices)
+      .find((p) => p.providerId === subscription.items.data[0].price.id)!;
 
     await updateStripeCustomer(tx, user.id, customerId, {
       planKey: price.priceKey,
@@ -163,7 +167,7 @@ function getPlans() {
       );
 
       return {
-        stripeId: product.id,
+        providerId: product.id,
         name: product.name,
         planKey: product.metadata?.['plan_id'],
         isRecommended: product.metadata?.['recommended'] === '1',
@@ -172,17 +176,9 @@ function getPlans() {
           value: (price.unit_amount || 0) / 100,
           paymentInterval: price.recurring?.interval as any,
           currency: price.currency.toUpperCase(),
-          stripeId: price.id,
+          providerId: price.id,
         })),
       } satisfies SubscriptionPlan;
     });
   });
-}
-
-async function getPriceById(stripeId: string) {
-  const plans = await getPlans();
-  const price = plans
-    .flatMap((plan) => plan.prices)
-    .find((p) => p.stripeId === stripeId)!;
-  return price;
 }
