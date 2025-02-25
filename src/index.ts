@@ -15,6 +15,7 @@ export * from './logger.js';
 export * from './manage.js';
 export * from './middleware.js';
 export * from './postgres.js';
+export * from './rate-limit.js';
 export * from './redis.js';
 export * from './routes.js';
 export * from './sentry.js';
