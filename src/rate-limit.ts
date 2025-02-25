@@ -1,5 +1,6 @@
 import { type RequestHandler, type Request } from 'express';
 
+import { config } from './config.js';
 import { makeError } from './errors.js';
 import { type RedisClient } from './redis.js';
 
@@ -35,7 +36,7 @@ export function rateLimit(
     clear: (key: string) => Promise<void>;
   } = async (req, res, next) => {
     try {
-      const key = `rate-limit:${getKey(req)}`;
+      const key = `${config.value.REDIS_KEY_PREFIX}rate-limit:${getKey(req)}`;
 
       // Use Redis to track requests
       const currentCount = await redis.get(key);
