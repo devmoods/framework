@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 
+import { type RequestHandler } from 'express';
 import pg, {
   type PoolClient,
   type PoolConfig,
@@ -68,7 +69,7 @@ export class Connection {
     this.client = client;
   }
 
-  private onLogStatement(
+  private logStatement(
     text: string | SqlStatement,
     values: unknown[] | undefined,
     duration: number,
@@ -97,7 +98,7 @@ export class Connection {
       }
       throw error;
     } finally {
-      this.onLogStatement?.(text, values, timer.getDuration());
+      this.logStatement?.(text, values, timer.getDuration());
     }
   }
 
@@ -334,5 +335,23 @@ export function createPostgres({
     end() {
       return pool.end();
     },
+  };
+}
+
+export function withTransaction(
+  postgres: ReturnType<typeof createPostgres>,
+): RequestHandler {
+  return async (req, res, next) => {
+    try {
+      await postgres.transaction(async () => {
+        await new Promise((resolve, reject) => {
+          res.on('finish', resolve);
+          res.on('error', reject);
+          next();
+        });
+      });
+    } catch (error) {
+      next(error);
+    }
   };
 }

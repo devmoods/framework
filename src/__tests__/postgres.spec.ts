@@ -1,4 +1,12 @@
-import { IntegrityError, createPostgres } from '../postgres.js';
+import express from 'express';
+import request from 'supertest';
+
+import { before, route } from '../middleware.js';
+import {
+  IntegrityError,
+  createPostgres,
+  withTransaction,
+} from '../postgres.js';
 import { sql } from '../sql.js';
 
 let postgres: ReturnType<typeof createPostgres>;
@@ -215,4 +223,25 @@ test('postgres.transaction', async () => {
   });
 
   expect((await postgres.all(sql`SELECT * FROM posts`)).length).toEqual(2);
+});
+
+test.each([true, false])('withTransaction %s', async (useTransaction) => {
+  const app = express();
+  app.use(before());
+
+  if (useTransaction) {
+    app.use(withTransaction(postgres));
+  }
+
+  app.post(
+    '/',
+    route(async () => {
+      const tx = postgres.getCurrentTransaction();
+      return [200, { transaction: !!tx }];
+    }),
+  );
+
+  const response = await request(app).post('/').send({});
+  expect(response.status).toEqual(200);
+  expect(response.body).toEqual({ transaction: useTransaction });
 });

@@ -13,6 +13,7 @@ import {
   csrf,
   createEventStream,
   jsonParser,
+  withTransaction,
 } from '@devmoods/express-extras';
 import { createSsrMiddleware } from '@devmoods/express-extras/vite/ssr';
 import { snakeToCamelCase } from '@devmoods/fetch';
@@ -125,6 +126,7 @@ app.post(
     },
     required: ['email', 'password'],
   }),
+  withTransaction(postgres),
   route<{ email: string; password: string; name?: string | null }>(
     async (req) => {
       const { email, password, name } = req.body;
