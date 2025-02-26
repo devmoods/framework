@@ -251,12 +251,11 @@ export function createPostgres({
 
     // Start a new top-level transaction
     const client = await pool.connect();
+    const txConnection = new Transaction(client, {
+      onLogStatement: postgresOptions.onLogStatement,
+    });
     try {
-      await client.query('BEGIN');
-
-      const txConnection = new Transaction(client, {
-        onLogStatement: postgresOptions.onLogStatement,
-      });
+      await txConnection.query('BEGIN');
 
       // Create transaction context
       const txContext: TransactionContext = {
@@ -271,11 +270,11 @@ export function createPostgres({
         return await callback();
       });
 
-      await client.query('COMMIT');
+      await txConnection.query('COMMIT');
       txContext.isCommitted = true;
       return result;
     } catch (error) {
-      await client.query('ROLLBACK');
+      await txConnection.query('ROLLBACK');
       throw error;
     } finally {
       client.release();
