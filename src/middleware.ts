@@ -262,13 +262,13 @@ export function asyncMiddleware<
     next: NextFunction,
   ) => ResponseWrapper<ResponseBody> | Promise<ResponseWrapper<ResponseBody>>,
 ): RequestHandler<
-  Record<string, string>,
+  Record<ParamKeys, string>,
   ResponseBody,
   RequestBody,
   RequestQuery
 > {
   const handler: RequestHandler<
-    Record<string, string>,
+    Record<ParamKeys, string>,
     ResponseBody,
     RequestBody,
     RequestQuery
