@@ -11,7 +11,11 @@ export interface CLIOptions {
 }
 
 export class CLI {
-  constructor(private options: CLIOptions = {}) {}
+  options: CLIOptions;
+
+  constructor(options: CLIOptions = {}) {
+    this.options = options;
+  }
 
   writeLine(message: string, output: WriteStream = stdout) {
     output.write(`${message}`);

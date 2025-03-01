@@ -53,11 +53,16 @@ export interface CreateAuth<UserModel extends AnyUser> {
 }
 
 export class RedisTokenStorage extends TokenStorage {
+  redis: RedisClient;
+  keyPrefix: string;
+
   constructor(
-    private readonly redis: RedisClient,
-    private readonly keyPrefix = `${config.value.REDIS_KEY_PREFIX}auth:`,
+    redis: RedisClient,
+    keyPrefix = `${config.value.REDIS_KEY_PREFIX}auth:`,
   ) {
     super();
+    this.redis = redis;
+    this.keyPrefix = keyPrefix;
   }
 
   async set(token: string, userId: string, expiresIn: number) {

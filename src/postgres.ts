@@ -62,11 +62,11 @@ export const transactionStorage = new AsyncLocalStorage<TransactionContext>();
 
 export class Connection {
   client: PoolClient;
-  constructor(
-    client: PoolClient,
-    private options: ConnectionOptions,
-  ) {
+  options: ConnectionOptions;
+
+  constructor(client: PoolClient, options: ConnectionOptions) {
     this.client = client;
+    this.options = options;
   }
 
   private logStatement(
