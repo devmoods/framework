@@ -1,6 +1,7 @@
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 
+import { type Middleware } from 'compose-middleware';
 import express, { type RequestHandler } from 'express';
 import { createServer as createViteServer, type Manifest } from 'vite';
 
@@ -132,7 +133,7 @@ export async function createSsrMiddleware<InitialData = unknown>({
     }),
   );
 
-  return composeMiddleware(middlewares);
+  return composeMiddleware(middlewares as unknown as Middleware<any, any>[]);
 }
 
 function replaceSsrPlaceholders(

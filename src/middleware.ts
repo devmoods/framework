@@ -1,7 +1,7 @@
 import * as crypto from 'node:crypto';
 import { type ServerResponse, type IncomingMessage } from 'node:http';
 
-import { compose } from 'compose-middleware';
+import { compose, type Middleware } from 'compose-middleware';
 import cookieParser from 'cookie-parser';
 import {
   type NextFunction,
@@ -139,7 +139,7 @@ export function before({
       useUrlencoded && urlencodedParser({ extended: true }),
       (cookies || useCsrf) && cookieParser(),
       analyticsProxy(),
-    ].filter(Boolean),
+    ].filter(Boolean) as Middleware<any, any>[],
   );
 }
 
@@ -225,12 +225,12 @@ function analyticsProxy(): RequestHandler {
  * Register middlewares that must come after the app routes.
  */
 export function after(): RequestHandler {
-  return compose([notFound()]);
+  return compose([notFound()] as Middleware<any, any>[]);
 }
 
 type ResponseHeaders = Record<string, string>;
 
-type AnyResponseBody = Record<string, any> | string;
+type AnyResponseBody = Record<string, any> | Record<string, any>[] | string;
 
 type HttpResponseCode = number;
 

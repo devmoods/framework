@@ -1,7 +1,7 @@
 import { STATUS_CODES } from 'node:http';
 
 import * as Sentry from '@sentry/node';
-import { errors } from 'compose-middleware';
+import { errors, type ErrorHandler } from 'compose-middleware';
 import { type NextFunction, type Request, type Response } from 'express';
 
 import { InvalidToken } from './auth/errors.js';
@@ -141,6 +141,8 @@ export function errorHandler({ onError }: ErrorHandlerOptions = {}) {
         return process.env.NODE_ENV === 'production';
       },
     }),
-    _errorHandler({ onError: onError || _defaultErrorHandler }),
-  ]);
+    _errorHandler({
+      onError: onError || _defaultErrorHandler,
+    }),
+  ] as ErrorHandler<any, any>[]);
 }

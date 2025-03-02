@@ -17,6 +17,9 @@ importers:
       '@sentry/profiling-node':
         specifier: ^9.3.0
         version: 9.3.0
+      '@standard-schema/spec':
+        specifier: ^1.0.0
+        version: 1.0.0
       '@types/bcrypt':
         specifier: ^5.0.2
         version: 5.0.2
@@ -35,6 +38,9 @@ importers:
       '@types/pg':
         specifier: ^8.11.11
         version: 8.11.11
+      '@types/qs':
+        specifier: ^6.9.18
+        version: 6.9.18
       '@types/superagent':
         specifier: ^8.1.9
         version: 8.1.9
@@ -1222,6 +1228,9 @@ packages:
     resolution: {integrity: sha512-pwuJFP/yFXskJgrDGqaBEnrskQwEA75SurJ47ezp2pda2lR7cyQb7Lr7y8AaJx/jnv0tFIoWxgPqj6DVT+1rVw==}
     engines: {node: '>=18'}
     hasBin: true
+
+  '@standard-schema/spec@1.0.0':
+    resolution: {integrity: sha512-m2bOd0f2RT9k8QJx1JN85cZYyH1RqFBdlwtkSlf4tBDYLCiiZnv1fIIwacK6cqwXavOydf0NPToMQgpKq+dVlA==}
 
   '@tsconfig/node10@1.0.11':
     resolution: {integrity: sha512-DcRjDCujK/kCk/cUe8Xz8ZSpm8mS3mNNpta+jGCA6USEDfktlNvm1+IuZ9eTcDbNk41BHwpHHeW+N1lKCz4zOw==}
@@ -4821,6 +4830,8 @@ snapshots:
       '@sentry/node': 9.3.0
     transitivePeerDependencies:
       - supports-color
+
+  '@standard-schema/spec@1.0.0': {}
 
   '@tsconfig/node10@1.0.11': {}
 
