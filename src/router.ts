@@ -1,3 +1,4 @@
+import { standardValidate } from '@devmoods/fetch';
 import { type StandardSchemaV1 } from '@standard-schema/spec';
 import {
   type NextFunction,
@@ -9,6 +10,7 @@ import {
 } from 'express';
 
 import { asyncMiddleware } from './middleware.js';
+import { validateBody, validateQuery } from './validate.js';
 
 type ResponseHeaders = Record<string, string>;
 
@@ -45,6 +47,87 @@ type TypedRequestHandler<
   next: NextFunction,
 ) => ResponseWrapper<ResBody> | Promise<ResponseWrapper<ResBody>>;
 
+export class EndpointSpec<
+  Path extends string,
+  RequestBody,
+  ResponseBody,
+  RequestQuery,
+  TRequestSchema extends StandardSchemaV1<RequestBody>,
+  TResponseSchema extends StandardSchemaV1<ResponseBody>,
+  TRequestQuerySchema extends StandardSchemaV1<RequestQuery>,
+> {
+  #request?: TRequestSchema;
+  #response: TResponseSchema;
+  #requestQuery?: TRequestQuerySchema;
+
+  constructor(
+    responseBody: TResponseSchema,
+    requestBody?: TRequestSchema,
+    requestQuery?: TRequestQuerySchema,
+  ) {
+    this.#request = requestBody;
+    this.#response = responseBody;
+    this.#requestQuery = requestQuery;
+  }
+
+  async validate(
+    request: Request<
+      ExtractParams<Path>,
+      ResponseBody,
+      RequestBody,
+      RequestQuery
+    >,
+  ) {
+    if (this.#request) {
+      await standardValidate(this.#request, request.body);
+    }
+    if (this.#requestQuery) {
+      await standardValidate(this.#requestQuery, request.query);
+    }
+  }
+
+  async validateResponse(response: ResponseBody) {
+    await standardValidate(this.#response, response);
+  }
+
+  middlewares() {
+    const middlewares: RequestHandler[] = [];
+    if (this.#request) {
+      // @ts-expect-error foo foo foo
+      middlewares.push(validateBody(this.#request));
+    }
+    if (this.#requestQuery) {
+      // @ts-expect-error foo foo foo
+      middlewares.push(validateQuery(this.#requestQuery));
+    }
+    return middlewares;
+  }
+}
+
+export function validate<
+  Path extends string,
+  RequestBody,
+  ResponseBody,
+  RequestQuery,
+  TRequestSchema extends StandardSchemaV1<RequestBody>,
+  TResponseSchema extends StandardSchemaV1<ResponseBody>,
+  TRequestQuerySchema extends StandardSchemaV1<RequestQuery>,
+>(
+  responseBody: TResponseSchema,
+  requestBody?: TRequestSchema,
+  requestQuery?: TRequestQuerySchema,
+) {
+  return new EndpointSpec<
+    Path,
+    RequestBody,
+    ResponseBody,
+    RequestQuery,
+    TRequestSchema,
+    TResponseSchema,
+    TRequestQuerySchema
+  >(responseBody, requestBody, requestQuery);
+}
+
 class TypedRouter<BasePath extends string = ''> {
   private router: ExpressRouter;
   private basePath: string;
@@ -59,34 +142,36 @@ class TypedRouter<BasePath extends string = ''> {
    */
   get<
     Path extends string,
+    ReqBody,
     ResBody extends AnyResponseBody,
-    ReqQuery extends Record<string, string | string[]>,
+    ReqQuery,
+    TRequestSchema extends StandardSchemaV1<ReqBody>,
     TResponseSchema extends StandardSchemaV1<ResBody>,
+    TRequestQuerySchema extends StandardSchemaV1<ReqQuery>,
   >(
     path: Path,
-    responseSchema: TResponseSchema,
     ...middleware: [
-      ...RequestHandler[],
+      ...(
+        | EndpointSpec<
+            Path,
+            ReqBody,
+            ResBody,
+            ReqQuery,
+            TRequestSchema,
+            TResponseSchema,
+            TRequestQuerySchema
+          >
+        | RequestHandler
+      )[],
       TypedRequestHandler<
         Path,
-        {},
+        StandardSchemaV1.InferOutput<TRequestSchema>,
         StandardSchemaV1.InferOutput<TResponseSchema>,
-        ReqQuery
+        StandardSchemaV1.InferOutput<TRequestQuerySchema>
       >,
     ]
   ): this {
-    const handler = middleware.pop() as TypedRequestHandler<
-      Path,
-      {},
-      StandardSchemaV1.InferOutput<TResponseSchema>,
-      ReqQuery
-    >;
-    this.router.get(
-      `${this.basePath}${path}`,
-      ...(middleware as RequestHandler[]),
-      asyncMiddleware(handler as unknown as RequestHandler),
-    );
-    return this;
+    return this.#handle('get', path, ...middleware);
   }
 
   /**
@@ -96,35 +181,34 @@ class TypedRouter<BasePath extends string = ''> {
     ReqBody,
     ResBody extends AnyResponseBody,
     Path extends string,
-    ReqQuery extends Record<string, string | string[]>,
+    ReqQuery,
     TRequestSchema extends StandardSchemaV1<ReqBody>,
     TResponseSchema extends StandardSchemaV1<ResBody>,
+    TRequestQuerySchema extends StandardSchemaV1<ReqQuery>,
   >(
     path: Path,
-    requestSchema: TRequestSchema,
-    responseSchema: TResponseSchema,
     ...middleware: [
-      ...RequestHandler[],
+      ...(
+        | EndpointSpec<
+            Path,
+            ReqBody,
+            ResBody,
+            ReqQuery,
+            TRequestSchema,
+            TResponseSchema,
+            TRequestQuerySchema
+          >
+        | RequestHandler
+      )[],
       TypedRequestHandler<
         Path,
         StandardSchemaV1.InferOutput<TRequestSchema>,
         StandardSchemaV1.InferOutput<TResponseSchema>,
-        ReqQuery
+        StandardSchemaV1.InferOutput<TRequestQuerySchema>
       >,
     ]
   ): this {
-    const handler = middleware.pop() as TypedRequestHandler<
-      Path,
-      StandardSchemaV1.InferOutput<TRequestSchema>,
-      StandardSchemaV1.InferOutput<TResponseSchema>,
-      ReqQuery
-    >;
-    this.router.post(
-      `${this.basePath}${path}`,
-      ...(middleware as RequestHandler[]),
-      asyncMiddleware(handler as unknown as RequestHandler),
-    );
-    return this;
+    return this.#handle('post', path, ...middleware);
   }
 
   /**
@@ -134,35 +218,34 @@ class TypedRouter<BasePath extends string = ''> {
     Path extends string,
     ReqBody,
     ResBody extends AnyResponseBody,
-    ReqQuery extends Record<string, string | string[]>,
+    ReqQuery,
     TRequestSchema extends StandardSchemaV1<ReqBody>,
     TResponseSchema extends StandardSchemaV1<ResBody>,
+    TRequestQuerySchema extends StandardSchemaV1<ReqQuery>,
   >(
     path: Path,
-    requestSchema: TRequestSchema,
-    responseSchema: TResponseSchema,
     ...middleware: [
-      ...RequestHandler[],
+      ...(
+        | EndpointSpec<
+            Path,
+            ReqBody,
+            ResBody,
+            ReqQuery,
+            TRequestSchema,
+            TResponseSchema,
+            TRequestQuerySchema
+          >
+        | RequestHandler
+      )[],
       TypedRequestHandler<
         Path,
         StandardSchemaV1.InferOutput<TRequestSchema>,
         StandardSchemaV1.InferOutput<TResponseSchema>,
-        ReqQuery
+        StandardSchemaV1.InferOutput<TRequestQuerySchema>
       >,
     ]
   ): this {
-    const handler = middleware.pop() as TypedRequestHandler<
-      Path,
-      StandardSchemaV1.InferOutput<TRequestSchema>,
-      StandardSchemaV1.InferOutput<TResponseSchema>,
-      ReqQuery
-    >;
-    this.router.put(
-      `${this.basePath}${path}`,
-      ...(middleware as RequestHandler[]),
-      asyncMiddleware(handler as unknown as RequestHandler),
-    );
-    return this;
+    return this.#handle('put', path, ...middleware);
   }
 
   /**
@@ -173,24 +256,87 @@ class TypedRouter<BasePath extends string = ''> {
     ReqBody,
     ResBody extends AnyResponseBody,
     ReqQuery,
+    TRequestSchema extends StandardSchemaV1<ReqBody>,
+    TResponseSchema extends StandardSchemaV1<ResBody>,
+    TRequestQuerySchema extends StandardSchemaV1<ReqQuery>,
   >(
     path: Path,
     ...middleware: [
-      ...RequestHandler[],
-      TypedRequestHandler<Path, ReqBody, ResBody, ReqQuery>,
+      ...(
+        | EndpointSpec<
+            Path,
+            ReqBody,
+            ResBody,
+            ReqQuery,
+            TRequestSchema,
+            TResponseSchema,
+            TRequestQuerySchema
+          >
+        | RequestHandler
+      )[],
+      TypedRequestHandler<
+        Path,
+        StandardSchemaV1.InferOutput<TRequestSchema>,
+        StandardSchemaV1.InferOutput<TResponseSchema>,
+        StandardSchemaV1.InferOutput<TRequestQuerySchema>
+      >,
+    ]
+  ): this {
+    return this.#handle('delete', path, ...middleware);
+  }
+
+  #handle<
+    Path extends string,
+    ReqBody,
+    ResBody extends AnyResponseBody,
+    ReqQuery,
+    TRequestSchema extends StandardSchemaV1<ReqBody>,
+    TResponseSchema extends StandardSchemaV1<ResBody>,
+    TRequestQuerySchema extends StandardSchemaV1<ReqQuery>,
+  >(
+    method: 'put' | 'post' | 'get' | 'delete',
+    path: Path,
+    ...middleware: [
+      ...(
+        | EndpointSpec<
+            Path,
+            ReqBody,
+            ResBody,
+            ReqQuery,
+            TRequestSchema,
+            TResponseSchema,
+            TRequestQuerySchema
+          >
+        | RequestHandler
+      )[],
+      TypedRequestHandler<
+        Path,
+        StandardSchemaV1.InferOutput<TRequestSchema>,
+        StandardSchemaV1.InferOutput<TResponseSchema>,
+        StandardSchemaV1.InferOutput<TRequestQuerySchema>
+      >,
     ]
   ): this {
     const handler = middleware.pop() as TypedRequestHandler<
       Path,
-      ReqBody,
-      ResBody,
+      StandardSchemaV1.InferOutput<TRequestSchema>,
+      StandardSchemaV1.InferOutput<TResponseSchema>,
       ReqQuery
     >;
-    this.router.delete(
+
+    if (middleware[0] instanceof EndpointSpec) {
+      const endpointSpec = middleware.shift();
+      if (endpointSpec instanceof EndpointSpec) {
+        middleware.push(...endpointSpec.middlewares());
+      }
+    }
+
+    this.router[method](
       `${this.basePath}${path}`,
       ...(middleware as RequestHandler[]),
       asyncMiddleware(handler as unknown as RequestHandler),
     );
+
     return this;
   }
 

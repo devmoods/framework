@@ -2,8 +2,10 @@ import { type } from 'arktype';
 import express from 'express';
 import request from 'supertest';
 
+import { csrf } from '../csrf.js';
+import { errorHandler } from '../errors.js';
 import { after, before } from '../middleware.js';
-import { createRouter } from '../router.js';
+import { createRouter, validate } from '../router.js';
 
 test('router', async () => {
   const productInput = type({
@@ -18,16 +20,19 @@ test('router', async () => {
 
   const router = createRouter();
 
-  router.post('/products', productInput, productOutput, ({ body }) => {
-    const product = { id: PRODUCTS.size + 1, ...body };
-    PRODUCTS.set(product.id, product);
-    return [200, product];
-  });
+  router.post(
+    '/products',
+    validate(productOutput, productInput),
+    ({ body }) => {
+      const product = { id: PRODUCTS.size + 1, ...body };
+      PRODUCTS.set(product.id, product);
+      return [200, product];
+    },
+  );
 
   router.put(
     '/products/:id',
-    productInput,
-    productOutput,
+    validate(productOutput, productInput),
     ({ params, body }) => {
       const product = { id: +params.id, ...body };
       PRODUCTS.set(product.id, product);
@@ -35,7 +40,18 @@ test('router', async () => {
     },
   );
 
-  router.get('/products', productOutput.array(), () => {
+  const querySchema = type({ limit: 'string' });
+  const bodySchema = type({ name: 'string' });
+  router.put(
+    '/products/:id/inspect',
+    validate(bodySchema.and(querySchema), bodySchema, querySchema),
+    csrf({ exempt: true }),
+    ({ body, query }) => {
+      return { ...body, ...query };
+    },
+  );
+
+  router.get('/products', validate(productOutput.array()), () => {
     return Array.from(PRODUCTS.values());
   });
 
@@ -48,11 +64,26 @@ test('router', async () => {
   app.use(before());
   app.use(router.getRouter());
   app.use(after());
+  app.use(errorHandler());
 
-  await request(app).put('/products/1').send({
+  let response = await request(app).put('/products/1').send({
+    name: 'test',
+  });
+  expect([response.status, response.body]).toEqual([
+    200,
+    { id: 1, name: 'test' },
+  ]);
+
+  response = await request(app).get('/products');
+  expect(response.status).toEqual(200);
+  expect(response.body).toEqual([{ id: 1, name: 'test' }]);
+
+  response = await request(app).put('/products/1/inspect?limit=10').send({
     name: 'test',
   });
 
-  const response = await request(app).get('/products');
-  expect(response.body).toEqual([{ id: 1, name: 'test' }]);
+  expect([response.status, response.body]).toEqual([
+    200,
+    { limit: '10', name: 'test' },
+  ]);
 });
