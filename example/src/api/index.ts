@@ -8,12 +8,13 @@ import {
   route,
   sql,
   validateBody,
-  validateQuery,
   generateCsrfToken,
   csrf,
   createEventStream,
   jsonParser,
   withTransaction,
+  validate,
+  createRouter,
 } from '@devmoods/express-extras';
 import { createSsrMiddleware } from '@devmoods/express-extras/vite/ssr';
 import { snakeToCamelCase } from '@devmoods/fetch';
@@ -63,6 +64,8 @@ app.use('/api/docs', createDocsRouter(app, { version: 1 }));
 app.use('/api/auth', auth.createRouter());
 app.use('/api/subscriptions', subscriptionsRouter);
 
+const api = createRouter();
+
 app.get(
   '/csrf',
   route((req, res) => {
@@ -80,7 +83,7 @@ app.get(
 
 const eventStream = createEventStream<'reviews' | `user:${string}`>(redis);
 
-app.get(
+api.get(
   '/api/updates',
   eventStream.sse({
     channels() {
@@ -88,61 +91,49 @@ app.get(
       const publicChannels = ['reviews'];
       return user ? [...publicChannels, `user:${user.id}`] : publicChannels;
     },
-  }),
+  }) as any,
 );
 
-app.get(
-  '/api/reviews',
-  validateQuery({
-    type: 'object',
-    properties: {
-      limit: { type: 'integer', maximum: 50, minimum: 1 },
-    },
-  }),
-  route(async (req) => {
-    const limit = Number(req.query.limit ?? '10');
+api.get('/api/reviews', async ({ query }) => {
+  const limit = Number(query.limit ?? '10');
 
-    const reviews = await postgres.all<
-      Pick<DB['reviews'], 'id' | 'title' | 'content'>
-    >(sql`
+  const reviews = await postgres.all<
+    Pick<DB['reviews'], 'id' | 'title' | 'content'>
+  >(sql`
       SELECT id, title, content
       FROM reviews
       ORDER BY id DESC
       LIMIT ${limit}
     `);
 
-    return reviews.map(snakeToCamelCase);
-  }),
-);
+  return reviews.map(snakeToCamelCase);
+});
 
-app.post(
+const userInput = type({
+  email: 'string>=3',
+  password: 'string>=8',
+  name: 'string>=3',
+});
+
+const response = type({ name: 'string' });
+api.post(
   '/api/users',
-  validateBody({
-    type: 'object',
-    properties: {
-      email: { type: 'string', minLength: 3 },
-      password: { type: 'string', minLength: 8 },
-      name: { type: 'string', minLength: 3 },
-    },
-    required: ['email', 'password'],
-  }),
+  validate(response, userInput),
   withTransaction(postgres),
-  route<{ email: string; password: string; name?: string | null }>(
-    async (req) => {
-      const { email, password, name } = req.body;
-      const user = await createUser({
-        email,
-        password,
-        name: name ?? '',
-      });
+  async (req) => {
+    const { email, password, name } = req.body;
+    const user = await createUser({
+      email,
+      password,
+      name: name ?? '',
+    });
 
-      await sendEmailVerification(user);
+    await sendEmailVerification(user);
 
-      logger.info('user created', { email });
+    logger.info('user created', { email });
 
-      return [201, auth.useCurrentUser()];
-    },
-  ),
+    return [201, auth.useCurrentUser()!];
+  },
 );
 
 const reviewBody = type({

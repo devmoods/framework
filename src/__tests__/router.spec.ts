@@ -4,7 +4,7 @@ import request from 'supertest';
 
 import { csrf } from '../csrf.js';
 import { errorHandler } from '../errors.js';
-import { after, before } from '../middleware.js';
+import { after, before, jsonParser } from '../middleware.js';
 import { createRouter, validate } from '../router.js';
 
 test('router', async () => {
@@ -19,6 +19,8 @@ test('router', async () => {
   const PRODUCTS = new Map<number, typeof productOutput.infer>();
 
   const router = createRouter();
+
+  router.use(jsonParser());
 
   router.post(
     '/products',
