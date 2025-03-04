@@ -19,8 +19,10 @@ test('router', async () => {
   const PRODUCTS = new Map<number, typeof productOutput.infer>();
 
   const router = createRouter();
+  const subRouter = createRouter();
 
   router.use(jsonParser());
+  router.use('/sub', subRouter.getRouter());
 
   router.post(
     '/products',

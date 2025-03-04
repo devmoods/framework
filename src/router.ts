@@ -57,11 +57,11 @@ export class EndpointSpec<
   TRequestQuerySchema extends StandardSchemaV1<RequestQuery>,
 > {
   #request?: TRequestSchema;
-  #response: TResponseSchema;
+  #response?: TResponseSchema;
   #requestQuery?: TRequestQuerySchema;
 
   constructor(
-    responseBody: TResponseSchema,
+    responseBody?: TResponseSchema,
     requestBody?: TRequestSchema,
     requestQuery?: TRequestQuerySchema,
   ) {
@@ -84,10 +84,9 @@ export class EndpointSpec<
     if (this.#requestQuery) {
       await standardValidate(this.#requestQuery, request.query);
     }
-  }
-
-  async validateResponse(response: ResponseBody) {
-    await standardValidate(this.#response, response);
+    if (this.#response) {
+      //
+    }
   }
 
   middlewares() {
@@ -113,7 +112,7 @@ export function validate<
   TResponseSchema extends StandardSchemaV1<ResponseBody>,
   TRequestQuerySchema extends StandardSchemaV1<RequestQuery>,
 >(
-  responseBody: TResponseSchema,
+  responseBody?: TResponseSchema,
   requestBody?: TRequestSchema,
   requestQuery?: TRequestQuerySchema,
 ) {
@@ -343,8 +342,10 @@ class TypedRouter<BasePath extends string = ''> {
   /**
    * Add a middleware that runs before route handlers
    */
-  use(...handlers: RequestHandler[]): this {
-    this.router.use(...handlers);
+  use(path: string, ...handlers: RequestHandler[]): this;
+  use(path: RequestHandler, ...handlers: RequestHandler[]): this;
+  use(path: RequestHandler | string, ...handlers: RequestHandler[]): this {
+    this.router.use(path as any, ...handlers);
     return this;
   }
 
