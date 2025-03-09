@@ -1,9 +1,8 @@
-import { type Request } from 'express';
+import { type Request, type RequestHandler } from 'express';
 
 import { config } from './config.js';
 import { requestContext } from './context.js';
 import { getLogger } from './logger.js';
-import { route } from './middleware.js';
 import { type RedisClient } from './redis.js';
 
 const logger = getLogger();
@@ -16,62 +15,68 @@ export function createEventStream<Channels extends string>(redis: RedisClient) {
     channels,
   }: {
     channels: (req: Request) => string[] | Promise<string[]>;
-  }) => {
-    return route(async (req, res) => {
-      const headers = {
-        'Content-Type': 'text/event-stream',
-        'Cache-Control': 'no-cache',
-        Connection: 'keep-alive',
-      };
+  }): RequestHandler => {
+    return async (req, res, next) => {
+      try {
+        const headers = {
+          'Content-Type': 'text/event-stream',
+          'Cache-Control': 'no-cache',
+          Connection: 'keep-alive',
+        };
 
-      res.writeHead(200, headers);
-      res.write('retry: 15000\n');
+        res.writeHead(200, headers);
+        res.write('retry: 15000\n');
 
-      const heartbeat = setInterval(() => {
-        try {
-          if (!res.writableEnded) {
-            res.write('event: heartbeat\n');
-            res.write('data: ping\n\n');
-          }
-        } catch (error: any) {
-          logger.error(error);
-        }
-      }, 15000);
-
-      const store = requestContext.getStore();
-
-      const listener = (value: unknown) => {
-        try {
-          requestContext.run(store!, () => {
+        const heartbeat = setInterval(() => {
+          try {
             if (!res.writableEnded) {
-              res.write('event: data\n');
-              res.write(`data: ${JSON.stringify(value)}\n\n`);
+              res.write('event: heartbeat\n');
+              res.write('data: ping\n\n');
             }
-          });
-        } catch (error: any) {
-          logger.error(error);
-        }
-      };
+          } catch (error: any) {
+            logger.error(error);
+          }
+        }, 15000);
 
-      const subscriber = redis.duplicate();
-      await subscriber.connect();
+        const store = requestContext.getStore();
 
-      const _channels = await channels(req);
-      await subscriber.subscribe(_channels.map(withKeyPrefix), (message) => {
-        listener(JSON.parse(message));
-      });
+        const listener = (value: unknown) => {
+          try {
+            requestContext.run(store!, () => {
+              if (!res.writableEnded) {
+                res.write('event: data\n');
+                res.write(`data: ${JSON.stringify(value)}\n\n`);
+              }
+            });
+          } catch (error: any) {
+            logger.error(error);
+          }
+        };
 
-      logger.info('event stream subscribe', { channels: _channels });
+        const subscriber = redis.duplicate();
+        await subscriber.connect();
 
-      res.on('close', () => {
-        requestContext.run(store!, () => {
-          logger.info('event stream close');
-          clearInterval(heartbeat);
-          subscriber.quit();
-          res.end();
+        const _channels = await channels(req);
+        await subscriber.subscribe(_channels.map(withKeyPrefix), (message) => {
+          listener(JSON.parse(message));
         });
-      });
-    });
+
+        logger.info('event stream subscribe', { channels: _channels });
+
+        res.on('close', () => {
+          requestContext.run(store!, () => {
+            logger.info('event stream close');
+            clearInterval(heartbeat);
+            subscriber.quit();
+            res.end();
+          });
+        });
+
+        next();
+      } catch (error) {
+        next(error);
+      }
+    };
   };
 
   const publish = (channel: Channels, message: unknown) => {
