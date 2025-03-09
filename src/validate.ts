@@ -1,3 +1,5 @@
+import { standardValidate, ValidationError } from '@devmoods/fetch';
+import { type StandardSchemaV1 } from '@standard-schema/spec';
 import _Ajv, { type ErrorObject, type Options } from 'ajv';
 import { Type } from 'arktype';
 import {
@@ -203,4 +205,62 @@ function transformAjvErrors(errors: ErrorObject[] | null | undefined) {
       }
       return result;
     }, {});
+}
+
+export interface ValidationSpec<
+  RequestBodySchema extends StandardSchemaV1<any> | undefined = undefined,
+  ResponseBodySchema extends StandardSchemaV1<any> | undefined = undefined,
+  RequestQuerySchema extends StandardSchemaV1<any> | undefined = undefined,
+> {
+  request?: RequestBodySchema;
+  response?: ResponseBodySchema;
+  query?: RequestQuerySchema;
+}
+
+export function validateStandardSchema<
+  RequestBodySchema extends StandardSchemaV1<any> | undefined = undefined,
+  ResponseBodySchema extends StandardSchemaV1<any> | undefined = undefined,
+  RequestQuerySchema extends StandardSchemaV1<any> | undefined = undefined,
+>(
+  spec: ValidationSpec<
+    RequestBodySchema,
+    ResponseBodySchema,
+    RequestQuerySchema
+  >,
+) {
+  const middleware = async (
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ) => {
+    try {
+      if (spec.request) {
+        await standardValidate(spec.request, req.body);
+      }
+    } catch (error) {
+      const issues =
+        error instanceof ValidationError
+          ? error.issues.map((issue) => issue.message)
+          : [];
+      return next(BadRequest({ body: issues }));
+    }
+
+    try {
+      if (spec.query) {
+        await standardValidate(spec.query, req.query);
+      }
+    } catch (error) {
+      const issues =
+        error instanceof ValidationError
+          ? error.issues.map((issue) => issue.message)
+          : [];
+      return next(BadRequest({ query: issues }));
+    }
+
+    next();
+  };
+
+  middleware.metadata = { schema: spec };
+
+  return middleware;
 }

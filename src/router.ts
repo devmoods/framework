@@ -1,4 +1,3 @@
-import { standardValidate, ValidationError } from '@devmoods/fetch';
 import { type StandardSchemaV1 } from '@standard-schema/spec';
 import {
   Router,
@@ -8,8 +7,8 @@ import {
   type Response,
 } from 'express';
 
-import { BadRequest } from './errors.js';
 import { asyncMiddleware } from './middleware.js';
+import { validateStandardSchema, type ValidationSpec } from './validate.js';
 
 type ResponseHeaders = Record<string, string>;
 
@@ -35,64 +34,6 @@ type ExtractParams<Path extends string> = Prettify<
       ? { [K in Param extends `${infer P}?` ? P : Param]: string }
       : {}
 >;
-
-interface ValidationSpec<
-  RequestBodySchema extends StandardSchemaV1<any> | undefined = undefined,
-  ResponseBodySchema extends StandardSchemaV1<any> | undefined = undefined,
-  RequestQuerySchema extends StandardSchemaV1<any> | undefined = undefined,
-> {
-  request?: RequestBodySchema;
-  response?: ResponseBodySchema;
-  query?: RequestQuerySchema;
-}
-
-export function validateStandardSchema<
-  RequestBodySchema extends StandardSchemaV1<any> | undefined = undefined,
-  ResponseBodySchema extends StandardSchemaV1<any> | undefined = undefined,
-  RequestQuerySchema extends StandardSchemaV1<any> | undefined = undefined,
->(
-  spec: ValidationSpec<
-    RequestBodySchema,
-    ResponseBodySchema,
-    RequestQuerySchema
-  >,
-) {
-  const middleware = async (
-    req: Request,
-    res: Response,
-    next: NextFunction,
-  ) => {
-    try {
-      if (spec.request) {
-        await standardValidate(spec.request, req.body);
-      }
-    } catch (error) {
-      const issues =
-        error instanceof ValidationError
-          ? error.issues.map((issue) => issue.message)
-          : [];
-      return next(BadRequest({ body: issues }));
-    }
-
-    try {
-      if (spec.query) {
-        await standardValidate(spec.query, req.query);
-      }
-    } catch (error) {
-      const issues =
-        error instanceof ValidationError
-          ? error.issues.map((issue) => issue.message)
-          : [];
-      return next(BadRequest({ query: issues }));
-    }
-
-    next();
-  };
-
-  middleware.metadata = { schema: spec };
-
-  return middleware;
-}
 
 export class TypedRouter {
   router = Router();
