@@ -13,7 +13,6 @@ import {
   createEventStream,
   jsonParser,
   withTransaction,
-  validate,
   createRouter,
 } from '@devmoods/express-extras';
 import { createSsrMiddleware } from '@devmoods/express-extras/vite/ssr';
@@ -83,18 +82,17 @@ app.get(
 
 const eventStream = createEventStream<'reviews' | `user:${string}`>(redis);
 
-api.get(
-  '/api/updates',
+api.get('/api/updates')(
   eventStream.sse({
     channels() {
       const user = auth.useCurrentUser();
       const publicChannels = ['reviews'];
       return user ? [...publicChannels, `user:${user.id}`] : publicChannels;
     },
-  }) as any,
+  }),
 );
 
-api.get('/api/reviews', async ({ query }) => {
+api.get('/api/reviews')(async ({ query }) => {
   const limit = Number(query.limit ?? '10');
 
   const reviews = await postgres.all<
@@ -115,26 +113,27 @@ const userInput = type({
   name: 'string>=3',
 });
 
-const response = type({ name: 'string' });
 api.post(
   '/api/users',
-  validate(response, userInput),
-  withTransaction(postgres),
-  async (req) => {
-    const { email, password, name } = req.body;
-    const user = await createUser({
-      email,
-      password,
-      name: name ?? '',
-    });
-
-    await sendEmailVerification(user);
-
-    logger.info('user created', { email });
-
-    return [201, auth.useCurrentUser()!];
+  {
+    request: userInput,
+    response: type({ name: 'string' }),
   },
-);
+  withTransaction(postgres),
+)(async (req) => {
+  const { email, password, name } = req.body;
+  const user = await createUser({
+    email,
+    password,
+    name: name ?? '',
+  });
+
+  await sendEmailVerification(user);
+
+  logger.info('user created', { email });
+
+  return [201, auth.useCurrentUser()!];
+});
 
 const reviewBody = type({
   title: 'string>=3',
