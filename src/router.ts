@@ -1,3 +1,4 @@
+import { standardValidate, ValidationError } from '@devmoods/fetch';
 import { type StandardSchemaV1 } from '@standard-schema/spec';
 import {
   Router,
@@ -6,8 +7,8 @@ import {
   type RequestHandler,
   type Response,
 } from 'express';
-import { type ParsedQs } from 'qs';
 
+import { BadRequest } from './errors.js';
 import { asyncMiddleware } from './middleware.js';
 
 type ResponseHeaders = Record<string, string>;
@@ -43,6 +44,54 @@ interface ValidationSpec<
   request?: RequestBodySchema;
   response?: ResponseBodySchema;
   query?: RequestQuerySchema;
+}
+
+export function validateStandardSchema<
+  RequestBodySchema extends StandardSchemaV1<any> | undefined = undefined,
+  ResponseBodySchema extends StandardSchemaV1<any> | undefined = undefined,
+  RequestQuerySchema extends StandardSchemaV1<any> | undefined = undefined,
+>(
+  spec: ValidationSpec<
+    RequestBodySchema,
+    ResponseBodySchema,
+    RequestQuerySchema
+  >,
+) {
+  const middleware = async (
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ) => {
+    try {
+      if (spec.request) {
+        await standardValidate(spec.request, req.body);
+      }
+    } catch (error) {
+      const issues =
+        error instanceof ValidationError
+          ? error.issues.map((issue) => issue.message)
+          : [];
+      return next(BadRequest({ body: issues }));
+    }
+
+    try {
+      if (spec.query) {
+        await standardValidate(spec.query, req.query);
+      }
+    } catch (error) {
+      const issues =
+        error instanceof ValidationError
+          ? error.issues.map((issue) => issue.message)
+          : [];
+      return next(BadRequest({ query: issues }));
+    }
+
+    next();
+  };
+
+  middleware.metadata = { schema: spec };
+
+  return middleware;
 }
 
 export class TypedRouter {
@@ -148,7 +197,7 @@ export class TypedRouter {
             : unknown,
           RequestQuerySchema extends StandardSchemaV1<any>
             ? StandardSchemaV1.InferOutput<RequestQuerySchema>
-            : ParsedQs
+            : Record<string, string | string[]>
         >,
         res: Response<ResponseBody>,
         next: NextFunction,
@@ -156,7 +205,12 @@ export class TypedRouter {
         | ResponseWrapper<ResponseBody>
         | Promise<ResponseWrapper<ResponseBody>>,
     ) => {
-      this.router[method](path, ...middleware, asyncMiddleware(handler as any));
+      this.router[method](
+        path,
+        validateStandardSchema(validation),
+        ...middleware,
+        asyncMiddleware(handler as any),
+      );
     };
   }
 
