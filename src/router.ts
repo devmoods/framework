@@ -148,7 +148,10 @@ export class TypedRouter {
     ) => {
       this.router[method](
         path,
-        validateStandardSchema(validation),
+        validateStandardSchema({
+          body: validation.request,
+          query: validation.query,
+        }),
         ...middleware,
         asyncMiddleware(handler as any),
       );

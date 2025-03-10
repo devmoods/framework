@@ -48,7 +48,7 @@ export type ValidationSchema =
     }
   | boolean;
 
-type AnySchema = Type | ValidationSchema;
+type AnySchema = StandardSchemaV1<any> | ValidationSchema;
 
 const toValidationSchema = (schema: AnySchema) => {
   if (schema instanceof Type) {
@@ -231,40 +231,30 @@ async function _validateStandardRequest(
   return { isValid: true, errors: null };
 }
 
-export function validateStandardSchema<
-  RequestBodySchema extends StandardSchemaV1<any> | undefined = undefined,
-  ResponseBodySchema extends StandardSchemaV1<any> | undefined = undefined,
-  RequestQuerySchema extends StandardSchemaV1<any> | undefined = undefined,
->(
-  spec: ValidationSpec<
-    RequestBodySchema,
-    ResponseBodySchema,
-    RequestQuerySchema
-  >,
+export function validateStandardSchema(
+  schemas: Record<'body' | 'query', StandardSchemaV1<any> | undefined>,
 ) {
   const middleware = async (
     req: Request,
     res: Response,
     next: NextFunction,
   ) => {
-    if (spec.request) {
-      const bodyResult = await _validateStandardRequest(spec.request, req.body);
-      if (!bodyResult.isValid) {
-        return next(BadRequest({ body: bodyResult.errors }));
-      }
-    }
-
-    if (spec.query) {
-      const queryResult = await _validateStandardRequest(spec.query, req.query);
-      if (!queryResult.isValid) {
-        return next(BadRequest({ query: queryResult.errors }));
+    for (const [key, schema] of Object.entries(schemas)) {
+      if (schema) {
+        const bodyResult = await _validateStandardRequest(
+          schema,
+          req[key as keyof typeof schemas],
+        );
+        if (!bodyResult.isValid) {
+          return next(BadRequest({ [key]: bodyResult.errors }));
+        }
       }
     }
 
     next();
   };
 
-  middleware.metadata = { schema: spec };
+  middleware.metadata = { schema: schemas };
 
   return middleware;
 }
