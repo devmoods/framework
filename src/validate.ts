@@ -58,7 +58,6 @@ const toValidationSchema = (schema: AnySchema) => {
 };
 
 export function validateBody(schema: AnySchema): RequestHandler {
-  schema = toValidationSchema(schema);
   const validate = compileValidateSchema(schema);
   const middleware = (req: Request, res: Response, next: NextFunction) => {
     const result = validate(req.body);
@@ -74,7 +73,6 @@ export function validateBody(schema: AnySchema): RequestHandler {
 }
 
 export function validateQuery(schema: AnySchema): RequestHandler {
-  schema = toValidationSchema(schema);
   const validate = compileValidateSchema(schema, { coerceTypes: true });
 
   const middleware = (req: Request, res: Response, next: NextFunction) => {
@@ -91,7 +89,6 @@ export function validateQuery(schema: AnySchema): RequestHandler {
 }
 
 export function validateParams(schema: AnySchema): RequestHandler {
-  schema = toValidationSchema(schema);
   const validate = compileValidateSchema(schema, { coerceTypes: true });
 
   const middleware = (req: Request, res: Response, next: NextFunction) => {
@@ -132,9 +129,10 @@ function createAjv(options: Options) {
 }
 
 export function compileValidateSchema(
-  schema: ValidationSchema,
+  schema: AnySchema,
   options: Options = {},
 ) {
+  schema = toValidationSchema(schema);
   const ajv = createAjv(options);
 
   const validate = ajv.compile(schema);
@@ -163,25 +161,7 @@ export function validateSchema(
   schema: AnySchema,
   options: Options = {},
 ): ValidationResult {
-  schema = toValidationSchema(schema);
-  const ajv = createAjv(options);
-
-  const valid = ajv.validate(schema, data);
-
-  if (valid) {
-    return {
-      isValid: true,
-      errors: null,
-    };
-  }
-
-  const errors = transformAjvErrors(ajv.errors);
-  ajv.errors = null;
-
-  return {
-    isValid: false,
-    errors,
-  };
+  return compileValidateSchema(schema, options)(data);
 }
 
 function transformAjvErrors(
