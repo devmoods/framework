@@ -107,6 +107,8 @@ export function validateParams(schema: AnySchema): RequestHandler {
   return middleware;
 }
 
+type ValidationErrors<Field extends string = string> = Record<Field, string[]>;
+
 export type ValidationResult =
   | {
       isValid: true;
@@ -114,7 +116,7 @@ export type ValidationResult =
     }
   | {
       isValid: false;
-      errors: { [key: string]: any };
+      errors: ValidationErrors;
     };
 
 function createAjv(options: Options) {
@@ -182,7 +184,9 @@ export function validateSchema(
   };
 }
 
-function transformAjvErrors(errors: ErrorObject[] | null | undefined) {
+function transformAjvErrors(
+  errors: ErrorObject[] | null | undefined,
+): ValidationErrors {
   /* c8 ignore next 3 */
   if (errors == null) {
     return {};
@@ -217,6 +221,36 @@ export interface ValidationSpec<
   query?: RequestQuerySchema;
 }
 
+async function _validateStandardRequest(
+  schema: StandardSchemaV1<any>,
+  data: unknown,
+): Promise<ValidationResult> {
+  try {
+    await standardValidate(schema, data);
+  } catch (error) {
+    return {
+      isValid: false,
+      errors: (error instanceof ValidationError
+        ? error.issues.map((issue) => [
+            String(issue.path ?? '/'),
+            issue.message,
+          ])
+        : []
+      ).reduce<{ [key: string]: any[] }>((result, item) => {
+        const [key, value] = item;
+        if (Array.isArray(result[key])) {
+          result[key].push(value);
+        } else {
+          result[key] = [value];
+        }
+        return result;
+      }, {}),
+    };
+  }
+
+  return { isValid: true, errors: null };
+}
+
 export function validateStandardSchema<
   RequestBodySchema extends StandardSchemaV1<any> | undefined = undefined,
   ResponseBodySchema extends StandardSchemaV1<any> | undefined = undefined,
@@ -233,28 +267,18 @@ export function validateStandardSchema<
     res: Response,
     next: NextFunction,
   ) => {
-    try {
-      if (spec.request) {
-        await standardValidate(spec.request, req.body);
+    if (spec.request) {
+      const bodyResult = await _validateStandardRequest(spec.request, req.body);
+      if (!bodyResult.isValid) {
+        return next(BadRequest({ body: bodyResult.errors }));
       }
-    } catch (error) {
-      const issues =
-        error instanceof ValidationError
-          ? error.issues.map((issue) => issue.message)
-          : [];
-      return next(BadRequest({ body: issues }));
     }
 
-    try {
-      if (spec.query) {
-        await standardValidate(spec.query, req.query);
+    if (spec.query) {
+      const queryResult = await _validateStandardRequest(spec.query, req.query);
+      if (!queryResult.isValid) {
+        return next(BadRequest({ query: queryResult.errors }));
       }
-    } catch (error) {
-      const issues =
-        error instanceof ValidationError
-          ? error.issues.map((issue) => issue.message)
-          : [];
-      return next(BadRequest({ query: issues }));
     }
 
     next();
