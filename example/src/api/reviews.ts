@@ -9,12 +9,18 @@ import { type DB } from '../types/db.js';
 
 export const router = createRouter();
 
-const reviewBody = type({
+const reviewInput = type({
   title: 'string>=3',
   content: 'string>=3',
 });
 
-router.get('/')(async ({ query }) => {
+const review = type({
+  id: 'number',
+  title: 'string',
+  content: 'string',
+});
+
+router.get('/', { response: review.array() })(async ({ query }) => {
   const limit = Number(query.limit ?? '10');
 
   const reviews = await postgres.all<
@@ -29,10 +35,13 @@ router.get('/')(async ({ query }) => {
   return reviews.map(snakeToCamelCase);
 });
 
-router.post('/', { request: reviewBody })(async (req) => {
+router.post('/', {
+  request: reviewInput,
+  response: review,
+})(async (req) => {
   const { title, content } = req.body;
   const user = auth.useCurrentUser();
-  const review = await postgres.transaction(async () => {
+  const row = await postgres.transaction(async () => {
     const result = await postgres.get<
       Pick<DB['reviews'], 'id' | 'title' | 'content'>
     >(sql`
@@ -52,13 +61,16 @@ router.post('/', { request: reviewBody })(async (req) => {
   });
 
   await eventStream.publish('reviews', { type: 'reviewsUpdated' });
-  return [201, snakeToCamelCase(review)];
+  return [201, snakeToCamelCase(row)];
 });
 
-router.put('/:id', { request: reviewBody })(async (req) => {
+router.put('/:id', {
+  request: reviewInput,
+  response: review,
+})(async (req) => {
   const { title, content } = req.body;
   const id = req.params.id;
-  const review = await postgres.transaction(async () => {
+  const row = await postgres.transaction(async () => {
     const result = await postgres.get<
       Pick<DB['reviews'], 'id' | 'title' | 'content'>
     >(sql`
@@ -71,7 +83,7 @@ router.put('/:id', { request: reviewBody })(async (req) => {
   });
 
   await eventStream.publish('reviews', { type: 'reviewsUpdated' });
-  return [200, snakeToCamelCase(review)];
+  return [200, snakeToCamelCase(row)];
 });
 
 router.delete('/:id')(async ({ params }) => {

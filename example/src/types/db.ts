@@ -19,8 +19,8 @@ interface Users {
 interface Reviews {
   id: number;
   user_id: string | null;
-  title: string | null;
-  content: string | null;
+  title: string;
+  content: string;
   created_at: Date;
   updated_at: Date;
 }
