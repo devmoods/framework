@@ -47,6 +47,7 @@ app.use(
 );
 
 const api = Router();
+app.use('/api', api);
 
 api.use(jsonParser());
 api.use('/auth', auth.createRouter());
@@ -65,8 +66,6 @@ api.get(
     },
   }),
 );
-
-app.use('/api', api);
 
 app.get(
   '/csrf',

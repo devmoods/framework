@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 
 import { delay } from '@devmoods/fetch';
 import request from 'supertest';
@@ -51,13 +52,8 @@ test('POST /api/reviews', async () => {
       "detail": "Invalid Params",
       "reason": {
         "body": {
-          "/": [
-            {
-              "args": {
-                "missingProperty": "content",
-              },
-              "message": "errors.required",
-            },
+          "content": [
+            "content must be a string (was missing)",
           ],
         },
       },
@@ -96,16 +92,24 @@ test('GET /api/auth/me', async () => {
   const csrfToken = response.body.token;
   expect(csrfToken).toBeTruthy();
 
-  await agent.post('/api/users').set('X-CSRF-Token', csrfToken).send({
-    email: 'test@example.com',
-    password: '12345678',
-  });
+  const username = randomUUID();
+
+  response = await agent
+    .post('/api/users')
+    .set('X-CSRF-Token', csrfToken)
+    .send({
+      email: `${username}@example.com`,
+      name: username,
+      password: '12345678',
+    });
+
+  expect(response.status).toEqual(201);
 
   response = await agent
     .post('/api/auth/login')
     .set('X-CSRF-Token', csrfToken)
     .send({
-      email: 'test@example.com',
+      email: `${username}@example.com`,
       password: '12345678',
     });
 
@@ -128,10 +132,10 @@ test('GET /api/auth/me', async () => {
 
   expect(response.body).toEqual({
     id: expect.any(String),
-    email: 'test@example.com',
+    email: `${username}@example.com`,
     isEmailVerified: false,
     isSuperuser: false,
-    name: '',
+    name: username,
     subscriptionPlan: null,
   });
 });
@@ -145,16 +149,24 @@ test('GET /api/auth/token/refresh', async () => {
   const csrfToken = response.body.token;
   expect(csrfToken).toBeTruthy();
 
-  await agent.post('/api/users').set('X-CSRF-Token', csrfToken).send({
-    email: 'test@example.com',
-    password: '12345678',
-  });
+  const username = randomUUID();
+
+  response = await agent
+    .post('/api/users')
+    .set('X-CSRF-Token', csrfToken)
+    .send({
+      email: `${username}@example.com`,
+      name: username,
+      password: '12345678',
+    });
+
+  expect(response.status).toEqual(201);
 
   response = await agent
     .post('/api/auth/login')
     .set('X-CSRF-Token', csrfToken)
     .send({
-      email: 'test@example.com',
+      email: `${username}@example.com`,
       password: '12345678',
     });
 
@@ -205,16 +217,24 @@ test('POST /api/auth/verify-email-request', async () => {
   const csrfToken = response.body.token;
   expect(csrfToken).toBeTruthy();
 
-  await agent.post('/api/users').set('X-CSRF-Token', csrfToken).send({
-    email: 'test@example.com',
-    password: '12345678',
-  });
+  const username = randomUUID();
+
+  response = await agent
+    .post('/api/users')
+    .set('X-CSRF-Token', csrfToken)
+    .send({
+      email: `${username}@example.com`,
+      name: username,
+      password: '12345678',
+    });
+
+  expect(response.status).toEqual(201);
 
   response = await agent
     .post('/api/auth/login')
     .set('X-CSRF-Token', csrfToken)
     .send({
-      email: 'test@example.com',
+      email: `${username}@example.com`,
       password: '12345678',
     });
 
@@ -222,7 +242,7 @@ test('POST /api/auth/verify-email-request', async () => {
     .post('/api/auth/verify-email-request')
     .set('X-CSRF-Token', csrfToken)
     .send({
-      email: 'test@example.com',
+      email: `${username}@example.com`,
     });
 
   expect(response.status).toEqual(202);
