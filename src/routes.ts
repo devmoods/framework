@@ -9,7 +9,11 @@ export function createDocsRouter(
   return route(async () => {
     return {
       ...extras,
-      routes: parseRoutes(app),
+      ...toOpenAPISpec(app, {
+        title: extras.title || 'API Documentation',
+        version: extras.version || '1.0.0',
+        description: extras.description,
+      }),
     };
   });
 }
@@ -239,3 +243,123 @@ const mapKeysToPath = (layerRegexPath: ExpressRegex, keys: Key[]): string => {
     .replace(/\\/gi, '')
     .replace(/\/{2,}/gi, '/');
 };
+
+interface OpenAPISchema {
+  type?: string;
+  properties?: Record<string, unknown>;
+  required?: string[];
+  [key: string]: unknown;
+}
+
+export function toOpenAPISpec(
+  app: Express,
+  info: {
+    title: string;
+    version: string;
+    description?: string;
+  } = {
+    title: 'API Documentation',
+    version: '1.0.0',
+  },
+) {
+  const routes = parseRoutes(app);
+  const paths: Record<string, any> = {};
+
+  for (const routeInfo of routes) {
+    const { method, path, params, query, body, response } = routeInfo;
+
+    // Convert Express path params to OpenAPI path params
+    const openApiPath = path.replace(/:([^/]+)/g, '{$1}');
+
+    if (!paths[openApiPath]) {
+      paths[openApiPath] = {};
+    }
+
+    const parameters: any[] = [];
+
+    // Add path parameters
+    if (params) {
+      parameters.push(
+        ...Object.keys(params.properties).map((name) => ({
+          name,
+          in: 'path',
+          required: params.required?.includes(name) ?? true,
+          schema: params.properties[name],
+        })),
+      );
+    }
+
+    // Add query parameters
+    if (query && typeof query === 'object' && 'properties' in query) {
+      const querySchema = query as OpenAPISchema;
+      parameters.push(
+        ...Object.keys(querySchema.properties || {}).map((name) => ({
+          name,
+          in: 'query',
+          required:
+            Array.isArray(querySchema.required) &&
+            querySchema.required.includes(name),
+          schema: (querySchema.properties || {})[name],
+        })),
+      );
+    }
+
+    paths[openApiPath][method.toLowerCase()] = {
+      parameters,
+      ...(body && {
+        requestBody: {
+          content: {
+            'application/json': {
+              schema: body,
+            },
+          },
+        },
+      }),
+      responses: {
+        ...(response
+          ? {
+              '200': {
+                description: 'Successful response',
+                content: {
+                  'application/json': {
+                    schema: response,
+                  },
+                },
+              },
+            }
+          : {
+              '200': {
+                description: 'Successful response',
+              },
+            }),
+        '400': {
+          description: 'Bad Request',
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                properties: {
+                  type: { type: 'string' },
+                  title: { type: 'string' },
+                  detail: { type: 'string' },
+                  status: { type: 'number' },
+                },
+                required: ['type', 'title', 'status'],
+              },
+            },
+          },
+        },
+      },
+    };
+  }
+
+  return {
+    openapi: '3.1.0',
+    info: {
+      title: info.title,
+      version: info.version,
+      ...(info.description && { description: info.description }),
+    },
+    paths,
+  };
+}

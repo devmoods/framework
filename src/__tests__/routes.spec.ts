@@ -19,7 +19,7 @@ test('createDocsRouter', async () => {
   app.use('/docs', createDocsRouter(app));
 
   const response = await request(app).get('/docs');
-  expect(response.body.routes.length).toEqual(1);
+  expect(Object.keys(response.body.paths).length).toEqual(1);
 });
 
 test('parseRoutes()', () => {

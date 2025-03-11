@@ -5,7 +5,7 @@ import { hashPassword } from './auth.js';
 import { CLI } from './cli.js';
 import { config } from './config.js';
 import { asCli } from './migrate.js';
-import { parseRoutes } from './routes.js';
+import { parseRoutes, toOpenAPISpec } from './routes.js';
 
 type Command = typeof program.command;
 
@@ -38,7 +38,8 @@ export function registerDefaultCommands(app: Express | null) {
           }
 
           if (options.openapi) {
-            console.error('Not implemented yet');
+            const routes = toOpenAPISpec(app);
+            console.log(JSON.stringify(routes, null, 2));
             return;
           }
 
