@@ -188,7 +188,7 @@ export class TypedRouter {
       RequestQuerySchema
     >,
     ...middleware: RequestHandler[]
-  ) {
+  ): this {
     const handler = middleware.pop();
     this.router[method](
       path,
@@ -200,6 +200,8 @@ export class TypedRouter {
       ...middleware,
       asyncMiddleware(handler as any),
     );
+
+    return this;
   }
 
   use(...middleware: RequestHandler[]): this;
