@@ -1,7 +1,6 @@
 import { standardValidate, ValidationError } from '@devmoods/fetch';
 import { type StandardSchemaV1 } from '@standard-schema/spec';
-import _Ajv, { type ErrorObject, type Options } from 'ajv';
-import { Type } from 'arktype';
+import _Ajv, { type ErrorObject } from 'ajv';
 import {
   type NextFunction,
   type RequestHandler,
@@ -48,60 +47,29 @@ export type ValidationSchema =
     }
   | boolean;
 
-type AnySchema = StandardSchemaV1<any> | ValidationSchema;
+type LegacyCompatibleSchema = ValidationSchema | StandardSchemaV1;
 
-const toValidationSchema = (schema: AnySchema) => {
-  if (schema instanceof Type) {
-    return schema.toJsonSchema() as ValidationSchema;
+function toStandardSchema(schema: LegacyCompatibleSchema): StandardSchemaV1 {
+  if (
+    typeof schema === 'boolean' ||
+    (typeof schema === 'object' && schema != null && !('~standard' in schema))
+  ) {
+    return jsonSchema(schema);
   }
+
   return schema;
-};
-
-export function validateBody(schema: AnySchema): RequestHandler {
-  const validate = compileValidateSchema(schema);
-  const middleware = (req: Request, res: Response, next: NextFunction) => {
-    const result = validate(req.body);
-    if (!result.isValid) {
-      return next(BadRequest({ body: result.errors }));
-    }
-    next();
-  };
-
-  middleware.metadata = { bodySchema: schema };
-
-  return middleware;
 }
 
-export function validateQuery(schema: AnySchema): RequestHandler {
-  const validate = compileValidateSchema(schema, { coerceTypes: true });
-
-  const middleware = (req: Request, res: Response, next: NextFunction) => {
-    const result = validate(req.query);
-    if (!result.isValid) {
-      return next(BadRequest({ query: result.errors }));
-    }
-    next();
-  };
-
-  middleware.metadata = { querySchema: schema };
-
-  return middleware;
+export function validateBody(schema: LegacyCompatibleSchema): RequestHandler {
+  return validateStandardSchema({ body: toStandardSchema(schema) });
 }
 
-export function validateParams(schema: AnySchema): RequestHandler {
-  const validate = compileValidateSchema(schema, { coerceTypes: true });
+export function validateQuery(schema: LegacyCompatibleSchema): RequestHandler {
+  return validateStandardSchema({ query: toStandardSchema(schema) });
+}
 
-  const middleware = (req: Request, res: Response, next: NextFunction) => {
-    const result = validate(req.params);
-    if (!result.isValid) {
-      return next(BadRequest({ params: result.errors }));
-    }
-    next();
-  };
-
-  middleware.metadata = { paramsSchema: schema };
-
-  return middleware;
+export function validateParams(schema: LegacyCompatibleSchema): RequestHandler {
+  return validateStandardSchema({ params: toStandardSchema(schema) });
 }
 
 type ValidationErrors<Field extends string = string> = Record<Field, string[]>;
@@ -116,81 +84,6 @@ export type ValidationResult =
       errors: ValidationErrors;
     };
 
-function createAjv(options: Options) {
-  const ajv = new Ajv({
-    allErrors: true,
-    validateFormats: false,
-    ...options,
-  });
-  ajv.addKeyword('$enumNames');
-  ajv.addKeyword('$bitiforms');
-  ajv.addKeyword('$forms');
-  return ajv;
-}
-
-export function compileValidateSchema(
-  schema: AnySchema,
-  options: Options = {},
-) {
-  schema = toValidationSchema(schema);
-  const ajv = createAjv(options);
-
-  const validate = ajv.compile(schema);
-
-  return (data: unknown) => {
-    const valid = validate(data);
-    if (valid) {
-      return {
-        isValid: true,
-        errors: null,
-      } as const;
-    }
-
-    const errors = transformAjvErrors(validate.errors);
-    validate.errors = null;
-
-    return {
-      isValid: false,
-      errors,
-    } as const;
-  };
-}
-
-export function validateSchema(
-  data: any,
-  schema: AnySchema,
-  options: Options = {},
-): ValidationResult {
-  return compileValidateSchema(schema, options)(data);
-}
-
-function transformAjvErrors(
-  errors: ErrorObject[] | null | undefined,
-): ValidationErrors {
-  /* c8 ignore next 3 */
-  if (errors == null) {
-    return {};
-  }
-
-  return errors
-    .map((error) => {
-      const { instancePath, keyword, params } = error;
-      const property = instancePath || '/';
-
-      const messageWithArgs = { message: `errors.${keyword}`, args: params };
-      return [property, messageWithArgs] as const;
-    })
-    .reduce<{ [key: string]: any[] }>((result, item) => {
-      const [key, value] = item;
-      if (Array.isArray(result[key])) {
-        result[key].push(value);
-      } else {
-        result[key] = [value];
-      }
-      return result;
-    }, {});
-}
-
 export interface ValidationSpec<
   RequestBodySchema extends StandardSchemaV1<any> | undefined = undefined,
   ResponseBodySchema extends StandardSchemaV1<any> | undefined = undefined,
@@ -201,9 +94,9 @@ export interface ValidationSpec<
   query?: RequestQuerySchema;
 }
 
-async function _validateStandardRequest(
-  schema: StandardSchemaV1<any>,
+export async function validateSchema(
   data: unknown,
+  schema: StandardSchemaV1<any>,
 ): Promise<ValidationResult> {
   try {
     await standardValidate(schema, data);
@@ -231,9 +124,11 @@ async function _validateStandardRequest(
   return { isValid: true, errors: null };
 }
 
-export function validateStandardSchema(
-  schemas: Record<'body' | 'query', StandardSchemaV1<any> | undefined>,
-) {
+export function validateStandardSchema(schemas: {
+  query?: StandardSchemaV1<any>;
+  body?: StandardSchemaV1<any>;
+  params?: StandardSchemaV1<any>;
+}) {
   const middleware = async (
     req: Request,
     res: Response,
@@ -241,12 +136,12 @@ export function validateStandardSchema(
   ) => {
     for (const [key, schema] of Object.entries(schemas)) {
       if (schema) {
-        const bodyResult = await _validateStandardRequest(
-          schema,
+        const result = await validateSchema(
           req[key as keyof typeof schemas],
+          schema,
         );
-        if (!bodyResult.isValid) {
-          return next(BadRequest({ [key]: bodyResult.errors }));
+        if (!result.isValid) {
+          return next(BadRequest({ [key]: result.errors }));
         }
       }
     }
@@ -254,7 +149,86 @@ export function validateStandardSchema(
     next();
   };
 
-  middleware.metadata = { schema: schemas };
+  const metadata: {
+    bodySchema?: ValidationSchema;
+    querySchema?: ValidationSchema;
+    paramsSchema?: ValidationSchema;
+  } = {};
+
+  if (schemas.body) {
+    metadata.bodySchema = toJsonSchema(schemas.body);
+  }
+  if (schemas.query) {
+    metadata.querySchema = toJsonSchema(schemas.query);
+  }
+  if (schemas.params) {
+    metadata.paramsSchema = toJsonSchema(schemas.params);
+  }
+
+  middleware.metadata = metadata;
 
   return middleware;
+}
+
+function toJsonSchema(standardSchema: StandardSchemaV1<any>): ValidationSchema {
+  if (
+    'toJsonSchema' in standardSchema &&
+    typeof standardSchema.toJsonSchema === 'function'
+  ) {
+    return standardSchema.toJsonSchema() as ValidationSchema;
+  }
+  return {};
+}
+
+function transformAjvErrors(errors: ErrorObject[] | null | undefined) {
+  /* c8 ignore next 3 */
+  if (errors == null) {
+    return {};
+  }
+
+  return errors.map((error) => {
+    const { instancePath, keyword } = error;
+    const property = instancePath || '/';
+    return { path: property, message: keyword } as const;
+  });
+}
+
+type WithJsonSchema<T> = T & {
+  toJsonSchema: () => ValidationSchema;
+};
+
+export function jsonSchema(
+  schema: ValidationSchema,
+): WithJsonSchema<StandardSchemaV1<Record<string, any>>> {
+  const ajv = new Ajv({
+    allErrors: true,
+    validateFormats: false,
+  });
+
+  ajv.addKeyword('$enumNames');
+  ajv.addKeyword('$bitiforms');
+  ajv.addKeyword('$forms');
+
+  const validate = ajv.compile(schema);
+
+  return {
+    toJsonSchema() {
+      return schema;
+    },
+    '~standard': {
+      version: 1,
+      vendor: 'devmoods-ajv',
+      validate(value) {
+        const valid = validate(value);
+        if (valid) {
+          return { value } as StandardSchemaV1.SuccessResult<any>;
+        }
+
+        const issues = transformAjvErrors(validate.errors);
+        validate.errors = null;
+
+        return { issues } as StandardSchemaV1.FailureResult;
+      },
+    },
+  };
 }

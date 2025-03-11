@@ -5,14 +5,14 @@ import { errorHandler } from '../errors.js';
 import { createExpressServer } from '../listen.js';
 import { after, before, route } from '../middleware.js';
 import {
+  jsonSchema,
   validateBody,
   validateParams,
   validateQuery,
   validateSchema,
-  type ValidationSchema,
 } from '../validate.js';
 
-const schema: ValidationSchema = {
+const schema = jsonSchema({
   type: 'object',
   properties: {
     name: {
@@ -50,10 +50,10 @@ const schema: ValidationSchema = {
     required: ['needs'],
   },
   required: ['name', 'specialNeeds'],
-};
+});
 
-test('validateSchema', () => {
-  expect(
+test('validateSchema', async () => {
+  await expect(
     validateSchema(
       {
         name: undefined,
@@ -64,24 +64,23 @@ test('validateSchema', () => {
         },
       },
       schema,
-    ).isValid,
-  ).toEqual(false);
+    ),
+  ).resolves.toMatchObject({ isValid: false });
 });
 
-test('validateSchema simple', () => {
-  expect(validateSchema(1, { type: 'number' })).toEqual({
+test('validateSchema simple', async () => {
+  await expect(
+    validateSchema(1, jsonSchema({ type: 'number' })),
+  ).resolves.toEqual({
     errors: null,
     isValid: true,
   });
 
-  expect(validateSchema(1, { type: 'number', minimum: 2 })).toEqual({
+  await expect(
+    validateSchema(1, jsonSchema({ type: 'number', minimum: 2 })),
+  ).resolves.toEqual({
     errors: {
-      '/': [
-        {
-          args: { comparison: '>=', limit: 2 },
-          message: 'errors.minimum',
-        },
-      ],
+      '/': ['minimum'],
     },
     isValid: false,
   });
@@ -96,7 +95,7 @@ test('validate middlewares', async () => {
   app.use(before());
 
   const querySchema = type({
-    limit: 'number<=10',
+    limit: 'string.numeric<=10',
   });
 
   expect(querySchema instanceof Type).toEqual(true);
@@ -107,15 +106,17 @@ test('validate middlewares', async () => {
     validateParams({
       type: 'object',
       properties: {
-        siteId: { type: 'number' },
+        siteId: { type: 'string' },
         id: { type: 'string', minLength: 4 },
       },
     }),
-    validateBody({
-      type: 'object',
-      properties: { title: { type: 'string' } },
-      required: ['title'],
-    }),
+    validateBody(
+      jsonSchema({
+        type: 'object',
+        properties: { title: { type: 'string' } },
+        required: ['title'],
+      }),
+    ),
     route<{ title: string }, { limit: string | undefined }, {}>((req) => {
       queryCapture(req.query);
       paramsCapture(req.params);
@@ -171,7 +172,7 @@ test('validate middlewares', async () => {
     }).then((r) => r.status),
   ).resolves.toEqual(200);
 
-  expect(queryCapture).toHaveBeenCalledWith({ limit: 5 });
-  expect(paramsCapture).toHaveBeenCalledWith({ siteId: 1, id: '1234' });
+  expect(queryCapture).toHaveBeenCalledWith({ limit: '5' });
+  expect(paramsCapture).toHaveBeenCalledWith({ siteId: '1', id: '1234' });
   expect(bodyCapture).toHaveBeenCalledWith({ title: 'test' });
 });
