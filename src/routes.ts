@@ -33,6 +33,12 @@ export function parseRoutes(app: Express) {
             (m) => typeof m === 'object' && m != null && 'bodySchema' in m,
           )
           .at(-1)?.bodySchema ?? null,
+      response:
+        metadata
+          ?.filter(
+            (m) => typeof m === 'object' && m != null && 'responseSchema' in m,
+          )
+          .at(-1)?.responseSchema ?? null,
     };
   });
 }

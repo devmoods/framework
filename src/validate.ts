@@ -128,6 +128,7 @@ export function validateStandardSchema(schemas: {
   query?: StandardSchemaV1<any>;
   body?: StandardSchemaV1<any>;
   params?: StandardSchemaV1<any>;
+  response?: StandardSchemaV1<any>;
 }) {
   const middleware = async (
     req: Request,
@@ -135,9 +136,12 @@ export function validateStandardSchema(schemas: {
     next: NextFunction,
   ) => {
     for (const [key, schema] of Object.entries(schemas)) {
+      if (key === 'response') {
+        continue;
+      }
       if (schema) {
         const result = await validateSchema(
-          req[key as keyof typeof schemas],
+          req[key as keyof typeof req],
           schema,
         );
         if (!result.isValid) {
@@ -153,6 +157,7 @@ export function validateStandardSchema(schemas: {
     bodySchema?: ValidationSchema;
     querySchema?: ValidationSchema;
     paramsSchema?: ValidationSchema;
+    responseSchema?: ValidationSchema;
   } = {};
 
   if (schemas.body) {
@@ -163,6 +168,9 @@ export function validateStandardSchema(schemas: {
   }
   if (schemas.params) {
     metadata.paramsSchema = toJsonSchema(schemas.params);
+  }
+  if (schemas.response) {
+    metadata.responseSchema = toJsonSchema(schemas.response);
   }
 
   middleware.metadata = metadata;

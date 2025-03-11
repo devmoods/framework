@@ -3,7 +3,12 @@ import request from 'supertest';
 
 import { route } from '../middleware.js';
 import { createDocsRouter, parseRoutes } from '../routes.js';
-import { validateBody, validateQuery } from '../validate.js';
+import {
+  jsonSchema,
+  validateBody,
+  validateQuery,
+  validateStandardSchema,
+} from '../validate.js';
 
 test('createDocsRouter', async () => {
   const app = express();
@@ -36,6 +41,7 @@ test('parseRoutes()', () => {
       params: null,
       query: null,
       body: null,
+      response: null,
     },
   ]);
 });
@@ -63,6 +69,7 @@ test('parseRoutes() with params', () => {
       },
       body: null,
       query: null,
+      response: null,
     },
   ]);
 });
@@ -100,6 +107,44 @@ test('parseRoutes() validation schemas', () => {
         type: 'object',
         properties: { name: { type: 'string' } },
         required: ['name'],
+      },
+      response: null,
+    },
+  ]);
+});
+
+test('parseRoutes() all', () => {
+  const app = express();
+
+  app.post(
+    '/users',
+    validateStandardSchema({
+      body: jsonSchema({ type: 'object', properties: {} }),
+      query: jsonSchema({ type: 'object', properties: {} }),
+      response: jsonSchema({ type: 'object', properties: {} }),
+    }),
+    /* c8 ignore next 3 */
+    route(() => {
+      return 201;
+    }),
+  );
+
+  expect(parseRoutes(app)).toEqual([
+    {
+      path: '/users',
+      method: 'POST',
+      params: null,
+      query: {
+        type: 'object',
+        properties: {},
+      },
+      body: {
+        type: 'object',
+        properties: {},
+      },
+      response: {
+        type: 'object',
+        properties: {},
       },
     },
   ]);

@@ -151,6 +151,7 @@ export class TypedRouter {
         validateStandardSchema({
           body: validation.request,
           query: validation.query,
+          response: validation.response,
         }),
         ...middleware,
         asyncMiddleware(handler as any),
