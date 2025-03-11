@@ -7,10 +7,9 @@ import {
   route,
   generateCsrfToken,
   jsonParser,
-  createRouter,
 } from '@devmoods/express-extras';
 import { createSsrMiddleware } from '@devmoods/express-extras/vite/ssr';
-import express from 'express';
+import express, { Router } from 'express';
 
 import { auth } from './auth.js';
 import { pingJob } from './jobs.js';
@@ -47,16 +46,17 @@ app.use(
   }),
 );
 
-const api = createRouter();
+const api = Router();
 
 api.use(jsonParser());
 api.use('/auth', auth.createRouter());
-api.use('/users', usersRouter.getRouter());
+api.use('/users', usersRouter);
 api.use('/docs', createDocsRouter(app, { version: 1 }));
 api.use('/subscriptions', subscriptionsRouter);
-api.use('/reviews', reviewsRouter.getRouter());
+api.use('/reviews', reviewsRouter);
 
-api.get('/updates')(
+api.get(
+  '/updates',
   eventStream.sse({
     channels() {
       const user = auth.useCurrentUser();
@@ -66,7 +66,7 @@ api.get('/updates')(
   }),
 );
 
-app.use('/api', api.getRouter());
+app.use('/api', api);
 
 app.get(
   '/csrf',
