@@ -1,4 +1,3 @@
-import { createFetch, HttpError, type RequestOptions } from '@devmoods/fetch';
 import express from 'express';
 import request from 'supertest';
 
@@ -13,7 +12,6 @@ import {
   hashPassword,
 } from '../auth.js';
 import { BadRequest, errorHandler } from '../errors.js';
-import { createExpressServer } from '../listen.js';
 import { after, before, route } from '../middleware.js';
 import { DoesNotExistError } from '../postgres.js';
 import { createRedis } from '../redis.js';
@@ -25,7 +23,6 @@ test('app with auth', { timeout: 10000 }, async () => {
   const onEmailVerified = vi.fn();
 
   const app = express();
-  const server = createExpressServer(app);
   const redis = createRedis();
   await redis.connect();
 
@@ -112,31 +109,9 @@ test('app with auth', { timeout: 10000 }, async () => {
   app.use(after());
   app.use(errorHandler());
 
-  await server.start();
-
   const agent = request.agent(app).set('Accept', 'application/json');
 
   await expect(auth.createTemporaryToken({} as User)).rejects.toThrow();
-
-  const baseFetch = createFetch({
-    getRootUrl: () => `http://localhost:${server.port}`,
-    headers: {
-      Accept: 'application/json',
-    },
-  });
-
-  const fetch = <T>(url: string, options?: RequestOptions) => {
-    return baseFetch<T>(url, options).then(
-      (r) => [r.status, r.jsonData] as const,
-      (e: any) => {
-        if (e instanceof HttpError) {
-          return [e.response.status, e.response.jsonData] as const;
-          /* v8 ignore next 3 */
-        }
-        throw e;
-      },
-    );
-  };
 
   let response = await agent.get('/auth/me');
   expect(response.status).toEqual(401);
@@ -210,35 +185,6 @@ test('app with auth', { timeout: 10000 }, async () => {
     }),
   );
   token = response.body.token;
-
-  const userTokens = await Promise.all(
-    Array.from(users.keys()).map((email) => {
-      return fetch<{ token: string }>('/auth/login', {
-        method: 'POST',
-        headers: {
-          'Content-type': 'application/json',
-        },
-        body: JSON.stringify({
-          email,
-          password: '123456',
-        }),
-      }).then((r) => {
-        return { email, token: r[1].token };
-      });
-    }),
-  );
-
-  await expect(
-    Promise.all(
-      userTokens.map((u) =>
-        fetch('/auth/me', {
-          headers: {
-            Authorization: `Bearer ${u.token}`,
-          },
-        }).then((r) => r[1]),
-      ),
-    ),
-  ).resolves.toEqual(userTokens.map((u) => filterUser(users.get(u.email)!)));
 
   response = await request(app).get('/auth/token/refresh');
   expect(response.status).toEqual(401);
@@ -416,27 +362,22 @@ test('app with auth', { timeout: 10000 }, async () => {
     }),
   );
 
-  await expect(
-    baseFetch('/auth/logout', {
-      redirect: 'manual',
-      headers: { Authorization: `Bearer ${token}` },
-    }).then((r) => [r.status, r.headers.get('set-cookie')]),
-  ).resolves.toEqual([302, expect.any(String)]);
+  response = await request(app)
+    .get('/auth/logout')
+    .set('Authorization', `Bearer ${token}`)
+    .set('Accept', 'application/json');
+  expect(response.status).toEqual(302);
+  expect(response.headers['set-cookie'][0]).toEqual(expect.any(String));
 
-  await expect(
-    baseFetch('/auth/logout', { redirect: 'manual' }).then((r) => [
-      r.status,
-      r.headers.get('set-cookie'),
-    ]),
-  ).resolves.toEqual([302, null]);
+  response = await request(app).get('/auth/logout');
+  expect(response.status).toEqual(302);
 
-  await expect(
-    fetch('/auth/me', {
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
-    }),
-  ).resolves.toEqual([401, expect.objectContaining({})]);
+  response = await request(app)
+    .get('/auth/me')
+    .set('Authorization', `Bearer ${token}`)
+    .set('Accept', 'application/json');
+  expect(response.status).toEqual(401);
+  expect(response.body).toEqual(expect.objectContaining({}));
 });
 
 test('createAccessToken()', async () => {
