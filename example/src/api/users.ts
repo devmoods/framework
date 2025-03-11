@@ -28,20 +28,21 @@ router.post(
   '/',
   { request: userInput },
   withTransaction(postgres),
-)(async (req) => {
-  const { email, password, name } = req.body;
-  const user = await createUser({
-    email,
-    password,
-    name: name ?? '',
-  });
+  async (req) => {
+    const { email, password, name } = req.body;
+    const user = await createUser({
+      email,
+      password,
+      name: name ?? '',
+    });
 
-  await sendEmailVerification(user);
+    await sendEmailVerification(user);
 
-  logger.info('user created', { email });
+    logger.info('user created', { email });
 
-  return [201, auth.useCurrentUser()!];
-});
+    return [201, auth.useCurrentUser()!];
+  },
+);
 
 export type User = Awaited<ReturnType<typeof _findUserByAttribute>>;
 

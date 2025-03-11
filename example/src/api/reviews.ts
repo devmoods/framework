@@ -20,7 +20,7 @@ const review = type({
   content: 'string',
 });
 
-router.get('/', { response: review.array() })(async ({ query }) => {
+router.get('/', { response: review.array() }, async ({ query }) => {
   const limit = Number(query.limit ?? '10');
 
   const reviews = await postgres.all<
@@ -35,16 +35,19 @@ router.get('/', { response: review.array() })(async ({ query }) => {
   return reviews.map(snakeToCamelCase);
 });
 
-router.post('/', {
-  request: reviewInput,
-  response: review,
-})(async (req) => {
-  const { title, content } = req.body;
-  const user = auth.useCurrentUser();
-  const row = await postgres.transaction(async () => {
-    const result = await postgres.get<
-      Pick<DB['reviews'], 'id' | 'title' | 'content'>
-    >(sql`
+router.post(
+  '/',
+  {
+    request: reviewInput,
+    response: review,
+  },
+  async (req) => {
+    const { title, content } = req.body;
+    const user = auth.useCurrentUser();
+    const row = await postgres.transaction(async () => {
+      const result = await postgres.get<
+        Pick<DB['reviews'], 'id' | 'title' | 'content'>
+      >(sql`
         INSERT INTO reviews ${sql.spreadInsert({
           title,
           content,
@@ -53,40 +56,45 @@ router.post('/', {
         RETURNING id, title, content
       `);
 
-    return result;
-  });
+      return result;
+    });
 
-  await postSlackMessageJob.delay({
-    message: `New review created with title ${title}`,
-  });
+    await postSlackMessageJob.delay({
+      message: `New review created with title ${title}`,
+    });
 
-  await eventStream.publish('reviews', { type: 'reviewsUpdated' });
-  return [201, snakeToCamelCase(row)];
-});
+    await eventStream.publish('reviews', { type: 'reviewsUpdated' });
+    return [201, snakeToCamelCase(row)];
+  },
+);
 
-router.put('/:id', {
-  request: reviewInput,
-  response: review,
-})(async (req) => {
-  const { title, content } = req.body;
-  const id = req.params.id;
-  const row = await postgres.transaction(async () => {
-    const result = await postgres.get<
-      Pick<DB['reviews'], 'id' | 'title' | 'content'>
-    >(sql`
+router.put(
+  '/:id',
+  {
+    request: reviewInput,
+    response: review,
+  },
+  async (req) => {
+    const { title, content } = req.body;
+    const id = req.params.id;
+    const row = await postgres.transaction(async () => {
+      const result = await postgres.get<
+        Pick<DB['reviews'], 'id' | 'title' | 'content'>
+      >(sql`
         UPDATE reviews SET ${sql.spreadUpdate({ title, content })}
         WHERE id = ${id}
         RETURNING id, title, content
       `);
 
-    return result;
-  });
+      return result;
+    });
 
-  await eventStream.publish('reviews', { type: 'reviewsUpdated' });
-  return [200, snakeToCamelCase(row)];
-});
+    await eventStream.publish('reviews', { type: 'reviewsUpdated' });
+    return [200, snakeToCamelCase(row)];
+  },
+);
 
-router.delete('/:id')(async ({ params }) => {
+router.delete('/:id', {}, async ({ params }) => {
   await postgres.transaction(async () => {
     await postgres.query(sql`DELETE FROM reviews WHERE id = ${params.id}`);
   });

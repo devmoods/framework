@@ -57,7 +57,9 @@ api.use('/docs', createDocsRouter(app, { version: 1 }));
 api.use('/subscriptions', subscriptionsRouter);
 api.use('/reviews', reviewsRouter.getRouter());
 
-api.get('/updates')(
+api.get(
+  '/updates',
+  {},
   eventStream.sse({
     channels() {
       const user = auth.useCurrentUser();

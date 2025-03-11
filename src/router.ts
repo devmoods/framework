@@ -25,7 +25,7 @@ type Prettify<T> = {
   [K in keyof T]: T[K];
 } & {};
 
-type ExtractParams<Path extends string> = Prettify<
+export type ExtractParams<Path extends string> = Prettify<
   Path extends `${string}:${infer Param}/${infer Rest}`
     ? {
         [K in Param extends `${infer P}?` ? P : Param]: string;
@@ -34,6 +34,42 @@ type ExtractParams<Path extends string> = Prettify<
       ? { [K in Param extends `${infer P}?` ? P : Param]: string }
       : {}
 >;
+
+export type TypedRequestHandler<
+  Params,
+  ResponseBodySchema extends StandardSchemaV1 | undefined,
+  RequestBodySchema extends StandardSchemaV1 | undefined,
+  RequestQuery extends StandardSchemaV1 | undefined,
+> = (
+  req: Request<
+    Params,
+    never,
+    RequestBodySchema extends StandardSchemaV1<any>
+      ? StandardSchemaV1.InferOutput<RequestBodySchema>
+      : unknown,
+    RequestQuery extends StandardSchemaV1<any>
+      ? StandardSchemaV1.InferOutput<RequestQuery>
+      : Record<string, string | string[]>
+  >,
+  res: Response<
+    ResponseBodySchema extends StandardSchemaV1<any>
+      ? StandardSchemaV1.InferOutput<ResponseBodySchema>
+      : unknown
+  >,
+  next: NextFunction,
+) =>
+  | ResponseWrapper<
+      ResponseBodySchema extends StandardSchemaV1<any>
+        ? StandardSchemaV1.InferOutput<ResponseBodySchema>
+        : unknown
+    >
+  | Promise<
+      ResponseWrapper<
+        ResponseBodySchema extends StandardSchemaV1<any>
+          ? StandardSchemaV1.InferOutput<ResponseBodySchema>
+          : unknown
+      >
+    >;
 
 export class TypedRouter {
   router = Router();
@@ -49,10 +85,18 @@ export class TypedRouter {
       RequestBodySchema,
       ResponseBodySchema,
       RequestQuerySchema
-    > = {},
-    ...middleware: RequestHandler[]
+    >,
+    ...middleware: [
+      ...RequestHandler[],
+      TypedRequestHandler<
+        ExtractParams<Path>,
+        ResponseBodySchema,
+        RequestBodySchema,
+        RequestQuerySchema
+      >,
+    ]
   ) {
-    return this.#handle('get', path, validation, ...middleware);
+    return this.#handle('get', path, validation, ...(middleware as any));
   }
 
   post<
@@ -66,10 +110,18 @@ export class TypedRouter {
       RequestBodySchema,
       ResponseBodySchema,
       RequestQuerySchema
-    > = {},
-    ...middleware: RequestHandler[]
+    >,
+    ...middleware: [
+      ...RequestHandler[],
+      TypedRequestHandler<
+        ExtractParams<Path>,
+        ResponseBodySchema,
+        RequestBodySchema,
+        RequestQuerySchema
+      >,
+    ]
   ) {
-    return this.#handle('post', path, validation, ...middleware);
+    return this.#handle('post', path, validation, ...(middleware as any));
   }
 
   put<
@@ -83,10 +135,18 @@ export class TypedRouter {
       RequestBodySchema,
       ResponseBodySchema,
       RequestQuerySchema
-    > = {},
-    ...middleware: RequestHandler[]
+    >,
+    ...middleware: [
+      ...RequestHandler[],
+      TypedRequestHandler<
+        ExtractParams<Path>,
+        ResponseBodySchema,
+        RequestBodySchema,
+        RequestQuerySchema
+      >,
+    ]
   ) {
-    return this.#handle('put', path, validation, ...middleware);
+    return this.#handle('put', path, validation, ...(middleware as any));
   }
 
   delete<
@@ -100,10 +160,18 @@ export class TypedRouter {
       RequestBodySchema,
       ResponseBodySchema,
       RequestQuerySchema
-    > = {},
-    ...middleware: RequestHandler[]
+    >,
+    ...middleware: [
+      ...RequestHandler[],
+      TypedRequestHandler<
+        ExtractParams<Path>,
+        ResponseBodySchema,
+        RequestBodySchema,
+        RequestQuerySchema
+      >,
+    ]
   ) {
-    return this.#handle('delete', path, validation, ...middleware);
+    return this.#handle('delete', path, validation, ...(middleware as any));
   }
 
   #handle<
@@ -121,42 +189,17 @@ export class TypedRouter {
     >,
     ...middleware: RequestHandler[]
   ) {
-    type ResponseBody =
-      ResponseBodySchema extends StandardSchemaV1<any>
-        ? StandardSchemaV1.InferOutput<ResponseBodySchema>
-        : unknown;
-
-    return (
-      handler: (
-        req: Request<
-          ExtractParams<Path>,
-          ResponseBodySchema extends StandardSchemaV1<any>
-            ? StandardSchemaV1.InferOutput<ResponseBodySchema>
-            : unknown,
-          RequestBodySchema extends StandardSchemaV1<any>
-            ? StandardSchemaV1.InferOutput<RequestBodySchema>
-            : unknown,
-          RequestQuerySchema extends StandardSchemaV1<any>
-            ? StandardSchemaV1.InferOutput<RequestQuerySchema>
-            : Record<string, string | string[]>
-        >,
-        res: Response<ResponseBody>,
-        next: NextFunction,
-      ) =>
-        | ResponseWrapper<ResponseBody>
-        | Promise<ResponseWrapper<ResponseBody>>,
-    ) => {
-      this.router[method](
-        path,
-        validateStandardSchema({
-          body: validation.request,
-          query: validation.query,
-          response: validation.response,
-        }),
-        ...middleware,
-        asyncMiddleware(handler as any),
-      );
-    };
+    const handler = middleware.pop();
+    this.router[method](
+      path,
+      validateStandardSchema({
+        body: validation.request,
+        query: validation.query,
+        response: validation.response,
+      }),
+      ...middleware,
+      asyncMiddleware(handler as any),
+    );
   }
 
   use(...middleware: RequestHandler[]): this;

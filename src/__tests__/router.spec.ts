@@ -24,23 +24,31 @@ test('router', async () => {
   router.use(jsonParser());
   router.use('/sub', subRouter.getRouter());
 
-  router.post('/products', {
-    response: productOutput,
-    request: productInput,
-  })(({ body }) => {
-    const product = { id: PRODUCTS.size + 1, ...body };
-    PRODUCTS.set(product.id, product);
-    return [200, product];
-  });
+  router.post(
+    '/products',
+    {
+      response: productOutput,
+      request: productInput,
+    },
+    ({ body }) => {
+      const product = { id: PRODUCTS.size + 1, ...body };
+      PRODUCTS.set(product.id, product);
+      return [200, product];
+    },
+  );
 
-  router.put('/products/:id', {
-    response: productOutput,
-    request: productInput,
-  })(({ params, body }) => {
-    const product = { id: +params.id, ...body };
-    PRODUCTS.set(product.id, product);
-    return [200, product];
-  });
+  router.put(
+    '/products/:id',
+    {
+      response: productOutput,
+      request: productInput,
+    },
+    ({ params, body }) => {
+      const product = { id: +params.id, ...body };
+      PRODUCTS.set(product.id, product);
+      return [200, product];
+    },
+  );
 
   const querySchema = type({ limit: 'string' });
   const bodySchema = type({ name: 'string' });
@@ -52,17 +60,22 @@ test('router', async () => {
       query: querySchema,
     },
     csrf({ exempt: true }),
-  )(({ body, query }) => {
-    return { ...body, ...query };
-  });
+    ({ body, query }) => {
+      return { ...body, ...query };
+    },
+  );
 
-  router.get('/products', {
-    response: productOutput.array(),
-  })(() => {
-    return Array.from(PRODUCTS.values());
-  });
+  router.get(
+    '/products',
+    {
+      response: productOutput.array(),
+    },
+    () => {
+      return Array.from(PRODUCTS.values());
+    },
+  );
 
-  router.delete('/products/:id')(({ params }) => {
+  router.delete('/products/:id', {}, ({ params }) => {
     PRODUCTS.delete(+params.id);
     return 204;
   });

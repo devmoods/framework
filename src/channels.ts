@@ -1,9 +1,10 @@
-import { type Request, type RequestHandler } from 'express';
+import { type Request } from 'express';
 
 import { config } from './config.js';
 import { requestContext } from './context.js';
 import { getLogger } from './logger.js';
 import { type RedisClient } from './redis.js';
+import { type ExtractParams, type TypedRequestHandler } from './router.js';
 
 const logger = getLogger();
 
@@ -11,11 +12,11 @@ export function createEventStream<Channels extends string>(redis: RedisClient) {
   const keyPrefix = `${config.value.REDIS_KEY_PREFIX}events:`;
   const withKeyPrefix = (key: string) => `${keyPrefix}${key}`;
 
-  const sse = ({
+  const sse = <Path extends string>({
     channels,
   }: {
     channels: (req: Request) => string[] | Promise<string[]>;
-  }): RequestHandler => {
+  }): TypedRequestHandler<ExtractParams<Path>, any, any, any> => {
     return async (req, res, next) => {
       try {
         const headers = {
@@ -56,7 +57,7 @@ export function createEventStream<Channels extends string>(redis: RedisClient) {
         const subscriber = redis.duplicate();
         await subscriber.connect();
 
-        const _channels = await channels(req);
+        const _channels = await channels(req as any);
         await subscriber.subscribe(_channels.map(withKeyPrefix), (message) => {
           listener(JSON.parse(message));
         });
