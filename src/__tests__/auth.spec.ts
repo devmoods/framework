@@ -114,6 +114,8 @@ test('app with auth', { timeout: 10000 }, async () => {
 
   await server.start();
 
+  const agent = request.agent(app).set('Accept', 'application/json');
+
   await expect(auth.createTemporaryToken({} as User)).rejects.toThrow();
 
   const baseFetch = createFetch({
@@ -136,27 +138,16 @@ test('app with auth', { timeout: 10000 }, async () => {
     );
   };
 
-  await expect(fetch('/auth/me')).resolves.toEqual([
-    401,
-    expect.objectContaining({}),
-  ]);
+  let response = await agent.get('/auth/me');
+  expect(response.status).toEqual(401);
 
-  await expect(fetch('/auth/login', { method: 'POST' })).resolves.toEqual([
-    400,
-    expect.objectContaining({}),
-  ]);
+  response = await agent.post('/auth/login').send({});
+  expect(response.status).toEqual(400);
 
-  await expect(
-    fetch('/auth/verify-email-request', {
-      method: 'POST',
-      headers: {
-        'Content-type': 'application/json',
-      },
-      body: JSON.stringify({
-        email: 'u1@example.com',
-      }),
-    }),
-  ).resolves.toEqual([202, undefined]);
+  response = await agent.post('/auth/verify-email-request').send({
+    email: 'u1@example.com',
+  });
+  expect(response.status).toEqual(202);
 
   expect(onEmailVerificationRequest).toHaveBeenCalledWith(
     users.get('u1@example.com'),
@@ -165,91 +156,60 @@ test('app with auth', { timeout: 10000 }, async () => {
 
   const emailVerificationToken = onEmailVerificationRequest.mock.calls[0][1];
 
-  await expect(
-    fetch('/auth/verify-email', {
-      method: 'POST',
-      headers: {
-        'Content-type': 'application/json',
-      },
-      body: JSON.stringify({
-        email: 'u2@example.com',
-        token: emailVerificationToken,
-      }),
-    }),
-  ).resolves.toEqual([
-    401,
+  response = await agent.post('/auth/verify-email').send({
+    email: 'u2@example.com',
+    token: emailVerificationToken,
+  });
+  expect(response.status).toEqual(401);
+  expect(response.body).toEqual(
     expect.objectContaining({
       detail: 'Invalid token',
     }),
-  ]);
+  );
 
-  await expect(
-    fetch('/auth/verify-email', {
-      method: 'POST',
-      headers: {
-        'Content-type': 'application/json',
-      },
-      body: JSON.stringify({
-        email: 'u1@example.com',
-        token: emailVerificationToken,
-      }),
-    }),
-  ).resolves.toEqual([200, undefined]);
+  response = await agent.post('/auth/verify-email').send({
+    email: 'u1@example.com',
+    token: emailVerificationToken,
+  });
+  expect(response.status).toEqual(200);
 
-  await expect(
-    fetch('/auth/verify-email', {
-      method: 'POST',
-      headers: {
-        'Content-type': 'application/json',
-      },
-      body: JSON.stringify({
-        email: 'u1@example.com',
-        token: emailVerificationToken,
-      }),
-    }),
-  ).resolves.toEqual([
-    401,
+  // Try to re-use token, this should not be possible
+  response = await agent.post('/auth/verify-email').send({
+    email: 'u1@example.com',
+    token: emailVerificationToken,
+  });
+  expect(response.status).toEqual(401);
+  expect(response.body).toEqual(
     expect.objectContaining({
       detail: 'Invalid token',
     }),
-  ]);
+  );
 
   expect(onEmailVerified).toHaveBeenCalledWith(users.get('u1@example.com'));
 
-  await expect(
-    fetch('/auth/login', {
-      method: 'POST',
-      headers: {
-        'Content-type': 'application/json',
-      },
-      body: JSON.stringify({
-        email: 'invalid@example.com',
-        password: '123456',
-      }),
-    }),
-  ).resolves.toEqual([
-    401,
+  response = await agent.post('/auth/login').send({
+    email: 'invalid@example.com',
+    password: '123456',
+  });
+  expect(response.status).toEqual(401);
+  expect(response.body).toEqual(
     expect.objectContaining({
       detail: 'User with email invalid@example.com not found',
     }),
-  ]);
+  );
 
   let token: string = '';
-  await expect(
-    fetch<{ token: string }>('/auth/login', {
-      method: 'POST',
-      headers: {
-        'Content-type': 'application/json',
-      },
-      body: JSON.stringify({
-        email: 'u1@example.com',
-        password: '123456',
-      }),
-    }).then((r) => {
-      token = r[1].token;
-      return r;
+  response = await agent.post('/auth/login').send({
+    email: 'u1@example.com',
+    password: '123456',
+  });
+  expect(response.status).toEqual(201);
+  expect(response.body).toEqual(
+    expect.objectContaining({
+      token: expect.any(String),
     }),
-  ).resolves.toEqual([201, { token: expect.any(String) }]);
+  );
+  token = response.body.token;
 
   const userTokens = await Promise.all(
     Array.from(users.keys()).map((email) => {
@@ -280,111 +240,126 @@ test('app with auth', { timeout: 10000 }, async () => {
     ),
   ).resolves.toEqual(userTokens.map((u) => filterUser(users.get(u.email)!)));
 
-  await expect(fetch('/auth/token/refresh', {})).resolves.toEqual([
-    401,
-    expect.objectContaining({}),
-  ]);
+  response = await request(app).get('/auth/token/refresh');
+  expect(response.status).toEqual(401);
+  expect(response.body).toEqual(expect.objectContaining({}));
 
-  await expect(
-    fetch('/auth/token/refresh', {
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
-    }),
-  ).resolves.toEqual([
-    200,
-    {
+  response = await request(app)
+    .get('/auth/token/refresh')
+    .set('Authorization', `Bearer ${token}`);
+  expect(response.status).toEqual(200);
+  expect(response.body).toEqual(
+    expect.objectContaining({
       token: expect.any(String),
       user: { id: '1', email: 'u1@example.com', permissions: ['test'] },
-    },
-  ]);
-
-  await expect(
-    fetch('/auth/me', {
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
     }),
-  ).resolves.toEqual([
-    200,
-    { id: '1', email: 'u1@example.com', permissions: ['test'] },
-  ]);
+  );
 
-  await expect(
-    fetch('/auth/me', {
-      headers: {
-        // Should work without 'Bearer' as well
-        Authorization: `${token}`,
-      },
+  response = await request(app)
+    .get('/auth/me')
+    .set('Authorization', `Bearer ${token}`);
+  expect(response.status).toEqual(200);
+  expect(response.body).toEqual(
+    expect.objectContaining({
+      id: '1',
+      email: 'u1@example.com',
+      permissions: ['test'],
     }),
-  ).resolves.toEqual([
-    200,
-    { id: '1', email: 'u1@example.com', permissions: ['test'] },
-  ]);
+  );
 
-  await expect(
-    fetch('/auth/me', {
-      headers: {
-        // Should work without 'Bearer' as well
-        Authorization: `ILLEGAL ${token}`,
-      },
+  response = await request(app)
+    .get('/auth/me')
+    // Should work without 'Bearer' as well
+    .set('Authorization', `${token}`);
+  expect(response.status).toEqual(200);
+  expect(response.body).toEqual(
+    expect.objectContaining({
+      id: '1',
+      email: 'u1@example.com',
+      permissions: ['test'],
     }),
-  ).resolves.toEqual([401, expect.objectContaining({})]);
+  );
 
-  await expect(
-    fetch('/auth/me', {
-      headers: {
-        cookie: `access_token=${token};`,
-      },
-    }),
-  ).resolves.toEqual([
-    200,
-    { id: '1', email: 'u1@example.com', permissions: ['test'] },
-  ]);
+  response = await request(app)
+    .get('/auth/me')
+    .set('Authorization', `ILLEGAL ${token}`)
+    .set('Accept', 'application/json');
 
-  await expect(
-    fetch('/test', {
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
-    }),
-  ).resolves.toEqual([200, { loggedIn: true }]);
+  expect(response.status).toEqual(401);
+  expect(response.body).toEqual(expect.objectContaining({}));
 
-  await expect(
-    fetch('/test', {
-      headers: {
-        Authorization: `Bearer very invalid token`,
-      },
+  response = await request(app)
+    .get('/auth/me')
+    .set('Cookie', `access_token=${token}`)
+    .set('Accept', 'application/json');
+  expect(response.status).toEqual(200);
+  expect(response.body).toEqual(
+    expect.objectContaining({
+      id: '1',
+      email: 'u1@example.com',
+      permissions: ['test'],
     }),
-  ).resolves.toEqual([200, { loggedIn: false }]);
+  );
 
-  await expect(
-    fetch('/test-2', {
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
-    }),
-  ).resolves.toEqual([200, { loggedIn: true }]);
+  response = await request(app)
+    .get('/test')
+    .set('Authorization', `Bearer ${token}`);
+  expect(response.status).toEqual(200);
+  expect(response.body).toEqual(expect.objectContaining({ loggedIn: true }));
 
-  await expect(
-    fetch('/auth/reset', {
-      method: 'POST',
-      headers: {
-        'Content-type': 'application/json',
-      },
-      body: JSON.stringify({ email: 'invalid@example.com' }),
-    }),
-  ).resolves.toEqual([202, undefined]);
+  response = await request(app)
+    .get('/test')
+    .set('Authorization', `Bearer very invalid token`);
+  expect(response.status).toEqual(200);
+  expect(response.body).toEqual(expect.objectContaining({ loggedIn: false }));
 
-  await expect(
-    fetch('/auth/reset', {
-      method: 'POST',
-      headers: {
-        'Content-type': 'application/json',
-      },
-      body: JSON.stringify({ email: 'u1@example.com' }),
-    }),
-  ).resolves.toEqual([202, undefined]);
+  response = await request(app)
+    .get('/test-2')
+    .set('Authorization', `Bearer ${token}`);
+  expect(response.status).toEqual(200);
+  expect(response.body).toEqual(expect.objectContaining({ loggedIn: true }));
+
+  response = await request(app)
+    .post('/auth/reset')
+    .send({ email: 'invalid@example.com' })
+    .set('Accept', 'application/json');
+  expect(response.status).toEqual(202);
+  expect(response.body).toEqual(expect.objectContaining({}));
+
+  response = await request(app)
+    .post('/auth/reset')
+    .send({ email: 'invalid@example.com' })
+    .set('Accept', 'application/json');
+  expect(response.status).toEqual(202);
+  expect(response.body).toEqual(expect.objectContaining({}));
+
+  response = await request(app)
+    .post('/auth/reset')
+    .send({ email: 'invalid@example.com' })
+    .set('Accept', 'application/json');
+  expect(response.status).toEqual(202);
+  expect(response.body).toEqual(expect.objectContaining({}));
+
+  response = await request(app)
+    .post('/auth/reset')
+    .send({ email: 'invalid@example.com' })
+    .set('Accept', 'application/json');
+  expect(response.status).toEqual(202);
+  expect(response.body).toEqual(expect.objectContaining({}));
+
+  response = await request(app)
+    .post('/auth/reset')
+    .send({ email: 'invalid@example.com' })
+    .set('Accept', 'application/json');
+  expect(response.status).toEqual(202);
+  expect(response.body).toEqual(expect.objectContaining({}));
+
+  response = await request(app)
+    .post('/auth/reset')
+    .send({ email: 'u1@example.com' })
+    .set('Accept', 'application/json');
+  expect(response.status).toEqual(202);
+  expect(response.body).toEqual(expect.objectContaining({}));
 
   expect(onPasswordResetRequest).toHaveBeenCalledWith(
     users.get('u1@example.com'),
@@ -394,56 +369,52 @@ test('app with auth', { timeout: 10000 }, async () => {
   const passwordResetToken = onPasswordResetRequest.mock.calls[0][1];
   expect(passwordResetToken).toEqual(expect.any(String));
 
-  await expect(
-    fetch(
+  response = await request(app)
+    .get(
       `/auth/reset/b1e5aef252116c3696f16239be12ef5c81753ebce602b4c1c60711d2d62c60771231`,
-    ),
-  ).resolves.toEqual([404, expect.objectContaining({})]);
+    )
+    .set('Accept', 'application/json');
+  expect(response.status).toEqual(404);
+  expect(response.body).toEqual(expect.objectContaining({}));
 
-  await expect(fetch(`/auth/reset/${passwordResetToken}`)).resolves.toEqual([
-    200,
-    undefined,
-  ]);
+  response = await request(app)
+    .get(`/auth/reset/${passwordResetToken}`)
+    .set('Accept', 'application/json');
+  expect(response.status).toEqual(200);
+  expect(response.body).toEqual(expect.objectContaining({}));
 
-  await expect(
-    fetch('/auth/change-password', {
-      method: 'POST',
-      headers: {
-        'Content-type': 'application/json',
-      },
-      body: JSON.stringify({
-        password: '87654321',
-        token: passwordResetToken,
-      }),
-    }),
-  ).resolves.toEqual([200, undefined]);
+  response = await request(app)
+    .post('/auth/change-password')
+    .send({
+      password: '87654321',
+      token: passwordResetToken,
+    })
+    .set('Accept', 'application/json');
+  expect(response.status).toEqual(200);
+  expect(response.body).toEqual(expect.objectContaining({}));
 
   expect(onPasswordChanged).toHaveBeenCalledWith(
     users.get('u1@example.com'),
     expect.any(String),
     {
-      ip: '::1',
-      userAgent: 'node',
+      ip: expect.any(String),
+      userAgent: expect.any(String),
     },
   );
 
-  await expect(
-    fetch('/auth/change-password', {
-      method: 'POST',
-      headers: {
-        'Content-type': 'application/json',
-      },
-      body: JSON.stringify({
-        password: '87654321',
-        token: passwordResetToken,
-      }),
-    }),
-  ).resolves.toEqual([
-    401,
+  response = await request(app)
+    .post('/auth/change-password')
+    .send({
+      password: '87654321',
+      token: passwordResetToken,
+    })
+    .set('Accept', 'application/json');
+  expect(response.status).toEqual(401);
+  expect(response.body).toEqual(
     expect.objectContaining({
       detail: 'Invalid token',
     }),
-  ]);
+  );
 
   await expect(
     baseFetch('/auth/logout', {

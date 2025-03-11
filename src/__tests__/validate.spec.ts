@@ -1,8 +1,8 @@
 import { Type, type } from 'arktype';
 import express from 'express';
+import request from 'supertest';
 
 import { errorHandler } from '../errors.js';
-import { createExpressServer } from '../listen.js';
 import { after, before, route } from '../middleware.js';
 import {
   jsonSchema,
@@ -126,51 +126,26 @@ test('validate middlewares', async () => {
   );
   app.use(after());
   app.use(errorHandler());
-  const server = createExpressServer(app);
-  await server.start();
 
-  await expect(
-    fetch(`http://localhost:${server.port}/1/posts/123?limit=11`, {
-      method: 'POST',
-      headers: {
-        Accept: 'application/json',
-        'Content-type': 'application/json',
-      },
-      body: JSON.stringify({
-        title: 'test',
-      }),
-    })
-      .then((r) => r.json())
-      .then((r) => r.status),
-  ).resolves.toEqual(400);
+  const agent = request.agent(app);
 
-  await expect(
-    fetch(`http://localhost:${server.port}/1/posts/123?limit=5`, {
-      method: 'POST',
-      headers: {
-        Accept: 'application/json',
-        'Content-type': 'application/json',
-      },
-      body: JSON.stringify({
-        title: 'test',
-      }),
-    })
-      .then((r) => r.json())
-      .then((r) => r.status),
-  ).resolves.toEqual(400);
+  let response = await agent.post('/1/posts/123?limit=11').send({
+    title: 'test',
+  });
 
-  await expect(
-    fetch(`http://localhost:${server.port}/1/posts/1234?limit=5`, {
-      method: 'POST',
-      headers: {
-        Accept: 'application/json',
-        'Content-type': 'application/json',
-      },
-      body: JSON.stringify({
-        title: 'test',
-      }),
-    }).then((r) => r.status),
-  ).resolves.toEqual(200);
+  expect(response.status).toEqual(400);
+
+  response = await agent.post('/1/posts/123?limit=5').send({
+    title: 'test',
+  });
+
+  expect(response.status).toEqual(400);
+
+  response = await agent.post('/1/posts/1234?limit=5').send({
+    title: 'test',
+  });
+
+  expect(response.status).toEqual(200);
 
   expect(queryCapture).toHaveBeenCalledWith({ limit: '5' });
   expect(paramsCapture).toHaveBeenCalledWith({ siteId: '1', id: '1234' });

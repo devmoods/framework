@@ -1,4 +1,5 @@
 import express from 'express';
+import request from 'supertest';
 
 import { createExpressServer } from '../listen.js';
 import { after, before, route } from '../middleware.js';
@@ -53,22 +54,24 @@ test('middleware before()', async () => {
   const server = createExpressServer(app);
   await server.start();
 
+  const agent = request.agent(app);
+
   // helmet()
-  let response = await fetch(`http://127.0.0.1:${server.port}`);
+  let response = await agent.get('/');
   expect(response.status).toEqual(200);
   // expect(response.headers.get('content-security-policy')).toMatchInlineSnapshot(
   //  `"default-src 'self';base-uri 'self';connect-src 'self' ws: *.sentry.io *.ingest.sentry.io *.cdn-apple.com;font-src 'self' https: data:;form-action 'self';frame-ancestors 'self';img-src 'self' data: blob:;object-src 'none';script-src 'self' 'nonce-AAUAOzU09U3+sHLpJA0QDQ==' 'unsafe-inline' *.cdn-apple.com example.com;script-src-attr 'none';style-src 'self' https: 'unsafe-inline';upgrade-insecure-requests"`,
   // );
 
   // analyticsProxy()
-  response = await fetch(`http://127.0.0.1:${server.port}/analytics.js`);
+  response = await agent.get(`/analytics.js`);
   expect(response.status).toEqual(200);
-  expect(await response.text()).toEqual('// no-op analytics proxy');
+  expect(response.text).toEqual('// no-op analytics proxy');
 
-  response = await fetch(`http://127.0.0.1:${server.port}/text-plain`);
+  response = await agent.get('/text-plain');
   expect(response.status).toEqual(200);
-  expect(await response.text()).toEqual('Hello World');
+  expect(response.text).toEqual('Hello World');
 
-  response = await fetch(`http://127.0.0.1:${server.port}/not-found`, {});
+  response = await agent.get('/not-found');
   expect(response.status).toEqual(404);
 });
