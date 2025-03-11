@@ -1,16 +1,14 @@
 import {
   Conflict,
+  createRouter,
   DoesNotExistError,
   getLogger,
   hashPassword,
   IntegrityError,
-  route,
   sql,
-  validateBody,
   withTransaction,
 } from '@devmoods/express-extras';
 import { type } from 'arktype';
-import { Router } from 'express';
 
 import { auth, sendEmailVerification } from './auth.js';
 import { postgres } from './setup.js';
@@ -18,7 +16,7 @@ import { type DB } from '../types/db.js';
 
 const logger = getLogger();
 
-export const router = Router();
+export const router = createRouter();
 
 const userInput = type({
   email: 'string>=3',
@@ -28,23 +26,22 @@ const userInput = type({
 
 router.post(
   '/',
-  validateBody(userInput),
+  { request: userInput },
   withTransaction(postgres),
-  route(async (req) => {
-    const { email, password, name } = req.body;
-    const user = await createUser({
-      email,
-      password,
-      name: name ?? '',
-    });
+)(async (req) => {
+  const { email, password, name } = req.body;
+  const user = await createUser({
+    email,
+    password,
+    name: name ?? '',
+  });
 
-    await sendEmailVerification(user);
+  await sendEmailVerification(user);
 
-    logger.info('user created', { email });
+  logger.info('user created', { email });
 
-    return [201, auth.useCurrentUser()!];
-  }),
-);
+  return [201, auth.useCurrentUser()!];
+});
 
 export type User = Awaited<ReturnType<typeof _findUserByAttribute>>;
 
