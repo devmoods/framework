@@ -277,6 +277,9 @@ export function asyncMiddleware<
       .then(doubleCsrfProtection(req))
       .then(() => fn(req, res, next))
       .then((result) => {
+        if (typeof result === 'undefined') {
+          return result;
+        }
         if (
           Array.isArray(result) &&
           (result.length === 2 || result.length === 3) &&

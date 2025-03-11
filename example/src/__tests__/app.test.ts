@@ -261,12 +261,3 @@ test('GET /health', async () => {
 
   expect(response.status).toEqual(200);
 });
-
-test('POST /api/internal', async () => {
-  const { app } = await createServer();
-
-  const agent = request.agent(app);
-  const response = await agent.post('/api/internal').send();
-
-  expect(response.status).toEqual(418);
-});

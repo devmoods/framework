@@ -135,22 +135,26 @@ export function validateStandardSchema(schemas: {
     res: Response,
     next: NextFunction,
   ) => {
-    for (const [key, schema] of Object.entries(schemas)) {
-      if (key === 'response') {
-        continue;
-      }
-      if (schema) {
-        const result = await validateSchema(
-          req[key as keyof typeof req],
-          schema,
-        );
-        if (!result.isValid) {
-          return next(BadRequest({ [key]: result.errors }));
+    try {
+      for (const [key, schema] of Object.entries(schemas)) {
+        if (key === 'response') {
+          continue;
+        }
+        if (schema) {
+          const result = await validateSchema(
+            req[key as keyof typeof req],
+            schema,
+          );
+          if (!result.isValid) {
+            return next(BadRequest({ [key]: result.errors }));
+          }
         }
       }
-    }
 
-    next();
+      next();
+    } catch (error) {
+      next(error);
+    }
   };
 
   const metadata: {

@@ -1,6 +1,7 @@
 import {
   createCache,
   createEmail,
+  createEventStream,
   createJobs,
   createMemoryCacheAdapter,
   createPostgres,
@@ -31,3 +32,7 @@ export const memoryCache = createCache(createMemoryCacheAdapter());
 export const slack = createSlack();
 
 export const jobs = createJobs({ queueName: 'example' });
+
+export const eventStream = createEventStream<'reviews' | `user:${string}`>(
+  redis,
+);
