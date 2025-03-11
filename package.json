@@ -99,7 +99,7 @@
     "helmet": "^8.0.0",
     "jsonwebtoken": "^9.0.2",
     "nodemailer": "^6.10.0",
-    "pg": "^8.13.3",
+    "pg": "^8.14.0",
     "redis": "^4.7.0",
     "sonda": "^0.7.1",
     "sql-formatter": "^15.4.11",
