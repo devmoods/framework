@@ -71,8 +71,6 @@ export function createEventStream<Channels extends string>(redis: RedisClient) {
             res.end();
           });
         });
-
-        next();
       } catch (error) {
         next(error);
       }
