@@ -100,8 +100,8 @@ importers:
         version: 11.1.0
     devDependencies:
       '@devmoods/eslint-config':
-        specifier: ^2.6.0
-        version: 2.6.0(prettier@3.5.3)(typescript@5.8.2)
+        specifier: ^2.7.0
+        version: 2.7.0(prettier@3.5.3)(typescript@5.8.2)
       '@types/koa-compose':
         specifier: ^3.2.8
         version: 3.2.8
@@ -343,8 +343,8 @@ packages:
     resolution: {integrity: sha512-IchNf6dN4tHoMFIn/7OE8LWZ19Y6q/67Bmf6vnGREv8RSbBVb9LPJxEcnwrcwX6ixSvaiGoomAUvu4YSxXrVgw==}
     engines: {node: '>=12'}
 
-  '@devmoods/eslint-config@2.6.0':
-    resolution: {integrity: sha512-YGy9QXC3O5YGTn6Adu/ttz1Fh8+wCbMDgmaRSg3Ax1JbU+8u6PJasT41wgRnLfDVvCsMRWS+rWyc/BmGjz5hbw==}
+  '@devmoods/eslint-config@2.7.0':
+    resolution: {integrity: sha512-Agnj3UBQC6uHSscxdSim+CeBQAZtMC5SW+ex4E06rtmbQ+gBo88ujPFfUl26mT+J0PWbxeroPSK2eABNp5K87Q==}
 
   '@devmoods/fetch@4.1.0':
     resolution: {integrity: sha512-q57Mph6uvQQImxyDZ3+BDSuGqIhZjk2gNKqOI0fU+8XFDiG/RdA8XAPxe9y3SK8clwxzUfjbxX7TSm0rLajZVw==}
@@ -2222,6 +2222,10 @@ packages:
     resolution: {integrity: sha512-7ACyT3wmyp3I61S4fG682L0VA2RGD9otkqGJIwNUMF1SWUombIIk+af1unuDYgMm082aHYwD+mzJvv9Iu8dsgg==}
     engines: {node: '>=18'}
 
+  globals@16.0.0:
+    resolution: {integrity: sha512-iInW14XItCXET01CQFqudPOWP2jYMl7T+QRQT+UNcR/iQncN/F0UNpgd76iFkBPgNQb4+X3LV9tLJYzwh+Gl3A==}
+    engines: {node: '>=18'}
+
   globalthis@1.0.4:
     resolution: {integrity: sha512-DpLKbNU4WylpxJykQujfCcwYWiV/Jhm50Goo0wrVILAv5jOr9d+H+UR3PhSCD2rCCEIg0uc+G+muBTwD54JhDQ==}
     engines: {node: '>= 0.4'}
@@ -3898,7 +3902,7 @@ snapshots:
     dependencies:
       '@jridgewell/trace-mapping': 0.3.9
 
-  '@devmoods/eslint-config@2.6.0(prettier@3.5.3)(typescript@5.8.2)':
+  '@devmoods/eslint-config@2.7.0(prettier@3.5.3)(typescript@5.8.2)':
     dependencies:
       '@eslint/js': 9.22.0
       eslint: 9.22.0
@@ -3910,7 +3914,7 @@ snapshots:
       eslint-plugin-react: 7.37.4(eslint@9.22.0)
       eslint-plugin-react-compiler: 19.0.0-beta-e552027-20250112(eslint@9.22.0)
       eslint-plugin-react-hooks: 5.2.0(eslint@9.22.0)
-      globals: 15.15.0
+      globals: 16.0.0
       typescript-eslint: 8.26.1(eslint@9.22.0)(typescript@5.8.2)
     transitivePeerDependencies:
       - '@types/eslint'
@@ -6018,6 +6022,8 @@ snapshots:
   globals@14.0.0: {}
 
   globals@15.15.0: {}
+
+  globals@16.0.0: {}
 
   globalthis@1.0.4:
     dependencies:
