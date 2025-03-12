@@ -138,6 +138,7 @@ export function setAccessTokenCookie(
     });
   } else {
     res.cookie(ACCESS_TOKEN_COOKIE_NAME, token, {
+      expires: new Date(Date.now() + config.value.AUTH_TOKEN_EXPIRES_IN * 1000),
       httpOnly: true,
       sameSite,
       secure: process.env.NODE_ENV === 'production',
