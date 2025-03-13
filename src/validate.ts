@@ -215,6 +215,7 @@ export function jsonSchema(
   const ajv = new Ajv({
     allErrors: true,
     validateFormats: false,
+    coerceTypes: true,
   });
 
   ajv.addKeyword('$enumNames');
