@@ -9,6 +9,11 @@ test('sentryOptions', () => {
           "_profiler": ContinuousProfiler {
             "_chunkData": undefined,
             "_client": undefined,
+            "_legacyProfilerMode": undefined,
+            "_mode": undefined,
+            "_profileLifecycle": undefined,
+            "_sampled": undefined,
+            "_sessionSamplingRate": undefined,
           },
           "name": "ProfilingIntegration",
           "setup": [Function],
