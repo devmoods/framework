@@ -112,7 +112,8 @@
     "@vitejs/plugin-react": ">=4.3.4",
     "arktype": ">=2.0.0",
     "faktory-worker": ">=4.5.1",
-    "vite": ">=6.0.5"
+    "vite": ">=6.0.5",
+    "express": ">=4.21.2 <5.0.0"
   },
   "engines": {
     "node": ">=20 <24"
@@ -123,6 +124,11 @@
       "argon2",
       "bcrypt",
       "esbuild"
-    ]
+    ],
+    "updateConfig": {
+      "ignoreDependencies": [
+        "express"
+      ]
+    }
   }
 }
