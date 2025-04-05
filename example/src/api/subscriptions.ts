@@ -142,8 +142,12 @@ export async function updateStripeSubscription(
       provider: 'stripe',
       providerSubscriptionId: subscription.id,
       status: subscription.status,
-      periodStart: new Date(subscription.current_period_start * 1000),
-      periodEnd: new Date(subscription.current_period_end * 1000),
+      periodStart: new Date(
+        subscription.items.data[0].current_period_start * 1000,
+      ),
+      periodEnd: new Date(
+        subscription.items.data[0]?.current_period_end * 1000,
+      ),
       metadata: JSON.parse(JSON.stringify(subscription)),
     });
   });
