@@ -14,6 +14,8 @@ import { validateQuery } from './validate.js';
 
 const logger = getLogger('http');
 
+const appTimer = startTimer();
+
 const READINESS_PERIOD = config.value.READINESS_PERIOD_MS;
 const GRACE_PERIOD = config.value.GRACE_PERIOD_MS;
 
@@ -186,7 +188,10 @@ export function createExpressServer(
       const port = app.get('port') ?? envPort(0);
       return new Promise<void>((resolve) => {
         server.listen(port, () => {
-          logger.info('app listening', { port: this.port });
+          logger.info('app listening', {
+            port: this.port,
+            duration: appTimer.getDuration(),
+          });
           resolve();
         });
       });
