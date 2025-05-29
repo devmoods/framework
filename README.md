@@ -2,6 +2,12 @@
 
 > Express evolved: Type-safe routing, elegant transactions, and production-ready patterns for modern Node.js
 
+## ⚠️ Express v5 ⚠️
+
+Due to [internal changes in the router](https://github.com/pillarjs/router/issues/122) used in Express v5 that breaks the ability to generate a full set of routes using the `routes` management command and to generate the OpenAPI spec, this library doesn't officially support Express v5. But in most cases if will work just fine as long as you don't rely on these features.
+
+## Get ready
+
 _Extremely opinionated_ set of utilities for cranking out production-ready Node.js apps in a timely manner. We assume you are using PostgreSQL as the main database, Redis for data you don't want in Postgres and [Faktory](https://contribsys.com/faktory/) for background jobs.
 
 - Only works with [ECMAScript Modules (ESM)](https://nodejs.org/api/esm.html)
