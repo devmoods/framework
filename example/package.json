@@ -27,7 +27,7 @@
     "react-dom": "^19.1.0",
     "react-helmet-async": "^2.0.5",
     "react-router": "^7.6.1",
-    "stripe": "^18.1.1"
+    "stripe": "^18.2.0"
   },
   "devDependencies": {
     "tsup": "^8.5.0",
