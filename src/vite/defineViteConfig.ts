@@ -34,7 +34,7 @@ export function defineViteConfig({
       Sonda({
         enabled: analyze,
         open: false,
-        detailed: true,
+        deep: true,
         sources: true,
       }),
     ],
