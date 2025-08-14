@@ -15,6 +15,9 @@ bin/server index --watch
 # Show all API routes
 bin/server manage routes
 
+# Generate OpenAPI spec
+bin/server manage routes --openapi > openapi.json
+
 # Get index route
 http get localhost:4000
 ```
