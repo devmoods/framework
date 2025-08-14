@@ -85,12 +85,5 @@ export function defineViteConfig({
       include: ['src/**/*.{test,spec}.?(c|m)[jt]s?(x)'],
       globals: true,
     },
-    css: {
-      preprocessorOptions: {
-        scss: {
-          api: 'modern-compiler',
-        },
-      },
-    },
   });
 }
