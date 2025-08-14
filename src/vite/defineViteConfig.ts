@@ -67,6 +67,12 @@ export function defineViteConfig({
             '/api': `http://localhost:${readEnv.number('PORT', 4000)}`,
             '/analytics.js': `http://localhost:${readEnv.number('PORT', 4000)}`,
           },
+          allowedHosts: [
+            'localhost',
+            '127.0.0.1',
+            // Support puma-dev by default
+            `${process.cwd().split('/').pop()}.local`,
+          ],
         }
       : {},
     ssr: ssr
