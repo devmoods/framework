@@ -1,6 +1,6 @@
 {
   "name": "@devmoods/express-extras",
-  "version": "0.58.0",
+  "version": "0.59.0",
   "description": "Kubernetes-ready utilities for rapid Node.js application development",
   "type": "module",
   "main": "./dist/index.js",
