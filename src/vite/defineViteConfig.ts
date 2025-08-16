@@ -72,6 +72,7 @@ export function defineViteConfig({
             '127.0.0.1',
             // Support puma-dev by default
             `${process.cwd().split('/').pop()}.local`,
+            `${process.cwd().split('/').pop()}.test`,
           ],
         }
       : {},
