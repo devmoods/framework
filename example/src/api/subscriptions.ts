@@ -131,11 +131,11 @@ export async function updateStripeSubscription(
     }
 
     // We only support one subscription per customer
-    const subscription = subscriptions.data[0];
+    const subscription = subscriptions.data[0]!;
 
     const price = plans
       .flatMap((plan) => plan.prices)
-      .find((p) => p.providerId === subscription.items.data[0].price.id)!;
+      .find((p) => p.providerId === subscription.items.data[0]?.price.id)!;
 
     await updateStripeCustomer(user.id, customerId, {
       planKey: price.priceKey,
@@ -143,10 +143,10 @@ export async function updateStripeSubscription(
       providerSubscriptionId: subscription.id,
       status: subscription.status,
       periodStart: new Date(
-        subscription.items.data[0].current_period_start * 1000,
+        subscription.items.data[0]!.current_period_start * 1000,
       ),
       periodEnd: new Date(
-        subscription.items.data[0]?.current_period_end * 1000,
+        subscription.items.data[0]!.current_period_end * 1000,
       ),
       metadata: JSON.parse(JSON.stringify(subscription)),
     });
@@ -173,7 +173,7 @@ function getPlans() {
       return {
         providerId: product.id,
         name: product.name,
-        planKey: product.metadata?.['plan_id'],
+        planKey: product.metadata?.['plan_id'] ?? '',
         isRecommended: product.metadata?.['recommended'] === '1',
         prices: productPrices.map((price) => ({
           priceKey: price.lookup_key!,

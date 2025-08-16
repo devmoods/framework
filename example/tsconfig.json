@@ -1,22 +1,23 @@
 {
   "compilerOptions": {
-    "allowSyntheticDefaultImports": false,
+    "allowSyntheticDefaultImports": true,
     "forceConsistentCasingInFileNames": true,
     "isolatedModules": true,
-    "moduleDetection": "force",
-    "verbatimModuleSyntax": true,
-    "resolveJsonModule": false,
-    "esModuleInterop": false,
-    "noImplicitAny": true,
-    "declaration": true,
-    "outDir": "dist",
+    "noUncheckedIndexedAccess": true,
     "target": "ESNext",
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
+    "moduleDetection": "force",
+    "resolveJsonModule": true,
+    "esModuleInterop": true,
+    "jsx": "react-jsx",
+    "outDir": "dist",
+    "erasableSyntaxOnly": true,
     "strict": true,
     "skipLibCheck": true,
-    "jsx": "react-jsx",
+    "declaration": true,
     "types": ["vitest/globals"]
   },
-  "include": ["src/**/*"]
+  "include": ["src/**/*"],
+  "exclude": ["dist", "data", "node_modules"]
 }
