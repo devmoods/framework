@@ -342,27 +342,28 @@ export function createAuth<UserModel extends AnyUser>({
    * Create a short-lived token tied to a user that can be
    * used for different kinds of verification.
    */
-  async function createTemporaryToken(user: UserModel) {
+  async function createTemporaryToken(user: UserModel | null) {
     try {
+      const uid = user === null ? 'anonymous' : user.id;
       const randomBytes = crypto.randomBytes(32).toString('hex');
-      const payload = { v: '1', uid: user.id, r: randomBytes };
+      const payload = { v: '1', uid: uid, r: randomBytes };
       const signature = crypto
         .createHmac('sha256', config.value.AUTH_SECRET)
         .update(JSON.stringify(payload))
         .digest('base64')
         .slice(0, 12);
 
+      if (!uid) {
+        throw new Error('User ID is required to create a token');
+      }
+
       const temporaryToken = Buffer.from(
         JSON.stringify({ payload, signature }),
       ).toString('base64url');
 
-      if (!user.id) {
-        throw new Error('User ID is required to create a token');
-      }
-
       await tokenStorage.set(
         temporaryToken,
-        String(user.id),
+        String(uid),
         config.value.AUTH_TEMP_TOKEN_EXPIRES_IN,
       );
 
@@ -394,7 +395,7 @@ export function createAuth<UserModel extends AnyUser>({
       throw new InvalidToken('Invalid signature');
     }
 
-    if (user && decoded.payload.uid !== user.id) {
+    if (user !== null && decoded.payload.uid !== user.id) {
       throw new InvalidToken(`Invalid user ${user.id}`);
     }
 
@@ -404,7 +405,7 @@ export function createAuth<UserModel extends AnyUser>({
       throw new InvalidToken('Invalid token not found');
     }
 
-    if (user && storedUid !== user.id) {
+    if (user !== null && storedUid !== user.id) {
       throw new InvalidToken(`Invalid user ${user.id}`);
     }
 
