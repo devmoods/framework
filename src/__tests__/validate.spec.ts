@@ -10,6 +10,7 @@ import {
   validateParams,
   validateQuery,
   validateSchema,
+  type ValidationSchema,
 } from '../validate.js';
 
 const schema = jsonSchema({
@@ -150,4 +151,23 @@ test('validate middlewares', async () => {
   expect(queryCapture).toHaveBeenCalledWith({ limit: '5' });
   expect(paramsCapture).toHaveBeenCalledWith({ siteId: '1', id: '1234' });
   expect(bodyCapture).toHaveBeenCalledWith({ title: 'test' });
+});
+
+test('test validation response', () => {
+  const user = type({
+    name: 'string>=3',
+    email: 'string.email',
+  });
+
+  const requestSchema = type({
+    name: 'string>=3',
+    description: 'string',
+    user: user,
+  });
+
+  const asJsonSchema = requestSchema.toJsonSchema({ dialect: null });
+
+  expect(validateSchema({}, requestSchema)).toEqual(
+    validateSchema({}, jsonSchema(asJsonSchema as ValidationSchema)),
+  );
 });
