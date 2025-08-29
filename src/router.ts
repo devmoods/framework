@@ -40,6 +40,8 @@ export type TypedRequestHandler<
   ResponseBodySchema extends StandardSchemaV1 | undefined,
   RequestBodySchema extends StandardSchemaV1 | undefined,
   RequestQuery extends StandardSchemaV1 | undefined,
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  RequestParamsSchema extends StandardSchemaV1 | undefined = undefined,
 > = (
   req: Request<
     Params,
@@ -79,12 +81,14 @@ export class TypedRouter {
     RequestBodySchema extends StandardSchemaV1<any> | undefined = undefined,
     ResponseBodySchema extends StandardSchemaV1<any> | undefined = undefined,
     RequestQuerySchema extends StandardSchemaV1<any> | undefined = undefined,
+    RequestParamsSchema extends StandardSchemaV1<any> | undefined = undefined,
   >(
     path: Path,
     validation: ValidationSpec<
       RequestBodySchema,
       ResponseBodySchema,
-      RequestQuerySchema
+      RequestQuerySchema,
+      RequestParamsSchema
     >,
     ...middleware: [
       ...RequestHandler[],
@@ -92,7 +96,8 @@ export class TypedRouter {
         ExtractParams<Path>,
         ResponseBodySchema,
         RequestBodySchema,
-        RequestQuerySchema
+        RequestQuerySchema,
+        RequestParamsSchema
       >,
     ]
   ) {
@@ -104,12 +109,14 @@ export class TypedRouter {
     RequestBodySchema extends StandardSchemaV1<any> | undefined = undefined,
     ResponseBodySchema extends StandardSchemaV1<any> | undefined = undefined,
     RequestQuerySchema extends StandardSchemaV1<any> | undefined = undefined,
+    RequestParamsSchema extends StandardSchemaV1<any> | undefined = undefined,
   >(
     path: Path,
     validation: ValidationSpec<
       RequestBodySchema,
       ResponseBodySchema,
-      RequestQuerySchema
+      RequestQuerySchema,
+      RequestParamsSchema
     >,
     ...middleware: [
       ...RequestHandler[],
@@ -117,7 +124,8 @@ export class TypedRouter {
         ExtractParams<Path>,
         ResponseBodySchema,
         RequestBodySchema,
-        RequestQuerySchema
+        RequestQuerySchema,
+        RequestParamsSchema
       >,
     ]
   ) {
@@ -129,12 +137,14 @@ export class TypedRouter {
     RequestBodySchema extends StandardSchemaV1<any> | undefined = undefined,
     ResponseBodySchema extends StandardSchemaV1<any> | undefined = undefined,
     RequestQuerySchema extends StandardSchemaV1<any> | undefined = undefined,
+    RequestParamsSchema extends StandardSchemaV1<any> | undefined = undefined,
   >(
     path: Path,
     validation: ValidationSpec<
       RequestBodySchema,
       ResponseBodySchema,
-      RequestQuerySchema
+      RequestQuerySchema,
+      RequestParamsSchema
     >,
     ...middleware: [
       ...RequestHandler[],
@@ -154,6 +164,7 @@ export class TypedRouter {
     RequestBodySchema extends StandardSchemaV1<any> | undefined = undefined,
     ResponseBodySchema extends StandardSchemaV1<any> | undefined = undefined,
     RequestQuerySchema extends StandardSchemaV1<any> | undefined = undefined,
+    RequestParamsSchema extends StandardSchemaV1<any> | undefined = undefined,
   >(
     path: Path,
     validation: ValidationSpec<
@@ -167,7 +178,8 @@ export class TypedRouter {
         ExtractParams<Path>,
         ResponseBodySchema,
         RequestBodySchema,
-        RequestQuerySchema
+        RequestQuerySchema,
+        RequestParamsSchema
       >,
     ]
   ) {
@@ -179,13 +191,15 @@ export class TypedRouter {
     RequestBodySchema extends StandardSchemaV1<any> | undefined = undefined,
     ResponseBodySchema extends StandardSchemaV1<any> | undefined = undefined,
     RequestQuerySchema extends StandardSchemaV1<any> | undefined = undefined,
+    RequestParamsSchema extends StandardSchemaV1<any> | undefined = undefined,
   >(
     method: 'get' | 'post' | 'put' | 'delete',
     path: Path,
     validation: ValidationSpec<
       RequestBodySchema,
       ResponseBodySchema,
-      RequestQuerySchema
+      RequestQuerySchema,
+      RequestParamsSchema
     >,
     ...middleware: RequestHandler[]
   ): this {

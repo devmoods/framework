@@ -88,10 +88,12 @@ export interface ValidationSpec<
   RequestBodySchema extends StandardSchemaV1<any> | undefined = undefined,
   ResponseBodySchema extends StandardSchemaV1<any> | undefined = undefined,
   RequestQuerySchema extends StandardSchemaV1<any> | undefined = undefined,
+  RequestParamsSchema extends StandardSchemaV1<any> | undefined = undefined,
 > {
   request?: RequestBodySchema;
   response?: ResponseBodySchema;
   query?: RequestQuerySchema;
+  params?: RequestParamsSchema;
 }
 
 export async function validateSchema(

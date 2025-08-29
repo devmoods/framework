@@ -4,7 +4,7 @@ import {
   type RequestHandler,
   type Response,
   type Request,
-  Router,
+  type Router,
 } from 'express';
 
 import { InvalidToken, PermissionDenied } from './auth/errors.js';
@@ -27,9 +27,9 @@ import { config } from './config.js';
 import { setContext, useContext } from './context.js';
 import { Forbidden, NotFound, Unauthorized } from './errors.js';
 import { getLogger } from './logger.js';
-import { route } from './middleware.js';
 import { type RedisClient } from './redis.js';
-import { validateParams } from './validate.js';
+import { createRouter } from './router.js';
+import { jsonSchema } from './validate.js';
 
 const logger = getLogger('auth');
 
@@ -156,37 +156,32 @@ export function createAuth<UserModel extends AnyUser>({
     jitter,
   };
 
-  const createRouter = () => {
-    const router = Router();
+  const createAuthRouter = () => {
+    const router = createRouter();
 
-    router.get(
-      '/me',
-      middleware(),
-      route(() => {
-        const user = useCurrentUser()!;
-        return filterUser(user);
-      }),
-    );
+    router.get('/me', {}, middleware(), () => {
+      const user = useCurrentUser()!;
+      return filterUser(user);
+    });
 
-    router.get(
-      '/logout',
-      route(async (req, res) => {
-        await logout(req, res);
-        res.redirect(loginUrl);
-      }),
-    );
+    router.get('/logout', {}, async (req, res) => {
+      await logout(req as Request, res);
+      res.redirect(loginUrl);
+    });
 
     /**
      * Check that a reset token is valid.
      */
     router.get(
       '/reset/:token',
-      validateParams({
-        type: 'object',
-        properties: { token: tokenSchema },
-        required: ['token'],
-      }),
-      route(async (req) => {
+      {
+        params: jsonSchema({
+          type: 'object',
+          properties: { token: tokenSchema },
+          required: ['token'],
+        }),
+      },
+      async (req) => {
         const { token } = req.params;
         const value = await tokenStorage.get(token);
 
@@ -196,26 +191,27 @@ export function createAuth<UserModel extends AnyUser>({
         }
 
         return 200;
-      }),
+      },
     );
 
-    router.get(
-      '/token/refresh',
-      middleware(false),
-      route(async (req, res) => {
-        const user = useCurrentUser()!;
-        if (!user) {
-          setAccessTokenCookie(res, null);
-          throw Unauthorized();
-        }
-        const { token } = await providerContext.login(req, res, user, true);
-        logger.info('refreshed token');
-        return { token, user: filterUser(user) };
-      }),
-    );
+    router.get('/token/refresh', {}, middleware(false), async (req, res) => {
+      const user = useCurrentUser()!;
+      if (!user) {
+        setAccessTokenCookie(res, null);
+        throw Unauthorized();
+      }
+      const { token } = await providerContext.login(
+        req as Request,
+        res,
+        user,
+        true,
+      );
+      logger.info('refreshed token');
+      return { token, user: filterUser(user) };
+    });
 
     for (const provider of providers) {
-      provider.setupRoutes(router, providerContext);
+      provider.setupRoutes(router.getRouter(), providerContext);
     }
 
     return router;
@@ -419,7 +415,7 @@ export function createAuth<UserModel extends AnyUser>({
   return {
     before: () => middleware(false),
     isAuthorized: (fn) => middleware({ isAuthorized: fn || (() => true) }),
-    createRouter,
+    createRouter: () => createAuthRouter().getRouter(),
     useCurrentUser,
     middleware,
     createTemporaryToken,
