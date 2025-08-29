@@ -1,9 +1,10 @@
+import { type Request } from 'express';
+
 import { createTokenResponse } from './token.js';
 import { type AnyUser, type AuthProvider } from './types.js';
 import { getLogger } from '../logger.js';
-import { route } from '../middleware.js';
 import { DoesNotExistError } from '../postgres.js';
-import { validateBody } from '../validate.js';
+import { jsonSchema } from '../validate.js';
 
 const logger = getLogger('auth');
 
@@ -34,16 +35,18 @@ export function PasswordlessAuthProvider<UserModel extends AnyUser>(
     setupRoutes(router, context) {
       router.post(
         '/passwordless/login',
-        validateBody({
-          type: 'object',
-          properties: {
-            type: { type: 'string', enum: ['otp', 'token'] },
-            otp: { type: 'string' },
-            token: { type: 'string' },
-          },
-          required: ['type'],
-        }),
-        route(async (req, res) => {
+        {
+          request: jsonSchema({
+            type: 'object',
+            properties: {
+              type: { type: 'string', enum: ['otp', 'token'] },
+              otp: { type: 'string' },
+              token: { type: 'string' },
+            },
+            required: ['type'],
+          }),
+        },
+        async (req, res) => {
           const { token: temporaryToken, otp, type: tokenType } = req.body;
 
           const verify =
@@ -56,7 +59,7 @@ export function PasswordlessAuthProvider<UserModel extends AnyUser>(
           const user = await context.getUserById(uid);
           await verify(tokenValue, user);
 
-          const accessToken = await context.login(req, res, user);
+          const accessToken = await context.login(req as Request, res, user);
           logger.info('passwordless login', { tokenType, uid: user.id });
 
           if (req.accepts('html')) {
@@ -64,7 +67,7 @@ export function PasswordlessAuthProvider<UserModel extends AnyUser>(
           }
 
           return createTokenResponse(accessToken);
-        }),
+        },
       );
 
       /**
@@ -72,14 +75,16 @@ export function PasswordlessAuthProvider<UserModel extends AnyUser>(
        */
       router.post(
         '/passwordless/request-token',
-        validateBody({
-          type: 'object',
-          properties: {
-            email: { type: 'string' },
-          },
-          required: ['email'],
-        }),
-        route<{ email: string }>(async (req) => {
+        {
+          request: jsonSchema({
+            type: 'object',
+            properties: {
+              email: { type: 'string' },
+            },
+            required: ['email'],
+          }),
+        },
+        async (req) => {
           const { email } = req.body;
           const user = await getUserOrNull(email);
 
@@ -93,7 +98,7 @@ export function PasswordlessAuthProvider<UserModel extends AnyUser>(
           await options.onLoginRequest(user, token, otp);
           logger.info('passwordless login requested', { email });
           return 202;
-        }),
+        },
       );
     },
   };

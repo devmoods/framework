@@ -1,11 +1,7 @@
-import {
-  type RequestHandler,
-  type Router,
-  type Request,
-  type Response,
-} from 'express';
+import { type RequestHandler, type Request, type Response } from 'express';
 
 import { type AccessToken } from './token.js';
+import { type TypedRouter } from '../router.js';
 
 export interface AnyUser {
   id: string | number;
@@ -71,7 +67,10 @@ export interface AuthProviderContext<UserModel extends AnyUser> {
 }
 
 export interface AuthProvider<UserModel extends AnyUser> {
-  setupRoutes(router: Router, context: AuthProviderContext<UserModel>): void;
+  setupRoutes(
+    router: TypedRouter,
+    context: AuthProviderContext<UserModel>,
+  ): void;
 }
 
 export type AuthMiddlewareOptions<UserModel extends AnyUser> =

@@ -1,8 +1,6 @@
-import { Router } from 'express';
-
 import { getLogger } from './logger.js';
-import { route } from './middleware.js';
-import { validateBody } from './validate.js';
+import { createRouter } from './router.js';
+import { jsonSchema } from './validate.js';
 
 const logger = getLogger();
 
@@ -11,29 +9,28 @@ export function cookieConsent({
 }: {
   onConsent: (consents: string[]) => Promise<void> | void;
 }) {
-  const router = Router();
+  const router = createRouter();
 
-  router.get(
-    '/',
-    route(() => {
-      return {
-        consents: [],
-      };
-    }),
-  );
+  router.get('/', {}, async () => {
+    return {
+      consents: [],
+    };
+  });
 
   router.post(
     '/',
-    validateBody({
-      type: 'object',
-      properties: {
-        consents: {
-          type: 'array',
-          items: { type: 'string' },
+    {
+      request: jsonSchema({
+        type: 'object',
+        properties: {
+          consents: {
+            type: 'array',
+            items: { type: 'string' },
+          },
         },
-      },
-    }),
-    route<{ consents: string[] }>(async (req, res) => {
+      }),
+    },
+    async (req, res) => {
       const { consents } = req.body;
       res.cookie('cookie_consent', consents.join(',') || '1', {
         expires: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000),
@@ -43,8 +40,8 @@ export function cookieConsent({
       await onConsent?.(consents);
       logger.info('cookie consent');
       return { consents };
-    }),
+    },
   );
 
-  return router;
+  return router.getRouter();
 }

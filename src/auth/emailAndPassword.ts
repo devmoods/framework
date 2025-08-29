@@ -1,13 +1,13 @@
 import argon2 from 'argon2';
 import bcrypt from 'bcrypt';
+import { type Request } from 'express';
 
 import { createTokenResponse, tokenSchema } from './token.js';
 import { type AnyUser, type AuthProvider } from './types.js';
 import { Unauthorized } from '../errors.js';
 import { getLogger } from '../logger.js';
-import { route } from '../middleware.js';
 import { startTimer } from '../utils.js';
-import { validateBody, type ValidationSchema } from '../validate.js';
+import { jsonSchema, type ValidationSchema } from '../validate.js';
 
 const passwordSchema: ValidationSchema = { type: 'string', minLength: 4 };
 const emailSchema: ValidationSchema = { type: 'string', minLength: 4 };
@@ -49,15 +49,17 @@ export function EmailAndPasswordAuthProvider<UserModel extends AnyUser>(
     setupRoutes(router, context) {
       router.post(
         '/login',
-        validateBody({
-          type: 'object',
-          properties: {
-            email: emailSchema,
-            password: passwordSchema,
-          },
-          required: ['email', 'password'],
-        }),
-        route(async (req, res) => {
+        {
+          request: jsonSchema({
+            type: 'object',
+            properties: {
+              email: emailSchema,
+              password: passwordSchema,
+            },
+            required: ['email', 'password'],
+          }),
+        },
+        async (req, res) => {
           const { email, password } = req.body;
           const timer = startTimer();
           try {
@@ -65,7 +67,7 @@ export function EmailAndPasswordAuthProvider<UserModel extends AnyUser>(
               checkIfPasswordsMatch(realPassword, password),
             );
 
-            const accessToken = await context.login(req, res, user);
+            const accessToken = await context.login(req as Request, res, user);
             await context.jitter(timer.getDuration());
             logger.info('access token created');
             return createTokenResponse(accessToken);
@@ -74,17 +76,19 @@ export function EmailAndPasswordAuthProvider<UserModel extends AnyUser>(
             await context.jitter(timer.getDuration());
             throw Unauthorized(error.message);
           }
-        }),
+        },
       );
 
       router.post(
         '/change-password',
-        validateBody({
-          type: 'object',
-          properties: { token: tokenSchema, password: passwordSchema },
-          required: ['token', 'password'],
-        }),
-        route<{ password: string; token: string }>(async (req) => {
+        {
+          request: jsonSchema({
+            type: 'object',
+            properties: { token: tokenSchema, password: passwordSchema },
+            required: ['token', 'password'],
+          }),
+        },
+        async (req) => {
           const { password, token } = req.body;
           const decoded = context.decodeTemporaryToken(token);
           const user = await context.getUserById(decoded.payload.uid);
@@ -107,17 +111,19 @@ export function EmailAndPasswordAuthProvider<UserModel extends AnyUser>(
           );
           logger.info('user changed password');
           return 200;
-        }),
+        },
       );
 
       router.post(
         '/verify-email-request',
-        validateBody({
-          type: 'object',
-          properties: { email: emailSchema },
-          required: ['email'],
-        }),
-        route<{ email: string }>(async (req) => {
+        {
+          request: jsonSchema({
+            type: 'object',
+            properties: { email: emailSchema },
+            required: ['email'],
+          }),
+        },
+        async (req) => {
           const { email } = req.body;
 
           const timer = startTimer();
@@ -128,17 +134,19 @@ export function EmailAndPasswordAuthProvider<UserModel extends AnyUser>(
 
           await context.jitter(timer.getDuration());
           return 202;
-        }),
+        },
       );
 
       router.post(
         '/verify-email',
-        validateBody({
-          type: 'object',
-          properties: { token: tokenSchema, email: emailSchema },
-          required: ['token', 'email'],
-        }),
-        route<{ token: string; email: string }>(async (req) => {
+        {
+          request: jsonSchema({
+            type: 'object',
+            properties: { token: tokenSchema, email: emailSchema },
+            required: ['token', 'email'],
+          }),
+        },
+        async (req) => {
           const { token, email } = req.body;
           const user = await options.login(email, skipPasswordCheck);
           try {
@@ -155,18 +163,20 @@ export function EmailAndPasswordAuthProvider<UserModel extends AnyUser>(
           await options.onEmailVerified?.(user);
           logger.info('user verified');
           return 200;
-        }),
+        },
       );
 
       router.post(
         '/reset',
+        {
+          request: jsonSchema({
+            type: 'object',
+            properties: { email: emailSchema },
+            required: ['email'],
+          }),
+        },
         context.middleware(false),
-        validateBody({
-          type: 'object',
-          properties: { email: emailSchema },
-          required: ['email'],
-        }),
-        route<{ email: string }>(async (req) => {
+        async (req) => {
           const { email } = req.body;
 
           const timer = startTimer();
@@ -182,7 +192,7 @@ export function EmailAndPasswordAuthProvider<UserModel extends AnyUser>(
           }
 
           return 202;
-        }),
+        },
       );
     },
   };

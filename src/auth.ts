@@ -211,7 +211,7 @@ export function createAuth<UserModel extends AnyUser>({
     });
 
     for (const provider of providers) {
-      provider.setupRoutes(router.getRouter(), providerContext);
+      provider.setupRoutes(router, providerContext);
     }
 
     return router;
