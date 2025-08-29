@@ -48,7 +48,7 @@ app.use(
 );
 
 const api = createRouter();
-app.use('/api', api.getRouter());
+app.use('/api/v1', api.getRouter());
 
 api.use(jsonParser());
 api.use('/auth', auth.createRouter());

@@ -30,6 +30,7 @@ import {
 } from 'react-router';
 
 import { fetch } from './fetch.js';
+import { SignInWithGoogleButton } from './SignInWithGoogleButton.js';
 import { useForm } from './useForm.js';
 
 export function ForgotPassword() {
@@ -157,6 +158,7 @@ export function Login() {
         <Button as={Link} to="../signup" variant="contained">
           Sign up
         </Button>
+        <SignInWithGoogleButton />
       </Stack>
     </>
   );

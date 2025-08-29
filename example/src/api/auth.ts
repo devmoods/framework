@@ -4,6 +4,7 @@ import {
   PasswordlessAuthProvider,
   RedisTokenStorage,
   type AuthPasswordChangedMetadata,
+  GoogleAuthProvider,
 } from '@devmoods/express-extras';
 
 import { sendEmailJob } from './jobs.js';
@@ -15,8 +16,9 @@ import {
   getUserAndPasswordByEmail,
   filterUser,
   type User,
-  updatePassword,
+  updateUser,
   setLastLoginAt,
+  getOrCreateUserByGoogleId,
 } from './users.js';
 
 export const auth = createAuth({
@@ -29,6 +31,14 @@ export const auth = createAuth({
     });
   },
   providers: [
+    GoogleAuthProvider({
+      clientId: config.value.GOOGLE_CLIENT_ID,
+      clientSecret: config.value.GOOGLE_CLIENT_SECRET,
+      redirectUri: `${config.value.PUBLIC_URL}/api/v1/auth/google/callback`,
+      getOrCreateUserFromUserIdentifier: async (userIdentifier, profile) => {
+        return getOrCreateUserByGoogleId(userIdentifier, profile);
+      },
+    }),
     PasswordlessAuthProvider({
       getUserByEmail,
       async onLoginRequest(user, temporaryToken, otp) {
@@ -52,7 +62,7 @@ export const auth = createAuth({
           const [user, password] = await getUserAndPasswordByEmail(email);
           const updatedHash = await verifyPassword(password);
           if (updatedHash && password !== updatedHash) {
-            await updatePassword(user.id, updatedHash);
+            await updateUser(user.id, { password: updatedHash });
           }
           return user;
         });
@@ -72,7 +82,7 @@ export const auth = createAuth({
        * Save the new password to the db
        */
       async onPasswordChanged(user, newPassword, metadata) {
-        await updatePassword(user.id, newPassword);
+        await updateUser(user.id, { password: newPassword });
 
         await sendEmailJob.delay({
           to: user.email,

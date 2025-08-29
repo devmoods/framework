@@ -14,6 +14,7 @@ interface Users {
   updated_at: Date;
   stripe_customer_id: string | null;
   stripe_subscription: Record<string, any> | null;
+  google_id: string | null;
 }
 
 interface Reviews {

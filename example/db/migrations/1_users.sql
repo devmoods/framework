@@ -5,6 +5,7 @@ CREATE TABLE users (
   email text not null unique,
   email_verified_at timestamp with time zone,
   password text not null,
+  google_id text,
   last_login_at timestamp with time zone,
   last_login_ip inet,
   last_login_user_agent text,

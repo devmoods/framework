@@ -17,14 +17,14 @@ afterAll(async () => {
   await redis.quit();
 });
 
-test('GET /api/reviews', async () => {
+test('GET /api/v1/reviews', async () => {
   const { app } = await createServer();
-  const response = await request(app).get('/api/reviews');
+  const response = await request(app).get('/api/v1/reviews');
 
   expect(response.body).toHaveLength(0);
 });
 
-test('POST /api/reviews', async () => {
+test('POST /api/v1/reviews', async () => {
   const { app } = await createServer();
 
   const agent = request.agent(app);
@@ -33,7 +33,7 @@ test('POST /api/reviews', async () => {
   const csrfToken = response.body.token;
 
   response = await agent
-    .post('/api/reviews')
+    .post('/api/v1/reviews')
     .set('X-CSRF-Token', csrfToken)
     .send({
       title: 'Hello World',
@@ -42,7 +42,7 @@ test('POST /api/reviews', async () => {
 
   expect(response.status).toEqual(201);
 
-  response = await agent.post('/api/reviews').send({
+  response = await agent.post('/api/v1/reviews').send({
     title: 'Hello World',
   });
 
@@ -64,7 +64,7 @@ test('POST /api/reviews', async () => {
   `);
 });
 
-test('POST /api/reviews', async () => {
+test('POST /api/v1/reviews', async () => {
   const { app } = await createServer();
 
   const agent = request.agent(app);
@@ -73,7 +73,7 @@ test('POST /api/reviews', async () => {
   const csrfToken = response.body.token;
 
   response = await agent
-    .post('/api/reviews')
+    .post('/api/v1/reviews')
     .set('X-CSRF-Token', csrfToken)
     .send({
       title: 'Hello World',
@@ -83,7 +83,7 @@ test('POST /api/reviews', async () => {
   expect(response.status).toEqual(201);
 });
 
-test('GET /api/auth/me', async () => {
+test('GET /api/v1/auth/me', async () => {
   const { app } = await createServer();
 
   const agent = request.agent(app);
@@ -95,7 +95,7 @@ test('GET /api/auth/me', async () => {
   const username = randomUUID();
 
   response = await agent
-    .post('/api/users')
+    .post('/api/v1/users')
     .set('X-CSRF-Token', csrfToken)
     .send({
       email: `${username}@example.com`,
@@ -106,7 +106,7 @@ test('GET /api/auth/me', async () => {
   expect(response.status).toEqual(201);
 
   response = await agent
-    .post('/api/auth/login')
+    .post('/api/v1/auth/login')
     .set('X-CSRF-Token', csrfToken)
     .send({
       email: `${username}@example.com`,
@@ -119,15 +119,15 @@ test('GET /api/auth/me', async () => {
   expect(token).toBeTruthy();
 
   // Same cookie
-  response = await agent.get('/api/auth/me');
+  response = await agent.get('/api/v1/auth/me');
   expect(response.status).toEqual(200);
 
   // No cookie
-  response = await request(app).get('/api/auth/me');
+  response = await request(app).get('/api/v1/auth/me');
   expect(response.status).toEqual(302);
 
   response = await agent
-    .get('/api/auth/me')
+    .get('/api/v1/auth/me')
     .set('Authorization', `Bearer ${token}`);
 
   expect(response.body).toEqual({
@@ -140,7 +140,7 @@ test('GET /api/auth/me', async () => {
   });
 });
 
-test('GET /api/auth/token/refresh', async () => {
+test('GET /api/v1/auth/token/refresh', async () => {
   const { app } = await createServer();
 
   const agent = request.agent(app);
@@ -152,7 +152,7 @@ test('GET /api/auth/token/refresh', async () => {
   const username = randomUUID();
 
   response = await agent
-    .post('/api/users')
+    .post('/api/v1/users')
     .set('X-CSRF-Token', csrfToken)
     .send({
       email: `${username}@example.com`,
@@ -163,7 +163,7 @@ test('GET /api/auth/token/refresh', async () => {
   expect(response.status).toEqual(201);
 
   response = await agent
-    .post('/api/auth/login')
+    .post('/api/v1/auth/login')
     .set('X-CSRF-Token', csrfToken)
     .send({
       email: `${username}@example.com`,
@@ -175,21 +175,21 @@ test('GET /api/auth/token/refresh', async () => {
   const token = response.body.token;
   expect(token).toBeTruthy();
 
-  response = await request(app).get('/api/auth/token/refresh');
+  response = await request(app).get('/api/v1/auth/token/refresh');
 
   expect(response.status).toEqual(401);
 
   await delay(1000);
 
   response = await request(app)
-    .get('/api/auth/token/refresh')
+    .get('/api/v1/auth/token/refresh')
     .set('Authorization', `Bearer ${token}`);
 
   expect(response.body.token).toBeTruthy();
   expect(response.body.token).not.toEqual(token);
 });
 
-test('POST /api/auth/reset', async () => {
+test('POST /api/v1/auth/reset', async () => {
   const { app } = await createServer();
 
   const agent = request.agent(app);
@@ -199,7 +199,7 @@ test('POST /api/auth/reset', async () => {
   expect(csrfToken).toBeTruthy();
 
   response = await agent
-    .post('/api/auth/reset')
+    .post('/api/v1/auth/reset')
     .set('X-CSRF-Token', csrfToken)
     .send({
       email: 'invalid@example.com',
@@ -208,7 +208,7 @@ test('POST /api/auth/reset', async () => {
   expect(response.status).toEqual(202);
 });
 
-test('POST /api/auth/verify-email-request', async () => {
+test('POST /api/v1/auth/verify-email-request', async () => {
   const { app } = await createServer();
 
   const agent = request.agent(app);
@@ -220,7 +220,7 @@ test('POST /api/auth/verify-email-request', async () => {
   const username = randomUUID();
 
   response = await agent
-    .post('/api/users')
+    .post('/api/v1/users')
     .set('X-CSRF-Token', csrfToken)
     .send({
       email: `${username}@example.com`,
@@ -231,7 +231,7 @@ test('POST /api/auth/verify-email-request', async () => {
   expect(response.status).toEqual(201);
 
   response = await agent
-    .post('/api/auth/login')
+    .post('/api/v1/auth/login')
     .set('X-CSRF-Token', csrfToken)
     .send({
       email: `${username}@example.com`,
@@ -239,7 +239,7 @@ test('POST /api/auth/verify-email-request', async () => {
     });
 
   response = await agent
-    .post('/api/auth/verify-email-request')
+    .post('/api/v1/auth/verify-email-request')
     .set('X-CSRF-Token', csrfToken)
     .send({
       email: `${username}@example.com`,
@@ -248,7 +248,7 @@ test('POST /api/auth/verify-email-request', async () => {
   expect(response.status).toEqual(202);
 
   response = await agent
-    .post('/api/auth/verify-email-request')
+    .post('/api/v1/auth/verify-email-request')
     .set('X-CSRF-Token', csrfToken)
     .send({
       email: 'invalid@example.com',
@@ -260,7 +260,7 @@ test('POST /api/auth/verify-email-request', async () => {
 test('GET /docs', async () => {
   const { app } = await createServer();
 
-  const response = await request(app).get('/api/docs').send();
+  const response = await request(app).get('/api/v1/docs').send();
 
   expect(response.status).toEqual(200);
 });

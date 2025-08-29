@@ -17,6 +17,6 @@ export const fetch = createFetch({
   },
   timeout: 20000,
   getRootUrl: import.meta.env.SSR
-    ? () => `${process.env.PUBLIC_URL!}/api`
-    : () => '/api',
+    ? () => `${process.env.PUBLIC_URL!}/api/v1`
+    : () => '/api/v1',
 });

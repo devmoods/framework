@@ -69,7 +69,7 @@ export function FrontPage() {
     [counter.value],
   );
 
-  useEventSource('/api/updates', {
+  useEventSource('/api/v1/updates', {
     onMessage(message) {
       if (message.type === 'reviewsUpdated') {
         refetch();

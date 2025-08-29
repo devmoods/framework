@@ -60,7 +60,7 @@ export function filterUser(user: User) {
 }
 
 async function _findUserByAttribute(
-  attribute: 'id' | 'email' | 'stripe_customer_id',
+  attribute: 'id' | 'email' | 'stripe_customer_id' | 'google_id',
   value: string,
 ) {
   const user = await postgres.first<
@@ -74,6 +74,7 @@ async function _findUserByAttribute(
       | 'is_superuser'
       | 'stripe_customer_id'
       | 'stripe_subscription'
+      | 'google_id'
     >
   >(sql`
     SELECT
@@ -84,7 +85,8 @@ async function _findUserByAttribute(
       users.email_verified_at,
       users.is_superuser,
       users.stripe_customer_id,
-      users.stripe_subscription
+      users.stripe_subscription,
+      users.google_id
     FROM users
     WHERE ${sql.identifier(attribute)} = ${value}
   `);
@@ -102,6 +104,7 @@ async function _findUserByAttribute(
     isSuperuser: user.is_superuser,
     stripeCustomerId: user.stripe_customer_id,
     stripeSubscription: user.stripe_subscription,
+    googleId: user.google_id,
     subscriptionPlan:
       Object.keys(user.stripe_subscription ?? {}).length > 0 ? 'premium' : null,
   };
@@ -116,8 +119,9 @@ export async function createUser(input: AtLeast<User, 'email' | 'password'>) {
         INSERT INTO users ${sql.spreadInsert({
           name: input.name || '',
           email: input.email || '',
-          password: input.password ? await hashPassword(input.password) : null,
+          password: input.password ? await hashPassword(input.password) : '',
           email_verified_at: null,
+          google_id: input.googleId || null,
         })}
         RETURNING id
       `)!;
@@ -161,13 +165,16 @@ export async function markUserEmailAsVerified(userId: string) {
 /**
  * Update a user's password.
  */
-export async function updatePassword(
+export async function updateUser(
   userId: string,
-  password: string,
+  data: Partial<Pick<DB['users'], 'password' | 'google_id' | 'name'>>,
 ): Promise<void> {
   const result = await postgres.query(sql`
     UPDATE users
-    SET password = ${password}, updated_at = ${new Date()}
+    SET ${sql.spreadUpdate({
+      ...data,
+      updated_at: new Date(),
+    })}
     WHERE id = ${userId}
   `);
 
@@ -225,4 +232,29 @@ export async function updateStripeCustomer(
 
 export function getUserByStripeCustomerId(stripeCustomerId: string) {
   return _findUserByAttribute('stripe_customer_id', stripeCustomerId);
+}
+
+export async function getOrCreateUserByGoogleId(
+  googleId: string,
+  profile: { fullName: string; email: string },
+) {
+  try {
+    const user = await _findUserByAttribute('google_id', googleId);
+    await updateUser(user.id, {
+      google_id: googleId,
+      name: profile.fullName,
+    });
+    return user;
+  } catch (error) {
+    if (!(error instanceof DoesNotExistError)) {
+      throw error;
+    }
+    return createUser({
+      email: profile.email,
+      password: '',
+      googleId: googleId,
+      name: profile.fullName,
+      isEmailVerified: true,
+    });
+  }
 }

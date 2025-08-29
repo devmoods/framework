@@ -37,6 +37,7 @@ export * from './auth/types.js';
 export * from './auth/emailAndPassword.js';
 export * from './auth/passwordless.js';
 export * from './auth/token.js';
+export * from './auth/google.js';
 
 export interface CreateAuth<UserModel extends AnyUser> {
   createRouter: () => Router;
