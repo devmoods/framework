@@ -44,7 +44,7 @@
         }
       }
     },
-    "/api/auth/me": {
+    "/api/v1/auth/me": {
       "get": {
         "parameters": [],
         "responses": {
@@ -83,7 +83,7 @@
         }
       }
     },
-    "/api/auth/logout": {
+    "/api/v1/auth/logout": {
       "get": {
         "parameters": [],
         "responses": {
@@ -122,7 +122,7 @@
         }
       }
     },
-    "/api/auth/reset/{token}": {
+    "/api/v1/auth/reset/{token}": {
       "get": {
         "parameters": [
           {
@@ -170,7 +170,7 @@
         }
       }
     },
-    "/api/auth/token/refresh": {
+    "/api/v1/auth/token/refresh": {
       "get": {
         "parameters": [],
         "responses": {
@@ -209,7 +209,118 @@
         }
       }
     },
-    "/api/auth/passwordless/login": {
+    "/api/v1/auth/google/login": {
+      "get": {
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/google/callback": {
+      "get": {
+        "parameters": [
+          {
+            "name": "code",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "error",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/passwordless/login": {
       "post": {
         "parameters": [],
         "requestBody": {
@@ -275,7 +386,7 @@
         }
       }
     },
-    "/api/auth/passwordless/request-token": {
+    "/api/v1/auth/passwordless/request-token": {
       "post": {
         "parameters": [],
         "requestBody": {
@@ -331,7 +442,7 @@
         }
       }
     },
-    "/api/auth/login": {
+    "/api/v1/auth/login": {
       "post": {
         "parameters": [],
         "requestBody": {
@@ -393,7 +504,7 @@
         }
       }
     },
-    "/api/auth/change-password": {
+    "/api/v1/auth/change-password": {
       "post": {
         "parameters": [],
         "requestBody": {
@@ -456,7 +567,7 @@
         }
       }
     },
-    "/api/auth/verify-email-request": {
+    "/api/v1/auth/verify-email-request": {
       "post": {
         "parameters": [],
         "requestBody": {
@@ -513,7 +624,7 @@
         }
       }
     },
-    "/api/auth/verify-email": {
+    "/api/v1/auth/verify-email": {
       "post": {
         "parameters": [],
         "requestBody": {
@@ -576,7 +687,7 @@
         }
       }
     },
-    "/api/auth/reset": {
+    "/api/v1/auth/reset": {
       "post": {
         "parameters": [],
         "requestBody": {
@@ -633,7 +744,7 @@
         }
       }
     },
-    "/api/users/": {
+    "/api/v1/users/": {
       "post": {
         "parameters": [],
         "requestBody": {
@@ -701,7 +812,7 @@
         }
       }
     },
-    "/api/subscriptions/success": {
+    "/api/v1/subscriptions/success": {
       "get": {
         "parameters": [],
         "responses": {
@@ -740,7 +851,7 @@
         }
       }
     },
-    "/api/subscriptions/plans": {
+    "/api/v1/subscriptions/plans": {
       "get": {
         "parameters": [],
         "responses": {
@@ -779,7 +890,7 @@
         }
       }
     },
-    "/api/subscriptions/": {
+    "/api/v1/subscriptions/": {
       "post": {
         "parameters": [],
         "requestBody": {
@@ -835,7 +946,7 @@
         }
       }
     },
-    "/api/reviews/": {
+    "/api/v1/reviews/": {
       "get": {
         "parameters": [],
         "responses": {
@@ -986,7 +1097,7 @@
         }
       }
     },
-    "/api/reviews/{id}": {
+    "/api/v1/reviews/{id}": {
       "put": {
         "parameters": [
           {
@@ -1128,7 +1239,7 @@
         }
       }
     },
-    "/api/updates": {
+    "/api/v1/updates": {
       "get": {
         "parameters": [],
         "responses": {

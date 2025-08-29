@@ -43,7 +43,7 @@ function Header() {
         <div>
           Logged in as <strong>{currentUser.email}</strong>
           {currentUser.subscriptionPlan === 'premium' && '⭐️'}.{' '}
-          <a href="/api/auth/logout">Sign out</a>
+          <a href="/api/v1/auth/logout">Sign out</a>
         </div>
       ) : (
         <Link to="/auth">Sign in</Link>
