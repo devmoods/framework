@@ -1,6 +1,8 @@
-import { Button } from '@devmoods/ui';
+import { Button, type PropsWithAs, type ButtonProps } from '@devmoods/ui';
 
-export function SignInWithGoogleButton() {
+interface SignInWithGoogleButtonProps extends PropsWithAs<ButtonProps, 'a'> {}
+
+export function SignInWithGoogleButton(props: SignInWithGoogleButtonProps) {
   return (
     <Button
       as="a"
@@ -16,7 +18,9 @@ export function SignInWithGoogleButton() {
         borderRadius: '4px',
         fontWeight: '500',
         textDecoration: 'none',
+        ...props.style,
       }}
+      {...props}
     >
       <svg width="18" height="18" viewBox="0 0 24 24">
         <path
