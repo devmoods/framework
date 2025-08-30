@@ -29,14 +29,14 @@ export interface PostWebhooksStripeResponses {
   200: unknown;
 }
 
-export interface GetApiV1AuthMeData {
+export interface GetAuthMeData {
   body?: never;
   path?: never;
   query?: never;
   url: '/api/v1/auth/me';
 }
 
-export interface GetApiV1AuthMeErrors {
+export interface GetAuthMeErrors {
   /**
    * Bad Request
    */
@@ -48,24 +48,23 @@ export interface GetApiV1AuthMeErrors {
   };
 }
 
-export type GetApiV1AuthMeError =
-  GetApiV1AuthMeErrors[keyof GetApiV1AuthMeErrors];
+export type GetAuthMeError = GetAuthMeErrors[keyof GetAuthMeErrors];
 
-export interface GetApiV1AuthMeResponses {
+export interface GetAuthMeResponses {
   /**
    * Successful response
    */
   200: unknown;
 }
 
-export interface GetApiV1AuthLogoutData {
+export interface GetAuthLogoutData {
   body?: never;
   path?: never;
   query?: never;
   url: '/api/v1/auth/logout';
 }
 
-export interface GetApiV1AuthLogoutErrors {
+export interface GetAuthLogoutErrors {
   /**
    * Bad Request
    */
@@ -77,17 +76,16 @@ export interface GetApiV1AuthLogoutErrors {
   };
 }
 
-export type GetApiV1AuthLogoutError =
-  GetApiV1AuthLogoutErrors[keyof GetApiV1AuthLogoutErrors];
+export type GetAuthLogoutError = GetAuthLogoutErrors[keyof GetAuthLogoutErrors];
 
-export interface GetApiV1AuthLogoutResponses {
+export interface GetAuthLogoutResponses {
   /**
    * Successful response
    */
   200: unknown;
 }
 
-export interface GetApiV1AuthResetByTokenData {
+export interface GetAuthResetTokenData {
   body?: never;
   path: {
     token: string;
@@ -96,7 +94,7 @@ export interface GetApiV1AuthResetByTokenData {
   url: '/api/v1/auth/reset/{token}';
 }
 
-export interface GetApiV1AuthResetByTokenErrors {
+export interface GetAuthResetTokenErrors {
   /**
    * Bad Request
    */
@@ -108,24 +106,24 @@ export interface GetApiV1AuthResetByTokenErrors {
   };
 }
 
-export type GetApiV1AuthResetByTokenError =
-  GetApiV1AuthResetByTokenErrors[keyof GetApiV1AuthResetByTokenErrors];
+export type GetAuthResetTokenError =
+  GetAuthResetTokenErrors[keyof GetAuthResetTokenErrors];
 
-export interface GetApiV1AuthResetByTokenResponses {
+export interface GetAuthResetTokenResponses {
   /**
    * Successful response
    */
   200: unknown;
 }
 
-export interface GetApiV1AuthTokenRefreshData {
+export interface GetAuthTokenRefreshData {
   body?: never;
   path?: never;
   query?: never;
   url: '/api/v1/auth/token/refresh';
 }
 
-export interface GetApiV1AuthTokenRefreshErrors {
+export interface GetAuthTokenRefreshErrors {
   /**
    * Bad Request
    */
@@ -137,24 +135,24 @@ export interface GetApiV1AuthTokenRefreshErrors {
   };
 }
 
-export type GetApiV1AuthTokenRefreshError =
-  GetApiV1AuthTokenRefreshErrors[keyof GetApiV1AuthTokenRefreshErrors];
+export type GetAuthTokenRefreshError =
+  GetAuthTokenRefreshErrors[keyof GetAuthTokenRefreshErrors];
 
-export interface GetApiV1AuthTokenRefreshResponses {
+export interface GetAuthTokenRefreshResponses {
   /**
    * Successful response
    */
   200: unknown;
 }
 
-export interface GetApiV1AuthGoogleLoginData {
+export interface GetAuthGoogleLoginData {
   body?: never;
   path?: never;
   query?: never;
   url: '/api/v1/auth/google/login';
 }
 
-export interface GetApiV1AuthGoogleLoginErrors {
+export interface GetAuthGoogleLoginErrors {
   /**
    * Bad Request
    */
@@ -166,17 +164,17 @@ export interface GetApiV1AuthGoogleLoginErrors {
   };
 }
 
-export type GetApiV1AuthGoogleLoginError =
-  GetApiV1AuthGoogleLoginErrors[keyof GetApiV1AuthGoogleLoginErrors];
+export type GetAuthGoogleLoginError =
+  GetAuthGoogleLoginErrors[keyof GetAuthGoogleLoginErrors];
 
-export interface GetApiV1AuthGoogleLoginResponses {
+export interface GetAuthGoogleLoginResponses {
   /**
    * Successful response
    */
   200: unknown;
 }
 
-export interface GetApiV1AuthGoogleCallbackData {
+export interface GetAuthGoogleCallbackData {
   body?: never;
   path?: never;
   query?: {
@@ -188,7 +186,7 @@ export interface GetApiV1AuthGoogleCallbackData {
   url: '/api/v1/auth/google/callback';
 }
 
-export interface GetApiV1AuthGoogleCallbackErrors {
+export interface GetAuthGoogleCallbackErrors {
   /**
    * Bad Request
    */
@@ -200,17 +198,17 @@ export interface GetApiV1AuthGoogleCallbackErrors {
   };
 }
 
-export type GetApiV1AuthGoogleCallbackError =
-  GetApiV1AuthGoogleCallbackErrors[keyof GetApiV1AuthGoogleCallbackErrors];
+export type GetAuthGoogleCallbackError =
+  GetAuthGoogleCallbackErrors[keyof GetAuthGoogleCallbackErrors];
 
-export interface GetApiV1AuthGoogleCallbackResponses {
+export interface GetAuthGoogleCallbackResponses {
   /**
    * Successful response
    */
   200: unknown;
 }
 
-export interface PostApiV1AuthPasswordlessLoginData {
+export interface PostAuthPasswordlessLoginData {
   body?: {
     type: 'otp' | 'token';
     otp?: string;
@@ -221,7 +219,7 @@ export interface PostApiV1AuthPasswordlessLoginData {
   url: '/api/v1/auth/passwordless/login';
 }
 
-export interface PostApiV1AuthPasswordlessLoginErrors {
+export interface PostAuthPasswordlessLoginErrors {
   /**
    * Bad Request
    */
@@ -233,17 +231,17 @@ export interface PostApiV1AuthPasswordlessLoginErrors {
   };
 }
 
-export type PostApiV1AuthPasswordlessLoginError =
-  PostApiV1AuthPasswordlessLoginErrors[keyof PostApiV1AuthPasswordlessLoginErrors];
+export type PostAuthPasswordlessLoginError =
+  PostAuthPasswordlessLoginErrors[keyof PostAuthPasswordlessLoginErrors];
 
-export interface PostApiV1AuthPasswordlessLoginResponses {
+export interface PostAuthPasswordlessLoginResponses {
   /**
    * Successful response
    */
   200: unknown;
 }
 
-export interface PostApiV1AuthPasswordlessRequestTokenData {
+export interface PostAuthPasswordlessRequestTokenData {
   body?: {
     email: string;
   };
@@ -252,7 +250,7 @@ export interface PostApiV1AuthPasswordlessRequestTokenData {
   url: '/api/v1/auth/passwordless/request-token';
 }
 
-export interface PostApiV1AuthPasswordlessRequestTokenErrors {
+export interface PostAuthPasswordlessRequestTokenErrors {
   /**
    * Bad Request
    */
@@ -264,17 +262,17 @@ export interface PostApiV1AuthPasswordlessRequestTokenErrors {
   };
 }
 
-export type PostApiV1AuthPasswordlessRequestTokenError =
-  PostApiV1AuthPasswordlessRequestTokenErrors[keyof PostApiV1AuthPasswordlessRequestTokenErrors];
+export type PostAuthPasswordlessRequestTokenError =
+  PostAuthPasswordlessRequestTokenErrors[keyof PostAuthPasswordlessRequestTokenErrors];
 
-export interface PostApiV1AuthPasswordlessRequestTokenResponses {
+export interface PostAuthPasswordlessRequestTokenResponses {
   /**
    * Successful response
    */
   200: unknown;
 }
 
-export interface PostApiV1AuthLoginData {
+export interface PostAuthLoginData {
   body?: {
     email: string;
     password: string;
@@ -284,7 +282,7 @@ export interface PostApiV1AuthLoginData {
   url: '/api/v1/auth/login';
 }
 
-export interface PostApiV1AuthLoginErrors {
+export interface PostAuthLoginErrors {
   /**
    * Bad Request
    */
@@ -296,17 +294,16 @@ export interface PostApiV1AuthLoginErrors {
   };
 }
 
-export type PostApiV1AuthLoginError =
-  PostApiV1AuthLoginErrors[keyof PostApiV1AuthLoginErrors];
+export type PostAuthLoginError = PostAuthLoginErrors[keyof PostAuthLoginErrors];
 
-export interface PostApiV1AuthLoginResponses {
+export interface PostAuthLoginResponses {
   /**
    * Successful response
    */
   200: unknown;
 }
 
-export interface PostApiV1AuthChangePasswordData {
+export interface PostAuthChangePasswordData {
   body?: {
     token: string;
     password: string;
@@ -316,7 +313,7 @@ export interface PostApiV1AuthChangePasswordData {
   url: '/api/v1/auth/change-password';
 }
 
-export interface PostApiV1AuthChangePasswordErrors {
+export interface PostAuthChangePasswordErrors {
   /**
    * Bad Request
    */
@@ -328,17 +325,17 @@ export interface PostApiV1AuthChangePasswordErrors {
   };
 }
 
-export type PostApiV1AuthChangePasswordError =
-  PostApiV1AuthChangePasswordErrors[keyof PostApiV1AuthChangePasswordErrors];
+export type PostAuthChangePasswordError =
+  PostAuthChangePasswordErrors[keyof PostAuthChangePasswordErrors];
 
-export interface PostApiV1AuthChangePasswordResponses {
+export interface PostAuthChangePasswordResponses {
   /**
    * Successful response
    */
   200: unknown;
 }
 
-export interface PostApiV1AuthVerifyEmailRequestData {
+export interface PostAuthVerifyEmailRequestData {
   body?: {
     email: string;
   };
@@ -347,7 +344,7 @@ export interface PostApiV1AuthVerifyEmailRequestData {
   url: '/api/v1/auth/verify-email-request';
 }
 
-export interface PostApiV1AuthVerifyEmailRequestErrors {
+export interface PostAuthVerifyEmailRequestErrors {
   /**
    * Bad Request
    */
@@ -359,17 +356,17 @@ export interface PostApiV1AuthVerifyEmailRequestErrors {
   };
 }
 
-export type PostApiV1AuthVerifyEmailRequestError =
-  PostApiV1AuthVerifyEmailRequestErrors[keyof PostApiV1AuthVerifyEmailRequestErrors];
+export type PostAuthVerifyEmailRequestError =
+  PostAuthVerifyEmailRequestErrors[keyof PostAuthVerifyEmailRequestErrors];
 
-export interface PostApiV1AuthVerifyEmailRequestResponses {
+export interface PostAuthVerifyEmailRequestResponses {
   /**
    * Successful response
    */
   200: unknown;
 }
 
-export interface PostApiV1AuthVerifyEmailData {
+export interface PostAuthVerifyEmailData {
   body?: {
     token: string;
     email: string;
@@ -379,7 +376,7 @@ export interface PostApiV1AuthVerifyEmailData {
   url: '/api/v1/auth/verify-email';
 }
 
-export interface PostApiV1AuthVerifyEmailErrors {
+export interface PostAuthVerifyEmailErrors {
   /**
    * Bad Request
    */
@@ -391,17 +388,17 @@ export interface PostApiV1AuthVerifyEmailErrors {
   };
 }
 
-export type PostApiV1AuthVerifyEmailError =
-  PostApiV1AuthVerifyEmailErrors[keyof PostApiV1AuthVerifyEmailErrors];
+export type PostAuthVerifyEmailError =
+  PostAuthVerifyEmailErrors[keyof PostAuthVerifyEmailErrors];
 
-export interface PostApiV1AuthVerifyEmailResponses {
+export interface PostAuthVerifyEmailResponses {
   /**
    * Successful response
    */
   200: unknown;
 }
 
-export interface PostApiV1AuthResetData {
+export interface PostAuthResetData {
   body?: {
     email: string;
   };
@@ -410,7 +407,7 @@ export interface PostApiV1AuthResetData {
   url: '/api/v1/auth/reset';
 }
 
-export interface PostApiV1AuthResetErrors {
+export interface PostAuthResetErrors {
   /**
    * Bad Request
    */
@@ -422,17 +419,16 @@ export interface PostApiV1AuthResetErrors {
   };
 }
 
-export type PostApiV1AuthResetError =
-  PostApiV1AuthResetErrors[keyof PostApiV1AuthResetErrors];
+export type PostAuthResetError = PostAuthResetErrors[keyof PostAuthResetErrors];
 
-export interface PostApiV1AuthResetResponses {
+export interface PostAuthResetResponses {
   /**
    * Successful response
    */
   200: unknown;
 }
 
-export interface PostApiV1UsersData {
+export interface PostUsersData {
   body?: {
     email: string;
     name: string;
@@ -443,7 +439,7 @@ export interface PostApiV1UsersData {
   url: '/api/v1/users/';
 }
 
-export interface PostApiV1UsersErrors {
+export interface PostUsersErrors {
   /**
    * Bad Request
    */
@@ -455,24 +451,23 @@ export interface PostApiV1UsersErrors {
   };
 }
 
-export type PostApiV1UsersError =
-  PostApiV1UsersErrors[keyof PostApiV1UsersErrors];
+export type PostUsersError = PostUsersErrors[keyof PostUsersErrors];
 
-export interface PostApiV1UsersResponses {
+export interface PostUsersResponses {
   /**
    * Successful response
    */
   200: unknown;
 }
 
-export interface GetApiV1SubscriptionsSuccessData {
+export interface GetSubscriptionsSuccessData {
   body?: never;
   path?: never;
   query?: never;
   url: '/api/v1/subscriptions/success';
 }
 
-export interface GetApiV1SubscriptionsSuccessErrors {
+export interface GetSubscriptionsSuccessErrors {
   /**
    * Bad Request
    */
@@ -484,24 +479,24 @@ export interface GetApiV1SubscriptionsSuccessErrors {
   };
 }
 
-export type GetApiV1SubscriptionsSuccessError =
-  GetApiV1SubscriptionsSuccessErrors[keyof GetApiV1SubscriptionsSuccessErrors];
+export type GetSubscriptionsSuccessError =
+  GetSubscriptionsSuccessErrors[keyof GetSubscriptionsSuccessErrors];
 
-export interface GetApiV1SubscriptionsSuccessResponses {
+export interface GetSubscriptionsSuccessResponses {
   /**
    * Successful response
    */
   200: unknown;
 }
 
-export interface GetApiV1SubscriptionsPlansData {
+export interface GetSubscriptionsPlansData {
   body?: never;
   path?: never;
   query?: never;
   url: '/api/v1/subscriptions/plans';
 }
 
-export interface GetApiV1SubscriptionsPlansErrors {
+export interface GetSubscriptionsPlansErrors {
   /**
    * Bad Request
    */
@@ -513,17 +508,17 @@ export interface GetApiV1SubscriptionsPlansErrors {
   };
 }
 
-export type GetApiV1SubscriptionsPlansError =
-  GetApiV1SubscriptionsPlansErrors[keyof GetApiV1SubscriptionsPlansErrors];
+export type GetSubscriptionsPlansError =
+  GetSubscriptionsPlansErrors[keyof GetSubscriptionsPlansErrors];
 
-export interface GetApiV1SubscriptionsPlansResponses {
+export interface GetSubscriptionsPlansResponses {
   /**
    * Successful response
    */
   200: unknown;
 }
 
-export interface PostApiV1SubscriptionsData {
+export interface PostSubscriptionsData {
   body?: {
     priceKey: string;
   };
@@ -532,7 +527,7 @@ export interface PostApiV1SubscriptionsData {
   url: '/api/v1/subscriptions/';
 }
 
-export interface PostApiV1SubscriptionsErrors {
+export interface PostSubscriptionsErrors {
   /**
    * Bad Request
    */
@@ -544,24 +539,24 @@ export interface PostApiV1SubscriptionsErrors {
   };
 }
 
-export type PostApiV1SubscriptionsError =
-  PostApiV1SubscriptionsErrors[keyof PostApiV1SubscriptionsErrors];
+export type PostSubscriptionsError =
+  PostSubscriptionsErrors[keyof PostSubscriptionsErrors];
 
-export interface PostApiV1SubscriptionsResponses {
+export interface PostSubscriptionsResponses {
   /**
    * Successful response
    */
   200: unknown;
 }
 
-export interface GetApiV1ReviewsData {
+export interface GetReviewsData {
   body?: never;
   path?: never;
   query?: never;
   url: '/api/v1/reviews/';
 }
 
-export interface GetApiV1ReviewsErrors {
+export interface GetReviewsErrors {
   /**
    * Bad Request
    */
@@ -573,10 +568,9 @@ export interface GetApiV1ReviewsErrors {
   };
 }
 
-export type GetApiV1ReviewsError =
-  GetApiV1ReviewsErrors[keyof GetApiV1ReviewsErrors];
+export type GetReviewsError = GetReviewsErrors[keyof GetReviewsErrors];
 
-export interface GetApiV1ReviewsResponses {
+export interface GetReviewsResponses {
   /**
    * Successful response
    */
@@ -587,10 +581,9 @@ export interface GetApiV1ReviewsResponses {
   }>;
 }
 
-export type GetApiV1ReviewsResponse =
-  GetApiV1ReviewsResponses[keyof GetApiV1ReviewsResponses];
+export type GetReviewsResponse = GetReviewsResponses[keyof GetReviewsResponses];
 
-export interface PostApiV1ReviewsData {
+export interface PostReviewsData {
   body?: {
     content: string;
     title: string;
@@ -600,7 +593,7 @@ export interface PostApiV1ReviewsData {
   url: '/api/v1/reviews/';
 }
 
-export interface PostApiV1ReviewsErrors {
+export interface PostReviewsErrors {
   /**
    * Bad Request
    */
@@ -612,10 +605,9 @@ export interface PostApiV1ReviewsErrors {
   };
 }
 
-export type PostApiV1ReviewsError =
-  PostApiV1ReviewsErrors[keyof PostApiV1ReviewsErrors];
+export type PostReviewsError = PostReviewsErrors[keyof PostReviewsErrors];
 
-export interface PostApiV1ReviewsResponses {
+export interface PostReviewsResponses {
   /**
    * Successful response
    */
@@ -626,10 +618,10 @@ export interface PostApiV1ReviewsResponses {
   };
 }
 
-export type PostApiV1ReviewsResponse =
-  PostApiV1ReviewsResponses[keyof PostApiV1ReviewsResponses];
+export type PostReviewsResponse =
+  PostReviewsResponses[keyof PostReviewsResponses];
 
-export interface DeleteApiV1ReviewsByIdData {
+export interface DeleteReviewsIdData {
   body?: never;
   path: {
     id: string;
@@ -638,7 +630,7 @@ export interface DeleteApiV1ReviewsByIdData {
   url: '/api/v1/reviews/{id}';
 }
 
-export interface DeleteApiV1ReviewsByIdErrors {
+export interface DeleteReviewsIdErrors {
   /**
    * Bad Request
    */
@@ -650,17 +642,17 @@ export interface DeleteApiV1ReviewsByIdErrors {
   };
 }
 
-export type DeleteApiV1ReviewsByIdError =
-  DeleteApiV1ReviewsByIdErrors[keyof DeleteApiV1ReviewsByIdErrors];
+export type DeleteReviewsIdError =
+  DeleteReviewsIdErrors[keyof DeleteReviewsIdErrors];
 
-export interface DeleteApiV1ReviewsByIdResponses {
+export interface DeleteReviewsIdResponses {
   /**
    * Successful response
    */
   200: unknown;
 }
 
-export interface PutApiV1ReviewsByIdData {
+export interface PutReviewsIdData {
   body?: {
     content: string;
     title: string;
@@ -672,7 +664,7 @@ export interface PutApiV1ReviewsByIdData {
   url: '/api/v1/reviews/{id}';
 }
 
-export interface PutApiV1ReviewsByIdErrors {
+export interface PutReviewsIdErrors {
   /**
    * Bad Request
    */
@@ -684,10 +676,9 @@ export interface PutApiV1ReviewsByIdErrors {
   };
 }
 
-export type PutApiV1ReviewsByIdError =
-  PutApiV1ReviewsByIdErrors[keyof PutApiV1ReviewsByIdErrors];
+export type PutReviewsIdError = PutReviewsIdErrors[keyof PutReviewsIdErrors];
 
-export interface PutApiV1ReviewsByIdResponses {
+export interface PutReviewsIdResponses {
   /**
    * Successful response
    */
@@ -698,17 +689,17 @@ export interface PutApiV1ReviewsByIdResponses {
   };
 }
 
-export type PutApiV1ReviewsByIdResponse =
-  PutApiV1ReviewsByIdResponses[keyof PutApiV1ReviewsByIdResponses];
+export type PutReviewsIdResponse =
+  PutReviewsIdResponses[keyof PutReviewsIdResponses];
 
-export interface GetApiV1UpdatesData {
+export interface GetUpdatesData {
   body?: never;
   path?: never;
   query?: never;
   url: '/api/v1/updates';
 }
 
-export interface GetApiV1UpdatesErrors {
+export interface GetUpdatesErrors {
   /**
    * Bad Request
    */
@@ -720,10 +711,9 @@ export interface GetApiV1UpdatesErrors {
   };
 }
 
-export type GetApiV1UpdatesError =
-  GetApiV1UpdatesErrors[keyof GetApiV1UpdatesErrors];
+export type GetUpdatesError = GetUpdatesErrors[keyof GetUpdatesErrors];
 
-export interface GetApiV1UpdatesResponses {
+export interface GetUpdatesResponses {
   /**
    * Successful response
    */

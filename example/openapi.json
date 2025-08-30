@@ -7,6 +7,7 @@
   "paths": {
     "/webhooks/stripe/": {
       "post": {
+        "operationId": "postWebhooksStripe",
         "parameters": [],
         "responses": {
           "200": {
@@ -46,6 +47,7 @@
     },
     "/api/v1/auth/me": {
       "get": {
+        "operationId": "getAuthMe",
         "parameters": [],
         "responses": {
           "200": {
@@ -85,6 +87,7 @@
     },
     "/api/v1/auth/logout": {
       "get": {
+        "operationId": "getAuthLogout",
         "parameters": [],
         "responses": {
           "200": {
@@ -124,6 +127,7 @@
     },
     "/api/v1/auth/reset/{token}": {
       "get": {
+        "operationId": "getAuthResetToken",
         "parameters": [
           {
             "name": "token",
@@ -172,6 +176,7 @@
     },
     "/api/v1/auth/token/refresh": {
       "get": {
+        "operationId": "getAuthTokenRefresh",
         "parameters": [],
         "responses": {
           "200": {
@@ -211,6 +216,7 @@
     },
     "/api/v1/auth/google/login": {
       "get": {
+        "operationId": "getAuthGoogleLogin",
         "parameters": [],
         "responses": {
           "200": {
@@ -250,6 +256,7 @@
     },
     "/api/v1/auth/google/callback": {
       "get": {
+        "operationId": "getAuthGoogleCallback",
         "parameters": [
           {
             "name": "code",
@@ -322,6 +329,7 @@
     },
     "/api/v1/auth/passwordless/login": {
       "post": {
+        "operationId": "postAuthPasswordlessLogin",
         "parameters": [],
         "requestBody": {
           "content": {
@@ -388,6 +396,7 @@
     },
     "/api/v1/auth/passwordless/request-token": {
       "post": {
+        "operationId": "postAuthPasswordlessRequestToken",
         "parameters": [],
         "requestBody": {
           "content": {
@@ -444,6 +453,7 @@
     },
     "/api/v1/auth/login": {
       "post": {
+        "operationId": "postAuthLogin",
         "parameters": [],
         "requestBody": {
           "content": {
@@ -506,6 +516,7 @@
     },
     "/api/v1/auth/change-password": {
       "post": {
+        "operationId": "postAuthChangePassword",
         "parameters": [],
         "requestBody": {
           "content": {
@@ -569,6 +580,7 @@
     },
     "/api/v1/auth/verify-email-request": {
       "post": {
+        "operationId": "postAuthVerifyEmailRequest",
         "parameters": [],
         "requestBody": {
           "content": {
@@ -626,6 +638,7 @@
     },
     "/api/v1/auth/verify-email": {
       "post": {
+        "operationId": "postAuthVerifyEmail",
         "parameters": [],
         "requestBody": {
           "content": {
@@ -689,6 +702,7 @@
     },
     "/api/v1/auth/reset": {
       "post": {
+        "operationId": "postAuthReset",
         "parameters": [],
         "requestBody": {
           "content": {
@@ -746,6 +760,7 @@
     },
     "/api/v1/users/": {
       "post": {
+        "operationId": "postUsers",
         "parameters": [],
         "requestBody": {
           "content": {
@@ -814,6 +829,7 @@
     },
     "/api/v1/subscriptions/success": {
       "get": {
+        "operationId": "getSubscriptionsSuccess",
         "parameters": [],
         "responses": {
           "200": {
@@ -853,6 +869,7 @@
     },
     "/api/v1/subscriptions/plans": {
       "get": {
+        "operationId": "getSubscriptionsPlans",
         "parameters": [],
         "responses": {
           "200": {
@@ -892,6 +909,7 @@
     },
     "/api/v1/subscriptions/": {
       "post": {
+        "operationId": "postSubscriptions",
         "parameters": [],
         "requestBody": {
           "content": {
@@ -948,6 +966,7 @@
     },
     "/api/v1/reviews/": {
       "get": {
+        "operationId": "getReviews",
         "parameters": [],
         "responses": {
           "200": {
@@ -1012,6 +1031,7 @@
         }
       },
       "post": {
+        "operationId": "postReviews",
         "parameters": [],
         "requestBody": {
           "content": {
@@ -1099,6 +1119,7 @@
     },
     "/api/v1/reviews/{id}": {
       "put": {
+        "operationId": "putReviewsId",
         "parameters": [
           {
             "name": "id",
@@ -1193,6 +1214,7 @@
         }
       },
       "delete": {
+        "operationId": "deleteReviewsId",
         "parameters": [
           {
             "name": "id",
@@ -1241,6 +1263,7 @@
     },
     "/api/v1/updates": {
       "get": {
+        "operationId": "getUpdates",
         "parameters": [],
         "responses": {
           "200": {
@@ -1280,6 +1303,7 @@
     },
     "/csrf": {
       "get": {
+        "operationId": "getCsrf",
         "parameters": [],
         "responses": {
           "200": {
@@ -1319,6 +1343,7 @@
     },
     "/admin": {
       "get": {
+        "operationId": "getAdmin",
         "parameters": [],
         "responses": {
           "200": {

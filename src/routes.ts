@@ -244,6 +244,30 @@ const mapKeysToPath = (layerRegexPath: ExpressRegex, keys: Key[]): string => {
     .replace(/\/{2,}/gi, '/');
 };
 
+function convertPathToOperationId(method: string, path: string) {
+  // Clean the path and split into segments
+  const segments = path
+    .replace(/[{}]/g, '') // Remove OpenAPI parameter braces
+    .replace(/[^a-zA-Z0-9/-]/g, '') // Keep hyphens, remove other non-alphanumeric chars
+    .replace(/^\/api\/v\d+\//, '') // Remove /api/v1, /api/v2, etc. prefixes
+    .split('/') // Split by slashes
+    .filter(Boolean) // Remove empty strings
+    .map((segment) => {
+      // Handle kebab-case segments by splitting on hyphens and camelizing
+      return segment
+        .split('-')
+        .map((word, index) =>
+          index === 0
+            ? word.charAt(0).toUpperCase() + word.slice(1).toLowerCase()
+            : word.charAt(0).toUpperCase() + word.slice(1).toLowerCase(),
+        )
+        .join('');
+    }); // Capitalize each segment
+
+  const camelizedPath = segments.join('');
+  return `${method.toLowerCase()}${camelizedPath}`;
+}
+
 interface OpenAPISchema {
   type?: string;
   properties?: Record<string, unknown>;
@@ -305,6 +329,7 @@ export function toOpenAPISpec(
     }
 
     paths[openApiPath][method.toLowerCase()] = {
+      operationId: convertPathToOperationId(method, path), // Use original path, not openApiPath
       parameters,
       ...(body && {
         requestBody: {

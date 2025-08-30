@@ -10,72 +10,72 @@ import  {
   type PostWebhooksStripeData,
   type PostWebhooksStripeResponses,
   type PostWebhooksStripeErrors,
-  type GetApiV1AuthMeData,
-  type GetApiV1AuthMeResponses,
-  type GetApiV1AuthMeErrors,
-  type GetApiV1AuthLogoutData,
-  type GetApiV1AuthLogoutResponses,
-  type GetApiV1AuthLogoutErrors,
-  type GetApiV1AuthResetByTokenData,
-  type GetApiV1AuthResetByTokenResponses,
-  type GetApiV1AuthResetByTokenErrors,
-  type GetApiV1AuthTokenRefreshData,
-  type GetApiV1AuthTokenRefreshResponses,
-  type GetApiV1AuthTokenRefreshErrors,
-  type GetApiV1AuthGoogleLoginData,
-  type GetApiV1AuthGoogleLoginResponses,
-  type GetApiV1AuthGoogleLoginErrors,
-  type GetApiV1AuthGoogleCallbackData,
-  type GetApiV1AuthGoogleCallbackResponses,
-  type GetApiV1AuthGoogleCallbackErrors,
-  type PostApiV1AuthPasswordlessLoginData,
-  type PostApiV1AuthPasswordlessLoginResponses,
-  type PostApiV1AuthPasswordlessLoginErrors,
-  type PostApiV1AuthPasswordlessRequestTokenData,
-  type PostApiV1AuthPasswordlessRequestTokenResponses,
-  type PostApiV1AuthPasswordlessRequestTokenErrors,
-  type PostApiV1AuthLoginData,
-  type PostApiV1AuthLoginResponses,
-  type PostApiV1AuthLoginErrors,
-  type PostApiV1AuthChangePasswordData,
-  type PostApiV1AuthChangePasswordResponses,
-  type PostApiV1AuthChangePasswordErrors,
-  type PostApiV1AuthVerifyEmailRequestData,
-  type PostApiV1AuthVerifyEmailRequestResponses,
-  type PostApiV1AuthVerifyEmailRequestErrors,
-  type PostApiV1AuthVerifyEmailData,
-  type PostApiV1AuthVerifyEmailResponses,
-  type PostApiV1AuthVerifyEmailErrors,
-  type PostApiV1AuthResetData,
-  type PostApiV1AuthResetResponses,
-  type PostApiV1AuthResetErrors,
-  type PostApiV1UsersData,
-  type PostApiV1UsersResponses,
-  type PostApiV1UsersErrors,
-  type GetApiV1SubscriptionsSuccessData,
-  type GetApiV1SubscriptionsSuccessResponses,
-  type GetApiV1SubscriptionsSuccessErrors,
-  type GetApiV1SubscriptionsPlansData,
-  type GetApiV1SubscriptionsPlansResponses,
-  type GetApiV1SubscriptionsPlansErrors,
-  type PostApiV1SubscriptionsData,
-  type PostApiV1SubscriptionsResponses,
-  type PostApiV1SubscriptionsErrors,
-  type GetApiV1ReviewsData,
-  type GetApiV1ReviewsResponses,
-  type GetApiV1ReviewsErrors,
-  type PostApiV1ReviewsData,
-  type PostApiV1ReviewsResponses,
-  type PostApiV1ReviewsErrors,
-  type DeleteApiV1ReviewsByIdData,
-  type DeleteApiV1ReviewsByIdResponses,
-  type DeleteApiV1ReviewsByIdErrors,
-  type PutApiV1ReviewsByIdData,
-  type PutApiV1ReviewsByIdResponses,
-  type PutApiV1ReviewsByIdErrors,
-  type GetApiV1UpdatesData,
-  type GetApiV1UpdatesResponses,
-  type GetApiV1UpdatesErrors,
+  type GetAuthMeData,
+  type GetAuthMeResponses,
+  type GetAuthMeErrors,
+  type GetAuthLogoutData,
+  type GetAuthLogoutResponses,
+  type GetAuthLogoutErrors,
+  type GetAuthResetTokenData,
+  type GetAuthResetTokenResponses,
+  type GetAuthResetTokenErrors,
+  type GetAuthTokenRefreshData,
+  type GetAuthTokenRefreshResponses,
+  type GetAuthTokenRefreshErrors,
+  type GetAuthGoogleLoginData,
+  type GetAuthGoogleLoginResponses,
+  type GetAuthGoogleLoginErrors,
+  type GetAuthGoogleCallbackData,
+  type GetAuthGoogleCallbackResponses,
+  type GetAuthGoogleCallbackErrors,
+  type PostAuthPasswordlessLoginData,
+  type PostAuthPasswordlessLoginResponses,
+  type PostAuthPasswordlessLoginErrors,
+  type PostAuthPasswordlessRequestTokenData,
+  type PostAuthPasswordlessRequestTokenResponses,
+  type PostAuthPasswordlessRequestTokenErrors,
+  type PostAuthLoginData,
+  type PostAuthLoginResponses,
+  type PostAuthLoginErrors,
+  type PostAuthChangePasswordData,
+  type PostAuthChangePasswordResponses,
+  type PostAuthChangePasswordErrors,
+  type PostAuthVerifyEmailRequestData,
+  type PostAuthVerifyEmailRequestResponses,
+  type PostAuthVerifyEmailRequestErrors,
+  type PostAuthVerifyEmailData,
+  type PostAuthVerifyEmailResponses,
+  type PostAuthVerifyEmailErrors,
+  type PostAuthResetData,
+  type PostAuthResetResponses,
+  type PostAuthResetErrors,
+  type PostUsersData,
+  type PostUsersResponses,
+  type PostUsersErrors,
+  type GetSubscriptionsSuccessData,
+  type GetSubscriptionsSuccessResponses,
+  type GetSubscriptionsSuccessErrors,
+  type GetSubscriptionsPlansData,
+  type GetSubscriptionsPlansResponses,
+  type GetSubscriptionsPlansErrors,
+  type PostSubscriptionsData,
+  type PostSubscriptionsResponses,
+  type PostSubscriptionsErrors,
+  type GetReviewsData,
+  type GetReviewsResponses,
+  type GetReviewsErrors,
+  type PostReviewsData,
+  type PostReviewsResponses,
+  type PostReviewsErrors,
+  type DeleteReviewsIdData,
+  type DeleteReviewsIdResponses,
+  type DeleteReviewsIdErrors,
+  type PutReviewsIdData,
+  type PutReviewsIdResponses,
+  type PutReviewsIdErrors,
+  type GetUpdatesData,
+  type GetUpdatesResponses,
+  type GetUpdatesErrors,
   type GetCsrfData,
   type GetCsrfResponses,
   type GetCsrfErrors,
@@ -115,12 +115,12 @@ export class DefaultService {
     });
   }
 
-  public static getApiV1AuthMe<ThrowOnError extends boolean = false>(
-    options?: Options<GetApiV1AuthMeData, ThrowOnError>,
+  public static getAuthMe<ThrowOnError extends boolean = false>(
+    options?: Options<GetAuthMeData, ThrowOnError>,
   ) {
     return (options?.client ?? _heyApiClient).get<
-      GetApiV1AuthMeResponses,
-      GetApiV1AuthMeErrors,
+      GetAuthMeResponses,
+      GetAuthMeErrors,
       ThrowOnError
     >({
       url: '/api/v1/auth/me',
@@ -128,12 +128,12 @@ export class DefaultService {
     });
   }
 
-  public static getApiV1AuthLogout<ThrowOnError extends boolean = false>(
-    options?: Options<GetApiV1AuthLogoutData, ThrowOnError>,
+  public static getAuthLogout<ThrowOnError extends boolean = false>(
+    options?: Options<GetAuthLogoutData, ThrowOnError>,
   ) {
     return (options?.client ?? _heyApiClient).get<
-      GetApiV1AuthLogoutResponses,
-      GetApiV1AuthLogoutErrors,
+      GetAuthLogoutResponses,
+      GetAuthLogoutErrors,
       ThrowOnError
     >({
       url: '/api/v1/auth/logout',
@@ -141,12 +141,12 @@ export class DefaultService {
     });
   }
 
-  public static getApiV1AuthResetByToken<ThrowOnError extends boolean = false>(
-    options: Options<GetApiV1AuthResetByTokenData, ThrowOnError>,
+  public static getAuthResetToken<ThrowOnError extends boolean = false>(
+    options: Options<GetAuthResetTokenData, ThrowOnError>,
   ) {
     return (options.client ?? _heyApiClient).get<
-      GetApiV1AuthResetByTokenResponses,
-      GetApiV1AuthResetByTokenErrors,
+      GetAuthResetTokenResponses,
+      GetAuthResetTokenErrors,
       ThrowOnError
     >({
       url: '/api/v1/auth/reset/{token}',
@@ -154,12 +154,12 @@ export class DefaultService {
     });
   }
 
-  public static getApiV1AuthTokenRefresh<ThrowOnError extends boolean = false>(
-    options?: Options<GetApiV1AuthTokenRefreshData, ThrowOnError>,
+  public static getAuthTokenRefresh<ThrowOnError extends boolean = false>(
+    options?: Options<GetAuthTokenRefreshData, ThrowOnError>,
   ) {
     return (options?.client ?? _heyApiClient).get<
-      GetApiV1AuthTokenRefreshResponses,
-      GetApiV1AuthTokenRefreshErrors,
+      GetAuthTokenRefreshResponses,
+      GetAuthTokenRefreshErrors,
       ThrowOnError
     >({
       url: '/api/v1/auth/token/refresh',
@@ -167,12 +167,12 @@ export class DefaultService {
     });
   }
 
-  public static getApiV1AuthGoogleLogin<ThrowOnError extends boolean = false>(
-    options?: Options<GetApiV1AuthGoogleLoginData, ThrowOnError>,
+  public static getAuthGoogleLogin<ThrowOnError extends boolean = false>(
+    options?: Options<GetAuthGoogleLoginData, ThrowOnError>,
   ) {
     return (options?.client ?? _heyApiClient).get<
-      GetApiV1AuthGoogleLoginResponses,
-      GetApiV1AuthGoogleLoginErrors,
+      GetAuthGoogleLoginResponses,
+      GetAuthGoogleLoginErrors,
       ThrowOnError
     >({
       url: '/api/v1/auth/google/login',
@@ -180,12 +180,12 @@ export class DefaultService {
     });
   }
 
-  public static getApiV1AuthGoogleCallback<
-    ThrowOnError extends boolean = false,
-  >(options?: Options<GetApiV1AuthGoogleCallbackData, ThrowOnError>) {
+  public static getAuthGoogleCallback<ThrowOnError extends boolean = false>(
+    options?: Options<GetAuthGoogleCallbackData, ThrowOnError>,
+  ) {
     return (options?.client ?? _heyApiClient).get<
-      GetApiV1AuthGoogleCallbackResponses,
-      GetApiV1AuthGoogleCallbackErrors,
+      GetAuthGoogleCallbackResponses,
+      GetAuthGoogleCallbackErrors,
       ThrowOnError
     >({
       url: '/api/v1/auth/google/callback',
@@ -193,12 +193,12 @@ export class DefaultService {
     });
   }
 
-  public static postApiV1AuthPasswordlessLogin<
-    ThrowOnError extends boolean = false,
-  >(options?: Options<PostApiV1AuthPasswordlessLoginData, ThrowOnError>) {
+  public static postAuthPasswordlessLogin<ThrowOnError extends boolean = false>(
+    options?: Options<PostAuthPasswordlessLoginData, ThrowOnError>,
+  ) {
     return (options?.client ?? _heyApiClient).post<
-      PostApiV1AuthPasswordlessLoginResponses,
-      PostApiV1AuthPasswordlessLoginErrors,
+      PostAuthPasswordlessLoginResponses,
+      PostAuthPasswordlessLoginErrors,
       ThrowOnError
     >({
       url: '/api/v1/auth/passwordless/login',
@@ -210,14 +210,12 @@ export class DefaultService {
     });
   }
 
-  public static postApiV1AuthPasswordlessRequestToken<
+  public static postAuthPasswordlessRequestToken<
     ThrowOnError extends boolean = false,
-  >(
-    options?: Options<PostApiV1AuthPasswordlessRequestTokenData, ThrowOnError>,
-  ) {
+  >(options?: Options<PostAuthPasswordlessRequestTokenData, ThrowOnError>) {
     return (options?.client ?? _heyApiClient).post<
-      PostApiV1AuthPasswordlessRequestTokenResponses,
-      PostApiV1AuthPasswordlessRequestTokenErrors,
+      PostAuthPasswordlessRequestTokenResponses,
+      PostAuthPasswordlessRequestTokenErrors,
       ThrowOnError
     >({
       url: '/api/v1/auth/passwordless/request-token',
@@ -229,12 +227,12 @@ export class DefaultService {
     });
   }
 
-  public static postApiV1AuthLogin<ThrowOnError extends boolean = false>(
-    options?: Options<PostApiV1AuthLoginData, ThrowOnError>,
+  public static postAuthLogin<ThrowOnError extends boolean = false>(
+    options?: Options<PostAuthLoginData, ThrowOnError>,
   ) {
     return (options?.client ?? _heyApiClient).post<
-      PostApiV1AuthLoginResponses,
-      PostApiV1AuthLoginErrors,
+      PostAuthLoginResponses,
+      PostAuthLoginErrors,
       ThrowOnError
     >({
       url: '/api/v1/auth/login',
@@ -246,12 +244,12 @@ export class DefaultService {
     });
   }
 
-  public static postApiV1AuthChangePassword<
-    ThrowOnError extends boolean = false,
-  >(options?: Options<PostApiV1AuthChangePasswordData, ThrowOnError>) {
+  public static postAuthChangePassword<ThrowOnError extends boolean = false>(
+    options?: Options<PostAuthChangePasswordData, ThrowOnError>,
+  ) {
     return (options?.client ?? _heyApiClient).post<
-      PostApiV1AuthChangePasswordResponses,
-      PostApiV1AuthChangePasswordErrors,
+      PostAuthChangePasswordResponses,
+      PostAuthChangePasswordErrors,
       ThrowOnError
     >({
       url: '/api/v1/auth/change-password',
@@ -263,12 +261,12 @@ export class DefaultService {
     });
   }
 
-  public static postApiV1AuthVerifyEmailRequest<
+  public static postAuthVerifyEmailRequest<
     ThrowOnError extends boolean = false,
-  >(options?: Options<PostApiV1AuthVerifyEmailRequestData, ThrowOnError>) {
+  >(options?: Options<PostAuthVerifyEmailRequestData, ThrowOnError>) {
     return (options?.client ?? _heyApiClient).post<
-      PostApiV1AuthVerifyEmailRequestResponses,
-      PostApiV1AuthVerifyEmailRequestErrors,
+      PostAuthVerifyEmailRequestResponses,
+      PostAuthVerifyEmailRequestErrors,
       ThrowOnError
     >({
       url: '/api/v1/auth/verify-email-request',
@@ -280,12 +278,12 @@ export class DefaultService {
     });
   }
 
-  public static postApiV1AuthVerifyEmail<ThrowOnError extends boolean = false>(
-    options?: Options<PostApiV1AuthVerifyEmailData, ThrowOnError>,
+  public static postAuthVerifyEmail<ThrowOnError extends boolean = false>(
+    options?: Options<PostAuthVerifyEmailData, ThrowOnError>,
   ) {
     return (options?.client ?? _heyApiClient).post<
-      PostApiV1AuthVerifyEmailResponses,
-      PostApiV1AuthVerifyEmailErrors,
+      PostAuthVerifyEmailResponses,
+      PostAuthVerifyEmailErrors,
       ThrowOnError
     >({
       url: '/api/v1/auth/verify-email',
@@ -297,12 +295,12 @@ export class DefaultService {
     });
   }
 
-  public static postApiV1AuthReset<ThrowOnError extends boolean = false>(
-    options?: Options<PostApiV1AuthResetData, ThrowOnError>,
+  public static postAuthReset<ThrowOnError extends boolean = false>(
+    options?: Options<PostAuthResetData, ThrowOnError>,
   ) {
     return (options?.client ?? _heyApiClient).post<
-      PostApiV1AuthResetResponses,
-      PostApiV1AuthResetErrors,
+      PostAuthResetResponses,
+      PostAuthResetErrors,
       ThrowOnError
     >({
       url: '/api/v1/auth/reset',
@@ -314,12 +312,12 @@ export class DefaultService {
     });
   }
 
-  public static postApiV1Users<ThrowOnError extends boolean = false>(
-    options?: Options<PostApiV1UsersData, ThrowOnError>,
+  public static postUsers<ThrowOnError extends boolean = false>(
+    options?: Options<PostUsersData, ThrowOnError>,
   ) {
     return (options?.client ?? _heyApiClient).post<
-      PostApiV1UsersResponses,
-      PostApiV1UsersErrors,
+      PostUsersResponses,
+      PostUsersErrors,
       ThrowOnError
     >({
       url: '/api/v1/users/',
@@ -331,12 +329,12 @@ export class DefaultService {
     });
   }
 
-  public static getApiV1SubscriptionsSuccess<
-    ThrowOnError extends boolean = false,
-  >(options?: Options<GetApiV1SubscriptionsSuccessData, ThrowOnError>) {
+  public static getSubscriptionsSuccess<ThrowOnError extends boolean = false>(
+    options?: Options<GetSubscriptionsSuccessData, ThrowOnError>,
+  ) {
     return (options?.client ?? _heyApiClient).get<
-      GetApiV1SubscriptionsSuccessResponses,
-      GetApiV1SubscriptionsSuccessErrors,
+      GetSubscriptionsSuccessResponses,
+      GetSubscriptionsSuccessErrors,
       ThrowOnError
     >({
       url: '/api/v1/subscriptions/success',
@@ -344,12 +342,12 @@ export class DefaultService {
     });
   }
 
-  public static getApiV1SubscriptionsPlans<
-    ThrowOnError extends boolean = false,
-  >(options?: Options<GetApiV1SubscriptionsPlansData, ThrowOnError>) {
+  public static getSubscriptionsPlans<ThrowOnError extends boolean = false>(
+    options?: Options<GetSubscriptionsPlansData, ThrowOnError>,
+  ) {
     return (options?.client ?? _heyApiClient).get<
-      GetApiV1SubscriptionsPlansResponses,
-      GetApiV1SubscriptionsPlansErrors,
+      GetSubscriptionsPlansResponses,
+      GetSubscriptionsPlansErrors,
       ThrowOnError
     >({
       url: '/api/v1/subscriptions/plans',
@@ -357,12 +355,12 @@ export class DefaultService {
     });
   }
 
-  public static postApiV1Subscriptions<ThrowOnError extends boolean = false>(
-    options?: Options<PostApiV1SubscriptionsData, ThrowOnError>,
+  public static postSubscriptions<ThrowOnError extends boolean = false>(
+    options?: Options<PostSubscriptionsData, ThrowOnError>,
   ) {
     return (options?.client ?? _heyApiClient).post<
-      PostApiV1SubscriptionsResponses,
-      PostApiV1SubscriptionsErrors,
+      PostSubscriptionsResponses,
+      PostSubscriptionsErrors,
       ThrowOnError
     >({
       url: '/api/v1/subscriptions/',
@@ -374,12 +372,12 @@ export class DefaultService {
     });
   }
 
-  public static getApiV1Reviews<ThrowOnError extends boolean = false>(
-    options?: Options<GetApiV1ReviewsData, ThrowOnError>,
+  public static getReviews<ThrowOnError extends boolean = false>(
+    options?: Options<GetReviewsData, ThrowOnError>,
   ) {
     return (options?.client ?? _heyApiClient).get<
-      GetApiV1ReviewsResponses,
-      GetApiV1ReviewsErrors,
+      GetReviewsResponses,
+      GetReviewsErrors,
       ThrowOnError
     >({
       url: '/api/v1/reviews/',
@@ -387,12 +385,12 @@ export class DefaultService {
     });
   }
 
-  public static postApiV1Reviews<ThrowOnError extends boolean = false>(
-    options?: Options<PostApiV1ReviewsData, ThrowOnError>,
+  public static postReviews<ThrowOnError extends boolean = false>(
+    options?: Options<PostReviewsData, ThrowOnError>,
   ) {
     return (options?.client ?? _heyApiClient).post<
-      PostApiV1ReviewsResponses,
-      PostApiV1ReviewsErrors,
+      PostReviewsResponses,
+      PostReviewsErrors,
       ThrowOnError
     >({
       url: '/api/v1/reviews/',
@@ -404,12 +402,12 @@ export class DefaultService {
     });
   }
 
-  public static deleteApiV1ReviewsById<ThrowOnError extends boolean = false>(
-    options: Options<DeleteApiV1ReviewsByIdData, ThrowOnError>,
+  public static deleteReviewsId<ThrowOnError extends boolean = false>(
+    options: Options<DeleteReviewsIdData, ThrowOnError>,
   ) {
     return (options.client ?? _heyApiClient).delete<
-      DeleteApiV1ReviewsByIdResponses,
-      DeleteApiV1ReviewsByIdErrors,
+      DeleteReviewsIdResponses,
+      DeleteReviewsIdErrors,
       ThrowOnError
     >({
       url: '/api/v1/reviews/{id}',
@@ -417,12 +415,12 @@ export class DefaultService {
     });
   }
 
-  public static putApiV1ReviewsById<ThrowOnError extends boolean = false>(
-    options: Options<PutApiV1ReviewsByIdData, ThrowOnError>,
+  public static putReviewsId<ThrowOnError extends boolean = false>(
+    options: Options<PutReviewsIdData, ThrowOnError>,
   ) {
     return (options.client ?? _heyApiClient).put<
-      PutApiV1ReviewsByIdResponses,
-      PutApiV1ReviewsByIdErrors,
+      PutReviewsIdResponses,
+      PutReviewsIdErrors,
       ThrowOnError
     >({
       url: '/api/v1/reviews/{id}',
@@ -434,12 +432,12 @@ export class DefaultService {
     });
   }
 
-  public static getApiV1Updates<ThrowOnError extends boolean = false>(
-    options?: Options<GetApiV1UpdatesData, ThrowOnError>,
+  public static getUpdates<ThrowOnError extends boolean = false>(
+    options?: Options<GetUpdatesData, ThrowOnError>,
   ) {
     return (options?.client ?? _heyApiClient).get<
-      GetApiV1UpdatesResponses,
-      GetApiV1UpdatesErrors,
+      GetUpdatesResponses,
+      GetUpdatesErrors,
       ThrowOnError
     >({
       url: '/api/v1/updates',
