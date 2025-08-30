@@ -53,6 +53,9 @@ router.post(
     request: type({
       priceKey: 'string',
     }),
+    response: type({
+      url: 'string',
+    }),
   },
   auth.middleware(),
   async (req) => {
@@ -105,7 +108,7 @@ router.post(
       ],
     });
 
-    return [201, { url: checkout.url }];
+    return [201, { url: checkout.url ?? '' }];
   },
 );
 /**

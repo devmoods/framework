@@ -16,15 +16,10 @@ import { Link, useLoaderData } from 'react-router';
 import { SignedIn, useCurrentUser, VerifyEmailBanner } from './Auth.js';
 import { fetch } from './fetch.js';
 import { Logo } from './Logo.js';
+import { type SubscriptionPlan, type ReviewRecord } from './models.js';
 import { SubscriptionBanner } from './SubscriptionPlans.js';
 import { useEventSource } from './useEventSource.js';
 import { jsonStringifyFormData, useForm } from './useForm.js';
-import {
-  type GetSubscriptionsPlansResponse,
-  type GetReviewsResponse,
-} from '../types/api-gen/types.gen.js';
-
-type ReviewRecord = GetReviewsResponse[0];
 
 function Header() {
   const currentUser = useCurrentUser();
@@ -52,7 +47,7 @@ function Header() {
 }
 
 export function FrontPage() {
-  const data = useLoaderData<{ plans: GetSubscriptionsPlansResponse }>();
+  const data = useLoaderData<{ plans: SubscriptionPlan[] }>();
 
   const counter = useCounter();
   const {

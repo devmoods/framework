@@ -532,8 +532,13 @@ export interface PostSubscriptionsResponses {
   /**
    * Successful response
    */
-  200: unknown;
+  200: {
+    url: string;
+  };
 }
+
+export type PostSubscriptionsResponse =
+  PostSubscriptionsResponses[keyof PostSubscriptionsResponses];
 
 export interface GetReviewsData {
   body?: never;

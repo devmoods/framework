@@ -13,6 +13,7 @@ import { type ReactNode, useState } from 'react';
 import { useCurrentUser } from './Auth.js';
 import { fetch } from './fetch.js';
 import { type PaymentInterval, type SubscriptionPlan } from './models.js';
+import { type PostSubscriptionsResponse } from '../types/api-gen/types.gen.js';
 
 export function SubscriptionBanner({ plans }: { plans: SubscriptionPlan[] }) {
   const currentUser = useCurrentUser();
@@ -89,10 +90,13 @@ function SubscribeButton({
   const toast = useToast();
   const mutation = useMutation(async () => {
     try {
-      const response = await fetch<{ url: string }>('/subscriptions', {
-        method: 'POST',
-        body: JSON.stringify({ priceKey }),
-      });
+      const response = await fetch<PostSubscriptionsResponse>(
+        '/subscriptions',
+        {
+          method: 'POST',
+          body: JSON.stringify({ priceKey }),
+        },
+      );
 
       const { url } = response.jsonData!;
       window.location.href = url;
