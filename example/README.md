@@ -18,6 +18,9 @@ bin/server manage routes
 # Generate OpenAPI spec
 bin/server manage routes --openapi > openapi.json
 
+# Serve API documentation
+scalar document serve openapi.json
+
 # Get index route
 http get localhost:4000
 ```
