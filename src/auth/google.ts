@@ -69,7 +69,7 @@ export function GoogleAuthProvider<UserModel extends AnyUser>(
         params.set('response_type', 'code');
         params.set('scope', requiredScopes.join(' '));
         params.set('access_type', 'offline');
-        params.set('prompt', 'select_account'); // Similar to Strava's approval_prompt
+        params.set('prompt', 'select_account');
         params.set('state', state);
 
         res.redirect(
