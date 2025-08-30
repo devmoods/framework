@@ -6,6 +6,8 @@ import './index.css';
 import {
   ErrorBoundary,
   Panel,
+  ResponsiveMobileAppHeader,
+  ResponsiveMobileAppLayout,
   Stack,
   ThemeProvider,
   ToastProvider,
@@ -30,7 +32,11 @@ import { fetch } from './fetch.js';
 import { FrontPage } from './FrontPage.js';
 import { SubscriptionSuccessPage } from './SubscriptionSuccessPage.js';
 
-const theme = createTheme({});
+const theme = createTheme({
+  colors: {
+    base: '#ffffff',
+  },
+});
 
 function ErrorElement() {
   const error: any = useRouteError();
@@ -50,15 +56,20 @@ function ErrorElement() {
 
 function AuthRoot() {
   return (
-    <div style={{ maxWidth: 600, margin: '0 auto' }}>
-      <Helmet title="Auth" />
-      <SignedOut redirectSignedInTo="/">
-        <Logo />
-        <div className="dmk-margin-top-l">
+    <ResponsiveMobileAppLayout
+      header={
+        <ResponsiveMobileAppHeader title={<Logo />}>
+          <></>
+        </ResponsiveMobileAppHeader>
+      }
+    >
+      <div style={{ maxWidth: 600, margin: '0 auto' }}>
+        <Helmet title="Auth" />
+        <SignedOut redirectSignedInTo="/">
           <Outlet />
-        </div>
-      </SignedOut>
-    </div>
+        </SignedOut>
+      </div>
+    </ResponsiveMobileAppLayout>
   );
 }
 

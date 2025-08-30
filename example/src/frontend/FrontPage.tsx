@@ -4,6 +4,8 @@ import {
   Input,
   Modal,
   Panel,
+  ResponsiveMobileAppHeader,
+  ResponsiveMobileAppLayout,
   Stack,
   useCounter,
   useModal,
@@ -25,24 +27,19 @@ function Header() {
   const currentUser = useCurrentUser();
 
   return (
-    <Stack
-      as="header"
-      horizontal
-      className="dmk-padding-top-xl"
-      alignItems="center"
-      justifyContent="space-between"
-    >
-      <Logo />
-      {currentUser ? (
-        <div>
-          Logged in as <strong>{currentUser.email}</strong>
-          {currentUser.subscriptionPlan === 'premium' && '⭐️'}.{' '}
-          <a href="/api/v1/auth/logout">Sign out</a>
-        </div>
-      ) : (
-        <Link to="/auth">Sign in</Link>
-      )}
-    </Stack>
+    <ResponsiveMobileAppHeader title={<Logo />} height={64}>
+      <Stack horizontal spacing="xs" justifyContent="flex-end">
+        {currentUser ? (
+          <div>
+            Logged in as <strong>{currentUser.email}</strong>
+            {currentUser.subscriptionPlan === 'premium' && '⭐️'}.{' '}
+            <a href="/api/v1/auth/logout">Sign out</a>
+          </div>
+        ) : (
+          <Link to="/auth">Sign in</Link>
+        )}
+      </Stack>
+    </ResponsiveMobileAppHeader>
   );
 }
 
@@ -76,9 +73,8 @@ export function FrontPage() {
   }
 
   return (
-    <div>
+    <ResponsiveMobileAppLayout header={<Header />}>
       <Helmet title="Home" />
-      <Header />
       <SignedIn>
         <div className="dmk-padding-top-m">
           <SubscriptionBanner plans={data.plans} />
@@ -108,7 +104,7 @@ export function FrontPage() {
         </h2>
         <ReviewEditor review={null} onSubmit={counter.increase} />
       </div>
-    </div>
+    </ResponsiveMobileAppLayout>
   );
 }
 
