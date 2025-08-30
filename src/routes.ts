@@ -244,6 +244,21 @@ const mapKeysToPath = (layerRegexPath: ExpressRegex, keys: Key[]): string => {
     .replace(/\/{2,}/gi, '/');
 };
 
+function extractTagsFromPath(path: string): string[] {
+  const segments = path
+    .replace(/^\/api\/v\d+\//, '') // Remove /api/v1, /api/v2, etc.
+    .split('/')
+    .filter(Boolean);
+
+  if (segments.length === 0) {
+    return ['Default'];
+  }
+
+  // Use the first segment as the primary tag
+  const primaryTag = segments[0].charAt(0).toUpperCase() + segments[0].slice(1);
+  return [primaryTag];
+}
+
 function convertPathToOperationId(method: string, path: string) {
   // Clean the path and split into segments
   const segments = path
@@ -289,8 +304,19 @@ export function toOpenAPISpec(
   const routes = parseRoutes(app);
   const paths: Record<string, any> = {};
 
+  const allTags = new Set<string>();
+
   for (const routeInfo of routes) {
     const { method, path, params, query, body, response } = routeInfo;
+
+    if (!path.startsWith('/api/')) {
+      continue;
+    }
+
+    const tags = extractTagsFromPath(path);
+    for (const tag of tags) {
+      allTags.add(tag);
+    }
 
     // Convert Express path params to OpenAPI path params
     const openApiPath = path.replace(/:([^/]+)/g, '{$1}');
@@ -330,6 +356,7 @@ export function toOpenAPISpec(
 
     paths[openApiPath][method.toLowerCase()] = {
       operationId: convertPathToOperationId(method, path), // Use original path, not openApiPath
+      tags,
       parameters,
       ...(body && {
         requestBody: {
@@ -385,6 +412,7 @@ export function toOpenAPISpec(
       version: info.version,
       ...(info.description && { description: info.description }),
     },
+    tags: Array.from(allTags).map((tag) => ({ name: tag })),
     paths,
   };
 }

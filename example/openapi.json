@@ -4,50 +4,30 @@
     "title": "API Documentation",
     "version": "1.0.0"
   },
-  "paths": {
-    "/webhooks/stripe/": {
-      "post": {
-        "operationId": "postWebhooksStripe",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "Successful response"
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "type": {
-                      "type": "string"
-                    },
-                    "title": {
-                      "type": "string"
-                    },
-                    "detail": {
-                      "type": "string"
-                    },
-                    "status": {
-                      "type": "number"
-                    }
-                  },
-                  "required": [
-                    "type",
-                    "title",
-                    "status"
-                  ]
-                }
-              }
-            }
-          }
-        }
-      }
+  "tags": [
+    {
+      "name": "Auth"
     },
+    {
+      "name": "Users"
+    },
+    {
+      "name": "Subscriptions"
+    },
+    {
+      "name": "Reviews"
+    },
+    {
+      "name": "Updates"
+    }
+  ],
+  "paths": {
     "/api/v1/auth/me": {
       "get": {
         "operationId": "getAuthMe",
+        "tags": [
+          "Auth"
+        ],
         "parameters": [],
         "responses": {
           "200": {
@@ -88,6 +68,9 @@
     "/api/v1/auth/logout": {
       "get": {
         "operationId": "getAuthLogout",
+        "tags": [
+          "Auth"
+        ],
         "parameters": [],
         "responses": {
           "200": {
@@ -128,6 +111,9 @@
     "/api/v1/auth/reset/{token}": {
       "get": {
         "operationId": "getAuthResetToken",
+        "tags": [
+          "Auth"
+        ],
         "parameters": [
           {
             "name": "token",
@@ -177,6 +163,9 @@
     "/api/v1/auth/token/refresh": {
       "get": {
         "operationId": "getAuthTokenRefresh",
+        "tags": [
+          "Auth"
+        ],
         "parameters": [],
         "responses": {
           "200": {
@@ -217,6 +206,9 @@
     "/api/v1/auth/google/login": {
       "get": {
         "operationId": "getAuthGoogleLogin",
+        "tags": [
+          "Auth"
+        ],
         "parameters": [],
         "responses": {
           "200": {
@@ -257,6 +249,9 @@
     "/api/v1/auth/google/callback": {
       "get": {
         "operationId": "getAuthGoogleCallback",
+        "tags": [
+          "Auth"
+        ],
         "parameters": [
           {
             "name": "code",
@@ -330,6 +325,9 @@
     "/api/v1/auth/passwordless/login": {
       "post": {
         "operationId": "postAuthPasswordlessLogin",
+        "tags": [
+          "Auth"
+        ],
         "parameters": [],
         "requestBody": {
           "content": {
@@ -397,6 +395,9 @@
     "/api/v1/auth/passwordless/request-token": {
       "post": {
         "operationId": "postAuthPasswordlessRequestToken",
+        "tags": [
+          "Auth"
+        ],
         "parameters": [],
         "requestBody": {
           "content": {
@@ -454,6 +455,9 @@
     "/api/v1/auth/login": {
       "post": {
         "operationId": "postAuthLogin",
+        "tags": [
+          "Auth"
+        ],
         "parameters": [],
         "requestBody": {
           "content": {
@@ -517,6 +521,9 @@
     "/api/v1/auth/change-password": {
       "post": {
         "operationId": "postAuthChangePassword",
+        "tags": [
+          "Auth"
+        ],
         "parameters": [],
         "requestBody": {
           "content": {
@@ -581,6 +588,9 @@
     "/api/v1/auth/verify-email-request": {
       "post": {
         "operationId": "postAuthVerifyEmailRequest",
+        "tags": [
+          "Auth"
+        ],
         "parameters": [],
         "requestBody": {
           "content": {
@@ -639,6 +649,9 @@
     "/api/v1/auth/verify-email": {
       "post": {
         "operationId": "postAuthVerifyEmail",
+        "tags": [
+          "Auth"
+        ],
         "parameters": [],
         "requestBody": {
           "content": {
@@ -703,6 +716,9 @@
     "/api/v1/auth/reset": {
       "post": {
         "operationId": "postAuthReset",
+        "tags": [
+          "Auth"
+        ],
         "parameters": [],
         "requestBody": {
           "content": {
@@ -761,6 +777,9 @@
     "/api/v1/users/": {
       "post": {
         "operationId": "postUsers",
+        "tags": [
+          "Users"
+        ],
         "parameters": [],
         "requestBody": {
           "content": {
@@ -830,6 +849,9 @@
     "/api/v1/subscriptions/success": {
       "get": {
         "operationId": "getSubscriptionsSuccess",
+        "tags": [
+          "Subscriptions"
+        ],
         "parameters": [],
         "responses": {
           "200": {
@@ -870,6 +892,9 @@
     "/api/v1/subscriptions/plans": {
       "get": {
         "operationId": "getSubscriptionsPlans",
+        "tags": [
+          "Subscriptions"
+        ],
         "parameters": [],
         "responses": {
           "200": {
@@ -910,6 +935,9 @@
     "/api/v1/subscriptions/": {
       "post": {
         "operationId": "postSubscriptions",
+        "tags": [
+          "Subscriptions"
+        ],
         "parameters": [],
         "requestBody": {
           "content": {
@@ -967,6 +995,9 @@
     "/api/v1/reviews/": {
       "get": {
         "operationId": "getReviews",
+        "tags": [
+          "Reviews"
+        ],
         "parameters": [],
         "responses": {
           "200": {
@@ -1032,6 +1063,9 @@
       },
       "post": {
         "operationId": "postReviews",
+        "tags": [
+          "Reviews"
+        ],
         "parameters": [],
         "requestBody": {
           "content": {
@@ -1120,6 +1154,9 @@
     "/api/v1/reviews/{id}": {
       "put": {
         "operationId": "putReviewsId",
+        "tags": [
+          "Reviews"
+        ],
         "parameters": [
           {
             "name": "id",
@@ -1215,6 +1252,9 @@
       },
       "delete": {
         "operationId": "deleteReviewsId",
+        "tags": [
+          "Reviews"
+        ],
         "parameters": [
           {
             "name": "id",
@@ -1264,86 +1304,9 @@
     "/api/v1/updates": {
       "get": {
         "operationId": "getUpdates",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "Successful response"
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "type": {
-                      "type": "string"
-                    },
-                    "title": {
-                      "type": "string"
-                    },
-                    "detail": {
-                      "type": "string"
-                    },
-                    "status": {
-                      "type": "number"
-                    }
-                  },
-                  "required": [
-                    "type",
-                    "title",
-                    "status"
-                  ]
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/csrf": {
-      "get": {
-        "operationId": "getCsrf",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "Successful response"
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "type": {
-                      "type": "string"
-                    },
-                    "title": {
-                      "type": "string"
-                    },
-                    "detail": {
-                      "type": "string"
-                    },
-                    "status": {
-                      "type": "number"
-                    }
-                  },
-                  "required": [
-                    "type",
-                    "title",
-                    "status"
-                  ]
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/admin": {
-      "get": {
-        "operationId": "getAdmin",
+        "tags": [
+          "Updates"
+        ],
         "parameters": [],
         "responses": {
           "200": {

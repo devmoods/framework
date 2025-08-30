@@ -7,9 +7,6 @@ import  {
 } from './client/index.js';
 import { client as _heyApiClient } from './client.gen.js';
 import  {
-  type PostWebhooksStripeData,
-  type PostWebhooksStripeResponses,
-  type PostWebhooksStripeErrors,
   type GetAuthMeData,
   type GetAuthMeResponses,
   type GetAuthMeErrors,
@@ -76,12 +73,6 @@ import  {
   type GetUpdatesData,
   type GetUpdatesResponses,
   type GetUpdatesErrors,
-  type GetCsrfData,
-  type GetCsrfResponses,
-  type GetCsrfErrors,
-  type GetAdminData,
-  type GetAdminResponses,
-  type GetAdminErrors,
 } from './types.gen.js';
 
 export type Options<
@@ -101,20 +92,7 @@ export type Options<
   meta?: Record<string, unknown>;
 };
 
-export class DefaultService {
-  public static postWebhooksStripe<ThrowOnError extends boolean = false>(
-    options?: Options<PostWebhooksStripeData, ThrowOnError>,
-  ) {
-    return (options?.client ?? _heyApiClient).post<
-      PostWebhooksStripeResponses,
-      PostWebhooksStripeErrors,
-      ThrowOnError
-    >({
-      url: '/webhooks/stripe/',
-      ...options,
-    });
-  }
-
+export class AuthService {
   public static getAuthMe<ThrowOnError extends boolean = false>(
     options?: Options<GetAuthMeData, ThrowOnError>,
   ) {
@@ -311,7 +289,9 @@ export class DefaultService {
       },
     });
   }
+}
 
+export class UsersService {
   public static postUsers<ThrowOnError extends boolean = false>(
     options?: Options<PostUsersData, ThrowOnError>,
   ) {
@@ -328,7 +308,9 @@ export class DefaultService {
       },
     });
   }
+}
 
+export class SubscriptionsService {
   public static getSubscriptionsSuccess<ThrowOnError extends boolean = false>(
     options?: Options<GetSubscriptionsSuccessData, ThrowOnError>,
   ) {
@@ -371,7 +353,9 @@ export class DefaultService {
       },
     });
   }
+}
 
+export class ReviewsService {
   public static getReviews<ThrowOnError extends boolean = false>(
     options?: Options<GetReviewsData, ThrowOnError>,
   ) {
@@ -431,7 +415,9 @@ export class DefaultService {
       },
     });
   }
+}
 
+export class UpdatesService {
   public static getUpdates<ThrowOnError extends boolean = false>(
     options?: Options<GetUpdatesData, ThrowOnError>,
   ) {
@@ -441,32 +427,6 @@ export class DefaultService {
       ThrowOnError
     >({
       url: '/api/v1/updates',
-      ...options,
-    });
-  }
-
-  public static getCsrf<ThrowOnError extends boolean = false>(
-    options?: Options<GetCsrfData, ThrowOnError>,
-  ) {
-    return (options?.client ?? _heyApiClient).get<
-      GetCsrfResponses,
-      GetCsrfErrors,
-      ThrowOnError
-    >({
-      url: '/csrf',
-      ...options,
-    });
-  }
-
-  public static getAdmin<ThrowOnError extends boolean = false>(
-    options?: Options<GetAdminData, ThrowOnError>,
-  ) {
-    return (options?.client ?? _heyApiClient).get<
-      GetAdminResponses,
-      GetAdminErrors,
-      ThrowOnError
-    >({
-      url: '/admin',
       ...options,
     });
   }
