@@ -63,7 +63,7 @@ export function ForgotPassword() {
         </Button>
       </Stack>
       <div className="dmk-margin-top-xl">
-        <Link to="../login/password">Back to login</Link>
+        <Link to="../login/password">&larr; Back to login</Link>
       </div>
     </>
   );
@@ -291,12 +291,17 @@ export function SignUp() {
 
   return (
     <>
-      <Stack spacing="s">
+      <Stack spacing="m">
         <h2 className="dmk-text-title2 dmk-text-600">Sign up</h2>
         <p className="dmk-text-muted">
           Create a new account. <Link to="../login">I already have one.</Link>
         </p>
+        <SignInWithGoogleButton />
+        <div className="dmk-padding-m">
+          <Divider horizontal title="or sign up" />
+        </div>
       </Stack>
+      <Stack />
       <Stack as="form" action={form.action} className="dmk-margin-top-m">
         {form.state === 'error' && (
           <Alert intent="error" title="Failed to sign up" />
@@ -331,7 +336,7 @@ export function SignUp() {
         </Button>
       </Stack>
       <div className="dmk-margin-top-xl">
-        <Link to="../login">Back to login</Link>
+        <Link to="../login">&larr; Back to login</Link>
       </div>
     </>
   );
@@ -418,7 +423,7 @@ export function ChooseNewPassword() {
         </Button>
       </Stack>
       <div className="dmk-margin-top-xl">
-        <Link to="../login/password">Back to login</Link>
+        <Link to="../login/password">&larr; Back to login</Link>
       </div>
     </>
   );
