@@ -486,8 +486,23 @@ export interface GetSubscriptionsPlansResponses {
   /**
    * Successful response
    */
-  200: unknown;
+  200: Array<{
+    isRecommended: boolean;
+    name: string;
+    planKey: string;
+    prices: Array<{
+      currency: string;
+      paymentInterval: 'month' | 'year';
+      priceKey: string;
+      providerId: string;
+      value: number;
+    }>;
+    providerId: string;
+  }>;
 }
+
+export type GetSubscriptionsPlansResponse =
+  GetSubscriptionsPlansResponses[keyof GetSubscriptionsPlansResponses];
 
 export interface PostSubscriptionsData {
   body?: {

@@ -19,13 +19,12 @@ import { Logo } from './Logo.js';
 import { SubscriptionBanner } from './SubscriptionPlans.js';
 import { useEventSource } from './useEventSource.js';
 import { jsonStringifyFormData, useForm } from './useForm.js';
-import { type SubscriptionPlan } from '../types/api.js';
+import {
+  type GetSubscriptionsPlansResponse,
+  type GetReviewsResponse,
+} from '../types/api-gen/types.gen.js';
 
-interface ReviewRecord {
-  id: string;
-  title: string;
-  content: string;
-}
+type ReviewRecord = GetReviewsResponse[0];
 
 function Header() {
   const currentUser = useCurrentUser();
@@ -53,7 +52,7 @@ function Header() {
 }
 
 export function FrontPage() {
-  const data = useLoaderData<{ plans: SubscriptionPlan[] }>();
+  const data = useLoaderData<{ plans: GetSubscriptionsPlansResponse }>();
 
   const counter = useCounter();
   const {

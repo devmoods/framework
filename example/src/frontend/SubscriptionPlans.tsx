@@ -12,7 +12,7 @@ import { type ReactNode, useState } from 'react';
 
 import { useCurrentUser } from './Auth.js';
 import { fetch } from './fetch.js';
-import { type PaymentInterval, type SubscriptionPlan } from '../types/api.js';
+import { type PaymentInterval, type SubscriptionPlan } from './models.js';
 
 export function SubscriptionBanner({ plans }: { plans: SubscriptionPlan[] }) {
   const currentUser = useCurrentUser();

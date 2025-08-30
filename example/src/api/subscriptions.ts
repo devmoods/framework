@@ -5,9 +5,24 @@ import { auth } from './auth.js';
 import { config, postgres, redisCache } from './setup.js';
 import { getStripe } from './stripe.js';
 import { getUserByStripeCustomerId, updateStripeCustomer } from './users.js';
-import { type SubscriptionPlan } from '../types/api.js';
 
 const logger = getLogger();
+
+const paymentInterval = type("'month' | 'year'");
+
+const subscriptionPlan = type({
+  providerId: 'string',
+  planKey: 'string',
+  name: 'string',
+  isRecommended: 'boolean',
+  prices: type({
+    priceKey: 'string',
+    value: 'number',
+    currency: 'string',
+    paymentInterval: paymentInterval,
+    providerId: 'string',
+  }).array(),
+});
 
 export const router = createRouter();
 
@@ -22,9 +37,15 @@ router.get('/success', {}, auth.middleware(), async () => {
   return 200;
 });
 
-router.get('/plans', {}, async () => {
-  return getPlans();
-});
+router.get(
+  '/plans',
+  {
+    response: subscriptionPlan.array(),
+  },
+  async () => {
+    return getPlans();
+  },
+);
 
 router.post(
   '/',
@@ -156,7 +177,7 @@ function getPlans() {
         (price) => price.product === product.id,
       );
 
-      return {
+      return subscriptionPlan.assert({
         providerId: product.id,
         name: product.name,
         planKey: product.metadata?.['plan_id'] ?? '',
@@ -168,7 +189,7 @@ function getPlans() {
           currency: price.currency.toUpperCase(),
           providerId: price.id,
         })),
-      } satisfies SubscriptionPlan;
+      });
     });
   });
 }
