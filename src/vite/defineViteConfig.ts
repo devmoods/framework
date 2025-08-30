@@ -19,6 +19,14 @@ export function defineViteConfig({
   ssr?: boolean;
   analyze?: boolean;
 }): UserConfig {
+  const allowedHosts = [
+    'localhost',
+    '127.0.0.1',
+    // Support puma-dev by default
+    `${process.cwd().split('/').pop()}.local`,
+    `${process.cwd().split('/').pop()}.test`,
+  ];
+
   const port = readEnv.number('VITE_PORT', 5173);
   return defineConfig({
     plugins: [
@@ -67,15 +75,9 @@ export function defineViteConfig({
             '/api': `http://localhost:${readEnv.number('PORT', 4000)}`,
             '/analytics.js': `http://localhost:${readEnv.number('PORT', 4000)}`,
           },
-          allowedHosts: [
-            'localhost',
-            '127.0.0.1',
-            // Support puma-dev by default
-            `${process.cwd().split('/').pop()}.local`,
-            `${process.cwd().split('/').pop()}.test`,
-          ],
+          allowedHosts,
         }
-      : {},
+      : { allowedHosts },
     ssr: ssr
       ? {
           noExternal: ['react-helmet-async'],
