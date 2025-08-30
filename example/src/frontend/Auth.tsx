@@ -29,8 +29,8 @@ import {
   useSearchParams,
 } from 'react-router';
 
+import { SignInWithGoogleButton } from './components/SignInWithGoogleButton.js';
 import { fetch } from './fetch.js';
-import { SignInWithGoogleButton } from './SignInWithGoogleButton.js';
 import { useForm } from './useForm.js';
 
 export function ForgotPassword() {
@@ -343,7 +343,9 @@ export function SignUp() {
 }
 
 const PasswordStrength = lazy(async () => {
-  const { PasswordStrength: Component } = await import('./PasswordStrength.js');
+  const { PasswordStrength: Component } = await import(
+    './components/PasswordStrength.js'
+  );
   return { default: Component };
 });
 

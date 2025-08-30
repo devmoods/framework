@@ -25,9 +25,9 @@ import {
   VerifyEmail,
   VerifyMagicLink,
 } from './Auth.js';
+import { Logo } from './components/Logo.js';
 import { fetch } from './fetch.js';
 import { FrontPage } from './FrontPage.js';
-import { Logo } from './Logo.js';
 import { SubscriptionSuccessPage } from './SubscriptionSuccessPage.js';
 
 const theme = createTheme({});

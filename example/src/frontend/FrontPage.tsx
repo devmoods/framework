@@ -14,8 +14,8 @@ import { Helmet } from 'react-helmet-async';
 import { Link, useLoaderData } from 'react-router';
 
 import { SignedIn, useCurrentUser, VerifyEmailBanner } from './Auth.js';
+import { Logo } from './components/Logo.js';
 import { fetch } from './fetch.js';
-import { Logo } from './Logo.js';
 import { type SubscriptionPlan, type ReviewRecord } from './models.js';
 import { SubscriptionBanner } from './SubscriptionPlans.js';
 import { useEventSource } from './useEventSource.js';
