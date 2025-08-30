@@ -1,8 +1,8 @@
-import { join } from 'node:path';
+import { resolve } from 'node:path';
 
 import { createClient } from '@hey-api/openapi-ts';
 
-const openApiFile = join(import.meta.dirname, './openapi.json');
+const openApiFile = resolve('./openapi.json');
 
 createClient({
   input: {
@@ -12,10 +12,9 @@ createClient({
     format: 'prettier',
     path: 'src/types/api-gen',
     lint: 'eslint',
-    tsConfigPath: join(import.meta.dirname, './tsconfig.json'),
+    tsConfigPath: resolve('./tsconfig.json'),
   },
   plugins: [
-    // { name: '@hey-api/client-fetch' },
     {
       enums: 'javascript',
       name: '@hey-api/typescript',
