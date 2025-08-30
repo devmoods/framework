@@ -11,6 +11,9 @@ importers:
       '@devmoods/fetch':
         specifier: ^4.1.0
         version: 4.1.0
+      '@hey-api/openapi-ts':
+        specifier: ^0.82.1
+        version: 0.82.1(magicast@0.3.5)(typescript@5.9.2)
       '@sentry/node':
         specifier: ^10.8.0
         version: 10.8.0
@@ -165,9 +168,6 @@ importers:
       '@devmoods/ui':
         specifier: ^2.9.1
         version: 2.9.1(react-dom@19.1.1(react@19.1.1))(react-icons@5.4.0(react@19.1.1))(react@19.1.1)
-      '@hey-api/openapi-ts':
-        specifier: ^0.82.1
-        version: 0.82.1(magicast@0.3.5)(typescript@5.9.2)
       '@zxcvbn-ts/core':
         specifier: ^3.0.4
         version: 3.0.4

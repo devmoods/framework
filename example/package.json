@@ -16,13 +16,12 @@
     "format": "prettier --write '**/*.{md,js,mjs,ts,mts,tsx,css,scss,html,yml}'",
     "test": "NODE_ENV=test DOTENV_CONFIG_PATH=.env.test vitest",
     "openapi": "bin/server manage routes --openapi > openapi.json",
-    "generate-types": "node --experimental-strip-types openapi-ts.ts && pnpm run lint --fix src/types/api-gen"
+    "generate-types": "pnpm run manage generate-api && pnpm run lint --fix src/types/api-gen"
   },
   "license": "ISC",
   "dependencies": {
     "@devmoods/express-extras": "workspace:*",
     "@devmoods/ui": "^2.9.1",
-    "@hey-api/openapi-ts": "^0.82.1",
     "@zxcvbn-ts/core": "^3.0.4",
     "arktype": "^2.1.20",
     "react": "^19.1.1",

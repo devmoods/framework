@@ -1,3 +1,6 @@
+import { resolve } from 'node:path';
+
+import { createClient } from '@hey-api/openapi-ts';
 import { program } from 'commander';
 import { type Express } from 'express';
 
@@ -79,6 +82,39 @@ export function registerDefaultCommands(app: Express | null) {
           for (const [key, value] of Object.entries(config.value)) {
             cli.writeLine(`${key}=${value}\n`);
           }
+        }),
+      );
+  });
+
+  registerManagementCommand((command, cli) => {
+    command('generate-api')
+      .option('--output <string>', 'Output directory', 'src/types/api-gen')
+      .action(
+        cli.wrap(async (options: { output: string }) => {
+          const openApiFile = resolve('./openapi.json');
+          await createClient({
+            input: {
+              path: openApiFile,
+            },
+            output: {
+              format: 'prettier',
+              path: options.output,
+              lint: 'eslint',
+              tsConfigPath: resolve('./tsconfig.json'),
+            },
+            plugins: [
+              {
+                enums: 'javascript',
+                name: '@hey-api/typescript',
+              },
+              {
+                asClass: true,
+                classStructure: 'off',
+                classNameBuilder: (name) => `${name}Service`,
+                name: '@hey-api/sdk',
+              },
+            ],
+          });
         }),
       );
   });
