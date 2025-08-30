@@ -1,10 +1,5 @@
-import {
-  BadRequest,
-  getLogger,
-  route,
-  validateBody,
-} from '@devmoods/express-extras';
-import { Router } from 'express';
+import { BadRequest, createRouter, getLogger } from '@devmoods/express-extras';
+import { type } from 'arktype';
 
 import { auth } from './auth.js';
 import { config, postgres, redisCache } from './setup.js';
@@ -14,41 +9,32 @@ import { type SubscriptionPlan } from '../types/api.js';
 
 const logger = getLogger();
 
-export const router = Router();
+export const router = createRouter();
 
-router.get(
-  '/success',
-  auth.middleware(),
-  route(async () => {
-    const user = auth.useCurrentUser()!;
-    const customerId = user.stripeCustomerId!;
-    await updateStripeSubscription(customerId);
-    logger.info('stripe success', {
-      user: user.id,
-      stripeCustomerId: customerId,
-    });
-    return 200;
-  }),
-);
+router.get('/success', {}, auth.middleware(), async () => {
+  const user = auth.useCurrentUser()!;
+  const customerId = user.stripeCustomerId!;
+  await updateStripeSubscription(customerId);
+  logger.info('stripe success', {
+    user: user.id,
+    stripeCustomerId: customerId,
+  });
+  return 200;
+});
 
-router.get(
-  '/plans',
-  route(async () => {
-    return getPlans();
-  }),
-);
+router.get('/plans', {}, async () => {
+  return getPlans();
+});
 
 router.post(
   '/',
+  {
+    request: type({
+      priceKey: 'string',
+    }),
+  },
   auth.middleware(),
-  validateBody({
-    type: 'object',
-    properties: {
-      priceKey: { type: 'string' },
-    },
-    required: ['priceKey'],
-  }),
-  route<{ priceKey: string }>(async (req) => {
+  async (req) => {
     const user = auth.useCurrentUser()!;
 
     const priceKey = req.body.priceKey;
@@ -99,7 +85,7 @@ router.post(
     });
 
     return [201, { url: checkout.url }];
-  }),
+  },
 );
 /**
  * Update our database with the latest subscription data from Stripe.

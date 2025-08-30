@@ -1,5 +1,10 @@
-import { BadRequest, csrf, getLogger, route } from '@devmoods/express-extras';
-import express, { Router } from 'express';
+import {
+  BadRequest,
+  createRouter,
+  csrf,
+  getLogger,
+} from '@devmoods/express-extras';
+import express from 'express';
 import Stripe from 'stripe';
 
 import { config } from './setup.js';
@@ -21,12 +26,13 @@ interface StripeWebhookRouterOptions {
 export function createStripeWebhookRouter({
   onEvent,
 }: StripeWebhookRouterOptions) {
-  const stripeWebhookRouter = Router();
+  const stripeWebhookRouter = createRouter();
   stripeWebhookRouter.post(
     '/',
+    {},
     csrf({ exempt: true }),
     express.raw({ type: 'application/json' }),
-    route(async (req) => {
+    async (req) => {
       const stripe = getStripe();
 
       const body = req.body;
@@ -54,7 +60,7 @@ export function createStripeWebhookRouter({
       return {
         received: true,
       };
-    }),
+    },
   );
 
   const allowedEvents: Stripe.Event.Type[] = [
@@ -96,5 +102,5 @@ export function createStripeWebhookRouter({
     await onEvent(customerId, event);
   }
 
-  return stripeWebhookRouter;
+  return stripeWebhookRouter.getRouter();
 }

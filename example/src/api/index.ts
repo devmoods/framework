@@ -54,7 +54,7 @@ api.use(jsonParser());
 api.use('/auth', auth.createRouter());
 api.use('/users', usersRouter.getRouter());
 api.use('/docs', createDocsRouter(app, { version: 1 }));
-api.use('/subscriptions', subscriptionsRouter);
+api.use('/subscriptions', subscriptionsRouter.getRouter());
 api.use('/reviews', reviewsRouter.getRouter());
 
 api.get(
