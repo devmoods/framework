@@ -13,7 +13,7 @@ import {
 test('createDocsRouter', async () => {
   const app = express();
   app.get(
-    '/users/:id',
+    '/api/users/:id',
     route(() => 200),
   );
   app.use('/docs', createDocsRouter(app));
