@@ -41,8 +41,8 @@ router.post(
     request: reviewInput,
     response: review,
   },
-  async (req) => {
-    const { title, content } = req.body;
+  async ({ body }) => {
+    const { title, content } = body;
     const user = auth.useCurrentUser();
     const row = await postgres.transaction(async () => {
       const result = await postgres.get<
@@ -74,9 +74,10 @@ router.put(
     request: reviewInput,
     response: review,
   },
-  async (req) => {
-    const { title, content } = req.body;
-    const id = req.params.id;
+  async ({ body, params }) => {
+    const { title, content } = body;
+    const id = params.id;
+
     const row = await postgres.transaction(async () => {
       const result = await postgres.get<
         Pick<DB['reviews'], 'id' | 'title' | 'content'>
