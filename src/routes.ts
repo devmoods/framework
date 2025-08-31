@@ -244,9 +244,9 @@ const mapKeysToPath = (layerRegexPath: ExpressRegex, keys: Key[]): string => {
     .replace(/\/{2,}/gi, '/');
 };
 
-function extractTagsFromPath(path: string): string[] {
+export function extractTagsFromPath(path: string): string[] {
   const segments = path
-    .replace(/^\/api\/v\d+\//, '') // Remove /api/v1, /api/v2, etc.
+    .replace(/^\/api(\/v\d+)?\//, '') // Remove /api, /api/v1, /api/v2, etc.
     .split('/')
     .filter(Boolean);
 

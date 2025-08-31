@@ -2,7 +2,11 @@ import express from 'express';
 import request from 'supertest';
 
 import { route } from '../middleware.js';
-import { createDocsRouter, parseRoutes } from '../routes.js';
+import {
+  createDocsRouter,
+  extractTagsFromPath,
+  parseRoutes,
+} from '../routes.js';
 import {
   jsonSchema,
   validateBody,
@@ -166,4 +170,9 @@ test('parseRoutes(): nested', () => {
   app.use('/b', b);
 
   expect(parseRoutes(app).map((r) => r.path)).toEqual(['/a/a', '/b/a/{:name}']);
+});
+
+test('extractTagsFromPath', () => {
+  expect(extractTagsFromPath('/api/v1/users')).toEqual(['Users']);
+  expect(extractTagsFromPath('/api/users')).toEqual(['Users']);
 });
