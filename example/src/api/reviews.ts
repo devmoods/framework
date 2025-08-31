@@ -20,20 +20,29 @@ const review = type({
   content: 'string|null',
 });
 
-router.get('/', { response: review.array() }, async ({ query }) => {
-  const limit = Number(query.limit ?? '10');
+router.get(
+  '/',
+  {
+    response: review.array(),
+    query: type({
+      limit: 'string.numeric?',
+    }),
+  },
+  async ({ query }) => {
+    const limit = Number(query.limit ?? '10');
 
-  const reviews = await postgres.all<
-    Pick<DB['reviews'], 'id' | 'title' | 'content'>
-  >(sql`
+    const reviews = await postgres.all<
+      Pick<DB['reviews'], 'id' | 'title' | 'content'>
+    >(sql`
       SELECT id, title, content
       FROM reviews
       ORDER BY id DESC
       LIMIT ${limit}
     `);
 
-  return reviews.map(snakeToCamelCase);
-});
+    return reviews.map(snakeToCamelCase);
+  },
+);
 
 router.post(
   '/',

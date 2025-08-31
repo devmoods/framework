@@ -543,7 +543,9 @@ export type PostSubscriptionsResponse =
 export interface GetReviewsData {
   body?: never;
   path?: never;
-  query?: never;
+  query?: {
+    limit?: string;
+  };
   url: '/api/v1/reviews/';
 }
 

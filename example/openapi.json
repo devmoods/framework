@@ -1080,7 +1080,17 @@
         "tags": [
           "Reviews"
         ],
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^(?:(?!^-0\\.?0*$)(?:-?(?:(?:0|[1-9]\\d*)(?:\\.\\d+)?)|\\.\\d+?))$"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful response",
