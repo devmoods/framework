@@ -3,6 +3,7 @@ import request from 'supertest';
 
 import { route } from '../middleware.js';
 import {
+  convertPathToOperationId,
   createDocsRouter,
   extractTagsFromPath,
   parseRoutes,
@@ -175,4 +176,9 @@ test('parseRoutes(): nested', () => {
 test('extractTagsFromPath', () => {
   expect(extractTagsFromPath('/api/v1/users')).toEqual(['Users']);
   expect(extractTagsFromPath('/api/users')).toEqual(['Users']);
+});
+
+test('convertPathToOperationId', () => {
+  expect(convertPathToOperationId('GET', '/api/v1/users')).toEqual('getUsers');
+  expect(convertPathToOperationId('GET', '/api/users')).toEqual('getUsers');
 });

@@ -259,12 +259,12 @@ export function extractTagsFromPath(path: string): string[] {
   return [primaryTag];
 }
 
-function convertPathToOperationId(method: string, path: string) {
+export function convertPathToOperationId(method: string, path: string) {
   // Clean the path and split into segments
   const segments = path
     .replace(/[{}]/g, '') // Remove OpenAPI parameter braces
     .replace(/[^a-zA-Z0-9/-]/g, '') // Keep hyphens, remove other non-alphanumeric chars
-    .replace(/^\/api\/v\d+\//, '') // Remove /api/v1, /api/v2, etc. prefixes
+    .replace(/^\/api(\/v\d+)?\//, '') // Remove /api, /api/v1, /api/v2, etc. prefixes
     .split('/') // Split by slashes
     .filter(Boolean) // Remove empty strings
     .map((segment) => {
