@@ -91,34 +91,6 @@ function generateTableInterface(table: Table, tableName: string): string {
 }
 
 /**
- * Generates utility types for a table
- */
-function generateUtilityTypes(tableName: string): string {
-  const interfaceName = tableName.charAt(0).toUpperCase() + tableName.slice(1);
-
-  return `
-/**
- * Type helper for creating new ${tableName} records
- */
-export type Create${interfaceName}Input = Omit<${interfaceName}, 'id' | 'created_at' | 'updated_at'> & {
-  id?: ${interfaceName}['id'];
-  created_at?: Date;
-  updated_at?: Date;
-};
-
-/**
- * Type helper for updating ${tableName} records
- */
-export type Update${interfaceName}Input = Partial<Omit<${interfaceName}, 'id' | 'created_at' | 'updated_at'>>;
-
-/**
- * Type helper for ${tableName} queries with optional fields
- */
-export type ${interfaceName}Query = Partial<Pick<${interfaceName}, 'id'>>;
-`;
-}
-
-/**
  * Generates complete TypeScript definitions from database schema
  */
 export async function generateDatabaseTypes(
