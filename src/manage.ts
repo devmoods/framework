@@ -97,9 +97,9 @@ export function registerDefaultCommands(app: Express | null) {
               path: openApiFile,
             },
             output: {
-              format: 'prettier',
+              format: false,
               path: options.output,
-              lint: 'eslint',
+              lint: false,
               tsConfigPath: resolve('./tsconfig.json'),
             },
             plugins: [
