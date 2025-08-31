@@ -6,7 +6,7 @@ import {
   createClient,
   createConfig,
 } from './client/index.js';
-import  { type ClientOptions } from './types.gen.js';
+import { type ClientOptions } from './types.gen.js';
 
 /**
  * The `createClientConfig()` function will be called on client initialization

@@ -3,7 +3,6 @@
  * Auto-generated from database schema
  */
 
-
 /**
  * Reviews table interface
  */
