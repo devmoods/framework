@@ -12,7 +12,7 @@ import { type } from 'arktype';
 
 import { auth, sendEmailVerification } from './auth.js';
 import { postgres } from './setup.js';
-import { type DB } from '../types/db.js';
+import { type DB } from '../types/db.gen.js';
 
 const logger = getLogger();
 

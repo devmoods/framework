@@ -118,4 +118,30 @@ export function registerDefaultCommands(app: Express | null) {
         }),
       );
   });
+
+  registerManagementCommand((command, cli) => {
+    command('generate-db')
+      .option('--output <string>', 'Output file path', 'src/types/db.gen.ts')
+      .option('--connection <string>', 'Database connection string')
+      .action(
+        cli.wrap(async (options: { output: string; connection?: string }) => {
+          const { generateDatabaseTypes } = await import(
+            './postgres-ts-generator.js'
+          );
+
+          try {
+            await generateDatabaseTypes({
+              outputPath: options.output,
+              connectionString: options.connection || config.value.POSTGRES_URL,
+            });
+
+            cli.writeLine(
+              `✅ Database types generated successfully at: ${options.output}\n`,
+            );
+          } catch (error) {
+            cli.writeLine(`❌ Failed to generate database types: ${error}\n`);
+          }
+        }),
+      );
+  });
 }
