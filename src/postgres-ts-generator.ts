@@ -110,7 +110,6 @@ export async function generateDatabaseTypes(
   let output = `/**
  * TypeScript definitions for database tables
  * Auto-generated from database schema
- * Generated on: ${new Date().toISOString()}
  */
 
 `;

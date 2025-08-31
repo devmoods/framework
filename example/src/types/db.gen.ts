@@ -1,7 +1,6 @@
 /**
  * TypeScript definitions for database tables
  * Auto-generated from database schema
- * Generated on: 2025-08-31T08:37:42.365Z
  */
 
 

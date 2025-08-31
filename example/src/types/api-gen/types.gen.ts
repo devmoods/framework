@@ -566,9 +566,9 @@ export interface GetReviewsResponses {
    * Successful response
    */
   200: Array<{
-    content: string;
+    content: string | null;
     id: number;
-    title: string;
+    title: string | null;
   }>;
 }
 
@@ -603,9 +603,9 @@ export interface PostReviewsResponses {
    * Successful response
    */
   200: {
-    content: string;
+    content: string | null;
     id: number;
-    title: string;
+    title: string | null;
   };
 }
 
@@ -674,9 +674,9 @@ export interface PutReviewsIdResponses {
    * Successful response
    */
   200: {
-    content: string;
+    content: string | null;
     id: number;
-    title: string;
+    title: string | null;
   };
 }
 
