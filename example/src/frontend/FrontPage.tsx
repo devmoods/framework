@@ -184,13 +184,13 @@ function ReviewEditor({
         type="text"
         name="title"
         label="Title"
-        defaultValue={form.defaultValues?.title}
+        defaultValue={form.defaultValues?.title ?? ''}
       />
       <Input
         multiline
         name="content"
         label="Content"
-        defaultValue={form.defaultValues?.content}
+        defaultValue={form.defaultValues?.content ?? ''}
       />
       <Button type="submit" disabled={form.isPending}>
         {review ? 'Update' : 'Publish'}
