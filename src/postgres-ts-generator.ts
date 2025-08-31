@@ -28,18 +28,17 @@ function pgTypeToTsType(pgType: Type, isNullable: boolean): string {
       return `string${nullableSuffix}`;
     case 'integer':
     case 'int':
+    case 'int2':
     case 'int4':
+    case 'int8':
+    case 'serial':
+    case 'smallint':
       return `number${nullableSuffix}`;
     case 'bigint':
-    case 'int8':
     case 'bigserial':
-    case 'serial':
-      return `number${nullableSuffix}`;
-    case 'smallint':
-    case 'int2':
-      return `number${nullableSuffix}`;
     case 'decimal':
     case 'numeric':
+      return `string${nullableSuffix}`;
     case 'real':
     case 'double precision':
     case 'float':
