@@ -88,22 +88,35 @@ export function createLogger({
     };
   }
 
+  const sentryMapping = {
+    [LEVELS.TRACE]: 'trace',
+    [LEVELS.DEBUG]: 'debug',
+    [LEVELS.INFO]: 'info',
+    [LEVELS.WARN]: 'warn',
+    [LEVELS.ERROR]: 'error',
+    [LEVELS.FATAL]: 'fatal',
+  } as const;
+
   // eslint-disable-next-line @typescript-eslint/no-shadow
   function log(level: number, message: string, context: LoggerContext) {
-    const payload = JSON.stringify({
+    const attributes = {
       level: LEVELS_TO_NAME[level],
       env,
       hostname,
       pid,
       name,
-      message,
       ...context,
       time: new Date().toISOString(),
       v: 1,
-    });
+    };
 
     if (level >= logLevel) {
-      output.write(`${payload}\n`);
+      output.write(`${JSON.stringify({ message, ...attributes })}\n`);
+
+      if (Sentry.isInitialized()) {
+        const fn = sentryMapping[level as keyof typeof sentryMapping];
+        Sentry.logger[fn](message, attributes);
+      }
     }
   }
 
