@@ -8,7 +8,7 @@
  */
 export interface Reviews {
   /** id */
-  id: number;
+  id: string;
   /** user_id */
   user_id: string | null;
   /** title */
