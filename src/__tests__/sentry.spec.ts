@@ -4,6 +4,7 @@ test('sentryOptions', () => {
   expect(sentryOptions()).toMatchInlineSnapshot(`
     {
       "dsn": "",
+      "enableLogs": true,
       "integrations": [
         {
           "_profiler": ContinuousProfiler {
