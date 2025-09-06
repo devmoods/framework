@@ -13,6 +13,7 @@ export function sentryOptions(options: SentryOptions = {}): SentryOptions {
     tracesSampleRate: 1.0,
     profilesSampleRate: 1.0,
     integrations: [nodeProfilingIntegration()],
+    enableLogs: true,
     ...options,
   };
 }
