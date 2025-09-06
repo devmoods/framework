@@ -17,6 +17,7 @@ import { Link, useLoaderData } from 'react-router';
 
 import { SignedIn, useCurrentUser, VerifyEmailBanner } from './Auth.js';
 import { Logo } from './components/Logo.js';
+import { TestErrorBoundary } from './components/TestErrorBoundary.js';
 import { fetch } from './fetch.js';
 import { type SubscriptionPlan, type ReviewRecord } from './models.js';
 import { SubscriptionBanner } from './SubscriptionPlans.js';
@@ -103,6 +104,10 @@ export function FrontPage() {
           Add a review
         </h2>
         <ReviewEditor review={null} onSubmit={counter.increase} />
+      </div>
+
+      <div className="dmk-padding-top-xl">
+        <TestErrorBoundary />
       </div>
     </ResponsiveMobileAppLayout>
   );

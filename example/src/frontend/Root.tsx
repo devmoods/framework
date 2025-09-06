@@ -41,13 +41,18 @@ const theme = createTheme({
 function ErrorElement() {
   const error: any = useRouteError();
   return (
-    <Stack alignItems="center" justifyContent="center">
+    <Stack
+      alignItems="center"
+      justifyContent="center"
+      style={{ maxWidth: 600, margin: '0 auto' }}
+      className="dmk-padding-top-xl"
+    >
       <Panel>
         <span className="dmk-text-headline">Internal error</span>
         <p className="dmk-margin-top-s">Something went wrong</p>
 
         <pre className="dmk-margin-top-l" style={{ overflow: 'scroll' }}>
-          {error.message}
+          {error?.message}
         </pre>
       </Panel>
     </Stack>
@@ -57,18 +62,17 @@ function ErrorElement() {
 function AuthRoot() {
   return (
     <ResponsiveMobileAppLayout
+      maxWidth="600px"
       header={
         <ResponsiveMobileAppHeader title={<Logo />}>
           <></>
         </ResponsiveMobileAppHeader>
       }
     >
-      <div style={{ maxWidth: 600, margin: '0 auto' }}>
-        <Helmet title="Auth" />
-        <SignedOut redirectSignedInTo="/">
-          <Outlet />
-        </SignedOut>
-      </div>
+      <Helmet title="Auth" />
+      <SignedOut redirectSignedInTo="/">
+        <Outlet />
+      </SignedOut>
     </ResponsiveMobileAppLayout>
   );
 }
