@@ -94,7 +94,7 @@ export function before({
   allowUnsafeInlineScripts = false,
   cspDirectives = (x) => x,
 }: BeforeMiddlewareOptions = {}) {
-  return compose(
+  const middleware = compose(
     [
       withRequestContext(),
       typeof useCsrf === 'object' && useCsrf != null
@@ -141,6 +141,12 @@ export function before({
       analyticsProxy(),
     ].filter(Boolean) as Middleware<any, any>[],
   );
+
+  Object.defineProperty(middleware, 'name', {
+    value: before.name,
+  });
+
+  return middleware;
 }
 
 function logRequestDuration(): RequestHandler {
@@ -154,7 +160,7 @@ function logRequestDuration(): RequestHandler {
     '/analytics.js',
   ];
 
-  return (req, res, next) => {
+  return function logRequestDurationMiddleware(req, res, next) {
     if (FILTERED_PATHS.some((p) => req.path.startsWith(p))) {
       return next();
     }
@@ -189,7 +195,7 @@ function logRequestDuration(): RequestHandler {
  * unknown routes.
  */
 export function notFound(): RequestHandler {
-  return (req, res, next) => {
+  return function notFoundMiddleware(req, res, next) {
     next(NotFound(`Could not ${req.method} ${req.path}`));
   };
 }
@@ -198,7 +204,7 @@ export function notFound(): RequestHandler {
  * Set a CSP nonce for the request
  */
 function setCspNonce(): RequestHandler {
-  return (req, res, next) => {
+  return function setCspNonceMiddleware(req, res, next) {
     setContext(CSP_NONCE_KEY, crypto.randomBytes(16).toString('base64'));
     next();
   };
@@ -210,7 +216,7 @@ function setCspNonce(): RequestHandler {
  * we serve a dummy script to avoid 404.
  */
 function analyticsProxy(): RequestHandler {
-  return (req, res, next) => {
+  return function analyticsProxyMiddleware(req, res, next) {
     if (req.originalUrl === '/analytics.js') {
       res.setHeader('Content-type', 'text/javascript');
       res.status(200).end('// no-op analytics proxy');

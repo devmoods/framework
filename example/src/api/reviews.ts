@@ -15,7 +15,7 @@ const reviewInput = type({
 });
 
 const review = type({
-  id: 'number',
+  id: 'string',
   title: 'string|null',
   content: 'string|null',
 });

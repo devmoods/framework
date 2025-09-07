@@ -180,6 +180,9 @@ export function validateStandardSchema(schemas: {
   }
 
   middleware.metadata = metadata;
+  Object.defineProperty(middleware, 'name', {
+    value: validateStandardSchema.name,
+  });
 
   return middleware;
 }
