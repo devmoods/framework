@@ -137,6 +137,11 @@ export async function createFaktoryWorker<GlobalContext>({
           const jobId = ctx.job.jid;
           const timer = startTimer();
 
+          logger.info('job started', {
+            jobName: ctx.job.jobtype,
+            jobId,
+          });
+
           await context.run(new Map(), async () => {
             const store = context.getStore();
             if (store) {
