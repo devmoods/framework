@@ -171,6 +171,7 @@ function logRequestDuration(): RequestHandler {
       url: req.originalUrl,
       path: req.path,
       ip: req.ip,
+      userAgent: req.headers['user-agent'] ?? 'unknown',
     });
 
     res.on('finish', () => {
