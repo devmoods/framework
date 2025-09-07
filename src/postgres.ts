@@ -341,7 +341,7 @@ export function createPostgres({
 export function withTransaction(
   postgres: ReturnType<typeof createPostgres>,
 ): RequestHandler {
-  return async (req, res, next) => {
+  return async function withTransactionMiddleware(req, res, next) {
     try {
       await postgres.transaction(async () => {
         await new Promise((resolve, reject) => {
