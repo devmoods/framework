@@ -170,8 +170,13 @@ function logRequestDuration(): RequestHandler {
       method: req.method,
       url: req.originalUrl,
       path: req.path,
+      query: req.query,
       ip: req.ip,
       userAgent: req.headers['user-agent'] ?? 'unknown',
+      accept: req.headers['accept'] ?? 'unknown',
+      host: req.headers['host'] ?? 'unknown',
+      referer: req.headers['referer'] ?? 'unknown',
+      origin: req.headers['origin'] ?? 'unknown',
     });
 
     res.on('finish', () => {
