@@ -226,7 +226,7 @@ export function createAuth<UserModel extends AnyUser>({
       authenticate = options;
       options = {};
     }
-    return async (req, res, next) => {
+    return async function authMiddleware(req, res, next) {
       try {
         const token = extractAccessTokenFromRequest(req);
 
