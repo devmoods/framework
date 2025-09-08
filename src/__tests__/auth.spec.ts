@@ -85,7 +85,7 @@ test('app with auth', { timeout: 10000 }, async () => {
     filterUser,
   });
 
-  app.use(before({ cookies: true }));
+  app.use(before({ cookies: true, auth }));
   app.use('/auth', auth.createRouter());
   app.use(
     '/test',
@@ -98,9 +98,7 @@ test('app with auth', { timeout: 10000 }, async () => {
 
   app.use(
     '/test-2',
-    auth.middleware({
-      isAuthorized: (user) => user.email === 'u1@example.com',
-    }),
+    auth.allow((user) => user.email === 'u1@example.com'),
     route(() => {
       const user = auth.useCurrentUser();
       return { loggedIn: user != null };

@@ -57,7 +57,7 @@ router.post(
       url: 'string',
     }),
   },
-  auth.middleware(),
+  auth.allow(),
   async (req) => {
     const user = auth.useCurrentUser()!;
 

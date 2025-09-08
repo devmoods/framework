@@ -73,8 +73,12 @@ export interface AuthProvider<UserModel extends AnyUser> {
   ): void;
 }
 
+export type AuthIsAllowedFn<UserModel extends AnyUser> = (
+  user: UserModel,
+) => Promise<boolean> | boolean;
+
 export type AuthMiddlewareOptions<UserModel extends AnyUser> =
   | false
   | {
-      isAuthorized?: (user: UserModel) => Promise<boolean> | boolean;
+      isAuthorized?: AuthIsAllowedFn<UserModel>;
     };

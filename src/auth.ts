@@ -18,6 +18,7 @@ import {
 import {
   TokenStorage,
   type AnyUser,
+  type AuthIsAllowedFn,
   type AuthMiddlewareOptions,
   type AuthOptions,
   type AuthProviderContext,
@@ -44,6 +45,7 @@ export interface CreateAuth<UserModel extends AnyUser> {
   useCurrentUser: () => UserModel | undefined;
   middleware: (options?: AuthMiddlewareOptions<UserModel>) => RequestHandler;
   before: () => RequestHandler;
+  allow: (fn?: AuthIsAllowedFn<UserModel>) => RequestHandler;
   isAuthorized: (fn?: (user: UserModel) => boolean) => RequestHandler;
   createTemporaryToken(user: UserModel): Promise<string>;
   verifyTemporaryToken(token: string, user: UserModel | null): Promise<string>;
@@ -226,7 +228,7 @@ export function createAuth<UserModel extends AnyUser>({
       authenticate = options;
       options = {};
     }
-    return async function authMiddleware(req, res, next) {
+    return async function authenticationMiddleware(req, res, next) {
       try {
         const token = extractAccessTokenFromRequest(req);
 
@@ -277,6 +279,44 @@ export function createAuth<UserModel extends AnyUser>({
         }
 
         setCurrentUser(user);
+
+        next();
+      } catch (error: any) {
+        logger.error(error);
+
+        if (error instanceof PermissionDenied) {
+          if (req.accepts('html')) {
+            return res.redirect(loginUrl);
+          }
+          return next(Forbidden('Permission denied'));
+        }
+
+        if (error instanceof InvalidToken) {
+          if (req.accepts('html')) {
+            return res.redirect(loginUrl);
+          }
+          return next(Unauthorized(`Invalid token: ${error.message}`));
+        }
+
+        next(error);
+      }
+    };
+  }
+
+  function allow(
+    isAuthorized: AuthIsAllowedFn<UserModel> = () => true,
+  ): RequestHandler {
+    return async function authorizationMiddleware(req, res, next) {
+      try {
+        const user = useCurrentUser();
+
+        if (!user) {
+          throw new PermissionDenied('User not logged in');
+        }
+
+        if (isAuthorized && !(await isAuthorized(user))) {
+          throw new PermissionDenied('Permission denied');
+        }
 
         next();
       } catch (error: any) {
@@ -414,6 +454,7 @@ export function createAuth<UserModel extends AnyUser>({
   }
 
   return {
+    allow,
     before: () => middleware(false),
     isAuthorized: (fn) => middleware({ isAuthorized: fn || (() => true) }),
     createRouter: () => createAuthRouter().getRouter(),
