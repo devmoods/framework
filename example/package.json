@@ -33,7 +33,7 @@
   "devDependencies": {
     "eslint": "^9.35.0",
     "tsx": "^4.20.5",
-    "vite": "^7.1.4"
+    "vite": "^7.1.5"
   },
   "prettier": {
     "singleQuote": true
