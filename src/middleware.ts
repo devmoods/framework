@@ -13,7 +13,14 @@ import {
 } from 'express';
 import helmet from 'helmet';
 
-import { setContext, useContext, withRequestContext } from './context.js';
+import { type createAuth } from './auth.js';
+import { config } from './config.js';
+import {
+  ANONYMOUS_SESSION_KEY,
+  setContext,
+  useContext,
+  withRequestContext,
+} from './context.js';
 import {
   csrf,
   doubleCsrfProtection,
@@ -75,6 +82,11 @@ export interface BeforeMiddlewareOptions {
   cspDirectives?: (
     defaults: BeforeMiddlewareCSPDirectives,
   ) => BeforeMiddlewareCSPDirectives;
+
+  /**
+   * Auth middleware needs to be available early before request logging happens.
+   */
+  auth?: ReturnType<typeof createAuth>;
 }
 
 const CSP_NONCE_KEY = 'csp-nonce';
@@ -86,22 +98,26 @@ export function useCspNonce() {
  * Register middleware that must come before the app routes.
  */
 export function before({
-  cookies = false,
+  cookies = true,
   helmet: useHelmet = true,
   json: useJson = true,
   csrf: useCsrf = false,
   urlencoded: useUrlencoded = false,
   allowUnsafeInlineScripts = false,
   cspDirectives = (x) => x,
+  auth,
 }: BeforeMiddlewareOptions = {}) {
   const middleware = compose(
     [
       withRequestContext(),
+      (cookies || useCsrf) && cookieParser(),
+      cookies && setAnonymousCookie(),
       typeof useCsrf === 'object' && useCsrf != null
         ? csrf(useCsrf)
         : useCsrf
           ? csrf()
           : undefined,
+      auth && auth.before(),
       logRequestDuration(),
       setCspNonce(),
       useHelmet &&
@@ -137,7 +153,6 @@ export function before({
         }),
       useJson && jsonParser(),
       useUrlencoded && urlencodedParser({ extended: true }),
-      (cookies || useCsrf) && cookieParser(),
       analyticsProxy(),
     ].filter(Boolean) as Middleware<any, any>[],
   );
@@ -212,6 +227,34 @@ export function notFound(): RequestHandler {
 function setCspNonce(): RequestHandler {
   return function setCspNonceMiddleware(req, res, next) {
     setContext(CSP_NONCE_KEY, crypto.randomBytes(16).toString('base64'));
+    next();
+  };
+}
+
+/**
+ * Set a session cookie for the request
+ */
+export function setAnonymousCookie(): RequestHandler {
+  return function setAnonymousCookieMiddleware(req, res, next) {
+    const cookieName = 'aid';
+    let sessionId = req.cookies?.[cookieName];
+
+    // Generate new sessionId if none exists
+    if (!sessionId) {
+      sessionId = crypto.randomUUID();
+
+      // Set the cookie
+      res.cookie(cookieName, sessionId, {
+        maxAge: 365 * 24 * 60 * 60 * 1000,
+        httpOnly: true,
+        secure: process.env.NODE_ENV === 'production',
+        sameSite: config.value.AUTH_COOKIE_SAME_SITE as any,
+      });
+    }
+
+    // Store sessionId in request context
+    setContext(ANONYMOUS_SESSION_KEY, sessionId);
+
     next();
   };
 }

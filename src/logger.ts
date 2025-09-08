@@ -3,7 +3,7 @@ import * as os from 'node:os';
 import * as Sentry from '@sentry/node';
 
 import { config } from './config.js';
-import { useRequestId } from './context.js';
+import { useAnonymousSession, useRequestId } from './context.js';
 
 export type LoggerContext = Record<string, any>;
 
@@ -54,6 +54,7 @@ function defaultGetContext() {
   return {
     app: nameArgIndex > -1 ? process.argv.at(nameArgIndex + 1) : undefined,
     requestId: useRequestId(),
+    sessionId: useAnonymousSession(),
     ..._globalGetContext?.(),
   };
 }

@@ -55,3 +55,8 @@ export function setContext<T>(key: string, value: T) {
 export function useRequestId() {
   return useContext<string>(REQUEST_ID);
 }
+
+export const ANONYMOUS_SESSION_KEY = 'anonymous-session';
+export function useAnonymousSession() {
+  return useContext<string | undefined>(ANONYMOUS_SESSION_KEY);
+}

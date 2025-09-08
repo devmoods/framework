@@ -32,11 +32,9 @@ app.use(
     csrf: true,
     // Disable default JSON parsing for the stripe webhooks, enabled for /api below
     json: false,
+    auth,
   }),
 );
-
-// Set the current user on all requests
-app.use(auth.before());
 
 app.use(
   '/webhooks/stripe',
