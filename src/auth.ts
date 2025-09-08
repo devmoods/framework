@@ -311,7 +311,7 @@ export function createAuth<UserModel extends AnyUser>({
         const user = useCurrentUser();
 
         if (!user) {
-          throw new PermissionDenied('User not logged in');
+          throw new InvalidToken('User not logged in');
         }
 
         if (isAuthorized && !(await isAuthorized(user))) {
