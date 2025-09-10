@@ -9,6 +9,8 @@ import {
   jsonParser,
   createRouter,
   withTimeout,
+  connectRedis,
+  stopRedis,
 } from '@devmoods/express-extras';
 import { createSsrMiddleware } from '@devmoods/express-extras/vite/ssr';
 import express from 'express';
@@ -85,10 +87,7 @@ app.get(
 
 export async function createServer() {
   const onShutdown = async () => {
-    await Promise.allSettled([
-      withTimeout(redis.close(), 5000),
-      postgres.end(),
-    ]);
+    await Promise.allSettled([stopRedis(redis, 5000), postgres.end()]);
   };
 
   const healthCheck = async () => {
@@ -119,7 +118,7 @@ export async function createServer() {
   return {
     app,
     async start() {
-      await Promise.allSettled([withTimeout(redis.connect(), 5000)]);
+      await connectRedis(redis, true);
       await server.start();
     },
   };

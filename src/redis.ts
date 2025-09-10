@@ -1,6 +1,7 @@
 import { createClient } from 'redis';
 
 import { config } from './config.js';
+import { withTimeout } from './utils.js';
 
 export interface RedisOptions {
   url?: string;
@@ -19,5 +20,32 @@ export function createRedis({
   client.on('error', (error) => {
     onError?.(error);
   });
+
   return client;
+}
+
+export async function connectRedis(
+  redis: RedisClient,
+  shouldContinue: boolean = true,
+): Promise<void> {
+  try {
+    await withTimeout(redis.connect(), 10000);
+  } catch (error) {
+    if (shouldContinue) {
+      return;
+    }
+    throw new Error('Failed to connect to Redis', { cause: error });
+  }
+}
+
+export async function stopRedis(redis: RedisClient, timeout = 10000) {
+  try {
+    return await withTimeout(redis.close(), timeout);
+  } catch {
+    return redis.destroy();
+  }
+}
+
+export function pingRedis(redis: RedisClient) {
+  return withTimeout(redis.ping(), 1000);
 }
