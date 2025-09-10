@@ -19,14 +19,8 @@ export function createEventStream<Channels extends string>(redis: RedisClient) {
   }): TypedRequestHandler<ExtractParams<Path>, any, any, any> => {
     return async (req, res, next) => {
       try {
-        const headers = {
-          'Content-Type': 'text/event-stream',
-          'Cache-Control': 'no-cache',
-          Connection: 'keep-alive',
-        };
-
-        res.writeHead(200, headers);
-        res.write('retry: 15000\n');
+        const subscriber = redis.duplicate();
+        await subscriber.connect();
 
         const heartbeat = setInterval(() => {
           try {
@@ -54,15 +48,21 @@ export function createEventStream<Channels extends string>(redis: RedisClient) {
           }
         };
 
-        const subscriber = redis.duplicate();
-        await subscriber.connect();
-
         const _channels = await channels(req as any);
         await subscriber.subscribe(_channels.map(withKeyPrefix), (message) => {
           listener(JSON.parse(message));
         });
 
         logger.info('event stream subscribe', { channels: _channels });
+
+        const headers = {
+          'Content-Type': 'text/event-stream',
+          'Cache-Control': 'no-cache',
+          Connection: 'keep-alive',
+        };
+
+        res.writeHead(200, headers);
+        res.write('retry: 15000\n');
 
         res.on('close', () => {
           requestContext.run(store!, () => {
