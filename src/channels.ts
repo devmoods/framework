@@ -67,14 +67,21 @@ export function createEventStream<Channels extends string>(redis: RedisClient) {
         res.writeHead(200, headers);
         res.write('retry: 15000\n');
 
-        res.on('close', () => {
+        let closed = false;
+        const close = () => {
+          if (closed) {
+            return;
+          }
+          closed = true;
           requestContext.run(store!, () => {
             logger.info('event stream close');
             clearInterval(heartbeat);
             subscriber.quit();
             res.end();
           });
-        });
+        };
+
+        res.on('close', close);
       } catch (error) {
         next(error);
       }
