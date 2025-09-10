@@ -84,7 +84,7 @@ app.get(
 
 export async function createServer() {
   const onShutdown = async () => {
-    await Promise.all([redis.quit(), postgres.end()]);
+    await Promise.all([redis.close(), postgres.end()]);
   };
 
   const healthCheck = async () => {

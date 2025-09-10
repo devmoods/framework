@@ -76,7 +76,7 @@ export function createEventStream<Channels extends string>(redis: RedisClient) {
           requestContext.run(store!, () => {
             logger.info('event stream close');
             clearInterval(heartbeat);
-            subscriber.quit();
+            subscriber.close();
           });
         };
 

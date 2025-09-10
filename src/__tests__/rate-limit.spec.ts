@@ -43,5 +43,5 @@ test('rateLimit()', async () => {
   expect(response.status).toBe(429);
   expect(response.headers['x-ratelimit-limit']).toEqual('2');
 
-  await redis.quit();
+  await redis.close();
 });

@@ -14,7 +14,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await redis.quit();
+  await redis.close();
 });
 
 test('GET /api/v1/reviews', async () => {

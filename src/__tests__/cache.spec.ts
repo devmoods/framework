@@ -47,7 +47,7 @@ test('cache redis', async () => {
   await cache.clear();
   expect(await cache.get('a')).toEqual(null);
 
-  await redis.quit();
+  await redis.close();
 });
 
 test('cache.wrap', async () => {

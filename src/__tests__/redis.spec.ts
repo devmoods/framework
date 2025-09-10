@@ -5,7 +5,7 @@ test('redis', async () => {
 
   await redis.connect();
   await redis.ping();
-  await redis.quit();
+  await redis.close();
 });
 
 test('redis onError()', () => {
