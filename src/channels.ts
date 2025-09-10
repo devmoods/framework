@@ -20,6 +20,9 @@ export function createEventStream<Channels extends string>(redis: RedisClient) {
     return async (req, res, next) => {
       try {
         const subscriber = redis.duplicate();
+        subscriber.on('error', (error) => {
+          logger.error(error);
+        });
         await subscriber.connect();
 
         const heartbeat = setInterval(() => {
