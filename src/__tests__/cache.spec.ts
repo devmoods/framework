@@ -80,7 +80,7 @@ test('cache.wrap(expiresMs)', async () => {
   }
 
   await read();
-  await delay(50);
+  await delay(100);
   await read();
 
   await cache.clear();
@@ -106,7 +106,7 @@ test('cache.decorate', async () => {
 
 test.each([
   [null, 1],
-  [{ expiresMs: 1 }, 2],
+  [{ expiresMs: 10 }, 2],
   [200, 1],
 ] as const)('cache.decorate(%s, fn)', async (options, expected) => {
   const fn = vi.fn();
