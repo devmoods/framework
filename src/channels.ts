@@ -77,11 +77,34 @@ export function createEventStream<Channels extends string>(redis: RedisClient) {
             logger.info('event stream close');
             clearInterval(heartbeat);
             subscriber.quit();
-            res.end();
           });
         };
 
-        res.on('close', close);
+        const gracefulClose = () => {
+          if (closed) {
+            return;
+          }
+
+          if (!res.writableEnded) {
+            res.write('event: close\n');
+            res.write('data: shutdown\n\n');
+            res.end();
+          }
+
+          close();
+        };
+
+        process.on('SIGTERM', gracefulClose);
+        process.on('SIGINT', gracefulClose);
+
+        const cleanup = () => {
+          process.off('SIGTERM', gracefulClose);
+          process.off('SIGINT', gracefulClose);
+          close();
+        };
+
+        res.on('close', cleanup);
+        req.socket.on('error', cleanup);
       } catch (error) {
         next(error);
       }
