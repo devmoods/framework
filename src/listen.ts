@@ -125,10 +125,13 @@ export function createExpressServer(
 
     try {
       logger.info(`app shutting down due to ${signal}`);
-      await delay(READINESS_PERIOD + 1000);
-      await server.stop();
+      await delay(READINESS_PERIOD);
+      const gracefully = await server.stop();
       await options.onShutdown?.();
-      logger.info('app shut down', { duration: timer.getDuration() });
+      logger.info('app shut down', {
+        duration: timer.getDuration(),
+        gracefully,
+      });
       process.exit(0);
     } catch (error: any) {
       logger.error(error, 'error during shutdown', {
