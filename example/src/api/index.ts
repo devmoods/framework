@@ -8,6 +8,7 @@ import {
   generateCsrfToken,
   jsonParser,
   createRouter,
+  withTimeout,
 } from '@devmoods/express-extras';
 import { createSsrMiddleware } from '@devmoods/express-extras/vite/ssr';
 import express from 'express';
@@ -84,12 +85,15 @@ app.get(
 
 export async function createServer() {
   const onShutdown = async () => {
-    await Promise.all([redis.close(), postgres.end()]);
+    await Promise.allSettled([
+      withTimeout(redis.close(), 5000),
+      postgres.end(),
+    ]);
   };
 
   const healthCheck = async () => {
     await Promise.all([
-      redis.ping(),
+      withTimeout(redis.ping(), 1000),
       postgres.query('SELECT 1'),
       pingJob.delay(),
     ]);
@@ -115,7 +119,7 @@ export async function createServer() {
   return {
     app,
     async start() {
-      await redis.connect();
+      await Promise.allSettled([withTimeout(redis.connect(), 5000)]);
       await server.start();
     },
   };
