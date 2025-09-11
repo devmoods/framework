@@ -14,6 +14,7 @@ export function useEventSource<
   const [readyState, setReadyState] = useState<EventSource['readyState']>(
     eventSourceRef.current?.readyState ?? 0,
   );
+  const [lastEventId, setLastEventId] = useState<string | undefined>(undefined);
 
   const onMessageRef = useRef(onMessage);
   useLayoutEffect(() => {
@@ -27,6 +28,7 @@ export function useEventSource<
     eventSourceRef.current = source;
 
     const onData = (message: MessageEvent) => {
+      setLastEventId(message.lastEventId);
       setReadyState(source.readyState);
       setData((prev) => {
         const newData = [...prev, JSON.parse(message.data)];
@@ -61,5 +63,5 @@ export function useEventSource<
     };
   }, [url]);
 
-  return { data, readyState };
+  return { data, readyState, lastEventId };
 }
