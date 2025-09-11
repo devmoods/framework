@@ -1,67 +1,92 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 
 interface UseEventSourceOptions<
-  Message extends { type: string; payload: unknown },
+  ParsedMessageT extends { type: string; payload: unknown },
 > {
-  onMessage?: (message: Message) => void;
+  enabled?: boolean;
+  withCredentials?: boolean;
+  onMessage?: (message: ParsedMessageT) => void;
+  onError?: (error: Event) => void;
+  onReadyStateChange?: (readyState: EventSource['readyState']) => void;
 }
 
 export function useEventSource<
-  Message extends { type: string; payload: unknown },
->(url: string, { onMessage }: UseEventSourceOptions<Message>) {
-  const [data, setData] = useState<string[]>([]);
+  ParsedMessageT extends { type: string; payload: unknown },
+>(
+  url: string,
+  {
+    enabled = true,
+    withCredentials = true,
+    onMessage,
+    onError,
+    onReadyStateChange,
+  }: UseEventSourceOptions<ParsedMessageT>,
+): void {
   const eventSourceRef = useRef<EventSource | null>(null);
-  const [readyState, setReadyState] = useState<EventSource['readyState']>(
-    eventSourceRef.current?.readyState ?? 0,
-  );
-  const [lastEventId, setLastEventId] = useState<string | undefined>(undefined);
-
   const onMessageRef = useRef(onMessage);
+  const onErrorRef = useRef(onError);
+  const onReadyStateChangeRef = useRef(onReadyStateChange);
+  const lastHeartbeatRef = useRef<number | null>(null);
+
   useLayoutEffect(() => {
     onMessageRef.current = onMessage;
   });
+  useLayoutEffect(() => {
+    onErrorRef.current = onError;
+  });
+  useLayoutEffect(() => {
+    onReadyStateChangeRef.current = onReadyStateChange;
+  });
 
   useEffect(() => {
+    if (!enabled) {
+      return;
+    }
+
     const source = new EventSource(url, {
-      withCredentials: true,
+      withCredentials,
     });
     eventSourceRef.current = source;
 
-    const onData = (message: MessageEvent) => {
-      setLastEventId(message.lastEventId);
-      setReadyState(source.readyState);
-      setData((prev) => {
-        const newData = [...prev, JSON.parse(message.data)];
-        return newData.slice(-100);
-      });
-      onMessageRef.current?.(JSON.parse(message.data));
+    const handleOpen = () => {
+      onReadyStateChangeRef.current?.(source.readyState);
     };
 
-    const onHeartbeat = () => {
-      setReadyState(source.readyState);
+    const handleData = (message: MessageEvent) => {
+      onReadyStateChangeRef.current?.(source.readyState);
+
+      let parsedMessage: ParsedMessageT | undefined;
+      try {
+        parsedMessage = JSON.parse(message.data);
+      } catch (error: any) {
+        onErrorRef.current?.(error);
+      }
+
+      if (parsedMessage) {
+        onMessageRef.current?.(parsedMessage);
+      }
     };
 
-    const onError = (error: Event) => {
-      console.error(error);
-      setReadyState(source.readyState);
+    const handleHeartbeat = () => {
+      onReadyStateChangeRef.current?.(source.readyState);
+      lastHeartbeatRef.current = Date.now();
     };
 
-    const onOpen = () => {
-      setReadyState(source.readyState);
+    const handleError = (error: Event) => {
+      onErrorRef.current?.(error);
+      onReadyStateChangeRef.current?.(source.readyState);
     };
 
-    source.addEventListener('open', onOpen);
-    source.addEventListener('data', onData);
-    source.addEventListener('heartbeat', onHeartbeat);
-    source.addEventListener('error', onError);
+    source.addEventListener('open', handleOpen);
+    source.addEventListener('data', handleData);
+    source.addEventListener('heartbeat', handleHeartbeat);
+    source.addEventListener('error', handleError);
     return () => {
-      source.removeEventListener('open', onOpen);
-      source.removeEventListener('data', onData);
-      source.removeEventListener('heartbeat', onHeartbeat);
-      source.removeEventListener('error', onError);
+      source.removeEventListener('open', handleOpen);
+      source.removeEventListener('data', handleData);
+      source.removeEventListener('heartbeat', handleHeartbeat);
+      source.removeEventListener('error', handleError);
       source.close();
     };
-  }, [url]);
-
-  return { data, readyState, lastEventId };
+  }, [url, withCredentials, enabled]);
 }
