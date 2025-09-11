@@ -12,6 +12,8 @@ export function createEventStream<Channels extends string>(redis: RedisClient) {
   const keyPrefix = `${config.value.REDIS_KEY_PREFIX}events:`;
   const withKeyPrefix = (key: string) => `${keyPrefix}${key}`;
 
+  const subscribers = new Set<() => void>();
+
   const sse = <Path extends string>({
     channels,
   }: {
@@ -94,17 +96,10 @@ export function createEventStream<Channels extends string>(redis: RedisClient) {
           close();
         };
 
-        process.on('SIGTERM', gracefulClose);
-        process.on('SIGINT', gracefulClose);
+        subscribers.add(gracefulClose);
 
-        const cleanup = () => {
-          process.off('SIGTERM', gracefulClose);
-          process.off('SIGINT', gracefulClose);
-          close();
-        };
-
-        res.on('close', cleanup);
-        req.socket.on('error', cleanup);
+        res.on('close', close);
+        req.socket.on('error', close);
       } catch (error) {
         next(error);
       }
@@ -115,5 +110,12 @@ export function createEventStream<Channels extends string>(redis: RedisClient) {
     return redis.publish(withKeyPrefix(channel), JSON.stringify(message));
   };
 
-  return { sse, publish };
+  const close = async () => {
+    for (const closeSubscriber of subscribers) {
+      closeSubscriber();
+    }
+    subscribers.clear();
+  };
+
+  return { sse, publish, close };
 }

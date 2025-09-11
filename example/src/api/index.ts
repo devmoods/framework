@@ -86,6 +86,9 @@ app.get(
 );
 
 export async function createServer() {
+  const beforeShutdown = async () => {
+    await eventStream.close();
+  };
   const onShutdown = async () => {
     await Promise.allSettled([stopRedis(redis, 5000), postgres.end()]);
   };
@@ -99,6 +102,7 @@ export async function createServer() {
   };
 
   const server = createExpressServer(app, {
+    beforeShutdown,
     onShutdown,
     healthCheck,
   });

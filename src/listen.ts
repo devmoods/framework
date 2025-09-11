@@ -104,6 +104,7 @@ export function stoppable(
 
 interface ExpressServerOptions {
   onShutdown?(): Promise<void> | void;
+  beforeShutdown?(): Promise<void> | void;
   healthCheck?(type?: 'live' | 'ready'): Promise<unknown>;
 }
 
@@ -126,6 +127,7 @@ export function createExpressServer(
     try {
       logger.info(`app shutting down due to ${signal}`);
       await delay(READINESS_PERIOD + 1000);
+      await options.beforeShutdown?.();
       const gracefully = await server.stop();
       await options.onShutdown?.();
       logger.info('app shut down', {
