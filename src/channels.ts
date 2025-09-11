@@ -55,7 +55,15 @@ export function createEventStream<Channels extends string>(redis: RedisClient) {
 
         const _channels = await channels(req as any);
         await subscriber.subscribe(_channels.map(withKeyPrefix), (message) => {
-          listener(JSON.parse(message));
+          let parsedMessage: unknown | undefined;
+          try {
+            parsedMessage = JSON.parse(message);
+          } catch (error: any) {
+            logger.error(error);
+          }
+          if (parsedMessage) {
+            listener(parsedMessage);
+          }
         });
 
         logger.info('event stream subscribe', { channels: _channels });
@@ -98,8 +106,13 @@ export function createEventStream<Channels extends string>(redis: RedisClient) {
 
         subscribers.add(gracefulClose);
 
-        res.on('close', close);
-        req.socket.on('error', close);
+        const cleanup = () => {
+          subscribers.delete(gracefulClose);
+          close();
+        };
+
+        res.on('close', cleanup);
+        req.socket.on('error', cleanup);
       } catch (error) {
         next(error);
       }
