@@ -87,7 +87,7 @@ test('auth/passwordless', async () => {
   let response = await agent.post('/auth/passwordless/request-token').send({
     email: 'u1@example.com',
   });
-  expect(response.status).toEqual(202);
+  expect(response).toMatchResponse(202, expect.any(Object));
 
   await request(app).post('/auth/passwordless/request-token').send({
     email: 'u2@example.com',
@@ -104,8 +104,7 @@ test('auth/passwordless', async () => {
     })
     .set('Accept', 'application/json');
 
-  expect(response.body).toEqual({ token: expect.any(String) });
-  expect(response.status).toEqual(201);
+  expect(response).toMatchResponse(201, { token: expect.any(String) });
 
   // Try to re-use token, this should not be possible
   response = await agent.post(`/auth/passwordless/login`).send({
@@ -113,8 +112,8 @@ test('auth/passwordless', async () => {
     type: 'token',
   });
 
-  expect(response.body).toEqual(
+  expect(response).toMatchResponse(
+    401,
     expect.objectContaining({ detail: 'Invalid token not found' }),
   );
-  expect(response.status).toEqual(401);
 });

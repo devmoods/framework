@@ -75,8 +75,7 @@ test.each([
   app.use(errorHandler({ onError }));
   const response = await request(app).get('/').send();
 
-  expect(response.status).toEqual(status);
-  expect(response.body).toEqual({
+  expect(response).toMatchResponse(status, {
     detail,
     status,
     title,
@@ -96,8 +95,7 @@ test('errorHandler(onError=undefined)', async () => {
   app.use(errorHandler());
   const response = await request(app).get('/').send();
 
-  expect(response.status).toEqual(500);
-  expect(response.body).toEqual({
+  expect(response).toMatchResponse(500, {
     detail: '',
     status: 500,
     title: 'Internal Server Error',

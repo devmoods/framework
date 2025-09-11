@@ -134,19 +134,19 @@ test('validate middlewares', async () => {
     title: 'test',
   });
 
-  expect(response.status).toEqual(400);
+  expect(response).toMatchResponse(400, expect.any(Object));
 
   response = await agent.post('/1/posts/123?limit=5').send({
     title: 'test',
   });
 
-  expect(response.status).toEqual(400);
+  expect(response).toMatchResponse(400, expect.any(Object));
 
   response = await agent.post('/1/posts/1234?limit=5').send({
     title: 'test',
   });
 
-  expect(response.status).toEqual(200);
+  expect(response).toMatchResponse(200, expect.any(Object));
 
   expect(queryCapture).toHaveBeenCalledWith({ limit: '5' });
   expect(paramsCapture).toHaveBeenCalledWith({ siteId: '1', id: '1234' });

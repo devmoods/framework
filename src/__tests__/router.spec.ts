@@ -89,21 +89,14 @@ test('router', async () => {
   let response = await request(app).put('/products/1').send({
     name: 'test',
   });
-  expect([response.status, response.body]).toEqual([
-    200,
-    { id: 1, name: 'test' },
-  ]);
+  expect(response).toMatchResponse(200, { id: 1, name: 'test' });
 
   response = await request(app).get('/products');
-  expect(response.status).toEqual(200);
-  expect(response.body).toEqual([{ id: 1, name: 'test' }]);
+  expect(response).toMatchResponse(200, [{ id: 1, name: 'test' }]);
 
   response = await request(app).put('/products/1/inspect?limit=10').send({
     name: 'test',
   });
 
-  expect([response.status, response.body]).toEqual([
-    200,
-    { limit: '10', name: 'test' },
-  ]);
+  expect(response).toMatchResponse(200, { limit: '10', name: 'test' });
 });
