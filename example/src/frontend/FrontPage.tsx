@@ -48,11 +48,7 @@ export function FrontPage() {
   const data = useLoaderData<{ plans: SubscriptionPlan[] }>();
 
   const counter = useCounter();
-  const {
-    data: reviews,
-    error,
-    refetch,
-  } = useQuery(
+  const reviewsQuery = useQuery(
     (signal) => {
       return fetch<ReviewRecord[]>('/reviews', {
         signal,
@@ -64,13 +60,16 @@ export function FrontPage() {
   useEventSource('/api/v1/updates', {
     onMessage(message) {
       if (message.type === 'reviewsUpdated') {
-        refetch();
+        reviewsQuery.refetch();
       }
+    },
+    onError(error) {
+      console.error(error);
     },
   });
 
-  if (error) {
-    throw error;
+  if (reviewsQuery.error) {
+    throw reviewsQuery.error;
   }
 
   return (
@@ -83,8 +82,8 @@ export function FrontPage() {
       </SignedIn>
       <Stack className="dmk-margin-top-m" spacing="l">
         <VerifyEmailBanner />
-        {reviews?.length === 0 && <div>No reviews</div>}
-        {reviews?.map((review) => (
+        {reviewsQuery.data?.length === 0 && <div>No reviews</div>}
+        {reviewsQuery.data?.map((review) => (
           <Panel key={review.id}>
             <h2 className="dmk-text-title2 dmk-margin-bottom-s">
               {review.title}
