@@ -57,7 +57,10 @@ export function FrontPage() {
     [counter.value],
   );
 
-  useEventSource('/api/v1/updates', {
+  useEventSource<
+    | { type: 'reviewsUpdated'; payload: never }
+    | { type: 'foo'; payload: string }
+  >('/api/v1/updates', {
     onMessage(message) {
       if (message.type === 'reviewsUpdated') {
         reviewsQuery.refetch();
