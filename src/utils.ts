@@ -1,8 +1,8 @@
 import { type EventEmitter } from 'node:events';
 
-import { withTimeout } from '@devmoods/fetch';
+import { withTimeout, TimeoutError, delay } from '@devmoods/fetch';
 
-export { withTimeout };
+export { withTimeout, TimeoutError, delay };
 
 /**
  * Start a high resolution timer
