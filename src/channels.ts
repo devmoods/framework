@@ -8,6 +8,20 @@ import { type ExtractParams, type TypedRequestHandler } from './router.js';
 
 const logger = getLogger();
 
+export interface EventStreamSseOptions {
+  channels: (req: Request) => string[] | Promise<string[]>;
+  getIdFromMessage?: (message: unknown) => string | undefined;
+}
+
+const defaultGetIdFromMessage: EventStreamSseOptions['getIdFromMessage'] = (
+  message: unknown,
+) => {
+  if (typeof message === 'object' && message !== null && 'id' in message) {
+    return `${message.id}`;
+  }
+  return undefined;
+};
+
 export function createEventStream<Channels extends string>(redis: RedisClient) {
   const keyPrefix = `${config.value.REDIS_KEY_PREFIX}events:`;
   const withKeyPrefix = (key: string) => `${keyPrefix}${key}`;
@@ -16,9 +30,13 @@ export function createEventStream<Channels extends string>(redis: RedisClient) {
 
   const sse = <Path extends string>({
     channels,
-  }: {
-    channels: (req: Request) => string[] | Promise<string[]>;
-  }): TypedRequestHandler<ExtractParams<Path>, any, any, any> => {
+    getIdFromMessage = defaultGetIdFromMessage,
+  }: EventStreamSseOptions): TypedRequestHandler<
+    ExtractParams<Path>,
+    any,
+    any,
+    any
+  > => {
     return async (req, res, next) => {
       try {
         const subscriber = redis.duplicate();
@@ -44,6 +62,10 @@ export function createEventStream<Channels extends string>(redis: RedisClient) {
           try {
             requestContext.run(store!, () => {
               if (!res.writableEnded) {
+                const id = getIdFromMessage?.(value);
+                if (id) {
+                  res.write(`id: ${id}\n`);
+                }
                 res.write('event: data\n');
                 res.write(`data: ${JSON.stringify(value)}\n\n`);
               }
@@ -72,10 +94,11 @@ export function createEventStream<Channels extends string>(redis: RedisClient) {
           'Content-Type': 'text/event-stream',
           'Cache-Control': 'no-cache',
           Connection: 'keep-alive',
+          'x-accel-buffering': 'no',
         };
 
         res.writeHead(200, headers);
-        res.write('retry: 15000\n');
+        res.write('retry: 10000\n');
 
         let closed = false;
         const close = () => {

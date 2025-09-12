@@ -62,6 +62,9 @@ api.get(
   '/updates',
   {},
   eventStream.sse({
+    getIdFromMessage() {
+      return crypto.randomUUID();
+    },
     channels() {
       const user = auth.useCurrentUser();
       const publicChannels = ['reviews'];
