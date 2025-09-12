@@ -1,4 +1,4 @@
-import { type Request } from 'express';
+import { type Request, type Response } from 'express';
 
 import { config } from './config.js';
 import { requestContext } from './context.js';
@@ -21,6 +21,45 @@ const defaultGetIdFromMessage: EventStreamSseOptions['getIdFromMessage'] = (
   }
   return undefined;
 };
+
+interface ClientState {
+  draining: boolean;
+  queue: string[];
+  maxQueue: number;
+}
+
+function writeChunk(res: Response, chunk: string, state: ClientState) {
+  // If we're already draining, just enqueue.
+  if (state.draining) {
+    if (state.queue.length >= state.maxQueue) {
+      // Drop the oldest chunk to keep memory bounded.
+      state.queue.shift();
+    }
+    state.queue.push(chunk);
+    return;
+  }
+
+  if (res.write(chunk)) {
+    return;
+  }
+
+  // Buffer is full — start draining
+  state.draining = true;
+
+  const flush = () => {
+    while (state.queue.length) {
+      const next = state.queue.shift()!;
+      if (!res.write(next)) {
+        state.draining = true;
+        res.once('drain', flush);
+        return;
+      }
+    }
+    state.draining = false;
+  };
+
+  res.once('drain', flush);
+}
 
 export function createEventStream<Channels extends string>(redis: RedisClient) {
   const keyPrefix = `${config.value.REDIS_KEY_PREFIX}events:`;
@@ -48,13 +87,19 @@ export function createEventStream<Channels extends string>(redis: RedisClient) {
         const heartbeat = setInterval(() => {
           try {
             if (!res.writableEnded) {
-              res.write('event: heartbeat\n');
-              res.write('data: ping\n\n');
+              writeChunk(res, 'event: heartbeat\n', state);
+              writeChunk(res, 'data: ping\n\n', state);
             }
           } catch (error: any) {
             logger.error(error);
           }
         }, 15000);
+
+        const state: ClientState = {
+          draining: false,
+          queue: [],
+          maxQueue: 1000,
+        };
 
         const store = requestContext.getStore();
 
@@ -64,10 +109,10 @@ export function createEventStream<Channels extends string>(redis: RedisClient) {
               if (!res.writableEnded) {
                 const id = getIdFromMessage?.(value);
                 if (id) {
-                  res.write(`id: ${id}\n`);
+                  writeChunk(res, `id: ${id}\n`, state);
                 }
-                res.write('event: data\n');
-                res.write(`data: ${JSON.stringify(value)}\n\n`);
+                writeChunk(res, 'event: data\n', state);
+                writeChunk(res, `data: ${JSON.stringify(value)}\n\n`, state);
               }
             });
           } catch (error: any) {
@@ -98,7 +143,7 @@ export function createEventStream<Channels extends string>(redis: RedisClient) {
         };
 
         res.writeHead(200, headers);
-        res.write('retry: 10000\n');
+        writeChunk(res, 'retry: 10000\n', state);
 
         let closed = false;
         const close = () => {
@@ -119,8 +164,8 @@ export function createEventStream<Channels extends string>(redis: RedisClient) {
           }
 
           if (!res.writableEnded) {
-            res.write('event: close\n');
-            res.write('data: shutdown\n\n');
+            writeChunk(res, 'event: close\n', state);
+            writeChunk(res, 'data: shutdown\n\n', state);
             res.end();
           }
 
@@ -135,6 +180,8 @@ export function createEventStream<Channels extends string>(redis: RedisClient) {
         };
 
         res.on('close', cleanup);
+        res.on('finish', cleanup);
+        req.on('aborted', cleanup);
         req.socket.on('error', cleanup);
       } catch (error) {
         next(error);
