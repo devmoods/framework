@@ -29,6 +29,12 @@
         "types": "./dist/vite/types.d.ts",
         "default": "./dist/vite/types.js"
       }
+    },
+    "./vitest": {
+      "import": {
+        "types": "./dist/vitest/index.d.ts",
+        "default": "./dist/vitest/index.js"
+      }
     }
   },
   "scripts": {
