@@ -92,7 +92,7 @@ export function createEventStream<Channels extends string>(redis: RedisClient) {
 
         const headers = {
           'Content-Type': 'text/event-stream',
-          'Cache-Control': 'no-cache',
+          'Cache-Control': 'no-cache, no-transform',
           Connection: 'keep-alive',
           'x-accel-buffering': 'no',
         };
