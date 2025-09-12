@@ -1,4 +1,5 @@
 import { type ExpectStatic } from 'vitest';
+import failOnConsole from 'vitest-fail-on-console';
 
 interface CustomMatchers<R = unknown> {
   toMatchResponse: (statusCode: number, body: unknown) => R;
@@ -7,6 +8,8 @@ interface CustomMatchers<R = unknown> {
 declare module 'vitest' {
   interface Matchers<T = any> extends CustomMatchers<T> {}
 }
+
+export { failOnConsole };
 
 export function extendMatchers(expect: ExpectStatic) {
   expect.extend({

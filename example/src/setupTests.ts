@@ -1,5 +1,6 @@
 import 'dotenv/config';
 
-import { extendMatchers } from '@devmoods/express-extras/vitest';
+import { extendMatchers, failOnConsole } from '@devmoods/express-extras/vitest';
 
+failOnConsole();
 extendMatchers(expect);
