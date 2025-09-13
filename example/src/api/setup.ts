@@ -11,6 +11,7 @@ import {
   extendConfig,
   readEnv,
 } from '@devmoods/express-extras';
+import { type } from 'arktype';
 
 export const config = extendConfig({
   FOO: 'BAR',
@@ -35,6 +36,12 @@ export const slack = createSlack();
 
 export const jobs = createJobs({ queueName: 'example' });
 
-export const eventStream = createEventStream<'reviews' | `user:${string}`>(
-  redis,
+const eventStreamSchema = type({
+  type: "'reviewsUpdated'",
+}).or(
+  type({
+    type: "'reviewsUpdatedV2'",
+  }),
 );
+
+export const eventStream = createEventStream(redis, eventStreamSchema);

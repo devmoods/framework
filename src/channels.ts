@@ -1,3 +1,4 @@
+import { type StandardSchemaV1 } from '@standard-schema/spec';
 import { type Request, type Response } from 'express';
 
 import { config } from './config.js';
@@ -8,19 +9,13 @@ import { type ExtractParams, type TypedRequestHandler } from './router.js';
 
 const logger = getLogger();
 
-export interface EventStreamSseOptions {
-  channels: (req: Request) => string[] | Promise<string[]>;
-  getIdFromMessage?: (message: unknown) => string | undefined;
-}
-
-const defaultGetIdFromMessage: EventStreamSseOptions['getIdFromMessage'] = (
-  message: unknown,
-) => {
-  if (typeof message === 'object' && message !== null && 'id' in message) {
-    return `${message.id}`;
-  }
-  return undefined;
-};
+const defaultGetIdFromMessage: EventStreamSseOptions<StandardSchemaV1>['getIdFromMessage'] =
+  (message: unknown) => {
+    if (typeof message === 'object' && message !== null && 'id' in message) {
+      return `${message.id}`;
+    }
+    return undefined;
+  };
 
 interface ClientState {
   draining: boolean;
@@ -61,16 +56,27 @@ function writeChunk(res: Response, chunk: string, state: ClientState) {
   res.once('drain', flush);
 }
 
-export function createEventStream<Channels extends string>(redis: RedisClient) {
+export interface EventStreamSseOptions<Schema extends StandardSchemaV1> {
+  channels: (req: Request) => string[] | Promise<string[]>;
+  getIdFromMessage?: (
+    message: StandardSchemaV1.InferOutput<Schema>,
+  ) => string | undefined;
+}
+
+export function createEventStream<
+  Channels extends string,
+  Schema extends StandardSchemaV1,
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+>(redis: RedisClient, schema: Schema) {
   const keyPrefix = `${config.value.REDIS_KEY_PREFIX}events:`;
   const withKeyPrefix = (key: string) => `${keyPrefix}${key}`;
 
   const subscribers = new Set<() => void>();
 
-  const sse = <Path extends string>({
+  const sse = <const Path extends string>({
     channels,
     getIdFromMessage = defaultGetIdFromMessage,
-  }: EventStreamSseOptions): TypedRequestHandler<
+  }: EventStreamSseOptions<Schema>): TypedRequestHandler<
     ExtractParams<Path>,
     any,
     any,
@@ -189,7 +195,10 @@ export function createEventStream<Channels extends string>(redis: RedisClient) {
     };
   };
 
-  const publish = (channel: Channels, message: unknown) => {
+  const publish = (
+    channel: Channels,
+    message: StandardSchemaV1.InferOutput<Schema>,
+  ) => {
     return redis.publish(withKeyPrefix(channel), JSON.stringify(message));
   };
 
