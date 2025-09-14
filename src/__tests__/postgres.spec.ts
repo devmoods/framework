@@ -53,6 +53,25 @@ test('postgres.query', async () => {
   `);
 });
 
+test('postgres.newPool', async () => {
+  expect(postgres.getCurrentPool().options).toEqual(
+    expect.objectContaining({
+      connectionString: 'postgresql://localhost:5432/express_extras_test',
+    }),
+  );
+
+  await postgres.newPool('postgresql://localhost:5432/postgres', async () => {
+    expect(postgres.getCurrentPool().options).toEqual(
+      expect.objectContaining({
+        connectionString: 'postgresql://localhost:5432/postgres',
+      }),
+    );
+
+    const result = await postgres.query<{ n: number }>('SELECT 1 AS n');
+    expect(result.rows[0].n).toEqual(1);
+  });
+});
+
 test('postgres.transaction', async () => {
   await postgres.query('DROP TABLE IF EXISTS posts');
   await postgres.query(

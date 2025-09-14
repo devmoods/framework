@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 
 import { type RequestHandler } from 'express';
 import pg, {
+  type Pool,
   type PoolClient,
   type PoolConfig,
   type QueryResult,
@@ -185,11 +186,28 @@ export function createPostgres({
   url = config.value.POSTGRES_URL,
   ...postgresOptions
 }: PostgresOptions = {}) {
-  const pool = new pg.Pool({ connectionString: url, ...postgresOptions });
+  const pools = new Map<string, Pool>();
 
-  pool.on('error', (e, client) => {
-    onError?.(e, client);
-  });
+  // Storage for injecting different postgres instances (useful for tests)
+  const poolStorage = new AsyncLocalStorage<Pool>();
+
+  function createPool(connectionString: string) {
+    let pool = pools.get(connectionString);
+    if (pool) {
+      return pool;
+    }
+    pool = new pg.Pool({ connectionString, ...postgresOptions });
+    pools.set(connectionString, pool);
+    return pool;
+  }
+
+  /**
+   * Get the current postgres instance from context or default
+   */
+  function getCurrentPool(): Pool {
+    const contextPostgres = poolStorage.getStore();
+    return contextPostgres || createPool(url);
+  }
 
   async function withConnection<T>(
     callback: (connection: Connection) => Promise<T>,
@@ -200,7 +218,7 @@ export function createPostgres({
       return callback(txContext.connection);
     }
 
-    const client = await pool.connect();
+    const client = await getCurrentPool().connect();
     try {
       const result = await callback(
         new Connection(client, {
@@ -251,7 +269,7 @@ export function createPostgres({
     }
 
     // Start a new top-level transaction
-    const client = await pool.connect();
+    const client = await getCurrentPool().connect();
     const txConnection = new Transaction(client, {
       onLogStatement: postgresOptions.onLogStatement,
     });
@@ -321,6 +339,14 @@ export function createPostgres({
     return txContext ? (txContext.connection as Transaction) : null;
   }
 
+  async function newPool<T>(
+    connectionString: string,
+    fn: () => Promise<T> | T,
+  ): Promise<T> {
+    const pool = createPool(connectionString);
+    return poolStorage.run(pool, fn);
+  }
+
   return {
     insert,
     query,
@@ -328,12 +354,15 @@ export function createPostgres({
     all,
     get,
     withConnection,
+    newPool,
     transaction,
+    getCurrentPool,
     getCurrentTransaction,
-    instance: pool,
     clear,
-    end() {
-      return pool.end();
+    async end() {
+      for (const pool of pools.values()) {
+        await pool.end();
+      }
     },
   };
 }
