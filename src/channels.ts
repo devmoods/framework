@@ -143,7 +143,7 @@ export function createEventStream<
 
         const headers = {
           'Content-Type': 'text/event-stream',
-          'Cache-Control': 'no-cache, no-transform',
+          'Cache-Control': 'no-cache',
           Connection: 'keep-alive',
           'x-accel-buffering': 'no',
         };
