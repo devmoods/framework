@@ -1,6 +1,5 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { afterEach } from 'node:test';
 
 import { Migrator } from '../migrate.js';
 import { createPostgres } from '../postgres.js';
@@ -29,12 +28,6 @@ beforeAll(async () => {
 beforeEach(async () => {
   await postgres.clear(false);
   await postgres.clear(true);
-});
-
-afterEach(() => {
-  /* c8 ignore next 3 */
-  vi.resetAllMocks();
-  vi.clearAllMocks();
 });
 
 afterAll(async () => {
