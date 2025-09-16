@@ -2,10 +2,10 @@
 
 import {
   type Options as ClientOptions,
-  type TDataShape,
   type Client,
+  type TDataShape,
 } from './client/index.js';
-import { client as _heyApiClient } from './client.gen.js';
+import { client } from './client.gen.js';
 import {
   type GetAuthMeData,
   type GetAuthMeResponses,
@@ -96,7 +96,7 @@ export class AuthService {
   public static getAuthMe<ThrowOnError extends boolean = false>(
     options?: Options<GetAuthMeData, ThrowOnError>,
   ) {
-    return (options?.client ?? _heyApiClient).get<
+    return (options?.client ?? client).get<
       GetAuthMeResponses,
       GetAuthMeErrors,
       ThrowOnError
@@ -109,7 +109,7 @@ export class AuthService {
   public static getAuthLogout<ThrowOnError extends boolean = false>(
     options?: Options<GetAuthLogoutData, ThrowOnError>,
   ) {
-    return (options?.client ?? _heyApiClient).get<
+    return (options?.client ?? client).get<
       GetAuthLogoutResponses,
       GetAuthLogoutErrors,
       ThrowOnError
@@ -122,7 +122,7 @@ export class AuthService {
   public static getAuthResetToken<ThrowOnError extends boolean = false>(
     options: Options<GetAuthResetTokenData, ThrowOnError>,
   ) {
-    return (options.client ?? _heyApiClient).get<
+    return (options.client ?? client).get<
       GetAuthResetTokenResponses,
       GetAuthResetTokenErrors,
       ThrowOnError
@@ -135,7 +135,7 @@ export class AuthService {
   public static getAuthTokenRefresh<ThrowOnError extends boolean = false>(
     options?: Options<GetAuthTokenRefreshData, ThrowOnError>,
   ) {
-    return (options?.client ?? _heyApiClient).get<
+    return (options?.client ?? client).get<
       GetAuthTokenRefreshResponses,
       GetAuthTokenRefreshErrors,
       ThrowOnError
@@ -148,7 +148,7 @@ export class AuthService {
   public static getAuthGoogleLogin<ThrowOnError extends boolean = false>(
     options?: Options<GetAuthGoogleLoginData, ThrowOnError>,
   ) {
-    return (options?.client ?? _heyApiClient).get<
+    return (options?.client ?? client).get<
       GetAuthGoogleLoginResponses,
       GetAuthGoogleLoginErrors,
       ThrowOnError
@@ -161,7 +161,7 @@ export class AuthService {
   public static getAuthGoogleCallback<ThrowOnError extends boolean = false>(
     options?: Options<GetAuthGoogleCallbackData, ThrowOnError>,
   ) {
-    return (options?.client ?? _heyApiClient).get<
+    return (options?.client ?? client).get<
       GetAuthGoogleCallbackResponses,
       GetAuthGoogleCallbackErrors,
       ThrowOnError
@@ -174,7 +174,7 @@ export class AuthService {
   public static postAuthPasswordlessLogin<ThrowOnError extends boolean = false>(
     options?: Options<PostAuthPasswordlessLoginData, ThrowOnError>,
   ) {
-    return (options?.client ?? _heyApiClient).post<
+    return (options?.client ?? client).post<
       PostAuthPasswordlessLoginResponses,
       PostAuthPasswordlessLoginErrors,
       ThrowOnError
@@ -191,7 +191,7 @@ export class AuthService {
   public static postAuthPasswordlessRequestToken<
     ThrowOnError extends boolean = false,
   >(options?: Options<PostAuthPasswordlessRequestTokenData, ThrowOnError>) {
-    return (options?.client ?? _heyApiClient).post<
+    return (options?.client ?? client).post<
       PostAuthPasswordlessRequestTokenResponses,
       PostAuthPasswordlessRequestTokenErrors,
       ThrowOnError
@@ -208,7 +208,7 @@ export class AuthService {
   public static postAuthLogin<ThrowOnError extends boolean = false>(
     options?: Options<PostAuthLoginData, ThrowOnError>,
   ) {
-    return (options?.client ?? _heyApiClient).post<
+    return (options?.client ?? client).post<
       PostAuthLoginResponses,
       PostAuthLoginErrors,
       ThrowOnError
@@ -225,7 +225,7 @@ export class AuthService {
   public static postAuthChangePassword<ThrowOnError extends boolean = false>(
     options?: Options<PostAuthChangePasswordData, ThrowOnError>,
   ) {
-    return (options?.client ?? _heyApiClient).post<
+    return (options?.client ?? client).post<
       PostAuthChangePasswordResponses,
       PostAuthChangePasswordErrors,
       ThrowOnError
@@ -242,7 +242,7 @@ export class AuthService {
   public static postAuthVerifyEmailRequest<
     ThrowOnError extends boolean = false,
   >(options?: Options<PostAuthVerifyEmailRequestData, ThrowOnError>) {
-    return (options?.client ?? _heyApiClient).post<
+    return (options?.client ?? client).post<
       PostAuthVerifyEmailRequestResponses,
       PostAuthVerifyEmailRequestErrors,
       ThrowOnError
@@ -259,7 +259,7 @@ export class AuthService {
   public static postAuthVerifyEmail<ThrowOnError extends boolean = false>(
     options?: Options<PostAuthVerifyEmailData, ThrowOnError>,
   ) {
-    return (options?.client ?? _heyApiClient).post<
+    return (options?.client ?? client).post<
       PostAuthVerifyEmailResponses,
       PostAuthVerifyEmailErrors,
       ThrowOnError
@@ -276,7 +276,7 @@ export class AuthService {
   public static postAuthReset<ThrowOnError extends boolean = false>(
     options?: Options<PostAuthResetData, ThrowOnError>,
   ) {
-    return (options?.client ?? _heyApiClient).post<
+    return (options?.client ?? client).post<
       PostAuthResetResponses,
       PostAuthResetErrors,
       ThrowOnError
@@ -295,7 +295,7 @@ export class UsersService {
   public static postUsers<ThrowOnError extends boolean = false>(
     options?: Options<PostUsersData, ThrowOnError>,
   ) {
-    return (options?.client ?? _heyApiClient).post<
+    return (options?.client ?? client).post<
       PostUsersResponses,
       PostUsersErrors,
       ThrowOnError
@@ -314,7 +314,7 @@ export class SubscriptionsService {
   public static getSubscriptionsSuccess<ThrowOnError extends boolean = false>(
     options?: Options<GetSubscriptionsSuccessData, ThrowOnError>,
   ) {
-    return (options?.client ?? _heyApiClient).get<
+    return (options?.client ?? client).get<
       GetSubscriptionsSuccessResponses,
       GetSubscriptionsSuccessErrors,
       ThrowOnError
@@ -327,7 +327,7 @@ export class SubscriptionsService {
   public static getSubscriptionsPlans<ThrowOnError extends boolean = false>(
     options?: Options<GetSubscriptionsPlansData, ThrowOnError>,
   ) {
-    return (options?.client ?? _heyApiClient).get<
+    return (options?.client ?? client).get<
       GetSubscriptionsPlansResponses,
       GetSubscriptionsPlansErrors,
       ThrowOnError
@@ -340,7 +340,7 @@ export class SubscriptionsService {
   public static postSubscriptions<ThrowOnError extends boolean = false>(
     options?: Options<PostSubscriptionsData, ThrowOnError>,
   ) {
-    return (options?.client ?? _heyApiClient).post<
+    return (options?.client ?? client).post<
       PostSubscriptionsResponses,
       PostSubscriptionsErrors,
       ThrowOnError
@@ -359,7 +359,7 @@ export class ReviewsService {
   public static getReviews<ThrowOnError extends boolean = false>(
     options?: Options<GetReviewsData, ThrowOnError>,
   ) {
-    return (options?.client ?? _heyApiClient).get<
+    return (options?.client ?? client).get<
       GetReviewsResponses,
       GetReviewsErrors,
       ThrowOnError
@@ -372,7 +372,7 @@ export class ReviewsService {
   public static postReviews<ThrowOnError extends boolean = false>(
     options?: Options<PostReviewsData, ThrowOnError>,
   ) {
-    return (options?.client ?? _heyApiClient).post<
+    return (options?.client ?? client).post<
       PostReviewsResponses,
       PostReviewsErrors,
       ThrowOnError
@@ -389,7 +389,7 @@ export class ReviewsService {
   public static deleteReviewsId<ThrowOnError extends boolean = false>(
     options: Options<DeleteReviewsIdData, ThrowOnError>,
   ) {
-    return (options.client ?? _heyApiClient).delete<
+    return (options.client ?? client).delete<
       DeleteReviewsIdResponses,
       DeleteReviewsIdErrors,
       ThrowOnError
@@ -402,7 +402,7 @@ export class ReviewsService {
   public static putReviewsId<ThrowOnError extends boolean = false>(
     options: Options<PutReviewsIdData, ThrowOnError>,
   ) {
-    return (options.client ?? _heyApiClient).put<
+    return (options.client ?? client).put<
       PutReviewsIdResponses,
       PutReviewsIdErrors,
       ThrowOnError
@@ -421,7 +421,7 @@ export class UpdatesService {
   public static getUpdates<ThrowOnError extends boolean = false>(
     options?: Options<GetUpdatesData, ThrowOnError>,
   ) {
-    return (options?.client ?? _heyApiClient).get<
+    return (options?.client ?? client).get<
       GetUpdatesResponses,
       GetUpdatesErrors,
       ThrowOnError
