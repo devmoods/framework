@@ -11,6 +11,9 @@ importers:
       '@devmoods/eslint-config':
         specifier: ^2.12.0
         version: 2.12.0(@typescript-eslint/utils@8.43.0(eslint@9.35.0(jiti@2.5.1))(typescript@5.9.2))(eslint-import-resolver-node@0.3.9)(jiti@2.5.1)(prettier@3.6.2)(typescript@5.9.2)
+      eslint:
+        specifier: ^9.35.0
+        version: 9.35.0(jiti@2.5.1)
       prettier:
         specifier: 3.6.2
         version: 3.6.2
@@ -175,9 +178,6 @@ importers:
         specifier: ^13.0.0
         version: 13.0.0
     devDependencies:
-      '@devmoods/eslint-config':
-        specifier: ^2.12.0
-        version: 2.12.0(@typescript-eslint/utils@8.43.0(eslint@9.35.0(jiti@2.5.1))(typescript@5.9.2))(eslint-import-resolver-node@0.3.9)(jiti@2.5.1)(prettier@3.6.2)(typescript@5.9.2)
       '@types/koa-compose':
         specifier: ^3.2.8
         version: 3.2.8
@@ -199,15 +199,9 @@ importers:
       cookiejar:
         specifier: ^2.1.4
         version: 2.1.4
-      eslint:
-        specifier: ^9.35.0
-        version: 9.35.0(jiti@2.5.1)
       faktory-worker:
         specifier: ^4.7.1
         version: 4.7.1
-      prettier:
-        specifier: 3.6.2
-        version: 3.6.2
       supertest:
         specifier: 7.1.4
         version: 7.1.4
