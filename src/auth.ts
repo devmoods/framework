@@ -135,11 +135,15 @@ export function createAuth<UserModel extends AnyUser>({
   };
 
   // Make timing attacks harder
-  const jitter = (duration: number = 0) =>
-    new Promise<void>(
+  const jitter = (duration: number = 0) => {
+    if (process.env.NODE_ENV === 'test') {
+      return Promise.resolve();
+    }
+    return new Promise<void>(
       (resolve) =>
         void setTimeout(resolve, Math.max((0.5 - duration) * 1000, 200)),
     );
+  };
 
   /**
    * API for auth providers to use

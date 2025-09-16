@@ -1,5 +1,6 @@
 /// <reference types="vitest" />
 
+import { existsSync } from 'node:fs';
 import * as path from 'node:path';
 
 import react from '@vitejs/plugin-react';
@@ -26,6 +27,14 @@ export function defineViteConfig({
     `${process.cwd().split('/').pop()}.local`,
     `${process.cwd().split('/').pop()}.test`,
   ];
+
+  const globalSetup = existsSync(path.resolve('./src/setupTests.global.ts'))
+    ? [path.resolve('./src/setupTests.global.ts')]
+    : undefined;
+
+  const setupFiles = existsSync(path.resolve('./src/setupTests.ts'))
+    ? [path.resolve('./src/setupTests.ts')]
+    : undefined;
 
   const port = readEnv.number('VITE_PORT', 5173);
   return defineConfig({
@@ -84,7 +93,8 @@ export function defineViteConfig({
         }
       : undefined,
     test: {
-      setupFiles: ['./src/setupTests'],
+      setupFiles,
+      globalSetup,
       include: ['src/**/*.{test,spec}.?(c|m)[jt]s?(x)'],
       globals: true,
     },
