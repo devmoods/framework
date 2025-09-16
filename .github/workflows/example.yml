@@ -11,6 +11,7 @@ jobs:
     env:
       CI: true
       POSTGRES_URL: postgresql://app:app@localhost:5432/app
+      REDIS_URL: redis://localhost:6379
       EMAIL_SENDER_NAME: app
       EMAIL_SENDER_EMAIL: app@app.test
 
