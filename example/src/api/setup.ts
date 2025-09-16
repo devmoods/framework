@@ -41,7 +41,7 @@ const eventStreamSchema = type({
 }).or(
   type({
     type: "'reviewsUpdatedV2'",
-  })
+  }),
 );
 
 export const eventStream = createEventStream(redis, eventStreamSchema);

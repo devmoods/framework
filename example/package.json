@@ -38,8 +38,5 @@
     "supertest": "7.1.4",
     "tsx": "^4.20.5",
     "vite": "^7.1.5"
-  },
-  "prettier": {
-    "singleQuote": true
   }
 }
