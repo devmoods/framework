@@ -1,4 +1,5 @@
 import type * as Sentry from '@sentry/node';
+import { eventLoopBlockIntegration } from '@sentry/node-native';
 import { nodeProfilingIntegration } from '@sentry/profiling-node';
 
 import { config } from './config.js';
@@ -12,7 +13,10 @@ export function sentryOptions(options: SentryOptions = {}): SentryOptions {
     dsn: config.value.SENTRY_DSN,
     tracesSampleRate: 1.0,
     profilesSampleRate: 1.0,
-    integrations: [nodeProfilingIntegration()],
+    integrations: [
+      nodeProfilingIntegration(),
+      eventLoopBlockIntegration({ threshold: 300 }),
+    ],
     enableLogs: true,
     ...options,
   };

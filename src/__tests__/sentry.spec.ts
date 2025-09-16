@@ -19,6 +19,12 @@ test('sentryOptions', () => {
           "name": "ProfilingIntegration",
           "setup": [Function],
         },
+        {
+          "afterAllSetup": [Function],
+          "name": "ThreadBlocked",
+          "start": [Function],
+          "stop": [Function],
+        },
       ],
       "profilesSampleRate": 1,
       "tracesSampleRate": 1,

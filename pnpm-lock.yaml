@@ -17,6 +17,9 @@ importers:
       '@sentry/node':
         specifier: ^10.11.0
         version: 10.11.0
+      '@sentry/node-native':
+        specifier: ^10.11.0
+        version: 10.11.0
       '@sentry/profiling-node':
         specifier: ^10.11.0
         version: 10.11.0
@@ -1169,6 +1172,10 @@ packages:
     resolution: {integrity: sha512-oLHVYurqZfADPh5hvmQYS5qx8t0UZzT2u6+/68VXsFruQEOnYJTODKgU3BVLmemRs3WE6kCJjPeFdHVYOQGSzQ==}
     engines: {node: '>=18'}
 
+  '@sentry-internal/node-native-stacktrace@0.2.2':
+    resolution: {integrity: sha512-ZRS+a1Ik+w6awjp9na5vHBqLNkIxysfGDswLVAkjtVdBUxtfsEVI8OA6r8PijJC5Gm1oAJJap2e9H7TSiCUQIQ==}
+    engines: {node: '>=18'}
+
   '@sentry/core@10.11.0':
     resolution: {integrity: sha512-39Rxn8cDXConx3+SKOCAhW+/hklM7UDaz+U1OFzFMDlT59vXSpfI6bcXtNiFDrbOxlQ2hX8yAqx8YRltgSftoA==}
     engines: {node: '>=18'}
@@ -1184,6 +1191,10 @@ packages:
       '@opentelemetry/resources': ^1.30.1 || ^2.0.0
       '@opentelemetry/sdk-trace-base': ^1.30.1 || ^2.0.0
       '@opentelemetry/semantic-conventions': ^1.34.0
+
+  '@sentry/node-native@10.11.0':
+    resolution: {integrity: sha512-NpmoGoKCV/2S6m0EP4OW4lbBhQ0UaRI1u7cdDm+fHMGcWiaxuUzfq/oaKGtsd+/FeyNPBRQp6IeHHUrgXfGIPQ==}
+    engines: {node: '>=18'}
 
   '@sentry/node@10.11.0':
     resolution: {integrity: sha512-Tbcjr3iQAEjYi7/QIpdS8afv/LU1TwDTiy5x87MSpVEoeFcZ7f2iFC4GV0fhB3p4qDuFdL2JGVsIIrzapp8Y4A==}
@@ -5329,6 +5340,11 @@ snapshots:
       detect-libc: 2.0.4
       node-abi: 3.77.0
 
+  '@sentry-internal/node-native-stacktrace@0.2.2':
+    dependencies:
+      detect-libc: 2.0.4
+      node-abi: 3.77.0
+
   '@sentry/core@10.11.0': {}
 
   '@sentry/node-core@10.11.0(@opentelemetry/api@1.9.0)(@opentelemetry/context-async-hooks@2.1.0(@opentelemetry/api@1.9.0))(@opentelemetry/core@2.1.0(@opentelemetry/api@1.9.0))(@opentelemetry/instrumentation@0.203.0(@opentelemetry/api@1.9.0))(@opentelemetry/resources@2.1.0(@opentelemetry/api@1.9.0))(@opentelemetry/sdk-trace-base@2.1.0(@opentelemetry/api@1.9.0))(@opentelemetry/semantic-conventions@1.37.0)':
@@ -5343,6 +5359,14 @@ snapshots:
       '@sentry/core': 10.11.0
       '@sentry/opentelemetry': 10.11.0(@opentelemetry/api@1.9.0)(@opentelemetry/context-async-hooks@2.1.0(@opentelemetry/api@1.9.0))(@opentelemetry/core@2.1.0(@opentelemetry/api@1.9.0))(@opentelemetry/sdk-trace-base@2.1.0(@opentelemetry/api@1.9.0))(@opentelemetry/semantic-conventions@1.37.0)
       import-in-the-middle: 1.14.2
+
+  '@sentry/node-native@10.11.0':
+    dependencies:
+      '@sentry-internal/node-native-stacktrace': 0.2.2
+      '@sentry/core': 10.11.0
+      '@sentry/node': 10.11.0
+    transitivePeerDependencies:
+      - supports-color
 
   '@sentry/node@10.11.0':
     dependencies:
