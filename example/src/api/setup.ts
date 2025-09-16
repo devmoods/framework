@@ -22,7 +22,7 @@ export const config = extendConfig({
   GOOGLE_CLIENT_SECRET: readEnv('GOOGLE_CLIENT_SECRET', ''),
 });
 
-export const email = createEmail();
+export const email: ReturnType<typeof createEmail> = createEmail();
 
 export const postgres = createPostgres();
 
@@ -41,7 +41,7 @@ const eventStreamSchema = type({
 }).or(
   type({
     type: "'reviewsUpdatedV2'",
-  }),
+  })
 );
 
 export const eventStream = createEventStream(redis, eventStreamSchema);

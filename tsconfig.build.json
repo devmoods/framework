@@ -1,4 +1,0 @@
-{
-  "extends": "./tsconfig",
-  "exclude": ["dist", "src/**/*.spec.ts", "example", "vitest.config.ts"]
-}
