@@ -9,4 +9,9 @@ test('startTimer', async () => {
 
   duration = timer.getDuration();
   expect(duration + 0.001).toBeGreaterThan(0.5);
+
+  timer.reset();
+
+  duration = timer.getDuration();
+  expect(duration).toBeLessThan(0.01);
 });
