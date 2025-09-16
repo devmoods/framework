@@ -1,10 +1,13 @@
 import { randomUUID } from 'node:crypto';
 
+import { createTransactionWrapper } from '@devmoods/express-extras/vitest';
 import { delay } from '@devmoods/fetch';
 import request from 'supertest';
 
-import { wrapTransaction } from './utils.js';
 import { createServer } from '../api/index.js';
+import { postgres } from '../api/setup.js';
+
+const wrapTransaction = createTransactionWrapper(postgres);
 
 test(
   'POST /api/v1/reviews',

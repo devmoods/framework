@@ -1,1 +1,27 @@
+import { type TestFunction } from 'vitest';
+
 export * from './matchers.js';
+
+class RollbackError extends Error {}
+
+export function createTransactionWrapper(wrapped: {
+  transaction: <T>(fn: () => Promise<T> | T) => Promise<T> | T;
+}) {
+  const wrapTransaction = <T>(run: TestFunction<T>): TestFunction<T> => {
+    return async (context) => {
+      try {
+        await wrapped.transaction(async () => {
+          await run(context);
+          throw new RollbackError();
+        });
+      } catch (error) {
+        if (error instanceof RollbackError) {
+          return;
+        }
+        throw error;
+      }
+    };
+  };
+
+  return wrapTransaction;
+}
