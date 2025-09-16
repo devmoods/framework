@@ -1,4 +1,6 @@
-import { envPort, readEnv, startTimer } from '../utils.js';
+import { startTimer } from '@devmoods/observability';
+
+import { envPort, readEnv } from '../utils.js';
 
 test('startTimer', async () => {
   const timer = startTimer();

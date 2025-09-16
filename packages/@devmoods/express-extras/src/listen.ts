@@ -3,13 +3,14 @@ import { type RequestListener, type Server } from 'node:http';
 import { type Socket } from 'node:net';
 
 import { delay } from '@devmoods/fetch';
+import { startTimer } from '@devmoods/observability';
 import { type Application } from 'express';
 
 import { config } from './config.js';
 import { BadRequest } from './errors.js';
 import { getLogger } from './logger.js';
 import { route } from './middleware.js';
-import { envPort, startTimer } from './utils.js';
+import { envPort } from './utils.js';
 import { validateQuery } from './validate.js';
 
 const logger = getLogger('http');

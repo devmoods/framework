@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 
+import { startTimer } from '@devmoods/observability';
 import { type RequestHandler } from 'express';
 import pg, {
   type Pool,
@@ -11,7 +12,6 @@ import pg, {
 
 import { config } from './config.js';
 import { formatSql, type SqlStatement } from './sql.js';
-import { startTimer } from './utils.js';
 
 export const escapePostgresIdentifier = pg.escapeIdentifier;
 export const escapePostgresLiteral = pg.escapeLiteral;

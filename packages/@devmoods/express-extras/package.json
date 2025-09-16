@@ -75,6 +75,7 @@
   },
   "dependencies": {
     "@devmoods/fetch": "^4.2.0",
+    "@devmoods/observability": "workspace:*",
     "@hey-api/openapi-ts": "^0.83.1",
     "@sentry/node": "^10.11.0",
     "@sentry/node-native": "^10.11.0",

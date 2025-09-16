@@ -2,9 +2,8 @@ import { stdin, stdout, stderr } from 'node:process';
 import * as readline from 'node:readline';
 import { type WriteStream } from 'node:tty';
 
+import { startTimer } from '@devmoods/observability';
 import chalk from 'chalk';
-
-import { startTimer } from './utils.js';
 
 export interface CLIOptions {
   printStackTraces?: boolean;

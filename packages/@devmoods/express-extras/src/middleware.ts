@@ -1,6 +1,7 @@
 import * as crypto from 'node:crypto';
 import { type ServerResponse, type IncomingMessage } from 'node:http';
 
+import { startTimer } from '@devmoods/observability';
 import { compose, type Middleware } from 'compose-middleware';
 import cookieParser from 'cookie-parser';
 import {
@@ -28,7 +29,6 @@ import {
 } from './csrf.js';
 import { NotFound } from './errors.js';
 import { getLogger } from './logger.js';
-import { startTimer } from './utils.js';
 
 export { urlencodedParser, jsonParser };
 

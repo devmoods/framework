@@ -1,10 +1,10 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
 
+import { startTimer } from '@devmoods/observability';
 import { type JobFunction, create, type WorkerOptions } from 'faktory-worker';
 
 import { getLogger } from './logger.js';
-import { startTimer } from './utils.js';
 
 const logger = getLogger('faktory');
 

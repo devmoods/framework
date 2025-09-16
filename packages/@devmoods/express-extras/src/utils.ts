@@ -4,28 +4,6 @@ import { withTimeout, TimeoutError, delay } from '@devmoods/fetch';
 
 export { withTimeout, TimeoutError, delay };
 
-/**
- * Start a high resolution timer
- */
-export function startTimer() {
-  let start = process.hrtime();
-  return {
-    /**
-     * Reset the timer
-     */
-    reset() {
-      start = process.hrtime();
-    },
-    /**
-     * Get duration in seconds
-     */
-    getDuration() {
-      const elapsed = process.hrtime(start);
-      return (elapsed[0] * 1e9 + elapsed[1]) / 1e9;
-    },
-  };
-}
-
 export function readEnv(key: string): string | undefined;
 export function readEnv(key: string, defaultValue: string): string;
 export function readEnv(

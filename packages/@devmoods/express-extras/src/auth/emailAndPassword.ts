@@ -1,3 +1,4 @@
+import { startTimer } from '@devmoods/observability';
 import argon2 from 'argon2';
 import bcrypt from 'bcrypt';
 import { type Request } from 'express';
@@ -6,7 +7,6 @@ import { createTokenResponse, tokenSchema } from './token.js';
 import { type AnyUser, type AuthProvider } from './types.js';
 import { Unauthorized } from '../errors.js';
 import { getLogger } from '../logger.js';
-import { startTimer } from '../utils.js';
 import { jsonSchema, type ValidationSchema } from '../validate.js';
 
 const passwordSchema: ValidationSchema = { type: 'string', minLength: 4 };
