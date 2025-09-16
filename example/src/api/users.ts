@@ -10,7 +10,7 @@ import {
 } from '@devmoods/express-extras';
 import { type } from 'arktype';
 
-import { auth, sendEmailVerification } from './auth.js';
+import { sendEmailVerification } from './auth.js';
 import { postgres } from './setup.js';
 import { type DB } from '../types/db.gen.js';
 
@@ -40,7 +40,7 @@ router.post(
 
     logger.info('user created', { email });
 
-    return [201, auth.useCurrentUser()!];
+    return [201, filterUser(user)];
   },
 );
 

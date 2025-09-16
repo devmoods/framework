@@ -73,7 +73,12 @@ test(
         password: '12345678',
       });
 
-    expect(response).toMatchResponse(201, {});
+    expect(response).toMatchResponse(
+      201,
+      expect.objectContaining({
+        email: `${username}@example.com`,
+      }),
+    );
 
     response = await agent
       .post('/api/v1/auth/login')
@@ -88,7 +93,6 @@ test(
     });
 
     const token = response.body.token;
-    expect(token).toBeTruthy();
 
     // Same cookie
     response = await agent.get('/api/v1/auth/me');
@@ -135,7 +139,12 @@ test(
         password: '12345678',
       });
 
-    expect(response).toMatchResponse(201, {});
+    expect(response).toMatchResponse(
+      201,
+      expect.objectContaining({
+        email: `${username}@example.com`,
+      }),
+    );
 
     response = await agent
       .post('/api/v1/auth/login')
@@ -214,7 +223,12 @@ test(
         password: '12345678',
       });
 
-    expect(response).toMatchResponse(201, {});
+    expect(response).toMatchResponse(
+      201,
+      expect.objectContaining({
+        email: `${username}@example.com`,
+      }),
+    );
 
     response = await agent
       .post('/api/v1/auth/login')
