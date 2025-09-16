@@ -1,0 +1,85 @@
+name: Example
+on: [push]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: ./example
+
+    env:
+      CI: true
+      POSTGRES_URL: postgresql://app:app@localhost:5432/app
+      EMAIL_SENDER_NAME: app
+      EMAIL_SENDER_EMAIL: app@app.test
+
+    strategy:
+      matrix:
+        node-version: [latest]
+
+    services:
+      postgres:
+        image: postgres
+        env:
+          POSTGRES_USER: app
+          POSTGRES_PASSWORD: app
+          POSTGRES_PORT: 5432
+          POSTGRES_DB: app
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      faktory:
+        image: contribsys/faktory
+        env:
+          FAKTORY_PASSWORD: faktory
+        ports:
+          - 7419:7419
+          - 7420:7420
+      redis:
+        image: redis
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - name: Use Node.js ${{ matrix.node-version }}
+        uses: actions/setup-node@v5
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: 'pnpm'
+      - run: pnpm install
+      - run: pnpm run lint
+      - run: pnpm run test
+      - run: pnpm run build
+      - run: pnpm run manage migrate up
+      - run: pnpm --silent run manage routes --openapi > openapi.json
+      - name: openapi diff
+        run: |
+          git add openapi.json
+          if ! git diff --staged --quiet; then
+            echo "Error: openapi.json has uncommitted changes"
+            git diff --staged
+            exit 1
+          fi
+      - run: pnpm run generate-types
+      - name: types diff
+        run: |
+          git add src/types
+          if ! git diff --staged --quiet; then
+            echo "Error: src/types has uncommitted changes"
+            git diff --staged
+            exit 1
+          fi
