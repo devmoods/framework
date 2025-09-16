@@ -1,5 +1,3 @@
-import { startTimer } from '@devmoods/observability';
-
 import { envPort, readEnv } from '../utils.js';
 
 test('readEnv', () => {
