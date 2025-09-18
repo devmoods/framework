@@ -1,3 +1,5 @@
+export * from '@devmoods/observability';
+
 /* c8 ignore next 100 */
 export * from './auth.js';
 export * from './cache.js';
