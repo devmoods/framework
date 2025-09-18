@@ -43,19 +43,28 @@ const LEVELS_TO_NAME = Object.fromEntries(
 
 const _loggers = new Map<string, Logger>();
 
-let _globalGetContext: (() => LoggerContext) | undefined;
+const _getGlobalContextFns: (() => LoggerContext)[] = [];
 
 export function setGlobalLoggerContext(getContext: () => LoggerContext) {
-  _globalGetContext = getContext;
+  _getGlobalContextFns.push(getContext);
+}
+
+export function clearGlobalLoggerContext() {
+  _getGlobalContextFns.length = 0;
 }
 
 function defaultGetContext() {
   const nameArgIndex = process.argv.indexOf('--name');
+
+  const globalContext = _getGlobalContextFns.reduce((acc, fn) => {
+    return Object.assign(acc, fn());
+  }, {});
+
   return {
     app: nameArgIndex > -1 ? process.argv.at(nameArgIndex + 1) : undefined,
     requestId: useRequestId(),
     sessionId: useAnonymousSession(),
-    ..._globalGetContext?.(),
+    ...globalContext,
   };
 }
 
