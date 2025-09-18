@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Writable } from 'node:stream';
 
+import { requestContext, setContext } from '../context.js';
 import {
   clearGlobalLoggerContext,
   createLogger,
@@ -137,12 +138,16 @@ test('logger default context', () => {
     baz: 1,
   }));
 
-  logger.info('Hello World', { foo: 'bar' });
+  requestContext.run(new Map(), () => {
+    setContext('requestId', '123');
+    logger.info('Hello World', { foo: 'bar' });
+  });
 
   expect(JSON.parse(output.getOutput())).toEqual({
     env: 'test',
     hostname: expect.any(String),
     pid: expect.any(Number),
+    requestId: '123',
     name: expect.any(String),
     time: expect.any(String),
     v: 1,
