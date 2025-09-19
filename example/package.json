@@ -8,6 +8,7 @@
     "start": "bin/server index",
     "start:worker": "bin/server worker",
     "manage": "bin/server manage",
+    "clean": "rm -rf dist",
     "build": "pnpm run build:tsc && pnpm run build:client && pnpm build:server",
     "build:tsc": "tsc",
     "build:client": "NODE_ENV=production vite build --outDir dist/client",

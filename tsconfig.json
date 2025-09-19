@@ -4,7 +4,7 @@
     "resolveJsonModule": true,
     "esModuleInterop": true,
     "noImplicitAny": true,
-    "declaration": true,
+    "declaration": false,
     "target": "ES2022",
     "module": "NodeNext",
     "moduleDetection": "force",

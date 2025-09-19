@@ -5,6 +5,7 @@
   "scripts": {
     "start": "pushd example; pnpm run start --watch; popd example;",
     "start:worker": "pushd example; pnpm run start:worker; popd example;",
+    "clean": "pnpm run -r clean",
     "build": "pnpm run -r build",
     "lint": "pnpm run -r lint",
     "test": "pnpm run -r test",
