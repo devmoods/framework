@@ -5,6 +5,7 @@
     "esModuleInterop": true,
     "noImplicitAny": true,
     "declaration": false,
+    "noEmit": true,
     "target": "ES2022",
     "module": "NodeNext",
     "moduleDetection": "force",
