@@ -76,6 +76,7 @@
   "dependencies": {
     "@devmoods/fetch": "^4.2.0",
     "@devmoods/observability": "workspace:*",
+    "@devmoods/postgres": "workspace:*",
     "@hey-api/openapi-ts": "^0.83.1",
     "@sentry/node": "^10.11.0",
     "@sentry/node-native": "^10.11.0",
@@ -86,7 +87,6 @@
     "@types/express": "^5.0.3",
     "@types/jsonwebtoken": "^9.0.10",
     "@types/nodemailer": "^7.0.1",
-    "@types/pg": "^8.15.5",
     "@types/qs": "^6.14.0",
     "@types/superagent": "^8.1.9",
     "@types/uuid": "^10.0.0",
@@ -103,11 +103,8 @@
     "helmet": "^8.1.0",
     "jsonwebtoken": "^9.0.2",
     "nodemailer": "^7.0.6",
-    "pg": "^8.16.3",
-    "pg-structure": "^7.15.3",
     "redis": "^5.8.2",
     "sonda": "^0.9.0",
-    "sql-formatter": "^15.6.9",
     "uuid": "^13.0.0"
   },
   "prettier": {

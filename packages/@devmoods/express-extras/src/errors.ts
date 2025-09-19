@@ -1,12 +1,12 @@
 import { STATUS_CODES } from 'node:http';
 
+import { DoesNotExistError, IntegrityError } from '@devmoods/postgres';
 import * as Sentry from '@sentry/node';
 import { errors, type ErrorHandler } from 'compose-middleware';
 import { type NextFunction, type Request, type Response } from 'express';
 
 import { InvalidToken } from './auth/errors.js';
 import { getLogger } from './logger.js';
-import { DoesNotExistError, IntegrityError } from './postgres.js';
 
 type AnyPayload = Record<string, unknown>;
 

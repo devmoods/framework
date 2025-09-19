@@ -1,3 +1,8 @@
+import {
+  DoesNotExistError,
+  IntegrityError,
+  MultipleRowsReturnedError,
+} from '@devmoods/postgres';
 import express from 'express';
 import request from 'supertest';
 
@@ -9,11 +14,6 @@ import {
   mapToProblem,
 } from '../errors.js';
 import { route } from '../middleware.js';
-import {
-  DoesNotExistError,
-  IntegrityError,
-  MultipleRowsReturnedError,
-} from '../postgres.js';
 
 test('makeError()', () => {
   const error = makeError(418);

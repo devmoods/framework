@@ -1,4 +1,5 @@
 export * from '@devmoods/observability';
+export * from '@devmoods/postgres';
 
 /* c8 ignore next 100 */
 export * from './auth.js';
@@ -23,7 +24,6 @@ export * from './router.js';
 export * from './routes.js';
 export * from './sentry.js';
 export * from './slack.js';
-export * from './sql.js';
 export * from './utils.js';
 export * from './validate.js';
 export * from './webapi.js';

@@ -7,7 +7,7 @@ import { createPostgres } from '../postgres.js';
 let postgres: ReturnType<typeof createPostgres>;
 let migrator: Migrator;
 
-const TMP_PATH = '/tmp/devmoods-express-extras-migrations';
+const TMP_PATH = '/tmp/devmoods-postgres-migrations';
 
 beforeAll(async () => {
   postgres = createPostgres({

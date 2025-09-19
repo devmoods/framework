@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+import { DoesNotExistError } from '@devmoods/postgres';
 import express from 'express';
 import request from 'supertest';
 
@@ -7,7 +8,6 @@ import { createAuth, RedisTokenStorage } from '../../auth.js';
 import { errorHandler } from '../../errors.js';
 import { createExpressServer } from '../../listen.js';
 import { after, before } from '../../middleware.js';
-import { DoesNotExistError } from '../../postgres.js';
 import { createRedis } from '../../redis.js';
 import { PasswordlessAuthProvider } from '../passwordless.js';
 

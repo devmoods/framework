@@ -1,5 +1,6 @@
 import { resolve } from 'node:path';
 
+import { generateDatabaseTypes, asCli } from '@devmoods/postgres';
 import { createClient } from '@hey-api/openapi-ts';
 import { program } from 'commander';
 import { type Express } from 'express';
@@ -7,7 +8,6 @@ import { type Express } from 'express';
 import { hashPassword } from './auth.js';
 import { CLI } from './cli.js';
 import { config } from './config.js';
-import { asCli } from './migrate.js';
 import { parseRoutes, toOpenAPISpec } from './routes.js';
 
 type Command = typeof program.command;
@@ -125,10 +125,6 @@ export function registerDefaultCommands(app: Express | null) {
       .option('--connection <string>', 'Database connection string')
       .action(
         cli.wrap(async (options: { output: string; connection?: string }) => {
-          const { generateDatabaseTypes } = await import(
-            './postgres-ts-generator.js'
-          );
-
           try {
             await generateDatabaseTypes({
               outputPath: options.output,

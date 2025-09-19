@@ -1,3 +1,4 @@
+import { DoesNotExistError } from '@devmoods/postgres';
 import express from 'express';
 import request from 'supertest';
 
@@ -13,7 +14,6 @@ import {
 } from '../auth.js';
 import { BadRequest, errorHandler } from '../errors.js';
 import { after, before, route } from '../middleware.js';
-import { DoesNotExistError } from '../postgres.js';
 import { createRedis } from '../redis.js';
 
 test('app with auth', { timeout: 10000 }, async () => {

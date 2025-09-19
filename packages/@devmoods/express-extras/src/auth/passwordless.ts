@@ -1,9 +1,9 @@
+import { DoesNotExistError } from '@devmoods/postgres';
 import { type Request } from 'express';
 
 import { createTokenResponse } from './token.js';
 import { type AnyUser, type AuthProvider } from './types.js';
 import { getLogger } from '../logger.js';
-import { DoesNotExistError } from '../postgres.js';
 import { jsonSchema } from '../validate.js';
 
 const logger = getLogger('auth');

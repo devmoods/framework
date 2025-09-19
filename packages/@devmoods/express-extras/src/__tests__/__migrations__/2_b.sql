@@ -1,5 +1,0 @@
-ALTER TABLE baz ADD COLUMN name varchar(255);
-
--- ROLLBACK --
-
-ALTER TABLE baz DROP COLUMN name;
