@@ -5,7 +5,7 @@ import {
   type Config,
   createClient,
   createConfig,
-} from './client';
+} from './client/index.js';
 import { type ClientOptions } from './types.gen.js';
 
 /**

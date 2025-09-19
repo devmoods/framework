@@ -4,7 +4,7 @@ import {
   type Options as ClientOptions,
   type Client,
   type TDataShape,
-} from './client';
+} from './client/index.js';
 import { client } from './client.gen.js';
 import {
   type GetAuthMeData,
