@@ -1,4 +1,4 @@
-import { loadConfig } from '@devmoods/typed-config';
+import { loadConfig } from '@devmoods/config';
 
 import { postgresConfig } from './config.js';
 

@@ -1,4 +1,4 @@
-import { config } from '@devmoods/typed-config';
+import { config } from '@devmoods/config';
 import { type Response, type Request } from 'express';
 import jwt from 'jsonwebtoken';
 import { v4 } from 'uuid';

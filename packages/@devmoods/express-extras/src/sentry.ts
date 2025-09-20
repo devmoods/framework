@@ -1,4 +1,4 @@
-import { config } from '@devmoods/typed-config';
+import { config } from '@devmoods/config';
 import type * as Sentry from '@sentry/node';
 import { eventLoopBlockIntegration } from '@sentry/node-native';
 import { nodeProfilingIntegration } from '@sentry/profiling-node';

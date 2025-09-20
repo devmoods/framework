@@ -4,7 +4,7 @@ import {
   csrf,
   getLogger,
 } from '@devmoods/express-extras';
-import { config } from '@devmoods/typed-config';
+import { config } from '@devmoods/config';
 import express from 'express';
 import Stripe from 'stripe';
 

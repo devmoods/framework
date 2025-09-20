@@ -1,7 +1,7 @@
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 
-import { config } from '@devmoods/typed-config';
+import { config } from '@devmoods/config';
 import { type Middleware } from 'compose-middleware';
 import express, { type RequestHandler } from 'express';
 import { createServer as createViteServer, type Manifest } from 'vite';

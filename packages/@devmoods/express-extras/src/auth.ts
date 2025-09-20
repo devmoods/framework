@@ -1,6 +1,6 @@
 import * as crypto from 'node:crypto';
 
-import { config } from '@devmoods/typed-config';
+import { config } from '@devmoods/config';
 import {
   type RequestHandler,
   type Response,

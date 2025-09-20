@@ -23,15 +23,15 @@ importers:
 
   example:
     dependencies:
+      '@devmoods/config':
+        specifier: workspace:*
+        version: link:../packages/@devmoods/config
       '@devmoods/express-extras':
         specifier: workspace:*
         version: link:../packages/@devmoods/express-extras
       '@devmoods/fetch':
         specifier: ^4.2.0
         version: 4.2.0
-      '@devmoods/typed-config':
-        specifier: workspace:*
-        version: link:../packages/@devmoods/typed-config
       '@devmoods/ui':
         specifier: ^2.11.0
         version: 2.11.0(react-dom@19.1.1(react@19.1.1))(react-icons@5.4.0(react@19.1.1))(react@19.1.1)
@@ -76,8 +76,13 @@ importers:
         specifier: ^7.1.6
         version: 7.1.6(@types/node@24.5.2)(jiti@2.5.1)(tsx@4.20.5)
 
+  packages/@devmoods/config: {}
+
   packages/@devmoods/express-extras:
     dependencies:
+      '@devmoods/config':
+        specifier: workspace:*
+        version: link:../config
       '@devmoods/fetch':
         specifier: ^4.2.0
         version: 4.2.0
@@ -87,9 +92,6 @@ importers:
       '@devmoods/postgres':
         specifier: workspace:*
         version: link:../postgres
-      '@devmoods/typed-config':
-        specifier: workspace:*
-        version: link:../typed-config
       '@hey-api/openapi-ts':
         specifier: ^0.83.1
         version: 0.83.1(magicast@0.3.5)(typescript@5.9.2)
@@ -228,12 +230,12 @@ importers:
 
   packages/@devmoods/postgres:
     dependencies:
+      '@devmoods/config':
+        specifier: workspace:*
+        version: link:../config
       '@devmoods/observability':
         specifier: workspace:*
         version: link:../observability
-      '@devmoods/typed-config':
-        specifier: workspace:*
-        version: link:../typed-config
       '@types/pg':
         specifier: ^8.15.5
         version: 8.15.5
@@ -277,8 +279,6 @@ importers:
       vitest-fail-on-console:
         specifier: ^0.10.1
         version: 0.10.1(@vitest/utils@3.2.4)(vite@7.1.6(@types/node@24.5.2)(jiti@2.5.1)(tsx@4.20.5))(vitest@3.2.4(@types/node@24.5.2)(jiti@2.5.1)(tsx@4.20.5))
-
-  packages/@devmoods/typed-config: {}
 
 packages:
 

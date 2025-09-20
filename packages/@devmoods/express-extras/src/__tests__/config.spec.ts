@@ -1,4 +1,4 @@
-import { config } from '@devmoods/typed-config';
+import { config } from '@devmoods/config';
 
 test('config', () => {
   expect(config).toBeDefined();

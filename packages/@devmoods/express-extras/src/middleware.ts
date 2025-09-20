@@ -2,7 +2,7 @@ import * as crypto from 'node:crypto';
 import { type ServerResponse, type IncomingMessage } from 'node:http';
 
 import { startTimer } from '@devmoods/observability';
-import { config } from '@devmoods/typed-config';
+import { config } from '@devmoods/config';
 import { compose, type Middleware } from 'compose-middleware';
 import cookieParser from 'cookie-parser';
 import {

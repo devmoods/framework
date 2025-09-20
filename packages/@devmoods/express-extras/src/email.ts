@@ -1,4 +1,4 @@
-import { config } from '@devmoods/typed-config';
+import { config } from '@devmoods/config';
 import * as nodemailer from 'nodemailer';
 
 import { getLogger } from './logger.js';

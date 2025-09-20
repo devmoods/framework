@@ -1,4 +1,4 @@
-import { config } from '@devmoods/typed-config';
+import { config } from '@devmoods/config';
 import { type StandardSchemaV1 } from '@standard-schema/spec';
 import { type Request, type Response } from 'express';
 

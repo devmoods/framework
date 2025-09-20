@@ -4,7 +4,7 @@ import { type Socket } from 'node:net';
 
 import { delay } from '@devmoods/fetch';
 import { startTimer } from '@devmoods/observability';
-import { config } from '@devmoods/typed-config';
+import { config } from '@devmoods/config';
 import { type Application } from 'express';
 
 import { BadRequest } from './errors.js';

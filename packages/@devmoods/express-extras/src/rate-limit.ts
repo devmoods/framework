@@ -1,4 +1,4 @@
-import { config } from '@devmoods/typed-config';
+import { config } from '@devmoods/config';
 import { type RequestHandler, type Request } from 'express';
 
 import { makeError } from './errors.js';

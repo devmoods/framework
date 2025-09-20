@@ -1,7 +1,7 @@
 import { resolve } from 'node:path';
 
 import { generateDatabaseTypes, asCli } from '@devmoods/postgres';
-import { config } from '@devmoods/typed-config';
+import { config } from '@devmoods/config';
 import { createClient } from '@hey-api/openapi-ts';
 import { program } from 'commander';
 import { type Express } from 'express';

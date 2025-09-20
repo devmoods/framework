@@ -1,6 +1,6 @@
-import { define, t } from '@devmoods/typed-config';
+import { define, t } from '@devmoods/config';
 
-declare module '@devmoods/typed-config' {
+declare module '@devmoods/config' {
   interface Config extends ConfigFromDefs<typeof postgresConfig> {}
 }
 

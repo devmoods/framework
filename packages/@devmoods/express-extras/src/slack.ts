@@ -1,5 +1,5 @@
 import { createFetch } from '@devmoods/fetch';
-import { config } from '@devmoods/typed-config';
+import { config } from '@devmoods/config';
 
 import { getLogger } from './logger.js';
 

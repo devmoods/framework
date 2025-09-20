@@ -1,6 +1,6 @@
 import * as os from 'node:os';
 
-import { config } from '@devmoods/typed-config';
+import { config } from '@devmoods/config';
 import * as Sentry from '@sentry/node';
 
 import { useAnonymousSession, useRequestId } from './context.js';

@@ -116,7 +116,7 @@ export const config: Readonly<Resolved<Config>> = new Proxy(
     get(_, prop: string) {
       if (!_loaded) {
         throw new Error(
-          `@devmoods/typed-config: access before init (tried "${prop}")`,
+          `@devmoods/config: access before init (tried "${prop}")`,
         );
       }
       return _config[prop];

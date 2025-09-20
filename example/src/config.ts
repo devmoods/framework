@@ -1,9 +1,9 @@
 import 'dotenv/config';
 
 import { config } from '@devmoods/express-extras/config';
-import { define, t, loadConfig, merge } from '@devmoods/typed-config';
+import { define, t, loadConfig, merge } from '@devmoods/config';
 
-declare module '@devmoods/typed-config' {
+declare module '@devmoods/config' {
   interface Config extends ConfigFromDefs<typeof appConfig> {}
 }
 

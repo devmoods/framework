@@ -45,7 +45,7 @@
   },
   "dependencies": {
     "@devmoods/observability": "workspace:*",
-    "@devmoods/typed-config": "workspace:*",
+    "@devmoods/config": "workspace:*",
     "@types/pg": "^8.15.5",
     "chalk": "^5.6.2",
     "commander": "^14.0.1",

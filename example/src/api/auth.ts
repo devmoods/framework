@@ -6,7 +6,7 @@ import {
   type AuthPasswordChangedMetadata,
   GoogleAuthProvider,
 } from '@devmoods/express-extras';
-import { config } from '@devmoods/typed-config';
+import { config } from '@devmoods/config';
 
 import { sendEmailJob } from './jobs.js';
 import { postgres, redis } from './setup.js';

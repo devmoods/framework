@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 
-import { config } from '@devmoods/typed-config';
+import { config } from '@devmoods/config';
 import { type RequestHandler, type Request, type Response } from 'express';
 
 import { setRequestContext, useRequestContext } from './context.js';

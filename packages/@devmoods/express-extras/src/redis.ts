@@ -1,4 +1,4 @@
-import { config } from '@devmoods/typed-config';
+import { config } from '@devmoods/config';
 import { createClient } from 'redis';
 
 import { withTimeout } from './utils.js';
