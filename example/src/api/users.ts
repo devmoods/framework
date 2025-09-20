@@ -5,13 +5,14 @@ import {
   getLogger,
   hashPassword,
   IntegrityError,
+  rateLimit,
   sql,
   withTransaction,
 } from '@devmoods/express-extras';
 import { type } from 'arktype';
 
 import { sendEmailVerification } from './auth.js';
-import { postgres } from './setup.js';
+import { postgres, redis } from './setup.js';
 import { type DB } from '../types/db.gen.js';
 
 const logger = getLogger();
@@ -24,9 +25,15 @@ const userInput = type({
   name: 'string>=3',
 });
 
+export const userRateLimit: ReturnType<typeof rateLimit> = rateLimit(redis, {
+  max: 2,
+  windowSizeInSeconds: 3600,
+});
+
 router.post(
   '/',
   { request: userInput },
+  userRateLimit,
   withTransaction(postgres),
   async (req) => {
     const { email, password, name } = req.body;

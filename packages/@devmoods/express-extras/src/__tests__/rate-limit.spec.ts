@@ -43,5 +43,12 @@ test('rateLimit()', async () => {
   expect(response).toMatchResponse(429, expect.objectContaining({}));
   expect(response.headers['x-ratelimit-limit']).toEqual('2');
 
+  await middleware.clearAll();
+
+  response = await _request();
+  expect(response).toMatchResponse(200, expect.objectContaining({}));
+  expect(response.headers['x-ratelimit-limit']).toEqual('2');
+  expect(response.headers['x-ratelimit-remaining']).toEqual('1');
+
   await redis.close();
 });

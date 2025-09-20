@@ -32,11 +32,14 @@ export function rateLimit(
     getKey = (req) => req.ip || 'unknown',
   }: RateLimitOptions = {},
 ) {
+  const keyPrefix = `${config.REDIS_KEY_PREFIX}rate-limit:`;
+
   const handler: RequestHandler & {
     clear: (key: string) => Promise<void>;
+    clearAll: () => Promise<number>;
   } = async (req, res, next) => {
     try {
-      const key = `${config.REDIS_KEY_PREFIX}rate-limit:${getKey(req)}`;
+      const key = `${keyPrefix}${getKey(req)}`;
 
       // Use Redis to track requests
       const currentCount = await redis.get(key);
@@ -66,10 +69,36 @@ export function rateLimit(
   };
 
   const clear = async (key: string) => {
-    await redis.del(`rate-limit:${key}`);
+    await redis.del(`${keyPrefix}${key}`);
+  };
+
+  const clearAll = async () => {
+    let cursor = '0';
+    let deletedCount = 0;
+    const pattern = `${config.REDIS_KEY_PREFIX}rate-limit:*`;
+
+    do {
+      // Use SCAN instead of KEYS - non-blocking iteration
+      const result = await redis.scan(cursor, {
+        MATCH: pattern,
+        COUNT: 100, // Process in batches of 100
+      });
+
+      cursor = result.cursor;
+      const keys = result.keys;
+
+      if (keys.length > 0) {
+        // Use UNLINK instead of DEL - asynchronous deletion
+        await redis.unlink(keys);
+        deletedCount += keys.length;
+      }
+    } while (cursor !== '0');
+
+    return deletedCount;
   };
 
   handler.clear = clear;
+  handler.clearAll = clearAll;
 
   return handler;
 }
