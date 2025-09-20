@@ -1,6 +1,7 @@
 import { type FaktoryControl } from 'faktory-worker';
 
-import { createFaktoryWorker, createJobs, useJobId } from '../faktory.js';
+import { useJobId } from '../context.js';
+import { createFaktoryWorker, createJobs } from '../faktory.js';
 
 afterEach(() => {
   vi.resetAllMocks();

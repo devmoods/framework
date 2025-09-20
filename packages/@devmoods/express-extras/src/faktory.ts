@@ -1,14 +1,16 @@
-import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
 
 import { startTimer } from '@devmoods/observability';
 import { type JobFunction, create, type WorkerOptions } from 'faktory-worker';
 
+import {
+  JOB_ID_CONTEXT_KEY,
+  requestContext,
+  setRequestContext,
+} from './context.js';
 import { getLogger } from './logger.js';
 
 const logger = getLogger('faktory');
-
-const JOB_ID = 'jobId';
 
 export interface JobsOptions {
   queueName: string;
@@ -97,14 +99,7 @@ export interface FaktoryWorkerOptions<GlobalContext> {
   jobContext?: GlobalContext;
 }
 
-const context = new AsyncLocalStorage<Map<string, string>>();
-
-export function useJobId(): string | undefined {
-  const store = context.getStore();
-  if (store) {
-    return store.get(JOB_ID);
-  }
-}
+export { createFaktoryWorker as createJobWorker };
 
 export async function createFaktoryWorker<GlobalContext>({
   queueName,
@@ -142,11 +137,8 @@ export async function createFaktoryWorker<GlobalContext>({
             jobId,
           });
 
-          await context.run(new Map(), async () => {
-            const store = context.getStore();
-            if (store) {
-              store.set(JOB_ID, jobId);
-            }
+          await requestContext.run(new Map(), async () => {
+            setRequestContext(JOB_ID_CONTEXT_KEY, jobId);
             await next();
           });
 

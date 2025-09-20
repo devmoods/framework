@@ -5,7 +5,8 @@ import { v4 as uuid } from 'uuid';
 
 export const requestContext = new AsyncLocalStorage<Map<string, any>>();
 
-const REQUEST_ID = 'requestId';
+export const REQUEST_ID_CONTEXT_KEY = 'requestId';
+export const JOB_ID_CONTEXT_KEY = 'jobId';
 
 export interface RequestContextOptions {
   getRequestId?: (req: Request) => string | undefined;
@@ -20,7 +21,7 @@ export function withRequestContext({
   return (req, res, next) => {
     const requestId = getRequestId(req) || uuid();
     requestContext.run(new Map(), () => {
-      setRequestContext(REQUEST_ID, requestId);
+      setRequestContext(REQUEST_ID_CONTEXT_KEY, requestId);
       next();
     });
   };
@@ -50,7 +51,11 @@ export function setRequestContext<T>(key: string, value: T) {
  * Obtain the requestId from the current async request context.
  */
 export function useRequestId() {
-  return useRequestContext<string>(REQUEST_ID);
+  return useRequestContext<string>(REQUEST_ID_CONTEXT_KEY);
+}
+
+export function useJobId(): string | undefined {
+  return useRequestContext<string>(JOB_ID_CONTEXT_KEY);
 }
 
 export const ANONYMOUS_SESSION_KEY = 'anonymous-session';
