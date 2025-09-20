@@ -16,7 +16,7 @@
   "scripts": {
     "clean": "rm -rf dist",
     "lint": "eslint",
-    "test": "./test.sh",
+    "test": "NODE_ENV=test DOTENV_CONFIG_PATH=.env.test vitest",
     "test:coverage": "pnpm run test --coverage",
     "build": "pnpm run clean && tsc",
     "prepublishOnly": "pnpm run clean && pnpm run build"
@@ -36,6 +36,7 @@
   "devDependencies": {
     "@types/node": "24.5.2",
     "@types/supertest": "^6.0.3",
+    "dotenv": "^17.2.2",
     "supertest": "7.1.4",
     "ts-node": "10.9.2",
     "tsx": "^4.20.5",
@@ -44,8 +45,8 @@
     "vitest-fail-on-console": "^0.10.1"
   },
   "dependencies": {
-    "@devmoods/observability": "workspace:*",
     "@devmoods/config": "workspace:*",
+    "@devmoods/observability": "workspace:*",
     "@types/pg": "^8.15.5",
     "chalk": "^5.6.2",
     "commander": "^14.0.1",
