@@ -21,12 +21,13 @@ export type ConfigFromDefs<Ds> = {
 };
 
 export const t = {
-  string: () => ({ parse: (raw?: string) => raw ?? '' }) as Def<string>,
-  number: () =>
+  string: (defaultValue?: string) =>
+    ({ parse: (raw?: string) => raw ?? defaultValue ?? '' }) as Def<string>,
+  number: (defaultValue?: number) =>
     ({
       parse: (raw?: string) => {
-        if (raw == null || raw === '') {
-          return NaN;
+        if (raw == null || raw.trim() === '') {
+          return defaultValue ?? NaN;
         }
         const n = Number(raw);
         if (Number.isNaN(n)) {
@@ -35,11 +36,11 @@ export const t = {
         return n;
       },
     }) as Def<number>,
-  int: () =>
+  int: (defaultValue?: number) =>
     ({
       parse: (raw?: string) => {
-        if (raw == null || raw === '') {
-          throw new Error(`Expected int`);
+        if (raw == null || raw.trim() === '') {
+          return defaultValue ?? NaN;
         }
         const n = Number(raw);
         if (!Number.isInteger(n)) {
@@ -48,11 +49,11 @@ export const t = {
         return n;
       },
     }) as Def<number>,
-  boolean: () =>
+  boolean: (defaultValue?: boolean) =>
     ({
       parse: (raw?: string) => {
         if (raw == null) {
-          return false;
+          return defaultValue ?? false;
         }
         const v = raw.toLowerCase();
         if (['1', 'true', 'yes', 'y', 'on'].includes(v)) {
@@ -64,22 +65,30 @@ export const t = {
         throw new Error(`Expected boolean, got "${raw}"`);
       },
     }) as Def<boolean>,
-  json: <T>() =>
+  json: <T>(defaultValue?: T) =>
     ({
       parse: (raw?: string) => {
         if (!raw) {
+          if (defaultValue) {
+            return defaultValue;
+          }
           throw new Error(`Expected JSON`);
         }
         return JSON.parse(raw) as T;
       },
     }) as Def<T>,
-  enum: <U extends readonly string[]>(values: U) =>
+  enum: <U extends readonly string[]>(values: U, defaultValue?: U[number]) =>
     ({
       parse: (raw?: string) => {
-        if (!raw || !values.includes(raw as U[number])) {
-          throw new Error(`Expected one of ${values.join(', ')}, got "${raw}"`);
+        if (raw) {
+          if (!values.includes(raw as U[number])) {
+            throw new Error(
+              `Expected one of ${values.join(', ')}, got "${raw}"`,
+            );
+          }
+          return raw as U[number];
         }
-        return raw as U[number];
+        return defaultValue;
       },
     }) as Def<U[number]>,
 };
