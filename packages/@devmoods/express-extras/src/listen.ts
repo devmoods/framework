@@ -4,9 +4,9 @@ import { type Socket } from 'node:net';
 
 import { delay } from '@devmoods/fetch';
 import { startTimer } from '@devmoods/observability';
+import { config } from '@devmoods/typed-config';
 import { type Application } from 'express';
 
-import { config } from './config.js';
 import { BadRequest } from './errors.js';
 import { getLogger } from './logger.js';
 import { route } from './middleware.js';
@@ -16,9 +16,6 @@ import { validateQuery } from './validate.js';
 const logger = getLogger('http');
 
 const appTimer = startTimer();
-
-const READINESS_PERIOD = config.value.READINESS_PERIOD_MS;
-const GRACE_PERIOD = config.value.GRACE_PERIOD_MS;
 
 interface StoppableServer extends Server {
   inspect(): Record<string, any>;
@@ -113,7 +110,7 @@ export function createExpressServer(
   app: Application,
   options: ExpressServerOptions = {},
 ) {
-  const server = stoppable(http.createServer(app), GRACE_PERIOD);
+  const server = stoppable(http.createServer(app), config.GRACE_PERIOD_MS);
 
   let stopping = false;
 
@@ -127,7 +124,7 @@ export function createExpressServer(
 
     try {
       logger.info(`app shutting down due to ${signal}`);
-      await delay(READINESS_PERIOD + 1000);
+      await delay(config.READINESS_PERIOD_MS + 1000);
       await options.beforeShutdown?.();
       const gracefully = await server.stop();
       await options.onShutdown?.();

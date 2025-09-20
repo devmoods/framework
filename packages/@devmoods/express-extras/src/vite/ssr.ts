@@ -1,12 +1,12 @@
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 
+import { config } from '@devmoods/typed-config';
 import { type Middleware } from 'compose-middleware';
 import express, { type RequestHandler } from 'express';
 import { createServer as createViteServer, type Manifest } from 'vite';
 
 import { type EntryRenderFn, type SsrRenderOptions } from './types.js';
-import { config } from '../config.js';
 import { generateCsrfToken } from '../csrf.js';
 import { composeMiddleware, route, useCspNonce } from '../middleware.js';
 import { createFetchRequest } from '../webapi.js';
@@ -20,7 +20,7 @@ export interface SsrMiddlewareOptions<InitialData = unknown> {
 export async function createSsrMiddleware<InitialData = unknown>({
   root = process.cwd(),
   getInitialData,
-  useDevServer = config.value.VITE_USE_DEV_SERVER,
+  useDevServer = config.VITE_USE_DEV_SERVER,
 }: SsrMiddlewareOptions<InitialData> = {}) {
   const resolve = (p: string) => path.resolve(root, p);
 
@@ -74,7 +74,7 @@ export async function createSsrMiddleware<InitialData = unknown>({
             window.$RefreshSig$ = () => (type) => type
             window.__vite_plugin_react_preamble_installed__ = true
           `,
-          publicUrl: new URL(config.value.PUBLIC_URL),
+          publicUrl: new URL(config.PUBLIC_URL),
           csrfToken: generateCsrfToken(req, res),
         } satisfies SsrRenderOptions);
 

@@ -6,9 +6,10 @@ import {
   type AuthPasswordChangedMetadata,
   GoogleAuthProvider,
 } from '@devmoods/express-extras';
+import { config } from '@devmoods/typed-config';
 
 import { sendEmailJob } from './jobs.js';
-import { config, postgres, redis } from './setup.js';
+import { postgres, redis } from './setup.js';
 import {
   markUserEmailAsVerified,
   getUserById,
@@ -32,9 +33,9 @@ export const auth = createAuth({
   },
   providers: [
     GoogleAuthProvider({
-      clientId: config.value.GOOGLE_CLIENT_ID,
-      clientSecret: config.value.GOOGLE_CLIENT_SECRET,
-      redirectUri: `${config.value.PUBLIC_URL}/api/v1/auth/google/callback`,
+      clientId: config.GOOGLE_CLIENT_ID,
+      clientSecret: config.GOOGLE_CLIENT_SECRET,
+      redirectUri: `${config.PUBLIC_URL}/api/v1/auth/google/callback`,
       getOrCreateUserFromUserIdentifier: async (userIdentifier, profile) => {
         return getOrCreateUserByGoogleId(userIdentifier, profile);
       },
@@ -131,7 +132,7 @@ Hi ${user.name}!
 A password reset was requested for your account.
 
 Follow this link to reset the password:
-${config.value.PUBLIC_URL!}/auth/forgot/${temporaryToken}
+${config.PUBLIC_URL!}/auth/forgot/${temporaryToken}
 
 The link will expire in 1 hour.
 
@@ -149,7 +150,7 @@ export function passwordlessLoginTemplate(
 Hi ${user.name}!
 
 Use this link to login:
-${config.value.PUBLIC_URL}/auth/magic-link/${temporaryToken}
+${config.PUBLIC_URL}/auth/magic-link/${temporaryToken}
 
 You can also use this OTP to login:
 ${otp}
@@ -165,7 +166,7 @@ Hi ${user.name}!
 You recently created an account. Finish the
 registration by following this link:
 
-${config.value.PUBLIC_URL}/verify/email?token=${token}
+${config.PUBLIC_URL}/verify/email?token=${token}
 
 The link will expire in 1 hour.
   `;

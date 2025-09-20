@@ -1,8 +1,8 @@
 import * as os from 'node:os';
 
+import { config } from '@devmoods/typed-config';
 import * as Sentry from '@sentry/node';
 
-import { config } from './config.js';
 import { useAnonymousSession, useRequestId } from './context.js';
 
 export type LoggerContext = Record<string, any>;
@@ -73,7 +73,7 @@ export type Logger = ReturnType<typeof createLogger>;
 export function createLogger({
   name,
   getContext,
-  level = config.value.LOG_LEVEL,
+  level = config.LOG_LEVEL,
   output = process.stdout,
 }: LoggerOptions) {
   if (_loggers.has(name)) {

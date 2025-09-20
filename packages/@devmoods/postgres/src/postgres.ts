@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 
 import { startTimer } from '@devmoods/observability';
+import { config } from '@devmoods/typed-config';
 import * as pg from 'pg';
 import {
   type Pool,
@@ -183,7 +184,7 @@ export class Transaction extends Connection {
  */
 export function createPostgres({
   onError,
-  url = process.env.POSTGRES_URL ?? '',
+  url = config.POSTGRES_URL ?? '',
   ...postgresOptions
 }: PostgresOptions = {}) {
   const pools = new Map<string, Pool>();

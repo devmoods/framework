@@ -1,9 +1,9 @@
+import { config } from '@devmoods/typed-config';
 import { type Response, type Request } from 'express';
 import jwt from 'jsonwebtoken';
 import { v4 } from 'uuid';
 
 import { InvalidToken } from './errors.js';
-import { config } from '../config.js';
 import { type ValidationSchema } from '../validate.js';
 
 const ACCESS_TOKEN_COOKIE_NAME = 'access_token';
@@ -34,9 +34,9 @@ export type AccessToken = ReturnType<typeof createAccessToken>;
 export function createAccessToken(
   payload: any,
   version: string = '1',
-  secret = config.value.AUTH_SECRET,
+  secret = config.AUTH_JWT_SECRET,
 ) {
-  const expiresIn = config.value.AUTH_TOKEN_EXPIRES_IN;
+  const expiresIn = config.AUTH_TOKEN_EXPIRES;
   const token = jwt.sign({ v: version, ...payload }, secret, {
     expiresIn,
   });
@@ -48,7 +48,7 @@ export function createAccessToken(
  */
 export function decodeAccessToken(
   token: string,
-  secret = config.value.AUTH_SECRET,
+  secret = config.AUTH_JWT_SECRET,
 ) {
   try {
     const decoded = jwt.verify(token.trim(), secret);
@@ -125,7 +125,7 @@ export function setAccessTokenCookie(
   res: Response,
   token: string | null,
 ): void {
-  const sameSite = (config.value.AUTH_COOKIE_SAME_SITE || 'strict') as
+  const sameSite = (config.AUTH_COOKIE_SAME_SITE || 'strict') as
     | 'strict'
     | 'lax'
     | 'none';
@@ -138,7 +138,7 @@ export function setAccessTokenCookie(
     });
   } else {
     res.cookie(ACCESS_TOKEN_COOKIE_NAME, token, {
-      expires: new Date(Date.now() + config.value.AUTH_TOKEN_EXPIRES_IN * 1000),
+      expires: new Date(Date.now() + config.AUTH_TOKEN_EXPIRES * 1000),
       httpOnly: true,
       sameSite,
       secure: process.env.NODE_ENV === 'production',

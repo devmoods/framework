@@ -1,13 +1,13 @@
+import { config } from '@devmoods/typed-config';
 import * as nodemailer from 'nodemailer';
 
-import { config } from './config.js';
 import { getLogger } from './logger.js';
 
 const logger = getLogger('email');
 
 export interface EmailOptions {
   host?: string;
-  port?: string;
+  port?: string | number;
   user?: string;
   pass?: string;
   senderName?: string;
@@ -20,17 +20,17 @@ export interface SendEmailOptions extends nodemailer.SendMailOptions {
 }
 
 export function createEmail({
-  host = config.value.EMAIL_HOST,
-  port = config.value.EMAIL_PORT,
-  user = config.value.EMAIL_USER,
-  pass = config.value.EMAIL_PASS,
-  senderName = config.value.EMAIL_SENDER_NAME,
-  senderAddress = config.value.EMAIL_SENDER_ADDRESS,
+  host = config.EMAIL_HOST,
+  port = config.EMAIL_PORT,
+  user = config.EMAIL_USER,
+  pass = config.EMAIL_PASS,
+  senderName = config.EMAIL_SENDER_NAME,
+  senderAddress = config.EMAIL_SENDER_ADDRESS,
   onEmailSent,
 }: EmailOptions = {}) {
   const transporter = nodemailer.createTransport({
     host,
-    port: parseInt(port || '587', 10),
+    port: typeof port === 'number' ? port : parseInt(port || '587', 10),
     secure: false,
     auth: user && pass ? { user, pass } : undefined,
   });

@@ -4,10 +4,138 @@ export interface Config {}
 type Resolved<T> = { readonly [K in keyof T]: T[K] };
 
 let _loaded = false;
-const _config: any = null;
+let _config: any = null;
 
-export function loadConfig() {
+export type Parser<T> = (raw: string | undefined) => T;
+export interface Def<T> {
+  parse: Parser<T>;
+  default?: T;
+  required?: boolean;
+  env?: string;
+  description?: string;
+}
+export type Defs<T> = { [K in keyof T]-?: Def<T[K]> };
+
+export type ConfigFromDefs<Ds> = {
+  [K in keyof Ds]: Ds[K] extends Def<infer V> ? V : never;
+};
+
+export const t = {
+  string: () => ({ parse: (raw?: string) => raw ?? '' }) as Def<string>,
+  number: () =>
+    ({
+      parse: (raw?: string) => {
+        if (raw == null || raw === '') {
+          return NaN;
+        }
+        const n = Number(raw);
+        if (Number.isNaN(n)) {
+          throw new Error(`Expected number, got "${raw}"`);
+        }
+        return n;
+      },
+    }) as Def<number>,
+  int: () =>
+    ({
+      parse: (raw?: string) => {
+        if (raw == null || raw === '') {
+          throw new Error(`Expected int`);
+        }
+        const n = Number(raw);
+        if (!Number.isInteger(n)) {
+          throw new Error(`Expected int, got "${raw}"`);
+        }
+        return n;
+      },
+    }) as Def<number>,
+  boolean: () =>
+    ({
+      parse: (raw?: string) => {
+        if (raw == null) {
+          return false;
+        }
+        const v = raw.toLowerCase();
+        if (['1', 'true', 'yes', 'y', 'on'].includes(v)) {
+          return true;
+        }
+        if (['0', 'false', 'no', 'n', 'off'].includes(v)) {
+          return false;
+        }
+        throw new Error(`Expected boolean, got "${raw}"`);
+      },
+    }) as Def<boolean>,
+  json: <T>() =>
+    ({
+      parse: (raw?: string) => {
+        if (!raw) {
+          throw new Error(`Expected JSON`);
+        }
+        return JSON.parse(raw) as T;
+      },
+    }) as Def<T>,
+  enum: <U extends readonly string[]>(values: U) =>
+    ({
+      parse: (raw?: string) => {
+        if (!raw || !values.includes(raw as U[number])) {
+          throw new Error(`Expected one of ${values.join(', ')}, got "${raw}"`);
+        }
+        return raw as U[number];
+      },
+    }) as Def<U[number]>,
+};
+
+export const withDefault = <T>(d: Def<T>, value: T): Def<T> => ({
+  ...d,
+  default: value,
+});
+
+export function define<TShape extends Record<string, any>>(defs: Defs<TShape>) {
+  return defs;
+}
+
+// Merge helper that keeps types
+export function merge<TA, TB>(a: Defs<TA>, b: Defs<TB>): Defs<TA & TB>;
+export function merge<TA, TB, TC>(
+  a: Defs<TA>,
+  b: Defs<TB>,
+  c: Defs<TC>,
+): Defs<TA & TB & TC>;
+export function merge(...all: any[]) {
+  return Object.assign({}, ...all);
+}
+
+export function loadConfig<T extends Config>(
+  defs: Defs<T>,
+  source: Record<string, any> = process.env,
+) {
+  const out: any = {};
+  for (const key of Object.keys(defs) as (keyof T)[]) {
+    const d = defs[key];
+    const envName = d.env ?? (key as string);
+    const raw = source[envName];
+
+    let val: any;
+    try {
+      if (raw == null || raw === '') {
+        if ('default' in d) {
+          val = d.default;
+        } else if (d.required) {
+          throw new Error(`Missing required: ${envName}`);
+        } else {
+          val = d.parse(raw);
+        } // let parser decide (e.g., boolean default false)
+      } else {
+        val = d.parse(raw);
+      }
+    } catch (e: any) {
+      throw new Error(`Config ${String(key)} (${envName}): ${e.message}`);
+    }
+    out[key] = val;
+  }
+
+  _config = Object.freeze(out);
   _loaded = true;
+  return _config as Resolved<T>;
 }
 
 export const config: Readonly<Resolved<Config>> = new Proxy(

@@ -1,4 +1,5 @@
-import { config } from './config.js';
+import { config } from '@devmoods/typed-config';
+
 import { type RedisClient } from './redis.js';
 
 export interface CacheOptions {
@@ -24,7 +25,7 @@ export function createRedisCacheAdapter(
   redis: RedisClient,
   options: RedisCacheAdapterOptions = {},
 ): CacheAdapter {
-  const { keyPrefix = `${config.value.REDIS_KEY_PREFIX}cache:` } = options;
+  const { keyPrefix = `${config.REDIS_KEY_PREFIX}cache:` } = options;
   const withKeyPrefix = (key: string) => `${keyPrefix}${key}`;
 
   return {

@@ -12,6 +12,12 @@
         "default": "./dist/index.js"
       }
     },
+    "./config": {
+      "import": {
+        "types": "./dist/config.d.ts",
+        "default": "./dist/config.js"
+      }
+    },
     "./vite": {
       "import": {
         "types": "./dist/vite/vite.d.ts",
@@ -76,6 +82,7 @@
   "dependencies": {
     "@devmoods/fetch": "^4.2.0",
     "@devmoods/observability": "workspace:*",
+    "@devmoods/typed-config": "workspace:*",
     "@devmoods/postgres": "workspace:*",
     "@hey-api/openapi-ts": "^0.83.1",
     "@sentry/node": "^10.12.0",

@@ -1,21 +1,21 @@
 import { createHash, randomBytes } from 'node:crypto';
 
+import { config } from '@devmoods/typed-config';
 import { type RequestHandler, type Request, type Response } from 'express';
 
-import { config } from './config.js';
 import { setContext, useContext } from './context.js';
 import { Forbidden } from './errors.js';
 
 const ignoredMethods = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 const defaultCookieName = () => {
-  return config.value.NODE_ENV === 'production' && !config.value.CI
+  return config.NODE_ENV === 'production' && !config.CI
     ? '__Host-devmoods.x-csrf-token'
     : 'devmoods.x-csrf-token';
 };
 
 export const getCsrfSecret = () => {
-  const secret = config.value.CSRF_SECRET;
+  const secret = config.CSRF_SECRET;
   if (!secret) {
     throw new Error('CSRF_SECRET is not set');
   }

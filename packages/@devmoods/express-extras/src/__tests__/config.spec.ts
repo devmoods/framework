@@ -1,14 +1,5 @@
-import { extendConfig, config } from '../config.js';
+import { config } from '@devmoods/typed-config';
 
 test('config', () => {
-  expect(config.value).toBe(config.value);
-});
-
-test('config.extend', () => {
-  const appConfig = extendConfig({
-    FOO: 'BAR',
-  });
-
-  expect(appConfig.value.PORT).toEqual(0);
-  expect(appConfig.value.FOO).toBe('BAR');
+  expect(config).toBeDefined();
 });

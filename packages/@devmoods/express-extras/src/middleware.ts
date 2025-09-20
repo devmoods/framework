@@ -2,6 +2,7 @@ import * as crypto from 'node:crypto';
 import { type ServerResponse, type IncomingMessage } from 'node:http';
 
 import { startTimer } from '@devmoods/observability';
+import { config } from '@devmoods/typed-config';
 import { compose, type Middleware } from 'compose-middleware';
 import cookieParser from 'cookie-parser';
 import {
@@ -15,7 +16,6 @@ import {
 import helmet from 'helmet';
 
 import { type createAuth } from './auth.js';
-import { config } from './config.js';
 import {
   ANONYMOUS_SESSION_KEY,
   setContext,
@@ -248,7 +248,7 @@ export function setAnonymousCookie(): RequestHandler {
         maxAge: 365 * 24 * 60 * 60 * 1000,
         httpOnly: true,
         secure: process.env.NODE_ENV === 'production',
-        sameSite: config.value.AUTH_COOKIE_SAME_SITE as any,
+        sameSite: config.AUTH_COOKIE_SAME_SITE as any,
       });
     }
 

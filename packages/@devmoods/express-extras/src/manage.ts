@@ -1,13 +1,13 @@
 import { resolve } from 'node:path';
 
 import { generateDatabaseTypes, asCli } from '@devmoods/postgres';
+import { config } from '@devmoods/typed-config';
 import { createClient } from '@hey-api/openapi-ts';
 import { program } from 'commander';
 import { type Express } from 'express';
 
 import { hashPassword } from './auth.js';
 import { CLI } from './cli.js';
-import { config } from './config.js';
 import { parseRoutes, toOpenAPISpec } from './routes.js';
 
 type Command = typeof program.command;
@@ -75,11 +75,11 @@ export function registerDefaultCommands(app: Express | null) {
       .action(
         cli.wrap(async (options: { json: boolean }) => {
           if (options.json) {
-            console.log(JSON.stringify(config.value, null, 2));
+            console.log(JSON.stringify(config, null, 2));
             return;
           }
 
-          for (const [key, value] of Object.entries(config.value)) {
+          for (const [key, value] of Object.entries(config)) {
             cli.writeLine(`${key}=${value}\n`);
           }
         }),
@@ -128,7 +128,7 @@ export function registerDefaultCommands(app: Express | null) {
           try {
             await generateDatabaseTypes({
               outputPath: options.output,
-              connectionString: options.connection || config.value.POSTGRES_URL,
+              connectionString: options.connection || config.POSTGRES_URL,
             });
 
             cli.writeLine(

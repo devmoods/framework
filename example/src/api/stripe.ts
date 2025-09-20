@@ -4,17 +4,16 @@ import {
   csrf,
   getLogger,
 } from '@devmoods/express-extras';
+import { config } from '@devmoods/typed-config';
 import express from 'express';
 import Stripe from 'stripe';
-
-import { config } from './setup.js';
 
 const logger = getLogger();
 
 let _stripe: Stripe;
 export function getStripe() {
   if (!_stripe) {
-    _stripe = new Stripe(config.value.STRIPE_SECRET_KEY);
+    _stripe = new Stripe(config.STRIPE_SECRET_KEY);
   }
   return _stripe;
 }
@@ -48,7 +47,7 @@ export function createStripeWebhookRouter({
         event = stripe.webhooks.constructEvent(
           body as string,
           signature,
-          config.value.STRIPE_WEBHOOK_SECRET,
+          config.STRIPE_WEBHOOK_SECRET,
         );
         await processEvent(event);
         logger.info('stripe webhook processed', { event });

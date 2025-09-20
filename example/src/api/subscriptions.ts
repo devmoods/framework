@@ -1,8 +1,9 @@
 import { BadRequest, createRouter, getLogger } from '@devmoods/express-extras';
+import { config } from '@devmoods/typed-config';
 import { type } from 'arktype';
 
 import { auth } from './auth.js';
-import { config, postgres, redisCache } from './setup.js';
+import { postgres, redisCache } from './setup.js';
 import { getStripe } from './stripe.js';
 import { getUserByStripeCustomerId, updateStripeCustomer } from './users.js';
 
@@ -99,7 +100,7 @@ router.post(
     const checkout = await stripe.checkout.sessions.create({
       customer: stripeCustomerId,
       mode: 'subscription',
-      success_url: `${config.value.PUBLIC_URL}/`,
+      success_url: `${config.PUBLIC_URL}/`,
       line_items: [
         {
           price: price.providerId,

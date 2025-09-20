@@ -1,6 +1,6 @@
 import { createFetch } from '@devmoods/fetch';
+import { config } from '@devmoods/typed-config';
 
-import { config } from './config.js';
 import { getLogger } from './logger.js';
 
 const logger = getLogger('slack');
@@ -27,7 +27,7 @@ type Blocks = unknown[];
  * See https://api.slack.com/messaging/webhooks
  */
 export function createSlack({
-  webhookUrl = config.value.SLACK_WEBHOOK_URL,
+  webhookUrl = config.SLACK_WEBHOOK_URL,
   dryRun = process.env.NODE_ENV !== 'production',
 }: SlackOptions = {}) {
   const fetch = createFetch();

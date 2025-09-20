@@ -1,4 +1,5 @@
-import 'dotenv/config';
+// eslint-disable-next-line import/order
+import './config.js';
 
 import { execFileSync } from 'node:child_process';
 

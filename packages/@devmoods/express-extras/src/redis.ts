@@ -1,6 +1,6 @@
+import { config } from '@devmoods/typed-config';
 import { createClient } from 'redis';
 
-import { config } from './config.js';
 import { withTimeout } from './utils.js';
 
 export interface RedisOptions {
@@ -11,7 +11,7 @@ export interface RedisOptions {
 export type RedisClient = ReturnType<typeof createClient>;
 
 export function createRedis({
-  url = config.value.REDIS_URL,
+  url = config.REDIS_URL,
   onError,
 }: RedisOptions = {}): RedisClient {
   const client = createClient({ url });

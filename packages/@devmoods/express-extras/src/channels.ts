@@ -1,7 +1,7 @@
+import { config } from '@devmoods/typed-config';
 import { type StandardSchemaV1 } from '@standard-schema/spec';
 import { type Request, type Response } from 'express';
 
-import { config } from './config.js';
 import { requestContext } from './context.js';
 import { getLogger } from './logger.js';
 import { type RedisClient } from './redis.js';
@@ -68,7 +68,7 @@ export function createEventStream<
   Schema extends StandardSchemaV1,
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
 >(redis: RedisClient, schema: Schema) {
-  const keyPrefix = `${config.value.REDIS_KEY_PREFIX}events:`;
+  const keyPrefix = `${config.REDIS_KEY_PREFIX}events:`;
   const withKeyPrefix = (key: string) => `${keyPrefix}${key}`;
 
   const subscribers = new Set<() => void>();

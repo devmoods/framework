@@ -1,5 +1,6 @@
 import * as crypto from 'node:crypto';
 
+import { config } from '@devmoods/typed-config';
 import {
   type RequestHandler,
   type Response,
@@ -24,7 +25,6 @@ import {
   type AuthProviderContext,
   type DecodedTemporaryToken,
 } from './auth/types.js';
-import { config } from './config.js';
 import { setContext, useContext } from './context.js';
 import { Forbidden, NotFound, Unauthorized } from './errors.js';
 import { getLogger } from './logger.js';
@@ -61,7 +61,7 @@ export class RedisTokenStorage extends TokenStorage {
 
   constructor(
     redis: RedisClient,
-    keyPrefix = `${config.value.REDIS_KEY_PREFIX}auth:`,
+    keyPrefix = `${config.REDIS_KEY_PREFIX}auth:`,
   ) {
     super();
     this.redis = redis;
@@ -348,11 +348,7 @@ export function createAuth<UserModel extends AnyUser>({
   async function createOtp(user: UserModel) {
     const otp = crypto.randomInt(100000, 999999).toString();
 
-    await tokenStorage.set(
-      otp,
-      String(user.id),
-      config.value.AUTH_OTP_EXPIRES_IN,
-    );
+    await tokenStorage.set(otp, String(user.id), config.AUTH_OTP_EXPIRES);
 
     return otp;
   }
@@ -389,7 +385,7 @@ export function createAuth<UserModel extends AnyUser>({
       const randomBytes = crypto.randomBytes(32).toString('hex');
       const payload = { v: '1', uid: uid, r: randomBytes };
       const signature = crypto
-        .createHmac('sha256', config.value.AUTH_SECRET)
+        .createHmac('sha256', config.AUTH_JWT_SECRET)
         .update(JSON.stringify(payload))
         .digest('base64')
         .slice(0, 12);
@@ -405,7 +401,7 @@ export function createAuth<UserModel extends AnyUser>({
       await tokenStorage.set(
         temporaryToken,
         String(uid),
-        config.value.AUTH_TEMP_TOKEN_EXPIRES_IN,
+        config.AUTH_TEMP_TOKEN_EXPIRES,
       );
 
       return temporaryToken;
@@ -427,7 +423,7 @@ export function createAuth<UserModel extends AnyUser>({
     const decoded = decodeTemporaryToken(token);
 
     const expectedSignature = crypto
-      .createHmac('sha256', config.value.AUTH_SECRET)
+      .createHmac('sha256', config.AUTH_JWT_SECRET)
       .update(JSON.stringify(decoded.payload))
       .digest('base64')
       .slice(0, 12);
