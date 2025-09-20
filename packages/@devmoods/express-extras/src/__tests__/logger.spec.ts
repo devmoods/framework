@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Writable } from 'node:stream';
 
-import { requestContext, setContext } from '../context.js';
+import { requestContext, setRequestContext } from '../context.js';
 import {
   clearGlobalLoggerContext,
   createLogger,
@@ -139,7 +139,7 @@ test('logger default context', () => {
   }));
 
   requestContext.run(new Map(), () => {
-    setContext('requestId', '123');
+    setRequestContext('requestId', '123');
     logger.info('Hello World', { foo: 'bar' });
   });
 

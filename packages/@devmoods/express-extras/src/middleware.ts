@@ -18,8 +18,8 @@ import helmet from 'helmet';
 import { type createAuth } from './auth.js';
 import {
   ANONYMOUS_SESSION_KEY,
-  setContext,
-  useContext,
+  setRequestContext,
+  useRequestContext,
   withRequestContext,
 } from './context.js';
 import {
@@ -91,7 +91,7 @@ export interface BeforeMiddlewareOptions {
 
 const CSP_NONCE_KEY = 'csp-nonce';
 export function useCspNonce() {
-  return useContext<string>(CSP_NONCE_KEY) ?? '__CSP_NOT_SET__';
+  return useRequestContext<string>(CSP_NONCE_KEY) ?? '__CSP_NOT_SET__';
 }
 
 /**
@@ -226,7 +226,7 @@ export function notFound(): RequestHandler {
  */
 function setCspNonce(): RequestHandler {
   return function setCspNonceMiddleware(req, res, next) {
-    setContext(CSP_NONCE_KEY, crypto.randomBytes(16).toString('base64'));
+    setRequestContext(CSP_NONCE_KEY, crypto.randomBytes(16).toString('base64'));
     next();
   };
 }
@@ -253,7 +253,7 @@ export function setAnonymousCookie(): RequestHandler {
     }
 
     // Store sessionId in request context
-    setContext(ANONYMOUS_SESSION_KEY, sessionId);
+    setRequestContext(ANONYMOUS_SESSION_KEY, sessionId);
 
     next();
   };

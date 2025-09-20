@@ -25,7 +25,7 @@ import {
   type AuthProviderContext,
   type DecodedTemporaryToken,
 } from './auth/types.js';
-import { setContext, useContext } from './context.js';
+import { setRequestContext, useRequestContext } from './context.js';
 import { Forbidden, NotFound, Unauthorized } from './errors.js';
 import { getLogger } from './logger.js';
 import { type RedisClient } from './redis.js';
@@ -95,8 +95,9 @@ export function createAuth<UserModel extends AnyUser>({
   onUserLoggedIn,
   sessionTokenVersion = '1',
 }: AuthOptions<UserModel>): CreateAuth<UserModel> {
-  const useCurrentUser = () => useContext<UserModel>('currentUser');
-  const setCurrentUser = (user: UserModel) => setContext('currentUser', user);
+  const useCurrentUser = () => useRequestContext<UserModel>('currentUser');
+  const setCurrentUser = (user: UserModel) =>
+    setRequestContext('currentUser', user);
 
   const login = async (
     req: Request,

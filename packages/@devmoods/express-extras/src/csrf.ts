@@ -3,7 +3,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { config } from '@devmoods/typed-config';
 import { type RequestHandler, type Request, type Response } from 'express';
 
-import { setContext, useContext } from './context.js';
+import { setRequestContext, useRequestContext } from './context.js';
 import { Forbidden } from './errors.js';
 
 const ignoredMethods = new Set(['GET', 'HEAD', 'OPTIONS']);
@@ -56,12 +56,12 @@ export function csrf({
 const CSRF_CONTEXT_KEY = '@csrfConfig';
 
 export function setCsrfOptions(options: CsrfOptions) {
-  setContext(CSRF_CONTEXT_KEY, options);
+  setRequestContext(CSRF_CONTEXT_KEY, options);
 }
 
 function useCsrfOptions(): CsrfOptions {
   return (
-    useContext<CsrfOptions>(CSRF_CONTEXT_KEY) || {
+    useRequestContext<CsrfOptions>(CSRF_CONTEXT_KEY) || {
       exempt: true,
       cookieName: defaultCookieName(),
       sessionIdentifier: '',

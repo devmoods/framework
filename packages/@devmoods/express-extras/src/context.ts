@@ -20,10 +20,7 @@ export function withRequestContext({
   return (req, res, next) => {
     const requestId = getRequestId(req) || uuid();
     requestContext.run(new Map(), () => {
-      const store = requestContext.getStore();
-      if (store) {
-        store.set(REQUEST_ID, requestId);
-      }
+      setRequestContext(REQUEST_ID, requestId);
       next();
     });
   };
@@ -32,7 +29,7 @@ export function withRequestContext({
 /**
  * Return a value from the request context
  */
-export function useContext<T>(key: string): T | undefined {
+export function useRequestContext<T>(key: string): T | undefined {
   const store = requestContext.getStore();
   if (store) {
     return store.get(key);
@@ -42,7 +39,7 @@ export function useContext<T>(key: string): T | undefined {
 /**
  * Set a value on the request context
  */
-export function setContext<T>(key: string, value: T) {
+export function setRequestContext<T>(key: string, value: T) {
   const store = requestContext.getStore();
   if (store) {
     store.set(key, value);
@@ -53,10 +50,10 @@ export function setContext<T>(key: string, value: T) {
  * Obtain the requestId from the current async request context.
  */
 export function useRequestId() {
-  return useContext<string>(REQUEST_ID);
+  return useRequestContext<string>(REQUEST_ID);
 }
 
 export const ANONYMOUS_SESSION_KEY = 'anonymous-session';
 export function useAnonymousSession() {
-  return useContext<string | undefined>(ANONYMOUS_SESSION_KEY);
+  return useRequestContext<string | undefined>(ANONYMOUS_SESSION_KEY);
 }
