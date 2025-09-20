@@ -1,3 +1,111 @@
-test('', () => {
-  expect(true).toEqual(true);
+import {
+  define,
+  t,
+  loadConfig,
+  config,
+  type ConfigFromDefs,
+  resetConfig,
+  merge,
+} from '../index.js';
+
+declare module '../index.js' {
+  interface Config extends ConfigFromDefs<typeof cfg> {}
+}
+
+const appConfig = define({
+  NODE_ENV: t.string(),
+  PORT: t.number(3000),
+  NUMBER: t.number(),
+  HAS_FEATURE_A: t.boolean(false),
+  HAS_FEATURE_B: t.boolean(true),
+  AUTH_COOKIE_SAME_SITE: t.enum(['strict', 'lax', 'none'], 'none'),
+});
+
+const libConfig = define({
+  POSTGRES_URL: t.string(),
+});
+
+const cfg = merge(appConfig, libConfig);
+
+beforeEach(() => {
+  resetConfig();
+});
+
+test('config', () => {
+  expect(() => config.NODE_ENV).toThrow();
+  expect(Object.keys(config)).toEqual([]);
+
+  // eslint-disable-next-line no-prototype-builtins
+  expect(() => config.hasOwnProperty('NODE_ENV')).toThrow();
+
+  loadConfig(cfg, {});
+
+  // eslint-disable-next-line no-prototype-builtins
+  expect(config.hasOwnProperty('NODE_ENV')).toEqual(true);
+
+  expect(config.NODE_ENV).toEqual('');
+  expect(config.PORT).toEqual(3000);
+  expect(config.NUMBER).toEqual(NaN);
+
+  expect(JSON.parse(JSON.stringify(config))).toEqual({
+    NODE_ENV: '',
+    PORT: 3000,
+    NUMBER: null,
+    AUTH_COOKIE_SAME_SITE: 'none',
+    HAS_FEATURE_A: false,
+    HAS_FEATURE_B: true,
+    POSTGRES_URL: '',
+  });
+});
+
+test('resetConfig', () => {
+  expect(() =>
+    loadConfig(cfg, {
+      AUTH_COOKIE_SAME_SITE: 'invalid',
+    }),
+  ).toThrow(
+    'Config AUTH_COOKIE_SAME_SITE (AUTH_COOKIE_SAME_SITE): Expected one of strict, lax, none, got "invalid"',
+  );
+
+  expect(() =>
+    loadConfig(cfg, {
+      PORT: 'invalid',
+    }),
+  ).toThrow('Config PORT (PORT): Expected number, got "invalid"');
+
+  expect(() =>
+    loadConfig(cfg, {
+      HAS_FEATURE_A: 'invalid',
+    }),
+  ).toThrow(
+    'Config HAS_FEATURE_A (HAS_FEATURE_A): Expected boolean, got "invalid"',
+  );
+
+  loadConfig(cfg, {
+    PORT: '4000',
+    HAS_FEATURE_A: 'yes',
+    HAS_FEATURE_B: 'no',
+    AUTH_COOKIE_SAME_SITE: 'lax',
+  });
+  expect(config.PORT).toEqual(4000);
+  expect(config.HAS_FEATURE_A).toEqual(true);
+  expect(config.HAS_FEATURE_B).toEqual(false);
+  expect(config.AUTH_COOKIE_SAME_SITE).toEqual('lax');
+});
+
+test('proxy behaviour', () => {
+  expect('NODE_ENV' in config).toEqual(false);
+  expect(Object.getOwnPropertyDescriptor(config, 'NODE_ENV')).toEqual(
+    undefined,
+  );
+
+  loadConfig(cfg);
+  expect('NODE_ENV' in config).toEqual(true);
+  expect(Object.getOwnPropertyDescriptor(config, 'NODE_ENV')).toEqual({
+    configurable: true,
+    enumerable: true,
+    writable: false,
+    value: 'test',
+  });
+  expect(Object.getOwnPropertyDescriptor(config, 'INVALID')).toEqual(undefined);
 });

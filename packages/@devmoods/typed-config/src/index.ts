@@ -9,8 +9,6 @@ let _config: any = null;
 export type Parser<T> = (raw: string | undefined) => T;
 export interface Def<T> {
   parse: Parser<T>;
-  default?: T;
-  required?: boolean;
   env?: string;
   description?: string;
 }
@@ -27,7 +25,7 @@ export const t = {
     ({
       parse: (raw?: string) => {
         if (raw == null || raw.trim() === '') {
-          return defaultValue ?? NaN;
+          return Number(defaultValue);
         }
         const n = Number(raw);
         if (Number.isNaN(n)) {
@@ -36,24 +34,11 @@ export const t = {
         return n;
       },
     }) as Def<number>,
-  int: (defaultValue?: number) =>
-    ({
-      parse: (raw?: string) => {
-        if (raw == null || raw.trim() === '') {
-          return defaultValue ?? NaN;
-        }
-        const n = Number(raw);
-        if (!Number.isInteger(n)) {
-          throw new Error(`Expected int, got "${raw}"`);
-        }
-        return n;
-      },
-    }) as Def<number>,
   boolean: (defaultValue?: boolean) =>
     ({
       parse: (raw?: string) => {
         if (raw == null) {
-          return defaultValue ?? false;
+          return Boolean(defaultValue);
         }
         const v = raw.toLowerCase();
         if (['1', 'true', 'yes', 'y', 'on'].includes(v)) {
@@ -65,18 +50,6 @@ export const t = {
         throw new Error(`Expected boolean, got "${raw}"`);
       },
     }) as Def<boolean>,
-  json: <T>(defaultValue?: T) =>
-    ({
-      parse: (raw?: string) => {
-        if (!raw) {
-          if (defaultValue) {
-            return defaultValue;
-          }
-          throw new Error(`Expected JSON`);
-        }
-        return JSON.parse(raw) as T;
-      },
-    }) as Def<T>,
   enum: <U extends readonly string[]>(values: U, defaultValue?: U[number]) =>
     ({
       parse: (raw?: string) => {
@@ -92,11 +65,6 @@ export const t = {
       },
     }) as Def<U[number]>,
 };
-
-export const withDefault = <T>(d: Def<T>, value: T): Def<T> => ({
-  ...d,
-  default: value,
-});
 
 export function define<TShape extends Record<string, any>>(defs: Defs<TShape>) {
   return defs;
@@ -125,17 +93,7 @@ export function loadConfig<T extends Config>(
 
     let val: any;
     try {
-      if (raw == null || raw === '') {
-        if ('default' in d) {
-          val = d.default;
-        } else if (d.required) {
-          throw new Error(`Missing required: ${envName}`);
-        } else {
-          val = d.parse(raw);
-        } // let parser decide (e.g., boolean default false)
-      } else {
-        val = d.parse(raw);
-      }
+      val = d.parse(raw);
     } catch (e: any) {
       throw new Error(`Config ${String(key)} (${envName}): ${e.message}`);
     }
@@ -145,6 +103,11 @@ export function loadConfig<T extends Config>(
   _config = Object.freeze(out);
   _loaded = true;
   return _config as Resolved<T>;
+}
+
+export function resetConfig() {
+  _loaded = false;
+  _config = null;
 }
 
 export const config: Readonly<Resolved<Config>> = new Proxy(
@@ -187,27 +150,3 @@ export const config: Readonly<Resolved<Config>> = new Proxy(
     },
   },
 );
-
-export function readEnv(key: string): string | undefined;
-export function readEnv(key: string, defaultValue: string): string;
-export function readEnv(
-  key: string,
-  defaultValue?: string,
-): string | undefined {
-  const value = process.env[key];
-  return value ?? defaultValue;
-}
-
-readEnv.number = readEnvNumber;
-readEnv.boolean = readEnvBoolean;
-
-function readEnvNumber(key: string, defaultValue: number): number {
-  const str = readEnv(key, `${defaultValue}`);
-  return parseFloat(str);
-}
-
-function readEnvBoolean(key: string, defaultValue: boolean): boolean {
-  return ['true', '1', 't'].includes(
-    readEnv(key, `${defaultValue}`).toLowerCase(),
-  );
-}
