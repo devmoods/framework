@@ -2,9 +2,9 @@ import * as http from 'node:http';
 import { type RequestListener, type Server } from 'node:http';
 import { type Socket } from 'node:net';
 
+import { config } from '@devmoods/config';
 import { delay } from '@devmoods/fetch';
 import { startTimer } from '@devmoods/observability';
-import { config } from '@devmoods/config';
 import { type Application } from 'express';
 
 import { BadRequest } from './errors.js';

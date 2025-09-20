@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 
-import { startTimer } from '@devmoods/observability';
 import { config } from '@devmoods/config';
+import { startTimer } from '@devmoods/observability';
 import * as pg from 'pg';
 import {
   type Pool,

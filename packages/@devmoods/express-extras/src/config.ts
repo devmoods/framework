@@ -1,5 +1,5 @@
-import { postgresConfig } from '@devmoods/postgres';
 import { define, merge, t } from '@devmoods/config';
+import { postgresConfig } from '@devmoods/postgres';
 
 declare module '@devmoods/config' {
   interface Config extends ConfigFromDefs<typeof app> {}

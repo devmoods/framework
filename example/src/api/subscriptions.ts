@@ -1,5 +1,5 @@
-import { BadRequest, createRouter, getLogger } from '@devmoods/express-extras';
 import { config } from '@devmoods/config';
+import { BadRequest, createRouter, getLogger } from '@devmoods/express-extras';
 import { type } from 'arktype';
 
 import { auth } from './auth.js';

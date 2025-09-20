@@ -46,7 +46,7 @@
   "scripts": {
     "clean": "rm -rf dist",
     "lint": "eslint",
-    "test": "./test.sh",
+    "test": "NODE_ENV=test DOTENV_CONFIG_PATH=.env.test vitest",
     "build": "pnpm run clean && tsc",
     "prepublishOnly": "pnpm run clean && pnpm run build"
   },
