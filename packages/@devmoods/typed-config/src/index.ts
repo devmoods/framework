@@ -164,8 +164,26 @@ export const config: Readonly<Resolved<Config>> = new Proxy(
       }
       return Reflect.ownKeys(_config);
     },
-    getOwnPropertyDescriptor() {
-      return { configurable: false, enumerable: true };
+    getOwnPropertyDescriptor(_, prop) {
+      if (!_loaded) {
+        return undefined;
+      }
+      // Check if property exists in the actual config
+      if (prop in _config) {
+        return {
+          configurable: true,
+          enumerable: true,
+          writable: false,
+          value: _config[prop],
+        };
+      }
+      return undefined;
+    },
+    has(_, prop) {
+      if (!_loaded) {
+        return false;
+      }
+      return prop in _config;
     },
   },
 );
