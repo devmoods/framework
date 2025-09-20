@@ -13,6 +13,7 @@ export function createTransactionWrapper(wrapped: {
         await wrapped.transaction(async () => {
           await run(context);
           throw new RollbackError();
+          /* c8 ignore next 1 */
         });
       } catch (error) {
         if (error instanceof RollbackError) {

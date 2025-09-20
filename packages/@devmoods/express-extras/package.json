@@ -21,7 +21,7 @@
     "./vite": {
       "import": {
         "types": "./dist/vite/vite.d.ts",
-        "default": "./dist/vite.js"
+        "default": "./dist/vite/index.js"
       }
     },
     "./vite/ssr": {
@@ -47,6 +47,7 @@
     "clean": "rm -rf dist",
     "lint": "eslint",
     "test": "NODE_ENV=test DOTENV_CONFIG_PATH=.env.test vitest",
+    "test:coverage": "pnpm run test --coverage",
     "build": "pnpm run clean && tsc",
     "prepublishOnly": "pnpm run clean && pnpm run build"
   },

@@ -45,3 +45,19 @@ test('email', async () => {
 
   expect(outbox.length).toEqual(6);
 });
+
+test('createEmail missing sender name or address', () => {
+  expect(() => createEmail()).toThrow('Email: missing sender name or address');
+});
+
+test('createEmail missing sender address', () => {
+  expect(() => createEmail({ senderName: 'Test' })).toThrow(
+    'Email: missing sender name or address',
+  );
+});
+
+test('createEmail missing sender name', () => {
+  expect(() => createEmail({ senderAddress: 'test@example.com' })).toThrow(
+    'Email: missing sender name or address',
+  );
+});

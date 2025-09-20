@@ -1,7 +1,7 @@
+/* c8 ignore next 100 */
 export * from '@devmoods/observability';
 export * from '@devmoods/postgres';
 
-/* c8 ignore next 100 */
 export * from './auth.js';
 export * from './cache.js';
 export * from './cookie-consent.js';

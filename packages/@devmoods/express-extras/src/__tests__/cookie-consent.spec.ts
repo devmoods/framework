@@ -26,4 +26,10 @@ test('cookieConsent', async () => {
   });
   expect(response.status).toBe(200);
   expect(response.body).toEqual({ consents: ['analytics'] });
+
+  response = await agent.post('/').send({
+    consents: [],
+  });
+  expect(response.status).toBe(200);
+  expect(response.body).toEqual({ consents: [] });
 });
