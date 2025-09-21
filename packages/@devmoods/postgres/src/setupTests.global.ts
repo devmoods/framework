@@ -1,3 +1,5 @@
+/* c8 ignore start */
+
 import { loadConfig } from '@devmoods/config';
 
 import { postgresConfig } from './config.js';
@@ -16,3 +18,4 @@ export async function setup() {
 }
 
 export async function teardown() {}
+/* c8 ignore stop */

@@ -6,4 +6,5 @@ declare module '@devmoods/config' {
 
 export const postgresConfig = define({
   POSTGRES_URL: t.string(),
+  POSTGRES_PRINT_SQL: t.boolean(false),
 });

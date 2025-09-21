@@ -77,7 +77,7 @@ export class Connection {
     duration: number,
   ) {
     if (this.options.onLogStatement) {
-      return this.options.onLogStatement(text, values, duration);
+      this.options.onLogStatement(text, values, duration);
     }
 
     if (this.options.logSql) {
@@ -185,6 +185,8 @@ export class Transaction extends Connection {
 export function createPostgres({
   onError,
   url = config.POSTGRES_URL ?? '',
+  logSql = config.POSTGRES_PRINT_SQL ?? false,
+  onLogStatement,
   ...postgresOptions
 }: PostgresOptions = {}) {
   const pools = new Map<string, Pool>();
@@ -223,7 +225,8 @@ export function createPostgres({
     try {
       const result = await callback(
         new Connection(client, {
-          onLogStatement: postgresOptions.onLogStatement,
+          onLogStatement,
+          logSql,
         }),
       );
       return result;
@@ -272,7 +275,8 @@ export function createPostgres({
     // Start a new top-level transaction
     const client = await getCurrentPool().connect();
     const txConnection = new Transaction(client, {
-      onLogStatement: postgresOptions.onLogStatement,
+      onLogStatement,
+      logSql,
     });
     try {
       await txConnection.query('BEGIN');

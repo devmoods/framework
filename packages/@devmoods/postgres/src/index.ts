@@ -1,5 +1,4 @@
-/* c8 ignore next 5 */
-
+/* c8 ignore next 100 */
 export * from './config.js';
 export * from './postgres.js';
 export * from './sql.js';

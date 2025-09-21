@@ -1,7 +1,4 @@
-import {
-  IntegrityError,
-  createPostgres,
-} from '../postgres.js';
+import { IntegrityError, createPostgres } from '../postgres.js';
 import { sql } from '../sql.js';
 
 let postgres: ReturnType<typeof createPostgres>;
@@ -237,4 +234,26 @@ test('postgres.transaction', async () => {
   });
 
   expect((await postgres.all(sql`SELECT * FROM posts`)).length).toEqual(2);
+});
+
+test('postgres.logSql', async () => {
+  const onLogStatement = vi.fn();
+  // eslint-disable-next-line @typescript-eslint/no-shadow
+  const postgres = createPostgres({
+    logSql: true,
+    onLogStatement,
+  });
+
+  const consoleLog = vi.spyOn(console, 'log');
+
+  await postgres.query('DROP TABLE IF EXISTS posts');
+  await postgres.query(
+    'CREATE TABLE posts (id serial primary key, title varchar(255))',
+  );
+
+  await postgres.query(sql`SELECT * FROM posts`);
+  expect(onLogStatement).toHaveBeenCalledTimes(3);
+  expect(consoleLog).toHaveBeenCalledTimes(3);
+
+  await postgres.end();
 });
