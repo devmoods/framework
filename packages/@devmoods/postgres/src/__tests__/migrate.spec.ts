@@ -26,7 +26,6 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-  await postgres.clear(false);
   await postgres.clear(true);
 });
 
@@ -49,7 +48,7 @@ test('migrate.getMigrations', async () => {
 
   const migrations = await migrator.getMigrations();
 
-  expect(migrations.length).toEqual(3);
+  expect(migrations.length).toEqual(4);
   expect(migrations[0].name).toEqual('a');
   expect(migrations[0].version).toEqual(1);
 
@@ -58,6 +57,9 @@ test('migrate.getMigrations', async () => {
 
   expect(migrations[2].name).toEqual('c');
   expect(migrations[2].version).toEqual(3);
+
+  expect(migrations[3].name).toEqual('d');
+  expect(migrations[3].version).toEqual(4);
 });
 
 test('migrate.run', async () => {
@@ -67,10 +69,13 @@ test('migrate.run', async () => {
   await expect(migrator.runMigrations('invalid')).rejects.toThrow();
 
   let version = await migrator.runMigrations('up');
-  expect(version).toEqual(3);
+  expect(version).toEqual(4);
 
   // No-op when running two many ups
   version = await migrator.runMigrations('up');
+  expect(version).toEqual(4);
+
+  version = await migrator.runMigrations('down');
   expect(version).toEqual(3);
 
   version = await migrator.runMigrations('down');
@@ -133,6 +138,7 @@ test('asCli', async () => {
   program.exitOverride();
   expect(program.commands.length).toEqual(4);
 
+  await program.parseAsync(['node', 'migrate', 'init']);
   await program.parseAsync(['node', 'migrate', 'init']);
   await program.parseAsync(['node', 'migrate', 'up']);
   await program.parseAsync(['node', 'migrate', 'down']);
