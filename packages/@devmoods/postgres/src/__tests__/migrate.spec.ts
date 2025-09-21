@@ -9,8 +9,6 @@ import { createPostgres } from '../postgres.js';
 let postgres: ReturnType<typeof createPostgres>;
 let migrator: Migrator;
 
-const TMP_PATH = '/tmp/devmoods-postgres-migrations';
-
 beforeAll(async () => {
   postgres = createPostgres({
     url: 'postgresql://localhost:5432/express_extras_migrations',
@@ -109,9 +107,10 @@ test('migrate.create', async () => {
 });
 
 test('migrate empty', async () => {
-  fs.rmSync(TMP_PATH, { recursive: true, force: true });
+  await using pathToMigrations =
+    await fs.promises.mkdtempDisposable('migrations');
   // eslint-disable-next-line @typescript-eslint/no-shadow
-  const migrator = new Migrator({ pathToMigrations: TMP_PATH });
+  const migrator = new Migrator({ pathToMigrations: pathToMigrations.path });
   await migrator.init();
   await migrator.create('foo', 'sql');
   const migrations = await migrator.getMigrations();
