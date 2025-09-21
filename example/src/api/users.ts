@@ -85,7 +85,7 @@ async function _findUserByAttribute(
     >
   >(sql`
     SELECT
-      users.id::text,
+      users.id,
       users.email,
       users.name,
       users.password,
@@ -117,10 +117,26 @@ async function _findUserByAttribute(
   };
 }
 
+export function getUserById(id: string) {
+  return _findUserByAttribute('id', id);
+}
+
+export function getUserByEmail(email: string) {
+  return _findUserByAttribute('email', email);
+}
+
+export async function getUserAndPasswordByEmail(email: string) {
+  const user = await getUserByEmail(email);
+  return [user, (user.password ?? '').trim()] as const;
+}
+
 type AtLeast<T, K extends keyof T> = Partial<T> & Pick<T, K>;
 
+/**
+ * Create a new user
+ */
 export async function createUser(input: AtLeast<User, 'email' | 'password'>) {
-  const user = await postgres.transaction(async () => {
+  return postgres.transaction(async () => {
     try {
       const { id } = await postgres.get<Pick<DB['users'], 'id'>>(sql`
         INSERT INTO users ${sql.spreadInsert({
@@ -141,70 +157,47 @@ export async function createUser(input: AtLeast<User, 'email' | 'password'>) {
       throw error;
     }
   });
-
-  return user;
-}
-
-export function getUserById(id: string) {
-  return _findUserByAttribute('id', id);
-}
-
-export function getUserByEmail(email: string) {
-  return _findUserByAttribute('email', email);
-}
-
-export async function getUserAndPasswordByEmail(email: string) {
-  const user = await getUserByEmail(email);
-  return [user, (user.password ?? '').trim()] as const;
 }
 
 /**
- * Mark a user's email as verified.
- */
-export async function markUserEmailAsVerified(userId: string) {
-  const now = new Date();
-  await postgres.query(sql`
-    UPDATE users SET email_verified_at = ${now}, updated_at = ${now} 
-    WHERE id = ${userId} AND email_verified_at IS NULL
-  `);
-}
-
-/**
- * Update a user's password.
+ * Update a user
  */
 export async function updateUser(
   userId: string,
-  data: Partial<Pick<DB['users'], 'password' | 'google_id' | 'name'>>,
+  data: Partial<DB['users']>,
 ): Promise<void> {
   const result = await postgres.query(sql`
     UPDATE users
     SET ${sql.spreadUpdate({
       ...data,
-      updated_at: new Date(),
+      updated_at: data.updated_at ?? new Date(),
     })}
     WHERE id = ${userId}
   `);
 
   if (result.rowCount === 0) {
-    throw new Error('Failed to update password');
+    throw new Error('Failed to update user');
   }
 }
 
+/**
+ * Mark a user's email as verified.
+ */
+export function markUserEmailAsVerified(userId: string) {
+  return updateUser(userId, {
+    email_verified_at: new Date(),
+  });
+}
+
 export async function setLastLoginAt(
-  userId: string | number,
+  userId: string,
   metadata: { ip: string; userAgent: string },
 ) {
-  const now = new Date();
-  await postgres.query(sql`
-    UPDATE users
-    SET ${sql.spreadUpdate({
-      last_login_at: now,
-      last_login_ip: metadata.ip,
-      last_login_user_agent: metadata.userAgent,
-      updated_at: now,
-    })}
-    WHERE id = ${userId}
-  `);
+  return updateUser(userId, {
+    last_login_at: new Date(),
+    last_login_ip: metadata.ip,
+    last_login_user_agent: metadata.userAgent,
+  });
 }
 
 interface SubscriptionData {
@@ -218,23 +211,14 @@ interface SubscriptionData {
 }
 
 export async function updateStripeCustomer(
-  userId: string | number,
+  userId: string,
   stripeCustomerId: string,
   subscriptionData: SubscriptionData | null,
 ): Promise<void> {
-  const result = await postgres.query(sql`
-    UPDATE users
-    SET ${sql.spreadUpdate({
-      stripe_customer_id: stripeCustomerId,
-      stripe_subscription: subscriptionData,
-      updated_at: new Date(),
-    })}
-    WHERE id = ${userId}
-  `);
-
-  if (result.rowCount === 0) {
-    throw new Error('Failed to update subscription data');
-  }
+  return updateUser(userId, {
+    stripe_customer_id: stripeCustomerId,
+    stripe_subscription: subscriptionData,
+  });
 }
 
 export function getUserByStripeCustomerId(stripeCustomerId: string) {
@@ -245,23 +229,25 @@ export async function getOrCreateUserByGoogleId(
   googleId: string,
   profile: { fullName: string; email: string },
 ) {
-  try {
-    const user = await _findUserByAttribute('google_id', googleId);
-    await updateUser(user.id, {
-      google_id: googleId,
-      name: profile.fullName,
-    });
-    return user;
-  } catch (error) {
-    if (!(error instanceof DoesNotExistError)) {
-      throw error;
+  return postgres.transaction(async () => {
+    try {
+      const user = await _findUserByAttribute('google_id', googleId);
+      await updateUser(user.id, {
+        google_id: googleId,
+        name: profile.fullName,
+      });
+      return user;
+    } catch (error) {
+      if (!(error instanceof DoesNotExistError)) {
+        throw error;
+      }
+      return createUser({
+        email: profile.email,
+        password: '',
+        googleId: googleId,
+        name: profile.fullName,
+        isEmailVerified: true,
+      });
     }
-    return createUser({
-      email: profile.email,
-      password: '',
-      googleId: googleId,
-      name: profile.fullName,
-      isEmailVerified: true,
-    });
-  }
+  });
 }
