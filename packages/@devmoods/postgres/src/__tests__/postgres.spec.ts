@@ -1,26 +1,27 @@
-import { IntegrityError, createPostgres } from '../postgres.js';
+import { IntegrityError } from '../postgres.js';
 import { sql } from '../sql.js';
-
-let postgres: ReturnType<typeof createPostgres>;
-beforeAll(() => {
-  postgres = createPostgres();
-});
-
-afterAll(async () => {
-  await postgres.end();
-});
+import { createTestPostgres } from './utils.js';
 
 test('postgres select 1', async () => {
+  await using handle = createTestPostgres();
+  const { postgres } = handle;
+
   const result = await postgres.query<{ n: number }>('SELECT 1 AS n');
   expect(result.rows[0].n).toEqual(1);
 });
 
 test('postgres select 1::text', async () => {
+  await using handle = createTestPostgres();
+  const { postgres } = handle;
+
   const result = await postgres.query<{ n: string }>('SELECT 1::text AS n');
   expect(result.rows[0].n).toEqual('1');
 });
 
 test('postgres.query', async () => {
+  await using handle = createTestPostgres();
+  const { postgres } = handle;
+
   await postgres.query('DROP TABLE IF EXISTS posts');
   await postgres.query(
     'CREATE TABLE posts (id serial primary key, title varchar(255))',
@@ -46,6 +47,9 @@ test('postgres.query', async () => {
 });
 
 test('postgres.newPool', async () => {
+  await using handle = createTestPostgres();
+  const { postgres } = handle;
+
   expect(postgres.getCurrentPool().options).toEqual(
     expect.objectContaining({
       connectionString: 'postgresql://localhost:5432/express_extras_test',
@@ -65,6 +69,9 @@ test('postgres.newPool', async () => {
 });
 
 test('postgres.transaction', async () => {
+  await using handle = createTestPostgres();
+  const { postgres } = handle;
+
   await postgres.query('DROP TABLE IF EXISTS posts');
   await postgres.query(
     'CREATE TABLE posts (id serial primary key, title varchar(255))',
@@ -84,6 +91,9 @@ test('postgres.transaction', async () => {
 });
 
 test('postgres.get', async () => {
+  await using handle = createTestPostgres();
+  const { postgres } = handle;
+
   await postgres.query('DROP TABLE IF EXISTS posts');
   await postgres.query(
     'CREATE TABLE posts (id serial primary key, title varchar(255))',
@@ -108,6 +118,9 @@ test('postgres.get', async () => {
 });
 
 test('postgres.first', async () => {
+  await using handle = createTestPostgres();
+  const { postgres } = handle;
+
   await postgres.query('DROP TABLE IF EXISTS posts');
   await postgres.query(
     'CREATE TABLE posts (id serial primary key, title varchar(255))',
@@ -132,6 +145,9 @@ test('postgres.first', async () => {
 });
 
 test('postgres.all', async () => {
+  await using handle = createTestPostgres();
+  const { postgres } = handle;
+
   await postgres.query('DROP TABLE IF EXISTS posts');
   await postgres.query(
     sql`CREATE TABLE posts (id serial primary key, title varchar(255))`,
@@ -160,6 +176,9 @@ test('postgres.all', async () => {
 });
 
 test('postgres.insert', async () => {
+  await using handle = createTestPostgres();
+  const { postgres } = handle;
+
   await postgres.query(sql`DROP TABLE IF EXISTS posts`);
   await postgres.query(sql`
     CREATE TABLE posts (
@@ -187,6 +206,9 @@ test('postgres.insert', async () => {
 });
 
 test('postgres.transaction', async () => {
+  await using handle = createTestPostgres();
+  const { postgres } = handle;
+
   await postgres.query(sql`DROP TABLE IF EXISTS posts`);
   await postgres.query(sql`
     CREATE TABLE posts (
@@ -240,11 +262,12 @@ test('postgres.transaction', async () => {
 
 test('postgres.logSql', async () => {
   const onLogStatement = vi.fn();
-  // eslint-disable-next-line @typescript-eslint/no-shadow
-  const postgres = createPostgres({
+
+  await using handle = createTestPostgres({
     logSql: true,
     onLogStatement,
   });
+  const { postgres } = handle;
 
   const consoleLog = vi.spyOn(console, 'log');
 
@@ -256,6 +279,4 @@ test('postgres.logSql', async () => {
   await postgres.query(sql`SELECT * FROM posts`);
   expect(onLogStatement).toHaveBeenCalledTimes(3);
   expect(consoleLog).toHaveBeenCalledTimes(3);
-
-  await postgres.end();
 });
