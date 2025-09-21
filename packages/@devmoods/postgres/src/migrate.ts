@@ -299,7 +299,9 @@ function notNullOrUndefined<T>(x: T | null | undefined): x is T {
 
 // CLI interface for integration with express-extras
 export interface PostgresCLI {
-  wrap(action: (...args: any[]) => void | Promise<void>): (...args: any[]) => Promise<void>;
+  wrap(
+    action: (...args: any[]) => void | Promise<void>,
+  ): (...args: any[]) => Promise<void>;
 }
 
 export const asCli = (command: Command, cli: PostgresCLI) => {

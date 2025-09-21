@@ -1,7 +1,9 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-import { Migrator } from '../migrate.js';
+import { Command } from 'commander';
+
+import { asCli, Migrator } from '../migrate.js';
 import { createPostgres } from '../postgres.js';
 
 let postgres: ReturnType<typeof createPostgres>;
@@ -31,7 +33,7 @@ beforeEach(async () => {
 });
 
 afterAll(async () => {
-  await postgres.end();
+  await migrator.end();
 });
 
 test('migrate.init', async () => {
@@ -114,4 +116,35 @@ test('migrate empty', async () => {
   await migrator.create('foo', 'sql');
   const migrations = await migrator.getMigrations();
   expect(migrations.length).toEqual(1);
+});
+
+test('asCli', async () => {
+  const oldFn = fs.promises.writeFile;
+  fs.promises.writeFile = vi.fn();
+
+  const program = new Command();
+  asCli(program, {
+    wrap: (action) => {
+      return async (...args) => {
+        await action(...args);
+      };
+    },
+  });
+
+  program.exitOverride();
+  expect(program.commands.length).toEqual(4);
+
+  await program.parseAsync(['node', 'migrate', 'init']);
+  await program.parseAsync(['node', 'migrate', 'up']);
+  await program.parseAsync(['node', 'migrate', 'down']);
+  await program.parseAsync(['node', 'migrate', 'create', 'foo']);
+  await program.parseAsync([
+    'node',
+    'migrate',
+    'create',
+    'bar',
+    '--typescript',
+  ]);
+
+  fs.promises.writeFile = oldFn;
 });
