@@ -1,0 +1,60 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`generateDatabaseTypes 1`] = `
+"/**
+ * TypeScript definitions for database tables
+ * Auto-generated from database schema
+ */
+
+
+/**
+ * App_users table interface
+ */
+export interface App_users {
+  /** id */
+  id: string;
+  /** uid */
+  uid: string;
+  /** name */
+  name: string | null;
+  /** bio */
+  bio: string | null;
+  /** age */
+  age: string | null;
+  /** score */
+  score: number;
+  /** birth_date */
+  birth_date: Date | null;
+  /** birth_time */
+  birth_time: string | null;
+  /** metadata_jsonb */
+  metadata_jsonb: Record<string, any> | null;
+  /** metadata_json */
+  metadata_json: Record<string, any> | null;
+  /** last_login_at */
+  last_login_at: Date | null;
+  /** last_login_ip */
+  last_login_ip: string | null;
+  /** last_login_user_agent */
+  last_login_user_agent: string | null;
+  /** extras */
+  extras: Buffer | null;
+  /** favorite_number */
+  favorite_number: number | null;
+  /** is_superuser */
+  is_superuser: boolean;
+  /** created_at */
+  created_at: Date;
+  /** updated_at */
+  updated_at: Date;
+}
+
+/**
+ * Database schema interface
+ * Maps table names to their respective interfaces
+ */
+export interface DB {
+  app_users: App_users;
+}
+"
+`;

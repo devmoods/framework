@@ -364,6 +364,7 @@ export function createPostgres({
     getCurrentPool,
     getCurrentTransaction,
     clear,
+    connectionString: url,
     async end() {
       for (const pool of pools.values()) {
         await pool.end();

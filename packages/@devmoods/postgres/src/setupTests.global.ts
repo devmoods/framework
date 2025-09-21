@@ -14,6 +14,10 @@ export async function setup() {
 
   await postgres.query('DROP DATABASE IF EXISTS express_extras_migrations');
   await postgres.query('CREATE DATABASE express_extras_migrations');
+
+  await postgres.query('DROP DATABASE IF EXISTS express_extras_generator');
+  await postgres.query('CREATE DATABASE express_extras_generator');
+
   await postgres.end();
 }
 

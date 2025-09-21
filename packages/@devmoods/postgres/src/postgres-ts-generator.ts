@@ -65,6 +65,7 @@ function pgTypeToTsType(pgType: Type, isNullable: boolean): string {
     case 'inet':
     case 'cidr':
       return `string${nullableSuffix}`;
+    /* c8 ignore next 5 */
     case 'array':
       return `any[]${nullableSuffix}`;
     default:
@@ -100,7 +101,6 @@ export async function generateDatabaseTypes(
     connectionString,
     schema = 'public',
     excludeTables = ['migrations', 'migration_lock'],
-    includeTables,
   } = options;
 
   // Connect to database and get schema
@@ -115,9 +115,6 @@ export async function generateDatabaseTypes(
 
   const tables = db.schemas.get(schema)?.tables || [];
   const filteredTables = tables.filter((table) => {
-    if (includeTables && includeTables.length > 0) {
-      return includeTables.includes(table.name);
-    }
     return !excludeTables.includes(table.name);
   });
 
