@@ -1,3 +1,4 @@
+import * as crypto from 'node:crypto';
 import { promises as fs } from 'node:fs';
 
 import { sql } from '../sql.js';
@@ -32,7 +33,24 @@ test('generateDatabaseTypes', async () => {
     )`,
   );
 
-  const outputPath = '/tmp/devmoods-generated-types.ts';
+  await using outputDir = await fs.mkdtempDisposable('generated');
+  const outputPath = `${outputDir.path}/${crypto.randomBytes(8).toString('hex')}.ts`;
+
+  await generateDatabaseTypes({
+    outputPath,
+    connectionString: postgres.connectionString,
+  });
+
+  expect(await fs.readFile(outputPath, 'utf-8')).toMatchSnapshot();
+  await fs.unlink(outputPath);
+});
+
+test('generateDatabaseTypes empty db', async () => {
+  await using handle = await createTestPostgres();
+  const { postgres } = handle;
+
+  await using outputDir = await fs.mkdtempDisposable('generated');
+  const outputPath = `${outputDir.path}/${crypto.randomBytes(8).toString('hex')}.ts`;
 
   await generateDatabaseTypes({
     outputPath,

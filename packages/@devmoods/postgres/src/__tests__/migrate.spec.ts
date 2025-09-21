@@ -1,4 +1,4 @@
-import * as fs from 'node:fs';
+import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
 
 import { Command } from 'commander';
@@ -44,7 +44,7 @@ test('migrate.getMigrations', async () => {
 
   const migrations = await migrator.getMigrations();
 
-  expect(migrations.length).toEqual(4);
+  expect(migrations.length).toEqual(5);
   expect(migrations[0].name).toEqual('a');
   expect(migrations[0].version).toEqual(1);
 
@@ -56,6 +56,9 @@ test('migrate.getMigrations', async () => {
 
   expect(migrations[3].name).toEqual('d');
   expect(migrations[3].version).toEqual(4);
+
+  expect(migrations[4].name).toEqual('e');
+  expect(migrations[4].version).toEqual(5);
 });
 
 test('migrate.run', async () => {
@@ -71,10 +74,13 @@ test('migrate.run', async () => {
   await expect(migrator.runMigrations('invalid')).rejects.toThrow();
 
   let version = await migrator.runMigrations('up');
-  expect(version).toEqual(4);
+  expect(version).toEqual(5);
 
   // No-op when running two many ups
   version = await migrator.runMigrations('up');
+  expect(version).toEqual(5);
+
+  version = await migrator.runMigrations('down');
   expect(version).toEqual(4);
 
   version = await migrator.runMigrations('down');
@@ -105,28 +111,27 @@ test('migrate.create', async () => {
     pathToMigrations: defaultPathToMigrations,
   });
 
-  const oldFn = fs.promises.writeFile;
-  fs.promises.writeFile = vi.fn();
+  const oldFn = fs.writeFile;
+  fs.writeFile = vi.fn();
 
   await migrator.create('foo', 'ts');
-  expect(fs.promises.writeFile).toHaveBeenCalledTimes(1);
+  expect(fs.writeFile).toHaveBeenCalledTimes(1);
 
   await migrator.create('bar', 'sql');
-  expect(fs.promises.writeFile).toHaveBeenCalledTimes(2);
+  expect(fs.writeFile).toHaveBeenCalledTimes(2);
 
   await expect(migrator.create(null)).rejects.toThrow(
     'Missing positional argument <name>',
   );
 
-  fs.promises.writeFile = oldFn;
+  fs.writeFile = oldFn;
 });
 
 test('migrate empty', async () => {
   await using handle = await createTestPostgres();
   const { postgres } = handle;
 
-  await using pathToMigrations =
-    await fs.promises.mkdtempDisposable('migrations');
+  await using pathToMigrations = await fs.mkdtempDisposable('migrations');
 
   const migrator = new Migrator({
     postgres,
@@ -141,8 +146,8 @@ test('migrate empty', async () => {
 });
 
 test('asCli', async () => {
-  const oldFn = fs.promises.writeFile;
-  fs.promises.writeFile = vi.fn();
+  const oldFn = fs.writeFile;
+  fs.writeFile = vi.fn();
 
   const program = new Command();
   asCli(program, {
@@ -168,6 +173,7 @@ test('asCli', async () => {
     'bar',
     '--typescript',
   ]);
+  await fs.rmdir('db/migrations');
 
-  fs.promises.writeFile = oldFn;
+  fs.writeFile = oldFn;
 });
