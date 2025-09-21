@@ -99,6 +99,7 @@ export class Connection {
         throw new IntegrityError(`${error.message}: ${error.detail}`);
       }
       throw error;
+      /* c8 ignore next 2*/
     } finally {
       this.logStatement?.(text, values, timer.getDuration());
     }
@@ -184,8 +185,8 @@ export class Transaction extends Connection {
  */
 export function createPostgres({
   onError,
-  url = config.POSTGRES_URL ?? '',
-  logSql = config.POSTGRES_PRINT_SQL ?? false,
+  url = config.POSTGRES_URL,
+  logSql = config.POSTGRES_PRINT_SQL,
   onLogStatement,
   ...postgresOptions
 }: PostgresOptions = {}) {
@@ -230,6 +231,7 @@ export function createPostgres({
         }),
       );
       return result;
+      /* c8 ignore next 2*/
     } finally {
       client.release();
     }
@@ -300,6 +302,7 @@ export function createPostgres({
     } catch (error) {
       await txConnection.query('ROLLBACK');
       throw error;
+      /* c8 ignore next 2*/
     } finally {
       client.release();
     }

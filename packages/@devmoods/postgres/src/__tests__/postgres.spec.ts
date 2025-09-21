@@ -195,6 +195,8 @@ test('postgres.transaction', async () => {
     )
   `);
 
+  expect(postgres.getCurrentTransaction()).toEqual(null);
+
   try {
     await postgres.transaction(async () => {
       await postgres.insert(
