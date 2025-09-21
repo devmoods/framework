@@ -4,36 +4,24 @@ import * as path from 'node:path';
 import { Command } from 'commander';
 
 import { asCli, Migrator } from '../migrate.js';
-import { createPostgres } from '../postgres.js';
+import { createTestPostgres } from './utils.js';
 
-let postgres: ReturnType<typeof createPostgres>;
-let migrator: Migrator;
-
-beforeAll(async () => {
-  postgres = createPostgres({
-    url: 'postgresql://localhost:5432/express_extras_migrations',
-  });
-
-  migrator = new Migrator({
-    postgres,
-    pathToMigrations: path.resolve(
-      process.cwd(),
-      'src',
-      '__tests__',
-      '__migrations__',
-    ),
-  });
-});
-
-beforeEach(async () => {
-  await postgres.clear(true);
-});
-
-afterAll(async () => {
-  await migrator.end();
-});
+const defaultPathToMigrations = path.resolve(
+  process.cwd(),
+  'src',
+  '__tests__',
+  '__migrations__',
+);
 
 test('migrate.init', async () => {
+  await using handle = await createTestPostgres();
+  const { postgres } = handle;
+
+  const migrator = new Migrator({
+    postgres,
+    pathToMigrations: defaultPathToMigrations,
+  });
+
   expect(await migrator.init()).toEqual(true);
 
   // Make sure the migrations table exists
@@ -44,6 +32,14 @@ test('migrate.init', async () => {
 });
 
 test('migrate.getMigrations', async () => {
+  await using handle = await createTestPostgres();
+  const { postgres } = handle;
+
+  const migrator = new Migrator({
+    postgres,
+    pathToMigrations: defaultPathToMigrations,
+  });
+
   await migrator.init();
 
   const migrations = await migrator.getMigrations();
@@ -63,7 +59,13 @@ test('migrate.getMigrations', async () => {
 });
 
 test('migrate.run', async () => {
-  await postgres.clear(true);
+  await using handle = await createTestPostgres();
+  const { postgres } = handle;
+
+  const migrator = new Migrator({
+    postgres,
+    pathToMigrations: defaultPathToMigrations,
+  });
 
   // @ts-expect-error test invalid value
   await expect(migrator.runMigrations('invalid')).rejects.toThrow();
@@ -95,6 +97,14 @@ test('migrate.run', async () => {
 test('migrate.create', async () => {
   expect.assertions(3);
 
+  await using handle = await createTestPostgres();
+  const { postgres } = handle;
+
+  const migrator = new Migrator({
+    postgres,
+    pathToMigrations: defaultPathToMigrations,
+  });
+
   const oldFn = fs.promises.writeFile;
   fs.promises.writeFile = vi.fn();
 
@@ -112,12 +122,20 @@ test('migrate.create', async () => {
 });
 
 test('migrate empty', async () => {
+  await using handle = await createTestPostgres();
+  const { postgres } = handle;
+
   await using pathToMigrations =
     await fs.promises.mkdtempDisposable('migrations');
-  // eslint-disable-next-line @typescript-eslint/no-shadow
-  const migrator = new Migrator({ pathToMigrations: pathToMigrations.path });
+
+  const migrator = new Migrator({
+    postgres,
+    pathToMigrations: pathToMigrations.path,
+  });
+
   await migrator.init();
   await migrator.create('foo', 'sql');
+
   const migrations = await migrator.getMigrations();
   expect(migrations.length).toEqual(1);
 });

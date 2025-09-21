@@ -1,5 +1,7 @@
 /* c8 ignore start */
 
+import * as crypto from 'node:crypto';
+
 import { loadConfig } from '@devmoods/config';
 import { type TestProject } from 'vitest/node';
 
@@ -12,26 +14,22 @@ declare module 'vitest' {
   }
 }
 
-export async function setup(project: TestProject) {
+// eslint-disable-next-line import/no-default-export
+export default async function setup(project: TestProject) {
   loadConfig(postgresConfig);
 
+  const dbName = `test_${crypto.randomBytes(8).toString('hex')}_template`;
+
   const postgres = createPostgres();
-  await postgres.query('DROP DATABASE IF EXISTS express_extras_test');
-  await postgres.query('CREATE DATABASE express_extras_test');
+  await postgres.query(`DROP DATABASE IF EXISTS ${dbName}`);
+  await postgres.query(`CREATE DATABASE ${dbName}`);
 
-  await postgres.query('DROP DATABASE IF EXISTS express_extras_migrations');
-  await postgres.query('CREATE DATABASE express_extras_migrations');
+  project.provide('connectionString', `postgresql://localhost:5432/${dbName}`);
 
-  await postgres.query('DROP DATABASE IF EXISTS express_extras_generator');
-  await postgres.query('CREATE DATABASE express_extras_generator');
-
-  project.provide(
-    'connectionString',
-    `postgresql://localhost:5432/express_extras_test`,
-  );
-
-  await postgres.end();
+  return async () => {
+    await postgres.query(`DROP DATABASE IF EXISTS ${dbName}`);
+    await postgres.end();
+  };
 }
 
-export async function teardown() {}
 /* c8 ignore stop */

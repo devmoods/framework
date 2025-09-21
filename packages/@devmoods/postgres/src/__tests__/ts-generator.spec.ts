@@ -1,13 +1,12 @@
 import { promises as fs } from 'node:fs';
 
-import { createPostgres } from '../postgres.js';
 import { sql } from '../sql.js';
 import { generateDatabaseTypes } from '../ts-generator.js';
+import { createTestPostgres } from './utils.js';
 
 test('generateDatabaseTypes', async () => {
-  const postgres = createPostgres({
-    url: 'postgresql://localhost:5432/express_extras_generator',
-  });
+  await using handle = await createTestPostgres();
+  const { postgres } = handle;
 
   await postgres.query('DROP TABLE IF EXISTS app_users');
   await postgres.query(
@@ -42,6 +41,4 @@ test('generateDatabaseTypes', async () => {
 
   expect(await fs.readFile(outputPath, 'utf-8')).toMatchSnapshot();
   await fs.unlink(outputPath);
-
-  await postgres.end();
 });
