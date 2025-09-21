@@ -238,20 +238,6 @@ export function createPostgres({
   }
 
   /**
-   * Wipe the database schema
-   */
-  async function clear(force = false) {
-    if (!force) {
-      return;
-    }
-
-    return withConnection(async (connection) => {
-      await connection.query('DROP SCHEMA public CASCADE');
-      await connection.query(`CREATE SCHEMA public`);
-    });
-  }
-
-  /**
    * Run queries inside a BEGIN, COMMIT / ROLLBACK transaction.
    * Supports nested transactions using SAVEPOINT.
    */
@@ -366,7 +352,6 @@ export function createPostgres({
     transaction,
     getCurrentPool,
     getCurrentTransaction,
-    clear,
     connectionString: url,
     async end() {
       for (const pool of pools.values()) {
