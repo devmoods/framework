@@ -1,8 +1,8 @@
 import { promises as fs } from 'node:fs';
 
-import { generateDatabaseTypes } from '../postgres-ts-generator.js';
 import { createPostgres } from '../postgres.js';
 import { sql } from '../sql.js';
+import { generateDatabaseTypes } from '../ts-generator.js';
 
 test('generateDatabaseTypes', async () => {
   const postgres = createPostgres({
