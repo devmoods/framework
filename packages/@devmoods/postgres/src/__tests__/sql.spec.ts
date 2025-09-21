@@ -101,3 +101,25 @@ test('formatSql', () => {
       published_at > NOW() - INTERVAL '1 day'"
   `);
 });
+
+test('sql.spreadInsert empty', () => {
+  expect(() => sql`INSERT INTO users ${sql.spreadInsert([])}`.text).toThrow(
+    'Invalid SQL, no values to insert',
+  );
+
+  expect(() => sql`INSERT INTO users ${sql.spreadInsert({})}`.text).toThrow(
+    'Invalid SQL, no values to insert',
+  );
+});
+
+test('sql.spreadUpdate empty', () => {
+  expect(() => sql`UPDATE users ${sql.spreadUpdate({})}`.text).toThrow(
+    'Invalid SQL, no values to update',
+  );
+});
+
+test('sql.literal null', () => {
+  expect(
+    sql`SELECT * FROM users WHERE name IS ${sql.literal(null)}`.text,
+  ).toEqual('SELECT * FROM users WHERE name IS NULL');
+});

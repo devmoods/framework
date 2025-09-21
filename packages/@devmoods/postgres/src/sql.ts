@@ -69,7 +69,7 @@ export const sql = (strings: TemplateStringsArray, ...values: unknown[]) => {
 function spreadUpdate(data: Record<string, any>): SqlStatement {
   const entries = Object.entries(data);
   if (entries.length === 0) {
-    return sql``;
+    throw new Error('Invalid SQL, no values to update');
   }
 
   return joinStatements(
@@ -88,7 +88,7 @@ function spreadInsert<TData extends Record<string, any>>(
 ): SqlStatement {
   const rows = Array.isArray(data) ? data : [data];
   if (rows.length === 0) {
-    return sql``;
+    throw new Error('Invalid SQL, no values to insert');
   }
 
   const statement = sql`(`;
@@ -111,6 +111,10 @@ function spreadInsert<TData extends Record<string, any>>(
         ', ',
       )})`,
     );
+  }
+
+  if (toInsert.length === 0) {
+    throw new Error('Invalid SQL, no values to insert');
   }
 
   statement.append(joinStatements(toInsert, ', '));
