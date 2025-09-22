@@ -1,0 +1,17 @@
+{
+  "src/entry-client.tsx": {
+    "file": "assets/index-BwXzNo1N.js",
+    "name": "index",
+    "src": "src/entry-client.tsx",
+    "isEntry": true,
+    "dynamicImports": ["src/frontend/components/PasswordStrength.tsx"],
+    "css": ["assets/index-CAmYUTQo.css"]
+  },
+  "src/frontend/components/PasswordStrength.tsx": {
+    "file": "assets/PasswordStrength-TYROnyej.js",
+    "name": "PasswordStrength",
+    "src": "src/frontend/components/PasswordStrength.tsx",
+    "isDynamicEntry": true,
+    "imports": ["src/entry-client.tsx"]
+  }
+}

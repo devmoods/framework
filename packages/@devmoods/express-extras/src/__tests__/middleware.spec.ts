@@ -1,8 +1,10 @@
+import { createPostgres } from '@devmoods/postgres';
 import express from 'express';
 import request from 'supertest';
 
+import { errorHandler } from '../errors.js';
 import { createExpressServer } from '../listen.js';
-import { after, before, route } from '../middleware.js';
+import { after, before, route, withTransaction } from '../middleware.js';
 
 test('middleware before()', async () => {
   const app = express();
@@ -74,4 +76,33 @@ test('middleware before()', async () => {
 
   response = await agent.get('/not-found');
   expect(response.status).toEqual(404);
+});
+
+test('middleware withTransaction', async () => {
+  const postgres = createPostgres();
+  const app = express();
+  app.use(before());
+  app.post(
+    '/',
+    withTransaction(postgres),
+    route((req) => {
+      if (req.body.error) {
+        throw new Error('test');
+      }
+      return [201, { id: '1' }];
+    }),
+  );
+  app.use(after());
+  app.use(errorHandler());
+
+  const agent = request.agent(app);
+
+  let response = await agent.post('/').send();
+
+  expect(response).toMatchResponse(201, { id: '1' });
+
+  response = await agent.post('/').send({ error: true });
+
+  expect(response).toMatchResponse(500, expect.any(Object));
+  await postgres.end();
 });

@@ -72,6 +72,8 @@
     "arktype": "^2.1.22",
     "cookiejar": "^2.1.4",
     "faktory-worker": "^4.7.1",
+    "react": "^19.1.1",
+    "react-dom": "^19.1.1",
     "supertest": "7.1.4",
     "ts-node": "10.9.2",
     "tsx": "^4.20.5",
@@ -81,9 +83,9 @@
     "vitest-fail-on-console": "^0.10.1"
   },
   "dependencies": {
+    "@devmoods/config": "workspace:*",
     "@devmoods/fetch": "^4.2.0",
     "@devmoods/observability": "workspace:*",
-    "@devmoods/config": "workspace:*",
     "@devmoods/postgres": "workspace:*",
     "@hey-api/openapi-ts": "^0.83.1",
     "@sentry/node": "^10.12.0",

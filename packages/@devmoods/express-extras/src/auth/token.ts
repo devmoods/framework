@@ -125,10 +125,7 @@ export function setAccessTokenCookie(
   res: Response,
   token: string | null,
 ): void {
-  const sameSite = (config.AUTH_COOKIE_SAME_SITE || 'strict') as
-    | 'strict'
-    | 'lax'
-    | 'none';
+  const sameSite = config.AUTH_COOKIE_SAME_SITE as 'strict' | 'lax' | 'none';
 
   if (token == null) {
     res.cookie(ACCESS_TOKEN_COOKIE_NAME, v4(), {

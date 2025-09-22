@@ -3,6 +3,7 @@ node_modules
 .cache
 *.log
 dist
+!packages/@devmoods/express-extras/src/vite/__tests__/fixtures/dist
 .env
 /db/
 coverage

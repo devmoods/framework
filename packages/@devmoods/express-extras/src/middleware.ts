@@ -357,3 +357,22 @@ export function asyncMiddleware<
   Object.defineProperty(handler, 'name', { value: fn.name });
   return handler;
 }
+
+export function withTransaction(wrapper: {
+  transaction: (fn: () => Promise<void>) => Promise<void>;
+}): RequestHandler {
+  return async function withTransactionMiddleware(req, res, next) {
+    try {
+      await wrapper.transaction(async () => {
+        await new Promise((resolve, reject) => {
+          res.on('finish', resolve);
+          res.on('error', reject);
+          next();
+        });
+      });
+    } catch (error) {
+      /* c8 ignore next 2 */
+      next(error);
+    }
+  };
+}

@@ -163,6 +163,7 @@ async function getAssetLinks(
     await fs.readFile(manifestPath, 'utf-8'),
   ) as Manifest;
 
+  /* c8 ignore next 3 */
   if (!manifest[input]) {
     throw Error('Entry not found in the manifest.json file');
   }
@@ -180,6 +181,7 @@ async function getAssetLinks(
 
   const preloadHtml = preloadList
     .map((pre) => {
+      /* c8 ignore next 3 */
       if (!manifest[pre]?.file) {
         return '';
       }
