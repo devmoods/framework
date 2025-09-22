@@ -1,4 +1,3 @@
-import { createPostgres } from '@devmoods/postgres';
 import express from 'express';
 import request from 'supertest';
 
@@ -79,12 +78,15 @@ test('middleware before()', async () => {
 });
 
 test('middleware withTransaction', async () => {
-  const postgres = createPostgres();
   const app = express();
   app.use(before());
   app.post(
     '/',
-    withTransaction(postgres),
+    withTransaction({
+      transaction: (fn) => {
+        return fn();
+      },
+    }),
     route((req) => {
       if (req.body.error) {
         throw new Error('test');
@@ -104,5 +106,4 @@ test('middleware withTransaction', async () => {
   response = await agent.post('/').send({ error: true });
 
   expect(response).toMatchResponse(500, expect.any(Object));
-  await postgres.end();
 });
