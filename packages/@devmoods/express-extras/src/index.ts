@@ -1,4 +1,4 @@
-/* c8 ignore next 100 */
+/* c8 ignore start */
 export * from '@devmoods/observability';
 export * from '@devmoods/postgres';
 
@@ -17,7 +17,6 @@ export * from './listen.js';
 export * from './logger.js';
 export * from './manage.js';
 export * from './middleware.js';
-export * from './postgres.js';
 export * from './rate-limit.js';
 export * from './redis.js';
 export * from './router.js';
@@ -27,3 +26,4 @@ export * from './slack.js';
 export * from './utils.js';
 export * from './validate.js';
 export * from './webapi.js';
+/* c8 ignore stop */
