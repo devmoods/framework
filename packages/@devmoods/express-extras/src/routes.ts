@@ -220,6 +220,7 @@ const pathRegexParser = (
 };
 
 const mapKeysToPath = (layerRegexPath: ExpressRegex, keys: Key[]): string => {
+  /* c8 ignore next 3 */
   if (!keys || keys.length === 0) {
     throw Error('must include atleast one key to map');
   }

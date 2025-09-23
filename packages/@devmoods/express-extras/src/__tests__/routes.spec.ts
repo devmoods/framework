@@ -1,12 +1,15 @@
+import { type } from 'arktype';
 import express from 'express';
 import request from 'supertest';
 
 import { route } from '../middleware.js';
+import { createRouter } from '../router.js';
 import {
   convertPathToOperationId,
   createDocsRouter,
   extractTagsFromPath,
   parseRoutes,
+  toOpenAPISpec,
 } from '../routes.js';
 import {
   jsonSchema,
@@ -179,6 +182,33 @@ test('extractTagsFromPath', () => {
 });
 
 test('convertPathToOperationId', () => {
-  expect(convertPathToOperationId('GET', '/api/v1/users')).toEqual('getUsers');
-  expect(convertPathToOperationId('GET', '/api/users')).toEqual('getUsers');
+  expect(convertPathToOperationId('GET', '/api/v1/super-users')).toEqual(
+    'getSuperUsers',
+  );
+  expect(convertPathToOperationId('GET', '/api/super-users')).toEqual(
+    'getSuperUsers',
+  );
+});
+
+test('toOpenAPISpec', () => {
+  const app = express();
+
+  const router = createRouter();
+  router.get(
+    '/',
+    {
+      query: type({ limit: 'string.numeric' }),
+      response: type({ success: 'boolean' }),
+    },
+    () => {
+      return [200, { success: true }];
+    },
+  );
+  app.get(
+    '/skip',
+    route(() => 200),
+  );
+  app.use('/api/v1', router.getRouter());
+
+  expect(toOpenAPISpec(app)).toMatchSnapshot();
 });
