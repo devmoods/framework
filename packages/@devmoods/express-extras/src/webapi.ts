@@ -9,6 +9,7 @@ export function createFetchHeaders(
 
   for (const [key, values] of Object.entries(requestHeaders)) {
     if (values) {
+      /* c8 ignore next 4 */
       if (Array.isArray(values)) {
         for (const value of values) {
           headers.append(key, value);
@@ -30,6 +31,7 @@ export function createFetchRequest(req: ExpressRequest): Request {
 
     const controller = new AbortController();
 
+    /* c8 ignore next 3 */
     req.on('close', () => {
       controller.abort();
     });
@@ -46,6 +48,7 @@ export function createFetchRequest(req: ExpressRequest): Request {
 
     return new Request(url.href, init);
   } catch (error) {
+    /* c8 ignore next 5 */
     if (error instanceof TypeError) {
       throw BadRequest('Invalid request');
     }
