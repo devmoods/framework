@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto';
 
 import express from 'express';
+import { OAuth2Client } from 'google-auth-library';
 import request from 'supertest';
 
 import {
+  createAccessToken,
   createAuth,
   GoogleAuthProvider,
   RedisTokenStorage,
@@ -12,6 +14,10 @@ import { errorHandler } from '../../errors.js';
 import { createExpressServer } from '../../listen.js';
 import { after, before } from '../../middleware.js';
 import { createRedis } from '../../redis.js';
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 interface User {
   id: string;
@@ -60,8 +66,6 @@ test('auth/google', async () => {
     filterUser: (user) => user,
   });
 
-  const state = await auth.createTemporaryToken(null);
-
   const app = express();
   const server = createExpressServer(app);
   app.use(before({ csrf: false }));
@@ -71,7 +75,7 @@ test('auth/google', async () => {
 
   await server.start();
 
-  const agent = request.agent(app);
+  const agent = request.agent(app).set('accept', 'application/json');
 
   let response = await agent.get('/auth/google/login').send({});
   expect(response).toMatchResponse(302, expect.any(Object));
@@ -109,15 +113,49 @@ test('auth/google', async () => {
     }),
   );
 
+  vi.spyOn(OAuth2Client.prototype, 'getToken').mockRejectedValue(
+    new Error('test'),
+  );
+
+  let state = await auth.createTemporaryToken(null);
   response = await agent
     .get(
       `/auth/google/callback?code=123&scope=email openid profile&state=${state}`,
     )
     .send();
+
   expect(response).toMatchResponse(
     401,
     expect.objectContaining({
       detail: 'Invalid authorization code',
+    }),
+  );
+
+  vi.spyOn(OAuth2Client.prototype, 'getToken').mockResolvedValue({
+    tokens: { id_token: createAccessToken({}).token },
+  } as any);
+
+  vi.spyOn(OAuth2Client.prototype, 'verifyIdToken').mockResolvedValue({
+    getPayload() {
+      return {
+        sub: '123',
+        name: 'Test',
+        email: 'test@example.com',
+      };
+    },
+  } as any);
+
+  state = await auth.createTemporaryToken(null);
+  response = await agent
+    .get(
+      `/auth/google/callback?code=123&scope=email openid profile&state=${state}`,
+    )
+    .send();
+
+  expect(response).toMatchResponse(
+    201,
+    expect.objectContaining({
+      token: expect.any(String),
     }),
   );
 });
