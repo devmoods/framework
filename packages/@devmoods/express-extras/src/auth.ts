@@ -47,7 +47,7 @@ export interface CreateAuth<UserModel extends AnyUser> {
   before: () => RequestHandler;
   allow: (fn?: AuthIsAllowedFn<UserModel>) => RequestHandler;
   isAuthorized: (fn?: (user: UserModel) => boolean) => RequestHandler;
-  createTemporaryToken(user: UserModel): Promise<string>;
+  createTemporaryToken(user: UserModel | null): Promise<string>;
   verifyTemporaryToken(token: string, user: UserModel | null): Promise<string>;
   decodeTemporaryToken(token: string): DecodedTemporaryToken;
   createOtp(user: UserModel): Promise<string>;

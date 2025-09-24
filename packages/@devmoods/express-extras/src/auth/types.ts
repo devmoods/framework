@@ -42,7 +42,7 @@ export interface AuthProviderContext<UserModel extends AnyUser> {
   filterUser: AuthOptions<UserModel>['filterUser'];
   tokenStorage: AuthOptions<UserModel>['tokenStorage'];
   setCurrentUser: (user: UserModel) => void;
-  createTemporaryToken(user: UserModel): Promise<string>;
+  createTemporaryToken(user: UserModel | null): Promise<string>;
   verifyTemporaryToken(
     token: string,
     user: UserModel | null,
