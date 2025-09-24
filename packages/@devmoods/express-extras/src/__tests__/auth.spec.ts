@@ -31,6 +31,7 @@ test('app with auth', { timeout: 10000 }, async () => {
     email: string;
     password: string;
     permissions: string[];
+    isSuperuser: boolean;
   }
 
   const users = new Map<string, User>();
@@ -41,6 +42,7 @@ test('app with auth', { timeout: 10000 }, async () => {
       email,
       password: await hashPassword('123456'),
       permissions: ['test'],
+      isSuperuser: i === 0,
     });
   }
 
@@ -89,7 +91,7 @@ test('app with auth', { timeout: 10000 }, async () => {
   app.use('/auth', auth.createRouter());
   app.use(
     '/test',
-    auth.middleware(false),
+    auth.before(),
     route(() => {
       const user = auth.useCurrentUser();
       return { loggedIn: user != null };
@@ -102,6 +104,13 @@ test('app with auth', { timeout: 10000 }, async () => {
     route(() => {
       const user = auth.useCurrentUser();
       return { loggedIn: user != null };
+    }),
+  );
+  app.get(
+    '/admin',
+    auth.allow((user) => user.isSuperuser),
+    route(() => {
+      return { loggedIn: true };
     }),
   );
   app.use(after());
@@ -209,6 +218,18 @@ test('app with auth', { timeout: 10000 }, async () => {
       id: '1',
       email: 'u1@example.com',
       permissions: ['test'],
+    }),
+  );
+
+  response = await request(app)
+    .get('/admin')
+    .set('Accept', 'application/json')
+    .set('Authorization', `Bearer ${token}`);
+
+  expect(response).toMatchResponse(
+    403,
+    expect.objectContaining({
+      detail: 'Permission denied',
     }),
   );
 
