@@ -13,7 +13,7 @@
   },
   "devDependencies": {
     "@devmoods/eslint-config": "^2.12.0",
-    "eslint": "^9.35.0",
+    "eslint": "^9.36.0",
     "prettier": "3.6.2",
     "vitest": "^3.2.4"
   },
