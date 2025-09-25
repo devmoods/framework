@@ -3,34 +3,40 @@ import { resolve } from 'node:path';
 import { config } from '@devmoods/config';
 import { generateDatabaseTypes, asCli } from '@devmoods/postgres';
 import { createClient } from '@hey-api/openapi-ts';
-import { program } from 'commander';
+import { Command } from 'commander';
 import { type Express } from 'express';
 
 import { hashPassword } from './auth.js';
 import { CLI } from './cli.js';
 import { parseRoutes, toOpenAPISpec } from './routes.js';
 
-type Command = typeof program.command;
+const defaultProgram = new Command();
 
 export function registerManagementCommand(
-  register: (command: Command, cli: CLI) => void,
+  register: (command: Command['command'], cli: CLI) => void,
+  program: Command = defaultProgram,
 ) {
   const cli = new CLI({ printStackTraces: process.argv.includes('--verbose') });
   register(program.command.bind(program), cli);
 }
 
-export async function runManagementCommands() {
-  program.option('--verbose', 'Verbose mode');
+export async function runManagementCommands(program: Command = defaultProgram) {
+  if (!program.options.some((o) => o.name() === 'verbose')) {
+    program.option('--verbose', 'Verbose mode');
+  }
   await program.parseAsync(process.argv);
 }
 
-export function registerDefaultCommands(app: Express | null) {
+export function registerDefaultCommands(
+  app: Express | null,
+  program: Command = defaultProgram,
+) {
   registerManagementCommand((command, cli) => {
     const migrate = command('migrate');
     asCli(migrate, cli);
-  });
+  }, program);
 
-  registerManagementCommand((command, cli) =>
+  registerManagementCommand((command, cli) => {
     command('routes')
       .option('--openapi', 'Output OpenAPI schema')
       .option('--json', 'Output JSON')
@@ -56,8 +62,8 @@ export function registerDefaultCommands(app: Express | null) {
             cli.writeLine(`${route.method.padEnd(7)} ${route.path}\n`);
           }
         }),
-      ),
-  );
+      );
+  }, program);
 
   registerManagementCommand((command, cli) => {
     command('password-hash').action(
@@ -67,7 +73,7 @@ export function registerDefaultCommands(app: Express | null) {
         cli.writeLine(`${hash}\n`);
       }),
     );
-  });
+  }, program);
 
   registerManagementCommand((command, cli) => {
     command('show-config')
@@ -84,7 +90,7 @@ export function registerDefaultCommands(app: Express | null) {
           }
         }),
       );
-  });
+  }, program);
 
   registerManagementCommand((command, cli) => {
     command('generate-api')
@@ -117,7 +123,7 @@ export function registerDefaultCommands(app: Express | null) {
           });
         }),
       );
-  });
+  }, program);
 
   registerManagementCommand((command, cli) => {
     command('generate-db')
@@ -139,5 +145,5 @@ export function registerDefaultCommands(app: Express | null) {
           }
         }),
       );
-  });
+  }, program);
 }
