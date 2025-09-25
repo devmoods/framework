@@ -1,5 +1,5 @@
 import {
-  createFaktoryWorker,
+  createJobWorker,
   setGlobalLoggerContext,
   useJobId,
 } from '@devmoods/express-extras';
@@ -11,7 +11,7 @@ setGlobalLoggerContext(() => ({
   jobId: useJobId(),
 }));
 
-const worker = await createFaktoryWorker({
+const worker = await createJobWorker({
   jobs: Object.values(appJobs),
   queueName: jobs.queueName,
 });
