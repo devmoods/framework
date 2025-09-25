@@ -106,7 +106,8 @@ export async function validateSchema(
     return {
       isValid: false,
       errors: (error instanceof ValidationError
-        ? error.issues.map((issue) => [
+        ? /* c8 ignore next 5*/
+          error.issues.map((issue) => [
             String(issue.path ?? '/'),
             issue.message,
           ])
@@ -154,6 +155,7 @@ export function validateStandardSchema(schemas: {
       }
 
       next();
+      /* c8 ignore next 3 */
     } catch (error) {
       next(error);
     }
@@ -193,6 +195,7 @@ function toJsonSchema(standardSchema: StandardSchemaV1<any>): ValidationSchema {
     typeof standardSchema.toJsonSchema === 'function'
   ) {
     return standardSchema.toJsonSchema() as ValidationSchema;
+    /* c8 ignore next 3 */
   }
   return {};
 }

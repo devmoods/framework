@@ -46,6 +46,6 @@ export async function stopRedis(redis: RedisClient, timeout = 10000) {
   }
 }
 
-export function pingRedis(redis: RedisClient) {
-  return withTimeout(redis.ping(), 1000);
+export function pingRedis(redis: RedisClient, timeout = 1000) {
+  return withTimeout(redis.ping(), timeout);
 }
