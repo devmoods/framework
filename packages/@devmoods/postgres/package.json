@@ -49,9 +49,6 @@
     "pg-structure": "^7.15.3",
     "sql-formatter": "^15.6.9"
   },
-  "prettier": {
-    "singleQuote": true
-  },
   "engines": {
     "node": ">=20 <25"
   }

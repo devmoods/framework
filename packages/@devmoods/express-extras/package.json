@@ -110,9 +110,6 @@
     "uuid": "^13.0.0",
     "vitest-fail-on-console": "^0.10.1"
   },
-  "prettier": {
-    "singleQuote": true
-  },
   "peerDependencies": {
     "@vitejs/plugin-react": ">=4.3.4",
     "arktype": ">=2.0.0",

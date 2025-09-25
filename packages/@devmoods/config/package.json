@@ -12,6 +12,9 @@
       }
     }
   },
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "clean": "rm -rf dist",
     "lint": "eslint",
