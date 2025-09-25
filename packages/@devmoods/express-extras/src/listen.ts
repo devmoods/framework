@@ -162,7 +162,7 @@ export function createExpressServer(
 
         try {
           if (stopping) {
-            throw new Error();
+            throw new Error('The server is shutting down');
           }
 
           const validateType = (type: string): type is HealthType => {
