@@ -85,6 +85,7 @@ export function createEventStream<
     return async (req, res, next) => {
       try {
         const subscriber = redis.duplicate();
+        /* c8 ignore next 3 */
         subscriber.on('error', (error) => {
           logger.error(error);
         });
@@ -121,6 +122,7 @@ export function createEventStream<
                 writeChunk(res, `data: ${JSON.stringify(value)}\n\n`, state);
               }
             });
+            /* c8 ignore next 3 */
           } catch (error: any) {
             logger.error(error);
           }
@@ -131,6 +133,7 @@ export function createEventStream<
           let parsedMessage: unknown | undefined;
           try {
             parsedMessage = JSON.parse(message);
+            /* c8 ignore next 3 */
           } catch (error: any) {
             logger.error(error);
           }
@@ -189,6 +192,7 @@ export function createEventStream<
         res.on('finish', cleanup);
         req.on('aborted', cleanup);
         req.socket.on('error', cleanup);
+        /* c8 ignore next 3 */
       } catch (error) {
         next(error);
       }
