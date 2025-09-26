@@ -33,9 +33,6 @@ export const auth = createAuth({
   },
   providers: [
     GoogleAuthProvider({
-      clientId: config.GOOGLE_CLIENT_ID,
-      clientSecret: config.GOOGLE_CLIENT_SECRET,
-      redirectUri: `${config.PUBLIC_URL}/api/v1/auth/google/callback`,
       getOrCreateUserFromUserIdentifier: async (userIdentifier, profile) => {
         return getOrCreateUserByGoogleId(userIdentifier, profile);
       },

@@ -1,3 +1,4 @@
+import { config } from '@devmoods/config';
 import { type } from 'arktype';
 import { type Request } from 'express';
 import { OAuth2Client } from 'google-auth-library';
@@ -15,22 +16,25 @@ interface GoogleProfile {
 }
 
 interface GoogleAuthProviderOptions<UserModel = AnyUser> {
-  clientId: string;
-  clientSecret: string;
-  redirectUri: string;
+  clientId?: string;
+  clientSecret?: string;
+  redirectUri?: string;
   getOrCreateUserFromUserIdentifier(
     userIdentifier: string,
     profile: GoogleProfile,
   ): Promise<UserModel>;
 }
 
-export function GoogleAuthProvider<UserModel extends AnyUser>(
-  options: GoogleAuthProviderOptions<UserModel>,
-): AuthProvider<UserModel> {
+export function GoogleAuthProvider<UserModel extends AnyUser>({
+  clientId = config.GOOGLE_AUTH_CLIENT_ID,
+  clientSecret = config.GOOGLE_AUTH_CLIENT_SECRET,
+  redirectUri = `${config.PUBLIC_URL}/api/v1/auth/google/callback`,
+  getOrCreateUserFromUserIdentifier,
+}: GoogleAuthProviderOptions<UserModel>): AuthProvider<UserModel> {
   const client = new OAuth2Client({
-    clientId: options.clientId,
-    clientSecret: options.clientSecret,
-    redirectUri: options.redirectUri,
+    clientId,
+    clientSecret,
+    redirectUri,
   });
 
   const verifyAuthorizationCode = async (inputCode: string) => {
@@ -46,7 +50,7 @@ export function GoogleAuthProvider<UserModel extends AnyUser>(
   const verifyIdToken = async (token: string) => {
     const ticket = await client.verifyIdToken({
       idToken: token,
-      audience: options.clientId,
+      audience: clientId,
     });
     const payload = ticket.getPayload();
     if (!payload) {
@@ -62,8 +66,8 @@ export function GoogleAuthProvider<UserModel extends AnyUser>(
       router.get('/google/login', {}, async (req, res) => {
         const state = await context.createTemporaryToken(null);
         const params = new URLSearchParams();
-        params.set('client_id', options.clientId);
-        params.set('redirect_uri', options.redirectUri);
+        params.set('client_id', clientId);
+        params.set('redirect_uri', redirectUri);
         params.set('response_type', 'code');
         params.set('scope', requiredScopes.join(' '));
         params.set('access_type', 'offline');
@@ -119,10 +123,10 @@ export function GoogleAuthProvider<UserModel extends AnyUser>(
 
           logger.info('google payload', { payload });
 
-          const user = await options.getOrCreateUserFromUserIdentifier(
-            payload?.sub,
-            { email: payload.email!, fullName: payload.name! },
-          );
+          const user = await getOrCreateUserFromUserIdentifier(payload?.sub, {
+            email: payload.email!,
+            fullName: payload.name!,
+          });
 
           const accessToken = await context.login(
             req as unknown as Request,

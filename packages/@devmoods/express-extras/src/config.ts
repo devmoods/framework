@@ -35,6 +35,12 @@ const app = define({
   EMAIL_PASS: t.string(),
   EMAIL_SENDER_NAME: t.string(),
   EMAIL_SENDER_ADDRESS: t.string(),
+
+  /**
+   * Google configuration
+   */
+  GOOGLE_AUTH_CLIENT_ID: t.string(),
+  GOOGLE_AUTH_CLIENT_SECRET: t.string(),
 });
 
 export const config = merge(app, postgresConfig);
