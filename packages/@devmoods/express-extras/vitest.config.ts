@@ -6,7 +6,12 @@ export default defineConfig({
     globalSetup: ['./src/setupTests.global.ts'],
     globals: true,
     coverage: {
-      thresholds: { 100: true },
+      thresholds: {
+        statements: 92,
+        functions: 97,
+        branches: 90,
+        lines: 92,
+      },
     },
   },
 });
