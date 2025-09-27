@@ -21,7 +21,7 @@ export function extendMatchers(expect: ExpectStatic) {
       if (
         !received ||
         typeof received !== 'object' ||
-        !('status' in received)
+        !('status' in received || 'response' in received)
       ) {
         return {
           pass: false,
@@ -30,7 +30,9 @@ export function extendMatchers(expect: ExpectStatic) {
         };
       }
 
-      const { status, body } = received;
+      const response = 'response' in received ? received.response : received;
+      const status = response.status;
+      const body = 'jsonData' in response ? response.jsonData : response.body;
 
       // Check status code
       const statusMatches = status === expectedStatusCode;

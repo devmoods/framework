@@ -1,7 +1,7 @@
 import { type Server, createServer } from 'node:http';
 import { type AddressInfo } from 'node:net';
 
-import { createFetch } from '@devmoods/fetch';
+import { createFetch, type FetchClientOptions } from '@devmoods/fetch';
 import { type Application } from 'express';
 import request from 'supertest';
 import { type TestFunction } from 'vitest';
@@ -33,7 +33,10 @@ export function createTransactionWrapper(wrapped: {
   return wrapTransaction;
 }
 
-export async function createTestAgent(server: Server | Application) {
+export async function createTestAgent(
+  server: Server | Application,
+  options?: FetchClientOptions,
+) {
   // Express app
   if ('route' in server) {
     server = createServer(server);
@@ -60,6 +63,7 @@ export async function createTestAgent(server: Server | Application) {
   const fetch = createFetch({
     getRootUrl: () =>
       `http://localhost:${(server.address() as AddressInfo).port}`,
+    ...options,
   });
 
   return {
