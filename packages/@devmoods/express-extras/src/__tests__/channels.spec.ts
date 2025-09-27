@@ -1,6 +1,7 @@
+import { createServer } from 'node:http';
+
 import { type } from 'arktype';
 import express from 'express';
-import request, { type Response } from 'supertest';
 
 import { createEventStream } from '../channels.js';
 import { createRedis } from '../redis.js';
@@ -25,46 +26,65 @@ test('createEventStream client close', async () => {
   const app = express();
   app.use('/', eventStream.sse({ channels: () => ['test'] }));
 
-  const agent = request(app);
-
-  // Capture the response text to check for received data
-  let responseText = '';
-  const responsePromise = new Promise<{
-    err: Error | null;
-    res: Response;
-    text: string;
-  }>((resolve) => {
-    const req = agent
-      .get('/')
-      .timeout(1500)
-      .buffer(true) // Enable buffering to capture response data
-      .parse((res, callback) => {
-        let data = '';
-        res.on('data', (chunk) => {
-          data += chunk.toString();
-          responseText = data;
-        });
-        res.on('end', () => {
-          callback(null, data);
-        });
-      })
-      .end((err, res) => {
-        resolve({ err, res, text: responseText });
-      });
-
-    // Let it run for 1 second, then abort
-    setTimeout(() => {
-      req.abort();
-    }, 1000);
+  // Create HTTP server directly
+  const server = createServer(app);
+  await new Promise<void>((resolve) => {
+    server.listen(0, resolve);
   });
+
+  const port = (server.address() as any).port;
+  const url = `http://localhost:${port}/`;
+
+  // Use native fetch with AbortController
+  const abortController = new AbortController();
+  let responseText = '';
+
+  const responsePromise = fetch(url, {
+    signal: abortController.signal,
+  })
+    .then(async (response) => {
+      if (!response.body) {
+        return '';
+      }
+
+      const reader = response.body.getReader();
+      let result = '';
+
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) {
+            break;
+          }
+
+          const chunk = new TextDecoder().decode(value);
+          result += chunk;
+          responseText = result;
+        }
+      } catch {
+        // Expected when aborted
+      }
+
+      return result;
+    })
+    .catch(() => responseText);
 
   // Publish an event after starting the connection
   await new Promise((resolve) => setTimeout(resolve, 100));
   await eventStream.publish('test', { type: 'A' });
 
+  // Let it run for 1 second, then abort
+  setTimeout(() => {
+    abortController.abort();
+  }, 1000);
+
   const response = await responsePromise;
 
-  expect(response.text).toMatchInlineSnapshot(`
+  // Debug: log the actual response
+  console.log('Actual response:', JSON.stringify(response));
+  console.log('Response length:', response.length);
+
+  expect(response).toMatchInlineSnapshot(`
     "retry: 10000
     event: data
     data: {"type":"A"}
@@ -72,6 +92,7 @@ test('createEventStream client close', async () => {
     "
   `);
 
+  server.close();
   await eventStream.close();
   await redis.close();
 });
@@ -101,38 +122,48 @@ test('createEventStream server close', async () => {
     }),
   );
 
-  const agent = request(app);
-
-  // Capture the response text to check for received data
-  let responseText = '';
-  const responsePromise = new Promise<{
-    err: Error | null;
-    res: Response;
-    text: string;
-  }>((resolve) => {
-    const req = agent
-      .get('/')
-      .timeout(1500)
-      .buffer(true) // Enable buffering to capture response data
-      .parse((res, callback) => {
-        let data = '';
-        res.on('data', (chunk) => {
-          data += chunk.toString();
-          responseText = data;
-        });
-        res.on('end', () => {
-          callback(null, data);
-        });
-      })
-      .end((err, res) => {
-        resolve({ err, res, text: responseText });
-      });
-
-    // Let it run for 1 second, then abort
-    setTimeout(() => {
-      req.abort();
-    }, 1000);
+  // Create HTTP server directly
+  const server = createServer(app);
+  await new Promise<void>((resolve) => {
+    server.listen(0, resolve);
   });
+
+  const port = (server.address() as any).port;
+  const url = `http://localhost:${port}/`;
+
+  // Use native fetch with AbortController
+  const abortController = new AbortController();
+  let responseText = '';
+
+  const responsePromise = fetch(url, {
+    signal: abortController.signal,
+  })
+    .then(async (response) => {
+      if (!response.body) {
+        return '';
+      }
+
+      const reader = response.body.getReader();
+      let result = '';
+
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) {
+            break;
+          }
+
+          const chunk = new TextDecoder().decode(value);
+          result += chunk;
+          responseText = result;
+        }
+      } catch (error) {
+        // Expected when aborted
+      }
+
+      return result;
+    })
+    .catch(() => responseText);
 
   vi.spyOn(console, 'error').mockImplementation(() => {});
   // Publish an event after starting the connection
@@ -141,9 +172,14 @@ test('createEventStream server close', async () => {
   await delay(100);
   await eventStream.close();
 
+  // Let it run for 1 second, then abort
+  setTimeout(() => {
+    abortController.abort();
+  }, 1000);
+
   const response = await responsePromise;
 
-  expect(response.text).toMatchInlineSnapshot(`
+  expect(response).toMatchInlineSnapshot(`
     "retry: 10000
     id: 1
     event: data
@@ -155,6 +191,7 @@ test('createEventStream server close', async () => {
     "
   `);
 
+  server.close();
   await redis.close();
   vi.restoreAllMocks();
 });
