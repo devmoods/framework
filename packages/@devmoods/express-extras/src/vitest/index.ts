@@ -60,6 +60,11 @@ export async function createTestClient(
   }
 
   const agent = request.agent(server);
+  if (options?.headers) {
+    for (const [key, value] of Object.entries(options.headers)) {
+      agent.set(key, value);
+    }
+  }
   const fetch = createFetch({
     getRootUrl: () =>
       `http://localhost:${(server.address() as AddressInfo).port}`,

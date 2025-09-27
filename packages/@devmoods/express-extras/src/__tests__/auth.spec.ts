@@ -117,8 +117,11 @@ test('app with auth', { timeout: 10000 }, async () => {
   app.use(after());
   app.use(errorHandler());
 
-  const { agent } = await createTestClient(app);
-  agent.set('Accept', 'application/json');
+  const { agent } = await createTestClient(app, {
+    headers: {
+      Accept: 'application/json',
+    },
+  });
 
   await expect(auth.createTemporaryToken({} as User)).rejects.toThrow();
 
