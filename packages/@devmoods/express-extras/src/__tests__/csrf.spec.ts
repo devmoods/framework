@@ -99,7 +99,7 @@ test('csrf', async () => {
       'X-CSRF-Token': csrfToken,
     },
   });
-  expect(response).toMatchResponse(201, undefined);
+  expect(response).toMatchResponse(201);
 });
 
 test('csrf unique', async () => {
@@ -125,11 +125,13 @@ test.each([true, false])(
     const app = createApp(overwrite);
     const numRequests = 6;
 
-    const { agent } = await createTestClient(app);
+    const client = await createTestClient(app);
 
     const tokens = [];
     for (let i = 0; i < numRequests; i++) {
-      const token = await agent.get('/').then((r) => r.body.token);
+      const token = await client
+        .get('/')
+        .then((r) => (r.jsonData as any).token);
       tokens.push(token);
     }
 
@@ -141,20 +143,41 @@ test.each([true, false])(
 test('csrf request identifier', async () => {
   const app = createApp();
 
-  const { agent } = await createTestClient(app);
+  const client = await createTestClient(app);
 
-  let response = await agent.get('/').set('Authorization', '123');
-  expect(response.status).toBe(200);
-  const csrfToken = response.body.token;
-  expect(csrfToken).toBeDefined();
+  let response = await client.get('/', {
+    headers: {
+      Authorization: '123',
+    },
+  });
+  expect(response).toMatchResponse(
+    200,
+    expect.objectContaining({ token: expect.any(String) }),
+  );
+  const csrfToken = (response.jsonData as any)?.token;
 
-  response = await agent.post('/w').set('X-CSRF-Token', csrfToken);
-  expect(response.status).toEqual(403);
-  expect(response.body.detail).toEqual('Invalid CSRF token');
+  // expect(await client.cookieJar.getCookies(response.url)).toEqual([]);
 
-  response = await agent
-    .post('/w')
-    .set('X-CSRF-Token', csrfToken)
-    .set('Authorization', '123');
-  expect(response.status).toEqual(201);
+  response = await client
+    .post('/w', {
+      headers: {
+        'X-CSRF-Token': csrfToken,
+      },
+    })
+    .catch((e) => e.response);
+
+  expect(response).toMatchResponse(
+    403,
+    expect.objectContaining({
+      detail: 'Invalid CSRF token',
+    }),
+  );
+
+  response = await client.post('/w', {
+    headers: {
+      Authorization: '123',
+      'X-CSRF-Token': csrfToken,
+    },
+  });
+  expect(response).toMatchResponse(201);
 });

@@ -77,13 +77,18 @@ export async function createTestClient(
 
   fetch.intercept({
     request: async (req) => {
-      req.headers.append('cookie', await cookieJar.getCookieString(req.url));
+      req.headers.set('cookie', await cookieJar.getCookieString(req.url));
     },
-    response: (response) => {
-      const cookies = response.headers.get('set-cookie');
-      if (cookies) {
-        cookieJar.setCookie(cookies, response.url);
-      }
+    response: async (response) => {
+      const cookies = response.headers.getSetCookie();
+      await Promise.all(
+        cookies.map(
+          async (cookie) =>
+            await cookieJar.setCookie(cookie, response.url, {
+              ignoreError: false,
+            }),
+        ),
+      );
     },
   });
 

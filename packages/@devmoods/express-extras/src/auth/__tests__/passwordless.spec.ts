@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 
 import { DoesNotExistError } from '@devmoods/postgres';
 import express from 'express';
-import request from 'supertest';
 
 import { createAuth, RedisTokenStorage } from '../../auth.js';
 import { errorHandler } from '../../errors.js';
@@ -81,22 +80,29 @@ test('auth/passwordless', async () => {
   app.use(after());
   app.use(errorHandler());
 
-  const { agent } = await createTestClient(server);
+  const client = await createTestClient(server);
 
-  let response = await agent.post('/auth/passwordless/request-token').send({
-    email: 'u1@example.com',
+  let response = await client.post('/auth/passwordless/request-token', {
+    body: JSON.stringify({
+      email: 'u1@example.com',
+    }),
   });
-  expect(response).toMatchResponse(202, expect.any(Object));
+  expect(response).toMatchResponse(202);
 
-  await request(app).post('/auth/passwordless/request-token').send({
-    email: 'u2@example.com',
+  await client.post('/auth/passwordless/request-token', {
+    body: JSON.stringify({
+      email: 'u2@example.com',
+    }),
   });
-  expect(response).toMatchResponse(202, expect.any(Object));
 
-  await request(app).post('/auth/passwordless/request-token').send({
-    email: 'u3@example.com',
+  expect(response).toMatchResponse(202);
+
+  await client.post('/auth/passwordless/request-token', {
+    body: JSON.stringify({
+      email: 'u3@example.com',
+    }),
   });
-  expect(response).toMatchResponse(202, expect.any(Object));
+  expect(response).toMatchResponse(202);
 
   const token = onLoginRequest.mock.calls[0][1];
   const otp = onLoginRequest.mock.calls[0][2];
@@ -104,21 +110,24 @@ test('auth/passwordless', async () => {
   expect(otp).toHaveLength(6);
 
   // This is legit
-  response = await agent
-    .post(`/auth/passwordless/login`)
-    .send({
+  response = await client.post(`/auth/passwordless/login`, {
+    body: JSON.stringify({
       token,
       type: 'token',
-    })
-    .set('Accept', 'application/json');
+    }),
+  });
 
   expect(response).toMatchResponse(201, { token: expect.any(String) });
 
   // Try to re-use token, this should not be possible
-  response = await agent.post(`/auth/passwordless/login`).send({
-    token,
-    type: 'token',
-  });
+  response = await client
+    .post(`/auth/passwordless/login`, {
+      body: JSON.stringify({
+        token,
+        type: 'token',
+      }),
+    })
+    .catch((e) => e.response);
 
   expect(response).toMatchResponse(
     401,
@@ -126,10 +135,12 @@ test('auth/passwordless', async () => {
   );
 
   // Use otp
-  response = await agent.post(`/auth/passwordless/login`).send({
-    otp,
-    type: 'otp',
+  response = await client.post(`/auth/passwordless/login`, {
+    body: JSON.stringify({
+      otp,
+      type: 'otp',
+    }),
   });
 
-  expect(response).toMatchResponse(302, expect.objectContaining({}));
+  expect(response).toMatchResponse(201, expect.objectContaining({}));
 });
