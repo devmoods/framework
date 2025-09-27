@@ -149,6 +149,7 @@ export function createCache(adapter: CacheAdapter) {
     clear: adapter.clear.bind(adapter),
     wrap: cached,
     decorate: cachedFn,
+    hashKey,
   };
 }
 

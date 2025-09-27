@@ -138,3 +138,11 @@ test('cache.decorate().clear', async () => {
 
   expect(fn).toHaveBeenCalledTimes(2);
 });
+
+test('cache.hashKey()', () => {
+  const cache = createCache(createMemoryCacheAdapter());
+  expect(cache.hashKey({ b: 2, a: 1 })).toEqual('{"a":1,"b":2}');
+  expect(cache.hashKey({ a: '', b: null, c: 3 })).toEqual(
+    '{"a":"","b":"null","c":3}',
+  );
+});

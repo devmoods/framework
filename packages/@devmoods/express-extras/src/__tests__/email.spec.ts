@@ -61,3 +61,18 @@ test('createEmail missing sender name', () => {
     'Email: missing sender name or address',
   );
 });
+
+test('createEmail empty user and pass', () => {
+  expect(() => createEmail({ user: '', pass: '' })).toThrow(
+    'Email: missing sender name or address',
+  );
+});
+
+test('createEmail user and pass', () => {
+  createEmail({
+    senderAddress: 'test@example.com',
+    senderName: 'Test',
+    user: 'user',
+    pass: 'pass',
+  });
+});

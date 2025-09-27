@@ -7,7 +7,7 @@ const logger = getLogger('email');
 
 export interface EmailOptions {
   host?: string;
-  port?: string | number;
+  port?: number;
   user?: string;
   pass?: string;
   senderName?: string;
@@ -30,7 +30,7 @@ export function createEmail({
 }: EmailOptions = {}) {
   const transporter = nodemailer.createTransport({
     host,
-    port: typeof port === 'number' ? port : parseInt(port || '587', 10),
+    port,
     secure: false,
     auth: user && pass ? { user, pass } : undefined,
   });

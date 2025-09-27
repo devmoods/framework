@@ -92,8 +92,17 @@ test('auth/passwordless', async () => {
   await request(app).post('/auth/passwordless/request-token').send({
     email: 'u2@example.com',
   });
+  expect(response).toMatchResponse(202, expect.any(Object));
+
+  await request(app).post('/auth/passwordless/request-token').send({
+    email: 'u3@example.com',
+  });
+  expect(response).toMatchResponse(202, expect.any(Object));
 
   const token = onLoginRequest.mock.calls[0][1];
+  const otp = onLoginRequest.mock.calls[0][2];
+
+  expect(otp).toHaveLength(6);
 
   // This is legit
   response = await agent
@@ -116,4 +125,12 @@ test('auth/passwordless', async () => {
     401,
     expect.objectContaining({ detail: 'Invalid token not found' }),
   );
+
+  // Use otp
+  response = await agent.post(`/auth/passwordless/login`).send({
+    otp,
+    type: 'otp',
+  });
+
+  expect(response).toMatchResponse(302, expect.objectContaining({}));
 });

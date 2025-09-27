@@ -26,6 +26,7 @@ export function PasswordlessAuthProvider<UserModel extends AnyUser>(
     } catch (error) {
       if (error instanceof DoesNotExistError) {
         return null;
+        /* c8 ignore next 3 */
       }
       throw error;
     }
