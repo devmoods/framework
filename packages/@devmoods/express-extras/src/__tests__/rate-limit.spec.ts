@@ -22,33 +22,28 @@ test('rateLimit()', async () => {
     }),
   );
 
-  const { agent } = await createTestClient(app);
+  const apiClient = await createTestClient(app);
 
-  const _request = async () => {
-    const response = await agent.post('/').send();
-    return response;
-  };
-
-  let response = await _request();
+  let response = await apiClient.post('/');
   expect(response).toMatchResponse(200, expect.objectContaining({}));
-  expect(response.headers['x-ratelimit-limit']).toEqual('2');
-  expect(response.headers['x-ratelimit-remaining']).toEqual('1');
+  expect(response.headers.get('x-ratelimit-limit')).toEqual('2');
+  expect(response.headers.get('x-ratelimit-remaining')).toEqual('1');
 
-  response = await _request();
+  response = await apiClient.post('/');
   expect(response).toMatchResponse(200, expect.objectContaining({}));
-  expect(response.headers['x-ratelimit-limit']).toEqual('2');
-  expect(response.headers['x-ratelimit-remaining']).toEqual('0');
+  expect(response.headers.get('x-ratelimit-limit')).toEqual('2');
+  expect(response.headers.get('x-ratelimit-remaining')).toEqual('0');
 
-  response = await _request();
+  response = await apiClient.post('/').catch((e) => e.response);
   expect(response).toMatchResponse(429, expect.objectContaining({}));
-  expect(response.headers['x-ratelimit-limit']).toEqual('2');
+  expect(response.headers.get('x-ratelimit-limit')).toEqual('2');
 
   await middleware.clearAll();
 
-  response = await _request();
+  response = await apiClient.post('/');
   expect(response).toMatchResponse(200, expect.objectContaining({}));
-  expect(response.headers['x-ratelimit-limit']).toEqual('2');
-  expect(response.headers['x-ratelimit-remaining']).toEqual('1');
+  expect(response.headers.get('x-ratelimit-limit')).toEqual('2');
+  expect(response.headers.get('x-ratelimit-remaining')).toEqual('1');
 
   await redis.close();
 });

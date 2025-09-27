@@ -128,25 +128,39 @@ test('validate middlewares', async () => {
   app.use(after());
   app.use(errorHandler());
 
-  const { agent } = await createTestClient(app);
+  const apiClient = await createTestClient(app);
 
-  let response = await agent.post('/1/posts/123?limit=11').send({
-    title: 'test',
+  let response = await apiClient
+    .post('/1/posts/123?limit=11', {
+      body: JSON.stringify({ title: 'test' }),
+    })
+    .catch((e) => e.response);
+
+  expect(response).toMatchResponse(
+    400,
+    expect.objectContaining({
+      detail: 'Invalid Params',
+    }),
+  );
+
+  response = await apiClient
+    .post('/1/posts/123?limit=5', {
+      body: JSON.stringify({ title: 'test' }),
+    })
+    .catch((e) => e.response);
+
+  expect(response).toMatchResponse(
+    400,
+    expect.objectContaining({
+      detail: 'Invalid Params',
+    }),
+  );
+
+  response = await apiClient.post('/1/posts/1234?limit=5', {
+    body: JSON.stringify({ title: 'test' }),
   });
 
-  expect(response).toMatchResponse(400, expect.any(Object));
-
-  response = await agent.post('/1/posts/123?limit=5').send({
-    title: 'test',
-  });
-
-  expect(response).toMatchResponse(400, expect.any(Object));
-
-  response = await agent.post('/1/posts/1234?limit=5').send({
-    title: 'test',
-  });
-
-  expect(response).toMatchResponse(200, expect.any(Object));
+  expect(response).toMatchResponse(200, {});
 
   expect(queryCapture).toHaveBeenCalledWith({ limit: '5' });
   expect(paramsCapture).toHaveBeenCalledWith({ siteId: '1', id: '1234' });

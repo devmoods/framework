@@ -55,25 +55,32 @@ test('middleware before()', async () => {
   const server = createExpressServer(app);
   await server.start();
 
-  const { agent } = await createTestClient(app);
+  const client = await createTestClient(app);
 
   // helmet()
-  let response = await agent.get('/');
+  let response = await client.get('/');
   expect(response.status).toEqual(200);
   // expect(response.headers.get('content-security-policy')).toMatchInlineSnapshot(
   //  `"default-src 'self';base-uri 'self';connect-src 'self' ws: *.sentry.io *.ingest.sentry.io *.cdn-apple.com;font-src 'self' https: data:;form-action 'self';frame-ancestors 'self';img-src 'self' data: blob:;object-src 'none';script-src 'self' 'nonce-AAUAOzU09U3+sHLpJA0QDQ==' 'unsafe-inline' *.cdn-apple.com example.com;script-src-attr 'none';style-src 'self' https: 'unsafe-inline';upgrade-insecure-requests"`,
   // );
 
   // analyticsProxy()
-  response = await agent.get(`/analytics.js`);
+  response = await client.get(`/analytics.js`);
   expect(response.status).toEqual(200);
-  expect(response.text).toEqual('// no-op analytics proxy');
+  expect(response.headers.get('content-type')).toEqual('text/javascript');
+  expect(await response.text()).toEqual('// no-op analytics proxy');
 
-  response = await agent.get('/text-plain');
+  response = await client.get('/text-plain');
   expect(response.status).toEqual(200);
-  expect(response.text).toEqual('Hello World');
+  expect(response.headers.get('content-type')).toEqual(
+    'text/plain; charset=utf-8',
+  );
+  expect(await response.text()).toEqual('Hello World');
 
-  response = await agent.get('/not-found');
+  response = await client.get('/not-found').catch((e) => e.response);
+  expect(response.headers.get('content-type')).toEqual(
+    'text/html; charset=utf-8',
+  );
   expect(response.status).toEqual(404);
 });
 
@@ -97,13 +104,17 @@ test('middleware withTransaction', async () => {
   app.use(after());
   app.use(errorHandler());
 
-  const { agent } = await createTestClient(app);
+  const client = await createTestClient(app);
 
-  let response = await agent.post('/').send();
+  let response = await client.post('/');
 
   expect(response).toMatchResponse(201, { id: '1' });
 
-  response = await agent.post('/').send({ error: true });
+  response = await client
+    .post('/', {
+      body: JSON.stringify({ error: true }),
+    })
+    .catch((e) => e.response);
 
   expect(response).toMatchResponse(500, expect.any(Object));
 });

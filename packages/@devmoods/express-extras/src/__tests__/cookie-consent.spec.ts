@@ -5,31 +5,31 @@ import { before } from '../middleware.js';
 import { createTestClient } from '../vitest/index.js';
 
 test('cookieConsent', async () => {
+  const onConsent = vi.fn();
+
   const app = express();
   app.use(before());
-  app.use(
-    cookieConsent({
-      onConsent() {},
+  app.use(cookieConsent({ onConsent }));
+
+  const apiClient = await createTestClient(app);
+
+  let response = await apiClient.get('/');
+  expect(response).toMatchResponse(200, { consents: [] });
+
+  response = await apiClient.post('/', {
+    body: JSON.stringify({
+      consents: ['analytics'],
     }),
-  );
+  });
+  expect(response).toMatchResponse(200, { consents: ['analytics'] });
 
-  const { agent } = await createTestClient(app);
-
-  let response = await agent.get('/');
-  expect(response.status).toBe(200);
-  expect(response.body).toEqual({
-    consents: [],
+  response = await apiClient.post('/', {
+    body: JSON.stringify({
+      consents: [],
+    }),
   });
 
-  response = await agent.post('/').send({
-    consents: ['analytics'],
-  });
-  expect(response.status).toBe(200);
-  expect(response.body).toEqual({ consents: ['analytics'] });
+  expect(response).toMatchResponse(200, { consents: [] });
 
-  response = await agent.post('/').send({
-    consents: [],
-  });
-  expect(response.status).toBe(200);
-  expect(response.body).toEqual({ consents: [] });
+  expect(onConsent).toHaveBeenCalledWith(['analytics']);
 });
