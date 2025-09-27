@@ -15,6 +15,7 @@ import {
 import { BadRequest, errorHandler } from '../errors.js';
 import { after, before, route } from '../middleware.js';
 import { createRedis } from '../redis.js';
+import { createTestAgent } from '../vitest/index.js';
 
 test('app with auth', { timeout: 10000 }, async () => {
   const onPasswordResetRequest = vi.fn();
@@ -116,7 +117,8 @@ test('app with auth', { timeout: 10000 }, async () => {
   app.use(after());
   app.use(errorHandler());
 
-  const agent = request.agent(app).set('Accept', 'application/json');
+  const { agent } = await createTestAgent(app);
+  agent.set('Accept', 'application/json');
 
   await expect(auth.createTemporaryToken({} as User)).rejects.toThrow();
 

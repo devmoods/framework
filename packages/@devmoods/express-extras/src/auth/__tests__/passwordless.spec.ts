@@ -9,6 +9,7 @@ import { errorHandler } from '../../errors.js';
 import { createExpressServer } from '../../listen.js';
 import { after, before } from '../../middleware.js';
 import { createRedis } from '../../redis.js';
+import { createTestAgent } from '../../vitest/index.js';
 import { PasswordlessAuthProvider } from '../passwordless.js';
 
 interface User {
@@ -80,9 +81,7 @@ test('auth/passwordless', async () => {
   app.use(after());
   app.use(errorHandler());
 
-  await server.start();
-
-  const agent = request.agent(app);
+  const { agent } = await createTestAgent(server);
 
   let response = await agent.post('/auth/passwordless/request-token').send({
     email: 'u1@example.com',

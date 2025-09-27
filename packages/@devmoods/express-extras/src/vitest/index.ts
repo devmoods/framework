@@ -1,3 +1,9 @@
+import { type Server, createServer } from 'node:http';
+import { type AddressInfo } from 'node:net';
+
+import { createFetch } from '@devmoods/fetch';
+import { type Application } from 'express';
+import request from 'supertest';
 import { type TestFunction } from 'vitest';
 
 export * from './matchers.js';
@@ -25,4 +31,44 @@ export function createTransactionWrapper(wrapped: {
   };
 
   return wrapTransaction;
+}
+
+export async function createTestAgent(server: Server | Application) {
+  // Express app
+  if ('route' in server) {
+    server = createServer(server);
+  }
+  const address = server.address();
+
+  /* c8 ignore next 4 */
+  if (typeof address === 'string') {
+    throw new Error(
+      `Can't use a server listening on a UNIX domain socket: ${address}`,
+    );
+  }
+
+  let started = false;
+  if (address == null) {
+    await new Promise<void>((resolve) => {
+      server.once('listening', resolve);
+      server.listen(0);
+    });
+    started = true;
+  }
+
+  const agent = request.agent(server);
+  const fetch = createFetch({
+    getRootUrl: () =>
+      `http://localhost:${(server.address() as AddressInfo).port}`,
+  });
+
+  return {
+    agent,
+    fetch,
+    [Symbol.asyncDispose]: async () => {
+      if (started) {
+        server.close();
+      }
+    },
+  };
 }

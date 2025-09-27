@@ -190,7 +190,10 @@ export function createExpressServer(
   Object.defineProperty(expressServer, 'port', {
     get(): number {
       const address = this.address();
-      if (address == null || typeof address === 'string') {
+      if (address == null) {
+        throw new Error('address is null, server not listening?');
+      }
+      if (typeof address === 'string') {
         throw new Error('address was a string, should not happen');
       }
       return address.port;
