@@ -184,8 +184,9 @@ test('graceful shutdown', async () => {
     throw new Error(`process.exit(${code})`);
   });
 
+  const beforeShutdown = vi.fn();
   const onShutdown = vi.fn();
-  const server = createExpressServer(app, { onShutdown });
+  const server = createExpressServer(app, { beforeShutdown, onShutdown });
   await server.start();
 
   const fetch = createFetch({
@@ -199,5 +200,6 @@ test('graceful shutdown', async () => {
     Promise.all([server.terminate(), server.terminate(), fetch('/health')]),
   ).rejects.toThrow('process.exit(1)');
   await expect(fetch('/health')).rejects.toThrow();
+  expect(beforeShutdown).toHaveBeenCalled();
   expect(onShutdown).toHaveBeenCalled();
 });
