@@ -11,7 +11,7 @@ import {
   validateSchema,
   type ValidationSchema,
 } from '../validate.js';
-import { createTestAgent } from '../vitest/index.js';
+import { createTestClient } from '../vitest/index.js';
 
 const schema = jsonSchema({
   type: 'object',
@@ -128,7 +128,7 @@ test('validate middlewares', async () => {
   app.use(after());
   app.use(errorHandler());
 
-  const { agent } = await createTestAgent(app);
+  const { agent } = await createTestClient(app);
 
   let response = await agent.post('/1/posts/123?limit=11').send({
     title: 'test',

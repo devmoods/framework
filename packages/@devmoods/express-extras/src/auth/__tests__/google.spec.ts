@@ -13,7 +13,7 @@ import { errorHandler } from '../../errors.js';
 import { createExpressServer } from '../../listen.js';
 import { after, before } from '../../middleware.js';
 import { createRedis } from '../../redis.js';
-import { createTestAgent } from '../../vitest/index.js';
+import { createTestClient } from '../../vitest/index.js';
 
 interface User {
   id: string;
@@ -71,7 +71,7 @@ test('auth/google', async () => {
 
   await server.start();
 
-  const { agent } = await createTestAgent(app);
+  const { agent } = await createTestClient(app);
   agent.set('accept', 'application/json');
 
   let response = await agent.get('/auth/google/login').send({});

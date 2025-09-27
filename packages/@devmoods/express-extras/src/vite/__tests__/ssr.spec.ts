@@ -3,7 +3,7 @@ import * as path from 'node:path';
 import express from 'express';
 
 import { after, before } from '../../middleware.js';
-import { createTestAgent } from '../../vitest/index.js';
+import { createTestClient } from '../../vitest/index.js';
 import { createSsrMiddleware } from '../ssr.js';
 
 test.each([true, false])('createSsrMiddleware(%s)', async (useDevServer) => {
@@ -18,7 +18,7 @@ test.each([true, false])('createSsrMiddleware(%s)', async (useDevServer) => {
   app.use(middleware);
   app.use(after());
 
-  const { agent } = await createTestAgent(app);
+  const { agent } = await createTestClient(app);
   const response = await agent.get('/').send();
 
   expect(response.text).toContain('Hello World');
@@ -38,7 +38,7 @@ test.each([true, false])('createSsrMiddleware(%s)', async (shouldRedirect) => {
   app.use(middleware);
   app.use(after());
 
-  const { agent } = await createTestAgent(app);
+  const { agent } = await createTestClient(app);
   const response = await agent.get('/').send();
 
   if (shouldRedirect) {

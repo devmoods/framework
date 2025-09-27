@@ -33,7 +33,7 @@ export function createTransactionWrapper(wrapped: {
   return wrapTransaction;
 }
 
-export async function createTestAgent(
+export async function createTestClient(
   server: Server | Application,
   options?: FetchClientOptions,
 ) {

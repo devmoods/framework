@@ -3,7 +3,7 @@ import express from 'express';
 import { before, route } from '../middleware.js';
 import { rateLimit } from '../rate-limit.js';
 import { createRedis } from '../redis.js';
-import { createTestAgent } from '../vitest/index.js';
+import { createTestClient } from '../vitest/index.js';
 
 test('rateLimit()', async () => {
   const redis = createRedis();
@@ -22,7 +22,7 @@ test('rateLimit()', async () => {
     }),
   );
 
-  const { agent } = await createTestAgent(app);
+  const { agent } = await createTestClient(app);
 
   const _request = async () => {
     const response = await agent.post('/').send();
