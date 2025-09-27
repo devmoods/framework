@@ -1,9 +1,12 @@
 import { type Server, createServer } from 'node:http';
 import { type AddressInfo } from 'node:net';
 
-import { createFetch, type FetchClientOptions } from '@devmoods/fetch';
+import {
+  createFetch,
+  HttpError,
+  type FetchClientOptions,
+} from '@devmoods/fetch';
 import { type Application } from 'express';
-import request from 'supertest';
 import * as tough from 'tough-cookie';
 import { type TestFunction } from 'vitest';
 
@@ -60,12 +63,6 @@ export async function createTestClient(
     started = true;
   }
 
-  const agent = request.agent(server);
-  if (options?.headers) {
-    for (const [key, value] of Object.entries(options.headers)) {
-      agent.set(key, value);
-    }
-  }
   const cookieJar = new tough.CookieJar();
 
   const fetch = createFetch({
@@ -93,24 +90,55 @@ export async function createTestClient(
   });
 
   const post: typeof fetch = async (url, opt) => {
-    return fetch(url, { method: 'POST', ...opt });
+    return fetch(url, { method: 'POST', ...opt }).catch((e) => {
+      if (e instanceof HttpError) {
+        return e.response;
+      }
+      throw e;
+    });
   };
   post.intercept = fetch.intercept;
 
   const get: typeof fetch = async (url, opt) => {
-    return fetch(url, { method: 'GET', ...opt });
+    return fetch(url, { method: 'GET', ...opt }).catch((e) => {
+      if (e instanceof HttpError) {
+        return e.response;
+      }
+      throw e;
+    });
   };
   get.intercept = fetch.intercept;
+
+  const put: typeof fetch = async (url, opt) => {
+    return fetch(url, { method: 'PUT', ...opt }).catch((e) => {
+      if (e instanceof HttpError) {
+        return e.response;
+      }
+      throw e;
+    });
+  };
+  put.intercept = fetch.intercept;
+
+  const delete_: typeof fetch = async (url, opt) => {
+    return fetch(url, { method: 'DELETE', ...opt }).catch((e) => {
+      if (e instanceof HttpError) {
+        return e.response;
+      }
+      throw e;
+    });
+  };
+  delete_.intercept = fetch.intercept;
 
   return {
     duplicate() {
       return createTestClient(server, options);
     },
     cookieJar,
-    agent,
     fetch,
     post,
     get,
+    put,
+    delete: delete_,
     [Symbol.asyncDispose]: async () => {
       if (started) {
         server.close();

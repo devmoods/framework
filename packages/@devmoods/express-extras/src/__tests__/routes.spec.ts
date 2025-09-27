@@ -1,6 +1,5 @@
 import { type } from 'arktype';
 import express from 'express';
-import request from 'supertest';
 
 import { route } from '../middleware.js';
 import { createRouter } from '../router.js';
@@ -17,6 +16,7 @@ import {
   validateQuery,
   validateStandardSchema,
 } from '../validate.js';
+import { createTestClient } from '../vitest/index.js';
 
 test('createDocsRouter', async () => {
   const app = express();
@@ -26,8 +26,10 @@ test('createDocsRouter', async () => {
   );
   app.use('/docs', createDocsRouter(app));
 
-  const response = await request(app).get('/docs');
-  expect(Object.keys(response.body.paths).length).toEqual(1);
+  const client = await createTestClient(app);
+
+  const response = await client.get('/docs');
+  expect(Object.keys((response.jsonData as any).paths).length).toEqual(1);
 });
 
 test('parseRoutes()', () => {

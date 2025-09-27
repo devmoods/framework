@@ -1,5 +1,4 @@
 import express from 'express';
-import request from 'supertest';
 
 import { csrf, generateCsrfToken } from '../csrf.js';
 import { errorHandler } from '../errors.js';
@@ -56,7 +55,7 @@ test('csrf', async () => {
   let response = await client.post('/');
   expect(response.status).toBe(201);
 
-  response = await client.post('/w').catch((e) => e.response);
+  response = await client.post('/w');
   expect(response).toMatchResponse(403, {
     detail: 'Missing CSRF cookie',
     status: 403,
@@ -72,7 +71,7 @@ test('csrf', async () => {
   const cookies = await client.cookieJar.getCookies(response.url);
   expect(cookies.find((c) => c.key === testCookieName)?.path).toEqual('/');
 
-  response = await client.post('/w').catch((e) => e.response);
+  response = await client.post('/w');
   expect(response).toMatchResponse(403, {
     detail: 'Missing CSRF token',
     status: 403,
@@ -80,13 +79,11 @@ test('csrf', async () => {
     type: '/api/problems/forbidden',
   });
 
-  response = await client
-    .post('/w', {
-      headers: {
-        'X-CSRF-Token': 'fuck',
-      },
-    })
-    .catch((e) => e.response);
+  response = await client.post('/w', {
+    headers: {
+      'X-CSRF-Token': 'fuck',
+    },
+  });
   expect(response).toMatchResponse(
     403,
     expect.objectContaining({
@@ -108,10 +105,9 @@ test('csrf unique', async () => {
 
   const tokens = await Promise.all(
     Array.from({ length: numAgents }).map(() =>
-      request
-        .agent(app)
-        .get('/')
-        .then((r) => r.body.token),
+      createTestClient(app)
+        .then((client) => client.get('/'))
+        .then((r) => (r.jsonData as any).token),
     ),
   );
 
@@ -156,15 +152,11 @@ test('csrf request identifier', async () => {
   );
   const csrfToken = (response.jsonData as any)?.token;
 
-  // expect(await client.cookieJar.getCookies(response.url)).toEqual([]);
-
-  response = await client
-    .post('/w', {
-      headers: {
-        'X-CSRF-Token': csrfToken,
-      },
-    })
-    .catch((e) => e.response);
+  response = await client.post('/w', {
+    headers: {
+      'X-CSRF-Token': csrfToken,
+    },
+  });
 
   expect(response).toMatchResponse(
     403,

@@ -83,17 +83,15 @@ test('auth/google', async () => {
   expect(response).toMatchResponse(302);
   expect(response.headers.get('location')).toEqual(redirectUri);
 
-  response = await client
-    .get('/auth/google/callback?code=123')
-    .catch((e) => e.response);
+  response = await client.get('/auth/google/callback?code=123');
   expect(response).toMatchResponse(
     400,
     expect.objectContaining({ reason: 'Missing code, scope or state' }),
   );
 
-  response = await client
-    .get('/auth/google/callback?code=123&scope=foo&state=456')
-    .catch((e) => e.response);
+  response = await client.get(
+    '/auth/google/callback?code=123&scope=foo&state=456',
+  );
 
   expect(response).toMatchResponse(
     400,
@@ -102,9 +100,9 @@ test('auth/google', async () => {
     }),
   );
 
-  response = await client
-    .get('/auth/google/callback?code=123&scope=email openid profile&state=456')
-    .catch((e) => e.response);
+  response = await client.get(
+    '/auth/google/callback?code=123&scope=email openid profile&state=456',
+  );
 
   expect(response).toMatchResponse(
     401,
@@ -118,11 +116,9 @@ test('auth/google', async () => {
   );
 
   let state = await auth.createTemporaryToken(null);
-  response = await client
-    .get(
-      `/auth/google/callback?code=123&scope=email openid profile&state=${state}`,
-    )
-    .catch((e) => e.response);
+  response = await client.get(
+    `/auth/google/callback?code=123&scope=email openid profile&state=${state}`,
+  );
 
   expect(response).toMatchResponse(
     401,

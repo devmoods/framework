@@ -34,7 +34,7 @@ test('rateLimit()', async () => {
   expect(response.headers.get('x-ratelimit-limit')).toEqual('2');
   expect(response.headers.get('x-ratelimit-remaining')).toEqual('0');
 
-  response = await client.post('/').catch((e) => e.response);
+  response = await client.post('/');
   expect(response).toMatchResponse(429, expect.objectContaining({}));
   expect(response.headers.get('x-ratelimit-limit')).toEqual('2');
 

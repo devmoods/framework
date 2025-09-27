@@ -1,7 +1,7 @@
 import express from 'express';
-import request from 'supertest';
 
 import { before, route } from '../middleware.js';
+import { createTestClient } from '../vitest/index.js';
 import { createFetchRequest } from '../webapi.js';
 
 test('createFetchRequest', async () => {
@@ -24,25 +24,28 @@ test('createFetchRequest', async () => {
       return 201;
     }),
   );
-  await request(app).get('/').send();
+  const client = await createTestClient(app);
+  await client.get('/');
 
   let fetchRequest = createFetchRequest(
     expressRequest as unknown as express.Request,
   );
   expect(fetchRequest.method).toEqual('GET');
-  expect(fetchRequest.url).toEqual(expect.stringMatching('http://127.0.0.1:*'));
+  expect(fetchRequest.url).toEqual(expect.stringMatching('http://localhost:*'));
   expect(fetchRequest.body).toEqual(null);
 
-  await request(app)
-    .post('/')
-    .set('Authorization', 'Bearer 123456')
-    .send({ message: 'Hello world!' });
+  await client.post('/', {
+    headers: {
+      Authorization: 'Bearer 123456',
+    },
+    body: JSON.stringify({ message: 'Hello world!' }),
+  });
 
   fetchRequest = createFetchRequest(
     expressRequest as unknown as express.Request,
   );
   expect(fetchRequest.method).toEqual('POST');
-  expect(fetchRequest.url).toEqual(expect.stringMatching('http://127.0.0.1:*'));
+  expect(fetchRequest.url).toEqual(expect.stringMatching('http://localhost:*'));
   expect(fetchRequest.headers.get('content-type')).toEqual('application/json');
   expect(fetchRequest.headers.get('authorization')).toEqual('Bearer 123456');
   expect(fetchRequest.body).not.toEqual(null);

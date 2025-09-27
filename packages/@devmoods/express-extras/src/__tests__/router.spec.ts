@@ -1,11 +1,11 @@
 import { type } from 'arktype';
 import express from 'express';
-import request from 'supertest';
 
 import { csrf } from '../csrf.js';
 import { errorHandler } from '../errors.js';
 import { after, before, jsonParser } from '../middleware.js';
 import { createRouter } from '../router.js';
+import { createTestClient } from '../vitest/index.js';
 
 test('router', async () => {
   const productInput = type({
@@ -86,16 +86,23 @@ test('router', async () => {
   app.use(after());
   app.use(errorHandler());
 
-  let response = await request(app).put('/products/1').send({
-    name: 'test',
+  const client = await createTestClient(app);
+
+  let response = await client.put('/products/1', {
+    body: JSON.stringify({
+      name: 'test',
+    }),
   });
+
   expect(response).toMatchResponse(200, { id: 1, name: 'test' });
 
-  response = await request(app).get('/products');
+  response = await client.get('/products');
   expect(response).toMatchResponse(200, [{ id: 1, name: 'test' }]);
 
-  response = await request(app).put('/products/1/inspect?limit=10').send({
-    name: 'test',
+  response = await client.put('/products/1/inspect?limit=10', {
+    body: JSON.stringify({
+      name: 'test',
+    }),
   });
 
   expect(response).toMatchResponse(200, { limit: '10', name: 'test' });

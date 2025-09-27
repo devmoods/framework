@@ -130,11 +130,9 @@ test('validate middlewares', async () => {
 
   const client = await createTestClient(app);
 
-  let response = await client
-    .post('/1/posts/123?limit=11', {
-      body: JSON.stringify({ title: 'test' }),
-    })
-    .catch((e) => e.response);
+  let response = await client.post('/1/posts/123?limit=11', {
+    body: JSON.stringify({ title: 'test' }),
+  });
 
   expect(response).toMatchResponse(
     400,
@@ -143,11 +141,9 @@ test('validate middlewares', async () => {
     }),
   );
 
-  response = await client
-    .post('/1/posts/123?limit=5', {
-      body: JSON.stringify({ title: 'test' }),
-    })
-    .catch((e) => e.response);
+  response = await client.post('/1/posts/123?limit=5', {
+    body: JSON.stringify({ title: 'test' }),
+  });
 
   expect(response).toMatchResponse(
     400,

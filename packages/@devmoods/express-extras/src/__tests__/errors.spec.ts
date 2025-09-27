@@ -4,7 +4,6 @@ import {
   MultipleRowsReturnedError,
 } from '@devmoods/postgres';
 import express from 'express';
-import request from 'supertest';
 
 import {
   ApiError,
@@ -14,6 +13,7 @@ import {
   mapToProblem,
 } from '../errors.js';
 import { route } from '../middleware.js';
+import { createTestClient } from '../vitest/index.js';
 
 test('makeError()', () => {
   const error = makeError(418);
@@ -73,7 +73,8 @@ test.each([
     }),
   );
   app.use(errorHandler({ onError }));
-  const response = await request(app).get('/').send();
+  const client = await createTestClient(app);
+  const response = await client.get('/');
 
   expect(response).toMatchResponse(status, {
     detail,
@@ -93,7 +94,9 @@ test('errorHandler(onError=undefined)', async () => {
     }),
   );
   app.use(errorHandler());
-  const response = await request(app).get('/').send();
+
+  const client = await createTestClient(app);
+  const response = await client.get('/');
 
   expect(response).toMatchResponse(500, {
     detail: '',

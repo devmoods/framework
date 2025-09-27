@@ -120,14 +120,12 @@ test('auth/passwordless', async () => {
   expect(response).toMatchResponse(201, { token: expect.any(String) });
 
   // Try to re-use token, this should not be possible
-  response = await client
-    .post(`/auth/passwordless/login`, {
-      body: JSON.stringify({
-        token,
-        type: 'token',
-      }),
-    })
-    .catch((e) => e.response);
+  response = await client.post(`/auth/passwordless/login`, {
+    body: JSON.stringify({
+      token,
+      type: 'token',
+    }),
+  });
 
   expect(response).toMatchResponse(
     401,

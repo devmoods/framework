@@ -77,7 +77,7 @@ test('middleware before()', async () => {
   );
   expect(await response.text()).toEqual('Hello World');
 
-  response = await client.get('/not-found').catch((e) => e.response);
+  response = await client.get('/not-found');
   expect(response.headers.get('content-type')).toEqual(
     'text/html; charset=utf-8',
   );
@@ -110,11 +110,9 @@ test('middleware withTransaction', async () => {
 
   expect(response).toMatchResponse(201, { id: '1' });
 
-  response = await client
-    .post('/', {
-      body: JSON.stringify({ error: true }),
-    })
-    .catch((e) => e.response);
+  response = await client.post('/', {
+    body: JSON.stringify({ error: true }),
+  });
 
   expect(response).toMatchResponse(500, expect.any(Object));
 });
