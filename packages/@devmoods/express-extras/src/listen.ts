@@ -11,7 +11,6 @@ import { BadRequest } from './errors.js';
 import { getLogger } from './logger.js';
 import { route } from './middleware.js';
 import { envPort } from './utils.js';
-import { validateQuery } from './validate.js';
 
 const logger = getLogger('http');
 
@@ -157,27 +156,21 @@ export function createExpressServer(
   if (!app.get('__healthAttached')) {
     app.get(
       '/health/:type?',
-      validateQuery({
-        type: 'object',
-        properties: {
-          type: { type: 'string', enum: ['live', 'ready'] },
-        },
-      }),
       route<{}, { type: HealthType }>(async (req) => {
         const timestamp = new Date().toISOString();
+
+        const validateType = (type: string): type is HealthType => {
+          return healthTypes.includes(type as never);
+        };
+
+        const type = req.params.type || req.query.type || 'ready';
+        if (!validateType(type)) {
+          throw BadRequest('Invalid health type');
+        }
 
         try {
           if (stopping) {
             throw new Error('The server is shutting down');
-          }
-
-          const validateType = (type: string): type is HealthType => {
-            return healthTypes.includes(type as never);
-          };
-
-          const type = req.params.type || req.query.type || 'ready';
-          if (!validateType(type)) {
-            throw BadRequest('Invalid health type');
           }
 
           const meta = await options.healthCheck?.(type);
