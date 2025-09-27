@@ -106,6 +106,12 @@ interface ExpressServerOptions {
   healthCheck?(type?: 'live' | 'ready'): Promise<unknown>;
 }
 
+interface ExpressServer extends StoppableServer {
+  start(): Promise<void>;
+  port: number;
+  terminate(): Promise<void>;
+}
+
 export function createExpressServer(
   app: Application,
   options: ExpressServerOptions = {},
@@ -186,31 +192,36 @@ export function createExpressServer(
     app.set('__healthAttached', true);
   }
 
-  return {
-    start() {
-      const port = app.get('port') ?? envPort(0);
-      return new Promise<void>((resolve) => {
-        server.listen(port, () => {
-          logger.info('app listening', {
-            port: this.port,
-            duration: appTimer.getDuration(),
-          });
-          resolve();
-        });
-      });
-    },
-    stop() {
-      return server.stop();
-    },
-    terminate() {
-      return onSignal('SIGTERM');
-    },
-    get port(): number {
-      const address = server.address();
+  const expressServer = server as ExpressServer;
+
+  Object.defineProperty(expressServer, 'port', {
+    get(): number {
+      const address = this.address();
       if (address == null || typeof address === 'string') {
         throw new Error('address was a string, should not happen');
       }
       return address.port;
     },
+    enumerable: true,
+    configurable: true,
+  });
+
+  expressServer.start = function start() {
+    const port = app.get('port') ?? envPort(0);
+    return new Promise<void>((resolve) => {
+      server.listen(port, () => {
+        logger.info('app listening', {
+          port: expressServer.port,
+          duration: appTimer.getDuration(),
+        });
+        resolve();
+      });
+    });
   };
+
+  expressServer.terminate = function terminate() {
+    return onSignal('SIGTERM');
+  };
+
+  return expressServer;
 }
