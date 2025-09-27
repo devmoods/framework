@@ -15,10 +15,6 @@ import { createExpressServer } from '../../listen.js';
 import { after, before } from '../../middleware.js';
 import { createRedis } from '../../redis.js';
 
-afterEach(() => {
-  vi.restoreAllMocks();
-});
-
 interface User {
   id: string;
   email: string;

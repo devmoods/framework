@@ -3,11 +3,6 @@ import { type FaktoryControl } from 'faktory-worker';
 import { useJobId } from '../context.js';
 import { createFaktoryWorker, createJobs } from '../faktory.js';
 
-afterEach(() => {
-  vi.resetAllMocks();
-  vi.clearAllMocks();
-});
-
 test('faktory', async () => {
   const jobs = createJobs({ queueName: 'test' });
   let executionCount = 0;

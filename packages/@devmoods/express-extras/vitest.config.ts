@@ -5,6 +5,7 @@ export default defineConfig({
     setupFiles: ['./src/setupTests.ts'],
     globalSetup: ['./src/setupTests.global.ts'],
     globals: true,
+    restoreMocks: true,
     coverage: {
       thresholds: {
         statements: 92,

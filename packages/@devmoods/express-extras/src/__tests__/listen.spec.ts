@@ -7,11 +7,6 @@ import express from 'express';
 import { createExpressServer, stoppable } from '../listen.js';
 import { waitForEvent } from '../utils.js';
 
-afterEach(() => {
-  vi.resetAllMocks();
-  vi.clearAllMocks();
-});
-
 test('createExpressServer', async () => {
   let i = 0;
   const healthCheck = vi.fn().mockImplementation(() => {
