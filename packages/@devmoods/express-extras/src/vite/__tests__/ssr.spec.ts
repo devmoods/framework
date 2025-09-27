@@ -18,8 +18,8 @@ test.each([true, false])('createSsrMiddleware(%s)', async (useDevServer) => {
   app.use(middleware);
   app.use(after());
 
-  const apiClient = await createTestClient(app);
-  const response = await apiClient.get('/');
+  const client = await createTestClient(app);
+  const response = await client.get('/');
 
   expect(await response.text()).toContain('Hello World');
 });
@@ -38,8 +38,8 @@ test.each([true, false])('createSsrMiddleware(%s)', async (shouldRedirect) => {
   app.use(middleware);
   app.use(after());
 
-  const apiClient = await createTestClient(app);
-  const response = await apiClient.get('/');
+  const client = await createTestClient(app);
+  const response = await client.get('/');
 
   if (shouldRedirect) {
     expect(response.status).toEqual(302);

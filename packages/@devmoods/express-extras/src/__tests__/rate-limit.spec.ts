@@ -22,25 +22,25 @@ test('rateLimit()', async () => {
     }),
   );
 
-  const apiClient = await createTestClient(app);
+  const client = await createTestClient(app);
 
-  let response = await apiClient.post('/');
+  let response = await client.post('/');
   expect(response).toMatchResponse(200, expect.objectContaining({}));
   expect(response.headers.get('x-ratelimit-limit')).toEqual('2');
   expect(response.headers.get('x-ratelimit-remaining')).toEqual('1');
 
-  response = await apiClient.post('/');
+  response = await client.post('/');
   expect(response).toMatchResponse(200, expect.objectContaining({}));
   expect(response.headers.get('x-ratelimit-limit')).toEqual('2');
   expect(response.headers.get('x-ratelimit-remaining')).toEqual('0');
 
-  response = await apiClient.post('/').catch((e) => e.response);
+  response = await client.post('/').catch((e) => e.response);
   expect(response).toMatchResponse(429, expect.objectContaining({}));
   expect(response.headers.get('x-ratelimit-limit')).toEqual('2');
 
   await middleware.clearAll();
 
-  response = await apiClient.post('/');
+  response = await client.post('/');
   expect(response).toMatchResponse(200, expect.objectContaining({}));
   expect(response.headers.get('x-ratelimit-limit')).toEqual('2');
   expect(response.headers.get('x-ratelimit-remaining')).toEqual('1');

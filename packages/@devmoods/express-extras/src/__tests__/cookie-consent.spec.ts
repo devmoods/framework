@@ -11,19 +11,19 @@ test('cookieConsent', async () => {
   app.use(before());
   app.use(cookieConsent({ onConsent }));
 
-  const apiClient = await createTestClient(app);
+  const client = await createTestClient(app);
 
-  let response = await apiClient.get('/');
+  let response = await client.get('/');
   expect(response).toMatchResponse(200, { consents: [] });
 
-  response = await apiClient.post('/', {
+  response = await client.post('/', {
     body: JSON.stringify({
       consents: ['analytics'],
     }),
   });
   expect(response).toMatchResponse(200, { consents: ['analytics'] });
 
-  response = await apiClient.post('/', {
+  response = await client.post('/', {
     body: JSON.stringify({
       consents: [],
     }),

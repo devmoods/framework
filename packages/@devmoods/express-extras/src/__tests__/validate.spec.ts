@@ -128,9 +128,9 @@ test('validate middlewares', async () => {
   app.use(after());
   app.use(errorHandler());
 
-  const apiClient = await createTestClient(app);
+  const client = await createTestClient(app);
 
-  let response = await apiClient
+  let response = await client
     .post('/1/posts/123?limit=11', {
       body: JSON.stringify({ title: 'test' }),
     })
@@ -143,7 +143,7 @@ test('validate middlewares', async () => {
     }),
   );
 
-  response = await apiClient
+  response = await client
     .post('/1/posts/123?limit=5', {
       body: JSON.stringify({ title: 'test' }),
     })
@@ -156,7 +156,7 @@ test('validate middlewares', async () => {
     }),
   );
 
-  response = await apiClient.post('/1/posts/1234?limit=5', {
+  response = await client.post('/1/posts/1234?limit=5', {
     body: JSON.stringify({ title: 'test' }),
   });
 

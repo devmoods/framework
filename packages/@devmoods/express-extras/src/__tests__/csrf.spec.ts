@@ -51,12 +51,12 @@ const createApp = (overwriteCsrf: boolean = false) => {
 
 test('csrf', async () => {
   const app = createApp();
-  const userClient = await createTestClient(app);
+  const client = await createTestClient(app);
 
-  let response = await userClient.post('/');
+  let response = await client.post('/');
   expect(response.status).toBe(201);
 
-  response = await userClient.post('/w').catch((e) => e.response);
+  response = await client.post('/w').catch((e) => e.response);
   expect(response).toMatchResponse(403, {
     detail: 'Missing CSRF cookie',
     status: 403,
@@ -64,15 +64,15 @@ test('csrf', async () => {
     type: '/api/problems/forbidden',
   });
 
-  response = await userClient.get('/');
+  response = await client.get('/');
   expect(response.status).toBe(200);
   const csrfToken = (response.jsonData as any)?.token;
   expect(csrfToken).toBeDefined();
 
-  const cookies = await userClient.cookieJar.getCookies(response.url)!;
+  const cookies = await client.cookieJar.getCookies(response.url);
   expect(cookies.find((c) => c.key === testCookieName)?.path).toEqual('/');
 
-  response = await userClient.post('/w').catch((e) => e.response);
+  response = await client.post('/w').catch((e) => e.response);
   expect(response).toMatchResponse(403, {
     detail: 'Missing CSRF token',
     status: 403,
@@ -80,7 +80,7 @@ test('csrf', async () => {
     type: '/api/problems/forbidden',
   });
 
-  response = await userClient
+  response = await client
     .post('/w', {
       headers: {
         'X-CSRF-Token': 'fuck',
@@ -94,7 +94,7 @@ test('csrf', async () => {
     }),
   );
 
-  response = await userClient.post('/w', {
+  response = await client.post('/w', {
     headers: {
       'X-CSRF-Token': csrfToken,
     },
