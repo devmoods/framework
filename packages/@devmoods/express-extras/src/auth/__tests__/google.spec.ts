@@ -69,30 +69,32 @@ test('auth/google', async () => {
   app.use(after());
   app.use(errorHandler());
 
-  await server.start();
+  const apiClient = await createTestClient(server, {
+    headers: { Accept: 'application/json' },
+  });
 
-  const { agent } = await createTestClient(app);
-  agent.set('accept', 'application/json');
-
-  let response = await agent.get('/auth/google/login').send({});
-  expect(response).toMatchResponse(302, expect.any(Object));
-  expect(response.headers.location).toContain(
+  let response = await apiClient.get('/auth/google/login');
+  expect(response).toMatchResponse(302);
+  expect(response.headers.get('location')).toContain(
     'https://accounts.google.com/o/oauth2/v2/auth',
   );
 
-  response = await agent.get('/auth/google/callback?error=failed').send();
-  expect(response).toMatchResponse(302, {});
-  expect(response.headers.location).toEqual(redirectUri);
+  response = await apiClient.get('/auth/google/callback?error=failed');
+  expect(response).toMatchResponse(302);
+  expect(response.headers.get('location')).toEqual(redirectUri);
 
-  response = await agent.get('/auth/google/callback?code=123').send();
+  response = await apiClient
+    .get('/auth/google/callback?code=123')
+    .catch((e) => e.response);
   expect(response).toMatchResponse(
     400,
     expect.objectContaining({ reason: 'Missing code, scope or state' }),
   );
 
-  response = await agent
+  response = await apiClient
     .get('/auth/google/callback?code=123&scope=foo&state=456')
-    .send();
+    .catch((e) => e.response);
+
   expect(response).toMatchResponse(
     400,
     expect.objectContaining({
@@ -100,9 +102,10 @@ test('auth/google', async () => {
     }),
   );
 
-  response = await agent
+  response = await apiClient
     .get('/auth/google/callback?code=123&scope=email openid profile&state=456')
-    .send();
+    .catch((e) => e.response);
+
   expect(response).toMatchResponse(
     401,
     expect.objectContaining({
@@ -115,11 +118,11 @@ test('auth/google', async () => {
   );
 
   let state = await auth.createTemporaryToken(null);
-  response = await agent
+  response = await apiClient
     .get(
       `/auth/google/callback?code=123&scope=email openid profile&state=${state}`,
     )
-    .send();
+    .catch((e) => e.response);
 
   expect(response).toMatchResponse(
     401,
@@ -143,11 +146,9 @@ test('auth/google', async () => {
   } as any);
 
   state = await auth.createTemporaryToken(null);
-  response = await agent
-    .get(
-      `/auth/google/callback?code=123&scope=email openid profile&state=${state}`,
-    )
-    .send();
+  response = await apiClient.get(
+    `/auth/google/callback?code=123&scope=email openid profile&state=${state}`,
+  );
 
   expect(response).toMatchResponse(
     201,

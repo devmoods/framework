@@ -71,6 +71,7 @@ export async function createTestClient(
   const fetch = createFetch({
     getRootUrl: () =>
       `http://localhost:${(server.address() as AddressInfo).port}`,
+    redirect: 'manual',
     ...options,
   });
 

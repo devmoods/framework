@@ -2,7 +2,7 @@ import { type ExpectStatic } from 'vitest';
 import failOnConsole from 'vitest-fail-on-console';
 
 interface CustomMatchers<R = unknown> {
-  toMatchResponse: (statusCode: number, body: unknown) => R;
+  toMatchResponse: (statusCode: number, body?: unknown) => R;
 }
 
 declare module 'vitest' {
