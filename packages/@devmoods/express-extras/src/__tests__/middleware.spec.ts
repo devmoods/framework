@@ -1,9 +1,9 @@
 import express from 'express';
-import request from 'supertest';
 
 import { errorHandler } from '../errors.js';
 import { createExpressServer } from '../listen.js';
 import { after, before, route, withTransaction } from '../middleware.js';
+import { createTestAgent } from '../vitest/index.js';
 
 test('middleware before()', async () => {
   const app = express();
@@ -55,7 +55,7 @@ test('middleware before()', async () => {
   const server = createExpressServer(app);
   await server.start();
 
-  const agent = request.agent(app);
+  const { agent } = await createTestAgent(app);
 
   // helmet()
   let response = await agent.get('/');
@@ -97,7 +97,7 @@ test('middleware withTransaction', async () => {
   app.use(after());
   app.use(errorHandler());
 
-  const agent = request.agent(app);
+  const { agent } = await createTestAgent(app);
 
   let response = await agent.post('/').send();
 

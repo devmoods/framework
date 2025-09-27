@@ -1,6 +1,5 @@
 import { Type, type } from 'arktype';
 import express from 'express';
-import request from 'supertest';
 
 import { errorHandler } from '../errors.js';
 import { after, before, route } from '../middleware.js';
@@ -12,6 +11,7 @@ import {
   validateSchema,
   type ValidationSchema,
 } from '../validate.js';
+import { createTestAgent } from '../vitest/index.js';
 
 const schema = jsonSchema({
   type: 'object',
@@ -128,7 +128,7 @@ test('validate middlewares', async () => {
   app.use(after());
   app.use(errorHandler());
 
-  const agent = request.agent(app);
+  const { agent } = await createTestAgent(app);
 
   let response = await agent.post('/1/posts/123?limit=11').send({
     title: 'test',

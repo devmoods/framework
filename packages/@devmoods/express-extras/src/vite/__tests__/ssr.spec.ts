@@ -1,9 +1,9 @@
 import * as path from 'node:path';
 
 import express from 'express';
-import request from 'supertest';
 
 import { after, before } from '../../middleware.js';
+import { createTestAgent } from '../../vitest/index.js';
 import { createSsrMiddleware } from '../ssr.js';
 
 test.each([true, false])('createSsrMiddleware(%s)', async (useDevServer) => {
@@ -18,7 +18,7 @@ test.each([true, false])('createSsrMiddleware(%s)', async (useDevServer) => {
   app.use(middleware);
   app.use(after());
 
-  const agent = request.agent(app);
+  const { agent } = await createTestAgent(app);
   const response = await agent.get('/').send();
 
   expect(response.text).toContain('Hello World');
@@ -38,7 +38,7 @@ test.each([true, false])('createSsrMiddleware(%s)', async (shouldRedirect) => {
   app.use(middleware);
   app.use(after());
 
-  const agent = request.agent(app);
+  const { agent } = await createTestAgent(app);
   const response = await agent.get('/').send();
 
   if (shouldRedirect) {

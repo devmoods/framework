@@ -1,8 +1,8 @@
 import express from 'express';
-import request from 'supertest';
 
 import { cookieConsent } from '../cookie-consent.js';
 import { before } from '../middleware.js';
+import { createTestAgent } from '../vitest/index.js';
 
 test('cookieConsent', async () => {
   const app = express();
@@ -13,7 +13,7 @@ test('cookieConsent', async () => {
     }),
   );
 
-  const agent = request.agent(app);
+  const { agent } = await createTestAgent(app);
 
   let response = await agent.get('/');
   expect(response.status).toBe(200);

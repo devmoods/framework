@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 
 import express from 'express';
 import { OAuth2Client } from 'google-auth-library';
-import request from 'supertest';
 
 import {
   createAccessToken,
@@ -14,6 +13,7 @@ import { errorHandler } from '../../errors.js';
 import { createExpressServer } from '../../listen.js';
 import { after, before } from '../../middleware.js';
 import { createRedis } from '../../redis.js';
+import { createTestAgent } from '../../vitest/index.js';
 
 interface User {
   id: string;
@@ -71,7 +71,8 @@ test('auth/google', async () => {
 
   await server.start();
 
-  const agent = request.agent(app).set('accept', 'application/json');
+  const { agent } = await createTestAgent(app);
+  agent.set('accept', 'application/json');
 
   let response = await agent.get('/auth/google/login').send({});
   expect(response).toMatchResponse(302, expect.any(Object));

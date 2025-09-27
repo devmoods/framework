@@ -5,6 +5,7 @@ import request from 'supertest';
 import { csrf, generateCsrfToken } from '../csrf.js';
 import { errorHandler } from '../errors.js';
 import { after, before, route } from '../middleware.js';
+import { createTestAgent } from '../vitest/index.js';
 
 const testCookieName = 'Test-cookie-name';
 
@@ -51,7 +52,7 @@ const createApp = (overwriteCsrf: boolean = false) => {
 
 test('csrf', async () => {
   const app = createApp();
-  const agent = request.agent(app);
+  const { agent } = await createTestAgent(app);
 
   let response = await agent.post('/');
   expect(response.status).toBe(201);
@@ -118,7 +119,7 @@ test.each([true, false])(
     const app = createApp(overwrite);
     const numRequests = 6;
 
-    const agent = request.agent(app);
+    const { agent } = await createTestAgent(app);
 
     const tokens = [];
     for (let i = 0; i < numRequests; i++) {
@@ -134,7 +135,7 @@ test.each([true, false])(
 test('csrf request identifier', async () => {
   const app = createApp();
 
-  const agent = request.agent(app);
+  const { agent } = await createTestAgent(app);
 
   let response = await agent.get('/').set('Authorization', '123');
   expect(response.status).toBe(200);
