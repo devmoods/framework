@@ -4,6 +4,7 @@ import { type AddressInfo } from 'node:net';
 import { createFetch, type FetchClientOptions } from '@devmoods/fetch';
 import { type Application } from 'express';
 import request from 'supertest';
+import * as tough from 'tough-cookie';
 import { type TestFunction } from 'vitest';
 
 export * from './matchers.js';
@@ -65,15 +66,45 @@ export async function createTestClient(
       agent.set(key, value);
     }
   }
+  const cookieJar = new tough.CookieJar();
+
   const fetch = createFetch({
     getRootUrl: () =>
       `http://localhost:${(server.address() as AddressInfo).port}`,
     ...options,
   });
 
+  fetch.intercept({
+    request: async (req) => {
+      req.headers.append('cookie', await cookieJar.getCookieString(req.url));
+    },
+    response: (response) => {
+      const cookies = response.headers.get('set-cookie');
+      if (cookies) {
+        cookieJar.setCookie(cookies, response.url);
+      }
+    },
+  });
+
+  const post: typeof fetch = async (url, opt) => {
+    return fetch(url, { method: 'POST', ...opt });
+  };
+  post.intercept = fetch.intercept;
+
+  const get: typeof fetch = async (url, opt) => {
+    return fetch(url, { method: 'GET', ...opt });
+  };
+  get.intercept = fetch.intercept;
+
   return {
+    duplicate() {
+      return createTestClient(server, options);
+    },
+    cookieJar,
     agent,
     fetch,
+    post,
+    get,
     [Symbol.asyncDispose]: async () => {
       if (started) {
         server.close();
