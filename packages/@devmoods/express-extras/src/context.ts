@@ -47,6 +47,15 @@ export function setRequestContext<T>(key: string, value: T) {
   }
 }
 
+export function useRequestCounter(key: string) {
+  const value = useRequestContext<number>(key) || 0;
+  const increase = () => setRequestContext(key, value + 1);
+  return {
+    value,
+    increase,
+  };
+}
+
 /**
  * Obtain the requestId from the current async request context.
  */
