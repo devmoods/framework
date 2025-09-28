@@ -10,11 +10,13 @@ export interface SentryOptions extends Sentry.NodeOptions {}
 export function sentryOptions(options: SentryOptions = {}): SentryOptions {
   return {
     dsn: config.SENTRY_DSN,
-    tracesSampleRate: 1.0,
-    profilesSampleRate: 1.0,
+    tracesSampleRate: config.SENTRY_TRACES_SAMPLE_RATE,
+    profilesSampleRate: config.SENTRY_PROFILES_SAMPLE_RATE,
     integrations: [
       nodeProfilingIntegration(),
-      eventLoopBlockIntegration({ threshold: 300 }),
+      eventLoopBlockIntegration({
+        threshold: config.SENTRY_EVENT_LOOP_THRESHOLD,
+      }),
     ],
     enableLogs: true,
     ...options,

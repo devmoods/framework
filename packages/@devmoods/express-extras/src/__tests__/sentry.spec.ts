@@ -26,8 +26,8 @@ test('sentryOptions', () => {
           "stop": [Function],
         },
       ],
-      "profilesSampleRate": 1,
-      "tracesSampleRate": 1,
+      "profilesSampleRate": 0.3,
+      "tracesSampleRate": 0.3,
     }
   `);
 });
