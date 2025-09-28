@@ -22,9 +22,5 @@
     "test:coverage": "pnpm run test --coverage",
     "build": "pnpm run clean && tsc",
     "prepublishOnly": "pnpm run clean && pnpm run build"
-  },
-  "author": {
-    "name": "hanse",
-    "email": "hanse@koren.im"
   }
 }

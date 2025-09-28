@@ -21,10 +21,6 @@
     "build": "pnpm run clean && tsc",
     "prepublishOnly": "pnpm run clean && pnpm run build"
   },
-  "author": {
-    "name": "hanse",
-    "email": "hanse@koren.im"
-  },
   "repository": {
     "type": "git",
     "url": "https://github.com/devmoods/express-extras.git"
