@@ -157,7 +157,7 @@ test('createEventStream server close', async () => {
           result += chunk;
           responseText = result;
         }
-      } catch (error) {
+      } catch {
         // Expected when aborted
       }
 
