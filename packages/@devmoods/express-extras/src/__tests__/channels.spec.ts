@@ -74,10 +74,6 @@ test('createEventStream client close', async () => {
 
   const response = await responsePromise;
 
-  // Debug: log the actual response
-  console.log('Actual response:', JSON.stringify(response));
-  console.log('Response length:', response.length);
-
   expect(response).toMatchInlineSnapshot(`
     "retry: 10000
     event: data
