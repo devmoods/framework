@@ -101,6 +101,12 @@ export async function createTestClient(
   };
   delete_.intercept = fetch.intercept;
 
+  const close = async () => {
+    if (started) {
+      server.close();
+    }
+  };
+
   return {
     duplicate() {
       return createTestClient(server, options);
@@ -111,10 +117,9 @@ export async function createTestClient(
     get,
     put,
     delete: delete_,
+    close,
     [Symbol.asyncDispose]: async () => {
-      if (started) {
-        server.close();
-      }
+      await close();
     },
   };
 }

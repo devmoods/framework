@@ -1,11 +1,10 @@
-import { createServer } from 'node:http';
-
 import { type } from 'arktype';
 import express from 'express';
 
 import { createEventStream } from '../channels.js';
 import { createRedis } from '../redis.js';
 import { delay } from '../utils.js';
+import { createTestClient } from '../vitest/index.js';
 
 test('createEventStream client close', async () => {
   const redis = createRedis();
@@ -26,22 +25,17 @@ test('createEventStream client close', async () => {
   const app = express();
   app.use('/', eventStream.sse({ channels: () => ['test'] }));
 
-  // Create HTTP server directly
-  const server = createServer(app);
-  await new Promise<void>((resolve) => {
-    server.listen(0, resolve);
-  });
-
-  const port = (server.address() as any).port;
-  const url = `http://localhost:${port}/`;
+  const client = await createTestClient(app);
 
   // Use native fetch with AbortController
   const abortController = new AbortController();
   let responseText = '';
 
-  const responsePromise = fetch(url, {
-    signal: abortController.signal,
-  })
+  const responsePromise = client
+    .fetch('/', {
+      signal: abortController.signal,
+      json: false,
+    })
     .then(async (response) => {
       if (!response.body) {
         return '';
@@ -92,7 +86,7 @@ test('createEventStream client close', async () => {
     "
   `);
 
-  server.close();
+  await client.close();
   await eventStream.close();
   await redis.close();
 });
@@ -123,21 +117,17 @@ test('createEventStream server close', async () => {
   );
 
   // Create HTTP server directly
-  const server = createServer(app);
-  await new Promise<void>((resolve) => {
-    server.listen(0, resolve);
-  });
-
-  const port = (server.address() as any).port;
-  const url = `http://localhost:${port}/`;
+  const client = await createTestClient(app);
 
   // Use native fetch with AbortController
   const abortController = new AbortController();
   let responseText = '';
 
-  const responsePromise = fetch(url, {
-    signal: abortController.signal,
-  })
+  const responsePromise = client
+    .fetch('/', {
+      signal: abortController.signal,
+      json: false,
+    })
     .then(async (response) => {
       if (!response.body) {
         return '';
@@ -191,7 +181,7 @@ test('createEventStream server close', async () => {
     "
   `);
 
-  server.close();
+  await client.close();
   await redis.close();
   vi.restoreAllMocks();
 });
