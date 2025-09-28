@@ -64,6 +64,8 @@ test('faktory: job without name should fail', async () => {
 });
 
 test('faktory worker', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+
   const fn = vi.fn();
   const contextFn = vi.fn();
   const jobs = createJobs<{ foo: 'baz' }>({ queueName: 'test' });
