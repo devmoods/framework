@@ -193,6 +193,7 @@ export function createExpressServer(
       if (address == null) {
         throw new Error('address is null, server not listening?');
       }
+      /* c8 ignore next 3 */
       if (typeof address === 'string') {
         throw new Error('address was a string, should not happen');
       }

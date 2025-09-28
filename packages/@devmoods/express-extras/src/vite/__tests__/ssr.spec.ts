@@ -4,7 +4,7 @@ import express from 'express';
 
 import { after, before } from '../../middleware.js';
 import { createTestClient } from '../../vitest/index.js';
-import { createSsrMiddleware } from '../ssr.js';
+import { createSsrMiddleware, replaceSsrPlaceholders } from '../ssr.js';
 
 test.each([true, false])('createSsrMiddleware(%s)', async (useDevServer) => {
   const middleware = await createSsrMiddleware({
@@ -50,4 +50,47 @@ test.each([true, false])('createSsrMiddleware(%s)', async (shouldRedirect) => {
     );
     expect(await response.text()).toContain('Hello World');
   }
+});
+
+test('createSsrMiddleware(getInitialData=undefined)', async () => {
+  const middleware = await createSsrMiddleware({
+    root: path.join(process.cwd(), 'src', 'vite', '__tests__', 'fixtures'),
+    useDevServer: false,
+  });
+
+  const app = express();
+  app.use(before());
+  app.use(middleware);
+  app.use(after());
+
+  const client = await createTestClient(app);
+  const response = await client.get('/');
+
+  expect(response.status).toEqual(200);
+  expect(response.headers.get('content-type')).toEqual(
+    'text/html; charset=utf-8',
+  );
+  expect(await response.text()).toContain('Hello World');
+});
+
+test('replaceSsrPlaceholders()', () => {
+  const template = `
+    <html>
+      <body>
+        <h1>{{ greeting}} {{ name }}!</h1>
+      </body>
+    </html>
+  `;
+  const values = {
+    greeting: 'Hello',
+    name: null,
+  };
+  const result = replaceSsrPlaceholders(template, values);
+  expect(result).toEqual(`
+    <html>
+      <body>
+        <h1>Hello !</h1>
+      </body>
+    </html>
+  `);
 });

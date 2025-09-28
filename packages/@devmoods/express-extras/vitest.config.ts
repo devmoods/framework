@@ -8,10 +8,10 @@ export default defineConfig({
     restoreMocks: true,
     coverage: {
       thresholds: {
-        statements: 93,
+        statements: 94,
         functions: 97,
-        branches: 91,
-        lines: 93,
+        branches: 94,
+        lines: 94,
       },
     },
   },

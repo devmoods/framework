@@ -129,7 +129,10 @@ test('parseRoutes() all', () => {
   app.post(
     '/users',
     validateStandardSchema({
-      body: jsonSchema({ type: 'object', properties: {} }),
+      body: jsonSchema({
+        type: 'object',
+        properties: { name: { type: 'string' } },
+      }),
       query: jsonSchema({ type: 'object', properties: {} }),
       response: jsonSchema({ type: 'object', properties: {} }),
     }),
@@ -150,7 +153,9 @@ test('parseRoutes() all', () => {
       },
       body: {
         type: 'object',
-        properties: {},
+        properties: {
+          name: { type: 'string' },
+        },
       },
       response: {
         type: 'object',
@@ -206,6 +211,18 @@ test('toOpenAPISpec', () => {
       return [200, { success: true }];
     },
   );
+
+  router.post(
+    '/:id',
+    {
+      request: type({ name: 'string' }),
+      response: type({ success: 'boolean' }),
+    },
+    () => {
+      return { success: true };
+    },
+  );
+
   app.get(
     '/skip',
     route(() => 200),

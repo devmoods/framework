@@ -22,7 +22,7 @@ interface User {
   googleIdentifier: string;
 }
 
-test('auth/google', async () => {
+test.each(['application/json', 'text/html'])('auth/google', async (accept) => {
   const users = new Map<string, User>();
 
   const redis = createRedis();
@@ -70,7 +70,7 @@ test('auth/google', async () => {
   app.use(errorHandler());
 
   const client = await createTestClient(server, {
-    headers: { Accept: 'application/json' },
+    headers: { accept },
   });
 
   let response = await client.get('/auth/google/login');
@@ -133,6 +133,27 @@ test('auth/google', async () => {
 
   vi.spyOn(OAuth2Client.prototype, 'verifyIdToken').mockResolvedValue({
     getPayload() {
+      return null;
+    },
+  } as any);
+
+  state = await auth.createTemporaryToken(null);
+  response = await client.get(
+    `/auth/google/callback?code=123&scope=email openid profile&state=${state}`,
+  );
+  expect(response).toMatchResponse(
+    401,
+    expect.objectContaining({
+      detail: 'Token from Google contains invalid payload',
+    }),
+  );
+
+  vi.spyOn(OAuth2Client.prototype, 'getToken').mockResolvedValue({
+    tokens: { id_token: null },
+  } as any);
+
+  vi.spyOn(OAuth2Client.prototype, 'verifyIdToken').mockResolvedValue({
+    getPayload() {
       return {
         sub: '123',
         name: 'Test',
@@ -147,9 +168,39 @@ test('auth/google', async () => {
   );
 
   expect(response).toMatchResponse(
-    201,
+    401,
     expect.objectContaining({
-      token: expect.any(String),
+      detail: 'Invalid id token',
     }),
   );
+
+  vi.spyOn(OAuth2Client.prototype, 'getToken').mockResolvedValue({
+    tokens: { id_token: createAccessToken({}).token },
+  } as any);
+
+  vi.spyOn(OAuth2Client.prototype, 'verifyIdToken').mockResolvedValue({
+    getPayload() {
+      return {
+        sub: '123',
+        name: 'Test',
+        email: 'test@example.com',
+      };
+    },
+  } as any);
+
+  state = await auth.createTemporaryToken(null);
+  response = await client.get(
+    `/auth/google/callback?code=123&scope=email openid profile&state=${state}`,
+  );
+
+  if (accept === 'application/json') {
+    expect(response).toMatchResponse(
+      201,
+      expect.objectContaining({
+        token: expect.any(String),
+      }),
+    );
+  } else if (accept === 'text/html') {
+    expect(response).toMatchResponse(302);
+  }
 });

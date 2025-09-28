@@ -21,124 +21,137 @@ const users = new Map<string, User>();
 users.set('1', { id: '1', email: 'u1@example.com', name: 'User 1' });
 users.set('2', { id: '2', email: 'u2@example.com', name: 'User 2' });
 
-test('auth/passwordless', async () => {
-  const redis = createRedis();
-  await redis.connect();
+test.each(['application/json', 'text/html'])(
+  'auth/passwordless accept:%s',
+  async (accept) => {
+    const redis = createRedis();
+    await redis.connect();
 
-  async function getUserByEmail(email: string) {
-    for (const user of users.values()) {
-      if (user.email === email) {
-        return user;
+    async function getUserByEmail(email: string) {
+      for (const user of users.values()) {
+        if (user.email === email) {
+          return user;
+        }
       }
+      throw new DoesNotExistError(`User with email ${email} not found`);
     }
-    throw new DoesNotExistError(`User with email ${email} not found`);
-  }
 
-  async function getUserById(id: string) {
-    for (const user of users.values()) {
-      if (user.id === id) {
-        return user;
+    async function getUserById(id: string) {
+      for (const user of users.values()) {
+        if (user.id === id) {
+          return user;
+        }
       }
+      throw new DoesNotExistError(`User with id ${id} not found`);
     }
-    throw new DoesNotExistError(`User with id ${id} not found`);
-  }
 
-  const onLoginRequest = vi.fn();
+    const onLoginRequest = vi.fn();
 
-  const auth = createAuth({
-    getUserById,
-    providers: [
-      PasswordlessAuthProvider({
-        getUserByEmail,
-        onLoginRequest,
+    const auth = createAuth({
+      getUserById,
+      providers: [
+        PasswordlessAuthProvider({
+          getUserByEmail,
+          onLoginRequest,
+        }),
+      ],
+      tokenStorage: new RedisTokenStorage(redis),
+      filterUser: (user) => user,
+    });
+
+    const userId = randomUUID();
+
+    const temporaryToken = await auth.createTemporaryToken({
+      id: userId,
+      email: 'test@example.com',
+      name: 'Test',
+    });
+
+    expect(temporaryToken).toHaveLength(219);
+
+    await auth.verifyTemporaryToken(temporaryToken, {
+      id: userId,
+      email: 'test@example.com',
+      name: 'Test',
+    });
+
+    const app = express();
+    const server = createExpressServer(app);
+    app.use(before({ csrf: false }));
+    app.use('/auth', auth.createRouter());
+    app.use(after());
+    app.use(errorHandler());
+
+    const client = await createTestClient(server, {
+      headers: { accept },
+    });
+
+    let response = await client.post('/auth/passwordless/request-token', {
+      body: JSON.stringify({
+        email: 'u1@example.com',
       }),
-    ],
-    tokenStorage: new RedisTokenStorage(redis),
-    filterUser: (user) => user,
-  });
+    });
+    expect(response).toMatchResponse(202);
 
-  const userId = randomUUID();
+    await client.post('/auth/passwordless/request-token', {
+      body: JSON.stringify({
+        email: 'u2@example.com',
+      }),
+    });
 
-  const temporaryToken = await auth.createTemporaryToken({
-    id: userId,
-    email: 'test@example.com',
-    name: 'Test',
-  });
+    expect(response).toMatchResponse(202);
 
-  expect(temporaryToken).toHaveLength(219);
+    await client.post('/auth/passwordless/request-token', {
+      body: JSON.stringify({
+        email: 'u3@example.com',
+      }),
+    });
+    expect(response).toMatchResponse(202);
 
-  await auth.verifyTemporaryToken(temporaryToken, {
-    id: userId,
-    email: 'test@example.com',
-    name: 'Test',
-  });
+    const token = onLoginRequest.mock.calls[0][1];
+    const otp = onLoginRequest.mock.calls[0][2];
 
-  const app = express();
-  const server = createExpressServer(app);
-  app.use(before({ csrf: false }));
-  app.use('/auth', auth.createRouter());
-  app.use(after());
-  app.use(errorHandler());
+    expect(otp).toHaveLength(6);
 
-  const client = await createTestClient(server);
+    // This is legit
+    response = await client.post(`/auth/passwordless/login`, {
+      body: JSON.stringify({
+        token,
+        type: 'token',
+      }),
+    });
 
-  let response = await client.post('/auth/passwordless/request-token', {
-    body: JSON.stringify({
-      email: 'u1@example.com',
-    }),
-  });
-  expect(response).toMatchResponse(202);
+    if (accept === 'application/json') {
+      expect(response).toMatchResponse(201, { token: expect.any(String) });
+    } else if (accept === 'text/html') {
+      expect(response).toMatchResponse(302);
+    }
 
-  await client.post('/auth/passwordless/request-token', {
-    body: JSON.stringify({
-      email: 'u2@example.com',
-    }),
-  });
+    // Try to re-use token, this should not be possible
+    response = await client.post(`/auth/passwordless/login`, {
+      body: JSON.stringify({
+        token,
+        type: 'token',
+      }),
+    });
 
-  expect(response).toMatchResponse(202);
+    expect(response).toMatchResponse(
+      401,
+      expect.objectContaining({ detail: 'Invalid token not found' }),
+    );
 
-  await client.post('/auth/passwordless/request-token', {
-    body: JSON.stringify({
-      email: 'u3@example.com',
-    }),
-  });
-  expect(response).toMatchResponse(202);
+    // Use otp
+    response = await client.post(`/auth/passwordless/login`, {
+      body: JSON.stringify({
+        otp,
+        type: 'otp',
+      }),
+    });
 
-  const token = onLoginRequest.mock.calls[0][1];
-  const otp = onLoginRequest.mock.calls[0][2];
-
-  expect(otp).toHaveLength(6);
-
-  // This is legit
-  response = await client.post(`/auth/passwordless/login`, {
-    body: JSON.stringify({
-      token,
-      type: 'token',
-    }),
-  });
-
-  expect(response).toMatchResponse(201, { token: expect.any(String) });
-
-  // Try to re-use token, this should not be possible
-  response = await client.post(`/auth/passwordless/login`, {
-    body: JSON.stringify({
-      token,
-      type: 'token',
-    }),
-  });
-
-  expect(response).toMatchResponse(
-    401,
-    expect.objectContaining({ detail: 'Invalid token not found' }),
-  );
-
-  // Use otp
-  response = await client.post(`/auth/passwordless/login`, {
-    body: JSON.stringify({
-      otp,
-      type: 'otp',
-    }),
-  });
-
-  expect(response).toMatchResponse(201, expect.objectContaining({}));
-});
+    if (accept === 'application/json') {
+      expect(response).toMatchResponse(201, expect.objectContaining({}));
+    } else if (accept === 'text/html') {
+      expect(response).toMatchResponse(302);
+    }
+  },
+);

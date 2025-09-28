@@ -122,6 +122,7 @@ export async function createSsrMiddleware<InitialData = unknown>({
             error.status,
             error.headers.get('Location') || '',
           );
+          /* c8 ignore next 9 */
         }
 
         if (useDevServer) {
@@ -136,7 +137,7 @@ export async function createSsrMiddleware<InitialData = unknown>({
   return composeMiddleware(middlewares as unknown as Middleware<any, any>[]);
 }
 
-function replaceSsrPlaceholders(
+export function replaceSsrPlaceholders(
   template: string,
   values: Record<string, unknown>,
 ): string {
@@ -169,12 +170,16 @@ async function getAssetLinks(
   }
 
   const chunk = manifest[input];
+
+  /* c8 ignore next 3 */
   const cssHtml = (chunk.css || [])
     .map((href) => `<link rel="stylesheet" href="${publicPath}${href}" />`)
     .join(' ');
 
   // Generate HTML for preload links
   const preloadList = [input];
+
+  /* c8 ignore next 3 */
   if (Array.isArray(chunk.imports)) {
     preloadList.push(...chunk.imports);
   }

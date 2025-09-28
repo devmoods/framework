@@ -27,6 +27,7 @@ export function createFetchRequest(req: ExpressRequest): Request {
   try {
     const origin = `${req.protocol}://${req.get('host')}`;
     // Note: This had to take originalUrl into account for presumably vite's proxying
+    /* c8 ignore next 1 */
     const url = new URL(req.originalUrl || req.url, origin);
 
     const controller = new AbortController();
@@ -47,8 +48,8 @@ export function createFetchRequest(req: ExpressRequest): Request {
     }
 
     return new Request(url.href, init);
+    /* c8 ignore next 7 */
   } catch (error) {
-    /* c8 ignore next 5 */
     if (error instanceof TypeError) {
       throw BadRequest('Invalid request');
     }

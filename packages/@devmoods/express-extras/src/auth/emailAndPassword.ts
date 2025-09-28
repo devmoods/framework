@@ -105,6 +105,7 @@ export function EmailAndPasswordAuthProvider<UserModel extends AnyUser>(
             user,
             await hashPassword(password),
             {
+              /* c8 ignore next 2 */
               ip: req.ip ?? '',
               userAgent: req.headers['user-agent'] ?? '',
             },

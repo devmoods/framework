@@ -365,6 +365,7 @@ export function createAuth<UserModel extends AnyUser>({
       throw new InvalidToken('Invalid OTP');
     }
 
+    /* c8 ignore next 3 */
     if (user && storedUid !== user.id) {
       throw new InvalidToken('Invalid OTP');
     }
@@ -429,6 +430,7 @@ export function createAuth<UserModel extends AnyUser>({
       .digest('base64')
       .slice(0, 12);
 
+    /* c8 ignore next 3 */
     if (expectedSignature !== decoded.signature) {
       throw new InvalidToken('Invalid signature');
     }

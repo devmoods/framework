@@ -17,9 +17,9 @@ export async function createTestClient(
   if ('route' in server) {
     server = createServer(server);
   }
-  const address = server.address();
+  let address = server.address();
 
-  /* c8 ignore next 4 */
+  /* c8 ignore next 5 */
   if (typeof address === 'string') {
     throw new Error(
       `Can't use a server listening on a UNIX domain socket: ${address}`,
@@ -33,13 +33,13 @@ export async function createTestClient(
       server.listen(0);
     });
     started = true;
+    address = server.address() as AddressInfo;
   }
 
   const cookieJar = new tough.CookieJar();
 
   const fetch = createFetch({
-    getRootUrl: () =>
-      `http://localhost:${(server.address() as AddressInfo).port}`,
+    getRootUrl: () => `http://localhost:${address.port}`,
     redirect: 'manual',
     ...options,
   });
