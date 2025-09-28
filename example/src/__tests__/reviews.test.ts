@@ -1,5 +1,7 @@
-import { createTransactionWrapper } from '@devmoods/express-extras/vitest';
-import request from 'supertest';
+import {
+  createTestClient,
+  createTransactionWrapper,
+} from '@devmoods/express-extras/vitest';
 
 import { createServer } from '../api/index.js';
 import { postgres } from '../api/setup.js';
@@ -10,19 +12,20 @@ test(
   'POST /api/v1/reviews',
   wrapTransaction(async () => {
     const { app } = await createServer();
+    const client = await createTestClient(app);
 
-    const agent = request.agent(app);
+    let response = await client.get('/csrf');
+    const csrfToken = (response.jsonData as any)?.token;
 
-    let response = await agent.get('/csrf');
-    const csrfToken = response.body.token;
-
-    response = await agent
-      .post('/api/v1/reviews')
-      .set('X-CSRF-Token', csrfToken)
-      .send({
+    response = await client.post('/api/v1/reviews', {
+      headers: {
+        'X-CSRF-Token': csrfToken,
+      },
+      body: JSON.stringify({
         title: 'Hello World',
         content: 'This is great',
-      });
+      }),
+    });
 
     expect(response).toMatchResponse(201, {
       id: expect.any(String),
@@ -30,8 +33,13 @@ test(
       content: 'This is great',
     });
 
-    response = await agent.post('/api/v1/reviews').send({
-      title: 'Hello World',
+    response = await client.post('/api/v1/reviews', {
+      headers: {
+        'X-CSRF-Token': csrfToken,
+      },
+      body: JSON.stringify({
+        title: 'Hello World',
+      }),
     });
 
     expect(response).toMatchResponse(400, {
@@ -52,8 +60,9 @@ test(
   'GET /api/v1/reviews',
   wrapTransaction(async () => {
     const { app } = await createServer();
+    const client = await createTestClient(app);
 
-    const response = await request(app).get('/api/v1/reviews');
+    const response = await client.get('/api/v1/reviews');
 
     expect(response).toMatchResponse(200, []);
   }),
