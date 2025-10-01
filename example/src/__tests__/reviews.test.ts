@@ -1,16 +1,14 @@
-import {
-  createTestClient,
-  createTransactionWrapper,
-} from '@devmoods/express-extras/vitest';
+import { createTestClient } from '@devmoods/express-extras/vitest';
 
+import { testIsolation } from './utils.js';
 import { createServer } from '../api/index.js';
 import { postgres } from '../api/setup.js';
 
-const wrapTransaction = createTransactionWrapper(postgres);
+const isolate = testIsolation(postgres);
 
 test(
   'POST /api/v1/reviews',
-  wrapTransaction(async () => {
+  isolate.transaction(async () => {
     const { app } = await createServer();
     const client = await createTestClient(app);
 
@@ -58,7 +56,7 @@ test(
 
 test(
   'GET /api/v1/reviews',
-  wrapTransaction(async () => {
+  isolate.transaction(async () => {
     const { app } = await createServer();
     const client = await createTestClient(app);
 
