@@ -338,7 +338,10 @@ export function createPostgres({
     fn: () => Promise<T> | T,
   ): Promise<T> {
     const pool = createPool(connectionString);
-    return poolStorage.run(pool, fn);
+    const result = await poolStorage.run(pool, fn);
+    await pool.end();
+    pools.delete(connectionString);
+    return result;
   }
 
   return {
