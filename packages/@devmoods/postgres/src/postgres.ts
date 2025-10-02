@@ -16,6 +16,8 @@ import { formatSql, type SqlStatement } from './sql.js';
 export const escapePostgresIdentifier = pg.escapeIdentifier;
 export const escapePostgresLiteral = pg.escapeLiteral;
 
+export type Postgres = ReturnType<typeof createPostgres>;
+
 export interface PostgresOptions extends PoolConfig, ConnectionOptions {
   onError?: (error: Error, client: any) => void;
   url?: PoolConfig['connectionString'];
