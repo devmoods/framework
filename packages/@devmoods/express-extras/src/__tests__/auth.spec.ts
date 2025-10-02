@@ -100,7 +100,7 @@ test('app with auth', { timeout: 10000 }, async () => {
 
   app.use(
     '/test-2',
-    auth.allow((user) => user.email === 'u1@example.com'),
+    auth.protect((user) => user.email === 'u1@example.com'),
     route(() => {
       const user = auth.useCurrentUser();
       return { loggedIn: user != null };
@@ -108,7 +108,7 @@ test('app with auth', { timeout: 10000 }, async () => {
   );
   app.get(
     '/admin',
-    auth.allow((user) => user.isSuperuser),
+    auth.protect((user) => user.isSuperuser),
     route(() => {
       return { loggedIn: true };
     }),

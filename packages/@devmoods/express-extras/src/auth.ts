@@ -46,6 +46,7 @@ export interface CreateAuth<UserModel extends AnyUser> {
   middleware: (options?: AuthMiddlewareOptions<UserModel>) => RequestHandler;
   before: () => RequestHandler;
   allow: (fn?: AuthIsAllowedFn<UserModel>) => RequestHandler;
+  protect: (fn?: AuthIsAllowedFn<UserModel>) => RequestHandler;
   isAuthorized: (fn?: (user: UserModel) => boolean) => RequestHandler;
   createTemporaryToken(user: UserModel | null): Promise<string>;
   verifyTemporaryToken(token: string, user: UserModel | null): Promise<string>;
@@ -308,7 +309,7 @@ export function createAuth<UserModel extends AnyUser>({
     };
   }
 
-  function allow(
+  function protect(
     isAuthorized: AuthIsAllowedFn<UserModel> = () => true,
   ): RequestHandler {
     return async function authorizationMiddleware(req, res, next) {
@@ -457,7 +458,8 @@ export function createAuth<UserModel extends AnyUser>({
   }
 
   return {
-    allow,
+    allow: protect,
+    protect,
     before: () => middleware(false),
     isAuthorized: (fn) => middleware({ isAuthorized: fn || (() => true) }),
     createRouter: () => createAuthRouter().getRouter(),
