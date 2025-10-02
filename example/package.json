@@ -25,6 +25,7 @@
     "@devmoods/config": "workspace:*",
     "@devmoods/express-extras": "workspace:*",
     "@devmoods/fetch": "^4.2.0",
+    "@devmoods/postgres": "workspace:*",
     "@devmoods/ui": "^2.11.0",
     "@zxcvbn-ts/core": "^3.0.4",
     "arktype": "^2.1.22",

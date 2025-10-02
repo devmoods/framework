@@ -11,6 +11,18 @@
         "types": "./dist/index.d.ts",
         "default": "./dist/index.js"
       }
+    },
+    "./vitest": {
+      "import": {
+        "types": "./dist/vitest/index.d.ts",
+        "default": "./dist/vitest/index.js"
+      }
+    },
+    "./vitest/global": {
+      "import": {
+        "types": "./dist/vitest/global.d.ts",
+        "default": "./dist/vitest/global.js"
+      }
     }
   },
   "scripts": {

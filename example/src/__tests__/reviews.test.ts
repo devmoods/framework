@@ -1,6 +1,6 @@
 import { createTestClient } from '@devmoods/express-extras/vitest';
+import { testIsolation } from '@devmoods/postgres/vitest';
 
-import { testIsolation } from './utils.js';
 import { createServer } from '../api/index.js';
 import { postgres } from '../api/setup.js';
 

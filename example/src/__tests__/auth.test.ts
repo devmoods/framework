@@ -1,19 +1,17 @@
 import { randomUUID } from 'node:crypto';
 
-import {
-  createTestClient,
-  createTransactionWrapper,
-} from '@devmoods/express-extras/vitest';
+import { createTestClient } from '@devmoods/express-extras/vitest';
 import { delay } from '@devmoods/fetch';
+import { testIsolation } from '@devmoods/postgres/vitest';
 
 import { createServer } from '../api/index.js';
 import { postgres } from '../api/setup.js';
 
-const wrapTransaction = createTransactionWrapper(postgres);
+const isolate = testIsolation(postgres);
 
 test(
   'GET /api/v1/auth/me',
-  wrapTransaction(async () => {
+  isolate.transaction(async () => {
     const { app } = await createServer();
     const client = await createTestClient(app);
     const anotherClient = await createTestClient(app);
@@ -85,7 +83,7 @@ test(
 
 test(
   'GET /api/v1/auth/token/refresh',
-  wrapTransaction(async () => {
+  isolate.transaction(async () => {
     const { app } = await createServer();
     const client = await createTestClient(app);
     const anotherClient = await createTestClient(app);
@@ -153,7 +151,7 @@ test(
 
 test(
   'POST /api/v1/auth/reset',
-  wrapTransaction(async () => {
+  isolate.transaction(async () => {
     const { app } = await createServer();
     const client = await createTestClient(app);
 
@@ -176,7 +174,7 @@ test(
 
 test(
   'POST /api/v1/auth/verify-email-request',
-  wrapTransaction(async () => {
+  isolate.transaction(async () => {
     const { app } = await createServer();
 
     const client = await createTestClient(app);
