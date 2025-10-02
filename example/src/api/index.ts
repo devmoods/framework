@@ -28,7 +28,33 @@ import { router as usersRouter, filterUser } from './users.js';
 export async function createServer(enableVite: boolean = true) {
   const app = express();
 
-  app.set('trust proxy', true);
+  const onStart = async () => {
+    await connectRedis(redis, true);
+  };
+
+  const beforeShutdown = async () => {
+    await eventStream.close();
+  };
+
+  const onShutdown = async () => {
+    await Promise.allSettled([stopRedis(redis, 5000), postgres.end()]);
+  };
+
+  const healthCheck = async () => {
+    await Promise.all([
+      withTimeout(redis.ping(), 1000),
+      postgres.query('SELECT 1'),
+      pingJob.delay(),
+    ]);
+  };
+
+  const server = createExpressServer(app, {
+    trustProxy: true,
+    onStart,
+    beforeShutdown,
+    onShutdown,
+    healthCheck,
+  });
 
   app.use(
     '/webhooks/stripe',
@@ -80,33 +106,6 @@ export async function createServer(enableVite: boolean = true) {
       return { message: 'Secret' };
     }),
   );
-
-  const onStart = async () => {
-    await connectRedis(redis, true);
-  };
-
-  const beforeShutdown = async () => {
-    await eventStream.close();
-  };
-
-  const onShutdown = async () => {
-    await Promise.allSettled([stopRedis(redis, 5000), postgres.end()]);
-  };
-
-  const healthCheck = async () => {
-    await Promise.all([
-      withTimeout(redis.ping(), 1000),
-      postgres.query('SELECT 1'),
-      pingJob.delay(),
-    ]);
-  };
-
-  const server = createExpressServer(app, {
-    onStart,
-    beforeShutdown,
-    onShutdown,
-    healthCheck,
-  });
 
   if (enableVite) {
     const ssr = await createSsrMiddleware({

@@ -100,6 +100,7 @@ export function stoppable(
 }
 
 export interface ExpressServerOptions {
+  trustProxy?: boolean | number | string;
   onStart?(): Promise<void> | void;
   onShutdown?(): Promise<void> | void;
   beforeShutdown?(): Promise<void> | void;
@@ -118,6 +119,10 @@ export function createExpressServer(
   options: ExpressServerOptions = {},
 ) {
   const server = stoppable(http.createServer(app), config.GRACE_PERIOD_MS);
+
+  if (options.trustProxy ?? true) {
+    app.set('trust proxy', options.trustProxy);
+  }
 
   let stopping = false;
 
