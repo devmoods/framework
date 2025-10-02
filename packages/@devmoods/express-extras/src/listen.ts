@@ -99,16 +99,18 @@ export function stoppable(
   return server as StoppableServer;
 }
 
-interface ExpressServerOptions {
+export interface ExpressServerOptions {
+  onStart?(): Promise<void> | void;
   onShutdown?(): Promise<void> | void;
   beforeShutdown?(): Promise<void> | void;
   healthCheck?(type?: 'live' | 'ready'): Promise<unknown>;
 }
 
-interface ExpressServer extends StoppableServer {
+export interface ExpressServer extends StoppableServer {
   start(): Promise<void>;
   port: number;
   terminate(): Promise<void>;
+  app: Application;
 }
 
 export function createExpressServer(
@@ -203,9 +205,10 @@ export function createExpressServer(
     configurable: true,
   });
 
-  expressServer.start = function start() {
+  expressServer.start = async function start() {
     const port = app.get('port') ?? envPort(0);
-    return new Promise<void>((resolve) => {
+
+    const promise = new Promise<void>((resolve) => {
       server.listen(port, () => {
         logger.info('app listening', {
           port: expressServer.port,
@@ -214,11 +217,16 @@ export function createExpressServer(
         resolve();
       });
     });
+
+    await options.onStart?.();
+    return promise;
   };
 
   expressServer.terminate = function terminate() {
     return onSignal('SIGTERM');
   };
+
+  expressServer.app = app;
 
   return expressServer;
 }

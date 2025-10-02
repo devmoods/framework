@@ -9,8 +9,8 @@ const isolate = testIsolation(postgres);
 test(
   'POST /api/v1/reviews',
   isolate.transaction(async () => {
-    const { app } = await createServer();
-    const client = await createTestClient(app);
+    const server = await createServer();
+    const client = await createTestClient(server);
 
     const csrfResponse = await client.get<{ token: string }>('/csrf');
     const csrfToken = csrfResponse.jsonData!.token;
@@ -57,8 +57,8 @@ test(
 test(
   'GET /api/v1/reviews',
   isolate.transaction(async () => {
-    const { app } = await createServer();
-    const client = await createTestClient(app);
+    const server = await createServer();
+    const client = await createTestClient(server);
 
     const response = await client.get('/api/v1/reviews');
 

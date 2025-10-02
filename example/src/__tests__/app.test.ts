@@ -3,8 +3,8 @@ import { createTestClient } from '@devmoods/express-extras/vitest';
 import { createServer } from '../api/index.js';
 
 test('GET /docs', async () => {
-  const { app } = await createServer();
-  const client = await createTestClient(app);
+  const server = await createServer();
+  const client = await createTestClient(server);
 
   const response = await client.get('/api/v1/docs');
 
@@ -12,8 +12,8 @@ test('GET /docs', async () => {
 });
 
 test('GET /analytics.js', async () => {
-  const { app } = await createServer();
-  const client = await createTestClient(app);
+  const server = await createServer();
+  const client = await createTestClient(server);
 
   const response = await client.get('/analytics.js');
 
@@ -22,8 +22,8 @@ test('GET /analytics.js', async () => {
 });
 
 test.each(['ready', 'live'])('GET /health/%s', async (type) => {
-  const { app } = await createServer();
-  const client = await createTestClient(app);
+  const server = await createServer();
+  const client = await createTestClient(server);
 
   const response = await client.get(`/health/${type}`);
 
@@ -35,8 +35,8 @@ test.each(['ready', 'live'])('GET /health/%s', async (type) => {
 });
 
 test('GET /admin', async () => {
-  const { app } = await createServer();
-  const client = await createTestClient(app);
+  const server = await createServer();
+  const client = await createTestClient(server);
 
   const response = await client.get('/admin');
 
@@ -44,8 +44,8 @@ test('GET /admin', async () => {
 });
 
 test('GET /csrf', async () => {
-  const { app } = await createServer();
-  const client = await createTestClient(app);
+  const server = await createServer();
+  const client = await createTestClient(server);
 
   const response = await client.get('/csrf');
 

@@ -5,8 +5,8 @@ import stripe from 'stripe';
 import { createServer } from '../api/index.js';
 
 test('POST /webhooks/stripe', async () => {
-  const { app } = await createServer();
-  const client = await createTestClient(app);
+  const server = await createServer();
+  const client = await createTestClient(server);
 
   const payloadString = JSON.stringify({ message: 'Hello world!' }, null, 2);
 

@@ -4,7 +4,7 @@ import { config } from '@devmoods/config';
 import { generateDatabaseTypes, asCli } from '@devmoods/postgres';
 import { createClient } from '@hey-api/openapi-ts';
 import { Command } from 'commander';
-import { type Express } from 'express';
+import { type Application } from 'express';
 
 import { hashPassword } from './auth.js';
 import { CLI } from './cli.js';
@@ -28,7 +28,7 @@ export async function runManagementCommands(program: Command = defaultProgram) {
 }
 
 export function registerDefaultCommands(
-  app: Express | null,
+  app: Application | null,
   program: Command = defaultProgram,
 ) {
   registerManagementCommand((command, cli) => {

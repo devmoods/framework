@@ -1,4 +1,9 @@
-import { type Express, type RequestHandler, type Router } from 'express';
+import {
+  type Application,
+  type Express,
+  type RequestHandler,
+  type Router,
+} from 'express';
 
 import { route } from './middleware.js';
 
@@ -18,7 +23,7 @@ export function createDocsRouter(
   });
 }
 
-export function parseRoutes(app: Express) {
+export function parseRoutes(app: Application) {
   return new ExpressPathParser(app).getPaths().map((routeMetadata) => {
     const { method, path, pathParams, metadata } = routeMetadata;
     return {
@@ -124,7 +129,7 @@ class ExpressPathParser {
     return this._appPaths;
   }
 
-  constructor(app: Express) {
+  constructor(app: Application) {
     this._appPaths = [];
     const router: Router = app._router;
     if (router) {
@@ -291,7 +296,7 @@ interface OpenAPISchema {
 }
 
 export function toOpenAPISpec(
-  app: Express,
+  app: Application,
   info: {
     title: string;
     version: string;

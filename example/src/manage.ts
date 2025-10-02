@@ -3,7 +3,8 @@ import {
   runManagementCommands,
 } from '@devmoods/express-extras';
 
-import { app } from './api/index.js';
+import { createServer } from './api/index.js';
 
-registerDefaultCommands(app);
+const server = await createServer(false);
+registerDefaultCommands(server.app);
 await runManagementCommands();

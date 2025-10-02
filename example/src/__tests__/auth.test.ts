@@ -12,9 +12,9 @@ const isolate = testIsolation(postgres);
 test(
   'GET /api/v1/auth/me',
   isolate.transaction(async () => {
-    const { app } = await createServer();
-    const client = await createTestClient(app);
-    const anotherClient = await createTestClient(app);
+    const server = await createServer();
+    const client = await createTestClient(server);
+    const anotherClient = await createTestClient(server);
 
     const csrfResponse = await client.get<{ token: string }>('/csrf');
     const csrfToken = csrfResponse.jsonData!.token;
@@ -87,9 +87,9 @@ test(
 test(
   'GET /api/v1/auth/token/refresh',
   isolate.transaction(async () => {
-    const { app } = await createServer();
-    const client = await createTestClient(app);
-    const anotherClient = await createTestClient(app);
+    const server = await createServer();
+    const client = await createTestClient(server);
+    const anotherClient = await createTestClient(server);
 
     const csrfResponse = await client.get<{ token: string }>('/csrf');
     const csrfToken = csrfResponse.jsonData!.token;
@@ -163,8 +163,8 @@ test(
 test(
   'POST /api/v1/auth/reset',
   isolate.transaction(async () => {
-    const { app } = await createServer();
-    const client = await createTestClient(app);
+    const server = await createServer();
+    const client = await createTestClient(server);
 
     const csrfResponse = await client.get<{ token: string }>('/csrf');
     const csrfToken = csrfResponse.jsonData!.token;
@@ -186,9 +186,8 @@ test(
 test(
   'POST /api/v1/auth/verify-email-request',
   isolate.transaction(async () => {
-    const { app } = await createServer();
-
-    const client = await createTestClient(app);
+    const server = await createServer();
+    const client = await createTestClient(server);
 
     const csrfResponse = await client.get<{ token: string }>('/csrf');
     const csrfToken = csrfResponse.jsonData!.token;
