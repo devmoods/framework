@@ -21,7 +21,6 @@ export async function createTestPostgres() {
     connectionString,
     destroy: async () => {
       await setup.query(`DROP DATABASE IF EXISTS ${dbName}`);
-      await setup.end();
     },
   };
 }
@@ -55,12 +54,13 @@ export function withIsolatedTransaction(
           await postgres.transaction(async () => {
             await run(context);
             throw new RollbackError();
-            /* c8 ignore next 1 */
+            /* c8 ignore next 2 */
           });
         });
       } catch (error) {
         if (error instanceof RollbackError) {
           return;
+          /* c8 ignore next 3 */
         }
         throw error;
       }

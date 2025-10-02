@@ -333,6 +333,7 @@ export const asCli = (command: Command, cli: PostgresCLI) => {
 
       try {
         const created = await migrator.init();
+        /* c8 ignore next 2 */
         if (created) {
           console.log('Migrations table was successfully setup.');
         } else {

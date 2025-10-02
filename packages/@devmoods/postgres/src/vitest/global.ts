@@ -1,3 +1,4 @@
+/* c8 ignore start */
 import * as crypto from 'node:crypto';
 
 import { type TestProject } from 'vitest/node';
@@ -17,7 +18,10 @@ async function migrate(postgres: ReturnType<typeof createPostgres>) {
   await migrator.runMigrations('up');
 }
 
-export async function setupTestTemplate(project: TestProject) {
+export async function setupTestTemplate(
+  project: TestProject,
+  migrateTestDb = true,
+) {
   const dbName = `test_${crypto.randomBytes(8).toString('hex')}_template`;
 
   const admin = createPostgres();
@@ -29,7 +33,9 @@ export async function setupTestTemplate(project: TestProject) {
     url: `postgresql://localhost:5432/${dbName}`,
   });
 
-  await migrate(testPostgres);
+  if (migrateTestDb) {
+    await migrate(testPostgres);
+  }
   await testPostgres.end();
 
   project.provide('connectionString', `postgresql://localhost:5432/${dbName}`);
@@ -39,3 +45,4 @@ export async function setupTestTemplate(project: TestProject) {
     await admin.end();
   };
 }
+/* c8 ignore stop */
