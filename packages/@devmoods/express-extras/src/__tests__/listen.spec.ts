@@ -4,8 +4,47 @@ import { type AddressInfo } from 'node:net';
 import { createFetch, delay } from '@devmoods/fetch';
 import express from 'express';
 
-import { createExpressServer, stoppable } from '../listen.js';
+import { createExpressServer, impress, stoppable } from '../listen.js';
 import { waitForEvent } from '../utils.js';
+import { createTestClient } from '../vitest/testClient.js';
+
+test('impress()', async () => {
+  const app = impress(express());
+  await app.start();
+  await app.stop();
+});
+
+test.each([true, false])('impress() options', async (trustProxy) => {
+  vi.spyOn(process, 'exit').mockImplementation((code) => {
+    return code as never;
+  });
+
+  const onStart = vi.fn();
+  const beforeShutdown = vi.fn();
+  const onShutdown = vi.fn();
+  const healthCheck = vi.fn();
+
+  const app = impress(express(), {
+    trustProxy,
+    onStart,
+    beforeShutdown,
+    onShutdown,
+    healthCheck,
+  });
+
+  await using client = await createTestClient(app);
+
+  await app.start();
+  await client.get('/health');
+  await app.terminate();
+
+  expect(onStart).toHaveBeenCalled();
+  expect(beforeShutdown).toHaveBeenCalled();
+  expect(onShutdown).toHaveBeenCalled();
+  expect(healthCheck).toHaveBeenCalled();
+
+  expect(app.get('trust proxy')).toEqual(trustProxy);
+});
 
 test('createExpressServer', async () => {
   let i = 0;
