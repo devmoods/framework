@@ -360,6 +360,7 @@ export function createPostgres({
       for (const pool of pools.values()) {
         await pool.end();
       }
+      pools.clear();
     },
   };
 }
