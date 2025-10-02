@@ -6,5 +6,5 @@ import {
 import { createServer } from './api/index.js';
 
 const server = await createServer(false);
-registerDefaultCommands(server.app);
+registerDefaultCommands(server);
 await runManagementCommands();

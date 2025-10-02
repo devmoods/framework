@@ -26,8 +26,6 @@ import {
 import { router as usersRouter, filterUser } from './users.js';
 
 export async function createServer(enableVite: boolean = true) {
-  const app = express();
-
   const onStart = async () => {
     await connectRedis(redis, true);
   };
@@ -48,7 +46,7 @@ export async function createServer(enableVite: boolean = true) {
     ]);
   };
 
-  const server = createExpressServer(app, {
+  const app = createExpressServer(express(), {
     trustProxy: true,
     onStart,
     beforeShutdown,
@@ -121,5 +119,5 @@ export async function createServer(enableVite: boolean = true) {
   app.use(notFound());
   app.use(errorHandler());
 
-  return server;
+  return app;
 }

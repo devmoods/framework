@@ -1,14 +1,9 @@
-import {
-  type Application,
-  type Express,
-  type RequestHandler,
-  type Router,
-} from 'express';
+import { type Application, type RequestHandler, type Router } from 'express';
 
 import { route } from './middleware.js';
 
 export function createDocsRouter(
-  app: Express,
+  app: Application,
   extras: Record<string, any> = {},
 ): RequestHandler {
   return route(async () => {

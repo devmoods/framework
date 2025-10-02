@@ -107,11 +107,12 @@ export interface ExpressServerOptions {
   healthCheck?(type?: 'live' | 'ready'): Promise<unknown>;
 }
 
-export interface ExpressServer extends StoppableServer {
+export interface EnhancedApplication extends Application {
   start(): Promise<void>;
+  stop(): Promise<boolean>;
   port: number;
   terminate(): Promise<void>;
-  app: Application;
+  server: StoppableServer;
 }
 
 export function createExpressServer(
@@ -192,11 +193,12 @@ export function createExpressServer(
     app.set('__healthAttached', true);
   }
 
-  const expressServer = server as ExpressServer;
+  const enhanced = app as EnhancedApplication;
+  enhanced.server = server;
 
-  Object.defineProperty(expressServer, 'port', {
+  Object.defineProperty(enhanced, 'port', {
     get(): number {
-      const address = this.address();
+      const address = enhanced.server.address();
       if (address == null) {
         throw new Error('address is null, server not listening?');
       }
@@ -210,28 +212,30 @@ export function createExpressServer(
     configurable: true,
   });
 
-  expressServer.start = async function start() {
+  enhanced.start = async function start() {
     const port = app.get('port') ?? envPort(0);
 
     const promise = new Promise<void>((resolve) => {
       server.listen(port, () => {
         logger.info('app listening', {
-          port: expressServer.port,
+          port: enhanced.port,
           duration: appTimer.getDuration(),
         });
         resolve();
       });
     });
 
+    enhanced.stop = () => {
+      return server.stop();
+    };
+
     await options.onStart?.();
     return promise;
   };
 
-  expressServer.terminate = function terminate() {
+  enhanced.terminate = function terminate() {
     return onSignal('SIGTERM');
   };
 
-  expressServer.app = app;
-
-  return expressServer;
+  return enhanced;
 }
