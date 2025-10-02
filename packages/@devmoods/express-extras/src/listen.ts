@@ -115,6 +115,8 @@ export interface EnhancedApplication extends Application {
   server: StoppableServer;
 }
 
+export { createExpressServer as impress };
+
 export function createExpressServer(
   app: Application,
   options: ExpressServerOptions = {},

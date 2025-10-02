@@ -1,7 +1,6 @@
 import {
   before,
   createDocsRouter,
-  createExpressServer,
   errorHandler,
   notFound,
   route,
@@ -10,6 +9,7 @@ import {
   withTimeout,
   connectRedis,
   stopRedis,
+  impress,
 } from '@devmoods/express-extras';
 import { createSsrMiddleware } from '@devmoods/express-extras/vite/ssr';
 import express from 'express';
@@ -46,7 +46,7 @@ export async function createServer(enableVite: boolean = true) {
     ]);
   };
 
-  const app = createExpressServer(express(), {
+  const app = impress(express(), {
     trustProxy: true,
     onStart,
     beforeShutdown,
