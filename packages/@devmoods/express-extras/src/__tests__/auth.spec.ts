@@ -91,7 +91,7 @@ test('app with auth', { timeout: 10000 }, async () => {
   app.use('/auth', auth.createRouter());
   app.use(
     '/test',
-    auth.before(),
+    auth.middleware(false),
     route(() => {
       const user = auth.useCurrentUser();
       return { loggedIn: user != null };

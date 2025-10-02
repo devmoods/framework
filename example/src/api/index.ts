@@ -82,7 +82,7 @@ app.get(
 
 app.get(
   '/admin',
-  auth.isAuthorized((u) => u.isSuperuser),
+  auth.protect((u) => u.isSuperuser),
   route(() => {
     return { message: 'Secret' };
   }),

@@ -77,8 +77,5 @@ export type AuthIsAllowedFn<UserModel extends AnyUser> = (
   user: UserModel,
 ) => Promise<boolean> | boolean;
 
-export type AuthMiddlewareOptions<UserModel extends AnyUser> =
-  | false
-  | {
-      isAuthorized?: AuthIsAllowedFn<UserModel>;
-    };
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export type AuthMiddlewareOptions<UserModel extends AnyUser> = false | {};

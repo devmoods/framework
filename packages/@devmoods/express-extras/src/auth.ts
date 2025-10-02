@@ -45,9 +45,7 @@ export interface CreateAuth<UserModel extends AnyUser> {
   useCurrentUser: () => UserModel | undefined;
   middleware: (options?: AuthMiddlewareOptions<UserModel>) => RequestHandler;
   before: () => RequestHandler;
-  allow: (fn?: AuthIsAllowedFn<UserModel>) => RequestHandler;
   protect: (fn?: AuthIsAllowedFn<UserModel>) => RequestHandler;
-  isAuthorized: (fn?: (user: UserModel) => boolean) => RequestHandler;
   createTemporaryToken(user: UserModel | null): Promise<string>;
   verifyTemporaryToken(token: string, user: UserModel | null): Promise<string>;
   decodeTemporaryToken(token: string): DecodedTemporaryToken;
@@ -276,10 +274,6 @@ export function createAuth<UserModel extends AnyUser>({
         const remainingMs = decoded.exp! * 1000 - Date.now();
         const shouldRefresh = remainingMs < tokenLifetimeMs * 0.25;
 
-        if (options.isAuthorized && !(await options.isAuthorized(user))) {
-          throw new PermissionDenied('Permission denied');
-        }
-
         if (shouldRefresh) {
           await providerContext.login(req, res, user, true);
         }
@@ -458,10 +452,8 @@ export function createAuth<UserModel extends AnyUser>({
   }
 
   return {
-    allow: protect,
     protect,
     before: () => middleware(false),
-    isAuthorized: (fn) => middleware({ isAuthorized: fn || (() => true) }),
     createRouter: () => createAuthRouter().getRouter(),
     useCurrentUser,
     middleware,

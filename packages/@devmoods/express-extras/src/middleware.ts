@@ -117,7 +117,7 @@ export function before({
         : useCsrf
           ? csrf()
           : undefined,
-      auth && auth.before(),
+      auth && auth.middleware(false),
       logRequestDuration(),
       setCspNonce(),
       useHelmet &&

@@ -27,7 +27,7 @@ const subscriptionPlan = type({
 
 export const router = createRouter();
 
-router.get('/success', {}, auth.middleware(), async () => {
+router.get('/success', {}, auth.protect(), async () => {
   const user = auth.useCurrentUser()!;
   const customerId = user.stripeCustomerId!;
   await updateStripeSubscription(customerId);
@@ -58,7 +58,7 @@ router.post(
       url: 'string',
     }),
   },
-  auth.allow(),
+  auth.protect(),
   async (req) => {
     const user = auth.useCurrentUser()!;
 
