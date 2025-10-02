@@ -16,13 +16,13 @@ test(
     const client = await createTestClient(app);
     const anotherClient = await createTestClient(app);
 
-    let response = await client.get('/csrf');
-    const csrfToken = (response.jsonData as any)?.token;
+    const csrfResponse = await client.get<{ token: string }>('/csrf');
+    const csrfToken = csrfResponse.jsonData!.token;
     expect(csrfToken).toBeTruthy();
 
     const username = randomUUID();
 
-    response = await client.post('/api/v1/users', {
+    const postUsersResponse = await client.post('/api/v1/users', {
       headers: {
         'X-CSRF-Token': csrfToken,
       },
@@ -33,44 +33,47 @@ test(
       }),
     });
 
-    expect(response).toMatchResponse(
+    expect(postUsersResponse).toMatchResponse(
       201,
       expect.objectContaining({
         email: `${username}@example.com`,
       }),
     );
 
-    response = await client.post('/api/v1/auth/login', {
-      headers: {
-        'X-CSRF-Token': csrfToken,
+    const loginResponse = await client.post<{ token: string }>(
+      '/api/v1/auth/login',
+      {
+        headers: {
+          'X-CSRF-Token': csrfToken,
+        },
+        body: JSON.stringify({
+          email: `${username}@example.com`,
+          password: '12345678',
+        }),
       },
-      body: JSON.stringify({
-        email: `${username}@example.com`,
-        password: '12345678',
-      }),
-    });
+    );
 
-    expect(response).toMatchResponse(201, {
+    expect(loginResponse).toMatchResponse(201, {
       token: expect.any(String),
     });
 
-    const token = (response.jsonData as any)?.token;
+    const token = loginResponse.jsonData!.token;
 
     // Same cookie
-    response = await client.get('/api/v1/auth/me');
-    expect(response).toMatchResponse(200, expect.any(Object));
+    const meResponse = await client.get('/api/v1/auth/me');
+    expect(meResponse).toMatchResponse(200, expect.any(Object));
 
     // No cookie
-    response = await anotherClient.get('/api/v1/auth/me');
-    expect(response).toMatchResponse(401, expect.any(Object));
+    const meResponseNoCookie = await anotherClient.get('/api/v1/auth/me');
+    expect(meResponseNoCookie).toMatchResponse(401, expect.any(Object));
 
-    response = await client.get('/api/v1/auth/me', {
+    const meResponseWithToken = await client.get('/api/v1/auth/me', {
       headers: {
         Authorization: `Bearer ${token}`,
       },
     });
 
-    expect(response).toMatchResponse(200, {
+    expect(meResponseWithToken).toMatchResponse(200, {
       id: expect.any(String),
       email: `${username}@example.com`,
       isEmailVerified: false,
@@ -88,13 +91,13 @@ test(
     const client = await createTestClient(app);
     const anotherClient = await createTestClient(app);
 
-    let response = await client.get('/csrf');
-    const csrfToken = (response.jsonData as any).token;
+    const csrfResponse = await client.get<{ token: string }>('/csrf');
+    const csrfToken = csrfResponse.jsonData!.token;
     expect(csrfToken).toBeTruthy();
 
     const username = randomUUID();
 
-    response = await client.post('/api/v1/users', {
+    const postUsersResponse = await client.post('/api/v1/users', {
       headers: {
         'X-CSRF-Token': csrfToken,
       },
@@ -105,47 +108,55 @@ test(
       }),
     });
 
-    expect(response).toMatchResponse(
+    expect(postUsersResponse).toMatchResponse(
       201,
       expect.objectContaining({
         email: `${username}@example.com`,
       }),
     );
 
-    response = await client.post('/api/v1/auth/login', {
-      headers: {
-        'X-CSRF-Token': csrfToken,
+    const loginResponse = await client.post<{ token: string }>(
+      '/api/v1/auth/login',
+      {
+        headers: {
+          'X-CSRF-Token': csrfToken,
+        },
+        body: JSON.stringify({
+          email: `${username}@example.com`,
+          password: '12345678',
+        }),
       },
-      body: JSON.stringify({
-        email: `${username}@example.com`,
-        password: '12345678',
-      }),
-    });
+    );
 
-    expect(response).toMatchResponse(201, {
+    expect(loginResponse).toMatchResponse(201, {
       token: expect.any(String),
     });
 
-    const token = (response.jsonData as any).token;
+    const token = loginResponse.jsonData!.token;
     expect(token).toBeTruthy();
 
-    response = await anotherClient.get('/api/v1/auth/token/refresh');
+    const refreshResponse = await anotherClient.get(
+      '/api/v1/auth/token/refresh',
+    );
 
-    expect(response).toMatchResponse(401, expect.any(Object));
+    expect(refreshResponse).toMatchResponse(401, expect.any(Object));
 
     await delay(1000);
 
-    response = await client.get('/api/v1/auth/token/refresh', {
-      headers: {
-        Authorization: `Bearer ${token}`,
+    const refreshResponseWithToken = await client.get<{ token: string }>(
+      '/api/v1/auth/token/refresh',
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
       },
-    });
+    );
 
-    expect(response).toMatchResponse(200, {
+    expect(refreshResponseWithToken).toMatchResponse(200, {
       token: expect.any(String),
       user: expect.any(Object),
     });
-    expect((response.jsonData as any).token).not.toEqual(token);
+    expect(refreshResponseWithToken.jsonData!.token).not.toEqual(token);
   }),
 );
 
@@ -155,11 +166,11 @@ test(
     const { app } = await createServer();
     const client = await createTestClient(app);
 
-    let response = await client.get('/csrf');
-    const csrfToken = (response.jsonData as any).token;
+    const csrfResponse = await client.get<{ token: string }>('/csrf');
+    const csrfToken = csrfResponse.jsonData!.token;
     expect(csrfToken).toBeTruthy();
 
-    response = await client.post('/api/v1/auth/reset', {
+    const resetResponse = await client.post('/api/v1/auth/reset', {
       headers: {
         'X-CSRF-Token': csrfToken,
       },
@@ -168,7 +179,7 @@ test(
       }),
     });
 
-    expect(response.status).toEqual(202);
+    expect(resetResponse).toMatchResponse(202);
   }),
 );
 
@@ -179,13 +190,13 @@ test(
 
     const client = await createTestClient(app);
 
-    let response = await client.get('/csrf');
-    const csrfToken = (response.jsonData as any).token;
+    const csrfResponse = await client.get<{ token: string }>('/csrf');
+    const csrfToken = csrfResponse.jsonData!.token;
     expect(csrfToken).toBeTruthy();
 
     const username = randomUUID();
 
-    response = await client.post('/api/v1/users', {
+    const postUsersResponse = await client.post('/api/v1/users', {
       headers: {
         'X-CSRF-Token': csrfToken,
       },
@@ -196,43 +207,42 @@ test(
       }),
     });
 
-    expect(response).toMatchResponse(
+    expect(postUsersResponse).toMatchResponse(
       201,
       expect.objectContaining({
         email: `${username}@example.com`,
       }),
     );
 
-    response = await client.post('/api/v1/auth/login', {
-      headers: {
-        'X-CSRF-Token': csrfToken,
+    const verifyEmailRequestResponse = await client.post(
+      '/api/v1/auth/verify-email-request',
+      {
+        headers: {
+          'X-CSRF-Token': csrfToken,
+        },
+        body: JSON.stringify({
+          email: `${username}@example.com`,
+        }),
       },
-      body: JSON.stringify({
-        email: `${username}@example.com`,
-        password: '12345678',
-      }),
-    });
+    );
 
-    response = await client.post('/api/v1/auth/verify-email-request', {
-      headers: {
-        'X-CSRF-Token': csrfToken,
+    expect(verifyEmailRequestResponse).toMatchResponse(202);
+
+    const verifyEmailRequestResponseInvalid = await client.post(
+      '/api/v1/auth/verify-email-request',
+      {
+        headers: {
+          'X-CSRF-Token': csrfToken,
+        },
+        body: JSON.stringify({
+          email: 'invalid@example.com',
+        }),
       },
-      body: JSON.stringify({
-        email: `${username}@example.com`,
-      }),
-    });
+    );
 
-    expect(response).toMatchResponse(202);
-
-    response = await client.post('/api/v1/auth/verify-email-request', {
-      headers: {
-        'X-CSRF-Token': csrfToken,
-      },
-      body: JSON.stringify({
-        email: 'invalid@example.com',
-      }),
-    });
-
-    expect(response).toMatchResponse(404, expect.any(Object));
+    expect(verifyEmailRequestResponseInvalid).toMatchResponse(
+      404,
+      expect.any(Object),
+    );
   }),
 );

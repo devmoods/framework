@@ -12,10 +12,10 @@ test(
     const { app } = await createServer();
     const client = await createTestClient(app);
 
-    let response = await client.get('/csrf');
-    const csrfToken = (response.jsonData as any)?.token;
+    const csrfResponse = await client.get<{ token: string }>('/csrf');
+    const csrfToken = csrfResponse.jsonData!.token;
 
-    response = await client.post('/api/v1/reviews', {
+    const postReviewsResponse = await client.post('/api/v1/reviews', {
       headers: {
         'X-CSRF-Token': csrfToken,
       },
@@ -25,13 +25,13 @@ test(
       }),
     });
 
-    expect(response).toMatchResponse(201, {
+    expect(postReviewsResponse).toMatchResponse(201, {
       id: expect.any(String),
       title: 'Hello World',
       content: 'This is great',
     });
 
-    response = await client.post('/api/v1/reviews', {
+    const postReviewsResponseInvalid = await client.post('/api/v1/reviews', {
       headers: {
         'X-CSRF-Token': csrfToken,
       },
@@ -40,7 +40,7 @@ test(
       }),
     });
 
-    expect(response).toMatchResponse(400, {
+    expect(postReviewsResponseInvalid).toMatchResponse(400, {
       detail: 'Invalid Params',
       reason: {
         body: {
