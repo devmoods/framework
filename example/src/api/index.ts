@@ -6,7 +6,6 @@ import {
   notFound,
   route,
   generateCsrfToken,
-  jsonParser,
   createRouter,
   withTimeout,
   connectRedis,
@@ -25,22 +24,14 @@ import {
   updateStripeSubscription,
 } from './subscriptions.js';
 import { router as usersRouter, filterUser } from './users.js';
+
 export const app = express();
 
 app.set('trust proxy', true);
 
 app.use(
-  before({
-    // Enable CSRF protection
-    csrf: true,
-    // Disable default JSON parsing for the stripe webhooks, enabled for /api below
-    json: false,
-    auth,
-  }),
-);
-
-app.use(
   '/webhooks/stripe',
+  before({ json: false }),
   createStripeWebhookRouter({
     onEvent(customerId) {
       return updateStripeSubscription(customerId);
@@ -48,10 +39,11 @@ app.use(
   }),
 );
 
+app.use(before({ csrf: true }));
+
 const api = createRouter();
 app.use('/api/v1', api.getRouter());
 
-api.use(jsonParser());
 api.use('/auth', auth.createRouter());
 api.use('/users', usersRouter.getRouter());
 api.use('/docs', createDocsRouter(app, { version: 1 }));

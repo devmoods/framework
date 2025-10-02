@@ -33,3 +33,29 @@ test.each(['ready', 'live'])('GET /health/%s', async (type) => {
     type,
   });
 });
+
+test('GET /admin', async () => {
+  const { app } = await createServer();
+  const client = await createTestClient(app);
+
+  const response = await client.get('/admin');
+
+  expect(response).toMatchResponse(401);
+});
+
+test('GET /csrf', async () => {
+  const { app } = await createServer();
+  const client = await createTestClient(app);
+
+  const response = await client.get('/csrf');
+
+  expect(response).toMatchResponse(200, {
+    token: expect.any(String),
+  });
+
+  expect(Object.fromEntries(response.headers.entries())).toEqual(
+    expect.objectContaining({
+      'set-cookie': expect.stringMatching(/x-csrf-token/),
+    }),
+  );
+});
