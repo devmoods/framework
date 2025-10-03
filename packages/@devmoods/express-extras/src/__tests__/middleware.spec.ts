@@ -8,6 +8,7 @@ import {
   route,
   useCspNonce,
   withTransaction,
+  type BeforeMiddlewareOptions,
 } from '../middleware.js';
 import { createTestClient } from '../vitest/index.js';
 
@@ -59,9 +60,7 @@ test('middleware before()', async () => {
   app.use(after());
 
   const server = createExpressServer(app);
-  await server.start();
-
-  const client = await createTestClient(app);
+  const client = await createTestClient(server);
 
   // helmet()
   let response = await client.get('/');
@@ -89,32 +88,39 @@ test('middleware before()', async () => {
   expect(response).toMatchResponse(404);
 });
 
-test('before() csrf', async () => {
-  const app = createExpressServer(express());
-  app.use(before({ cookies: false, csrf: true }));
-  app.post(
-    '/',
-    route(() => {
-      return 201;
-    }),
-  );
-  app.use(after());
-  app.use(errorHandler());
+test.each<BeforeMiddlewareOptions['csrf']>([true, false, {}])(
+  'before() csrf(%s)',
+  async (csrf) => {
+    const app = createExpressServer(express());
+    app.use(before({ cookies: false, csrf }));
+    app.post(
+      '/',
+      route(() => {
+        return 201;
+      }),
+    );
+    app.use(after());
+    app.use(errorHandler());
 
-  const client = await createTestClient(app);
-  const response = await client.post('/', {
-    body: JSON.stringify({
-      name: 'test',
-    }),
-  });
+    const client = await createTestClient(app);
+    const response = await client.post('/', {
+      body: JSON.stringify({
+        name: 'test',
+      }),
+    });
 
-  expect(response).toMatchResponse(
-    403,
-    expect.objectContaining({
-      detail: 'Missing CSRF cookie',
-    }),
-  );
-});
+    if (csrf === true || typeof csrf === 'object') {
+      expect(response).toMatchResponse(
+        403,
+        expect.objectContaining({
+          detail: 'Missing CSRF cookie',
+        }),
+      );
+    } else if (csrf === false) {
+      expect(response).toMatchResponse(201);
+    }
+  },
+);
 
 test('before() useCspNonce', async () => {
   const app = createExpressServer(express());
@@ -139,12 +145,8 @@ test('before() useCspNonce', async () => {
     nonce: expect.any(String),
   });
 
-  expect(Object.fromEntries(response.headers.entries())).toEqual(
-    expect.objectContaining({
-      'content-security-policy': expect.stringMatching(
-        `'nonce-${response.jsonData?.nonce}'`,
-      ),
-    }),
+  expect(response.headers.get('content-security-policy')).toContain(
+    `nonce-${response.jsonData?.nonce}`,
   );
 });
 

@@ -16,7 +16,7 @@ const logger = getLogger('http');
 
 const appTimer = startTimer();
 
-export function stoppable(server: Server, grace: number = Infinity) {
+export function stoppable(server: Server, gracePeriodMs: number = Infinity) {
   let stopped = false;
   let gracefully = true;
 
@@ -48,8 +48,8 @@ export function stoppable(server: Server, grace: number = Infinity) {
     return new Promise((resolve, reject) => {
       setImmediate(() => {
         stopped = true;
-        if (grace < Infinity) {
-          setTimeout(destroyAll, grace).unref();
+        if (gracePeriodMs < Infinity) {
+          setTimeout(destroyAll, gracePeriodMs).unref();
         }
 
         server.close((e) => {

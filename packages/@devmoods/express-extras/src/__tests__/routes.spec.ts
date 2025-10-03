@@ -1,6 +1,7 @@
 import { type } from 'arktype';
 import express from 'express';
 
+import { createExpressServer } from '../listen.js';
 import { route } from '../middleware.js';
 import { createRouter } from '../router.js';
 import {
@@ -30,6 +31,62 @@ test('createDocsRouter', async () => {
 
   const response = await client.get('/docs');
   expect(Object.keys((response.jsonData as any).paths).length).toEqual(1);
+});
+
+test('parseRoutes() complex app', () => {
+  const app = createExpressServer(express());
+  const reviews = express.Router();
+  reviews.get('/', () => {});
+  reviews.put('*', () => {});
+  reviews.get('/:id?', () => {});
+  reviews.use(['/a', '/a/:id?', '/b'], () => {});
+  reviews.get('/b', () => {});
+  reviews.get('/path/with/optional/:param?', () => {});
+
+  const users = createRouter();
+  users.get('/*', {}, () => {});
+  users.use('/k', reviews);
+
+  app.get('/', () => {});
+  app.get('/*', () => {});
+  app.use('/reviews(/:id)', reviews);
+  app.use('/v2/reviews/:type?/:id?/', reviews);
+  app.get('/abc?d', () => {});
+  app.get('/ab*cd', () => {});
+  app.get('/a(bc)?d', () => {});
+  app.get('/simple-optional/:id?', () => {});
+  app.get('/path/with/optional/:param?', () => {});
+  app.post('/api/optional/:version?/data', () => {});
+  app.use('/string-path', express.static('public'));
+  app.use('*', (req, res, next) => next());
+  app.get(['/api/v1', '/api/v2/*'], () => {});
+  app.use('/users', users.getRouter());
+  app.put('/:type(discussion|page)/:id', () => {});
+  app.get(new RegExp('/:what(chat|message)/:id'), () => {});
+  app.get('/api/:version/users/:userId/posts/:postId?', () => {});
+  app.get('/complex/:param1([a-z]+)/:param2(\\d+)', () => {});
+  app.post(
+    '/nested/:category/:subcategory/:id([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})',
+    () => {},
+  );
+  // Routes specifically designed to trigger mapKeysToPath with different key types
+  app.get('/required/:userId/(.+)', () => {}); // Required parameter
+  app.get('/optional/:postId?', () => {}); // Optional parameter
+  app.get('/mixed/:userId/:postId?', () => {}); // Both required and optional
+  app.get('/complex/:category([a-z]+)/:id?', () => {}); // Pattern with optional
+
+  expect(parseRoutes(app)).not.toEqual([]);
+  expect(
+    toOpenAPISpec(app, {
+      description: 'test',
+      title: 'test',
+      version: 'test',
+    }),
+  ).toBeDefined();
+
+  expect(
+    parseRoutes(app).map((r) => `${r.method} ${r.path}`),
+  ).toMatchSnapshot();
 });
 
 test('parseRoutes()', () => {
