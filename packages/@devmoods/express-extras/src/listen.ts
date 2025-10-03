@@ -227,12 +227,12 @@ export function createExpressServer(
       });
     });
 
-    enhanced.stop = () => {
-      return server.stop();
-    };
-
     await options.onStart?.();
     return promise;
+  };
+
+  enhanced.stop = () => {
+    return server.stop();
   };
 
   enhanced.terminate = function terminate() {
