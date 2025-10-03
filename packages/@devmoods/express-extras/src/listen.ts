@@ -16,15 +16,7 @@ const logger = getLogger('http');
 
 const appTimer = startTimer();
 
-interface StoppableServer extends Server {
-  inspect(): Record<string, any>;
-  stop(): Promise<boolean>;
-}
-
-export function stoppable(
-  server: Server,
-  grace: number = Infinity,
-): StoppableServer {
+export function stoppable(server: Server, grace: number = Infinity) {
   let stopped = false;
   let gracefully = true;
 
@@ -91,15 +83,13 @@ export function stoppable(
   server.on('connection', onConnection);
   server.on('request', onRequest);
 
-  // @ts-expect-error attach stop
-  server.stop = stop;
-  // @ts-expect-error attach inspect
-  server.inspect = () => {
+  const inspect = () => {
     return {
       sockets: requestsPerSocket.size,
     };
   };
-  return server as StoppableServer;
+
+  return { stop, inspect };
 }
 
 export interface ExpressServerOptions {
@@ -115,7 +105,7 @@ export interface EnhancedApplication extends Application {
   stop(): Promise<boolean>;
   port: number;
   terminate(): Promise<void>;
-  server: StoppableServer;
+  server: Server;
 }
 
 export { createExpressServer as impress };
@@ -124,7 +114,8 @@ export function createExpressServer(
   app: Application,
   options: ExpressServerOptions = {},
 ) {
-  const server = stoppable(http.createServer(app), config.GRACE_PERIOD_MS);
+  const _server = http.createServer(app);
+  const ctl = stoppable(_server, config.GRACE_PERIOD_MS);
 
   if (options.trustProxy ?? true) {
     app.set('trust proxy', options.trustProxy);
@@ -144,7 +135,7 @@ export function createExpressServer(
       logger.info(`app shutting down due to ${signal}`);
       await delay(config.READINESS_PERIOD_MS + 1000);
       await options.beforeShutdown?.();
-      const gracefully = await server.stop();
+      const gracefully = await ctl.stop();
       await options.onShutdown?.();
       logger.info('app shut down', {
         duration: timer.getDuration(),
@@ -199,7 +190,7 @@ export function createExpressServer(
   }
 
   const enhanced = app as EnhancedApplication;
-  enhanced.server = server;
+  enhanced.server = _server;
 
   Object.defineProperty(enhanced, 'port', {
     get(): number {
@@ -221,7 +212,7 @@ export function createExpressServer(
     const port = app.get('port') ?? envPort(0);
 
     const promise = new Promise<void>((resolve) => {
-      server.listen(port, () => {
+      _server.listen(port, () => {
         logger.info('app listening', {
           port: enhanced.port,
           duration: appTimer.getDuration(),
@@ -235,7 +226,7 @@ export function createExpressServer(
   };
 
   enhanced.stop = () => {
-    return server.stop();
+    return ctl.stop();
   };
 
   enhanced.terminate = function terminate() {

@@ -93,7 +93,8 @@ test('createExpressServer', async () => {
 });
 
 test('stoppable.close', async () => {
-  const server = stoppable(http.createServer((req, res) => res.end('hello')));
+  const server = http.createServer((req, res) => res.end('hello'));
+  stoppable(server);
 
   server.listen(0);
   await waitForEvent(server, 'listening');
@@ -110,12 +111,12 @@ test('stoppable.close', async () => {
 test('stoppable.stop()', async () => {
   const onRequestHeadersReceived = vi.fn();
 
-  const server = stoppable(
-    http.createServer((req, res) => {
-      onRequestHeadersReceived(req.headers);
-      setTimeout(() => res.end('hello'), 200);
-    }),
-  );
+  const server = http.createServer((req, res) => {
+    onRequestHeadersReceived(req.headers);
+    setTimeout(() => res.end('hello'), 200);
+  });
+
+  const ctl = stoppable(server);
 
   server.listen(0);
   await waitForEvent(server, 'listening');
@@ -123,30 +124,30 @@ test('stoppable.stop()', async () => {
 
   const response = await fetch(`http://localhost:${port}`);
 
-  expect(server.inspect()).toEqual({ sockets: 1 });
+  expect(ctl.inspect()).toEqual({ sockets: 1 });
   expect(await response.text()).toEqual('hello');
   expect(onRequestHeadersReceived).toHaveBeenCalledWith(
     expect.objectContaining({ connection: 'keep-alive' }),
   );
 
-  const gracefully = await server.stop();
+  const gracefully = await ctl.stop();
 
   await expect(fetch(`http://localhost:${port}`)).rejects.toThrow();
 
   expect(gracefully).toEqual(true);
-  expect(server.inspect()).toEqual({ sockets: 0 });
+  expect(ctl.inspect()).toEqual({ sockets: 0 });
 });
 
 test('stoppable stop error', async () => {
   const onRequestHeadersReceived = vi.fn();
 
+  const server = http.createServer((req, res) => {
+    onRequestHeadersReceived(req.headers);
+    setTimeout(() => res.end('hello'), 200);
+  });
+
   /* c8 ignore next 5 */
-  const server = stoppable(
-    http.createServer((req, res) => {
-      onRequestHeadersReceived(req.headers);
-      setTimeout(() => res.end('hello'), 200);
-    }),
-  );
+  const ctl = stoppable(server);
 
   server.listen(0);
   // @ts-expect-error issues with mock
@@ -154,16 +155,14 @@ test('stoppable stop error', async () => {
     callback?.(new Error('Failed to close'));
   });
 
-  await expect(server.stop()).rejects.toThrow();
+  await expect(ctl.stop()).rejects.toThrow();
 });
 
 test('stoppable no pending', async () => {
-  const server = stoppable(
-    http.createServer((req, res) => {
-      setTimeout(() => res.end('hello'), 500);
-    }),
-    1000,
-  );
+  const server = http.createServer((req, res) => {
+    setTimeout(() => res.end('hello'), 500);
+  });
+  const ctl = stoppable(server, 1000);
 
   server.listen(0);
   await waitForEvent(server, 'listening');
@@ -171,18 +170,17 @@ test('stoppable no pending', async () => {
 
   await Promise.all([
     fetch(`http://localhost:${port}`),
-    delay(100).then(() => server.stop()),
+    delay(100).then(() => ctl.stop()),
     fetch(`http://localhost:${port}`),
   ]);
 });
 
 test('stoppable kill ongoing requests', async () => {
-  const server = stoppable(
-    http.createServer((req, res) => {
-      setTimeout(() => res.end('hello'), 500);
-    }),
-    10,
-  );
+  const server = http.createServer((req, res) => {
+    setTimeout(() => res.end('hello'), 500);
+  });
+
+  const ctl = stoppable(server, 10);
 
   server.listen(0);
   await waitForEvent(server, 'listening');
@@ -190,7 +188,7 @@ test('stoppable kill ongoing requests', async () => {
 
   const [, gracefully] = await Promise.allSettled([
     fetch(`http://localhost:${port}`),
-    delay(100).then(() => server.stop()),
+    delay(100).then(() => ctl.stop()),
     fetch(`http://localhost:${port}`),
   ]);
 
