@@ -41,7 +41,14 @@ export function extendMatchers(expect: ExpectStatic) {
           if ('jsonData' in response && response.jsonData !== undefined) {
             return response.jsonData;
           }
-          return response.json();
+          return response.clone().json();
+        }
+
+        if (
+          response.headers &&
+          response.headers.get('content-type')?.startsWith('text/')
+        ) {
+          return response.clone().text();
         }
 
         return response.body;

@@ -2,7 +2,13 @@ import express from 'express';
 
 import { errorHandler } from '../errors.js';
 import { createExpressServer } from '../listen.js';
-import { after, before, route, withTransaction } from '../middleware.js';
+import {
+  after,
+  before,
+  route,
+  useCspNonce,
+  withTransaction,
+} from '../middleware.js';
 import { createTestClient } from '../vitest/index.js';
 
 test('middleware before()', async () => {
@@ -66,22 +72,21 @@ test('middleware before()', async () => {
 
   // analyticsProxy()
   response = await client.get(`/analytics.js`);
-  expect(response.status).toEqual(200);
+
   expect(response.headers.get('content-type')).toEqual('text/javascript');
-  expect(await response.text()).toEqual('// no-op analytics proxy');
+  expect(response).toMatchResponse(200, '// no-op analytics proxy');
 
   response = await client.get('/text-plain');
-  expect(response.status).toEqual(200);
   expect(response.headers.get('content-type')).toEqual(
     'text/plain; charset=utf-8',
   );
-  expect(await response.text()).toEqual('Hello World');
+  expect(response).toMatchResponse(200, 'Hello World');
 
   response = await client.get('/not-found');
   expect(response.headers.get('content-type')).toEqual(
     'text/html; charset=utf-8',
   );
-  expect(response.status).toEqual(404);
+  expect(response).toMatchResponse(404);
 });
 
 test('before() csrf', async () => {
@@ -107,6 +112,38 @@ test('before() csrf', async () => {
     403,
     expect.objectContaining({
       detail: 'Missing CSRF cookie',
+    }),
+  );
+});
+
+test('before() useCspNonce', async () => {
+  const app = createExpressServer(express());
+  app.use(before());
+  app.post(
+    '/',
+    route(() => {
+      return [201, { nonce: useCspNonce() }];
+    }),
+  );
+  app.use(after());
+  app.use(errorHandler());
+
+  const client = await createTestClient(app);
+  const response = await client.post<{ nonce: string }>('/', {
+    body: JSON.stringify({
+      name: 'test',
+    }),
+  });
+
+  expect(response).toMatchResponse(201, {
+    nonce: expect.any(String),
+  });
+
+  expect(Object.fromEntries(response.headers.entries())).toEqual(
+    expect.objectContaining({
+      'content-security-policy': expect.stringMatching(
+        `'nonce-${response.jsonData?.nonce}'`,
+      ),
     }),
   );
 });

@@ -91,14 +91,16 @@ test('createExpressServer', async () => {
 });
 
 test('stoppable.close', async () => {
-  const server = http.createServer((req, res) => res.end('hello'));
+  const server = http.createServer((req, res) =>
+    res.setHeader('content-type', 'text/plain').end('hello'),
+  );
   const ctl = stoppable(server);
 
   await ctl.start();
   const port = ctl.port;
 
   const response = await fetch(`http://localhost:${port}`);
-  expect(await response.text()).toEqual('hello');
+  expect(response).toMatchResponse(200, 'hello');
 
   // Make sure we can call .close() on the internal server although we most often shouldn't
   server.close();
@@ -111,7 +113,10 @@ test('stoppable.stop()', async () => {
 
   const server = http.createServer((req, res) => {
     onRequestHeadersReceived(req.headers);
-    setTimeout(() => res.end('hello'), 200);
+    setTimeout(
+      () => res.setHeader('content-type', 'text/plain').end('hello'),
+      200,
+    );
   });
 
   const ctl = stoppable(server);
@@ -122,7 +127,7 @@ test('stoppable.stop()', async () => {
   const response = await fetch(`http://localhost:${port}`);
 
   expect(ctl.inspect()).toEqual({ sockets: 1, requests: 0 });
-  expect(await response.text()).toEqual('hello');
+  expect(response).toMatchResponse(200, 'hello');
   expect(onRequestHeadersReceived).toHaveBeenCalledWith(
     expect.objectContaining({ connection: 'keep-alive' }),
   );

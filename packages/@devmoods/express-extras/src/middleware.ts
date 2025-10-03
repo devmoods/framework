@@ -91,6 +91,7 @@ export interface BeforeMiddlewareOptions {
 
 const CSP_NONCE_KEY = 'csp-nonce';
 export function useCspNonce() {
+  /* c8 ignore next 1 */
   return useRequestContext<string>(CSP_NONCE_KEY) ?? '__CSP_NOT_SET__';
 }
 
