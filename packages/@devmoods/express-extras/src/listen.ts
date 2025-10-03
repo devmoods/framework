@@ -36,9 +36,12 @@ export function stoppable(
   };
 
   const onRequest: RequestListener = (req, res) => {
-    requestsPerSocket.set(req.socket, requestsPerSocket.get(req.socket)! + 1);
+    requestsPerSocket.set(
+      req.socket,
+      (requestsPerSocket.get(req.socket) ?? 0) + 1,
+    );
     res.once('finish', () => {
-      const pending = requestsPerSocket.get(req.socket)! - 1;
+      const pending = Math.max(0, (requestsPerSocket.get(req.socket) ?? 0) - 1);
       requestsPerSocket.set(req.socket, pending);
 
       if (stopped && pending === 0) {
