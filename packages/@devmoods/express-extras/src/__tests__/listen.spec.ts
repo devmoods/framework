@@ -268,13 +268,19 @@ test('stoppable.inspect() with inflight request', async () => {
   const port = ctl.port;
 
   const signal = AbortSignal.timeout(200);
-  const promise = fetch(`http://localhost:${port}`, { signal });
+  const promise = Promise.race(
+    Array.from({ length: 10 }).map((_, i) =>
+      fetch(`http://localhost:${port}`, {
+        signal: i >= 5 ? signal : undefined,
+      }),
+    ),
+  );
 
   await delay(100);
-  expect(ctl.inspect()).toEqual({ sockets: 1, requests: 1 });
+  expect(ctl.inspect()).toEqual({ sockets: 10, requests: 10 });
   await expect(promise).rejects.toThrow(
     /The operation was aborted due to timeout/,
   );
   await delay(0);
-  expect(ctl.inspect()).toEqual({ sockets: 0, requests: 0 });
+  expect(ctl.inspect()).toEqual({ sockets: 5, requests: 5 });
 });

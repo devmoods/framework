@@ -30,9 +30,11 @@ export function stoppable(server: Server, grace: number = Infinity) {
   const onRequest: RequestListener = (req, res) => {
     requestsPerSocket.set(
       req.socket,
+      /* c8 ignore next 1 */
       (requestsPerSocket.get(req.socket) ?? 0) + 1,
     );
     res.once('finish', () => {
+      /* c8 ignore next 1 */
       const pending = Math.max(0, (requestsPerSocket.get(req.socket) ?? 0) - 1);
       requestsPerSocket.set(req.socket, pending);
 

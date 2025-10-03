@@ -1,5 +1,3 @@
-import { type EventEmitter } from 'node:events';
-
 import { withTimeout, TimeoutError, delay } from '@devmoods/fetch';
 
 export { withTimeout, TimeoutError, delay };
@@ -30,11 +28,3 @@ function readEnvBoolean(key: string, defaultValue: boolean): boolean {
 
 export const envPort = (defaultPort = 3000) =>
   readEnv.number('PORT', defaultPort);
-
-export async function waitForEvent(emitter: EventEmitter, event: string) {
-  return new Promise((resolve) => {
-    emitter.once(event, (...args: any[]) => {
-      resolve([args]);
-    });
-  });
-}
