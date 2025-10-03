@@ -210,15 +210,22 @@ test('stoppable.express', async () => {
 });
 
 test('graceful shutdown', async () => {
+  const gracePeriodMs = 250;
   const app = express();
+
+  app.get('/short', (req, res) => {
+    setTimeout(() => res.end('hello'), 1000 + gracePeriodMs / 2);
+  });
+
+  app.get('/long', (req, res) => {
+    setTimeout(() => res.end('hello'), 1000 + gracePeriodMs * 2);
+  });
 
   vi.spyOn(process, 'exit').mockImplementation((code) => {
     throw new Error(`process.exit(${code})`);
   });
 
-  const beforeShutdown = vi.fn();
-  const onShutdown = vi.fn();
-  const server = createExpressServer(app, { beforeShutdown, onShutdown });
+  const server = createExpressServer(app, { gracePeriodMs });
   await server.start();
 
   const fetch = createFetch({
@@ -229,9 +236,23 @@ test('graceful shutdown', async () => {
   expect(response.jsonData).toMatchObject({ status: 'ok' });
 
   await expect(
-    Promise.all([server.terminate(), server.terminate(), fetch('/health')]),
-  ).rejects.toThrow('process.exit(1)');
-  await expect(fetch('/health')).rejects.toThrow();
-  expect(beforeShutdown).toHaveBeenCalled();
-  expect(onShutdown).toHaveBeenCalled();
+    Promise.allSettled([
+      fetch('/short'),
+      fetch('/long'),
+      server.terminate(),
+      delay(10).then(() => server.terminate()),
+      fetch('/health/live'),
+      fetch('/health/ready'),
+    ]).then((results) => results.map((result) => result.status)),
+  ).resolves.toEqual([
+    'fulfilled', // Finishes in time
+    'rejected', // Killed after grace period
+    'rejected', // process.exit(1)
+    'fulfilled', // Already terminating
+    'fulfilled', // Liveness check success during shutdown
+    'rejected', // Failed readiness check
+  ]);
+
+  await expect(fetch('/health/live')).rejects.toThrow();
+  await expect(fetch('/health/ready')).rejects.toThrow();
 });

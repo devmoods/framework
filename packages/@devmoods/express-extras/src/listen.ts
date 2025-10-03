@@ -127,6 +127,7 @@ export interface ExpressServerOptions {
   onShutdown?(): Promise<void> | void;
   beforeShutdown?(): Promise<void> | void;
   healthCheck?(type?: 'live' | 'ready'): Promise<unknown>;
+  gracePeriodMs?: number;
 }
 
 export interface EnhancedApplication extends Application {
@@ -144,7 +145,10 @@ export function createExpressServer(
   options: ExpressServerOptions = {},
 ) {
   const server = http.createServer(app);
-  const ctl = stoppable(server, config.GRACE_PERIOD_MS);
+  const ctl = stoppable(
+    server,
+    options.gracePeriodMs ?? config.GRACE_PERIOD_MS,
+  );
 
   if (options.trustProxy ?? true) {
     app.set('trust proxy', options.trustProxy);
@@ -202,7 +206,7 @@ export function createExpressServer(
         }
 
         try {
-          if (stopping) {
+          if (stopping && type === 'ready') {
             throw new Error('The server is shutting down');
           }
 
