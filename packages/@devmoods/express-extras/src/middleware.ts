@@ -187,6 +187,7 @@ function logRequestDuration(): RequestHandler {
       path: req.path,
       query: req.query,
       ip: req.ip,
+      /* c8 ignore next 5 */
       userAgent: req.headers['user-agent'] ?? 'unknown',
       accept: req.headers['accept'] ?? 'unknown',
       host: req.headers['host'] ?? 'unknown',
@@ -369,9 +370,9 @@ export function withTransaction(wrapper: {
           res.on('error', reject);
           next();
         });
+        /* c8 ignore next 5 */
       });
     } catch (error) {
-      /* c8 ignore next 2 */
       next(error);
     }
   };

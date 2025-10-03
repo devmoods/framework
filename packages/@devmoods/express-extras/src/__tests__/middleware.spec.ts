@@ -84,6 +84,70 @@ test('middleware before()', async () => {
   expect(response.status).toEqual(404);
 });
 
+test('before() csrf', async () => {
+  const app = createExpressServer(express());
+  app.use(before({ cookies: false, csrf: true }));
+  app.post(
+    '/',
+    route(() => {
+      return 201;
+    }),
+  );
+  app.use(after());
+  app.use(errorHandler());
+
+  const client = await createTestClient(app);
+  const response = await client.post('/', {
+    body: JSON.stringify({
+      name: 'test',
+    }),
+  });
+
+  expect(response).toMatchResponse(
+    403,
+    expect.objectContaining({
+      detail: 'Missing CSRF cookie',
+    }),
+  );
+});
+
+test.each([true, false])('before(urlencoded=%s)', async (urlencoded) => {
+  const onBody = vi.fn();
+
+  const app = createExpressServer(express());
+  app.use(before({ urlencoded }));
+  app.post(
+    '/',
+    route((req) => {
+      const body = req.body;
+      onBody(body);
+      return [201, body];
+    }),
+  );
+  app.use(after());
+  app.use(errorHandler());
+
+  const payload = { foo: 'bar' };
+
+  const client = await createTestClient(app);
+  const response = await client.post('/', {
+    body: new URLSearchParams(payload).toString(),
+    json: false,
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': 'application/x-www-form-urlencoded',
+    },
+  });
+
+  if (urlencoded) {
+    expect(onBody).toHaveBeenCalledWith(payload);
+    expect(response).toMatchResponse(201, payload);
+  } else {
+    expect(onBody).toHaveBeenCalledWith({});
+    expect(response).toMatchResponse(201, {});
+  }
+});
+
 test('middleware withTransaction', async () => {
   const app = express();
   app.use(before());

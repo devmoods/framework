@@ -14,7 +14,7 @@ export { failOnConsole };
 /* c8 ignore start */
 export function extendMatchers(expect: ExpectStatic) {
   expect.extend({
-    toMatchResponse(received, expectedStatusCode, expectedBody) {
+    async toMatchResponse(received, expectedStatusCode, expectedBody) {
       const { isNot } = this;
 
       // Check if received is a proper response object
@@ -32,7 +32,22 @@ export function extendMatchers(expect: ExpectStatic) {
 
       const response = 'response' in received ? received.response : received;
       const status = response.status;
-      const body = 'jsonData' in response ? response.jsonData : response.body;
+
+      const getBody = () => {
+        if (
+          response.headers &&
+          response.headers.get('content-type')?.includes('application/json')
+        ) {
+          if ('jsonData' in response && response.jsonData !== undefined) {
+            return response.jsonData;
+          }
+          return response.json();
+        }
+
+        return response.body;
+      };
+
+      const body = await getBody();
 
       // Check status code
       const statusMatches = status === expectedStatusCode;
