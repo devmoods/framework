@@ -1,11 +1,9 @@
 import * as http from 'node:http';
-import { type AddressInfo } from 'node:net';
 
 import { createFetch, delay } from '@devmoods/fetch';
 import express from 'express';
 
 import { createExpressServer, impress, stoppable } from '../listen.js';
-import { waitForEvent } from '../utils.js';
 import { createTestClient } from '../vitest/testClient.js';
 
 test('impress()', async () => {
@@ -94,15 +92,15 @@ test('createExpressServer', async () => {
 
 test('stoppable.close', async () => {
   const server = http.createServer((req, res) => res.end('hello'));
-  stoppable(server);
+  const ctl = stoppable(server);
 
-  server.listen(0);
-  await waitForEvent(server, 'listening');
-  const port = (server.address() as AddressInfo).port;
+  await ctl.start();
+  const port = ctl.port;
 
   const response = await fetch(`http://localhost:${port}`);
   expect(await response.text()).toEqual('hello');
 
+  // Make sure we can call .close() on the internal server although we most often shouldn't
   server.close();
 
   await expect(fetch(`http://localhost:${port}`)).rejects.toThrow();
@@ -118,9 +116,8 @@ test('stoppable.stop()', async () => {
 
   const ctl = stoppable(server);
 
-  server.listen(0);
-  await waitForEvent(server, 'listening');
-  const port = (server.address() as AddressInfo).port;
+  await ctl.start();
+  const port = ctl.port;
 
   const response = await fetch(`http://localhost:${port}`);
 
@@ -164,9 +161,8 @@ test('stoppable no pending', async () => {
   });
   const ctl = stoppable(server, 1000);
 
-  server.listen(0);
-  await waitForEvent(server, 'listening');
-  const port = (server.address() as AddressInfo).port;
+  await ctl.start();
+  const port = ctl.port;
 
   await Promise.all([
     fetch(`http://localhost:${port}`),
@@ -182,9 +178,8 @@ test('stoppable kill ongoing requests', async () => {
 
   const ctl = stoppable(server, 10);
 
-  server.listen(0);
-  await waitForEvent(server, 'listening');
-  const port = (server.address() as AddressInfo).port;
+  await ctl.start();
+  const port = ctl.port;
 
   const [, gracefully] = await Promise.allSettled([
     fetch(`http://localhost:${port}`),

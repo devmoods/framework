@@ -83,13 +83,42 @@ export function stoppable(server: Server, grace: number = Infinity) {
   server.on('connection', onConnection);
   server.on('request', onRequest);
 
+  const getPort = () => {
+    const address = server.address();
+    if (address == null) {
+      throw new Error('address is null, server not listening?');
+    }
+
+    /* c8 ignore next 3 */
+    if (typeof address === 'string') {
+      throw new Error('address was a string, should not happen');
+    }
+
+    return address.port;
+  };
+
+  const start = (port: number = 0) => {
+    return new Promise<void>((resolve) => {
+      server.listen(port, () => {
+        resolve();
+      });
+    });
+  };
+
   const inspect = () => {
     return {
       sockets: requestsPerSocket.size,
     };
   };
 
-  return { stop, inspect };
+  return {
+    start,
+    stop,
+    inspect,
+    get port() {
+      return getPort();
+    },
+  };
 }
 
 export interface ExpressServerOptions {
@@ -114,8 +143,8 @@ export function createExpressServer(
   app: Application,
   options: ExpressServerOptions = {},
 ) {
-  const _server = http.createServer(app);
-  const ctl = stoppable(_server, config.GRACE_PERIOD_MS);
+  const server = http.createServer(app);
+  const ctl = stoppable(server, config.GRACE_PERIOD_MS);
 
   if (options.trustProxy ?? true) {
     app.set('trust proxy', options.trustProxy);
@@ -190,19 +219,11 @@ export function createExpressServer(
   }
 
   const enhanced = app as EnhancedApplication;
-  enhanced.server = _server;
+  enhanced.server = server;
 
   Object.defineProperty(enhanced, 'port', {
     get(): number {
-      const address = enhanced.server.address();
-      if (address == null) {
-        throw new Error('address is null, server not listening?');
-      }
-      /* c8 ignore next 3 */
-      if (typeof address === 'string') {
-        throw new Error('address was a string, should not happen');
-      }
-      return address.port;
+      return ctl.port;
     },
     enumerable: true,
     configurable: true,
@@ -211,18 +232,13 @@ export function createExpressServer(
   enhanced.start = async function start() {
     const port = app.get('port') ?? envPort(0);
 
-    const promise = new Promise<void>((resolve) => {
-      _server.listen(port, () => {
-        logger.info('app listening', {
-          port: enhanced.port,
-          duration: appTimer.getDuration(),
-        });
-        resolve();
-      });
-    });
-
     await options.onStart?.();
-    return promise;
+    await ctl.start(port);
+
+    logger.info('app listening', {
+      port: ctl.port,
+      duration: appTimer.getDuration(),
+    });
   };
 
   enhanced.stop = () => {
