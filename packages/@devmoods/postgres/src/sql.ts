@@ -91,30 +91,37 @@ function spreadInsert<TData extends Record<string, any>>(
     throw new Error('Invalid SQL, no values to insert');
   }
 
-  const statement = sql`(`;
-  statement.append(
-    Object.keys(rows[0])
-      .map((k) => escapePostgresIdentifier(k))
-      .join(', '),
-  );
-  statement.append(sql`) VALUES `);
-
-  const toInsert = [];
+  // Build a stable, unified column list across all rows.
+  // Preserve order of first appearance to keep deterministic SQL.
+  const columns: string[] = [];
+  const seen = new Set<string>();
   for (const row of rows) {
-    const values = Object.values(row);
-    if (values.length === 0) {
-      continue;
+    for (const key of Object.keys(row)) {
+      if (!seen.has(key)) {
+        seen.add(key);
+        columns.push(key);
+      }
     }
-    toInsert.push(
-      sql`(${joinStatements(
-        values.map((value) => sql`${value ?? sql.raw('NULL')}`),
-        ', ',
-      )})`,
-    );
   }
 
-  if (toInsert.length === 0) {
+  if (columns.length === 0) {
     throw new Error('Invalid SQL, no values to insert');
+  }
+
+  const statement = sql`(`;
+  statement.append(columns.map((k) => escapePostgresIdentifier(k)).join(', '));
+  statement.append(sql`) VALUES `);
+
+  const toInsert: SqlStatement[] = [];
+  for (const row of rows) {
+    const valueFragments: SqlStatement[] = columns.map((column) => {
+      if (!(column in row) || row[column] === undefined || row[column] === null) {
+        return sql`${sql.raw('NULL')}`;
+      }
+      return sql`${row[column]}`;
+    });
+
+    toInsert.push(sql`(${joinStatements(valueFragments, ', ')})`);
   }
 
   statement.append(joinStatements(toInsert, ', '));

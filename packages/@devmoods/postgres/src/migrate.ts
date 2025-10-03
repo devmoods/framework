@@ -255,14 +255,13 @@ export class Migrator {
 
   updateCurrentVersion(version: number) {
     return this.postgres.query(
-      `INSERT INTO ${this.migrationTableName} (version, run_at) VALUES ($1, $2)`,
-      [version, new Date()],
+      sql`INSERT INTO ${sql.identifier(this.migrationTableName)} (version, run_at) VALUES (${version}, ${new Date()})`,
     );
   }
 
   async getCurrentVersion() {
     const result = await this.postgres.first<Pick<Migration, 'version'>>(
-      `SELECT version FROM ${this.migrationTableName} ORDER BY run_at DESC LIMIT 1`,
+      sql`SELECT version FROM ${sql.identifier(this.migrationTableName)} ORDER BY run_at DESC LIMIT 1`,
     );
 
     return result ? result.version : 0;

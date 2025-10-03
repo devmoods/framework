@@ -11,7 +11,7 @@ import {
   type QueryResultRow,
 } from 'pg';
 
-import { formatSql, type SqlStatement } from './sql.js';
+import { formatSql, SqlStatement } from './sql.js';
 
 export const escapePostgresIdentifier = pg.escapeIdentifier;
 export const escapePostgresLiteral = pg.escapeLiteral;
@@ -44,7 +44,7 @@ export class IntegrityError extends Error {
   }
 }
 
-type Value = null | string | number | Date;
+type Value = null | string | number | Date | boolean | Record<string, unknown> | unknown[];
 
 export interface ConnectionOptions {
   onLogStatement?: (
@@ -91,11 +91,16 @@ export class Connection {
 
   async query<T extends QueryResultRow>(
     text: string | SqlStatement,
-    values?: Value[],
+    values?: ReadonlyArray<Value>,
   ): Promise<QueryResult<T>> {
     const timer = startTimer();
     try {
-      return await this.client.query(text, values);
+      if (text instanceof SqlStatement) {
+        const usedValues = (values ? [...values] : text.values) as unknown[] | undefined;
+        return await this.client.query({ text: text.text, values: usedValues });
+      }
+      const paramValues = values ? [...values] : undefined;
+      return await this.client.query(text, paramValues as unknown[] | undefined);
     } catch (error: any) {
       if (error.code && error.code === '23505') {
         throw new IntegrityError(`${error.message}: ${error.detail}`);
@@ -103,7 +108,10 @@ export class Connection {
       throw error;
       /* c8 ignore next 2*/
     } finally {
-      this.logStatement?.(text, values, timer.getDuration());
+      const usedValues = text instanceof SqlStatement
+        ? ((values ? [...values] : text.values) as unknown[] | undefined)
+        : (values ? [...values] : undefined);
+      this.logStatement?.(text, usedValues as unknown[] | undefined, timer.getDuration());
     }
   }
 
@@ -203,6 +211,16 @@ export function createPostgres({
       return pool;
     }
     pool = new pg.Pool({ connectionString, ...postgresOptions });
+    if (onError) {
+      pool.on('error', (error, client) => {
+        try {
+          onError(error as unknown as Error, client);
+          /* c8 ignore next 3 */
+        } catch {
+          // ignore user handler errors
+        }
+      });
+    }
     pools.set(connectionString, pool);
     return pool;
   }
