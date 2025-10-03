@@ -12,7 +12,6 @@ import {
   impress,
 } from '@devmoods/express-extras';
 import { createSsrMiddleware } from '@devmoods/express-extras/vite/ssr';
-import express from 'express';
 
 import { auth } from './auth.js';
 import { pingJob } from './jobs.js';
@@ -46,7 +45,7 @@ export async function createServer(enableVite: boolean = true) {
     ]);
   };
 
-  const app = impress(express(), {
+  const app = impress({
     trustProxy: true,
     onStart,
     beforeShutdown,

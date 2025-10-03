@@ -7,7 +7,7 @@ import { createExpressServer, impress, stoppable } from '../listen.js';
 import { createTestClient } from '../vitest/testClient.js';
 
 test('impress()', async () => {
-  const app = impress(express());
+  const app = impress();
   await app.start();
   await app.stop();
 });
@@ -22,7 +22,7 @@ test.each([true, false])('impress() options', async (trustProxy) => {
   const onShutdown = vi.fn();
   const healthCheck = vi.fn();
 
-  const app = impress(express(), {
+  const app = impress({
     trustProxy,
     onStart,
     beforeShutdown,

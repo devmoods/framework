@@ -5,7 +5,7 @@ import { type Socket } from 'node:net';
 import { config } from '@devmoods/config';
 import { delay } from '@devmoods/fetch';
 import { startTimer } from '@devmoods/observability';
-import { type Application } from 'express';
+import express, { type Application } from 'express';
 
 import { BadRequest } from './errors.js';
 import { getLogger } from './logger.js';
@@ -144,7 +144,9 @@ export interface EnhancedApplication extends Application {
   server: Server;
 }
 
-export { createExpressServer as impress };
+export const impress = (options: ExpressServerOptions = {}) => {
+  return createExpressServer(express(), options);
+};
 
 export function createExpressServer(
   app: Application,
