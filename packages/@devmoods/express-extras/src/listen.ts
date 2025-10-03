@@ -9,7 +9,7 @@ import express, { type Application } from 'express';
 
 import { BadRequest } from './errors.js';
 import { getLogger } from './logger.js';
-import { route } from './middleware.js';
+import { before, route } from './middleware.js';
 import { envPort } from './utils.js';
 
 const logger = getLogger('http');
@@ -201,6 +201,7 @@ export function createExpressServer(
   if (!app.get('__healthAttached')) {
     app.get(
       '/health/:type?',
+      before(),
       route<{}, { type: HealthType }>(async (req) => {
         const timestamp = new Date().toISOString();
 
