@@ -53,7 +53,7 @@ test('csrf', async () => {
   const client = await createTestClient(app);
 
   let response = await client.post('/');
-  expect(response.status).toBe(201);
+  expect(response.status).toEqual(201);
 
   response = await client.post('/w');
   expect(response).toMatchResponse(403, {
@@ -64,7 +64,7 @@ test('csrf', async () => {
   });
 
   response = await client.get('/');
-  expect(response.status).toBe(200);
+  expect(response.status).toEqual(200);
   const csrfToken = (response.jsonData as any)?.token;
   expect(csrfToken).toBeDefined();
 

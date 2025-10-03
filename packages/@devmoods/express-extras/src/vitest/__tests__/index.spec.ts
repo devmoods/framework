@@ -27,7 +27,7 @@ test('toMatchResponse', async () => {
 test(
   'createTransactionWrapper',
   wrapper(async () => {
-    expect(true).toBe(true);
+    expect(true).toEqual(true);
   }),
 );
 

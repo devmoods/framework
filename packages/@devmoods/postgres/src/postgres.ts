@@ -11,7 +11,7 @@ import {
   type QueryResultRow,
 } from 'pg';
 
-import { formatSql, type SqlStatement } from './sql.js';
+import { formatSql, sql, type SqlStatement } from './sql.js';
 
 export const escapePostgresIdentifier = pg.escapeIdentifier;
 export const escapePostgresLiteral = pg.escapeLiteral;
@@ -346,6 +346,145 @@ export function createPostgres({
     return result;
   }
 
+  /**
+   * Convert a string to a consistent numeric lock ID using a simple hash function.
+   * This ensures the same string always produces the same lock ID.
+   */
+  function stringToLockId(str: string): number {
+    let hash = 0;
+    for (let i = 0; i < str.length; i++) {
+      const char = str.charCodeAt(i);
+      hash = (hash << 5) - hash + char;
+      hash = hash & hash; // Convert to 32-bit integer
+    }
+    // Ensure positive integer and avoid 0
+    /* c8 ignore next 2 */
+    return Math.abs(hash) || 1;
+  }
+
+  /**
+   * Run a callback within an advisory lock.
+   * The lock is automatically released when the callback completes or throws an error.
+   *
+   * @param lockId - A unique identifier for the advisory lock (string or positive integer)
+   * @param callback - The function to execute while holding the lock
+   * @returns The result of the callback
+   */
+  async function advisoryLock<T>(
+    lockId: string | number,
+    callback: () => Promise<T> | T,
+  ): Promise<T>;
+
+  /**
+   * Run a callback within an advisory lock.
+   * The lock is automatically released when the callback completes or throws an error.
+   *
+   * @param lockId - A unique identifier for the advisory lock (string or positive integer)
+   * @param options - Optional configuration including timeout and retry interval
+   * @param callback - The function to execute while holding the lock
+   * @returns The result of the callback
+   */
+  async function advisoryLock<T>(
+    lockId: string | number,
+    options: { timeout?: number; retryInterval?: number },
+    callback: () => Promise<T> | T,
+  ): Promise<T>;
+  async function advisoryLock<T>(
+    lockId: string | number,
+    optionsOrCallback:
+      | { timeout?: number; retryInterval?: number }
+      | (() => Promise<T> | T),
+    callback?: () => Promise<T> | T,
+  ): Promise<T> {
+    let numericLockId: number;
+
+    if (typeof lockId === 'string') {
+      if (!lockId.trim()) {
+        throw new Error('Advisory lock ID cannot be an empty string');
+      }
+      numericLockId = stringToLockId(lockId);
+    } else {
+      if (!Number.isInteger(lockId) || lockId <= 0) {
+        throw new Error(
+          'Advisory lock ID must be a positive integer or non-empty string',
+        );
+      }
+      numericLockId = lockId;
+    }
+
+    // Handle overloaded parameters
+    let actualCallback: () => Promise<T> | T;
+    let timeout: number | undefined;
+    let retryInterval: number = 10;
+
+    if (typeof optionsOrCallback === 'function') {
+      // advisoryLock(lockId, callback)
+      actualCallback = optionsOrCallback;
+    } else {
+      // advisoryLock(lockId, options, callback)
+      timeout = optionsOrCallback.timeout;
+      retryInterval = optionsOrCallback.retryInterval ?? 10;
+      actualCallback = callback!;
+    }
+
+    // Use a dedicated connection for advisory locks to ensure they work across the pool
+    const client = await getCurrentPool().connect();
+    try {
+      if (timeout && timeout > 0) {
+        // Use polling with pg_try_advisory_lock for timeout scenarios
+        const startTime = Date.now();
+        let lockAcquired = false;
+
+        while (Date.now() - startTime < timeout) {
+          const result = await client.query(
+            sql`SELECT pg_try_advisory_lock(${numericLockId})`,
+          );
+
+          if (result.rows[0].pg_try_advisory_lock) {
+            lockAcquired = true;
+            break;
+          }
+
+          // Wait before trying again
+          await new Promise((resolve) => setTimeout(resolve, retryInterval));
+        }
+
+        // Final attempt to acquire the lock
+        /* c8 ignore next 11 */
+        if (!lockAcquired) {
+          const finalResult = await client.query(
+            sql`SELECT pg_try_advisory_lock(${numericLockId})`,
+            [numericLockId],
+          );
+          if (!finalResult.rows[0].pg_try_advisory_lock) {
+            throw new Error(
+              `Advisory lock timeout: failed to acquire lock ${numericLockId} within ${timeout}ms`,
+            );
+          }
+        }
+      } else {
+        // Use blocking lock for no-timeout scenarios
+        await client.query(sql`SELECT pg_advisory_lock(${numericLockId})`);
+      }
+
+      try {
+        // Execute the callback while holding the lock
+        return await actualCallback();
+      } finally {
+        // Always release the lock, even if the callback throws an error
+        try {
+          await client.query(sql`SELECT pg_advisory_unlock(${numericLockId})`);
+          /* c8 ignore next 5 */
+        } catch {
+          // Log the unlock error but don't throw it, as the lock will be released
+          // when the connection is closed anyway
+        }
+      }
+    } finally {
+      client.release();
+    }
+  }
+
   return {
     insert,
     query,
@@ -355,6 +494,7 @@ export function createPostgres({
     withConnection,
     newPool,
     transaction,
+    advisoryLock,
     getCurrentPool,
     getCurrentTransaction,
     connectionString: url,

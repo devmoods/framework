@@ -275,3 +275,252 @@ test('postgres.logSql', async () => {
   expect(onLogStatement).toHaveBeenCalledTimes(2);
   expect(consoleLog).toHaveBeenCalledTimes(2);
 });
+
+test('postgres.advisoryLock - basic functionality with string ID', async () => {
+  await using handle = await createTestPostgres();
+  const { postgres } = handle;
+
+  const executionOrder: string[] = [];
+
+  const result = await postgres.advisoryLock('user-update', {}, async () => {
+    executionOrder.push('inside-lock');
+    return 'locked-result';
+  });
+
+  expect(result).toEqual('locked-result');
+  expect(executionOrder).toEqual(['inside-lock']);
+});
+
+test('postgres.advisoryLock - basic functionality with numeric ID', async () => {
+  await using handle = await createTestPostgres();
+  const { postgres } = handle;
+
+  const executionOrder: string[] = [];
+
+  const result = await postgres.advisoryLock(12345, {}, async () => {
+    executionOrder.push('inside-lock');
+    return 'locked-result';
+  });
+
+  expect(result).toEqual('locked-result');
+  expect(executionOrder).toEqual(['inside-lock']);
+});
+
+test('postgres.advisoryLock - prevents concurrent execution with string IDs', async () => {
+  await using handle = await createTestPostgres();
+  const { postgres } = handle;
+
+  const executionOrder: string[] = [];
+  let lock1Started = false;
+  let lock2Started = false;
+
+  // Start both locks at the same time
+  const lock1Promise = postgres.advisoryLock(
+    'critical-section',
+    {},
+    async () => {
+      lock1Started = true;
+      executionOrder.push('lock1-start');
+      // Simulate some work
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      executionOrder.push('lock1-end');
+      return 'lock1-result';
+    },
+  );
+
+  const lock2Promise = postgres.advisoryLock(
+    'critical-section',
+    { timeout: 500 },
+    async () => {
+      lock2Started = true;
+      executionOrder.push('lock2-start');
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      executionOrder.push('lock2-end');
+      return 'lock2-result';
+    },
+  );
+
+  const [result1, result2] = await Promise.all([lock1Promise, lock2Promise]);
+
+  expect(result1).toEqual('lock1-result');
+  expect(result2).toEqual('lock2-result');
+
+  // Both locks should have started, but they should execute sequentially
+  expect(lock1Started).toEqual(true);
+  expect(lock2Started).toEqual(true);
+
+  // The execution should be sequential, not concurrent
+  // One lock should complete before the other starts
+  const lock1StartIndex = executionOrder.indexOf('lock1-start');
+  const lock1EndIndex = executionOrder.indexOf('lock1-end');
+  const lock2StartIndex = executionOrder.indexOf('lock2-start');
+  const lock2EndIndex = executionOrder.indexOf('lock2-end');
+
+  // Either lock1 completes before lock2 starts, or lock2 completes before lock1 starts
+  const lock1CompletesFirst = lock1EndIndex < lock2StartIndex;
+  const lock2CompletesFirst = lock2EndIndex < lock1StartIndex;
+
+  expect(lock1CompletesFirst || lock2CompletesFirst).toEqual(true);
+});
+
+test('postgres.advisoryLock - different lock IDs can run concurrently', async () => {
+  await using handle = await createTestPostgres();
+  const { postgres } = handle;
+
+  const executionOrder: string[] = [];
+  const startTime = Date.now();
+
+  const lock1Promise = postgres.advisoryLock('user-update', async () => {
+    executionOrder.push('lock1-start');
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    executionOrder.push('lock1-end');
+    return 'lock1-result';
+  });
+
+  const lock2Promise = postgres.advisoryLock('order-processing', async () => {
+    executionOrder.push('lock2-start');
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    executionOrder.push('lock2-end');
+    return 'lock2-result';
+  });
+
+  const [result1, result2] = await Promise.all([lock1Promise, lock2Promise]);
+  const totalTime = Date.now() - startTime;
+
+  expect(result1).toEqual('lock1-result');
+  expect(result2).toEqual('lock2-result');
+
+  // Different lock IDs should be able to run concurrently
+  // Both should start before either finishes
+  expect(executionOrder).toContain('lock1-start');
+  expect(executionOrder).toContain('lock2-start');
+  expect(executionOrder).toContain('lock1-end');
+  expect(executionOrder).toContain('lock2-end');
+
+  // The total time should be close to the longer operation (100ms), not the sum (150ms)
+  // This proves they ran concurrently
+  expect(totalTime).toBeLessThan(150);
+  expect(totalTime).toBeGreaterThan(90);
+});
+
+test('postgres.advisoryLock - error handling and cleanup', async () => {
+  await using handle = await createTestPostgres();
+  const { postgres } = handle;
+
+  await expect(
+    postgres.advisoryLock('error-test', {}, async () => {
+      throw new Error('test error');
+    }),
+  ).rejects.toThrow('test error');
+
+  // The lock should be released even after an error, so we should be able to acquire it again
+  const result = await postgres.advisoryLock('error-test', {}, async () => {
+    return 'success-after-error';
+  });
+
+  expect(result).toEqual('success-after-error');
+});
+
+test('postgres.advisoryLock - invalid lock ID', async () => {
+  await using handle = await createTestPostgres();
+  const { postgres } = handle;
+
+  await expect(
+    postgres.advisoryLock(0, {}, async () => {
+      return 'should-not-execute';
+    }),
+  ).rejects.toThrow(
+    'Advisory lock ID must be a positive integer or non-empty string',
+  );
+
+  await expect(
+    postgres.advisoryLock(-1, {}, async () => {
+      return 'should-not-execute';
+    }),
+  ).rejects.toThrow(
+    'Advisory lock ID must be a positive integer or non-empty string',
+  );
+
+  await expect(
+    postgres.advisoryLock(1.5, {}, async () => {
+      return 'should-not-execute';
+    }),
+  ).rejects.toThrow(
+    'Advisory lock ID must be a positive integer or non-empty string',
+  );
+
+  await expect(
+    postgres.advisoryLock('', {}, async () => {
+      return 'should-not-execute';
+    }),
+  ).rejects.toThrow('Advisory lock ID cannot be an empty string');
+});
+
+test('postgres.advisoryLock - works with transactions', async () => {
+  await using handle = await createTestPostgres();
+  const { postgres } = handle;
+
+  await postgres.query(
+    'CREATE TABLE test_table (id serial primary key, value varchar(255))',
+  );
+
+  await postgres.transaction(async () => {
+    await postgres.advisoryLock('transaction-lock', {}, async () => {
+      await postgres.insert(
+        sql`INSERT INTO test_table (value) VALUES ('locked-insert')`,
+      );
+    });
+  });
+
+  const result = await postgres.first(
+    sql`SELECT * FROM test_table WHERE value = 'locked-insert'`,
+  );
+
+  expect(result).toEqual({
+    id: 1,
+    value: 'locked-insert',
+  });
+});
+
+test('postgres.advisoryLock - string hash consistency', async () => {
+  await using handle = await createTestPostgres();
+  const { postgres } = handle;
+
+  const executionOrder: string[] = [];
+
+  // Same string should produce same lock ID
+  const lock1Promise = postgres.advisoryLock('consistent-lock', async () => {
+    executionOrder.push('lock1-start');
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    executionOrder.push('lock1-end');
+    return 'lock1-result';
+  });
+
+  const lock2Promise = postgres.advisoryLock(
+    'consistent-lock',
+    { timeout: 200 },
+    async () => {
+      executionOrder.push('lock2-start');
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      executionOrder.push('lock2-end');
+      return 'lock2-result';
+    },
+  );
+
+  const [result1, result2] = await Promise.all([lock1Promise, lock2Promise]);
+
+  expect(result1).toEqual('lock1-result');
+  expect(result2).toEqual('lock2-result');
+
+  // Same string should block each other (sequential execution)
+  const lock1StartIndex = executionOrder.indexOf('lock1-start');
+  const lock1EndIndex = executionOrder.indexOf('lock1-end');
+  const lock2StartIndex = executionOrder.indexOf('lock2-start');
+  const lock2EndIndex = executionOrder.indexOf('lock2-end');
+
+  // Either lock1 completes before lock2 starts, or lock2 completes before lock1 starts
+  const lock1CompletesFirst = lock1EndIndex < lock2StartIndex;
+  const lock2CompletesFirst = lock2EndIndex < lock1StartIndex;
+
+  expect(lock1CompletesFirst || lock2CompletesFirst).toEqual(true);
+});
