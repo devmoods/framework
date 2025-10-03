@@ -210,6 +210,7 @@ export class TypedRouter {
         body: validation.request,
         query: validation.query,
         response: validation.response,
+        successStatus: (validation as any).successStatus,
       }),
       ...middleware,
       asyncMiddleware(handler as any),

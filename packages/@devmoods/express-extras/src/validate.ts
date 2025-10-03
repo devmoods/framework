@@ -94,6 +94,11 @@ export interface ValidationSpec<
   response?: ResponseBodySchema;
   query?: RequestQuerySchema;
   params?: RequestParamsSchema;
+  /**
+   * Expected success HTTP status code for this route (e.g., 200, 201, 204).
+   * Used by documentation generators to infer correct response code.
+   */
+  successStatus?: number;
 }
 
 export async function validateSchema(
@@ -132,6 +137,7 @@ export function validateStandardSchema(schemas: {
   body?: StandardSchemaV1<any>;
   params?: StandardSchemaV1<any>;
   response?: StandardSchemaV1<any>;
+  successStatus?: number;
 }) {
   const middleware = async (
     req: Request,
@@ -166,6 +172,7 @@ export function validateStandardSchema(schemas: {
     querySchema?: ValidationSchema;
     paramsSchema?: ValidationSchema;
     responseSchema?: ValidationSchema;
+    successStatus?: number;
   } = {};
 
   if (schemas.body) {
@@ -179,6 +186,10 @@ export function validateStandardSchema(schemas: {
   }
   if (schemas.response) {
     metadata.responseSchema = toJsonSchema(schemas.response);
+  }
+
+  if (typeof schemas.successStatus === 'number') {
+    metadata.successStatus = schemas.successStatus;
   }
 
   middleware.metadata = metadata;
