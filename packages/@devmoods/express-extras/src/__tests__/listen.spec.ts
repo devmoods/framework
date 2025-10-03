@@ -121,7 +121,7 @@ test('stoppable.stop()', async () => {
 
   const response = await fetch(`http://localhost:${port}`);
 
-  expect(ctl.inspect()).toEqual({ sockets: 1 });
+  expect(ctl.inspect()).toEqual({ sockets: 1, requests: 0 });
   expect(await response.text()).toEqual('hello');
   expect(onRequestHeadersReceived).toHaveBeenCalledWith(
     expect.objectContaining({ connection: 'keep-alive' }),
@@ -132,7 +132,7 @@ test('stoppable.stop()', async () => {
   await expect(fetch(`http://localhost:${port}`)).rejects.toThrow();
 
   expect(gracefully).toEqual(true);
-  expect(ctl.inspect()).toEqual({ sockets: 0 });
+  expect(ctl.inspect()).toEqual({ sockets: 0, requests: 0 });
 });
 
 test('stoppable stop error', async () => {
@@ -255,4 +255,26 @@ test('graceful shutdown', async () => {
 
   await expect(fetch('/health/live')).rejects.toThrow();
   await expect(fetch('/health/ready')).rejects.toThrow();
+});
+
+test('stoppable.inspect() with inflight request', async () => {
+  const server = http.createServer((req, res) => {
+    setTimeout(() => res.end('hello'), 500);
+  });
+
+  const ctl = stoppable(server);
+
+  await ctl.start();
+  const port = ctl.port;
+
+  const signal = AbortSignal.timeout(200);
+  const promise = fetch(`http://localhost:${port}`, { signal });
+
+  await delay(100);
+  expect(ctl.inspect()).toEqual({ sockets: 1, requests: 1 });
+  await expect(promise).rejects.toThrow(
+    /The operation was aborted due to timeout/,
+  );
+  await delay(0);
+  expect(ctl.inspect()).toEqual({ sockets: 0, requests: 0 });
 });

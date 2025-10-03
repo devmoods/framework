@@ -108,6 +108,10 @@ export function stoppable(server: Server, grace: number = Infinity) {
   const inspect = () => {
     return {
       sockets: requestsPerSocket.size,
+      requests: Array.from(requestsPerSocket.values()).reduce(
+        (acc, curr) => acc + curr,
+        0,
+      ),
     };
   };
 
