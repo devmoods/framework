@@ -9,7 +9,7 @@ const isRaw = (value: unknown): value is { raw: true; name: string } => {
 };
 
 export class SqlStatement {
-  public stringsAndValues: [string, unknown | undefined][];
+  stringsAndValues: [string, unknown | undefined][];
 
   constructor(strings: string[], values: unknown[]) {
     this.stringsAndValues = [];

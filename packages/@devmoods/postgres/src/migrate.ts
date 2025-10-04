@@ -27,11 +27,11 @@ export interface MigratorOptions {
 }
 
 export class Migrator {
-  private postgres: ReturnType<typeof createPostgres>;
-  private migrationTableName: string;
-  private pathToMigrations: string;
-  private filenameRegExp = /(\d+)_(.*)\.(js|ts|mjs|mts|sql)/;
-  private verbose: boolean;
+  postgres: ReturnType<typeof createPostgres>;
+  migrationTableName: string;
+  pathToMigrations: string;
+  filenameRegExp = /(\d+)_(.*)\.(js|ts|mjs|mts|sql)/;
+  verbose: boolean;
 
   constructor({
     postgres = createPostgres({ onLogStatement: () => {} }),

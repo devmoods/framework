@@ -119,14 +119,14 @@ export interface Key {
 
 // Fork of express-route-parser
 class ExpressPathParser {
-  private readonly _appPaths: RouteMetaData[];
+  #appPaths: RouteMetaData[];
 
   getPaths() {
-    return this._appPaths;
+    return this.#appPaths;
   }
 
   constructor(app: Application) {
-    this._appPaths = [];
+    this.#appPaths = [];
     const router: Router = app._router;
     if (router) {
       for (const layer of router.stack) {
@@ -135,7 +135,7 @@ class ExpressPathParser {
     }
   }
 
-  private traverse = (
+  traverse = (
     path: string,
     layer: Layer,
     keys: Key[],
@@ -153,10 +153,10 @@ class ExpressPathParser {
     if (!layer.route || !layer.route.stack.length) {
       return;
     }
-    this._appPaths.push(this.parseRouteLayer(layer, keys, path));
+    this.#appPaths.push(this.parseRouteLayer(layer, keys, path));
   };
 
-  private parseRouteLayer = (
+  parseRouteLayer = (
     layer: Layer,
     keys: Key[],
     basePath: string,

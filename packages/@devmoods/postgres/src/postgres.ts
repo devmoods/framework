@@ -73,7 +73,7 @@ export class Connection {
     this.options = options;
   }
 
-  private logStatement(
+  logStatement(
     text: string | SqlStatement,
     values: unknown[] | undefined,
     duration: number,
