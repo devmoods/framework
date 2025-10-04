@@ -206,11 +206,14 @@ export class TypedRouter {
     const handler = middleware.pop();
     this.router[method](
       path,
-      validateStandardSchema({
-        body: validation.request,
-        query: validation.query,
-        response: validation.response,
-      }),
+      validateStandardSchema(
+        {
+          body: validation.request,
+          query: validation.query,
+          response: validation.response,
+        },
+        { successStatus: validation.successStatus },
+      ),
       ...middleware,
       asyncMiddleware(handler as any),
     );

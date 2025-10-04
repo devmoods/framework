@@ -109,6 +109,7 @@ test('parseRoutes()', () => {
       query: null,
       body: null,
       response: null,
+      successStatus: null,
     },
   ]);
 });
@@ -137,6 +138,7 @@ test('parseRoutes() with params', () => {
       body: null,
       query: null,
       response: null,
+      successStatus: null,
     },
   ]);
 });
@@ -176,6 +178,7 @@ test('parseRoutes() validation schemas', () => {
         required: ['name'],
       },
       response: null,
+      successStatus: null,
     },
   ]);
 });
@@ -218,6 +221,7 @@ test('parseRoutes() all', () => {
         type: 'object',
         properties: {},
       },
+      successStatus: null,
     },
   ]);
 });
@@ -287,4 +291,25 @@ test('toOpenAPISpec', () => {
   app.use('/api/v1', router.getRouter());
 
   expect(toOpenAPISpec(app)).toMatchSnapshot();
+});
+
+test('toOpenAPISpec uses successStatus when provided', () => {
+  const app = express();
+
+  const router = createRouter();
+  router.post(
+    '/create',
+    {
+      response: type({ id: 'number' }),
+      successStatus: 201,
+    },
+    () => {
+      return [201, { id: 1 }];
+    },
+  );
+
+  app.use('/api/v1', router.getRouter());
+
+  const spec = toOpenAPISpec(app);
+  expect(spec.paths['/api/v1/create'].post.responses).toHaveProperty('201');
 });

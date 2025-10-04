@@ -43,6 +43,12 @@ export function parseRoutes(app: Application) {
             (m) => typeof m === 'object' && m != null && 'responseSchema' in m,
           )
           .at(-1)?.responseSchema ?? null,
+      successStatus:
+        metadata
+          ?.filter(
+            (m) => typeof m === 'object' && m != null && 'successStatus' in m,
+          )
+          .at(-1)?.successStatus ?? null,
     };
   });
 }
@@ -309,7 +315,8 @@ export function toOpenAPISpec(
   const allTags = new Set<string>();
 
   for (const routeInfo of routes) {
-    const { method, path, params, query, body, response } = routeInfo;
+    const { method, path, params, query, body, response, successStatus } =
+      routeInfo as any;
 
     if (!path.startsWith('/api/')) {
       continue;
@@ -371,9 +378,11 @@ export function toOpenAPISpec(
         },
       }),
       responses: {
-        ...(response
-          ? {
-              '200': {
+        ...(() => {
+          const code = String(successStatus ?? 200);
+          if (response) {
+            return {
+              [code]: {
                 description: 'Successful response',
                 content: {
                   'application/json': {
@@ -381,12 +390,14 @@ export function toOpenAPISpec(
                   },
                 },
               },
-            }
-          : {
-              '200': {
-                description: 'Successful response',
-              },
-            }),
+            } as Record<string, any>;
+          }
+          return {
+            [code]: {
+              description: 'Successful response',
+            },
+          } as Record<string, any>;
+        })(),
         '400': {
           description: 'Bad Request',
           content: {
