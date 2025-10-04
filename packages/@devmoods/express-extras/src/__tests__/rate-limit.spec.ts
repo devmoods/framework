@@ -9,7 +9,11 @@ test('rateLimit()', async () => {
   const redis = createRedis();
   await redis.connect();
 
-  const middleware = rateLimit(redis, { max: 2, getKey: () => 'test' });
+  const middleware = rateLimit(redis, {
+    max: 2,
+    windowSizeInSeconds: 60,
+    getKey: () => 'test',
+  });
   await middleware.clear('test');
 
   const app = express();
