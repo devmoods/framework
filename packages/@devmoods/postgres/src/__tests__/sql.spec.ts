@@ -22,6 +22,14 @@ test('spreadUpdate', () => {
 });
 
 test('spreadInsert', () => {
+  expect(() => sql`INSERT INTO users ${sql.spreadInsert({})}`.text).toThrow(
+    'Invalid SQL, no values to insert',
+  );
+
+  expect(
+    () => sql`INSERT INTO users ${sql.spreadInsert([{}, {}])}`.text,
+  ).toThrow('Invalid SQL, no values to insert');
+
   expect(
     sql`INSERT INTO users ${sql.spreadInsert({ name: 'hanse' })}`.text,
   ).toEqual('INSERT INTO users ("name") VALUES ($1)');
@@ -30,6 +38,7 @@ test('spreadInsert', () => {
     sql`INSERT INTO users ${sql.spreadInsert([
       { name: 'hanse', age: 10 },
       { name: 'john', age: undefined },
+      {},
     ])}`.text,
   ).toEqual('INSERT INTO users ("name", "age") VALUES ($1, $2), ($3, NULL)');
 });
@@ -122,4 +131,8 @@ test('sql.literal null', () => {
   expect(
     sql`SELECT * FROM users WHERE name IS ${sql.literal(null)}`.text,
   ).toEqual('SELECT * FROM users WHERE name IS NULL');
+});
+
+test('joinStatements', () => {
+  expect(joinStatements([], ',').text).toEqual('');
 });

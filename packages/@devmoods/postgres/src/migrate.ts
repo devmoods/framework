@@ -251,9 +251,9 @@ export class Migrator {
           } else {
             await returnValue;
           }
-          /* c8 ignore next 3 */
         },
       );
+      /* c8 ignore next 3 */
     } catch (error: any) {
       throw new Error(`Migration failed: ${error.message}`);
     }

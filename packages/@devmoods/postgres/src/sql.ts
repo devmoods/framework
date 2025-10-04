@@ -108,20 +108,16 @@ export const sql = (strings: TemplateStringsArray, ...values: unknown[]) => {
 };
 
 function spreadUpdate(data: Record<string, any>): SqlStatement {
-  const entries = Object.entries(data);
+  const entries = Object.entries(data).filter(
+    ([, value]) => typeof value !== 'undefined',
+  );
+
   if (entries.length === 0) {
     throw new Error('Invalid SQL, no values to update');
   }
 
-  const validEntries = entries.filter(
-    ([, value]) => typeof value !== 'undefined',
-  );
-  if (validEntries.length === 0) {
-    throw new Error('Invalid SQL, no values to update');
-  }
-
   return joinStatements(
-    validEntries.map(
+    entries.map(
       ([key, value]) =>
         sql`${sql.identifier(key)} = ${value == null ? sql.raw('NULL') : value}`,
     ),
@@ -162,6 +158,7 @@ function spreadInsert<TData extends Record<string, any>>(
     );
   }
 
+  /* c8 ignore next 3 */
   if (toInsert.length === 0) {
     throw new Error('Invalid SQL, no values to insert');
   }

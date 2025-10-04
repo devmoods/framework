@@ -70,6 +70,19 @@ test('postgres.newPool', async () => {
   });
 });
 
+test('postgres onError', async () => {
+  const onError = vi.fn();
+
+  await using handle = await createTestPostgres({ onError });
+  const { postgres } = handle;
+
+  const pool = postgres.getCurrentPool();
+  const error = new Error('test error');
+  pool.emit('error', error);
+
+  expect(onError).toHaveBeenCalledWith(error, pool);
+});
+
 test('postgres.transaction', async () => {
   await using handle = await createTestPostgres();
   const { postgres } = handle;
