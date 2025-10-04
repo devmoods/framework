@@ -231,23 +231,29 @@ export class Migrator {
 
   async migrate(migrator: MigrationFileAPI, direction: 'up' | 'down') {
     try {
-      const queryWithLog = (statement: string) => {
-        this.log(chalk.yellow(formatSql(statement)));
-        return this.postgres.query(statement);
-      };
+      await this.postgres.advisoryLock(
+        'migration-lock',
+        { timeout: 1, retryInterval: 500 },
+        async () => {
+          const queryWithLog = (statement: string) => {
+            this.log(chalk.yellow(formatSql(statement)));
+            return this.postgres.query(statement);
+          };
 
-      const returnValue = await migrator[direction](
-        queryWithLog.bind(this.postgres),
+          const returnValue = await migrator[direction](
+            queryWithLog.bind(this.postgres),
+          );
+
+          if (typeof returnValue === 'string') {
+            if (returnValue !== '') {
+              await queryWithLog(returnValue);
+            }
+          } else {
+            await returnValue;
+          }
+          /* c8 ignore next 3 */
+        },
       );
-
-      if (typeof returnValue === 'string') {
-        if (returnValue !== '') {
-          await queryWithLog(returnValue);
-        }
-      } else {
-        await returnValue;
-      }
-      /* c8 ignore next 3 */
     } catch (error: any) {
       throw new Error(`Migration failed: ${error.message}`);
     }
@@ -255,14 +261,13 @@ export class Migrator {
 
   updateCurrentVersion(version: number) {
     return this.postgres.query(
-      `INSERT INTO ${this.migrationTableName} (version, run_at) VALUES ($1, $2)`,
-      [version, new Date()],
+      sql`INSERT INTO ${sql.identifier(this.migrationTableName)} (version, run_at) VALUES (${version}, ${new Date()})`,
     );
   }
 
   async getCurrentVersion() {
     const result = await this.postgres.first<Pick<Migration, 'version'>>(
-      `SELECT version FROM ${this.migrationTableName} ORDER BY run_at DESC LIMIT 1`,
+      sql`SELECT version FROM ${sql.identifier(this.migrationTableName)} ORDER BY run_at DESC LIMIT 1`,
     );
 
     return result ? result.version : 0;
