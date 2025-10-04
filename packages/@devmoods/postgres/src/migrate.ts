@@ -94,7 +94,7 @@ export class Migrator {
 
     const filename = path.join(
       this.pathToMigrations,
-      `${lastVersion + 1}_${name}.${format}`,
+      `${String(lastVersion + 1).padStart(4, '0')}_${name}.${format}`,
     );
 
     const getTemplate = () => {

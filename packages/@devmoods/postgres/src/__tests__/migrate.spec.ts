@@ -45,20 +45,33 @@ test('migrate.getMigrations', async () => {
   const migrations = await migrator.getMigrations();
 
   expect(migrations.length).toEqual(5);
-  expect(migrations[0].name).toEqual('a');
-  expect(migrations[0].version).toEqual(1);
-
-  expect(migrations[1].name).toEqual('b');
-  expect(migrations[1].version).toEqual(2);
-
-  expect(migrations[2].name).toEqual('c');
-  expect(migrations[2].version).toEqual(3);
-
-  expect(migrations[3].name).toEqual('d');
-  expect(migrations[3].version).toEqual(4);
-
-  expect(migrations[4].name).toEqual('e');
-  expect(migrations[4].version).toEqual(5);
+  expect(migrations).toEqual([
+    expect.objectContaining({
+      filename: expect.stringContaining('1_a.ts'),
+      version: 1,
+      name: 'a',
+    }),
+    expect.objectContaining({
+      filename: expect.stringContaining('2_b.ts'),
+      version: 2,
+      name: 'b',
+    }),
+    expect.objectContaining({
+      filename: expect.stringContaining('3_c.ts'),
+      version: 3,
+      name: 'c',
+    }),
+    expect.objectContaining({
+      filename: expect.stringContaining('4_d.sql'),
+      version: 4,
+      name: 'd',
+    }),
+    expect.objectContaining({
+      filename: expect.stringContaining('5_e.sql'),
+      version: 5,
+      name: 'e',
+    }),
+  ]);
 });
 
 test('migrate.run', async () => {
@@ -101,7 +114,7 @@ test('migrate.run', async () => {
 });
 
 test('migrate.create', async () => {
-  expect.assertions(3);
+  expect.assertions(5);
 
   await using handle = await createTestPostgres();
   const { postgres } = handle;
@@ -117,8 +130,19 @@ test('migrate.create', async () => {
   await migrator.create('foo', 'ts');
   expect(fs.writeFile).toHaveBeenCalledTimes(1);
 
+  expect(fs.writeFile).toHaveBeenCalledWith(
+    expect.stringContaining('0006_foo.ts'),
+    expect.any(String),
+  );
+
+  vi.clearAllMocks();
+
   await migrator.create('bar', 'sql');
-  expect(fs.writeFile).toHaveBeenCalledTimes(2);
+  expect(fs.writeFile).toHaveBeenCalledTimes(1);
+  expect(fs.writeFile).toHaveBeenCalledWith(
+    expect.stringContaining('0006_bar.sql'),
+    expect.any(String),
+  );
 
   await expect(migrator.create(null)).rejects.toThrow(
     'Missing positional argument <name>',
