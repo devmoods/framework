@@ -10,6 +10,8 @@ const isRaw = (value: unknown): value is { raw: true; name: string } => {
 
 export class SqlStatement {
   stringsAndValues: [string, unknown | undefined][];
+  #valuesCache: unknown[] | null = null;
+  #textCache: string | null = null;
 
   constructor(strings: string[], values: unknown[]) {
     this.stringsAndValues = [];
@@ -25,6 +27,7 @@ export class SqlStatement {
         this.stringsAndValues.push([string + value.name, undefined]);
       } else if (value instanceof SqlStatement) {
         this.stringsAndValues.push([string, undefined]);
+        // Use spread operator - it's actually faster for small arrays
         this.stringsAndValues.push(...value.stringsAndValues);
       } else {
         this.stringsAndValues.push([string, value]);
@@ -38,27 +41,61 @@ export class SqlStatement {
     } else {
       this.stringsAndValues.push([statement, undefined]);
     }
+    // Invalidate caches when structure changes
+    this.#valuesCache = null;
+    this.#textCache = null;
     return this;
   }
 
   get values() {
-    return this.stringsAndValues
-      .map(([, value]) => value)
-      .filter((x) => x !== undefined);
+    // Cache the values array to avoid recomputation - this is the biggest performance win
+    if (this.#valuesCache === null) {
+      this.#valuesCache = this.stringsAndValues
+        .map(([, value]) => value)
+        .filter((x) => x !== undefined);
+    }
+    return this.#valuesCache;
   }
 
   get text() {
-    let i = 1;
-    let result = '';
-    for (const [string, value] of this.stringsAndValues) {
-      if (value == null) {
-        result += string;
-      } else {
-        result += `${string}$${i}`;
-        i += 1;
-      }
+    // Cache the text for repeated access
+    if (this.#textCache === null) {
+      this.#textCache = this._buildText();
     }
-    return result;
+    return this.#textCache;
+  }
+
+  private _buildText(): string {
+    // For small strings, concatenation is actually faster than array.join()
+    // Use array.join() only for larger strings
+    if (this.stringsAndValues.length <= 10) {
+      let result = '';
+      let paramIndex = 1;
+
+      for (const [string, value] of this.stringsAndValues) {
+        if (value == null) {
+          result += string;
+        } else {
+          result += `${string}$${paramIndex}`;
+          paramIndex++;
+        }
+      }
+      return result;
+    } else {
+      // For larger strings, use array.join()
+      const parts: string[] = [];
+      let paramIndex = 1;
+
+      for (const [string, value] of this.stringsAndValues) {
+        if (value == null) {
+          parts.push(string);
+        } else {
+          parts.push(string, `$${paramIndex}`);
+          paramIndex++;
+        }
+      }
+      return parts.join('');
+    }
   }
 }
 
@@ -76,13 +113,18 @@ function spreadUpdate(data: Record<string, any>): SqlStatement {
     throw new Error('Invalid SQL, no values to update');
   }
 
+  const validEntries = entries.filter(
+    ([, value]) => typeof value !== 'undefined',
+  );
+  if (validEntries.length === 0) {
+    throw new Error('Invalid SQL, no values to update');
+  }
+
   return joinStatements(
-    entries
-      .filter(([, value]) => typeof value !== 'undefined')
-      .map(
-        ([key, value]) =>
-          sql`${sql.identifier(key)} = ${value == null ? sql.raw('NULL') : value}`,
-      ),
+    validEntries.map(
+      ([key, value]) =>
+        sql`${sql.identifier(key)} = ${value == null ? sql.raw('NULL') : value}`,
+    ),
     ', ',
   );
 }
@@ -96,10 +138,13 @@ function spreadInsert<TData extends Record<string, any>>(
   }
 
   const statement = sql`(`;
+  const firstRowKeys = Object.keys(rows[0]);
+  if (firstRowKeys.length === 0) {
+    throw new Error('Invalid SQL, no values to insert');
+  }
+
   statement.append(
-    Object.keys(rows[0])
-      .map((k) => escapePostgresIdentifier(k))
-      .join(', '),
+    firstRowKeys.map((k) => escapePostgresIdentifier(k)).join(', '),
   );
   statement.append(sql`) VALUES `);
 
@@ -154,14 +199,22 @@ sql.spreadUpdate = spreadUpdate;
 sql.spreadInsert = spreadInsert;
 
 export function joinStatements(statements: SqlStatement[], separator: string) {
-  let i = 0;
-  const statement = sql``;
-  for (const o of statements) {
-    if (i++ !== 0) {
-      statement.append(separator);
-    }
-    statement.append(o);
+  if (statements.length === 0) {
+    return sql``;
   }
+
+  if (statements.length === 1) {
+    return statements[0];
+  }
+
+  const statement = sql``;
+  statement.append(statements[0]);
+
+  for (let i = 1; i < statements.length; i++) {
+    statement.append(separator);
+    statement.append(statements[i]);
+  }
+
   return statement;
 }
 
