@@ -12,7 +12,15 @@ test('SqlStatement', () => {
   ).toEqual('SELECT "name" FROM "users" WHERE "id" = $1');
 });
 
-test('spreadUpdate', () => {
+test('sql.spreadUpdate', () => {
+  expect(() => sql`UPDATE users SET ${sql.spreadUpdate({})}`.text).toThrow(
+    'Invalid SQL, no values to update',
+  );
+
+  expect(() => sql`UPDATE users SET ${sql.spreadUpdate([])}`.text).toThrow(
+    'Invalid SQL, no values to update',
+  );
+
   expect(
     sql`UPDATE users SET ${sql.spreadUpdate({ name: 'hanse', bio: '', age: null, extra: undefined })} WHERE id = 1`
       .text,
@@ -21,8 +29,12 @@ test('spreadUpdate', () => {
   );
 });
 
-test('spreadInsert', () => {
+test('sql.spreadInsert', () => {
   expect(() => sql`INSERT INTO users ${sql.spreadInsert({})}`.text).toThrow(
+    'Invalid SQL, no values to insert',
+  );
+
+  expect(() => sql`INSERT INTO users ${sql.spreadInsert([])}`.text).toThrow(
     'Invalid SQL, no values to insert',
   );
 
@@ -81,26 +93,51 @@ test('sql', () => {
   statement.append(sql` LIMIT ${limit}`);
   statement.append(sql` OFFSET 10`);
 
-  expect(statement.text).toEqual(
-    'SELECT * FROM "users" WHERE "name"::text ILIKE $1 OR "bio"::text ILIKE $2 ORDER BY "id" DESC, "name" ASC LIMIT $3 OFFSET 10',
-  );
+  expect(formatSql(statement.text)).toMatchInlineSnapshot(`
+    "SELECT
+      *
+    FROM
+      "users"
+    WHERE
+      "name"::text ILIKE $1
+      OR "bio"::text ILIKE $2
+    ORDER BY
+      "id" DESC,
+      "name" ASC
+    LIMIT
+      $3
+    OFFSET
+      10"
+  `);
+
   expect(statement.values).toEqual(['%foo%', '%foo%', 10]);
 });
 
 test('sql with INTERVAL', async () => {
-  const statement = sql`SELECT * FROM events WHERE timestamp > NOW() - INTERVAL ${sql.literal(`${10} days`)}`;
+  const statement = sql`
+    SELECT * FROM events
+    WHERE timestamp > NOW() - INTERVAL ${sql.literal(`${10} days`)}
+  `;
 
-  expect(statement.text).toEqual(
-    "SELECT * FROM events WHERE timestamp > NOW() - INTERVAL '10 days'",
-  );
+  expect(formatSql(statement)).toMatchInlineSnapshot(`
+    "SELECT
+      *
+    FROM
+      events
+    WHERE
+      timestamp > NOW() - INTERVAL '10 days'"
+  `);
 });
 
 test('formatSql', () => {
-  expect(
-    formatSql(
-      sql`SELECT * FROM posts LEFT JOIN users ON posts.user_id = users.id WHERE published_at > NOW() - INTERVAL '1 day'`,
-    ),
-  ).toMatchInlineSnapshot(`
+  const value = sql`
+    SELECT * FROM posts
+    LEFT JOIN users ON posts.user_id = users.id
+    WHERE published_at > NOW() - INTERVAL '1 day'
+  `;
+
+  expect(formatSql(value)).toEqual(formatSql(value.text));
+  expect(formatSql(value)).toMatchInlineSnapshot(`
     "SELECT
       *
     FROM
@@ -111,25 +148,15 @@ test('formatSql', () => {
   `);
 });
 
-test('sql.spreadInsert empty', () => {
-  expect(() => sql`INSERT INTO users ${sql.spreadInsert([])}`.text).toThrow(
-    'Invalid SQL, no values to insert',
-  );
-
-  expect(() => sql`INSERT INTO users ${sql.spreadInsert({})}`.text).toThrow(
-    'Invalid SQL, no values to insert',
-  );
-});
-
-test('sql.spreadUpdate empty', () => {
-  expect(() => sql`UPDATE users ${sql.spreadUpdate({})}`.text).toThrow(
-    'Invalid SQL, no values to update',
-  );
-});
-
-test('sql.literal null', () => {
+test('sql.literal(null)', () => {
   expect(
     sql`SELECT * FROM users WHERE name IS ${sql.literal(null)}`.text,
+  ).toEqual('SELECT * FROM users WHERE name IS NULL');
+});
+
+test('sql.raw("NULL")', () => {
+  expect(
+    sql`SELECT * FROM users WHERE name IS ${sql.raw('NULL')}`.text,
   ).toEqual('SELECT * FROM users WHERE name IS NULL');
 });
 
