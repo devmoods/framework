@@ -19,7 +19,7 @@ export const escapePostgresLiteral = pg.escapeLiteral;
 export type Postgres = ReturnType<typeof createPostgres>;
 
 export interface PostgresOptions extends PoolConfig, ConnectionOptions {
-  onError?: (error: Error, client: any) => void;
+  onError?: (error: Error, pool: Pool) => void;
   url?: PoolConfig['connectionString'];
 }
 
@@ -203,6 +203,9 @@ export function createPostgres({
       return pool;
     }
     pool = new pg.Pool({ connectionString, ...postgresOptions });
+    pool.on('error', (error) => {
+      onError?.(error, pool);
+    });
     pools.set(connectionString, pool);
     return pool;
   }
