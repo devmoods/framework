@@ -62,6 +62,10 @@ export class SqlStatement {
   }
 }
 
+/**
+ * Use this as a tagged template literal to create a SQL statement
+ * with safe interpolation of values.
+ */
 export const sql = (strings: TemplateStringsArray, ...values: unknown[]) => {
   return new SqlStatement(Array.from(strings), values);
 };

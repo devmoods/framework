@@ -107,6 +107,9 @@ export class Connection {
     }
   }
 
+  /**
+   * Returns all rows from the result set.
+   */
   async all<T extends QueryResultRow>(
     text: string | SqlStatement,
     values?: Value[],
@@ -119,6 +122,11 @@ export class Connection {
     return [];
   }
 
+  /**
+   * Execute an query on the current connection.
+   *
+   * Currently an alias for `query()` to show intent.
+   */
   async insert<T extends QueryResultRow>(
     text: string | SqlStatement,
     values?: Value[],
@@ -126,6 +134,11 @@ export class Connection {
     return await this.query(text, values);
   }
 
+  /**
+   * Returns the first row of the result set if any.
+   *
+   * Return `null` if no row is found.
+   */
   async first<T extends QueryResultRow>(
     text: string | SqlStatement,
     values?: Value[],
@@ -134,6 +147,11 @@ export class Connection {
     return result.rows && result.rows.length ? result.rows[0] : null;
   }
 
+  /**
+   * Returns exaclty one row from the result set.
+   *
+   * Throws an error if no row is found or if multiple rows are returned.
+   */
   async get<T extends QueryResultRow>(
     text: string | SqlStatement,
     values?: Value[],
@@ -244,6 +262,7 @@ export function createPostgres({
 
   /**
    * Run queries inside a BEGIN, COMMIT / ROLLBACK transaction.
+   *
    * Supports nested transactions using SAVEPOINT.
    */
   async function transaction<T>(callback: () => Promise<T> | T) {
