@@ -50,7 +50,10 @@ export function EmailAndPasswordAuthProvider<UserModel extends AnyUser>(
       router.post(
         '/login',
         {
-          request: jsonSchema({
+          request: jsonSchema<{
+            email: string;
+            password: string;
+          }>({
             type: 'object',
             properties: {
               email: emailSchema,
@@ -82,7 +85,10 @@ export function EmailAndPasswordAuthProvider<UserModel extends AnyUser>(
       router.post(
         '/change-password',
         {
-          request: jsonSchema({
+          request: jsonSchema<{
+            token: string;
+            password: string;
+          }>({
             type: 'object',
             properties: { token: tokenSchema, password: passwordSchema },
             required: ['token', 'password'],
@@ -118,7 +124,9 @@ export function EmailAndPasswordAuthProvider<UserModel extends AnyUser>(
       router.post(
         '/verify-email-request',
         {
-          request: jsonSchema({
+          request: jsonSchema<{
+            email: string;
+          }>({
             type: 'object',
             properties: { email: emailSchema },
             required: ['email'],
@@ -141,7 +149,10 @@ export function EmailAndPasswordAuthProvider<UserModel extends AnyUser>(
       router.post(
         '/verify-email',
         {
-          request: jsonSchema({
+          request: jsonSchema<{
+            token: string;
+            email: string;
+          }>({
             type: 'object',
             properties: { token: tokenSchema, email: emailSchema },
             required: ['token', 'email'],
@@ -170,7 +181,9 @@ export function EmailAndPasswordAuthProvider<UserModel extends AnyUser>(
       router.post(
         '/reset',
         {
-          request: jsonSchema({
+          request: jsonSchema<{
+            email: string;
+          }>({
             type: 'object',
             properties: { email: emailSchema },
             required: ['email'],

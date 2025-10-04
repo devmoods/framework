@@ -85,10 +85,10 @@ export type ValidationResult =
     };
 
 export interface ValidationSpec<
-  RequestBodySchema extends StandardSchemaV1<any> | undefined = undefined,
-  ResponseBodySchema extends StandardSchemaV1<any> | undefined = undefined,
-  RequestQuerySchema extends StandardSchemaV1<any> | undefined = undefined,
-  RequestParamsSchema extends StandardSchemaV1<any> | undefined = undefined,
+  RequestBodySchema extends StandardSchemaV1 | undefined = undefined,
+  ResponseBodySchema extends StandardSchemaV1 | undefined = undefined,
+  RequestQuerySchema extends StandardSchemaV1 | undefined = undefined,
+  RequestParamsSchema extends StandardSchemaV1 | undefined = undefined,
 > {
   /**
    * Standard schema describing the HTTP request body.
@@ -120,7 +120,7 @@ export interface ValidationSpec<
 
 export async function validateSchema(
   data: unknown,
-  schema: StandardSchemaV1<any>,
+  schema: StandardSchemaV1,
 ): Promise<ValidationResult> {
   try {
     await standardValidate(schema, data);
@@ -149,18 +149,28 @@ export async function validateSchema(
   return { isValid: true, errors: null };
 }
 
+export interface ValidateStandardSchemaMiddleware extends RequestHandler {
+  metadata: {
+    bodySchema?: ValidationSchema;
+    querySchema?: ValidationSchema;
+    paramsSchema?: ValidationSchema;
+    responseSchema?: ValidationSchema;
+    successStatus?: number;
+  };
+}
+
 export function validateStandardSchema(
   schemas: {
-    query?: StandardSchemaV1<any>;
-    body?: StandardSchemaV1<any>;
-    params?: StandardSchemaV1<any>;
-    response?: StandardSchemaV1<any>;
+    query?: StandardSchemaV1;
+    body?: StandardSchemaV1;
+    params?: StandardSchemaV1;
+    response?: StandardSchemaV1;
   },
   extraMetadata?: {
     successStatus?: number;
   },
-) {
-  const middleware = async (
+): ValidateStandardSchemaMiddleware {
+  const middleware: ValidateStandardSchemaMiddleware = async (
     req: Request,
     res: Response,
     next: NextFunction,
@@ -223,7 +233,9 @@ export function validateStandardSchema(
   return middleware;
 }
 
-function toJsonSchema(standardSchema: StandardSchemaV1<any>): ValidationSchema {
+function toJsonSchema<Input>(
+  standardSchema: StandardSchemaV1<Input>,
+): ValidationSchema {
   if (
     'toJsonSchema' in standardSchema &&
     typeof standardSchema.toJsonSchema === 'function'
@@ -251,9 +263,9 @@ type WithJsonSchema<T> = T & {
   toJsonSchema: () => ValidationSchema;
 };
 
-export function jsonSchema(
+export function jsonSchema<Input>(
   schema: ValidationSchema,
-): WithJsonSchema<StandardSchemaV1<Record<string, any>>> {
+): WithJsonSchema<StandardSchemaV1<Input>> {
   const ajv = new Ajv({
     allErrors: true,
     validateFormats: false,
@@ -276,7 +288,7 @@ export function jsonSchema(
       validate(value) {
         const valid = validate(value);
         if (valid) {
-          return { value } as StandardSchemaV1.SuccessResult<any>;
+          return { value } as StandardSchemaV1.SuccessResult<Input>;
         }
 
         const issues = transformAjvErrors(validate.errors);

@@ -37,7 +37,11 @@ export function PasswordlessAuthProvider<UserModel extends AnyUser>(
       router.post(
         '/passwordless/login',
         {
-          request: jsonSchema({
+          request: jsonSchema<{
+            type: 'otp';
+            otp?: string | null;
+            token?: string | null;
+          }>({
             type: 'object',
             properties: {
               type: { type: 'string', enum: ['otp', 'token'] },
@@ -54,7 +58,7 @@ export function PasswordlessAuthProvider<UserModel extends AnyUser>(
             tokenType === 'otp'
               ? context.verifyOtp
               : context.verifyTemporaryToken;
-          const tokenValue = tokenType === 'otp' ? otp : temporaryToken;
+          const tokenValue = String(tokenType === 'otp' ? otp : temporaryToken);
 
           const uid = await verify(tokenValue, null, false);
           const user = await context.getUserById(uid);
@@ -77,7 +81,9 @@ export function PasswordlessAuthProvider<UserModel extends AnyUser>(
       router.post(
         '/passwordless/request-token',
         {
-          request: jsonSchema({
+          request: jsonSchema<{
+            email: string;
+          }>({
             type: 'object',
             properties: {
               email: { type: 'string' },

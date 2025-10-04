@@ -20,7 +20,9 @@ export function cookieConsent({
   router.post(
     '/',
     {
-      request: jsonSchema({
+      request: jsonSchema<{
+        consents: string[];
+      }>({
         type: 'object',
         properties: {
           consents: {
