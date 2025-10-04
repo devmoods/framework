@@ -111,17 +111,24 @@ export class Migrator {
   }
 
   async runMigrations(direction: 'up' | 'down') {
-    if (direction !== 'up' && direction !== 'down') {
-      throw new Error('Only up and down are supported.');
-    }
+    return this.postgres.advisoryLock(
+      'migration-lock',
+      // 1 ms
+      { timeout: 1 },
+      async () => {
+        if (direction !== 'up' && direction !== 'down') {
+          throw new Error('Only up and down are supported.');
+        }
 
-    if (!(await this.isInstalled())) {
-      await this.init();
-    }
+        if (!(await this.isInstalled())) {
+          await this.init();
+        }
 
-    const migrations = await this.getMigrations();
-    const currentVersion = await this.getCurrentVersion();
-    return this.executeMigration(migrations, currentVersion, direction);
+        const migrations = await this.getMigrations();
+        const currentVersion = await this.getCurrentVersion();
+        return this.executeMigration(migrations, currentVersion, direction);
+      },
+    );
   }
 
   log(...args: any[]) {
@@ -231,28 +238,22 @@ export class Migrator {
 
   async migrate(migrator: MigrationFileAPI, direction: 'up' | 'down') {
     try {
-      await this.postgres.advisoryLock(
-        'migration-lock',
-        { timeout: 1, retryInterval: 500 },
-        async () => {
-          const queryWithLog = (statement: string) => {
-            this.log(chalk.yellow(formatSql(statement)));
-            return this.postgres.query(statement);
-          };
+      const queryWithLog = (statement: string) => {
+        this.log(chalk.yellow(formatSql(statement)));
+        return this.postgres.query(statement);
+      };
 
-          const returnValue = await migrator[direction](
-            queryWithLog.bind(this.postgres),
-          );
-
-          if (typeof returnValue === 'string') {
-            if (returnValue !== '') {
-              await queryWithLog(returnValue);
-            }
-          } else {
-            await returnValue;
-          }
-        },
+      const returnValue = await migrator[direction](
+        queryWithLog.bind(this.postgres),
       );
+
+      if (typeof returnValue === 'string') {
+        if (returnValue !== '') {
+          await queryWithLog(returnValue);
+        }
+      } else {
+        await returnValue;
+      }
       /* c8 ignore next 3 */
     } catch (error: any) {
       throw new Error(`Migration failed: ${error.message}`);
