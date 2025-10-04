@@ -90,10 +90,27 @@ export interface ValidationSpec<
   RequestQuerySchema extends StandardSchemaV1<any> | undefined = undefined,
   RequestParamsSchema extends StandardSchemaV1<any> | undefined = undefined,
 > {
+  /**
+   * Standard schema describing the HTTP request body.
+   */
   request?: RequestBodySchema;
+
+  /**
+   * Standard schema describing the return HTTP response body.
+   */
   response?: ResponseBodySchema;
+
+  /**
+   * Schema describing the shape of the `query` parameters.
+   * All values should be strings.
+   */
   query?: RequestQuerySchema;
+
+  /**
+   * Schema describing the shape of the `params` parameters.
+   */
   params?: RequestParamsSchema;
+
   /**
    * Expected success HTTP status code for this route (e.g., 200, 201, 204).
    * Used by documentation generators to infer correct response code.
