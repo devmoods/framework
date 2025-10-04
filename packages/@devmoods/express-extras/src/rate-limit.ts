@@ -5,7 +5,14 @@ import { makeError } from './errors.js';
 import { type RedisClient } from './redis.js';
 
 export interface RateLimitMiddleware extends RequestHandler {
+  /**
+   * Clear the rate limit for a specific key
+   */
   clear: (key: string) => Promise<void>;
+
+  /**
+   * Clear all rate limits
+   */
   clearAll: () => Promise<number>;
 }
 
@@ -29,6 +36,9 @@ export interface RateLimitOptions {
   getKey?: (req: Request) => string;
 }
 
+/**
+ * Returns a middleware for rate limiting requests.
+ */
 export function rateLimit(
   redis: RedisClient,
   {

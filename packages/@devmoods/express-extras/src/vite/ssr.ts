@@ -12,16 +12,36 @@ import { composeMiddleware, route, useCspNonce } from '../middleware.js';
 import { createFetchRequest } from '../webapi.js';
 
 export interface SsrMiddlewareOptions<InitialData = unknown> {
+  /**
+   * Root directory where Vite will look up files.
+   */
   root?: string;
+
+  /**
+   * Function to get the server side data for the request.
+   */
   getInitialData?: (req: Request) => Promise<InitialData>;
+
+  /**
+   * Whether or not to use the dev server.
+   *
+   * Uses `config.VITE_USE_DEV_SERVER` if not provided.
+   */
   useDevServer?: boolean;
 }
 
+export interface SsrMiddleware extends RequestHandler {}
+
+/**
+ * Returns a middleware for setting up SSR using Vite middleware mode.
+ *
+ * See more: https://vite.dev/guide/ssr
+ */
 export async function createSsrMiddleware<InitialData = unknown>({
   root = process.cwd(),
   getInitialData,
   useDevServer = config.VITE_USE_DEV_SERVER,
-}: SsrMiddlewareOptions<InitialData> = {}) {
+}: SsrMiddlewareOptions<InitialData> = {}): Promise<SsrMiddleware> {
   const resolve = (p: string) => path.resolve(root, p);
 
   let vite: Awaited<ReturnType<typeof createViteServer>>;

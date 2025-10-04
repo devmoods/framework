@@ -95,6 +95,8 @@ export function useCspNonce() {
   return useRequestContext<string>(CSP_NONCE_KEY) ?? '__CSP_NOT_SET__';
 }
 
+export interface BeforeMiddleware extends RequestHandler {}
+
 /**
  * Register middleware that must come before the app routes.
  */
@@ -107,8 +109,8 @@ export function before({
   allowUnsafeInlineScripts = false,
   cspDirectives = (x) => x,
   auth,
-}: BeforeMiddlewareOptions = {}) {
-  const middleware = compose(
+}: BeforeMiddlewareOptions = {}): BeforeMiddleware {
+  const middleware: BeforeMiddleware = compose(
     [
       withRequestContext(),
       (cookies || useCsrf) && cookieParser(),
