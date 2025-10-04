@@ -4,6 +4,11 @@ import { type RequestHandler, type Request } from 'express';
 import { makeError } from './errors.js';
 import { type RedisClient } from './redis.js';
 
+export interface RateLimitMiddleware extends RequestHandler {
+  clear: (key: string) => Promise<void>;
+  clearAll: () => Promise<number>;
+}
+
 export interface RateLimitOptions {
   /**
    * Maximum number of requests allowed within the window
@@ -31,13 +36,10 @@ export function rateLimit(
     windowSizeInSeconds = 60,
     getKey = (req) => req.ip || 'unknown',
   }: RateLimitOptions = {},
-) {
+): RateLimitMiddleware {
   const keyPrefix = `${config.REDIS_KEY_PREFIX}rate-limit:`;
 
-  const handler: RequestHandler & {
-    clear: (key: string) => Promise<void>;
-    clearAll: () => Promise<number>;
-  } = async (req, res, next) => {
+  const middleware: RateLimitMiddleware = async (req, res, next) => {
     try {
       const key = `${keyPrefix}${getKey(req)}`;
 
@@ -97,8 +99,8 @@ export function rateLimit(
     return deletedCount;
   };
 
-  handler.clear = clear;
-  handler.clearAll = clearAll;
+  middleware.clear = clear;
+  middleware.clearAll = clearAll;
 
-  return handler;
+  return middleware;
 }
