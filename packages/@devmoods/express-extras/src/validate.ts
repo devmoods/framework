@@ -149,6 +149,10 @@ export function validateStandardSchema(
     next: NextFunction,
   ) => {
     try {
+      if (extraMetadata?.successStatus != null) {
+        // @ts-expect-error custom value
+        req.__successStatus = extraMetadata.successStatus;
+      }
       for (const [key, schema] of Object.entries(schemas)) {
         if (key === 'response') {
           continue;

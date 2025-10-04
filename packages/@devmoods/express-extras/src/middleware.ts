@@ -350,6 +350,11 @@ export function asyncMiddleware<
         } else if (typeof result === 'number') {
           res.status(result).end();
         } else if (typeof result !== 'undefined') {
+          // @ts-expect-error custom value
+          const successStatus = req.__successStatus;
+          if (successStatus != null) {
+            res.status(successStatus);
+          }
           res.send(result as ResponseBody);
         }
       })
