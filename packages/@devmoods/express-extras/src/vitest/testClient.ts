@@ -9,6 +9,8 @@ import {
 import { type Application } from 'express';
 import * as tough from 'tough-cookie';
 
+export type TestClient = Awaited<ReturnType<typeof createTestClient>>;
+
 export async function createTestClient(
   server: Server | Application,
   options?: FetchClientOptions,

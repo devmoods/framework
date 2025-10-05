@@ -4,7 +4,7 @@ import express from 'express';
 import { createEventStream, RedisEventStreamBackend } from '../channels.js';
 import { createRedis } from '../redis.js';
 import { delay } from '../utils.js';
-import { createTestClient } from '../vitest/index.js';
+import { createTestClient, type TestClient } from '../vitest/index.js';
 
 test('createEventStream client close', async () => {
   const redis = createRedis();
@@ -155,10 +155,7 @@ test('createEventStream heartbeat', async () => {
   await redis.close();
 });
 
-const startTestStream = async (
-  client: Awaited<ReturnType<typeof createTestClient>>,
-  timeout: number,
-) => {
+const startTestStream = async (client: TestClient, timeout: number) => {
   // Use native fetch with AbortController
   const abortController = new AbortController();
   let responseText = '';
