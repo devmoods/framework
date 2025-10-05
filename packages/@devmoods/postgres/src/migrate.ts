@@ -340,7 +340,7 @@ export const asCli = (command: Command, cli: PostgresCLI) => {
 
       try {
         const created = await migrator.init();
-        /* c8 ignore next 2 */
+        /* c8 ignore start */
         if (created) {
           // eslint-disable-next-line no-console
           console.log('Migrations table was successfully setup.');
@@ -348,6 +348,7 @@ export const asCli = (command: Command, cli: PostgresCLI) => {
           // eslint-disable-next-line no-console
           console.log('Migrations table already existing.');
         }
+        /* c8 ignore end */
       } finally {
         await migrator.end();
       }
