@@ -61,11 +61,15 @@ export class RedisEventStreamBackend implements EventStreamBackend {
   }
 }
 
+export interface EventStreamOptions<Schema extends StandardSchemaV1> {
+  schema: Schema;
+  heartbeatInterval?: number;
+}
+
 export function createEventStream<
   Channels extends string,
   Schema extends StandardSchemaV1,
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
->(backend: EventStreamBackend, schema: Schema) {
+>(backend: EventStreamBackend, options: EventStreamOptions<Schema>) {
   const keyPrefix = `${config.REDIS_KEY_PREFIX}events:`;
   const withKeyPrefix = (key: string) => `${keyPrefix}${key}`;
 
@@ -93,7 +97,7 @@ export function createEventStream<
           } catch (error: any) {
             logger.error(error);
           }
-        }, 15000);
+        }, options.heartbeatInterval ?? 15000);
 
         const state: ClientState = {
           draining: false,

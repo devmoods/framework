@@ -20,7 +20,7 @@ test('createEventStream client close', async () => {
 
   const backend = new RedisEventStreamBackend(redis);
 
-  const eventStream = createEventStream(backend, schema);
+  const eventStream = createEventStream(backend, { schema });
   // @ts-expect-error C is not a valid event
   await eventStream.publish('test', { type: 'C' });
 
@@ -102,7 +102,7 @@ test('createEventStream server close', async () => {
   );
   const backend = new RedisEventStreamBackend(redis);
 
-  const eventStream = createEventStream(backend, schema);
+  const eventStream = createEventStream(backend, { schema });
   // @ts-expect-error C is not a valid event
   await eventStream.publish('test', { type: 'C' });
 

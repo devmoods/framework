@@ -8,6 +8,7 @@ import {
   createRedis,
   createRedisCacheAdapter,
   createSlack,
+  RedisEventStreamBackend,
 } from '@devmoods/express-extras';
 import { type } from 'arktype';
 
@@ -33,4 +34,7 @@ const eventStreamSchema = type({
   }),
 );
 
-export const eventStream = createEventStream(redis, eventStreamSchema);
+export const eventStream = createEventStream(
+  new RedisEventStreamBackend(redis),
+  { schema: eventStreamSchema },
+);
