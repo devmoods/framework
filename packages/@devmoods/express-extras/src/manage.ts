@@ -131,18 +131,14 @@ export function registerDefaultCommands(
       .option('--connection <string>', 'Database connection string')
       .action(
         cli.wrap(async (options: { output: string; connection?: string }) => {
-          try {
-            await generateDatabaseTypes({
-              outputPath: options.output,
-              connectionString: options.connection || config.POSTGRES_URL,
-            });
+          await generateDatabaseTypes({
+            outputPath: options.output,
+            connectionString: options.connection || config.POSTGRES_URL,
+          });
 
-            cli.writeLine(
-              `✅ Database types generated successfully at: ${options.output}\n`,
-            );
-          } catch (error) {
-            cli.writeLine(`❌ Failed to generate database types: ${error}\n`);
-          }
+          cli.writeLine(
+            `Database types generated successfully at: ${options.output}\n`,
+          );
         }),
       );
   }, program);

@@ -8,6 +8,38 @@ import {
 } from '../manage.js';
 import { createRouter } from '../router.js';
 
+vi.mock('@devmoods/postgres', async () => {
+  const actual = await vi.importActual('@devmoods/postgres');
+  return {
+    ...actual,
+    generateDatabaseTypes: vi.fn(async () => {
+      // Mock the file generation - returns successfully without writing files
+      return;
+    }),
+  };
+});
+
+vi.mock('@hey-api/openapi-ts', () => {
+  return {
+    createClient: vi.fn(async () => {
+      // Mock the API client generation - returns successfully without writing files
+      return;
+    }),
+  };
+});
+
+vi.mock('node:readline', () => {
+  return {
+    createInterface: vi.fn(() => ({
+      question: vi.fn((question, callback) => {
+        // Simulate user typing 'testpassword123'
+        callback('testpassword123');
+      }),
+      close: vi.fn(),
+    })),
+  };
+});
+
 test('registerDefaultCommands', () => {
   const program = new Command();
   registerDefaultCommands(null, program);
@@ -63,5 +95,32 @@ test('runManagementCommands: show-config', async () => {
   await runManagementCommands(program);
 
   process.argv = ['node', 'manage', 'show-config', '--json'];
+  await runManagementCommands(program);
+});
+
+test('runManagementCommands: generate-db', async () => {
+  const program = new Command();
+  program.exitOverride();
+  registerDefaultCommands(null, program);
+
+  process.argv = ['node', 'manage', 'generate-db'];
+  await runManagementCommands(program);
+});
+
+test('runManagementCommands: generate-api', async () => {
+  const program = new Command();
+  program.exitOverride();
+  registerDefaultCommands(null, program);
+
+  process.argv = ['node', 'manage', 'generate-api'];
+  await runManagementCommands(program);
+});
+
+test('runManagementCommands: password-hash', async () => {
+  const program = new Command();
+  program.exitOverride();
+  registerDefaultCommands(null, program);
+
+  process.argv = ['node', 'manage', 'password-hash'];
   await runManagementCommands(program);
 });
