@@ -99,6 +99,7 @@ export function defineViteConfig({
       globalSetup,
       include: ['src/**/*.{test,spec}.?(c|m)[jt]s?(x)'],
       globals: true,
+      restoreMocks: true,
     },
   });
 }
