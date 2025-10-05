@@ -477,8 +477,8 @@ export function createPostgres({
         if (!lockAcquired) {
           const finalResult = await client.query(
             sql`SELECT pg_try_advisory_lock(${numericLockId})`,
-            [numericLockId],
           );
+
           if (!finalResult.rows[0].pg_try_advisory_lock) {
             throw new Error(
               `Advisory lock timeout: failed to acquire lock ${numericLockId} within ${timeout}ms`,

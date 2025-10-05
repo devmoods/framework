@@ -86,7 +86,12 @@ test('migrate.run', async () => {
   // @ts-expect-error test invalid value
   await expect(migrator.runMigrations('invalid')).rejects.toThrow();
 
-  let version = await migrator.runMigrations('up');
+  // The lock should be acquired by one of the promises
+  let version = await Promise.any([
+    migrator.runMigrations('up'),
+    migrator.runMigrations('up'),
+    migrator.runMigrations('up'),
+  ]);
   expect(version).toEqual(5);
 
   // No-op when running two many ups
