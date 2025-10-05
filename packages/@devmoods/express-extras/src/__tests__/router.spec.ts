@@ -32,6 +32,8 @@ test('router', async () => {
       successStatus: 201,
     },
     ({ body }) => {
+      assertType<typeof productInput.infer>(body);
+
       const product = { id: PRODUCTS.size + 1, ...body };
       PRODUCTS.set(product.id, product);
       return product;
@@ -45,6 +47,8 @@ test('router', async () => {
       request: productInput,
     },
     ({ params, body }) => {
+      assertType<typeof productInput.infer>(body);
+
       const product = { id: +params.id, ...body };
       PRODUCTS.set(product.id, product);
       return [200, product];
@@ -62,6 +66,9 @@ test('router', async () => {
     },
     csrf({ exempt: true }),
     ({ body, query }) => {
+      assertType<typeof bodySchema.infer>(body);
+      assertType<typeof querySchema.infer>(query);
+
       return { ...body, ...query };
     },
   );
@@ -77,6 +84,8 @@ test('router', async () => {
   );
 
   router.delete('/products/:id', {}, ({ params }) => {
+    assertType<{ id: string }>(params);
+
     PRODUCTS.delete(+params.id);
     return 204;
   });
@@ -89,31 +98,33 @@ test('router', async () => {
 
   const client = await createTestClient(app);
 
-  const postResponse = await client.post('/products', {
-    body: JSON.stringify({
-      name: 'test',
+  await expect(
+    client.post('/products', {
+      body: JSON.stringify({
+        name: 'test',
+      }),
     }),
-  });
-  await expect(postResponse).toMatchResponse(201, { id: 1, name: 'test' });
+  ).resolves.toMatchResponse(201, { id: 1, name: 'test' });
 
-  const putResponse = await client.put('/products/1', {
-    body: JSON.stringify({
-      name: 'test',
+  await expect(
+    client.put('/products/1', {
+      body: JSON.stringify({
+        name: 'test',
+      }),
     }),
-  });
+  ).resolves.toMatchResponse(200, { id: 1, name: 'test' });
 
-  expect(putResponse).toMatchResponse(200, { id: 1, name: 'test' });
+  await expect(client.get('/products')).resolves.toMatchResponse(200, [
+    { id: 1, name: 'test' },
+  ]);
 
-  const getResponse = await client.get('/products');
-  expect(getResponse).toMatchResponse(200, [{ id: 1, name: 'test' }]);
-
-  const putInspectResponse = await client.put('/products/1/inspect?limit=10', {
-    body: JSON.stringify({
-      name: 'test',
+  await expect(
+    client.put('/products/1/inspect?limit=10', {
+      body: JSON.stringify({
+        name: 'test',
+      }),
     }),
-  });
-
-  expect(putInspectResponse).toMatchResponse(200, {
+  ).resolves.toMatchResponse(200, {
     limit: '10',
     name: 'test',
   });
