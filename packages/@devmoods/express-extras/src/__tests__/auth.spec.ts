@@ -10,6 +10,7 @@ import {
   extractAccessTokenFromRequest,
   hashPassword,
   RedisTokenStorage,
+  MemoryTokenStorage,
   type AnyUser,
   type AuthProvider,
 } from '../auth.js';
@@ -17,6 +18,7 @@ import { BadRequest, errorHandler } from '../errors.js';
 import { impress } from '../listen.js';
 import { after, before, route } from '../middleware.js';
 import { createRedis } from '../redis.js';
+import { delay } from '../utils.js';
 import { jsonSchema } from '../validate.js';
 import { createTestClient } from '../vitest/index.js';
 
@@ -270,4 +272,65 @@ test('extractAccessTokenFromRequest()', async () => {
   });
 
   expect(response).toMatchResponse(400);
+});
+
+test('auth.createOtp', async () => {
+  const auth = createAuth({
+    getUserById: async (id) => ({ id }),
+    filterUser: (u) => u,
+    tokenStorage: new MemoryTokenStorage(),
+    providers: [],
+  });
+
+  const user = { id: '1' };
+  const otp = await auth.createOtp(user);
+  expect(otp).toEqual(expect.stringMatching(/^\d{6}$/));
+
+  await expect(auth.verifyOtp(otp, user, false)).resolves.toEqual(user.id);
+  await expect(auth.verifyOtp(otp, { id: '2' }, false)).rejects.toThrow(
+    'Invalid OTP',
+  );
+  await expect(auth.verifyOtp('123456', user)).rejects.toThrow('Invalid OTP');
+});
+
+test('auth.createTemporaryToken', async () => {
+  const tokenStorage = new MemoryTokenStorage();
+  const auth = createAuth({
+    getUserById: async (id) => ({ id }),
+    filterUser: (u) => u,
+    tokenStorage,
+    providers: [],
+  });
+
+  const user = { id: '1' };
+
+  const temporaryToken = await auth.createTemporaryToken(user);
+  expect(temporaryToken).toEqual(expect.stringMatching(/^[a-zA-Z0-9_-]+$/));
+
+  await expect(
+    auth.verifyTemporaryToken(temporaryToken, user, false),
+  ).resolves.toEqual(user.id);
+
+  await expect(
+    auth.verifyTemporaryToken(temporaryToken, { id: '2' }, false),
+  ).rejects.toThrow('Invalid user 2');
+
+  await expect(auth.verifyTemporaryToken('gdsgs', user, false)).rejects.toThrow(
+    'Invalid token',
+  );
+
+  await tokenStorage.set(temporaryToken, '2', 100);
+  await expect(
+    auth.verifyTemporaryToken(temporaryToken, user, false),
+  ).rejects.toThrow('Invalid user 1');
+
+  await delay(100);
+  await expect(
+    auth.verifyTemporaryToken(temporaryToken, user, false),
+  ).rejects.toThrow('Invalid token not found');
+
+  await tokenStorage.set(temporaryToken, '1', 1000);
+  await expect(
+    auth.verifyTemporaryToken(temporaryToken, user),
+  ).resolves.toEqual(user.id);
 });

@@ -30,3 +30,29 @@ export class RedisTokenStorage extends TokenStorage {
     await this.redis.del(`${this.keyPrefix}${token}`);
   }
 }
+
+export class MemoryTokenStorage extends TokenStorage {
+  #tokens: Map<string, [string, number]> = new Map();
+
+  async set(token: string, userId: string, expiresIn: number) {
+    this.#tokens.set(token, [userId, Date.now() + expiresIn]);
+  }
+
+  async get(token: string): Promise<string | null> {
+    const entry = this.#tokens.get(token);
+    if (entry == null) {
+      return null;
+    }
+    const [value, expires] = entry;
+    if (expires != null && Date.now() >= expires) {
+      this.#tokens.delete(token);
+      return null;
+    }
+
+    return value;
+  }
+
+  async invalidate(token: string): Promise<void> {
+    this.#tokens.delete(token);
+  }
+}
