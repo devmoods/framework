@@ -24,22 +24,22 @@ export interface PostgresOptions extends PoolConfig, ConnectionOptions {
 }
 
 export class DoesNotExistError extends Error {
-  constructor(message: string) {
-    super(message);
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
     this.name = 'DoesNotExistError';
   }
 }
 
 export class MultipleRowsReturnedError extends Error {
-  constructor(message: string) {
-    super(message);
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
     this.name = 'MultipleRowsReturnedError';
   }
 }
 
 export class IntegrityError extends Error {
-  constructor(message: string) {
-    super(message);
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
     this.name = 'IntegrityError';
   }
 }
