@@ -351,14 +351,16 @@ export function toOpenAPISpec(
     // Add query parameters
     if (query && typeof query === 'object' && 'properties' in query) {
       const querySchema = query as OpenAPISchema;
+      /* c8 ignore next 1 */
+      const properties = querySchema.properties || {};
       parameters.push(
-        ...Object.keys(querySchema.properties || {}).map((name) => ({
+        ...Object.keys(properties).map((name) => ({
           name,
           in: 'query',
           required:
             Array.isArray(querySchema.required) &&
             querySchema.required.includes(name),
-          schema: (querySchema.properties || {})[name],
+          schema: properties[name],
         })),
       );
     }

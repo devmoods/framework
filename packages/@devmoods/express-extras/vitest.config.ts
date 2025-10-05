@@ -9,7 +9,7 @@ export default defineConfig({
     coverage: {
       thresholds: {
         statements: 98,
-        branches: 98,
+        branches: 99,
         functions: 99,
         lines: 98,
       },
