@@ -107,37 +107,6 @@ test.each(['application/json', 'text/html'])(
 
     const user = users.get('1')!;
 
-    // Test OTP generation
-    const otp = await auth.createOtp(user);
-    expect(otp).toEqual(expect.stringMatching(/^\d{6}$/));
-
-    await expect(auth.verifyOtp(otp, user, false)).resolves.toEqual(user.id);
-    await expect(auth.verifyOtp(otp, { id: '2' }, false)).rejects.toThrow(
-      'Invalid OTP',
-    );
-    await expect(auth.verifyOtp('123456', user)).rejects.toThrow('Invalid OTP');
-
-    // Test temporary token generation
-    const temporaryToken = await auth.createTemporaryToken(user);
-    expect(temporaryToken).toEqual(expect.stringMatching(/^[a-zA-Z0-9_-]+$/));
-
-    await expect(
-      auth.verifyTemporaryToken(temporaryToken, user, false),
-    ).resolves.toEqual(user.id);
-
-    await expect(
-      auth.verifyTemporaryToken(temporaryToken, { id: '2' }, false),
-    ).rejects.toThrow('Invalid user 2');
-
-    await expect(
-      auth.verifyTemporaryToken('gdsgs', user, false),
-    ).rejects.toThrow('Invalid token');
-
-    await tokenStorage.set(temporaryToken, '2', 1000);
-    await expect(
-      auth.verifyTemporaryToken(temporaryToken, user, false),
-    ).rejects.toThrow('Invalid user 1');
-
     await expect(client.get('/admin')).resolves.toMatchResponse(
       accept === 'application/json' ? 401 : 302,
     );

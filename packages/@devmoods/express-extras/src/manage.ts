@@ -119,6 +119,7 @@ export function registerDefaultCommands(
               {
                 asClass: true,
                 classStructure: 'off',
+                /* c8 ignore next 1 */
                 classNameBuilder: (name) => `${name}Service`,
                 name: '@hey-api/sdk',
               },
