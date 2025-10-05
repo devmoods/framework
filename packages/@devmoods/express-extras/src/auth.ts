@@ -250,11 +250,11 @@ export function createAuth<UserModel extends AnyUser>({
         try {
           user = await getUserById(decoded.uid);
           if (!user) {
-            throw new Error('User not found');
+            throw new Error('getUserById returned an empty result');
           }
-        } catch {
+        } catch (error) {
           await logout(req, res);
-          throw new InvalidToken('User not found');
+          throw new InvalidToken('User not found', { cause: error });
         }
 
         const tokenLifetimeMs = decoded.exp! * 1000 - decoded.iat! * 1000;
@@ -394,9 +394,10 @@ export function createAuth<UserModel extends AnyUser>({
   function decodeTemporaryToken(token: string): DecodedTemporaryToken {
     try {
       return JSON.parse(Buffer.from(token, 'base64url').toString('utf-8'));
-    } catch {
+    } catch (error) {
       throw new InvalidToken(
         `Invalid token not created by createTemporaryToken`,
+        { cause: error },
       );
     }
   }

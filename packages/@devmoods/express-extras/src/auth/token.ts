@@ -58,7 +58,9 @@ export function decodeAccessToken(
     }
     return { ...decoded };
   } catch (error: any) {
-    throw new InvalidToken(`Failed to decode auth token: ${error.message}`);
+    throw new InvalidToken(`Failed to decode auth token: ${error.message}`, {
+      cause: error,
+    });
   }
 }
 
