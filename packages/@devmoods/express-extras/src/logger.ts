@@ -61,6 +61,7 @@ function defaultGetContext() {
   }, {});
 
   return {
+    /* c8 ignore next 1 */
     app: nameArgIndex > -1 ? process.argv.at(nameArgIndex + 1) : undefined,
     requestId: useRequestId(),
     sessionId: useAnonymousSession(),
@@ -123,6 +124,7 @@ export function createLogger({
     if (level >= logLevel) {
       output.write(`${JSON.stringify({ message, ...attributes })}\n`);
 
+      /* c8 ignore next 4 */
       if (Sentry.isInitialized()) {
         const fn = sentryMapping[level as keyof typeof sentryMapping];
         Sentry.logger[fn](message, attributes);
@@ -143,6 +145,7 @@ export function createLogger({
     error(error: Error | null, message?: string, context: LoggerContext = {}) {
       const finalContext = getFinalContext(context);
 
+      /* c8 ignore next 5 */
       if (Sentry.isInitialized()) {
         Sentry.captureException(error, {
           tags: finalContext,
@@ -157,6 +160,7 @@ export function createLogger({
     fatal(error: Error | null, message?: string, context: LoggerContext = {}) {
       const finalContext = getFinalContext(context);
 
+      /* c8 ignore next 5 */
       if (Sentry.isInitialized()) {
         Sentry.captureException(error, {
           tags: finalContext,

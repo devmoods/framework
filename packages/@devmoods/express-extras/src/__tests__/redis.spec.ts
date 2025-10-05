@@ -1,4 +1,4 @@
-import { connectRedis, createRedis, pingRedis, stopRedis } from '../redis.js';
+import { createRedis } from '../redis.js';
 
 test('redis', async () => {
   const redis = createRedis();
@@ -16,11 +16,4 @@ test('redis onError()', () => {
   redis.emit('error', error);
 
   expect(onError).toHaveBeenCalledWith(error);
-});
-
-test('connectRedis()', async () => {
-  const redis = createRedis();
-  await connectRedis(redis);
-  await pingRedis(redis);
-  await stopRedis(redis);
 });

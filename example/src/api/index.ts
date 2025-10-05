@@ -7,8 +7,6 @@ import {
   generateCsrfToken,
   createRouter,
   withTimeout,
-  connectRedis,
-  stopRedis,
   impress,
 } from '@devmoods/express-extras';
 import { createSsrMiddleware } from '@devmoods/express-extras/vite/ssr';
@@ -26,7 +24,7 @@ import { router as usersRouter, filterUser } from './users.js';
 
 export async function createServer(enableVite: boolean = true) {
   const onStart = async () => {
-    await connectRedis(redis, true);
+    await withTimeout(redis.connect(), 10000);
   };
 
   const beforeShutdown = async () => {
@@ -34,7 +32,10 @@ export async function createServer(enableVite: boolean = true) {
   };
 
   const onShutdown = async () => {
-    await Promise.allSettled([stopRedis(redis, 5000), postgres.end()]);
+    await Promise.allSettled([
+      withTimeout(redis.close(), 5000).catch(() => redis.destroy()),
+      postgres.end(),
+    ]);
   };
 
   const healthCheck = async () => {

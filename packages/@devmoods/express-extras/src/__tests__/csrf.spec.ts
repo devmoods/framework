@@ -234,6 +234,7 @@ test.each(['production', 'development'])(
   async (nodeEnv) => {
     const resetConfig = overrideConfig({
       NODE_ENV: nodeEnv,
+      CI: false,
     });
 
     const app = impress();
