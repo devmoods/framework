@@ -133,6 +133,7 @@ export class Migrator {
 
   log(...args: any[]) {
     if (this.verbose) {
+      // eslint-disable-next-line no-console
       console.log(...args);
     }
   }
@@ -341,8 +342,10 @@ export const asCli = (command: Command, cli: PostgresCLI) => {
         const created = await migrator.init();
         /* c8 ignore next 2 */
         if (created) {
+          // eslint-disable-next-line no-console
           console.log('Migrations table was successfully setup.');
         } else {
+          // eslint-disable-next-line no-console
           console.log('Migrations table already existing.');
         }
       } finally {
@@ -363,6 +366,7 @@ export const asCli = (command: Command, cli: PostgresCLI) => {
             name,
             flags.typescript ? 'ts' : 'sql',
           );
+          // eslint-disable-next-line no-console
           console.log('Created migration', createdMigration);
         } finally {
           await migrator.end();

@@ -3,6 +3,7 @@ import { test } from 'vitest';
 import { createTransactionWrapper } from '../index.js';
 
 test.fails('console.error should fail test', () => {
+  // eslint-disable-next-line no-console
   console.error(new Error());
 });
 

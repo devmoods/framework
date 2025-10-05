@@ -83,6 +83,7 @@ export class Connection {
     }
 
     if (this.options.logSql) {
+      // eslint-disable-next-line no-console
       console.log(
         `\n${formatSql(text)}\n\nValues: ${JSON.stringify(values)}\nDuration: ${duration}ms\n`,
       );
