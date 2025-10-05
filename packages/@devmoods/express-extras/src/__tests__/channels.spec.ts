@@ -1,7 +1,7 @@
 import { type } from 'arktype';
 import express from 'express';
 
-import { createEventStream } from '../channels.js';
+import { createEventStream, RedisEventStreamBackend } from '../channels.js';
 import { createRedis } from '../redis.js';
 import { delay } from '../utils.js';
 import { createTestClient } from '../vitest/index.js';
@@ -18,7 +18,9 @@ test('createEventStream client close', async () => {
     }),
   );
 
-  const eventStream = createEventStream(redis, schema);
+  const backend = new RedisEventStreamBackend(redis);
+
+  const eventStream = createEventStream(backend, schema);
   // @ts-expect-error C is not a valid event
   await eventStream.publish('test', { type: 'C' });
 
@@ -98,8 +100,9 @@ test('createEventStream server close', async () => {
       type: "'B'",
     }),
   );
+  const backend = new RedisEventStreamBackend(redis);
 
-  const eventStream = createEventStream(redis, schema);
+  const eventStream = createEventStream(backend, schema);
   // @ts-expect-error C is not a valid event
   await eventStream.publish('test', { type: 'C' });
 
