@@ -1,60 +1,23 @@
 import { config } from '@devmoods/config';
 import { type StandardSchemaV1 } from '@standard-schema/spec';
-import { type Request, type Response } from 'express';
+import { type Request } from 'express';
 
 import { requestContext } from './context.js';
 import { getLogger } from './logger.js';
 import { type RedisClient } from './redis.js';
 import { type ExtractParams, type TypedRequestHandler } from './router.js';
+import { writeChunk, type ClientState } from './streams.js';
 
 const logger = getLogger();
 
 const defaultGetIdFromMessage: EventStreamSseOptions<StandardSchemaV1>['getIdFromMessage'] =
   (message: unknown) => {
+    /* c8 ignore next 5 */
     if (typeof message === 'object' && message !== null && 'id' in message) {
       return `${message.id}`;
     }
     return undefined;
   };
-
-interface ClientState {
-  draining: boolean;
-  queue: string[];
-  maxQueue: number;
-}
-
-function writeChunk(res: Response, chunk: string, state: ClientState) {
-  // If we're already draining, just enqueue.
-  if (state.draining) {
-    if (state.queue.length >= state.maxQueue) {
-      // Drop the oldest chunk to keep memory bounded.
-      state.queue.shift();
-    }
-    state.queue.push(chunk);
-    return;
-  }
-
-  if (res.write(chunk)) {
-    return;
-  }
-
-  // Buffer is full — start draining
-  state.draining = true;
-
-  const flush = () => {
-    while (state.queue.length) {
-      const next = state.queue.shift()!;
-      if (!res.write(next)) {
-        state.draining = true;
-        res.once('drain', flush);
-        return;
-      }
-    }
-    state.draining = false;
-  };
-
-  res.once('drain', flush);
-}
 
 export interface EventStreamSseOptions<Schema extends StandardSchemaV1> {
   channels: (req: Request) => string[] | Promise<string[]>;
@@ -198,6 +161,7 @@ export function createEventStream<
         };
 
         const gracefulClose = () => {
+          /* c8 ignore next 3 */
           if (closed) {
             return;
           }

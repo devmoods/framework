@@ -232,7 +232,6 @@ const mapKeysToPath = (layerRegexPath: ExpressRegex, keys: Key[]): string => {
   }
   let convertedSubPath = layerRegexPath.toString();
   for (const key of keys) {
-    console.log(key, layerRegexPath);
     if (key.optional) {
       convertedSubPath = convertedSubPath.replace(
         '(?:\\/([^\\/]+?))?\\',
