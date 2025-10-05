@@ -43,8 +43,7 @@ export function csrf({
   return (req, res, next) => {
     const existingOptions = useCsrfOptions();
     setCsrfOptions({
-      cookieName:
-        cookieName ?? existingOptions.cookieName ?? defaultCookieName(),
+      cookieName: cookieName ?? existingOptions.cookieName,
       sessionIdentifier: sessionIdentifier
         ? sessionIdentifier(req)
         : existingOptions.sessionIdentifier,
@@ -60,7 +59,7 @@ export function setCsrfOptions(options: CsrfOptions) {
   setRequestContext(CSRF_CONTEXT_KEY, options);
 }
 
-function useCsrfOptions(): CsrfOptions {
+export function useCsrfOptions(): CsrfOptions {
   return (
     useRequestContext<CsrfOptions>(CSRF_CONTEXT_KEY) || {
       exempt: true,

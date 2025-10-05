@@ -110,6 +110,14 @@ export function resetConfig() {
   _config = null;
 }
 
+export function overrideConfig(config: Partial<Config>) {
+  const originalConfig = _config;
+  _config = Object.assign({}, originalConfig, config);
+  return () => {
+    _config = originalConfig;
+  };
+}
+
 export const config: Readonly<Resolved<Config>> = new Proxy(
   {},
   {

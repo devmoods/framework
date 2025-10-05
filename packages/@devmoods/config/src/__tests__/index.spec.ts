@@ -6,6 +6,7 @@ import {
   type ConfigFromDefs,
   resetConfig,
   merge,
+  overrideConfig,
 } from '../index.js';
 
 declare module '../index.js' {
@@ -108,4 +109,15 @@ test('proxy behaviour', () => {
     value: 'test',
   });
   expect(Object.getOwnPropertyDescriptor(config, 'INVALID')).toEqual(undefined);
+});
+
+test('overrideConfig', () => {
+  loadConfig(cfg);
+  expect(config.NODE_ENV).toEqual('test');
+  const reset = overrideConfig({
+    NODE_ENV: 'production',
+  });
+  expect(config.NODE_ENV).toEqual('production');
+  reset();
+  expect(config.NODE_ENV).toEqual('test');
 });

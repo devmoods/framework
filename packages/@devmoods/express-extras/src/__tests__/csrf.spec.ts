@@ -1,7 +1,9 @@
+import { overrideConfig } from '@devmoods/config';
 import express from 'express';
 
-import { csrf, generateCsrfToken } from '../csrf.js';
+import { csrf, generateCsrfToken, useCsrfOptions } from '../csrf.js';
 import { errorHandler } from '../errors.js';
+import { impress } from '../listen.js';
 import { after, before, route } from '../middleware.js';
 import { createTestClient } from '../vitest/index.js';
 
@@ -226,3 +228,49 @@ test('csrf request identifier', async () => {
   });
   expect(response).toMatchResponse(201);
 });
+
+test.each(['production', 'development'])(
+  'csrf cookie name',
+  async (nodeEnv) => {
+    const resetConfig = overrideConfig({
+      NODE_ENV: nodeEnv,
+    });
+
+    const app = impress();
+    app.use(before({ csrf: true }));
+    app.get(
+      '/',
+      route(() => {
+        return useCsrfOptions();
+      }),
+    );
+    app.get(
+      '/posts',
+      csrf({
+        exempt: true,
+        cookieName: 'custom-cookie-name',
+      }),
+      route(async () => {
+        return useCsrfOptions();
+      }),
+    );
+    const client = await createTestClient(app);
+
+    await expect(client.get('/')).resolves.toMatchResponse(200, {
+      cookieName:
+        nodeEnv === 'production'
+          ? '__Host-devmoods.x-csrf-token'
+          : 'devmoods.x-csrf-token',
+      exempt: false,
+      sessionIdentifier: '',
+    });
+
+    await expect(client.get('/posts')).resolves.toMatchResponse(200, {
+      cookieName: 'custom-cookie-name',
+      exempt: true,
+      sessionIdentifier: '',
+    });
+
+    resetConfig();
+  },
+);
