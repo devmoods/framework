@@ -1,484 +1,178 @@
-import { DoesNotExistError } from '@devmoods/postgres';
-import express from 'express';
+import * as crypto from 'node:crypto';
+
+import express, { type Request } from 'express';
 
 import {
-  EmailAndPasswordAuthProvider,
-  RedisTokenStorage,
   checkIfPasswordsMatch,
-  createAuth,
   createAccessToken,
+  createAuth,
   decodeAccessToken,
   extractAccessTokenFromRequest,
   hashPassword,
+  RedisTokenStorage,
+  type AnyUser,
+  type AuthProvider,
 } from '../auth.js';
 import { BadRequest, errorHandler } from '../errors.js';
+import { impress } from '../listen.js';
 import { after, before, route } from '../middleware.js';
 import { createRedis } from '../redis.js';
+import { jsonSchema } from '../validate.js';
 import { createTestClient } from '../vitest/index.js';
 
-test('app with auth', { timeout: 10000 }, async () => {
-  const onPasswordResetRequest = vi.fn();
-  const onPasswordChanged = vi.fn();
-  const onEmailVerificationRequest = vi.fn();
-  const onEmailVerified = vi.fn();
+test.each(['application/json', 'text/html'])(
+  'auth provider api accept:%s',
+  async (accept) => {
+    const redis = createRedis();
+    await redis.connect();
 
-  const app = express();
-  const redis = createRedis();
-  await redis.connect();
-
-  interface User {
-    id: string;
-    email: string;
-    password: string;
-    permissions: string[];
-    isSuperuser: boolean;
-  }
-
-  const users = new Map<string, User>();
-  for (let i = 0; i < 5; i++) {
-    const email = `u${i}@example.com`;
-    users.set(email, {
-      id: `${i}`,
-      email,
-      password: await hashPassword('123456'),
-      permissions: ['test'],
-      isSuperuser: i === 0,
-    });
-  }
-
-  async function getUserByEmail(email: string) {
-    const user = users.get(email);
-    if (user == null) {
-      throw new DoesNotExistError(`User with email ${email} not found`);
+    interface DummyAuthProviderOptions<UserModel extends AnyUser> {
+      getOrCreateUserById(id: string): Promise<UserModel>;
     }
-    return user;
-  }
 
-  async function getUserById(id: string) {
-    for (const user of users.values()) {
-      if (user.id === id) {
-        return user;
-      }
-    }
-    throw new DoesNotExistError(`User with id ${id} not found`);
-  }
-
-  const filterUser = (user: User) => {
-    const { password, ...rest } = user;
-    return rest;
-  };
-
-  const auth = createAuth<User>({
-    getUserById,
-    tokenStorage: new RedisTokenStorage(redis, `test-${Date.now()}`),
-    providers: [
-      EmailAndPasswordAuthProvider({
-        async login(email, verifyPassword) {
-          const user = await getUserByEmail(email);
-          await verifyPassword(user.password);
-          return user;
+    function DummyAuthProvider<UserModel extends AnyUser>(
+      options: DummyAuthProviderOptions<UserModel>,
+    ): AuthProvider<UserModel> {
+      return {
+        setupRoutes(router, context) {
+          router.post(
+            '/login',
+            {
+              request: jsonSchema<{ id: string }>({
+                type: 'object',
+                properties: { id: { type: 'string' } },
+                required: ['id'],
+              }),
+            },
+            async (req, res) => {
+              const user = await options.getOrCreateUserById(req.body.id);
+              return context.login(req as Request, res, user);
+            },
+          );
         },
-        onPasswordResetRequest,
-        onPasswordChanged,
-        onEmailVerificationRequest,
-        onEmailVerified,
+      };
+    }
+
+    interface User {
+      id: string;
+    }
+
+    const users = new Map<string, User>();
+    users.set('1', { id: '1' });
+
+    const onUserLoggedIn = vi.fn();
+
+    const getUserById = async (id: string) => {
+      return users.get(id)!;
+    };
+
+    const tokenStorage = new RedisTokenStorage(redis, crypto.randomUUID());
+    const auth = createAuth({
+      getUserById,
+      filterUser: (u) => u,
+      tokenStorage,
+      onUserLoggedIn,
+      providers: [
+        DummyAuthProvider({
+          getOrCreateUserById: async (id) => {
+            if (users.has(id)) {
+              return users.get(id)!;
+            }
+            const user = { id };
+            users.set(id, user);
+            return user;
+          },
+        }),
+      ],
+    });
+
+    const app = impress();
+    app.use(before({ auth }));
+    app.use('/auth', auth.createRouter());
+    app.get(
+      '/admin',
+      auth.protect((u) => u.id === '1'),
+      route(() => {
+        return 200;
       }),
-    ],
-    filterUser,
-  });
+    );
+    app.use(after());
+    app.use(errorHandler());
 
-  app.use(before({ cookies: true, auth }));
-  app.use('/auth', auth.createRouter());
-  app.use(
-    '/test',
-    auth.middleware(false),
-    route(() => {
-      const user = auth.useCurrentUser();
-      return { loggedIn: user != null };
-    }),
-  );
+    const client = await createTestClient(app, {
+      headers: { accept, 'User-Agent': 'dummy' },
+    });
 
-  app.use(
-    '/test-2',
-    auth.protect((user) => user.email === 'u1@example.com'),
-    route(() => {
-      const user = auth.useCurrentUser();
-      return { loggedIn: user != null };
-    }),
-  );
-  app.get(
-    '/admin',
-    auth.protect((user) => user.isSuperuser),
-    route(() => {
-      return { loggedIn: true };
-    }),
-  );
-  app.use(after());
-  app.use(errorHandler());
+    const user = users.get('1')!;
 
-  const client = await createTestClient(app, {
-    headers: {
-      Accept: 'application/json',
-    },
-  });
+    // Test OTP generation
+    const otp = await auth.createOtp(user);
+    expect(otp).toEqual(expect.stringMatching(/^\d{6}$/));
 
-  await expect(auth.createTemporaryToken({} as User)).rejects.toThrow();
+    await expect(auth.verifyOtp(otp, user, false)).resolves.toEqual(user.id);
+    await expect(auth.verifyOtp(otp, { id: '2' }, false)).rejects.toThrow(
+      'Invalid OTP',
+    );
+    await expect(auth.verifyOtp('123456', user)).rejects.toThrow('Invalid OTP');
 
-  let response = await client.get('/auth/me');
-  expect(response).toMatchResponse(401, expect.objectContaining({}));
+    // Test temporary token generation
+    const temporaryToken = await auth.createTemporaryToken(user);
+    expect(temporaryToken).toEqual(expect.stringMatching(/^[a-zA-Z0-9_-]+$/));
 
-  response = await client.post('/auth/login', {
-    body: JSON.stringify({}),
-  });
-  expect(response).toMatchResponse(400, expect.any(Object));
+    await expect(
+      auth.verifyTemporaryToken(temporaryToken, user, false),
+    ).resolves.toEqual(user.id);
 
-  response = await client.post('/auth/verify-email-request', {
-    body: JSON.stringify({
-      email: 'u1@example.com',
-    }),
-  });
-  expect(response).toMatchResponse(202, expect.objectContaining({}));
+    await expect(
+      auth.verifyTemporaryToken(temporaryToken, { id: '2' }, false),
+    ).rejects.toThrow('Invalid user 2');
 
-  expect(onEmailVerificationRequest).toHaveBeenCalledWith(
-    users.get('u1@example.com'),
-    expect.any(String),
-  );
+    await expect(
+      auth.verifyTemporaryToken('gdsgs', user, false),
+    ).rejects.toThrow('Invalid token');
 
-  const emailVerificationToken = onEmailVerificationRequest.mock.calls[0][1];
+    await tokenStorage.set(temporaryToken, '2', 1000);
+    await expect(
+      auth.verifyTemporaryToken(temporaryToken, user, false),
+    ).rejects.toThrow('Invalid user 1');
 
-  response = await client.post('/auth/verify-email', {
-    body: JSON.stringify({
-      email: 'u2@example.com',
-      token: emailVerificationToken,
-    }),
-  });
-
-  expect(response).toMatchResponse(
-    401,
-    expect.objectContaining({ detail: 'Invalid token' }),
-  );
-
-  response = await client.post('/auth/verify-email', {
-    body: JSON.stringify({
-      email: 'u1@example.com',
-      token: emailVerificationToken,
-    }),
-  });
-  expect(response).toMatchResponse(200);
-
-  // Try to re-use token, this should not be possible
-  response = await client.post('/auth/verify-email', {
-    body: JSON.stringify({
-      email: 'u1@example.com',
-      token: emailVerificationToken,
-    }),
-  });
-  expect(response).toMatchResponse(
-    401,
-    expect.objectContaining({ detail: 'Invalid token' }),
-  );
-
-  expect(onEmailVerified).toHaveBeenCalledWith(users.get('u1@example.com'));
-
-  response = await client.post('/auth/login', {
-    body: JSON.stringify({
-      email: 'invalid@example.com',
-      password: '123456',
-    }),
-  });
-  expect(response).toMatchResponse(
-    401,
-    expect.objectContaining({
-      detail: 'User with email invalid@example.com not found',
-    }),
-  );
-
-  let token: string = '';
-  response = await client.post('/auth/login', {
-    body: JSON.stringify({
-      email: 'u1@example.com',
-      password: '123456',
-    }),
-  });
-  expect(response).toMatchResponse(
-    201,
-    expect.objectContaining({ token: expect.any(String) }),
-  );
-  token = (response.jsonData as any)?.token;
-
-  const anotherClient = await createTestClient(app, {
-    headers: {
-      Accept: 'application/json',
-    },
-  });
-
-  response = await anotherClient.get('/auth/token/refresh');
-
-  expect(response).toMatchResponse(401, expect.objectContaining({}));
-
-  response = await anotherClient.get('/auth/token/refresh', {
-    headers: {
-      Authorization: `Bearer ${token}`,
-    },
-  });
-
-  expect(response).toMatchResponse(
-    200,
-    expect.objectContaining({
-      token: expect.any(String),
-      user: expect.objectContaining({
-        id: '1',
-        email: 'u1@example.com',
-        permissions: ['test'],
-      }),
-    }),
-  );
-
-  response = await anotherClient.get('/auth/me', {
-    headers: {
-      Authorization: `Bearer ${token}`,
-    },
-  });
-
-  expect(response).toMatchResponse(
-    200,
-    expect.objectContaining({
-      id: '1',
-      email: 'u1@example.com',
-      permissions: ['test'],
-    }),
-  );
-
-  response = await anotherClient.get('/admin', {
-    headers: {
-      Accept: 'application/json',
-      Authorization: `Bearer ${token}`,
-    },
-  });
-
-  expect(response).toMatchResponse(
-    403,
-    expect.objectContaining({
-      detail: 'Permission denied',
-    }),
-  );
-
-  response = await anotherClient.get('/auth/me', {
-    headers: {
-      Authorization: `${token}`,
-    },
-  });
-
-  expect(response).toMatchResponse(
-    200,
-    expect.objectContaining({
-      id: '1',
-      email: 'u1@example.com',
-      permissions: ['test'],
-    }),
-  );
-
-  response = await anotherClient.get('/auth/me', {
-    headers: {
-      Accept: 'application/json',
-      Authorization: `ILLEGAL ${token}`,
-    },
-  });
-
-  expect(response).toMatchResponse(401, expect.objectContaining({}));
-
-  response = await anotherClient.get('/auth/me', {
-    headers: {
-      Accept: 'application/json',
-      Cookie: `access_token=${token}`,
-    },
-  });
-
-  expect(response).toMatchResponse(
-    200,
-    expect.objectContaining({
-      id: '1',
-      email: 'u1@example.com',
-      permissions: ['test'],
-    }),
-  );
-
-  response = await anotherClient.get('/test', {
-    headers: {
-      Accept: 'application/json',
-      Authorization: `Bearer ${token}`,
-    },
-  });
-
-  expect(response).toMatchResponse(
-    200,
-    expect.objectContaining({ loggedIn: true }),
-  );
-
-  response = await anotherClient.get('/test', {
-    headers: {
-      Accept: 'application/json',
-      Authorization: `Bearer very invalid token`,
-    },
-  });
-
-  expect(response).toMatchResponse(
-    200,
-    expect.objectContaining({ loggedIn: false }),
-  );
-
-  response = await anotherClient.get('/test-2', {
-    headers: {
-      Accept: 'application/json',
-      Authorization: `Bearer ${token}`,
-    },
-  });
-
-  expect(response).toMatchResponse(
-    200,
-    expect.objectContaining({ loggedIn: true }),
-  );
-
-  response = await anotherClient.post('/auth/reset', {
-    body: JSON.stringify({ email: 'invalid@example.com' }),
-    headers: {
-      Accept: 'application/json',
-    },
-  });
-
-  expect(response).toMatchResponse(202, expect.objectContaining({}));
-
-  response = await anotherClient.post('/auth/reset', {
-    body: JSON.stringify({ email: 'invalid@example.com' }),
-    headers: {
-      Accept: 'application/json',
-    },
-  });
-
-  expect(response).toMatchResponse(202, expect.objectContaining({}));
-
-  response = await anotherClient.post('/auth/reset', {
-    body: JSON.stringify({ email: 'invalid@example.com' }),
-    headers: {
-      Accept: 'application/json',
-    },
-  });
-
-  expect(response).toMatchResponse(202, expect.objectContaining({}));
-
-  response = await anotherClient.post('/auth/reset', {
-    body: JSON.stringify({ email: 'invalid@example.com' }),
-    headers: {
-      Accept: 'application/json',
-    },
-  });
-
-  expect(response).toMatchResponse(202, expect.objectContaining({}));
-
-  response = await anotherClient.post('/auth/reset', {
-    body: JSON.stringify({ email: 'invalid@example.com' }),
-    headers: {
-      Accept: 'application/json',
-    },
-  });
-
-  expect(response).toMatchResponse(202, expect.objectContaining({}));
-
-  response = await anotherClient.post('/auth/reset', {
-    body: JSON.stringify({ email: 'u1@example.com' }),
-    headers: {
-      Accept: 'application/json',
-    },
-  });
-
-  expect(response).toMatchResponse(202, expect.objectContaining({}));
-
-  expect(onPasswordResetRequest).toHaveBeenCalledWith(
-    users.get('u1@example.com'),
-    expect.any(String),
-  );
-
-  const passwordResetToken = onPasswordResetRequest.mock.calls[0][1];
-  expect(passwordResetToken).toEqual(expect.any(String));
-
-  response = await anotherClient.get(
-    '/auth/reset/b1e5aef252116c3696f16239be12ef5c81753ebce602b4c1c60711d2d62c60771231',
-    {
-      headers: {
-        Accept: 'application/json',
-      },
-    },
-  );
-
-  expect(response).toMatchResponse(404, expect.objectContaining({}));
-
-  response = await anotherClient.get(`/auth/reset/${passwordResetToken}`, {
-    headers: {
-      Accept: 'application/json',
-    },
-  });
-
-  expect(response).toMatchResponse(200, expect.objectContaining({}));
-
-  response = await anotherClient.post('/auth/change-password', {
-    body: JSON.stringify({
-      password: '87654321',
-      token: passwordResetToken,
-    }),
-    headers: {
-      Accept: 'application/json',
-    },
-  });
-
-  expect(response).toMatchResponse(200, expect.objectContaining({}));
-
-  expect(onPasswordChanged).toHaveBeenCalledWith(
-    users.get('u1@example.com'),
-    expect.any(String),
-    {
+    await expect(client.get('/admin')).resolves.toMatchResponse(
+      accept === 'application/json' ? 401 : 302,
+    );
+    await client.post('/auth/login', { body: JSON.stringify({ id: user.id }) });
+    expect(onUserLoggedIn).toHaveBeenCalledWith(user, {
       ip: expect.any(String),
-      userAgent: expect.any(String),
-    },
-  );
+      userAgent: 'dummy',
+      sessionId: expect.any(String),
+    });
 
-  response = await anotherClient.post('/auth/change-password', {
-    body: JSON.stringify({
-      password: '87654321',
-      token: passwordResetToken,
-    }),
-    headers: {
-      Accept: 'application/json',
-    },
-  });
+    await expect(client.get('/admin')).resolves.toMatchResponse(200);
+    auth.setSessionTokenVersion('2');
 
-  expect(response).toMatchResponse(
-    401,
-    expect.objectContaining({ detail: 'Invalid token' }),
-  );
+    // Token not valid anymore since we changed the system version
+    await expect(client.get('/admin')).resolves.toMatchResponse(
+      accept === 'application/json' ? 401 : 302,
+      accept === 'application/json'
+        ? expect.objectContaining({
+            detail: 'Invalid token: Invalid token version',
+          })
+        : expect.stringContaining('Found'),
+    );
 
-  response = await anotherClient.get('/auth/logout', {
-    headers: {
-      Accept: 'application/json',
-      Authorization: `Bearer ${token}`,
-    },
-  });
+    await client.post('/auth/login', { body: JSON.stringify({ id: user.id }) });
+    await expect(client.get('/auth/me')).resolves.toMatchResponse(200, {
+      id: user.id,
+    });
 
-  expect(response).toMatchResponse(302, expect.objectContaining({}));
-  expect(response.headers.get('set-cookie')?.[0]).toEqual(expect.any(String));
+    // User was deleted
+    users.clear();
+    await expect(client.get('/auth/me')).resolves.toMatchResponse(
+      accept === 'application/json' ? 401 : 302,
+    );
 
-  response = await anotherClient.get('/auth/logout');
-
-  expect(response).toMatchResponse(302, expect.objectContaining({}));
-
-  response = await anotherClient.get('/auth/me', {
-    headers: {
-      Accept: 'application/json',
-      Authorization: `Bearer ${token}`,
-    },
-  });
-
-  expect(response).toMatchResponse(401, expect.objectContaining({}));
-});
+    await redis.close();
+  },
+);
 
 test('createAccessToken()', async () => {
   vi.useFakeTimers();

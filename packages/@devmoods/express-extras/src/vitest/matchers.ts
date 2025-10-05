@@ -7,6 +7,9 @@ interface CustomMatchers<R = unknown> {
 
 declare module 'vitest' {
   interface Matchers<T = any> extends CustomMatchers<T> {}
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  interface Assertion<T = any> extends CustomMatchers<Promise<void>> {}
+  interface AsymmetricMatchersContaining extends CustomMatchers {}
 }
 
 export { failOnConsole };
@@ -90,6 +93,7 @@ export function extendMatchers(expect: ExpectStatic) {
       }
 
       return {
+        actual: response,
         pass,
         message: () => {
           if (pass && isNot) {

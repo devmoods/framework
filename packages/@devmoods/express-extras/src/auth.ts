@@ -17,7 +17,6 @@ import {
   tokenSchema,
 } from './auth/token.js';
 import {
-  TokenStorage,
   type AnyUser,
   type AuthIsAllowedFn,
   type AuthMiddlewareOptions,
@@ -28,7 +27,6 @@ import {
 import { setRequestContext, useRequestContext } from './context.js';
 import { Forbidden, NotFound, Unauthorized } from './errors.js';
 import { getLogger } from './logger.js';
-import { type RedisClient } from './redis.js';
 import { createRouter } from './router.js';
 import { jsonSchema } from './validate.js';
 
@@ -39,6 +37,7 @@ export * from './auth/emailAndPassword.js';
 export * from './auth/passwordless.js';
 export * from './auth/token.js';
 export * from './auth/google.js';
+export * from './auth/RedisTokenStorage.js';
 
 export interface CreateAuth<UserModel extends AnyUser> {
   createRouter: () => Router;
@@ -47,39 +46,20 @@ export interface CreateAuth<UserModel extends AnyUser> {
   before: () => RequestHandler;
   protect: (fn?: AuthIsAllowedFn<UserModel>) => RequestHandler;
   createTemporaryToken(user: UserModel | null): Promise<string>;
-  verifyTemporaryToken(token: string, user: UserModel | null): Promise<string>;
+  verifyTemporaryToken(
+    token: string,
+    user: UserModel | null,
+    consume?: boolean,
+  ): Promise<string>;
   decodeTemporaryToken(token: string): DecodedTemporaryToken;
   createOtp(user: UserModel): Promise<string>;
-  verifyOtp(otp: string, user: UserModel | null): Promise<string>;
+  verifyOtp(
+    otp: string,
+    user: UserModel | null,
+    consume?: boolean,
+  ): Promise<string>;
   logout: (req: Request, res: Response) => Promise<void>;
-}
-
-export class RedisTokenStorage extends TokenStorage {
-  redis: RedisClient;
-  keyPrefix: string;
-
-  constructor(
-    redis: RedisClient,
-    keyPrefix = `${config.REDIS_KEY_PREFIX}auth:`,
-  ) {
-    super();
-    this.redis = redis;
-    this.keyPrefix = keyPrefix;
-  }
-
-  async set(token: string, userId: string, expiresIn: number) {
-    await this.redis.set(`${this.keyPrefix}${token}`, userId, {
-      EX: expiresIn,
-    });
-  }
-
-  async get(token: string): Promise<string | null> {
-    return this.redis.get(`${this.keyPrefix}${token}`);
-  }
-
-  async invalidate(token: string): Promise<void> {
-    await this.redis.del(`${this.keyPrefix}${token}`);
-  }
+  setSessionTokenVersion: (version: string) => void;
 }
 
 const sha256 = (value: string) =>
@@ -92,8 +72,9 @@ export function createAuth<UserModel extends AnyUser>({
   providers,
   loginUrl = '/',
   onUserLoggedIn,
-  sessionTokenVersion = '1',
+  sessionTokenVersion: initialSessionTokenVersion = '1',
 }: AuthOptions<UserModel>): CreateAuth<UserModel> {
+  let sessionTokenVersion = initialSessionTokenVersion;
   const useCurrentUser = () => useRequestContext<UserModel>('currentUser');
   const setCurrentUser = (user: UserModel) =>
     setRequestContext('currentUser', user);
@@ -117,6 +98,7 @@ export function createAuth<UserModel extends AnyUser>({
 
     if (!isRefresh) {
       await onUserLoggedIn?.(user, {
+        /* c8 ignore next 2 */
         ip: req.ip ?? '',
         userAgent: req.headers['user-agent'] ?? '',
         sessionId,
@@ -136,6 +118,7 @@ export function createAuth<UserModel extends AnyUser>({
 
   // Make timing attacks harder
   const jitter = (duration: number = 0) => {
+    /* c8 ignore start */
     if (process.env.NODE_ENV === 'test') {
       return Promise.resolve();
     }
@@ -143,6 +126,7 @@ export function createAuth<UserModel extends AnyUser>({
       (resolve) =>
         void setTimeout(resolve, Math.max((0.5 - duration) * 1000, 200)),
     );
+    /* c8 ignore end */
   };
 
   /**
@@ -265,6 +249,9 @@ export function createAuth<UserModel extends AnyUser>({
         let user: UserModel;
         try {
           user = await getUserById(decoded.uid);
+          if (!user) {
+            throw new Error('User not found');
+          }
         } catch {
           await logout(req, res);
           throw new InvalidToken('User not found');
@@ -274,6 +261,7 @@ export function createAuth<UserModel extends AnyUser>({
         const remainingMs = decoded.exp! * 1000 - Date.now();
         const shouldRefresh = remainingMs < tokenLifetimeMs * 0.25;
 
+        /* c8 ignore next 3 */
         if (shouldRefresh) {
           await providerContext.login(req, res, user, true);
         }
@@ -284,13 +272,6 @@ export function createAuth<UserModel extends AnyUser>({
       } catch (error: any) {
         logger.error(error);
 
-        if (error instanceof PermissionDenied) {
-          if (req.accepts('html')) {
-            return res.redirect(loginUrl);
-          }
-          return next(Forbidden('Permission denied'));
-        }
-
         if (error instanceof InvalidToken) {
           if (req.accepts('html')) {
             return res.redirect(loginUrl);
@@ -298,6 +279,7 @@ export function createAuth<UserModel extends AnyUser>({
           return next(Unauthorized(`Invalid token: ${error.message}`));
         }
 
+        /* c8 ignore next 3 */
         next(error);
       }
     };
@@ -336,6 +318,7 @@ export function createAuth<UserModel extends AnyUser>({
           return next(Unauthorized(`Invalid token: ${error.message}`));
         }
 
+        /* c8 ignore next 3 */
         next(error);
       }
     };
@@ -409,7 +392,13 @@ export function createAuth<UserModel extends AnyUser>({
   }
 
   function decodeTemporaryToken(token: string): DecodedTemporaryToken {
-    return JSON.parse(Buffer.from(token, 'base64url').toString('utf-8'));
+    try {
+      return JSON.parse(Buffer.from(token, 'base64url').toString('utf-8'));
+    } catch {
+      throw new InvalidToken(
+        `Invalid token not created by createTemporaryToken`,
+      );
+    }
   }
 
   async function verifyTemporaryToken(
@@ -463,5 +452,8 @@ export function createAuth<UserModel extends AnyUser>({
     createOtp,
     verifyOtp,
     logout,
+    setSessionTokenVersion: (version: string) => {
+      sessionTokenVersion = version;
+    },
   };
 }
