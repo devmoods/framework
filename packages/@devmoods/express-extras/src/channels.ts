@@ -94,6 +94,7 @@ export function createEventStream<
               writeChunk(res, 'event: heartbeat\n', state);
               writeChunk(res, 'data: ping\n\n', state);
             }
+            /* c8 ignore next 3 */
           } catch (error: any) {
             logger.error(error);
           }
