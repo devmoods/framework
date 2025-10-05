@@ -27,18 +27,25 @@ const createApp = (overwriteCsrf: boolean = false) => {
     }),
   );
 
+  app.get(
+    '/resource',
+    route(() => {
+      return [200, {}];
+    }),
+  );
+
   app.post(
     '/',
     csrf({ exempt: true }),
     route(() => {
-      return 201;
+      return [201, {}];
     }),
   );
 
   app.post(
     '/w',
     route(() => {
-      return 201;
+      return [201, {}];
     }),
   );
 
@@ -62,6 +69,9 @@ test('csrf', async () => {
     title: 'Forbidden',
     type: '/api/problems/forbidden',
   });
+
+  response = await client.get('/resource');
+  expect(response).toMatchResponse(200);
 
   response = await client.get('/');
   expect(response.status).toEqual(200);
@@ -97,6 +107,49 @@ test('csrf', async () => {
     },
   });
   expect(response).toMatchResponse(201);
+
+  // await client.cookieJar.removeAllCookies();
+  await client.cookieJar.setCookie(
+    `${testCookieName}=invalid; Path=/; HttpOnly; SameSite=Strict`,
+    response.url,
+  );
+  await expect(
+    client.post('/w', {
+      headers: {
+        'X-CSRF-Token': csrfToken,
+      },
+    }),
+  ).resolves.toMatchResponse(
+    403,
+    expect.objectContaining({
+      detail: 'Invalid CSRF token format',
+    }),
+  );
+  await expect(client.get('/')).resolves.toMatchResponse(
+    403,
+    expect.objectContaining({ detail: 'Invalid CSRF token' }),
+  );
+
+  await client.cookieJar.setCookie(
+    `${testCookieName}=invalid|invalid-hash; Path=/; HttpOnly; SameSite=Strict`,
+    response.url,
+  );
+  await expect(
+    client.post('/w', {
+      headers: {
+        'X-CSRF-Token': csrfToken,
+      },
+    }),
+  ).resolves.toMatchResponse(
+    403,
+    expect.objectContaining({
+      detail: 'CSRF token mismatch',
+    }),
+  );
+  await expect(client.get('/')).resolves.toMatchResponse(
+    403,
+    expect.objectContaining({ detail: 'Invalid CSRF token' }),
+  );
 });
 
 test('csrf unique', async () => {

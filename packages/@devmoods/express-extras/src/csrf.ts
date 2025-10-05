@@ -16,6 +16,7 @@ const defaultCookieName = () => {
 
 export const getCsrfSecret = () => {
   const secret = config.CSRF_SECRET;
+  /* c8 ignore next 3 */
   if (!secret) {
     throw new Error('CSRF_SECRET is not set');
   }
@@ -153,6 +154,10 @@ const validateRequest = (req: Request) => {
   const [csrfToken, csrfTokenHash] = csrfCookie.split('|');
   const csrfTokenFromRequest = req.headers['x-csrf-token'];
   const secret = getCsrfSecret();
+
+  if (!csrfToken || !csrfTokenHash) {
+    throw Forbidden('Invalid CSRF token format');
+  }
 
   if (!csrfTokenFromRequest) {
     throw Forbidden('Missing CSRF token');
