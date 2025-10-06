@@ -3,8 +3,6 @@ import * as os from 'node:os';
 import { config } from '@devmoods/config';
 import * as Sentry from '@sentry/node';
 
-import { useAnonymousSession, useRequestId } from './context.js';
-
 export type LoggerContext = Record<string, any>;
 
 export interface LoggerOutputWriter {
@@ -53,20 +51,26 @@ export function clearGlobalLoggerContext() {
   _getGlobalContextFns.length = 0;
 }
 
-function defaultGetContext() {
+function baseContext() {
   const nameArgIndex = process.argv.indexOf('--name');
 
-  const globalContext = _getGlobalContextFns.reduce((acc, fn) => {
-    return Object.assign(acc, fn());
-  }, {});
+  const hostname = os.hostname();
+  const pid = process.pid;
+  const env = process.env.NODE_ENV;
 
-  return {
+  const globalContext: Record<string, any> = {
     /* c8 ignore next 1 */
     app: nameArgIndex > -1 ? process.argv.at(nameArgIndex + 1) : undefined,
-    requestId: useRequestId(),
-    sessionId: useAnonymousSession(),
-    ...globalContext,
+    hostname,
+    pid,
+    env,
   };
+
+  for (const fn of _getGlobalContextFns) {
+    Object.assign(globalContext, fn());
+  }
+
+  return globalContext;
 }
 
 export type Logger = ReturnType<typeof createLogger>;
@@ -81,10 +85,6 @@ export function createLogger({
     throw new Error(`A logger named ${name} already exists`);
   }
 
-  const hostname = os.hostname();
-  const pid = process.pid;
-  const env = process.env.NODE_ENV;
-
   const logLevelName = level.toUpperCase();
   const logLevel =
     logLevelName in LEVELS
@@ -92,11 +92,7 @@ export function createLogger({
       : LEVELS.INFO;
 
   function getFinalContext(context: Record<string, any>) {
-    return {
-      ...defaultGetContext(),
-      ...getContext?.(),
-      ...context,
-    };
+    return Object.assign(baseContext(), getContext?.(), context);
   }
 
   const sentryMapping = {
@@ -116,9 +112,6 @@ export function createLogger({
 
     const attributes = {
       level: LEVELS_TO_NAME[level],
-      env,
-      hostname,
-      pid,
       name,
       ...context,
       time: new Date().toISOString(),

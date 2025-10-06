@@ -1,4 +1,11 @@
-import { requestContext, useRequestCounter } from '../context.js';
+import {
+  ANONYMOUS_SESSION_KEY,
+  requestContext,
+  setRequestContext,
+  useAnonymousSession,
+  useRequestCounter,
+  useRequestId,
+} from '../context.js';
 
 test('useRequestCounter', () => {
   requestContext.run(new Map(), () => {
@@ -8,5 +15,19 @@ test('useRequestCounter', () => {
 
     counter = useRequestCounter('numQueries');
     expect(counter.value).toEqual(1);
+  });
+});
+
+test('useRequestId', () => {
+  requestContext.run(new Map(), () => {
+    setRequestContext('requestId', '123');
+    expect(useRequestId()).toEqual('123');
+  });
+});
+
+test('useAnonymousSession', () => {
+  requestContext.run(new Map(), () => {
+    setRequestContext(ANONYMOUS_SESSION_KEY, '123');
+    expect(useAnonymousSession()).toEqual('123');
   });
 });
