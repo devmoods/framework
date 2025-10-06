@@ -110,6 +110,10 @@ export function createLogger({
 
   // eslint-disable-next-line @typescript-eslint/no-shadow
   function log(level: number, message: string, context: LoggerContext) {
+    if (level < logLevel) {
+      return;
+    }
+
     const attributes = {
       level: LEVELS_TO_NAME[level],
       env,
@@ -121,14 +125,12 @@ export function createLogger({
       v: 1,
     };
 
-    if (level >= logLevel) {
-      output.write(`${JSON.stringify({ message, ...attributes })}\n`);
+    output.write(`${JSON.stringify({ message, ...attributes })}\n`);
 
-      /* c8 ignore next 4 */
-      if (Sentry.isInitialized()) {
-        const fn = sentryMapping[level as keyof typeof sentryMapping];
-        Sentry.logger[fn](message, attributes);
-      }
+    /* c8 ignore next 4 */
+    if (Sentry.isInitialized()) {
+      const fn = sentryMapping[level as keyof typeof sentryMapping];
+      Sentry.logger[fn](message, attributes);
     }
   }
 
