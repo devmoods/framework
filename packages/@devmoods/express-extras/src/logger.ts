@@ -51,16 +51,16 @@ export function clearGlobalLoggerContext() {
   _getGlobalContextFns.length = 0;
 }
 
+const nameArgIndex = process.argv.indexOf('--name');
+/* c8 ignore next 1 */
+const app = nameArgIndex > -1 ? process.argv.at(nameArgIndex + 1) : undefined;
+const hostname = os.hostname();
+const pid = process.pid;
+const env = process.env.NODE_ENV;
+
 function baseContext() {
-  const nameArgIndex = process.argv.indexOf('--name');
-
-  const hostname = os.hostname();
-  const pid = process.pid;
-  const env = process.env.NODE_ENV;
-
   const globalContext: Record<string, any> = {
-    /* c8 ignore next 1 */
-    app: nameArgIndex > -1 ? process.argv.at(nameArgIndex + 1) : undefined,
+    app,
     hostname,
     pid,
     env,
