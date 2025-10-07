@@ -1,12 +1,64 @@
 import * as os from 'node:os';
+import { type Writable } from 'node:stream';
 
 import { config } from '@devmoods/config';
 import * as Sentry from '@sentry/node';
 
 export type LoggerContext = Record<string, any>;
 
-export interface LoggerOutputWriter {
-  write(chunk: any): boolean;
+export interface LoggerAdapter {
+  captureError(error: Error | null, attributes?: Record<string, any>): void;
+  write(chunk: Record<string, any>): boolean;
+}
+
+export class JsonStreamAdapter implements LoggerAdapter {
+  #stream: Writable;
+  constructor(stream: Writable) {
+    this.#stream = stream;
+  }
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  captureError(error: Error, attributes?: Record<string, any>) {}
+  write(log: Record<string, any>) {
+    const chunk = `${JSON.stringify(log)}\n`;
+    return this.#stream.write(chunk);
+  }
+}
+
+export class SentryLoggerAdapter implements LoggerAdapter {
+  constructor() {}
+
+  captureError(error: Error | null, attributes?: Record<string, any>) {
+    /* c8 ignore start */
+    if (error == null) {
+      return;
+    }
+    if (Sentry.isInitialized()) {
+      Sentry.captureException(error, {
+        tags: attributes,
+      });
+    }
+    /* c8 ignore end */
+  }
+
+  write(log: Record<string, any>) {
+    const { message, ...attributes } = log;
+
+    /* c8 ignore start */
+    if (Sentry.isInitialized()) {
+      const fn = log.level as
+        | 'trace'
+        | 'debug'
+        | 'info'
+        | 'warn'
+        | 'error'
+        | 'fatal';
+
+      Sentry.logger[fn](message, attributes);
+    }
+    /* c8 ignore end */
+
+    return true;
+  }
 }
 
 export interface LoggerOptions {
@@ -20,10 +72,15 @@ export interface LoggerOptions {
    */
   getContext?: () => LoggerContext;
 
-  /* Default log level */
+  /**
+   * Default log level. Log lines below this level will be ignored.
+   */
   level?: string;
 
-  output?: LoggerOutputWriter;
+  /**
+   * Adapters to write logs to. By default it logs JSON to stdout.
+   */
+  outputs?: LoggerAdapter[];
 }
 
 const LEVELS = {
@@ -79,7 +136,7 @@ export function createLogger({
   name,
   getContext,
   level = config.LOG_LEVEL,
-  output = process.stdout,
+  outputs = [new JsonStreamAdapter(process.stdout), new SentryLoggerAdapter()],
 }: LoggerOptions) {
   if (_loggers.has(name)) {
     throw new Error(`A logger named ${name} already exists`);
@@ -95,15 +152,6 @@ export function createLogger({
     return Object.assign(baseContext(), getContext?.(), context);
   }
 
-  const sentryMapping = {
-    [LEVELS.TRACE]: 'trace',
-    [LEVELS.DEBUG]: 'debug',
-    [LEVELS.INFO]: 'info',
-    [LEVELS.WARN]: 'warn',
-    [LEVELS.ERROR]: 'error',
-    [LEVELS.FATAL]: 'fatal',
-  } as const;
-
   // eslint-disable-next-line @typescript-eslint/no-shadow
   function log(level: number, message: string, context: LoggerContext) {
     if (level < logLevel) {
@@ -118,12 +166,8 @@ export function createLogger({
       v: 1,
     };
 
-    output.write(`${JSON.stringify({ message, ...attributes })}\n`);
-
-    /* c8 ignore next 4 */
-    if (Sentry.isInitialized()) {
-      const fn = sentryMapping[level as keyof typeof sentryMapping];
-      Sentry.logger[fn](message, attributes);
+    for (const output of outputs) {
+      output.write({ message, ...attributes });
     }
   }
 
@@ -140,11 +184,8 @@ export function createLogger({
     error(error: Error | null, message?: string, context: LoggerContext = {}) {
       const finalContext = getFinalContext(context);
 
-      /* c8 ignore next 5 */
-      if (Sentry.isInitialized()) {
-        Sentry.captureException(error, {
-          tags: finalContext,
-        });
+      for (const output of outputs) {
+        output.captureError(error, finalContext);
       }
 
       return log(LEVELS.ERROR, message || error?.message || '', {
@@ -155,11 +196,8 @@ export function createLogger({
     fatal(error: Error | null, message?: string, context: LoggerContext = {}) {
       const finalContext = getFinalContext(context);
 
-      /* c8 ignore next 5 */
-      if (Sentry.isInitialized()) {
-        Sentry.captureException(error, {
-          tags: finalContext,
-        });
+      for (const output of outputs) {
+        output.captureError(error, finalContext);
       }
 
       return log(LEVELS.FATAL, message || error?.message || '', {

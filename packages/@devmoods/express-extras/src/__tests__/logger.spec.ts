@@ -7,6 +7,7 @@ import {
   createLogger,
   getLogger,
   getLoggers,
+  JsonStreamAdapter,
   setGlobalLoggerContext,
 } from '../logger.js';
 
@@ -78,7 +79,7 @@ test('logger with global context', () => {
 
   const logger = createLogger({
     name: randomUUID(),
-    output,
+    outputs: [new JsonStreamAdapter(output)],
     level: 'DEBUG',
   });
 
@@ -108,7 +109,7 @@ test('logger with all context', () => {
 
   const logger = createLogger({
     name: randomUUID(),
-    output,
+    outputs: [new JsonStreamAdapter(output)],
     level: 'DEBUG',
   });
 
@@ -130,7 +131,7 @@ test('logger default context', () => {
 
   const logger = createLogger({
     name: randomUUID(),
-    output,
+    outputs: [new JsonStreamAdapter(output)],
     level: 'DEBUG',
   });
 
