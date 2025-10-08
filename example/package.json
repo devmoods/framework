@@ -16,7 +16,7 @@
     "build:server": "NODE_ENV=production vite build --outDir dist/server --ssr src/entry-server.tsx",
     "lint": "eslint",
     "format": "prettier --write '**/*.{md,js,mjs,ts,mts,tsx,css,scss,html,yml}'",
-    "test": "./test.sh",
+    "test": "vitest",
     "openapi": "bin/server manage routes --openapi > openapi.json",
     "generate-types": "pnpm run manage generate-api && pnpm run manage generate-db && sleep 1 && pnpm run lint --fix && pnpm run format"
   },
