@@ -51,6 +51,11 @@ jobs:
           node-version: ${{ matrix.node-version }}
           cache: 'pnpm'
 
+      - name: Configure DBs
+        run: |
+          createdb express_extras_example_app
+          createdb express_extras_example_app_test
+
       - name: Install dependencies
         run: pnpm install
 
