@@ -3,6 +3,13 @@ on: [push]
 jobs:
   test:
     runs-on: ubuntu-latest
+    env:
+      CI: true
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGPORT: 5432
+      FAKTORY_URL: tcp://faktory:faktory@localhost:7419
 
     services:
       postgres:
@@ -67,10 +74,7 @@ jobs:
 
       - name: Run tests
         run: pnpm run test
-        env:
-          CI: true
-          PGHOST: localhost
-          PGUSER: postgres
-          PGPASSWORD: postgres
-          PGPORT: 5432
-          FAKTORY_URL: tcp://faktory:faktory@localhost:7419
+
+      - name: Migrate example
+        run: pnpm run manage migrate up
+        working-directory: ./example
