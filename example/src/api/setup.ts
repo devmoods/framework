@@ -24,7 +24,9 @@ export const memoryCache = createCache(createMemoryCacheAdapter());
 
 export const slack = createSlack();
 
-export const jobs = createJobs({ queueName: 'example' });
+export const jobs = createJobs({
+  queues: ['example', 'example-critical'],
+});
 
 const eventStreamSchema = type({
   type: "'reviewsUpdated'",

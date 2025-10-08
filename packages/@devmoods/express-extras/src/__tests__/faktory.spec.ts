@@ -4,7 +4,7 @@ import { useJobId } from '../context.js';
 import { createFaktoryWorker, createJobs } from '../faktory.js';
 
 test('faktory', async () => {
-  const jobs = createJobs({ queueName: 'test' });
+  const jobs = createJobs({ queues: ['test'] });
   let executionCount = 0;
   const send = jobs.job(async function send() {
     executionCount++;
@@ -18,11 +18,13 @@ test('faktory', async () => {
 
 test('faktory: job options', async () => {
   let executionCount = 0;
-  const jobs = createJobs({ queueName: 'test' });
+  const jobs = createJobs({ queues: ['test'] });
   const send = jobs.job(
     {
       retry: 1,
       priority: 5,
+      // @ts-expect-error example is not in queues
+      queue: 'example',
     },
     async function send() {
       executionCount++;
@@ -36,18 +38,19 @@ test('faktory: job options', async () => {
   expect(send.options).toEqual({
     retry: 1,
     priority: 5,
+    queue: 'example',
   });
 });
 
 test('faktory: invalid job fn', () => {
-  const jobs = createJobs({ queueName: 'example' });
+  const jobs = createJobs({ queues: ['example'] });
   expect(() => jobs.job({}, undefined)).toThrowError(
     'job() must get a function as the first or second argument',
   );
 });
 
 test('faktory: execute error', async () => {
-  const jobs = createJobs({ queueName: 'test' });
+  const jobs = createJobs({ queues: ['test'] });
   const send = jobs.job(async function foo() {
     throw new Error();
   });
@@ -56,7 +59,7 @@ test('faktory: execute error', async () => {
 });
 
 test('faktory: job without name should fail', async () => {
-  const jobs = createJobs({ queueName: 'test' });
+  const jobs = createJobs({ queues: ['test'] });
 
   expect(() => jobs.job(async () => {})).toThrowError(
     'Can not create job without a name',
@@ -68,7 +71,7 @@ test('faktory worker', async () => {
 
   const fn = vi.fn();
   const contextFn = vi.fn();
-  const jobs = createJobs<{ foo: 'baz' }>({ queueName: 'test' });
+  const jobs = createJobs<'test', { foo: 'baz' }>({ queues: ['test'] });
 
   let resolve: (value: unknown) => void;
   const promise = new Promise((_resolve) => {
@@ -83,7 +86,7 @@ test('faktory worker', async () => {
   });
 
   const worker = await createFaktoryWorker({
-    queueName: 'test',
+    queues: ['test'],
     jobs: [ping],
     jobContext: { foo: 'bar' },
   });
@@ -104,13 +107,13 @@ test('faktory worker work error', async () => {
     // @ts-expect-error issues with mock
     .mockImplementation(() => {});
 
-  const jobs = createJobs({ queueName: 'test' });
+  const jobs = createJobs({ queues: ['test'] });
 
   const fn = vi.fn();
   const ping = jobs.job(fn);
 
   const worker = await createFaktoryWorker({
-    queueName: 'test',
+    queues: ['test'],
     jobs: [ping],
     faktory: () =>
       ({
@@ -130,7 +133,7 @@ test('faktory worker work error', async () => {
 
 test('faktory fail to submit job', async () => {
   const jobs = createJobs({
-    queueName: 'test',
+    queues: ['test'],
     faktory: () =>
       ({
         connect: vi.fn().mockRejectedValue(new Error('Failed to connect')),

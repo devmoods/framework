@@ -5,16 +5,17 @@ import { email, jobs, slack } from './setup.js';
 
 const logger = getLogger();
 
-export const pingJob = jobs.job(async function ping() {
+export const pingJob = jobs.job<void>(async function ping() {
   await delay(Math.random() * 2000);
   logger.info('PONG');
 });
 
-export const sendEmailJob = jobs.job(async function sendEmail(
-  options: SendEmailOptions,
-) {
-  await email.send(options);
-});
+export const sendEmailJob = jobs.job(
+  { queue: 'example-critical' },
+  async function sendEmail(options: SendEmailOptions) {
+    await email.send(options);
+  },
+);
 
 interface PostSlackMessageJobOptions {
   message: string;

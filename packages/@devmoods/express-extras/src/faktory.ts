@@ -12,17 +12,18 @@ import { getLogger } from './logger.js';
 
 const logger = getLogger('faktory');
 
-export interface JobsOptions {
-  queueName: string;
+export interface JobsOptions<QueueName extends string> {
+  queues: QueueName[];
   faktory?: typeof create;
 }
 
 export type AnyJobContext = Record<string, any>;
 
-export interface JobOptions {
+export interface JobOptions<QueueName extends string> {
   retry?: number;
   priority?: number;
   at?: Date | string;
+  queue?: QueueName;
 }
 
 type JobFn<Arguments, Context extends AnyJobContext> = (
@@ -30,14 +31,14 @@ type JobFn<Arguments, Context extends AnyJobContext> = (
   ctx: Context,
 ) => undefined | Promise<any>;
 
-export function createJobs<GlobalContext extends AnyJobContext>({
-  queueName,
-  faktory: createFactory = create,
-}: JobsOptions) {
+export function createJobs<
+  QueueName extends string,
+  GlobalContext extends AnyJobContext,
+>({ queues, faktory: createFactory = create }: JobsOptions<QueueName>) {
   const faktory = createFactory();
 
   function job<Arguments>(
-    optionsOrFn: JobOptions | JobFn<Arguments, GlobalContext>,
+    optionsOrFn: JobOptions<QueueName> | JobFn<Arguments, GlobalContext>,
     fnOrUndefined?: JobFn<Arguments, GlobalContext>,
   ) {
     const fn = typeof optionsOrFn === 'function' ? optionsOrFn : fnOrUndefined;
@@ -57,13 +58,13 @@ export function createJobs<GlobalContext extends AnyJobContext>({
       $job: true,
       jobName,
       options,
-      async delay(args: Parameters<JobFn<Arguments, GlobalContext>>[0]) {
+      async delay(args?: Parameters<JobFn<Arguments, GlobalContext>>[0]) {
         const jid = randomUUID();
         try {
           const client = await faktory.connect();
           const j = client.job(jobName, args);
           j.jid = jid;
-          j.queue = queueName;
+          j.queue = options.queue || queues[0];
           Object.assign(j, options);
           await j.push();
           await client.close();
@@ -92,14 +93,14 @@ export function createJobs<GlobalContext extends AnyJobContext>({
     };
   }
 
-  return { job, queueName };
+  return { job, queues };
 }
 
 export type Job = ReturnType<ReturnType<typeof createJobs>['job']>;
 
 export interface FaktoryWorkerOptions<GlobalContext> {
   jobs: unknown[];
-  queueName: string;
+  queues: string[];
   faktory?: typeof create;
   jobContext?: GlobalContext;
 }
@@ -107,7 +108,7 @@ export interface FaktoryWorkerOptions<GlobalContext> {
 export { createFaktoryWorker as createJobWorker };
 
 export async function createFaktoryWorker<GlobalContext>({
-  queueName,
+  queues,
   jobs,
   faktory: createFactory = create,
   jobContext,
@@ -129,7 +130,7 @@ export async function createFaktoryWorker<GlobalContext>({
     async start(workerOptions: WorkerOptions = {}) {
       try {
         logger.info('faktory started', {
-          queueName,
+          queues,
           availableJobs: availableJobs.map((j) => j.jobName),
         });
 
@@ -157,7 +158,7 @@ export async function createFaktoryWorker<GlobalContext>({
         });
 
         await faktory.work({
-          queues: [queueName],
+          queues,
           ...workerOptions,
         });
       } catch (error: any) {
