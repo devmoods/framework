@@ -25,19 +25,21 @@ export interface JobOptions {
   at?: Date | string;
 }
 
+type JobFn<Arguments, Context extends AnyJobContext> = (
+  input: Arguments,
+  ctx: Context,
+) => undefined | Promise<any>;
+
 export function createJobs<GlobalContext extends AnyJobContext>({
   queueName,
   faktory: createFactory = create,
 }: JobsOptions) {
   const faktory = createFactory();
 
-  function job<
-    Arguments extends Record<string, any>,
-    Fn extends (
-      input: Arguments,
-      ctx: GlobalContext,
-    ) => undefined | Promise<any>,
-  >(optionsOrFn: JobOptions | Fn, fnOrUndefined?: Fn) {
+  function job<Arguments>(
+    optionsOrFn: JobOptions | JobFn<Arguments, GlobalContext>,
+    fnOrUndefined?: JobFn<Arguments, GlobalContext>,
+  ) {
     const fn = typeof optionsOrFn === 'function' ? optionsOrFn : fnOrUndefined;
     const options = typeof optionsOrFn === 'function' ? {} : optionsOrFn;
     if (!fn) {
@@ -55,7 +57,7 @@ export function createJobs<GlobalContext extends AnyJobContext>({
       $job: true,
       jobName,
       options,
-      async delay(args?: Parameters<Fn>[0]) {
+      async delay(args: Parameters<JobFn<Arguments, GlobalContext>>[0]) {
         const jid = randomUUID();
         try {
           const client = await faktory.connect();
@@ -75,7 +77,10 @@ export function createJobs<GlobalContext extends AnyJobContext>({
         }
         return jid;
       },
-      async execute(args: Parameters<Fn>[0], context: GlobalContext) {
+      async execute(
+        args: Parameters<JobFn<Arguments, GlobalContext>>[0],
+        context: GlobalContext,
+      ) {
         try {
           const result = await fn(args, context);
           return result;

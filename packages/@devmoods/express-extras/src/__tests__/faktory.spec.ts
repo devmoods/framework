@@ -89,7 +89,7 @@ test('faktory worker', async () => {
   });
   await worker.start();
 
-  const jobId = await ping.delay();
+  const jobId = await ping.delay({});
 
   await promise;
   expect(fn).toHaveBeenCalledWith(jobId);
@@ -116,6 +116,7 @@ test('faktory worker work error', async () => {
       ({
         register: vi.fn(),
         connect: vi.fn().mockRejectedValue(new Error('Failed to connect')),
+        stop: vi.fn(),
       }) as unknown as FaktoryControl,
   });
 
@@ -123,6 +124,8 @@ test('faktory worker work error', async () => {
 
   expect(exit).toHaveBeenCalledWith(1);
   expect(fn).not.toHaveBeenCalled();
+
+  await worker.stop();
 });
 
 test('faktory fail to submit job', async () => {
@@ -137,6 +140,6 @@ test('faktory fail to submit job', async () => {
   const fn = vi.fn();
   const ping = jobs.job(fn);
 
-  await expect(ping.delay()).rejects.toThrow('Failed to connect');
+  await expect(ping.delay({})).rejects.toThrow('Failed to connect');
   expect(fn).not.toHaveBeenCalled();
 });

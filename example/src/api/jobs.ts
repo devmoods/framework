@@ -20,8 +20,9 @@ interface PostSlackMessageJobOptions {
   message: string;
 }
 
-export const postSlackMessageJob = jobs.job(function postSlackMessage({
-  message,
-}: PostSlackMessageJobOptions) {
-  return slack.postMessage(message);
-});
+export const postSlackMessageJob = jobs.job(
+  {},
+  function postSlackMessage({ message }: PostSlackMessageJobOptions) {
+    return slack.postMessage(message);
+  },
+);
