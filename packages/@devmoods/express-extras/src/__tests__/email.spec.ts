@@ -47,25 +47,27 @@ test('email', async () => {
 });
 
 test('createEmail missing sender name or address', () => {
-  expect(() => createEmail()).toThrow('Email: missing sender name or address');
+  expect(() => createEmail({ senderAddress: '', senderName: '' })).toThrow(
+    'Email: missing sender name or address',
+  );
 });
 
 test('createEmail missing sender address', () => {
-  expect(() => createEmail({ senderName: 'Test' })).toThrow(
+  expect(() => createEmail({ senderName: 'Test', senderAddress: '' })).toThrow(
     'Email: missing sender name or address',
   );
 });
 
 test('createEmail missing sender name', () => {
-  expect(() => createEmail({ senderAddress: 'test@example.com' })).toThrow(
-    'Email: missing sender name or address',
-  );
+  expect(() =>
+    createEmail({ senderName: '', senderAddress: 'test@example.com' }),
+  ).toThrow('Email: missing sender name or address');
 });
 
 test('createEmail empty user and pass', () => {
-  expect(() => createEmail({ user: '', pass: '' })).toThrow(
-    'Email: missing sender name or address',
-  );
+  expect(() =>
+    createEmail({ user: '', pass: '', senderAddress: '', senderName: '' }),
+  ).toThrow('Email: missing sender name or address');
 });
 
 test('createEmail user and pass', () => {
