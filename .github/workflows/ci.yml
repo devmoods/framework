@@ -10,6 +10,8 @@ jobs:
       PGPASSWORD: postgres
       PGPORT: 5432
       FAKTORY_URL: tcp://faktory:faktory@localhost:7419
+      EMAIL_SENDER_NAME: CI
+      EMAIL_SENDER_ADDRESS: ci@example.com
 
     services:
       postgres:
