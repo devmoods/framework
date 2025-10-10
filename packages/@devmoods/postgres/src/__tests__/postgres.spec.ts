@@ -269,11 +269,11 @@ test('postgres.transaction', async () => {
   expect((await postgres.all(sql`SELECT * FROM posts`)).length).toEqual(2);
 });
 
-test('postgres.logSql', async () => {
+test('postgres.printSql', async () => {
   const onLogStatement = vi.fn();
 
   await using handle = await createTestPostgres({
-    logSql: true,
+    printSql: true,
     onLogStatement,
   });
   const { postgres } = handle;

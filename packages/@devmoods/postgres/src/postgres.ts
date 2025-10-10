@@ -52,7 +52,7 @@ export interface ConnectionOptions {
     values: unknown[] | undefined,
     duration: number,
   ) => void;
-  logSql?: boolean;
+  printSql?: boolean;
 }
 
 export interface TransactionContext {
@@ -82,7 +82,7 @@ export class Connection {
       this.options.onLogStatement(text, values, duration);
     }
 
-    if (this.options.logSql) {
+    if (this.options.printSql) {
       // eslint-disable-next-line no-console
       console.log(
         `\n${formatSql(text)}\n\nValues: ${JSON.stringify(values)}\nDuration: ${duration}ms\n`,
@@ -207,7 +207,7 @@ export class Transaction extends Connection {
 export function createPostgres({
   onError,
   url = config.POSTGRES_URL,
-  logSql = config.POSTGRES_PRINT_SQL,
+  printSql = config.POSTGRES_PRINT_SQL,
   onLogStatement,
   ...postgresOptions
 }: PostgresOptions = {}) {
@@ -251,7 +251,7 @@ export function createPostgres({
       const result = await callback(
         new Connection(client, {
           onLogStatement,
-          logSql,
+          printSql,
         }),
       );
       return result;
@@ -289,7 +289,7 @@ export function createPostgres({
     const client = await getCurrentPool().connect();
     const txConnection = new Transaction(client, {
       onLogStatement,
-      logSql,
+      printSql,
     });
     try {
       await txConnection.query('BEGIN');
