@@ -15,18 +15,24 @@ export class ApiError extends Error {
   payload: AnyPayload | undefined;
 }
 
-export const BadRequest = (reason: any) =>
-  makeError(400, 'Invalid Params', { reason });
+export const BadRequest = (reason: any, options?: ErrorOptions) =>
+  makeError(400, 'Invalid Params', { reason }, options);
 
-export const Forbidden = (detail: string = '') => makeError(403, detail);
+export const Forbidden = (detail: string = '', options?: ErrorOptions) =>
+  makeError(403, detail, {}, options);
 
-export const NotFound = (detail: string = 'Could not find resource') =>
-  makeError(404, detail);
+export const NotFound = (
+  detail: string = 'Could not find resource',
+  options?: ErrorOptions,
+) => makeError(404, detail, {}, options);
 
-export const Unauthorized = (detail: string = 'Unauthorized') =>
-  makeError(401, detail);
+export const Unauthorized = (
+  detail: string = 'Unauthorized',
+  options?: ErrorOptions,
+) => makeError(401, detail, {}, options);
 
-export const Conflict = (detail: string = '') => makeError(409, detail);
+export const Conflict = (detail: string = '', options?: ErrorOptions) =>
+  makeError(409, detail, {}, options);
 
 /**
  * Create a new ApiError instance
@@ -35,8 +41,9 @@ export function makeError(
   status: number,
   detail?: string,
   payload?: AnyPayload,
+  options?: ErrorOptions,
 ) {
-  const error = new ApiError(detail || STATUS_CODES[status]);
+  const error = new ApiError(detail || STATUS_CODES[status], options);
   error.status = status;
   error.payload = payload;
   return error;
@@ -88,13 +95,13 @@ export interface ErrorHandlerOptions {
 
 function convertToAPIError(error: Error) {
   if (error instanceof IntegrityError) {
-    return Conflict(error.message);
+    return Conflict(error.message, { cause: error });
   }
   if (error instanceof DoesNotExistError) {
-    return NotFound(error.message);
+    return NotFound(error.message, { cause: error });
   }
   if (error instanceof InvalidToken) {
-    return Unauthorized(error.message);
+    return Unauthorized(error.message, { cause: error });
   }
   return error;
 }

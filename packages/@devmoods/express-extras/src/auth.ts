@@ -276,7 +276,9 @@ export function createAuth<UserModel extends AnyUser>({
           if (req.accepts('html')) {
             return res.redirect(loginUrl);
           }
-          return next(Unauthorized(`Invalid token: ${error.message}`));
+          return next(
+            Unauthorized(`Invalid token: ${error.message}`, { cause: error }),
+          );
         }
 
         /* c8 ignore next 3 */
@@ -308,14 +310,16 @@ export function createAuth<UserModel extends AnyUser>({
           if (req.accepts('html')) {
             return res.redirect(loginUrl);
           }
-          return next(Forbidden('Permission denied'));
+          return next(Forbidden('Permission denied', { cause: error }));
         }
 
         if (error instanceof InvalidToken) {
           if (req.accepts('html')) {
             return res.redirect(loginUrl);
           }
-          return next(Unauthorized(`Invalid token: ${error.message}`));
+          return next(
+            Unauthorized(`Invalid token: ${error.message}`, { cause: error }),
+          );
         }
 
         /* c8 ignore next 3 */

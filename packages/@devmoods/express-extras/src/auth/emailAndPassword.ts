@@ -77,7 +77,7 @@ export function EmailAndPasswordAuthProvider<UserModel extends AnyUser>(
           } catch (error: any) {
             logger.error(error);
             await context.jitter(timer.getDuration());
-            throw Unauthorized(error.message);
+            throw Unauthorized(error.message, { cause: error });
           }
         },
       );
@@ -101,8 +101,8 @@ export function EmailAndPasswordAuthProvider<UserModel extends AnyUser>(
 
           try {
             await context.verifyTemporaryToken(token, user);
-          } catch {
-            throw Unauthorized('Invalid token');
+          } catch (error: any) {
+            throw Unauthorized('Invalid token', { cause: error });
           }
 
           context.setCurrentUser(user);
@@ -169,7 +169,7 @@ export function EmailAndPasswordAuthProvider<UserModel extends AnyUser>(
               user: context.filterUser(user),
               error: error.message,
             });
-            throw Unauthorized('Invalid token');
+            throw Unauthorized('Invalid token', { cause: error });
           }
           context.setCurrentUser(user);
           await options.onEmailVerified?.(user);

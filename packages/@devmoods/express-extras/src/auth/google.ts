@@ -43,7 +43,7 @@ export function GoogleAuthProvider<UserModel extends AnyUser>({
       return { idToken: tokens.id_token };
     } catch (e: any) {
       logger.error(e);
-      throw Unauthorized('Invalid authorization code');
+      throw Unauthorized('Invalid authorization code', { cause: e });
     }
   };
 
@@ -111,7 +111,7 @@ export function GoogleAuthProvider<UserModel extends AnyUser>({
             await context.verifyTemporaryToken(state, null, true);
           } catch (e: any) {
             logger.error(e);
-            throw Unauthorized('Invalid state');
+            throw Unauthorized('Invalid state', { cause: e });
           }
 
           const { idToken } = await verifyAuthorizationCode(code);

@@ -152,7 +152,9 @@ export async function createUser(input: AtLeast<User, 'email' | 'password'>) {
       return getUserById(id);
     } catch (error: any) {
       if (error instanceof IntegrityError) {
-        throw Conflict('User with this email or phone number already exists');
+        throw Conflict('User with this email or phone number already exists', {
+          cause: error,
+        });
       }
       throw error;
     }
