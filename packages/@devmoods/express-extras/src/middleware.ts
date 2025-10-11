@@ -3,7 +3,6 @@ import { type ServerResponse, type IncomingMessage } from 'node:http';
 
 import { config } from '@devmoods/config';
 import { startTimer } from '@devmoods/observability';
-import { compose, type Middleware } from 'compose-middleware';
 import cookieParser from 'cookie-parser';
 import {
   type NextFunction,
@@ -16,6 +15,7 @@ import {
 import helmet from 'helmet';
 
 import { type createAuth } from './auth.js';
+import { compose, type Middleware } from './composeMiddleware.js';
 import {
   ANONYMOUS_SESSION_KEY,
   setRequestContext,

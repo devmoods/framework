@@ -2,10 +2,10 @@ import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 
 import { config } from '@devmoods/config';
-import { type Middleware } from 'compose-middleware';
 import express, { type RequestHandler } from 'express';
 import { createServer as createViteServer, type Manifest } from 'vite';
 
+import { type Middleware } from '../composeMiddleware.js';
 import { type EntryRenderFn, type SsrRenderOptions } from './types.js';
 import { generateCsrfToken } from '../csrf.js';
 import { composeMiddleware, route, useCspNonce } from '../middleware.js';
