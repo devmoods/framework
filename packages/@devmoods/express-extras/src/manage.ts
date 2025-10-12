@@ -106,10 +106,11 @@ export function registerDefaultCommands(
               path: openApiFile,
             },
             output: {
-              format: false,
+              format: null,
               path: options.output,
-              lint: false,
+              lint: null,
               tsConfigPath: resolve('./tsconfig.json'),
+              importFileExtension: '.js',
             },
             plugins: [
               {
