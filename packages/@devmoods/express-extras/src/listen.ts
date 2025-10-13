@@ -158,8 +158,9 @@ export function createExpressServer(
     options.gracePeriodMs ?? config.GRACE_PERIOD_MS,
   );
 
-  if (options.trustProxy ?? true) {
-    app.set('trust proxy', options.trustProxy);
+  const trustProxy = options.trustProxy ?? true;
+  if (trustProxy) {
+    app.set('trust proxy', trustProxy);
   }
 
   let stopping = false;

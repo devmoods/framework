@@ -10,6 +10,8 @@ test('impress()', async () => {
   const app = impress();
   await app.start();
   await app.stop();
+
+  expect(app.get('trust proxy')).toEqual(true);
 });
 
 test.each([true, false])('impress() options', async (trustProxy) => {
