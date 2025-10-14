@@ -1,6 +1,7 @@
-import { type Request as ExpressRequest } from 'express';
-
-import { BadRequest } from './errors.js';
+import {
+  type Request as ExpressRequest,
+  type Response as ExpressResponse,
+} from 'express';
 
 export function createFetchHeaders(
   requestHeaders: ExpressRequest['headers'],
@@ -23,36 +24,33 @@ export function createFetchHeaders(
   return headers;
 }
 
-export function createFetchRequest(req: ExpressRequest): Request {
-  try {
-    const origin = `${req.protocol}://${req.get('host')}`;
-    // Note: This had to take originalUrl into account for presumably vite's proxying
-    /* c8 ignore next 1 */
-    const url = new URL(req.originalUrl || req.url, origin);
+export function createFetchRequest(
+  req: ExpressRequest,
+  res: ExpressResponse,
+): Request {
+  const origin = `${req.protocol}://${req.get('host')}`;
+  /* c8 ignore next 1 */
+  const url = new URL(req.originalUrl || req.url, origin);
 
-    const controller = new AbortController();
+  let controller: AbortController | null = new AbortController();
 
-    /* c8 ignore next 3 */
-    req.on('close', () => {
-      controller.abort();
-    });
+  const init: RequestInit = {
+    method: req.method,
+    headers: createFetchHeaders(req.headers),
+    signal: controller.signal,
+  };
 
-    const init: RequestInit = {
-      method: req.method,
-      headers: createFetchHeaders(req.headers),
-      signal: controller.signal,
-    };
+  /* c8 ignore next 6 */
+  res.on('finish', () => {
+    controller = null;
+  });
+  res.on('close', () => {
+    controller?.abort();
+  });
 
-    if (req.method !== 'GET' && req.method !== 'HEAD') {
-      init.body = req.body;
-    }
-
-    return new Request(url.href, init);
-    /* c8 ignore next 7 */
-  } catch (error) {
-    if (error instanceof TypeError) {
-      throw BadRequest('Invalid request');
-    }
-    throw error;
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    init.body = req.body;
   }
+
+  return new Request(url.href, init);
 }

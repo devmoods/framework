@@ -76,7 +76,7 @@ export async function createSsrMiddleware<InitialData = unknown>({
       try {
         const nonce = useCspNonce();
 
-        const rendered = await render(createFetchRequest(req), {
+        const rendered = await render(createFetchRequest(req, res), {
           useDevServer,
           getInitialData: getInitialData || (async () => ({})),
           placeholders: `

@@ -9,17 +9,19 @@ test('createFetchRequest', async () => {
   app.use(before());
 
   let expressRequest: express.Request | null = null;
-
+  let expressResponse: express.Response | null = null;
   app.get(
     '/',
-    route((req) => {
+    route((req, res) => {
+      expressResponse = res;
       expressRequest = req;
       return 201;
     }),
   );
   app.post(
     '/',
-    route((req) => {
+    route((req, res) => {
+      expressResponse = res;
       expressRequest = req;
       return 201;
     }),
@@ -29,6 +31,7 @@ test('createFetchRequest', async () => {
 
   let fetchRequest = createFetchRequest(
     expressRequest as unknown as express.Request,
+    expressResponse as unknown as express.Response,
   );
   expect(fetchRequest.method).toEqual('GET');
   expect(fetchRequest.url).toEqual(expect.stringMatching('http://localhost:*'));
@@ -43,6 +46,7 @@ test('createFetchRequest', async () => {
 
   fetchRequest = createFetchRequest(
     expressRequest as unknown as express.Request,
+    expressResponse as unknown as express.Response,
   );
   expect(fetchRequest.method).toEqual('POST');
   expect(fetchRequest.url).toEqual(expect.stringMatching('http://localhost:*'));
