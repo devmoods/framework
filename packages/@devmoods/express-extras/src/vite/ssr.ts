@@ -3,7 +3,7 @@ import * as path from 'node:path';
 
 import { config } from '@devmoods/config';
 import express, { type RequestHandler } from 'express';
-import { createServer as createViteServer, type Manifest } from 'vite';
+import { type Manifest, type ViteDevServer } from 'vite';
 
 import { type Middleware } from '../composeMiddleware.js';
 import { type EntryRenderFn, type SsrRenderOptions } from './types.js';
@@ -44,35 +44,36 @@ export async function createSsrMiddleware<InitialData = unknown>({
 }: SsrMiddlewareOptions<InitialData> = {}): Promise<SsrMiddleware> {
   const resolve = (p: string) => path.resolve(root, p);
 
-  let vite: Awaited<ReturnType<typeof createViteServer>>;
+  let vite: ViteDevServer;
+  let render: EntryRenderFn;
+  let assetLinks: AssetLinks = { preload: '', css: '', js: '' };
 
   const middlewares: RequestHandler[] = [];
 
   if (useDevServer) {
-    vite = await createViteServer({
-      root,
-      server: { middlewareMode: true },
-      appType: 'custom',
-    });
-
+    vite = await import('vite').then((mod) =>
+      mod.createServer({
+        root,
+        server: { middlewareMode: true },
+        appType: 'custom',
+      }),
+    );
+    render = (await vite.ssrLoadModule('/src/entry-server.tsx')).render;
     middlewares.push(vite.middlewares);
   } else {
+    const result = await import(path.join(root, 'dist/server/entry-server.js'));
+    render = result.render;
+    assetLinks = await getAssetLinks(
+      resolve('dist/client/.vite/manifest.json'),
+      'src/entry-client.tsx',
+    );
+
     middlewares.push(express.static(resolve('dist/client'), { index: false }));
   }
 
   middlewares.push(
     route(async (req, res) => {
       try {
-        let render: EntryRenderFn;
-        if (useDevServer) {
-          render = (await vite.ssrLoadModule('/src/entry-server.tsx')).render;
-        } else {
-          const result = await import(
-            path.join(root, 'dist/server/entry-server.js')
-          );
-          render = result.render;
-        }
-
         const nonce = useCspNonce();
 
         const rendered = await render(createFetchRequest(req), {
@@ -98,18 +99,6 @@ export async function createSsrMiddleware<InitialData = unknown>({
           csrfToken: generateCsrfToken(req, res),
         } satisfies SsrRenderOptions);
 
-        const readManifest = async (): Promise<AssetLinks> => {
-          if (useDevServer) {
-            return { preload: '', css: '', js: '' };
-          }
-
-          const manifestPath = path.resolve(
-            root,
-            'dist/client/.vite/manifest.json',
-          );
-          return getAssetLinks(manifestPath, 'src/entry-client.tsx');
-        };
-
         let html = rendered.html;
         const context = Object.assign(
           {
@@ -121,7 +110,7 @@ export async function createSsrMiddleware<InitialData = unknown>({
             `,
           },
           rendered.context,
-          await readManifest(),
+          assetLinks,
         );
         const ssrPlaceholders = Object.fromEntries(
           Object.entries(context).map(([k, v]) => [`ssr-${k}`, v!.toString()]),
