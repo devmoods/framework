@@ -64,7 +64,7 @@ export async function createServer(enableVite: boolean = true) {
     }),
   );
 
-  app.use(before({ csrf: true }));
+  app.use(before({ csrf: true, auth }));
 
   const api = createRouter();
   app.use('/api/v1', api.getRouter());
