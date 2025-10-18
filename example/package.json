@@ -28,7 +28,7 @@
     "@devmoods/postgres": "workspace:*",
     "@devmoods/ui": "^2.11.0",
     "@zxcvbn-ts/core": "^3.0.4",
-    "arktype": "^2.1.22",
+    "arktype": "^2.1.23",
     "dotenv": "^17.2.3",
     "express": "^4.21.2",
     "react": "^19.2.0",
@@ -38,8 +38,8 @@
     "stripe": "^19.1.0"
   },
   "devDependencies": {
-    "eslint": "^9.37.0",
+    "eslint": "^9.38.0",
     "tsx": "^4.20.6",
-    "vite": "^7.1.9"
+    "vite": "^7.1.10"
   }
 }
