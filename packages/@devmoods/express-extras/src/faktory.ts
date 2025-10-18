@@ -126,6 +126,14 @@ export async function createFaktoryWorker<GlobalContext>({
     });
   }
 
+  const onSignal = async (signal: string) => {
+    logger.info('faktory worker received signal', { signal });
+  };
+
+  for (const signal of ['SIGTERM', 'SIGINT']) {
+    process.once(signal, onSignal);
+  }
+
   return {
     async start(workerOptions: WorkerOptions = {}) {
       try {
