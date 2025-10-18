@@ -1,0 +1,40 @@
+.logo {
+  font-weight: 600;
+  font-size: 28px;
+  user-select: none;
+
+  > span {
+    font-weight: 400;
+  }
+}
+
+main[data-detail-view='true'] {
+  padding: 16px;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.database-table-browser {
+  font-size: 15px;
+  flex: 1;
+
+  tr {
+    height: 40px;
+  }
+}
+
+[data-field-path='columns'] [data-bitiforms-object-fields] {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+legend[data-bitiforms-object-title] {
+  font-size: 18px;
+  font-weight: 600;
+  border-bottom: 1px solid var(--colors-gray-30);
+  padding-bottom: 4px;
+  margin-bottom: 8px;
+  margin-top: 16px;
+}

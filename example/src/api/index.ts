@@ -10,6 +10,7 @@ import {
   impress,
 } from '@devmoods/express-extras';
 import { createSsrMiddleware } from '@devmoods/express-extras/vite/ssr';
+import { admin } from '@devmoods/postgres-admin';
 
 import { auth } from './auth.js';
 import { pingJob } from './jobs.js';
@@ -65,6 +66,18 @@ export async function createServer(enableVite: boolean = true) {
   );
 
   app.use(before({ csrf: true, auth }));
+
+  app.use(
+    '/superadmin',
+    auth.protect((u) => u.isSuperuser),
+    admin({
+      postgres,
+      basename: '/superadmin',
+      uiOptions: {
+        title: 'Super admin',
+      },
+    }),
+  );
 
   const api = createRouter();
   app.use('/api/v1', api.getRouter());

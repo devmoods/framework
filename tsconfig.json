@@ -10,7 +10,7 @@
     "module": "NodeNext",
     "moduleDetection": "force",
     "strict": true,
-    "jsx": "preserve",
+    "jsx": "react-jsx",
     "verbatimModuleSyntax": true,
     "skipLibCheck": true,
     "types": ["vitest/globals"]

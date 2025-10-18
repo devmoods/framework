@@ -1,0 +1,80 @@
+import { createFetch } from '@devmoods/fetch';
+
+import { type GetTablesApiResponse, type UnknownTableRow } from '../types.js';
+
+const fetch = createFetch({
+  getRootUrl: () =>
+    `/${document.querySelector('meta[name="x-basename"]')?.getAttribute('content')}/api`,
+  headers: {
+    'X-CSRF-Token':
+      document
+        .querySelector('meta[name="csrf-token"]')
+        ?.getAttribute('content') ?? '',
+  },
+});
+
+export async function fetchTables() {
+  return fetch<GetTablesApiResponse>('/tables');
+}
+
+export async function fetchTableRows<Data extends UnknownTableRow>(
+  tableId: string,
+  order: (keyof Data & string)[],
+  limit: number,
+  page: number,
+  search: string,
+) {
+  const searchParams = new URLSearchParams();
+  for (const o of order) {
+    searchParams.append('order', o);
+  }
+  searchParams.append('limit', limit.toString());
+  searchParams.append('page', page.toString());
+  if (search) {
+    searchParams.append('search', search);
+  }
+  return fetch<Data[]>(`/tables/${tableId}?${searchParams.toString()}`);
+}
+
+export async function fetchTableRow<Data extends UnknownTableRow>(
+  tableId: string,
+  pk: string | number,
+) {
+  return fetch<Data[]>(`/tables/${tableId}/${pk}`);
+}
+
+export async function deleteTableRow(tableId: string, pk: string | number) {
+  return fetch<undefined>(`/tables/${tableId}/${pk}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function createTableRow<Data extends UnknownTableRow>(
+  tableId: string,
+  data: Data,
+) {
+  return fetch<Data>(`/tables/${tableId}`, {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+export async function updateTableRow<Data extends UnknownTableRow>(
+  tableId: string,
+  pk: string | number,
+  data: Data,
+) {
+  return fetch<Data>(`/tables/${tableId}/${pk}`, {
+    method: 'PUT',
+    body: JSON.stringify(data),
+  });
+}
+
+export async function fetchForeignKeyOptions(
+  foreignTable: string,
+  foreignColumn: string,
+) {
+  return fetch<UnknownTableRow[]>(
+    `/tables/${foreignTable}/suggestions/${foreignColumn}`,
+  );
+}

@@ -1,0 +1,143 @@
+import { useToast } from '@devmoods/ui';
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+  useSuspenseQuery,
+} from '@tanstack/react-query';
+
+import {
+  createTableRow,
+  deleteTableRow,
+  fetchForeignKeyOptions,
+  fetchTableRow,
+  fetchTableRows,
+  fetchTables,
+  updateTableRow,
+} from './api.client.js';
+import { type TableDefinition, type UnknownTableRow } from '../types.js';
+
+export interface Database {
+  databaseName: string;
+  tables: Record<string, TableDefinition>;
+  tableIds: string[];
+  rowCounts: Record<string, number>;
+}
+
+export function useDatabase() {
+  return useSuspenseQuery({
+    queryKey: ['database'],
+    queryFn: async () => {
+      const response = await fetchTables();
+      const tableIds: string[] = [];
+      const tables: Record<string, TableDefinition> = {};
+
+      for (const table of response.jsonData?.tables ?? []) {
+        tableIds.push(table.tableName);
+        tables[table.tableName] = table;
+      }
+
+      return {
+        tableIds,
+        tables,
+        rowCounts: response.jsonData?.rowCounts ?? {},
+        databaseName: response.jsonData?.databaseName ?? 'unknown',
+      } as Database;
+    },
+  });
+}
+
+interface UseTableRowsOptions {
+  order: string[];
+  page: number;
+  limit: number;
+  search: string;
+}
+
+export function useTableRows(
+  tableId: string,
+  { order, limit, page, search }: UseTableRowsOptions,
+) {
+  return useSuspenseQuery({
+    queryKey: ['tables', tableId, { order, limit, page, search }],
+    queryFn: () =>
+      fetchTableRows(tableId, order, limit, page, search).then(
+        (r) => r.jsonData!,
+      ),
+  });
+}
+
+export function useUpdateTableRowMutation(tableId: string) {
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  return useMutation({
+    mutationFn: async ({
+      pk,
+      data,
+    }: {
+      pk: string | number | null;
+      data: UnknownTableRow;
+    }) => {
+      if (pk == null) {
+        return createTableRow(tableId, data);
+      }
+      return updateTableRow(tableId, pk, data);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['tables', tableId] });
+    },
+    onError: () => {
+      toast({
+        title: 'Failed to update row',
+        description: '',
+        intent: 'error',
+      });
+    },
+  });
+}
+
+export function useDeleteTableRowMutation(tableId: string) {
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  return useMutation({
+    mutationFn: (pk: string | number) => deleteTableRow(tableId, pk),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['tables', tableId] });
+    },
+    onError: () => {
+      toast({
+        title: 'Failed to delete row',
+        description: '',
+        intent: 'error',
+      });
+    },
+  });
+}
+
+export function useTableRowData(
+  tableId: string,
+  pk: string | number | null | undefined,
+) {
+  return useSuspenseQuery({
+    queryKey: ['tables', tableId, 'rows', pk],
+    queryFn: () => {
+      if (pk == null) {
+        return {};
+      }
+      return fetchTableRow(tableId, pk).then((r) => r.jsonData);
+    },
+  });
+}
+
+export function useForeignKeyOptions(
+  foreignTable: string,
+  foreignColumn: string,
+) {
+  return useQuery({
+    queryKey: ['foreign-key-options', foreignTable, foreignColumn],
+    queryFn: () =>
+      fetchForeignKeyOptions(foreignTable, foreignColumn).then(
+        (r) => r.jsonData,
+      ),
+  });
+}
