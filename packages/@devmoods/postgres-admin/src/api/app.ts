@@ -25,6 +25,7 @@ import { type UnknownTableRow } from '../types.js';
 export interface AdminRouterOptions {
   postgres?: ReturnType<typeof createPostgres>;
   basename?: string;
+  indexHtml?: string;
   uiOptions?: AdminUIOptions;
 }
 
@@ -35,6 +36,7 @@ export interface AdminUIOptions {
 export function createRouter({
   postgres: defaultPostgres,
   basename = '/admin',
+  indexHtml = 'node_modules/@devmoods/postgres-admin/dist/client/_index.html',
   uiOptions = {},
 }: AdminRouterOptions) {
   const postgres = defaultPostgres ?? createPostgres();
@@ -336,10 +338,7 @@ export function createRouter({
   app.get(
     '*',
     route(async (req, res) => {
-      const content = await fs.readFile(
-        'node_modules/@devmoods/postgres-admin/dist/client/_index.html',
-        'utf-8',
-      );
+      const content = await fs.readFile(indexHtml, 'utf-8');
       return content
         .replace(/{{ csrf_token }}/g, generateCsrfToken(req, res))
         .replace(/{{ basename }}/g, basename.slice(1))
