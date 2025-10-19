@@ -259,6 +259,9 @@ importers:
 
   packages/@devmoods/postgres-admin:
     dependencies:
+      '@devmoods/config':
+        specifier: workspace:*
+        version: link:../config
       '@devmoods/express-extras':
         specifier: workspace:*
         version: link:../express-extras
