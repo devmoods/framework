@@ -1,3 +1,3 @@
-import { createRouter } from './api/app.js';
+import { createAdminRouter } from './api/app.js';
 
-export const admin = createRouter;
+export const admin = createAdminRouter;

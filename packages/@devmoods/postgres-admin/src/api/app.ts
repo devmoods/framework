@@ -6,12 +6,12 @@ import {
   createPostgres,
   generateCsrfToken,
   joinStatements,
-  route,
   sql,
   type SqlStatement,
-  validateQuery,
+  staticMiddleware,
+  createRouter,
 } from '@devmoods/express-extras';
-import express from 'express';
+import { type } from 'arktype';
 
 import { getTable, readTables } from './structure.js';
 import {
@@ -33,84 +33,77 @@ export interface AdminUIOptions {
   title?: string;
 }
 
-export function createRouter({
+export function createAdminRouter({
   postgres: defaultPostgres,
   basename = '/admin',
   indexHtml = 'node_modules/@devmoods/postgres-admin/dist/client/_index.html',
   uiOptions = {},
 }: AdminRouterOptions) {
   const postgres = defaultPostgres ?? createPostgres();
-  const app = express.Router();
+  const router = createRouter();
+
   if (!basename.startsWith('/')) {
     throw new Error(`Option 'basename' must start with a slash /`);
   }
-  app.get(
-    '/api/tables',
-    route(async () => {
-      const { databaseName, tables } = await readTables();
-      const rowCounts = Object.fromEntries(
-        await Promise.all(
-          tables.map(async (table) => {
-            return [
-              table.tableName,
-              await postgres
-                .get<{
-                  count: string;
-                }>(sql`SELECT COUNT(*) FROM ${sql.identifier(table.tableName)}`)
-                .then((r) => +r.count),
-            ];
-          }),
-        ),
-      );
-      return {
-        databaseName,
-        tables,
-        rowCounts,
-      };
-    }),
+
+  const unknownTableRow = type(
+    'Record<string, string | number | boolean | null>',
   );
 
-  app.get(
-    '/api/tables/:table/suggestions/:column',
-    route(async (req) => {
-      const table = stripIdentifier(req.params.table);
-      const definition = await getTable(table);
-      const column = stripIdentifier(req.params.column);
+  router.get('/api/tables', {}, async () => {
+    const { databaseName, tables } = await readTables();
+    const rowCounts = Object.fromEntries(
+      await Promise.all(
+        tables.map(async (table) => {
+          return [
+            table.tableName,
+            await postgres
+              .get<{
+                count: string;
+              }>(sql`SELECT COUNT(*) FROM ${sql.identifier(table.tableName)}`)
+              .then((r) => +r.count),
+          ];
+        }),
+      ),
+    );
+    return {
+      databaseName,
+      tables,
+      rowCounts,
+    };
+  });
 
-      if (!definition.columnNames.includes(column)) {
-        throw BadRequest(
-          `Invalid column ${column}. Must be one of: ${definition.columnNames.join(', ')}`,
-        );
-      }
+  router.get('/api/tables/:table/suggestions/:column', {}, async (req) => {
+    const table = stripIdentifier(req.params.table);
+    const definition = await getTable(table);
+    const column = stripIdentifier(req.params.column);
 
-      const statement = sql`
+    if (!definition.columnNames.includes(column)) {
+      throw BadRequest(
+        `Invalid column ${column}. Must be one of: ${definition.columnNames.join(', ')}`,
+      );
+    }
+
+    const statement = sql`
         SELECT DISTINCT ${sql.identifier(column)}, *
         FROM ${sql.identifier(table)}
         LIMIT 500
       `;
 
-      return postgres.all(statement);
-    }),
-  );
+    return postgres.all(statement);
+  });
 
-  app.get(
+  router.get(
     '/api/tables/:table',
-    validateQuery({
-      type: 'object',
-      properties: {
-        order: {
-          oneOf: [
-            { type: 'string' },
-            { type: 'array', items: { type: 'string' } },
-          ],
-        },
-        limit: { type: 'number', minimum: 1, maximum: 1000 },
-        page: { type: 'number' },
-        search: { type: 'string' },
-      },
-      required: [],
-    }),
-    route(async (req) => {
+    {
+      query: type({
+        order: 'string|string[]?',
+        limit: 'string.numeric?',
+        page: 'string.numeric?',
+        search: 'string?',
+      }),
+    },
+    async (req) => {
       const table = stripIdentifier(req.params.table);
       const orders = queryParamToArray(req.query.order);
       const limit = parseInt((req.query.limit ?? '50') as string);
@@ -213,36 +206,34 @@ export function createRouter({
       statement.append(sql` LIMIT ${limit} OFFSET ${limit * (page - 1)}`);
 
       return await postgres.all<UnknownTableRow>(statement);
-    }),
+    },
   );
 
-  app.get(
-    '/api/tables/:table/:pk',
-    route(async (req) => {
-      const table = stripIdentifier(req.params.table);
-      const definition = await getTable(table);
-      const primaryKey = definition.primaryKey;
+  router.get('/api/tables/:table/:pk', {}, async (req) => {
+    const table = stripIdentifier(req.params.table);
+    const definition = await getTable(table);
+    const primaryKey = definition.primaryKey;
 
-      if (!primaryKey) {
-        throw BadRequest(`Table ${table} has no primary key`);
-      }
+    if (!primaryKey) {
+      throw BadRequest(`Table ${table} has no primary key`);
+    }
 
-      const statement = sql`
+    const statement = sql`
         SELECT *
         FROM ${sql.identifier(table)}
         WHERE ${sql.identifier(primaryKey)} = ${req.params.pk}
       `;
 
-      return postgres.first<UnknownTableRow>(statement);
-    }),
-  );
+    return postgres.first<UnknownTableRow>(statement);
+  });
 
   /**
    * Create a new row in the table.
    */
-  app.post(
+  router.post(
     '/api/tables/:table',
-    route<UnknownTableRow>(async (req) => {
+    { request: unknownTableRow },
+    async (req) => {
       const table = stripIdentifier(req.params.table);
       const definition = await getTable(table);
       const primaryKey = definition.primaryKey;
@@ -259,15 +250,16 @@ export function createRouter({
       `;
 
       return postgres.first(statement);
-    }),
+    },
   );
 
   /**
    * Update a row in the table.
    */
-  app.put(
+  router.put(
     '/api/tables/:table/:pk',
-    route<UnknownTableRow>(async (req) => {
+    { request: unknownTableRow },
+    async (req) => {
       const table = stripIdentifier(req.params.table);
       const pk = req.params.pk;
       const definition = await getTable(table);
@@ -281,7 +273,7 @@ export function createRouter({
         ['updated_at', 'modified_time'].includes(c),
       );
 
-      const data = {
+      const data: Record<string, any> = {
         ...req.body,
       };
 
@@ -303,48 +295,42 @@ export function createRouter({
           RETURNING *
         `);
       });
-    }),
+    },
   );
 
-  app.delete(
-    '/api/tables/:table/:pk',
-    route(async (req) => {
-      const table = stripIdentifier(req.params.table);
-      const pk = parseInt(req.params.pk);
-      const definition = await getTable(table);
-      const primaryKey = definition.primaryKey;
+  router.delete('/api/tables/:table/:pk', {}, async (req) => {
+    const table = stripIdentifier(req.params.table);
+    const pk = parseInt(req.params.pk);
+    const definition = await getTable(table);
+    const primaryKey = definition.primaryKey;
 
-      if (!primaryKey) {
-        throw BadRequest(`Table ${table} has no primary key`);
-      }
+    if (!primaryKey) {
+      throw BadRequest(`Table ${table} has no primary key`);
+    }
 
-      const statement = sql`
+    const statement = sql`
         DELETE FROM ${sql.identifier(table)}
         WHERE ${sql.identifier(primaryKey)} = ${pk}
       `;
 
-      await postgres.query(statement);
+    await postgres.query(statement);
 
-      return 204;
-    }),
-  );
+    return 204;
+  });
 
-  app.use(
-    express.static(
+  router.use(
+    staticMiddleware(
       path.resolve('node_modules/@devmoods/postgres-admin/dist/client'),
     ),
   );
 
-  app.get(
-    '*',
-    route(async (req, res) => {
-      const content = await fs.readFile(indexHtml, 'utf-8');
-      return content
-        .replace(/{{ csrf_token }}/g, generateCsrfToken(req, res))
-        .replace(/{{ basename }}/g, basename.slice(1))
-        .replace(/{{ title }}/g, uiOptions.title ?? 'Posterboi');
-    }),
-  );
+  router.get('*', {}, async (req, res) => {
+    const content = await fs.readFile(indexHtml, 'utf-8');
+    return content
+      .replace(/{{ csrf_token }}/g, generateCsrfToken(req as any, res))
+      .replace(/{{ basename }}/g, basename.slice(1))
+      .replace(/{{ title }}/g, uiOptions.title ?? 'Posterboi');
+  });
 
-  return app;
+  return router.getRouter();
 }

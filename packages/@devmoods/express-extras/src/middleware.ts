@@ -11,6 +11,7 @@ import {
   type Response,
   json as jsonParser,
   urlencoded as urlencodedParser,
+  static as staticMiddleware,
 } from 'express';
 import helmet from 'helmet';
 
@@ -385,3 +386,5 @@ export function withTransaction(wrapper: {
     }
   };
 }
+
+export { staticMiddleware };
