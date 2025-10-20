@@ -298,9 +298,6 @@ importers:
       dotenv:
         specifier: ^17.2.3
         version: 17.2.3
-      express:
-        specifier: ^4.21.2
-        version: 4.21.2
       pg-structure:
         specifier: ^7.15.3
         version: 7.15.3
@@ -328,9 +325,6 @@ importers:
       vite:
         specifier: ^7.1.10
         version: 7.1.10(@types/node@24.8.1)(jiti@2.6.1)(sass@1.93.2)(tsx@4.20.6)(yaml@2.8.1)
-      vitest:
-        specifier: ^3.2.4
-        version: 3.2.4(@types/node@24.8.1)(jiti@2.6.1)(sass@1.93.2)(tsx@4.20.6)(yaml@2.8.1)
       zustand:
         specifier: ^5.0.8
         version: 5.0.8(@types/react@19.2.2)(react@19.2.0)(use-sync-external-store@1.6.0(react@19.2.0))
