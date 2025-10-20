@@ -27,6 +27,7 @@
   "pnpm": {
     "onlyBuiltDependencies": [
       "@sentry-internal/node-cpu-profiler",
+      "@sentry-internal/node-native-stacktrace",
       "argon2",
       "bcrypt",
       "esbuild"
