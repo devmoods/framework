@@ -169,7 +169,7 @@ test('decodeAccessToken()', async () => {
 test('decodeAccessToken() wrong secret', async () => {
   const { token } = await createAccessToken({ foo: 'bar' }, '1', 'f00');
   await expect(decodeAccessToken(token, 'b4r')).rejects.toThrow(
-    'Failed to decode auth token: invalid signature',
+    'Failed to decode auth token: signature verification failed',
   );
 });
 

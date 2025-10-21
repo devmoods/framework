@@ -1,6 +1,6 @@
 import { config } from '@devmoods/config';
 import { type Response, type Request } from 'express';
-import jwt from 'jsonwebtoken';
+import { SignJWT, jwtVerify } from 'jose';
 import { v4 } from 'uuid';
 
 import { InvalidToken } from './errors.js';
@@ -28,22 +28,6 @@ export function createTokenResponse(accessToken: AccessToken) {
 
 export type AccessToken = Awaited<ReturnType<typeof createAccessToken>>;
 
-function jwtSignAsync(
-  payload: any,
-  secret: string,
-  options: jwt.SignOptions,
-): Promise<string> {
-  return new Promise((resolve, reject) => {
-    jwt.sign(payload, secret, options, (err, token) => {
-      /* c8 ignore next 3 */
-      if (err) {
-        reject(err);
-      }
-      resolve(token!);
-    });
-  });
-}
-
 /**
  * Returns a signed JWT token.
  */
@@ -53,24 +37,15 @@ export async function createAccessToken(
   secret = config.AUTH_JWT_SECRET,
 ) {
   const expiresIn = config.AUTH_TOKEN_EXPIRES;
-  const token = await jwtSignAsync({ v: version, ...payload }, secret, {
-    expiresIn,
-  });
-  return { token, tokenType: 'Bearer' as const, expiresIn };
-}
+  const secretKey = new TextEncoder().encode(secret);
 
-function jwtVerifyAsync(
-  token: string,
-  secret: string,
-): Promise<string | jwt.JwtPayload | undefined> {
-  return new Promise((resolve, reject) => {
-    jwt.verify(token, secret, (err, decoded) => {
-      if (err) {
-        reject(err);
-      }
-      resolve(decoded);
-    });
-  });
+  const token = await new SignJWT({ v: version, ...payload })
+    .setProtectedHeader({ alg: 'HS256' })
+    .setExpirationTime(`${expiresIn}s`)
+    .setIssuedAt(new Date())
+    .sign(secretKey);
+
+  return { token, tokenType: 'Bearer' as const, expiresIn };
 }
 
 /**
@@ -81,12 +56,9 @@ export async function decodeAccessToken(
   secret = config.AUTH_JWT_SECRET,
 ) {
   try {
-    const decoded = await jwtVerifyAsync(token.trim(), secret);
-    /* c8 ignore next 3 */
-    if (typeof decoded === 'string') {
-      throw new Error('decoded value not an object');
-    }
-    return { ...decoded };
+    const secretKey = new TextEncoder().encode(secret);
+    const { payload } = await jwtVerify(token.trim(), secretKey);
+    return { ...payload };
   } catch (error: any) {
     throw new InvalidToken(`Failed to decode auth token: ${error.message}`, {
       cause: error,

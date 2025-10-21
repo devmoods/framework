@@ -128,7 +128,7 @@ test.each(['application/json', 'text/html'])('auth/google', async (accept) => {
   );
 
   vi.spyOn(OAuth2Client.prototype, 'getToken').mockResolvedValue({
-    tokens: { id_token: createAccessToken({}).token },
+    tokens: { id_token: (await createAccessToken({})).token },
   } as any);
 
   vi.spyOn(OAuth2Client.prototype, 'verifyIdToken').mockResolvedValue({
@@ -175,7 +175,7 @@ test.each(['application/json', 'text/html'])('auth/google', async (accept) => {
   );
 
   vi.spyOn(OAuth2Client.prototype, 'getToken').mockResolvedValue({
-    tokens: { id_token: createAccessToken({}).token },
+    tokens: { id_token: (await createAccessToken({})).token },
   } as any);
 
   vi.spyOn(OAuth2Client.prototype, 'verifyIdToken').mockResolvedValue({

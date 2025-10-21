@@ -248,7 +248,7 @@ export function createAuth<UserModel extends AnyUser>({
 
         let user: UserModel;
         try {
-          user = await getUserById(decoded.uid);
+          user = await getUserById(decoded.uid as string);
           if (!user) {
             throw new Error('getUserById returned an empty result');
           }
