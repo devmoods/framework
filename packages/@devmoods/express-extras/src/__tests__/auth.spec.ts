@@ -147,17 +147,18 @@ test.each(['application/json', 'text/html'])(
 
 test('createAccessToken()', async () => {
   vi.useFakeTimers();
-  const first = createAccessToken({});
+  const first = await createAccessToken({});
   vi.advanceTimersByTime(1000);
-  const second = createAccessToken({});
+  const second = await createAccessToken({});
 
   expect(first).not.toEqual(second);
   vi.useRealTimers();
 });
 
-test('decodeAccessToken()', () => {
-  const { token } = createAccessToken({ foo: 'bar' });
-  expect(decodeAccessToken(token)).toEqual({
+test('decodeAccessToken()', async () => {
+  const { token } = await createAccessToken({ foo: 'bar' });
+
+  await expect(decodeAccessToken(token)).resolves.toEqual({
     exp: expect.any(Number),
     foo: 'bar',
     iat: expect.any(Number),
@@ -165,9 +166,9 @@ test('decodeAccessToken()', () => {
   });
 });
 
-test('decodeAccessToken() wrong secret', () => {
-  const { token } = createAccessToken({ foo: 'bar' }, '1', 'f00');
-  expect(() => decodeAccessToken(token, 'b4r')).toThrow(
+test('decodeAccessToken() wrong secret', async () => {
+  const { token } = await createAccessToken({ foo: 'bar' }, '1', 'f00');
+  await expect(decodeAccessToken(token, 'b4r')).rejects.toThrow(
     'Failed to decode auth token: invalid signature',
   );
 });

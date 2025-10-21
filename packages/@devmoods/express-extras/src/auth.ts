@@ -85,7 +85,7 @@ export function createAuth<UserModel extends AnyUser>({
     user: UserModel,
     isRefresh: boolean = false,
   ) => {
-    const accessToken = createAccessToken(
+    const accessToken = await createAccessToken(
       { uid: user.id },
       sessionTokenVersion,
     );
@@ -239,7 +239,7 @@ export function createAuth<UserModel extends AnyUser>({
           throw new InvalidToken('session token expired');
         }
 
-        const decoded = decodeAccessToken(token);
+        const decoded = await decodeAccessToken(token);
 
         if (decoded.v !== sessionTokenVersion) {
           await logout(req, res);

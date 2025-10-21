@@ -26,32 +26,62 @@ export function createTokenResponse(accessToken: AccessToken) {
   ] as const;
 }
 
-export type AccessToken = ReturnType<typeof createAccessToken>;
+export type AccessToken = Awaited<ReturnType<typeof createAccessToken>>;
+
+function jwtSignAsync(
+  payload: any,
+  secret: string,
+  options: jwt.SignOptions,
+): Promise<string> {
+  return new Promise((resolve, reject) => {
+    jwt.sign(payload, secret, options, (err, token) => {
+      /* c8 ignore next 3 */
+      if (err) {
+        reject(err);
+      }
+      resolve(token!);
+    });
+  });
+}
 
 /**
  * Returns a signed JWT token.
  */
-export function createAccessToken(
+export async function createAccessToken(
   payload: any,
   version: string = '1',
   secret = config.AUTH_JWT_SECRET,
 ) {
   const expiresIn = config.AUTH_TOKEN_EXPIRES;
-  const token = jwt.sign({ v: version, ...payload }, secret, {
+  const token = await jwtSignAsync({ v: version, ...payload }, secret, {
     expiresIn,
   });
   return { token, tokenType: 'Bearer' as const, expiresIn };
 }
 
+function jwtVerifyAsync(
+  token: string,
+  secret: string,
+): Promise<string | jwt.JwtPayload | undefined> {
+  return new Promise((resolve, reject) => {
+    jwt.verify(token, secret, (err, decoded) => {
+      if (err) {
+        reject(err);
+      }
+      resolve(decoded);
+    });
+  });
+}
+
 /**
  * Decode the given JWT token.
  */
-export function decodeAccessToken(
+export async function decodeAccessToken(
   token: string,
   secret = config.AUTH_JWT_SECRET,
 ) {
   try {
-    const decoded = jwt.verify(token.trim(), secret);
+    const decoded = await jwtVerifyAsync(token.trim(), secret);
     /* c8 ignore next 3 */
     if (typeof decoded === 'string') {
       throw new Error('decoded value not an object');
