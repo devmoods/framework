@@ -48,7 +48,7 @@ export type TypedRequestHandler<
     any,
     RequestBodySchema extends StandardSchemaV1<any>
       ? StandardSchemaV1.InferOutput<RequestBodySchema>
-      : object,
+      : unknown,
     RequestQuery extends StandardSchemaV1<any>
       ? StandardSchemaV1.InferOutput<RequestQuery>
       : Record<string, string | string[]>

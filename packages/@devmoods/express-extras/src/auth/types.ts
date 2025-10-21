@@ -57,12 +57,7 @@ export interface AuthProviderContext<UserModel extends AnyUser> {
   ): Promise<string>;
   middleware: (options?: AuthMiddlewareOptions<UserModel>) => RequestHandler;
   login: (
-    req: Request<
-      any,
-      any,
-      unknown,
-      Record<string, string | string[]> | qs.ParsedQs
-    >,
+    req: Request,
     res: Response,
     user: UserModel,
     isRefresh?: boolean,
