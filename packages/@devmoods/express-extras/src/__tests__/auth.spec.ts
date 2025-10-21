@@ -1,6 +1,6 @@
 import * as crypto from 'node:crypto';
 
-import express, { type Request } from 'express';
+import express from 'express';
 
 import {
   checkIfPasswordsMatch,
@@ -48,7 +48,7 @@ test.each(['application/json', 'text/html'])(
             },
             async (req, res) => {
               const user = await options.getOrCreateUserById(req.body.id);
-              return context.login(req as Request, res, user);
+              return context.login(req, res, user);
             },
           );
         },

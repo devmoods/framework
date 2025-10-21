@@ -1,5 +1,4 @@
 import { DoesNotExistError } from '@devmoods/postgres';
-import { type Request } from 'express';
 
 import { createTokenResponse } from './token.js';
 import { type AnyUser, type AuthProvider } from './types.js';
@@ -64,7 +63,7 @@ export function PasswordlessAuthProvider<UserModel extends AnyUser>(
           const user = await context.getUserById(uid);
           await verify(tokenValue, user);
 
-          const accessToken = await context.login(req as Request, res, user);
+          const accessToken = await context.login(req, res, user);
           logger.info('passwordless login', { tokenType, uid: user.id });
 
           if (req.accepts('html')) {

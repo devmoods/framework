@@ -45,10 +45,10 @@ export type TypedRequestHandler<
 > = (
   req: Request<
     Params,
-    never,
+    any,
     RequestBodySchema extends StandardSchemaV1<any>
       ? StandardSchemaV1.InferOutput<RequestBodySchema>
-      : unknown,
+      : object,
     RequestQuery extends StandardSchemaV1<any>
       ? StandardSchemaV1.InferOutput<RequestQuery>
       : Record<string, string | string[]>

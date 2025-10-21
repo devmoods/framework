@@ -1,6 +1,5 @@
 import { config } from '@devmoods/config';
 import { type } from 'arktype';
-import { type Request } from 'express';
 import { OAuth2Client } from 'google-auth-library';
 
 import { BadRequest, Unauthorized } from '../errors.js';
@@ -128,11 +127,7 @@ export function GoogleAuthProvider<UserModel extends AnyUser>({
             fullName: payload.name!,
           });
 
-          const accessToken = await context.login(
-            req as unknown as Request,
-            res,
-            user,
-          );
+          const accessToken = await context.login(req, res, user);
           logger.info('google-login', { email: user.email });
 
           if (req.accepts('html')) {

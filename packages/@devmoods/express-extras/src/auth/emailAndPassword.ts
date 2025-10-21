@@ -1,7 +1,6 @@
 import { startTimer } from '@devmoods/observability';
 import argon2 from 'argon2';
 import bcrypt from 'bcrypt';
-import { type Request } from 'express';
 
 import { createTokenResponse, tokenSchema } from './token.js';
 import { type AnyUser, type AuthProvider } from './types.js';
@@ -70,7 +69,7 @@ export function EmailAndPasswordAuthProvider<UserModel extends AnyUser>(
               checkIfPasswordsMatch(realPassword, password),
             );
 
-            const accessToken = await context.login(req as Request, res, user);
+            const accessToken = await context.login(req, res, user);
             await context.jitter(timer.getDuration());
             logger.info('access token created');
             return createTokenResponse(accessToken);
