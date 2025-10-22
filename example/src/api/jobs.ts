@@ -1,5 +1,6 @@
 import { type SendEmailOptions, getLogger } from '@devmoods/express-extras';
 import { delay } from '@devmoods/fetch';
+import type Stripe from 'stripe';
 
 import { email, jobs, slack } from './setup.js';
 
@@ -25,5 +26,21 @@ export const postSlackMessageJob = jobs.job(
   {},
   function postSlackMessage({ message }: PostSlackMessageJobOptions) {
     return slack.postMessage(message);
+  },
+);
+
+export const processStripeWebhookJob = jobs.job(
+  async function processStripeWebhookJob(event: Stripe.Event) {
+    const { updateStripeSubscription } = await import('./subscriptions.js');
+
+    const { customer: customerId } = event?.data?.object as {
+      customer: string | null;
+    };
+
+    if (typeof customerId !== 'string') {
+      return;
+    }
+
+    return updateStripeSubscription(customerId);
   },
 );

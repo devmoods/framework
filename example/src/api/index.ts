@@ -13,14 +13,11 @@ import { createSsrMiddleware } from '@devmoods/express-extras/vite/ssr';
 import { admin } from '@devmoods/postgres-admin';
 
 import { auth } from './auth.js';
-import { pingJob } from './jobs.js';
+import { pingJob, processStripeWebhookJob } from './jobs.js';
 import { router as reviewsRouter } from './reviews.js';
 import { eventStream, postgres, redis } from './setup.js';
 import { createStripeWebhookRouter } from './stripe.js';
-import {
-  router as subscriptionsRouter,
-  updateStripeSubscription,
-} from './subscriptions.js';
+import { router as subscriptionsRouter } from './subscriptions.js';
 import { router as usersRouter, filterUser } from './users.js';
 
 export async function createServer(enableVite: boolean = true) {
@@ -59,16 +56,8 @@ export async function createServer(enableVite: boolean = true) {
     '/webhooks/stripe',
     before({ json: false }),
     createStripeWebhookRouter({
-      onEvent(event) {
-        const { customer: customerId } = event?.data?.object as {
-          customer: string | null;
-        };
-
-        if (typeof customerId !== 'string') {
-          return;
-        }
-
-        return updateStripeSubscription(customerId);
+      async onEvent(event) {
+        await processStripeWebhookJob.delay(event);
       },
     }),
   );
