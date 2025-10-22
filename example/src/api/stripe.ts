@@ -19,7 +19,7 @@ export function getStripe() {
 }
 
 interface StripeWebhookRouterOptions {
-  onEvent: (customerId: string, event: Stripe.Event) => Promise<void>;
+  onEvent: (event: Stripe.Event) => Promise<void> | void;
 }
 
 export function createStripeWebhookRouter({
@@ -41,7 +41,7 @@ export function createStripeWebhookRouter({
         throw BadRequest('Invalid signature');
       }
 
-      let event: Stripe.Event;
+      let event: Stripe.Event | null = null;
 
       try {
         event = stripe.webhooks.constructEvent(
@@ -52,7 +52,7 @@ export function createStripeWebhookRouter({
         await processEvent(event);
         logger.info('stripe webhook processed', { event });
       } catch (err: any) {
-        logger.error(err);
+        logger.error(err, 'failed to process stripe webhook', { event });
         throw err;
       }
 
@@ -88,17 +88,7 @@ export function createStripeWebhookRouter({
       return;
     }
 
-    const { customer: customerId } = event?.data?.object as {
-      customer: string;
-    };
-
-    if (typeof customerId !== 'string') {
-      throw new Error(
-        `Stripe customer ID isn't string.\nEvent type: ${event.type}`,
-      );
-    }
-
-    await onEvent(customerId, event);
+    await onEvent(event);
   }
 
   return stripeWebhookRouter.getRouter();

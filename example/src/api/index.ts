@@ -59,7 +59,15 @@ export async function createServer(enableVite: boolean = true) {
     '/webhooks/stripe',
     before({ json: false }),
     createStripeWebhookRouter({
-      onEvent(customerId) {
+      onEvent(event) {
+        const { customer: customerId } = event?.data?.object as {
+          customer: string | null;
+        };
+
+        if (typeof customerId !== 'string') {
+          return;
+        }
+
         return updateStripeSubscription(customerId);
       },
     }),
