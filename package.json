@@ -14,7 +14,7 @@
     "publish": "lerna publish from-package"
   },
   "devDependencies": {
-    "@devmoods/eslint-config": "^2.14.0",
+    "@devmoods/eslint-config": "^2.15.0",
     "@types/node": "24.9.2",
     "@vitest/coverage-v8": "^4.0.6",
     "eslint": "^9.39.0",

@@ -13,8 +13,8 @@ importers:
         version: 9.0.0(@types/node@24.9.2)
     devDependencies:
       '@devmoods/eslint-config':
-        specifier: ^2.14.0
-        version: 2.14.0(@typescript-eslint/utils@8.46.2(eslint@9.39.0(jiti@2.6.1))(typescript@5.9.3))(eslint-import-resolver-node@0.3.9)(jiti@2.6.1)(prettier@3.6.2)(typescript@5.9.3)
+        specifier: ^2.15.0
+        version: 2.15.0(@typescript-eslint/utils@8.46.2(eslint@9.39.0(jiti@2.6.1))(typescript@5.9.3))(eslint-import-resolver-node@0.3.9)(jiti@2.6.1)(prettier@3.6.2)(typescript@5.9.3)
       '@types/node':
         specifier: 24.9.2
         version: 24.9.2
@@ -58,8 +58,8 @@ importers:
         specifier: workspace:*
         version: link:../packages/@devmoods/postgres-admin
       '@devmoods/ui':
-        specifier: ^2.12.2
-        version: 2.12.2(react-dom@19.2.0(react@19.2.0))(react-icons@5.5.0(react@19.2.0))(react@19.2.0)
+        specifier: ^2.13.0
+        version: 2.13.0(react-dom@19.2.0(react@19.2.0))(react-icons@5.5.0(react@19.2.0))(react@19.2.0)
       '@zxcvbn-ts/core':
         specifier: ^3.0.4
         version: 3.0.4
@@ -266,8 +266,8 @@ importers:
         specifier: ^4.2.0
         version: 4.2.0
       '@devmoods/ui':
-        specifier: ^2.12.2
-        version: 2.12.2(react-dom@19.2.0(react@19.2.0))(react-icons@5.5.0(react@19.2.0))(react@19.2.0)
+        specifier: ^2.13.0
+        version: 2.13.0(react-dom@19.2.0(react@19.2.0))(react-icons@5.5.0(react@19.2.0))(react@19.2.0)
       '@tanstack/react-query':
         specifier: ^5.90.6
         version: 5.90.6(react@19.2.0)
@@ -575,15 +575,15 @@ packages:
     resolution: {integrity: sha512-IchNf6dN4tHoMFIn/7OE8LWZ19Y6q/67Bmf6vnGREv8RSbBVb9LPJxEcnwrcwX6ixSvaiGoomAUvu4YSxXrVgw==}
     engines: {node: '>=12'}
 
-  '@devmoods/eslint-config@2.14.0':
-    resolution: {integrity: sha512-g+1/osh/8fr1GDF2LdgUduySjhizWMR4tcng7mmQ8lXtcH3hXDssLnyesIV9SZ9+eA1m2e9FHyonp5alClFHOQ==}
+  '@devmoods/eslint-config@2.15.0':
+    resolution: {integrity: sha512-fmgsmkkbSu0iUSW9qc9KgRzmDwN3lPhxW81ZmL0VxyptcEnFtlq24VXx/IvMDoD8EK0jEmO3hdjRH1VG8mGvbg==}
 
   '@devmoods/fetch@4.2.0':
     resolution: {integrity: sha512-xRyfTTg5bh1YwBfGz+rt39ZSebIxKSN+JfI5GukyYGThzSJOt4tT3AuQ4jxGZeWjxnEcgNYoXZb5sWBWp6UMxg==}
     engines: {node: '>=18.0.0'}
 
-  '@devmoods/ui@2.12.2':
-    resolution: {integrity: sha512-TlqlplX5DcLJiwb5aQ8WZ2YvCdYkHSmKEfGvFT8vXxUYWLrYMFqaav53/sLmU6OxqYycPDbbLXM4TX56ENxH5A==}
+  '@devmoods/ui@2.13.0':
+    resolution: {integrity: sha512-qp9sGob+w5vZC8FkiufadRa5YZY8VDCJYs8xXChwZCQD/RfmorR3GoLCom5dEg/LFiBKzq0y+5r7UQ5XVbplrQ==}
     peerDependencies:
       react: '>=18.2'
       react-dom: '>=18.2'
@@ -3243,8 +3243,8 @@ packages:
       eslint-config-prettier:
         optional: true
 
-  eslint-plugin-react-hooks@7.0.0:
-    resolution: {integrity: sha512-fNXaOwvKwq2+pXiRpXc825Vd63+KM4DLL40Rtlycb8m7fYpp6efrTp1sa6ZbP/Ap58K2bEKFXRmhURE+CJAQWw==}
+  eslint-plugin-react-hooks@7.0.1:
+    resolution: {integrity: sha512-O0d0m04evaNzEPoSW+59Mezf8Qt0InfgGIBJnpC0h3NH/WjUAR7BIKUfysC6todmtiZ/A0oUVS8Gce0WhBrHsA==}
     engines: {node: '>=18'}
     peerDependencies:
       eslint: ^3.0.0 || ^4.0.0 || ^5.0.0 || ^6.0.0 || ^7.0.0 || ^8.0.0-0 || ^9.0.0
@@ -6603,7 +6603,7 @@ snapshots:
     dependencies:
       '@jridgewell/trace-mapping': 0.3.9
 
-  '@devmoods/eslint-config@2.14.0(@typescript-eslint/utils@8.46.2(eslint@9.39.0(jiti@2.6.1))(typescript@5.9.3))(eslint-import-resolver-node@0.3.9)(jiti@2.6.1)(prettier@3.6.2)(typescript@5.9.3)':
+  '@devmoods/eslint-config@2.15.0(@typescript-eslint/utils@8.46.2(eslint@9.39.0(jiti@2.6.1))(typescript@5.9.3))(eslint-import-resolver-node@0.3.9)(jiti@2.6.1)(prettier@3.6.2)(typescript@5.9.3)':
     dependencies:
       '@eslint/js': 9.39.0
       eslint: 9.39.0(jiti@2.6.1)
@@ -6613,7 +6613,7 @@ snapshots:
       eslint-plugin-n: 17.23.1(eslint@9.39.0(jiti@2.6.1))(typescript@5.9.3)
       eslint-plugin-prettier: 5.5.4(eslint-config-prettier@10.1.8(eslint@9.39.0(jiti@2.6.1)))(eslint@9.39.0(jiti@2.6.1))(prettier@3.6.2)
       eslint-plugin-react: 7.37.5(eslint@9.39.0(jiti@2.6.1))
-      eslint-plugin-react-hooks: 7.0.0(eslint@9.39.0(jiti@2.6.1))
+      eslint-plugin-react-hooks: 7.0.1(eslint@9.39.0(jiti@2.6.1))
       globals: 16.5.0
       typescript-eslint: 8.46.2(eslint@9.39.0(jiti@2.6.1))(typescript@5.9.3)
     transitivePeerDependencies:
@@ -6629,7 +6629,7 @@ snapshots:
     dependencies:
       '@standard-schema/spec': 1.0.0
 
-  '@devmoods/ui@2.12.2(react-dom@19.2.0(react@19.2.0))(react-icons@5.5.0(react@19.2.0))(react@19.2.0)':
+  '@devmoods/ui@2.13.0(react-dom@19.2.0(react@19.2.0))(react-icons@5.5.0(react@19.2.0))(react@19.2.0)':
     dependencies:
       '@ariakit/react': 0.4.19(react-dom@19.2.0(react@19.2.0))(react@19.2.0)
       '@devmoods/fetch': 4.2.0
@@ -9674,7 +9674,7 @@ snapshots:
     optionalDependencies:
       eslint-config-prettier: 10.1.8(eslint@9.39.0(jiti@2.6.1))
 
-  eslint-plugin-react-hooks@7.0.0(eslint@9.39.0(jiti@2.6.1)):
+  eslint-plugin-react-hooks@7.0.1(eslint@9.39.0(jiti@2.6.1)):
     dependencies:
       '@babel/core': 7.28.5
       '@babel/parser': 7.28.5
