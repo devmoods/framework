@@ -21,7 +21,7 @@ export async function createTestClient(
   }
   let address = server.address();
 
-  /* c8 ignore next 5 */
+  /* v8 ignore next 5 -- @preserve */
   if (typeof address === 'string') {
     throw new Error(
       `Can't use a server listening on a UNIX domain socket: ${address}`,

@@ -122,6 +122,7 @@ export async function createSsrMiddleware<InitialData = unknown>({
         html = `<!DOCTYPE html>\n${html}`;
         return [200, html, { 'Content-type': 'text/html' }];
       } catch (error) {
+        /* v8 ignore next -- @preserve */
         if (
           error instanceof Response &&
           error.status >= 300 &&
@@ -131,13 +132,14 @@ export async function createSsrMiddleware<InitialData = unknown>({
             error.status,
             error.headers.get('Location') || '',
           );
-          /* c8 ignore next 9 */
         }
 
+        /* v8 ignore next -- @preserve */
         if (useDevServer) {
           vite.ssrFixStacktrace(error as Error);
         }
 
+        /* v8 ignore next -- @preserve */
         throw error;
       }
     }),
@@ -173,14 +175,14 @@ async function getAssetLinks(
     await fs.readFile(manifestPath, 'utf-8'),
   ) as Manifest;
 
-  /* c8 ignore next 3 */
+  /* v8 ignore next -- @preserve */
   if (!manifest[input]) {
     throw Error('Entry not found in the manifest.json file');
   }
 
   const chunk = manifest[input];
 
-  /* c8 ignore next 3 */
+  /* v8 ignore next -- @preserve */
   const cssHtml = (chunk.css || [])
     .map((href) => `<link rel="stylesheet" href="${publicPath}${href}" />`)
     .join(' ');
@@ -188,14 +190,14 @@ async function getAssetLinks(
   // Generate HTML for preload links
   const preloadList = [input];
 
-  /* c8 ignore next 3 */
+  /* v8 ignore next -- @preserve */
   if (Array.isArray(chunk.imports)) {
     preloadList.push(...chunk.imports);
   }
 
   const preloadHtml = preloadList
     .map((pre) => {
-      /* c8 ignore next 3 */
+      /* v8 ignore next -- @preserve */
       if (!manifest[pre]?.file) {
         return '';
       }

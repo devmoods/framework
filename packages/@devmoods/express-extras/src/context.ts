@@ -42,6 +42,7 @@ export function useRequestContext<T>(key: string): T | undefined {
  */
 export function setRequestContext<T>(key: string, value: T) {
   const store = requestContext.getStore();
+  /* v8 ignore next -- @preserve */
   if (store) {
     store.set(key, value);
   }

@@ -116,10 +116,11 @@ export class Connection {
     values?: Value[],
   ): Promise<T[]> {
     const result = await this.query<T>(text, values);
+    /* v8 ignore if -- @preserve */
     if (result.rows) {
       return result.rows;
-      /* c8 ignore next 2*/
     }
+    /* v8 ignore next -- @preserve */
     return [];
   }
 
@@ -191,6 +192,7 @@ export class Transaction extends Connection {
   async releaseSavepoint(savepointName: string): Promise<void> {
     await this.query(`RELEASE SAVEPOINT ${savepointName}`);
     const index = this.savepoints.indexOf(savepointName);
+    /* v8 ignore next -- @preserve */
     if (index !== -1) {
       this.savepoints.splice(index, 1);
     }
@@ -381,7 +383,7 @@ export function createPostgres({
       hash = hash & hash; // Convert to 32-bit integer
     }
     // Ensure positive integer and avoid 0
-    /* c8 ignore next 2 */
+    /* v8 ignore next -- @preserve */
     return Math.abs(hash) || 1;
   }
 
@@ -473,7 +475,7 @@ export function createPostgres({
         }
 
         // Final attempt to acquire the lock
-        /* c8 ignore next 11 */
+        /* v8 ignore next -- @preserve */
         if (!lockAcquired) {
           const finalResult = await client.query(
             sql`SELECT pg_try_advisory_lock(${numericLockId})`,

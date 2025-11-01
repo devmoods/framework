@@ -23,10 +23,11 @@ export function PasswordlessAuthProvider<UserModel extends AnyUser>(
     try {
       return await options.getUserByEmail(email);
     } catch (error) {
+      /* v8 ignore next -- @preserve */
       if (error instanceof DoesNotExistError) {
         return null;
-        /* c8 ignore next 3 */
       }
+      /* v8 ignore next -- @preserve */
       throw error;
     }
   };

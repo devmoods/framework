@@ -12,7 +12,7 @@ const logger = getLogger();
 
 const defaultGetIdFromMessage: EventStreamSseOptions<StandardSchemaV1>['getIdFromMessage'] =
   (message: unknown) => {
-    /* c8 ignore next 5 */
+    /* v8 ignore next -- @preserve */
     if (typeof message === 'object' && message !== null && 'id' in message) {
       return `${message.id}`;
     }
@@ -52,7 +52,7 @@ export class RedisEventStreamBackend implements EventStreamBackend {
 
   async createSubscriber(): Promise<RedisClient> {
     const subscriber = this.redis.duplicate();
-    /* c8 ignore next 3 */
+    /* v8 ignore next -- @preserve */
     subscriber.on('error', (error) => {
       logger.error(error);
     });
@@ -90,12 +90,13 @@ export function createEventStream<
 
         const heartbeat = setInterval(() => {
           try {
+            /* v8 ignore next -- @preserve */
             if (!res.writableEnded) {
               writeChunk(res, 'event: heartbeat\n', state);
               writeChunk(res, 'data: ping\n\n', state);
             }
-            /* c8 ignore next 3 */
           } catch (error: any) {
+            /* v8 ignore next -- @preserve */
             logger.error(error);
           }
         }, options.heartbeatInterval ?? 15000);
@@ -111,6 +112,7 @@ export function createEventStream<
         const listener = (value: unknown) => {
           try {
             requestContext.run(store!, () => {
+              /* v8 ignore next -- @preserve */
               if (!res.writableEnded) {
                 const id = getIdFromMessage?.(value);
                 if (id) {
@@ -120,8 +122,8 @@ export function createEventStream<
                 writeChunk(res, `data: ${JSON.stringify(value)}\n\n`, state);
               }
             });
-            /* c8 ignore next 3 */
           } catch (error: any) {
+            /* v8 ignore next -- @preserve */
             logger.error(error);
           }
         };
@@ -131,10 +133,12 @@ export function createEventStream<
           let parsedMessage: unknown | undefined;
           try {
             parsedMessage = JSON.parse(message);
-            /* c8 ignore next 3 */
           } catch (error: any) {
+            /* v8 ignore next -- @preserve */
             logger.error(error);
           }
+
+          /* v8 ignore next -- @preserve */
           if (parsedMessage) {
             listener(parsedMessage);
           }
@@ -166,11 +170,12 @@ export function createEventStream<
         };
 
         const gracefulClose = () => {
-          /* c8 ignore next 3 */
+          /* v8 ignore next -- @preserve */
           if (closed) {
             return;
           }
 
+          /* v8 ignore next -- @preserve */
           if (!res.writableEnded) {
             writeChunk(res, 'event: close\n', state);
             writeChunk(res, 'data: shutdown\n\n', state);
@@ -191,8 +196,8 @@ export function createEventStream<
         res.on('finish', cleanup);
         req.on('aborted', cleanup);
         req.socket.on('error', cleanup);
-        /* c8 ignore next 3 */
       } catch (error) {
+        /* v8 ignore next -- @preserve */
         next(error);
       }
     };

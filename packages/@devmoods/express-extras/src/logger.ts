@@ -28,22 +28,23 @@ export class SentryLoggerAdapter implements LoggerAdapter {
   constructor() {}
 
   captureError(error: Error | null, attributes?: Record<string, any>) {
-    /* c8 ignore start */
+    /* v8 ignore next -- @preserve */
     if (error == null) {
       return;
     }
+
+    /* v8 ignore next -- @preserve */
     if (Sentry.isInitialized()) {
       Sentry.captureException(error, {
         tags: attributes,
       });
     }
-    /* c8 ignore end */
   }
 
   write(log: Record<string, any>) {
     const { message, ...attributes } = log;
 
-    /* c8 ignore start */
+    /* v8 ignore next -- @preserve */
     if (Sentry.isInitialized()) {
       const fn = log.level as
         | 'trace'
@@ -55,7 +56,6 @@ export class SentryLoggerAdapter implements LoggerAdapter {
 
       Sentry.logger[fn](message, attributes);
     }
-    /* c8 ignore end */
 
     return true;
   }
@@ -109,7 +109,7 @@ export function clearGlobalLoggerContext() {
 }
 
 const nameArgIndex = process.argv.indexOf('--name');
-/* c8 ignore next 1 */
+/* v8 ignore next -- @preserve */
 const app = nameArgIndex > -1 ? process.argv.at(nameArgIndex + 1) : undefined;
 const hostname = os.hostname();
 const pid = process.pid;

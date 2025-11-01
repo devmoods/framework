@@ -127,9 +127,9 @@ export async function validateSchema(
   } catch (error) {
     return {
       isValid: false,
+      /* v8 ignore next -- @preserve */
       errors: (error instanceof ValidationError
-        ? /* c8 ignore next 5*/
-          error.issues.map((issue) => [
+        ? error.issues.map((issue) => [
             String(issue.path ?? '/'),
             issue.message,
           ])
@@ -196,8 +196,8 @@ export function validateStandardSchema(
       }
 
       next();
-      /* c8 ignore next 3 */
     } catch (error) {
+      /* v8 ignore next -- @preserve */
       next(error);
     }
   };
@@ -236,18 +236,20 @@ export function validateStandardSchema(
 function toJsonSchema<Input>(
   standardSchema: StandardSchemaV1<Input>,
 ): ValidationSchema {
+  /* v8 ignore next -- @preserve */
   if (
     'toJsonSchema' in standardSchema &&
     typeof standardSchema.toJsonSchema === 'function'
   ) {
     return standardSchema.toJsonSchema() as ValidationSchema;
-    /* c8 ignore next 3 */
   }
+
+  /* v8 ignore next -- @preserve */
   return {};
 }
 
 function transformAjvErrors(errors: ErrorObject[] | null | undefined) {
-  /* c8 ignore next 3 */
+  /* v8 ignore next -- @preserve */
   if (errors == null) {
     return {};
   }

@@ -85,10 +85,11 @@ export function parseAuthorizationHeader(req: Request): string | null {
 
   // No token given, this is not necessarilly an error case
   if (!token) {
+    /* v8 ignore next -- @preserve */
     if (type) {
       return type;
-      /* c8 ignore next 3 */
     }
+    /* v8 ignore next -- @preserve */
     return null;
   }
 

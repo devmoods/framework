@@ -16,7 +16,7 @@ const defaultCookieName = () => {
 
 export const getCsrfSecret = () => {
   const secret = config.CSRF_SECRET;
-  /* c8 ignore next 3 */
+  /* v8 ignore next -- @preserve */
   if (!secret) {
     throw new Error('CSRF_SECRET is not set');
   }

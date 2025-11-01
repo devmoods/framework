@@ -10,7 +10,7 @@ export function createFetchHeaders(
 
   for (const [key, values] of Object.entries(requestHeaders)) {
     if (values) {
-      /* c8 ignore next 4 */
+      /* v8 ignore next -- @preserve */
       if (Array.isArray(values)) {
         for (const value of values) {
           headers.append(key, value);
@@ -29,7 +29,7 @@ export function createFetchRequest(
   res: ExpressResponse,
 ): Request {
   const origin = `${req.protocol}://${req.get('host')}`;
-  /* c8 ignore next 1 */
+  /* v8 ignore next -- @preserve */
   const url = new URL(req.originalUrl || req.url, origin);
 
   let controller: AbortController | null = new AbortController();
@@ -40,10 +40,12 @@ export function createFetchRequest(
     signal: controller.signal,
   };
 
-  /* c8 ignore next 6 */
+  /* v8 ignore next -- @preserve */
   res.on('finish', () => {
     controller = null;
   });
+
+  /* v8 ignore next -- @preserve */
   res.on('close', () => {
     controller?.abort();
   });

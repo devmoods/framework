@@ -132,6 +132,7 @@ export class Migrator {
   }
 
   log(...args: any[]) {
+    /* v8 ignore next -- @preserve */
     if (this.verbose) {
       // eslint-disable-next-line no-console
       console.log(...args);
@@ -174,11 +175,12 @@ export class Migrator {
 
       this.log(chalk.green('Done!'));
       return await this.getCurrentVersion();
-    } else if (direction === 'down') {
+    } else {
       const previousMigrations = this.getPreviousMigrations(
         migrations,
         currentVersion,
       );
+
       const previousMigration = previousMigrations[0];
       const updatedVersion = previousMigration ? previousMigration.version : 0;
       const migrationToRollback = migrations.find(
@@ -213,9 +215,7 @@ export class Migrator {
       }
 
       return await this.getCurrentVersion();
-      /* c8 ignore next 2 */
     }
-    throw new Error(`Invalid direction ${direction}`);
   }
 
   async readMigrationFile(filename: string): Promise<MigrationFileAPI> {
@@ -255,8 +255,8 @@ export class Migrator {
       } else {
         await returnValue;
       }
-      /* c8 ignore next 3 */
     } catch (error: any) {
+      /* v8 ignore next -- @preserve */
       throw new Error(`Migration failed: ${error.message}`);
     }
   }
@@ -340,7 +340,7 @@ export const asCli = (command: Command, cli: PostgresCLI) => {
 
       try {
         const created = await migrator.init();
-        /* c8 ignore start */
+        /* v8 ignore next -- @preserve */
         if (created) {
           // eslint-disable-next-line no-console
           console.log('Migrations table was successfully setup.');

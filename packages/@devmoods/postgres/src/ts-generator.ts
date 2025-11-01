@@ -68,9 +68,10 @@ function pgTypeToTsType(pgType: Type, isNullable: boolean): string {
     case 'inet':
     case 'cidr':
       return `string${nullableSuffix}`;
-    /* c8 ignore next 5 */
+    /* v8 ignore next -- @preserve */
     case 'array':
       return `any[]${nullableSuffix}`;
+    /* v8 ignore next -- @preserve */
     default:
       return `any${nullableSuffix}`;
   }
@@ -85,7 +86,7 @@ function generateTableInterface(table: Table, tableName: string): string {
 
   for (const column of table.columns) {
     const tsType = pgTypeToTsType(column.type, !column.notNull);
-    /* c8 ignore next 1 */
+    /* v8 ignore next -- @preserve */
     const comment = column.comment ? ` /** ${column.comment} */` : '';
     interfaceCode += `  /** ${column.name} */\n  ${column.name}: ${tsType};${comment}\n`;
   }

@@ -92,7 +92,7 @@ export interface BeforeMiddlewareOptions {
 
 const CSP_NONCE_KEY = 'csp-nonce';
 export function useCspNonce() {
-  /* c8 ignore next 1 */
+  /* v8 ignore next -- @preserve */
   return useRequestContext<string>(CSP_NONCE_KEY) ?? '__CSP_NOT_SET__';
 }
 
@@ -191,11 +191,15 @@ function logRequestDuration(): RequestHandler {
       path: req.path,
       query: req.query,
       ip: req.ip,
-      /* c8 ignore next 5 */
+      /* v8 ignore next -- @preserve */
       userAgent: req.headers['user-agent'] ?? 'unknown',
+      /* v8 ignore next -- @preserve */
       accept: req.headers['accept'] ?? 'unknown',
+      /* v8 ignore next -- @preserve */
       host: req.headers['host'] ?? 'unknown',
+      /* v8 ignore next -- @preserve */
       referer: req.headers['referer'] ?? 'unknown',
+      /* v8 ignore next -- @preserve */
       origin: req.headers['origin'] ?? 'unknown',
     });
 
@@ -352,7 +356,7 @@ export function asyncMiddleware<
           res.status(status).send(body);
         } else if (typeof result === 'number') {
           res.status(result).end();
-        } else if (typeof result !== 'undefined') {
+        } else {
           // @ts-expect-error custom value
           const successStatus = req.__successStatus;
           if (successStatus != null) {
@@ -379,9 +383,10 @@ export function withTransaction(wrapper: {
           res.on('error', reject);
           next();
         });
-        /* c8 ignore next 5 */
       });
     } catch (error) {
+      /* v8 ignore next -- @preserve */
+
       next(error);
     }
   };

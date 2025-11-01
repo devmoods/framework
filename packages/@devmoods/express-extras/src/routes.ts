@@ -58,7 +58,7 @@ const buildPathParamsSchema = (pathParams: Parameter[]) => {
   const params: string[] = [];
 
   for (const param of pathParams) {
-    /* c8 ignore next 3 */
+    /* v8 ignore next -- @preserve */
     if (param.in !== 'path') {
       continue;
     }
@@ -196,14 +196,14 @@ const pathRegexParser = (
   layerRegexPath: ExpressRegex | string,
   keys: Key[],
 ): string => {
-  /* c8 ignore next 3 */
+  /* v8 ignore next -- @preserve */
   if (typeof layerRegexPath === 'string') {
     return layerRegexPath;
   }
   if (layerRegexPath.fast_slash) {
     return '';
   }
-  /* c8 ignore next 3 */
+  /* v8 ignore next -- @preserve */
   if (layerRegexPath.fast_star) {
     return '*';
   }
@@ -219,10 +219,11 @@ const pathRegexParser = (
   if (match) {
     return match[1].replace(/\\(.)/g, '$1').slice(1);
   }
+  /* v8 ignore next -- @preserve */
   if (mappedPath) {
     return mappedPath.slice(1);
-    /* c8 ignore next 3 */
   }
+  /* v8 ignore next -- @preserve */
   return layerRegexPath.toString();
 };
 
@@ -329,6 +330,7 @@ export function toOpenAPISpec(
     // Convert Express path params to OpenAPI path params
     const openApiPath = path.replace(/:([^/]+)/g, '{$1}');
 
+    /* v8 ignore next -- @preserve */
     if (!paths[openApiPath]) {
       paths[openApiPath] = {};
     }
@@ -351,8 +353,9 @@ export function toOpenAPISpec(
     // Add query parameters
     if (query && typeof query === 'object' && 'properties' in query) {
       const querySchema = query as OpenAPISchema;
-      /* c8 ignore next 1 */
+      /* v8 ignore next -- @preserve */
       const properties = querySchema.properties || {};
+      /* v8 ignore next -- @preserve */
       parameters.push(
         ...Object.keys(properties).map((name) => ({
           name,

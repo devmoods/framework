@@ -69,17 +69,17 @@ function generate<T, U, V = void>(handlers: Array<Handler<T, U, V>>) {
 
       // eslint-disable-next-line @typescript-eslint/no-shadow
       function next(err?: Error | null) {
-        /* c8 ignore start */
+        /* v8 ignore next -- @preserve */
         if (pos < index) {
           throw new TypeError('`next()` called multiple times');
         }
-        /* c8 ignore end */
 
         return dispatch(pos + 1, err);
       }
 
       try {
         if (handler.length === 4) {
+          /* v8 ignore next -- @preserve */
           if (err) {
             return (handler as ErrorHandler<T, U, V>)(err, req, res, next);
           }
@@ -89,13 +89,13 @@ function generate<T, U, V = void>(handlers: Array<Handler<T, U, V>>) {
           }
         }
       } catch (e: any) {
-        /* c8 ignore start */
+        /* v8 ignore next -- @preserve */
         if (index > pos) {
           throw e;
         }
 
+        /* v8 ignore next -- @preserve */
         return next(e);
-        /* c8 ignore end */
       }
 
       return next(err);

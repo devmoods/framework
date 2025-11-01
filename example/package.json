@@ -29,18 +29,18 @@
     "@devmoods/postgres-admin": "workspace:*",
     "@devmoods/ui": "^2.12.2",
     "@zxcvbn-ts/core": "^3.0.4",
-    "arktype": "^2.1.23",
+    "arktype": "^2.1.25",
     "dotenv": "^17.2.3",
     "express": "^4.21.2",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "react-helmet-async": "^2.0.5",
-    "react-router": "^7.9.4",
-    "stripe": "^19.1.0"
+    "react-router": "^7.9.5",
+    "stripe": "^19.2.0"
   },
   "devDependencies": {
-    "eslint": "^9.38.0",
+    "eslint": "^9.39.0",
     "tsx": "^4.20.6",
-    "vite": "^7.1.11"
+    "vite": "^7.1.12"
   }
 }

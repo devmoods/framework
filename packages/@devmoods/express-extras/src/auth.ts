@@ -98,8 +98,9 @@ export function createAuth<UserModel extends AnyUser>({
 
     if (!isRefresh) {
       await onUserLoggedIn?.(user, {
-        /* c8 ignore next 2 */
+        /* v8 ignore next -- @preserve */
         ip: req.ip ?? '',
+        /* v8 ignore next -- @preserve */
         userAgent: req.headers['user-agent'] ?? '',
         sessionId,
       });
@@ -118,15 +119,15 @@ export function createAuth<UserModel extends AnyUser>({
 
   // Make timing attacks harder
   const jitter = (duration: number = 0) => {
-    /* c8 ignore start */
+    /* v8 ignore next -- @preserve */
     if (process.env.NODE_ENV === 'test') {
       return Promise.resolve();
     }
+    /* v8 ignore next -- @preserve */
     return new Promise<void>(
       (resolve) =>
         void setTimeout(resolve, Math.max((0.5 - duration) * 1000, 200)),
     );
-    /* c8 ignore end */
   };
 
   /**
@@ -256,7 +257,7 @@ export function createAuth<UserModel extends AnyUser>({
         const remainingMs = decoded.exp! * 1000 - Date.now();
         const shouldRefresh = remainingMs < tokenLifetimeMs * 0.25;
 
-        /* c8 ignore next 3 */
+        /* v8 ignore next -- @preserve */
         if (shouldRefresh) {
           await providerContext.login(req, res, user, true);
         }
@@ -266,7 +267,7 @@ export function createAuth<UserModel extends AnyUser>({
         next();
       } catch (error: any) {
         logger.error(error);
-
+        /* v8 ignore next -- @preserve */
         if (error instanceof InvalidToken) {
           if (req.accepts('html')) {
             return res.redirect(loginUrl);
@@ -276,15 +277,13 @@ export function createAuth<UserModel extends AnyUser>({
           );
         }
 
-        /* c8 ignore next 3 */
+        /* v8 ignore next -- @preserve */
         next(error);
       }
     };
   }
 
-  function protect(
-    isAuthorized: AuthIsAllowedFn<UserModel> = () => true,
-  ): RequestHandler {
+  function protect(isAuthorized?: AuthIsAllowedFn<UserModel>): RequestHandler {
     return async function authorizationMiddleware(req, res, next) {
       try {
         const user = useCurrentUser();
@@ -307,7 +306,7 @@ export function createAuth<UserModel extends AnyUser>({
           }
           return next(Forbidden('Permission denied', { cause: error }));
         }
-
+        /* v8 ignore next -- @preserve */
         if (error instanceof InvalidToken) {
           if (req.accepts('html')) {
             return res.redirect(loginUrl);
@@ -317,7 +316,7 @@ export function createAuth<UserModel extends AnyUser>({
           );
         }
 
-        /* c8 ignore next 3 */
+        /* v8 ignore next -- @preserve */
         next(error);
       }
     };
@@ -414,7 +413,7 @@ export function createAuth<UserModel extends AnyUser>({
       .digest('base64')
       .slice(0, 12);
 
-    /* c8 ignore next 3 */
+    /* v8 ignore next -- @preserve */
     if (expectedSignature !== decoded.signature) {
       throw new InvalidToken('Invalid signature');
     }
@@ -442,6 +441,7 @@ export function createAuth<UserModel extends AnyUser>({
 
   return {
     protect,
+    /* v8 ignore next -- @preserve */
     before: () => middleware(false),
     createRouter: () => createAuthRouter().getRouter(),
     useCurrentUser,

@@ -50,6 +50,7 @@ export class CLI {
         );
       } catch (error: any) {
         this.redLine(error.message);
+        /* v8 ignore next -- @preserve */
         if (this.options.printStackTraces) {
           this.writeLine('\nStack trace:\n', stderr);
           this.redLine(error.stack);

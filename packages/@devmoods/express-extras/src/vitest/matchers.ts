@@ -14,7 +14,7 @@ declare module 'vitest' {
 
 export { failOnConsole };
 
-/* c8 ignore start */
+/* v8 ignore next -- @preserve */
 export function extendMatchers(expect: ExpectStatic) {
   expect.extend({
     async toMatchResponse(received, expectedStatusCode, expectedBody) {
@@ -108,4 +108,3 @@ export function extendMatchers(expect: ExpectStatic) {
     },
   });
 }
-/* c8 ignore stop */

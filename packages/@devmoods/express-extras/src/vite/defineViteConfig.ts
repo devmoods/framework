@@ -28,12 +28,12 @@ export function defineViteConfig({
     `${process.cwd().split('/').pop()}.test`,
   ];
 
-  /* c8 ignore next 4 */
+  /* v8 ignore next -- @preserve */
   const globalSetup = existsSync(path.resolve('./src/setupTests.global.ts'))
     ? [path.resolve('./src/setupTests.global.ts')]
     : undefined;
 
-  /* c8 ignore next 4 */
+  /* v8 ignore next -- @preserve */
   const setupFiles = existsSync(path.resolve('./src/setupTests.ts'))
     ? [path.resolve('./src/setupTests.ts')]
     : undefined;

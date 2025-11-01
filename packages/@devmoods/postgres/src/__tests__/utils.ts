@@ -29,6 +29,7 @@ export async function createTestPostgres(options: PostgresOptions = {}) {
     postgres,
     async [Symbol.asyncDispose]() {
       await postgres.end();
+      /* v8 ignore next -- @preserve */
       if (setup) {
         await setup.query(`DROP DATABASE IF EXISTS ${dbName}`);
       }

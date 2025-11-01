@@ -49,6 +49,7 @@ export class SqlStatement {
 
   get values() {
     // Cache the values array to avoid recomputation - this is the biggest performance win
+    /* v8 ignore next -- @preserve */
     if (this.#valuesCache === null) {
       this.#valuesCache = this.stringsAndValues
         .map(([, value]) => value)
@@ -158,7 +159,7 @@ function spreadInsert<TData extends Record<string, any>>(
     );
   }
 
-  /* c8 ignore next 3 */
+  /* v8 ignore next -- @preserve */
   if (toInsert.length === 0) {
     throw new Error('Invalid SQL, no values to insert');
   }

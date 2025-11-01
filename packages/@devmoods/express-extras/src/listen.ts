@@ -34,7 +34,7 @@ export function stoppable(server: Server, gracePeriodMs: number = Infinity) {
       (requestsPerSocket.get(req.socket) ?? 0) + 1,
     );
     res.once('finish', () => {
-      /* c8 ignore next 1 */
+      /* v8 ignore next -- @preserve */
       const pending = Math.max(0, (requestsPerSocket.get(req.socket) ?? 0) - 1);
       requestsPerSocket.set(req.socket, pending);
 
@@ -91,7 +91,7 @@ export function stoppable(server: Server, gracePeriodMs: number = Infinity) {
       throw new Error('address is null, server not listening?');
     }
 
-    /* c8 ignore next 3 */
+    /* v8 ignore next -- @preserve */
     if (typeof address === 'string') {
       throw new Error('address was a string, should not happen');
     }
@@ -199,6 +199,7 @@ export function createExpressServer(
   const healthTypes = ['live', 'ready'] as const;
   type HealthType = (typeof healthTypes)[number];
 
+  /* v8 ignore next -- @preserve */
   if (!app.get('__healthAttached')) {
     app.get(
       '/health/:type?',

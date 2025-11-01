@@ -126,7 +126,7 @@ export async function createFaktoryWorker<GlobalContext>({
     });
   }
 
-  /* c8 ignore start */
+  /* v8 ignore next -- @preserve */
   const onSignal = async (signal: string) => {
     logger.info('faktory worker received signal', { signal });
   };

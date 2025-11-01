@@ -54,14 +54,14 @@ export function withIsolatedTransaction(
           await postgres.transaction(async () => {
             await run(context);
             throw new RollbackError();
-            /* c8 ignore next 2 */
           });
         });
       } catch (error) {
+        /* v8 ignore next -- @preserve */
         if (error instanceof RollbackError) {
           return;
-          /* c8 ignore next 3 */
         }
+        /* v8 ignore next -- @preserve */
         throw error;
       }
     };

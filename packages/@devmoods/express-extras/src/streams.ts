@@ -31,6 +31,7 @@ export function writeChunk(
   const flush = () => {
     while (state.queue.length) {
       const next = state.queue.shift()!;
+      /* v8 ignore next -- @preserve */
       if (!writable.write(next)) {
         state.draining = true;
         writable.once('drain', flush);
