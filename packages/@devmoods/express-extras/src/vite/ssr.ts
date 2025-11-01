@@ -45,7 +45,6 @@ export async function createSsrMiddleware<InitialData = unknown>({
   const resolve = (p: string) => path.resolve(root, p);
 
   let vite: ViteDevServer;
-  let render: EntryRenderFn;
   let assetLinks: AssetLinks = { preload: '', css: '', js: '' };
 
   const middlewares: RequestHandler[] = [];
@@ -58,11 +57,8 @@ export async function createSsrMiddleware<InitialData = unknown>({
         appType: 'custom',
       }),
     );
-    render = (await vite.ssrLoadModule('/src/entry-server.tsx')).render;
     middlewares.push(vite.middlewares);
   } else {
-    const result = await import(path.join(root, 'dist/server/entry-server.js'));
-    render = result.render;
     assetLinks = await getAssetLinks(
       resolve('dist/client/.vite/manifest.json'),
       'src/entry-client.tsx',
@@ -75,6 +71,15 @@ export async function createSsrMiddleware<InitialData = unknown>({
     route(async (req, res) => {
       try {
         const nonce = useCspNonce();
+        let render: EntryRenderFn;
+
+        if (useDevServer) {
+          render = (await vite.ssrLoadModule('/src/entry-server.tsx')).render;
+        } else {
+          render = (
+            await import(path.join(root, 'dist/server/entry-server.js'))
+          ).render;
+        }
 
         const rendered = await render(createFetchRequest(req, res), {
           useDevServer,

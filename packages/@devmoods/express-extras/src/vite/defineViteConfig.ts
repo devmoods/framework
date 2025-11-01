@@ -94,6 +94,7 @@ export function defineViteConfig({
           noExternal: ['react-helmet-async'],
         }
       : undefined,
+    // @ts-expect-error i dont know
     test: {
       setupFiles,
       globalSetup,
