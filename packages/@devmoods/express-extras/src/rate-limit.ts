@@ -100,6 +100,7 @@ export function rateLimit(
       cursor = result.cursor;
       const keys = result.keys;
 
+      /* v8 ignore next -- @preserve */
       if (keys.length > 0) {
         // Use UNLINK instead of DEL - asynchronous deletion
         await redis.unlink(keys);
