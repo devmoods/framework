@@ -16,7 +16,7 @@
   },
   "dependencies": {
     "@devmoods/fetch": "^4.2.0",
-    "@devmoods/ui": "^2.13.0",
+    "@devmoods/ui": "^2.14.0",
     "@tanstack/react-query": "^5.90.8",
     "arktype": "^2.1.26",
     "date-fns": "^4.1.0",

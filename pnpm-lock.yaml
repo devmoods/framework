@@ -58,8 +58,8 @@ importers:
         specifier: workspace:*
         version: link:../packages/@devmoods/postgres-admin
       '@devmoods/ui':
-        specifier: ^2.13.0
-        version: 2.13.0(react-dom@19.2.0(react@19.2.0))(react-icons@5.5.0(react@19.2.0))(react@19.2.0)
+        specifier: ^2.14.0
+        version: 2.14.0(react-dom@19.2.0(react@19.2.0))(react-icons@5.5.0(react@19.2.0))(react@19.2.0)
       '@zxcvbn-ts/core':
         specifier: ^3.0.4
         version: 3.0.4
@@ -260,8 +260,8 @@ importers:
         specifier: ^4.2.0
         version: 4.2.0
       '@devmoods/ui':
-        specifier: ^2.13.0
-        version: 2.13.0(react-dom@19.2.0(react@19.2.0))(react-icons@5.5.0(react@19.2.0))(react@19.2.0)
+        specifier: ^2.14.0
+        version: 2.14.0(react-dom@19.2.0(react@19.2.0))(react-icons@5.5.0(react@19.2.0))(react@19.2.0)
       '@tanstack/react-query':
         specifier: ^5.90.8
         version: 5.90.8(react@19.2.0)
@@ -582,8 +582,8 @@ packages:
     resolution: {integrity: sha512-xRyfTTg5bh1YwBfGz+rt39ZSebIxKSN+JfI5GukyYGThzSJOt4tT3AuQ4jxGZeWjxnEcgNYoXZb5sWBWp6UMxg==}
     engines: {node: '>=18.0.0'}
 
-  '@devmoods/ui@2.13.0':
-    resolution: {integrity: sha512-qp9sGob+w5vZC8FkiufadRa5YZY8VDCJYs8xXChwZCQD/RfmorR3GoLCom5dEg/LFiBKzq0y+5r7UQ5XVbplrQ==}
+  '@devmoods/ui@2.14.0':
+    resolution: {integrity: sha512-VFPlMNUT1NRJU0gmsNX8mDOro4IQZyNVye64MWLDtxhMxBs6UoOYddzFHBCyI/bVya1mw51o4h120z803iiOEg==}
     peerDependencies:
       react: '>=18.2'
       react-dom: '>=18.2'
@@ -6638,7 +6638,7 @@ snapshots:
     dependencies:
       '@standard-schema/spec': 1.0.0
 
-  '@devmoods/ui@2.13.0(react-dom@19.2.0(react@19.2.0))(react-icons@5.5.0(react@19.2.0))(react@19.2.0)':
+  '@devmoods/ui@2.14.0(react-dom@19.2.0(react@19.2.0))(react-icons@5.5.0(react@19.2.0))(react@19.2.0)':
     dependencies:
       '@ariakit/react': 0.4.19(react-dom@19.2.0(react@19.2.0))(react@19.2.0)
       '@devmoods/fetch': 4.2.0
