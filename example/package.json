@@ -29,7 +29,7 @@
     "@devmoods/postgres-admin": "workspace:*",
     "@devmoods/ui": "^2.13.0",
     "@zxcvbn-ts/core": "^3.0.4",
-    "arktype": "^2.1.25",
+    "arktype": "^2.1.26",
     "dotenv": "^17.2.3",
     "express": "^4.21.2",
     "react": "^19.2.0",
