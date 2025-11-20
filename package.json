@@ -16,13 +16,13 @@
   "devDependencies": {
     "@devmoods/eslint-config": "^2.15.0",
     "@types/node": "24.10.1",
-    "@vitest/coverage-v8": "^4.0.8",
+    "@vitest/coverage-v8": "^4.0.10",
     "eslint": "^9.39.1",
     "prettier": "3.6.2",
     "ts-node": "10.9.2",
     "tsx": "^4.20.6",
     "typescript": "5.9.3",
-    "vitest": "^4.0.8"
+    "vitest": "^4.0.10"
   },
   "pnpm": {
     "onlyBuiltDependencies": [
@@ -42,6 +42,6 @@
     "singleQuote": true
   },
   "dependencies": {
-    "lerna": "^9.0.0"
+    "lerna": "^9.0.1"
   }
 }
