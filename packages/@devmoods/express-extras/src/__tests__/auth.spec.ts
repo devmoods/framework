@@ -294,7 +294,7 @@ test('auth.createTemporaryToken', async () => {
     auth.verifyTemporaryToken(temporaryToken, user, false),
   ).rejects.toThrow('Invalid user 1');
 
-  await delay(100);
+  await delay(150);
   await expect(
     auth.verifyTemporaryToken(temporaryToken, user, false),
   ).rejects.toThrow('Invalid token not found');
