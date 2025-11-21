@@ -3,6 +3,8 @@ import { overrideConfig } from '@devmoods/config';
 import { sentryOptions } from '../sentry.js';
 
 test('sentryOptions', async () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+
   const reset = overrideConfig({
     SENTRY_DSN: 'https://example.com/sentry',
   });
