@@ -3,6 +3,7 @@ import * as crypto from 'node:crypto';
 import { inject } from 'vitest';
 
 import { createPostgres, type PostgresOptions } from '../postgres.js';
+import { sql } from '../sql.js';
 
 let setup: ReturnType<typeof createPostgres> | null = null;
 
@@ -18,7 +19,20 @@ export async function createTestPostgres(options: PostgresOptions = {}) {
   const templateDbName = new URL(url).pathname.slice(1);
   const dbName = `test_${crypto.randomBytes(8).toString('hex')}`;
 
-  await setup.query(`CREATE DATABASE ${dbName} TEMPLATE ${templateDbName}`);
+  const result = await setup.get<{ exists: boolean }>(
+    sql`SELECT EXISTS(SELECT 1 FROM pg_database WHERE datname = ${templateDbName}) as exists`,
+  );
+
+  /* v8 ignore next -- @preserve */
+  if (!result.exists) {
+    throw new Error(
+      'Failed to create test database: template database does not exist',
+    );
+  }
+
+  await setup.query(
+    sql`CREATE DATABASE ${sql.identifier(dbName)} TEMPLATE ${sql.identifier(templateDbName)}`,
+  );
 
   const postgres = createPostgres({
     url: new URL(`/${dbName}`, url).toString(),
@@ -31,7 +45,9 @@ export async function createTestPostgres(options: PostgresOptions = {}) {
       await postgres.end();
       /* v8 ignore next -- @preserve */
       if (setup) {
-        await setup.query(`DROP DATABASE IF EXISTS ${dbName}`);
+        await setup.query(
+          sql`DROP DATABASE IF EXISTS ${sql.identifier(dbName)}`,
+        );
       }
     },
   };
