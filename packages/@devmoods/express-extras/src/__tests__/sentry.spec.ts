@@ -1,7 +1,7 @@
 import { sentryOptions } from '../sentry.js';
 
-test('sentryOptions', () => {
-  expect(sentryOptions()).toMatchInlineSnapshot(`
+test('sentryOptions', async () => {
+  expect(await sentryOptions()).toMatchInlineSnapshot(`
     {
       "dsn": "",
       "enableLogs": true,

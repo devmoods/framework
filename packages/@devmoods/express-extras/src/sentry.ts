@@ -1,23 +1,48 @@
 import { config } from '@devmoods/config';
 import type * as Sentry from '@sentry/node';
-import { eventLoopBlockIntegration } from '@sentry/node-native';
-import { nodeProfilingIntegration } from '@sentry/profiling-node';
 
 export type { Sentry };
 
 export interface SentryOptions extends Sentry.NodeOptions {}
 
-export function sentryOptions(options: SentryOptions = {}): SentryOptions {
+/**
+ * Safely imports native Sentry integrations if available.
+ * Returns null if native modules are not available (e.g., on unsupported Node.js versions).
+ */
+async function getNativeIntegrations() {
+  const integrations = [];
+
+  try {
+    const { nodeProfilingIntegration } = await import('@sentry/profiling-node');
+    integrations.push(nodeProfilingIntegration());
+  } catch {
+    // Native profiling integration not available
+  }
+
+  try {
+    const { eventLoopBlockIntegration } = await import('@sentry/node-native');
+    integrations.push(
+      eventLoopBlockIntegration({
+        threshold: config.SENTRY_EVENT_LOOP_THRESHOLD,
+      }),
+    );
+  } catch {
+    // Native event loop integration not available
+  }
+
+  return integrations;
+}
+
+export async function sentryOptions(
+  options: SentryOptions = {},
+): Promise<SentryOptions> {
+  const nativeIntegrations = await getNativeIntegrations();
+
   return {
     dsn: config.SENTRY_DSN,
     tracesSampleRate: config.SENTRY_TRACES_SAMPLE_RATE,
     profilesSampleRate: config.SENTRY_PROFILES_SAMPLE_RATE,
-    integrations: [
-      nodeProfilingIntegration(),
-      eventLoopBlockIntegration({
-        threshold: config.SENTRY_EVENT_LOOP_THRESHOLD,
-      }),
-    ],
+    integrations: nativeIntegrations,
     enableLogs: true,
     ...options,
   };
