@@ -12,6 +12,7 @@ export interface SentryOptions extends Sentry.NodeOptions {}
 async function getNativeIntegrations() {
   const integrations = [];
 
+  /* v8 ignore next -- @preserve */
   try {
     const { nodeProfilingIntegration } = await import('@sentry/profiling-node');
     integrations.push(nodeProfilingIntegration());
@@ -19,6 +20,7 @@ async function getNativeIntegrations() {
     // Native profiling integration not available
   }
 
+  /* v8 ignore next -- @preserve */
   try {
     const { eventLoopBlockIntegration } = await import('@sentry/node-native');
     integrations.push(
