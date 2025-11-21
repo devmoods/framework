@@ -80,3 +80,76 @@ jobs:
       - name: Migrate example
         run: pnpm run manage migrate up
         working-directory: ./example
+
+  test-bun:
+    runs-on: ubuntu-latest
+    env:
+      CI: true
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGPORT: 5432
+      FAKTORY_URL: tcp://faktory:faktory@localhost:7419
+      EMAIL_SENDER_NAME: CI
+      EMAIL_SENDER_ADDRESS: ci@example.com
+
+    services:
+      postgres:
+        image: postgres
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_PORT: 5432
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      faktory:
+        image: contribsys/faktory
+        env:
+          FAKTORY_PASSWORD: faktory
+        ports:
+          - 7419:7419
+          - 7420:7420
+      redis:
+        image: redis
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - uses: actions/checkout@v5
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Configure DBs
+        run: |
+          createdb express_extras_example_app
+          createdb express_extras_example_app_test
+
+      - name: Install pnpm
+        run: bun install -g pnpm@10
+
+      - name: Install dependencies
+        run: pnpm install
+
+      - name: Build
+        run: pnpm run build
+
+      - name: Lint
+        run: pnpm run lint
+
+      - name: Run tests
+        run: pnpm run test
+
+      - name: Migrate example
+        run: pnpm run manage migrate up
+        working-directory: ./example
