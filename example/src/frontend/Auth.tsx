@@ -343,9 +343,8 @@ export function SignUp() {
 }
 
 const PasswordStrength = lazy(async () => {
-  const { PasswordStrength: Component } = await import(
-    './components/PasswordStrength.js'
-  );
+  const { PasswordStrength: Component } =
+    await import('./components/PasswordStrength.js');
   return { default: Component };
 });
 

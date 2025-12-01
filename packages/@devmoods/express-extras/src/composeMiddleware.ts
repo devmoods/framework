@@ -18,8 +18,9 @@ export type Handler<T, U, V = void> =
   | Middleware<T, U, V>
   | NestedMiddleware<T, U, V>;
 
-export interface NestedMiddleware<T, U, V = void>
-  extends ReadonlyArray<Handler<T, U, V>> {}
+export interface NestedMiddleware<T, U, V = void> extends ReadonlyArray<
+  Handler<T, U, V>
+> {}
 
 /**
  * Compose an array of middleware handlers into a single handler.
