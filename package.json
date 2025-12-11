@@ -15,14 +15,14 @@
   },
   "devDependencies": {
     "@devmoods/eslint-config": "^2.15.0",
-    "@types/node": "24.10.1",
-    "@vitest/coverage-v8": "^4.0.14",
+    "@types/node": "25.0.0",
+    "@vitest/coverage-v8": "^4.0.15",
     "eslint": "^9.39.1",
-    "prettier": "3.7.3",
+    "prettier": "3.7.4",
     "ts-node": "10.9.2",
     "tsx": "^4.21.0",
     "typescript": "5.9.3",
-    "vitest": "^4.0.14"
+    "vitest": "^4.0.15"
   },
   "pnpm": {
     "onlyBuiltDependencies": [
