@@ -53,7 +53,7 @@
     "commander": "^14.0.2",
     "pg": "^8.16.3",
     "pg-structure": "^7.15.3",
-    "sql-formatter": "^15.6.11"
+    "sql-formatter": "^15.6.12"
   },
   "engines": {
     "node": ">=20 <26"
