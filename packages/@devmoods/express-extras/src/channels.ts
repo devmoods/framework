@@ -1,7 +1,11 @@
 import { createHash } from 'node:crypto';
 
 import { config } from '@devmoods/config';
-import { escapePostgresIdentifier, type Postgres } from '@devmoods/postgres';
+import {
+  escapePostgresIdentifier,
+  type Connection,
+  type Postgres,
+} from '@devmoods/postgres';
 import { type StandardSchemaV1 } from '@standard-schema/spec';
 import { type Request } from 'express';
 
@@ -12,6 +16,7 @@ import { type ExtractParams, type TypedRequestHandler } from './router.js';
 import { writeChunk, type ClientState } from './streams.js';
 
 const logger = getLogger();
+type PostgresListenerClient = Connection['client'];
 
 const defaultGetIdFromMessage: EventStreamSseOptions<StandardSchemaV1>['getIdFromMessage'] =
   (message: unknown) => {
@@ -67,8 +72,7 @@ export class RedisEventStreamBackend implements EventStreamBackend {
 export class PostgresEventStreamBackend implements EventStreamBackend {
   postgres: Postgres;
   #listenersByChannel = new Map<string, Set<(message: string) => void>>();
-  #client: Awaited<ReturnType<ReturnType<Postgres['getCurrentPool']>['connect']>> | null =
-    null;
+  #client: PostgresListenerClient | null = null;
   #connectPromise: Promise<void> | null = null;
   #reconnectTimer: NodeJS.Timeout | null = null;
   #reconnectAttempts = 0;
@@ -228,9 +232,7 @@ export class PostgresEventStreamBackend implements EventStreamBackend {
 
   async #listenChannels(
     channels: string[],
-    client: Awaited<
-      ReturnType<ReturnType<Postgres['getCurrentPool']>['connect']>
-    > | null = this.#client,
+    client: PostgresListenerClient | null = this.#client,
   ) {
     if (!client || channels.length === 0) {
       return;
@@ -300,9 +302,7 @@ export class PostgresEventStreamBackend implements EventStreamBackend {
 
   #handleDisconnectedClient(
     error: unknown,
-    disconnectedClient: Awaited<
-      ReturnType<ReturnType<Postgres['getCurrentPool']>['connect']>
-    > | null = this.#client,
+    disconnectedClient: PostgresListenerClient | null = this.#client,
   ) {
     if (!disconnectedClient || this.#client !== disconnectedClient) {
       return;
@@ -313,7 +313,7 @@ export class PostgresEventStreamBackend implements EventStreamBackend {
   }
 
   #releaseClient(
-    client: Awaited<ReturnType<ReturnType<Postgres['getCurrentPool']>['connect']>>,
+    client: PostgresListenerClient,
     error?: unknown,
   ) {
     if (this.#client === client) {

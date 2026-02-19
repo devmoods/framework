@@ -147,7 +147,7 @@ export async function createSsrMiddleware<InitialData = unknown>({
         /* v8 ignore next -- @preserve */
         throw error;
       }
-    }),
+    }) as RequestHandler,
   );
 
   return composeMiddleware(middlewares as unknown as Middleware<any, any>[]);

@@ -15,7 +15,7 @@ export function createDocsRouter(
         description: extras.description,
       }),
     };
-  });
+  }) as RequestHandler;
 }
 
 export function parseRoutes(app: Application) {
