@@ -5,7 +5,7 @@ import { route } from './middleware.js';
 export function createDocsRouter(
   app: Application,
   extras: Record<string, any> = {},
-): RequestHandler {
+) {
   return route(async () => {
     return {
       ...extras,

@@ -211,7 +211,7 @@ export function createExpressServer(
           return healthTypes.includes(type as never);
         };
 
-        const type = req.params.type || req.query.type || 'ready';
+        const type = (req.params.type || req.query.type || 'ready') as string;
         if (!validateType(type)) {
           throw BadRequest('Invalid health type');
         }
