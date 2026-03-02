@@ -17,27 +17,27 @@
   "dependencies": {
     "@devmoods/fetch": "^4.2.0",
     "@devmoods/ui": "^2.14.0",
-    "@tanstack/react-query": "^5.90.16",
+    "@tanstack/react-query": "^5.90.21",
     "arktype": "^2.1.29",
     "date-fns": "^4.1.0",
     "pg-structure": "^7.15.3",
-    "react": "^19.2.3",
-    "react-dom": "^19.2.3",
+    "react": "^19.2.4",
+    "react-dom": "^19.2.4",
     "react-fast-compare": "^3.2.2",
     "react-icons": "^5.5.0",
-    "react-router": "^7.12.0",
-    "zustand": "^5.0.9"
+    "react-router": "^7.13.1",
+    "zustand": "^5.0.11"
   },
   "devDependencies": {
     "@devmoods/config": "workspace:*",
     "@devmoods/express-extras": "workspace:*",
-    "@types/react": "^19.2.8",
+    "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
-    "@vitejs/plugin-react": "^5.1.2",
-    "@vitest/coverage-v8": "^4.0.16",
+    "@vitejs/plugin-react": "^5.1.4",
+    "@vitest/coverage-v8": "^4.0.18",
     "babel-plugin-react-compiler": "^1.0.0",
-    "dotenv": "^17.2.3",
-    "sass": "^1.97.2",
+    "dotenv": "^17.3.1",
+    "sass": "^1.97.3",
     "tsup": "^8.5.1",
     "vite": "^7.3.1"
   }
