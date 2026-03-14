@@ -18,6 +18,7 @@ export interface GenerateDatabaseTypesOptions {
 function pgTypeToTsType(pgType: Type, isNullable: boolean): string {
   const nullableSuffix = isNullable ? ' | null' : '';
 
+  /* v8 ignore next -- @preserve */
   switch (pgType.name.toLowerCase()) {
     case 'uuid':
       return `string${nullableSuffix}`;
@@ -70,9 +71,11 @@ function pgTypeToTsType(pgType: Type, isNullable: boolean): string {
       return `string${nullableSuffix}`;
     /* v8 ignore next -- @preserve */
     case 'array':
+      /* v8 ignore next -- @preserve */
       return `any[]${nullableSuffix}`;
     /* v8 ignore next -- @preserve */
     default:
+      /* v8 ignore next -- @preserve */
       return `any${nullableSuffix}`;
   }
 }

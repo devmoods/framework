@@ -127,7 +127,7 @@ export async function validateSchema(
   } catch (error) {
     return {
       isValid: false,
-      /* v8 ignore next -- @preserve */
+      /* v8 ignore start -- @preserve */
       errors: (error instanceof ValidationError
         ? error.issues.map((issue) => [
             String(issue.path ?? '/'),
@@ -143,6 +143,7 @@ export async function validateSchema(
         }
         return result;
       }, {}),
+      /* v8 ignore end -- @preserve */
     };
   }
 

@@ -343,9 +343,10 @@ export function toOpenAPISpec(
         ...Object.keys(params.properties).map((name) => ({
           name,
           in: 'path',
-          /* c8 ignore next 1 */
+          /* v8 ignore start -- @preserve */
           required: params.required?.includes(name) ?? true,
           schema: params.properties[name],
+          /* v8 ignore end -- @preserve */
         })),
       );
     }

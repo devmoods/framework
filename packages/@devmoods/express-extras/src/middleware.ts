@@ -191,16 +191,13 @@ function logRequestDuration(): RequestHandler {
       path: req.path,
       query: req.query,
       ip: req.ip,
-      /* v8 ignore next -- @preserve */
+      /* v8 ignore start -- @preserve */
       userAgent: req.headers['user-agent'] ?? 'unknown',
-      /* v8 ignore next -- @preserve */
       accept: req.headers['accept'] ?? 'unknown',
-      /* v8 ignore next -- @preserve */
       host: req.headers['host'] ?? 'unknown',
-      /* v8 ignore next -- @preserve */
       referer: req.headers['referer'] ?? 'unknown',
-      /* v8 ignore next -- @preserve */
       origin: req.headers['origin'] ?? 'unknown',
+      /* v8 ignore end -- @preserve */
     });
 
     res.on('finish', () => {

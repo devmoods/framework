@@ -110,10 +110,10 @@ export function EmailAndPasswordAuthProvider<UserModel extends AnyUser>(
             user,
             await hashPassword(password),
             {
-              /* v8 ignore next -- @preserve */
+              /* v8 ignore start -- @preserve */
               ip: req.ip ?? '',
-              /* v8 ignore next -- @preserve */
               userAgent: req.headers['user-agent'] ?? '',
+              /* v8 ignore end -- @preserve */
             },
           );
           logger.info('user changed password');

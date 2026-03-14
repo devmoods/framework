@@ -44,8 +44,9 @@ export function rateLimit(
   {
     max = 100,
     windowSizeInSeconds = 60,
-    /* c8 ignore next 1 */
+    /* v8 ignore start -- @preserve */
     getKey = (req) => req.ip || 'unknown',
+    /* v8 ignore end -- @preserve */
   }: RateLimitOptions = {},
 ): RateLimitMiddleware {
   const keyPrefix = `${config.REDIS_KEY_PREFIX}rate-limit:`;

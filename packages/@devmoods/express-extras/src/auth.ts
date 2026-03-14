@@ -98,10 +98,10 @@ export function createAuth<UserModel extends AnyUser>({
 
     if (!isRefresh) {
       await onUserLoggedIn?.(user, {
-        /* v8 ignore next -- @preserve */
+        /* v8 ignore start -- @preserve */
         ip: req.ip ?? '',
-        /* v8 ignore next -- @preserve */
         userAgent: req.headers['user-agent'] ?? '',
+        /* v8 ignore end -- @preserve */
         sessionId,
       });
     }
@@ -441,8 +441,9 @@ export function createAuth<UserModel extends AnyUser>({
 
   return {
     protect,
-    /* v8 ignore next -- @preserve */
+    /* v8 ignore start -- @preserve */
     before: () => middleware(false),
+    /* v8 ignore end -- @preserve */
     createRouter: () => createAuthRouter().getRouter(),
     useCurrentUser,
     middleware,

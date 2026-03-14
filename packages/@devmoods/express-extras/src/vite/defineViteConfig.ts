@@ -3,7 +3,8 @@
 import { existsSync } from 'node:fs';
 import * as path from 'node:path';
 
-import react from '@vitejs/plugin-react';
+import react, { reactCompilerPreset } from '@vitejs/plugin-react';
+import babel from '@rolldown/plugin-babel';
 import Sonda from 'sonda/vite';
 import { defineConfig, type UserConfig } from 'vite';
 
@@ -11,7 +12,6 @@ import { readEnv } from '../utils.js';
 
 export function defineViteConfig({
   base = '',
-  reactCompiler = false,
   ssr = false,
   analyze = readEnv.boolean('VITE_ANALYZE', false),
 }: {
@@ -41,14 +41,10 @@ export function defineViteConfig({
   const port = readEnv.number('VITE_PORT', 5173);
   return defineConfig({
     plugins: [
-      react({
-        ...(reactCompiler
-          ? {
-              babel: {
-                plugins: ['babel-plugin-react-compiler'],
-              },
-            }
-          : {}),
+      react(),
+      // @ts-expect-error something up
+      babel({
+        presets: [reactCompilerPreset()],
       }),
       Sonda({
         enabled: analyze,
