@@ -13,7 +13,6 @@ import {
   urlencoded as urlencodedParser,
   static as staticMiddleware,
 } from 'express';
-import  { type ParamsDictionary } from 'express-serve-static-core';
 import helmet from 'helmet';
 
 import { type createAuth } from './auth.js';
@@ -313,10 +312,11 @@ export function asyncMiddleware<
   RequestBody,
   RequestQuery extends Record<string, any> = Record<string, any>,
   ResponseBody extends AnyResponseBody = Record<string, any>,
+  ParamKeys extends string = string,
 >(
   fn: (
     req: Request<
-      ParamsDictionary,
+      Record<ParamKeys, string>,
       ResponseBody,
       RequestBody,
       RequestQuery,
@@ -325,9 +325,9 @@ export function asyncMiddleware<
     res: Response<ResponseBody, object>,
     next: NextFunction,
   ) => ResponseWrapper<ResponseBody> | Promise<ResponseWrapper<ResponseBody>>,
-): RequestHandler<ParamsDictionary, ResponseBody, RequestBody, RequestQuery> {
+): RequestHandler<Record<ParamKeys, string>, ResponseBody, RequestBody, RequestQuery> {
   const handler: RequestHandler<
-    ParamsDictionary,
+    Record<ParamKeys, string>,
     ResponseBody,
     RequestBody,
     RequestQuery
