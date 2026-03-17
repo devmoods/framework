@@ -16,6 +16,7 @@
   "devDependencies": {
     "@devmoods/eslint-config": "^2.16.0",
     "@types/node": "25.5.0",
+    "@typescript/native-preview": "7.0.0-dev.20260317.1",
     "@vitest/coverage-v8": "^4.1.0",
     "eslint": "^9.39.2",
     "prettier": "3.8.1",
