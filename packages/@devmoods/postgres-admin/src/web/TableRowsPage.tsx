@@ -9,6 +9,7 @@ import {
   Table,
   TableContainer,
   useBoolean,
+  useSorting,
   useThrottle,
 } from '@devmoods/ui';
 import { formatISO } from 'date-fns';
@@ -122,7 +123,7 @@ function renderColumnValue(
   );
 }
 
-const useMultiSorting = createTableSorting<UnknownTableRow>({
+const tableSorting = createTableSorting<UnknownTableRow>({
   multi: true,
 });
 
@@ -151,7 +152,9 @@ function TableDetailsInner({
   const state = tableConfig[table.tableName] ?? defaultConfig;
   const throttledSearch = useThrottle(state.search, 500);
   const setTableState = useSetTableConfig();
-  const { sortColumns, getThProps } = useMultiSorting(state.sortBy);
+  const { sortColumns, getThProps } = useSorting(tableSorting, {
+    initialSortingColumns: state.sortBy,
+  });
 
   useEffect(() => {
     setTableState(table.tableName, { sortBy: sortColumns });
