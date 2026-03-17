@@ -156,6 +156,9 @@ importers:
       argon2:
         specifier: ^0.44.0
         version: 0.44.0
+      babel-plugin-react-compiler:
+        specifier: ^1.0.0
+        version: 1.0.0
       bcrypt:
         specifier: ^6.0.0
         version: 6.0.0
