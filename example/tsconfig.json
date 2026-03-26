@@ -12,11 +12,12 @@
     "esModuleInterop": true,
     "jsx": "react-jsx",
     "outDir": "dist",
+    "rootDir": "./src",
     // "erasableSyntaxOnly": true,
     "strict": true,
     "skipLibCheck": true,
     "declaration": true,
-    "types": ["vitest/globals"]
+    "types": ["node", "vitest/globals"]
   },
   "include": ["src/**/*"],
   "exclude": ["dist", "data", "node_modules"]

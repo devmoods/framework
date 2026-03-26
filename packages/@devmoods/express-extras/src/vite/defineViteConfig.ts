@@ -42,7 +42,6 @@ export function defineViteConfig({
   return defineConfig({
     plugins: [
       react(),
-      // @ts-expect-error something up
       babel({
         presets: [reactCompilerPreset()],
       }),
