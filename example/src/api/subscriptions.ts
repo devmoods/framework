@@ -178,7 +178,7 @@ function getPlans() {
 
     return products.data.map((product) => {
       const productPrices = prices.data.filter(
-        (price) => price.product === product.id,
+        (price) => price.product === product.id && price.type === 'recurring',
       );
 
       return subscriptionPlan.assert({
@@ -189,7 +189,7 @@ function getPlans() {
         prices: productPrices.map((price) => ({
           priceKey: price.lookup_key!,
           value: (price.unit_amount || 0) / 100,
-          paymentInterval: price.recurring?.interval as any,
+          paymentInterval: price.recurring?.interval,
           currency: price.currency.toUpperCase(),
           providerId: price.id,
         })),
