@@ -13,6 +13,10 @@ test.skipIf(() => process.env.CI)('POST /webhooks/stripe', async () => {
   const header = stripe.webhooks.generateTestHeaderString({
     payload: payloadString,
     secret: config.STRIPE_WEBHOOK_SECRET,
+    timestamp: Date.now(),
+    scheme: 'v1',
+    signature: '1234567890',
+    cryptoProvider: new stripe.CryptoProvider(),
   });
 
   const response = await client.post('/webhooks/stripe', {
