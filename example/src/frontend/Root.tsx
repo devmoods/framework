@@ -13,8 +13,8 @@ import {
   ToastProvider,
   createTheme,
 } from '@devmoods/ui';
+import { Helmet, HelmetProvider } from '@dr.pogodin/react-helmet';
 import { type ReactNode, StrictMode } from 'react';
-import { Helmet, HelmetProvider } from 'react-helmet-async';
 import { Outlet, useRouteError, type RouteObject } from 'react-router';
 
 import {

@@ -11,8 +11,8 @@ import {
   useModal,
   useQuery,
 } from '@devmoods/ui';
+import { Helmet } from '@dr.pogodin/react-helmet';
 import { useTransition } from 'react';
-import { Helmet } from 'react-helmet-async';
 import { Link, useLoaderData } from 'react-router';
 
 import { SignedIn, useCurrentUser, VerifyEmailBanner } from './Auth.js';
