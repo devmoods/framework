@@ -187,26 +187,43 @@ async function getAssetLinks(
 
   const chunk = manifest[input];
 
-  /* v8 ignore next -- @preserve */
-  const cssHtml = (chunk.css || [])
+  // Collect all transitively imported chunk keys so we can gather their CSS too
+  const visited = new Set<string>();
+  const collectImports = (key: string) => {
+    if (visited.has(key)) {
+      return;
+    }
+    visited.add(key);
+    const chunk = manifest[key];
+
+    if (!chunk) {
+      return;
+    }
+
+    for (const importKey of chunk.imports ?? []) {
+      collectImports(importKey);
+    }
+  };
+  collectImports(input);
+
+  const allCss = new Set<string>();
+  for (const key of visited) {
+    for (const href of manifest[key]?.css ?? []) {
+      allCss.add(href);
+    }
+  }
+
+  const cssHtml = [...allCss]
     .map((href) => `<link rel="stylesheet" href="${publicPath}${href}" />`)
     .join(' ');
 
-  // Generate HTML for preload links
-  const preloadList = [input];
-
-  /* v8 ignore next -- @preserve */
-  if (Array.isArray(chunk.imports)) {
-    preloadList.push(...chunk.imports);
-  }
-
-  const preloadHtml = preloadList
-    .map((pre) => {
+  const preloadHtml = [...visited]
+    .map((key) => {
       /* v8 ignore next -- @preserve */
-      if (!manifest[pre]?.file) {
+      if (!manifest[key]?.file) {
         return '';
       }
-      return `<link rel="modulepreload" href="${publicPath}${manifest[pre].file}" />`;
+      return `<link rel="modulepreload" href="${publicPath}${manifest[key].file}" />`;
     })
     .join(' ');
 
