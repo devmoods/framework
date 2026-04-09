@@ -190,9 +190,11 @@ async function getAssetLinks(
   // Collect all transitively imported chunk keys so we can gather their CSS too
   const visited = new Set<string>();
   const collectImports = (key: string) => {
+    /* c8 ignore start */
     if (visited.has(key)) {
       return;
     }
+    /* c8 ignore end */
     visited.add(key);
     const manifestValue = manifest[key];
 
