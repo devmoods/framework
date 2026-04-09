@@ -86,7 +86,7 @@ export function defineViteConfig({
       : { allowedHosts },
     ssr: ssr
       ? {
-          noExternal: ['@dr.pogodin/react-helmet'],
+          noExternal: [],
         }
       : undefined,
     // @ts-expect-error i dont know

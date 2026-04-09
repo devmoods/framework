@@ -11,7 +11,7 @@ import {
   useModal,
   useQuery,
 } from '@devmoods/ui';
-import { Helmet } from '@dr.pogodin/react-helmet';
+import { Helmet } from '@devmoods/ui/helmet';
 import { useTransition } from 'react';
 import { Link, useLoaderData } from 'react-router';
 

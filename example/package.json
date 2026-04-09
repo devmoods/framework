@@ -28,7 +28,6 @@
     "@devmoods/postgres": "workspace:*",
     "@devmoods/postgres-admin": "workspace:*",
     "@devmoods/ui": "^2.16.0",
-    "@dr.pogodin/react-helmet": "3.1.1",
     "@zxcvbn-ts/core": "^3.0.4",
     "arktype": "^2.2.0",
     "dotenv": "^17.4.1",

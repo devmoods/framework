@@ -13,7 +13,7 @@ import {
   ToastProvider,
   createTheme,
 } from '@devmoods/ui';
-import { Helmet, HelmetProvider } from '@dr.pogodin/react-helmet';
+import { Helmet, HelmetProvider } from '@devmoods/ui/helmet';
 import { type ReactNode, StrictMode } from 'react';
 import { Outlet, useRouteError, type RouteObject } from 'react-router';
 
