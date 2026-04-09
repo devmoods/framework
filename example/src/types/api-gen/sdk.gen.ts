@@ -78,7 +78,8 @@ import {
 export type Options<
   TData extends TDataShape = TDataShape,
   ThrowOnError extends boolean = boolean,
-> = Options2<TData, ThrowOnError> & {
+  TResponse = unknown,
+> = Options2<TData, ThrowOnError, TResponse> & {
   /**
    * You can provide a client instance returned by `createClient()` instead of
    * individual options. This might be also useful if you want to implement a
@@ -99,8 +100,10 @@ export class AuthService {
     return (options?.client ?? client).get<
       GetAuthMeResponses,
       GetAuthMeErrors,
-      ThrowOnError
+      ThrowOnError,
+      'data'
     >({
+      responseStyle: 'data',
       url: '/api/v1/auth/me',
       ...options,
     });
@@ -112,8 +115,10 @@ export class AuthService {
     return (options?.client ?? client).get<
       GetAuthLogoutResponses,
       GetAuthLogoutErrors,
-      ThrowOnError
+      ThrowOnError,
+      'data'
     >({
+      responseStyle: 'data',
       url: '/api/v1/auth/logout',
       ...options,
     });
@@ -125,8 +130,10 @@ export class AuthService {
     return (options.client ?? client).get<
       GetAuthResetTokenResponses,
       GetAuthResetTokenErrors,
-      ThrowOnError
+      ThrowOnError,
+      'data'
     >({
+      responseStyle: 'data',
       url: '/api/v1/auth/reset/{token}',
       ...options,
     });
@@ -138,8 +145,10 @@ export class AuthService {
     return (options?.client ?? client).get<
       GetAuthTokenRefreshResponses,
       GetAuthTokenRefreshErrors,
-      ThrowOnError
+      ThrowOnError,
+      'data'
     >({
+      responseStyle: 'data',
       url: '/api/v1/auth/token/refresh',
       ...options,
     });
@@ -151,8 +160,10 @@ export class AuthService {
     return (options?.client ?? client).get<
       GetAuthGoogleLoginResponses,
       GetAuthGoogleLoginErrors,
-      ThrowOnError
+      ThrowOnError,
+      'data'
     >({
+      responseStyle: 'data',
       url: '/api/v1/auth/google/login',
       ...options,
     });
@@ -164,8 +175,10 @@ export class AuthService {
     return (options?.client ?? client).get<
       GetAuthGoogleCallbackResponses,
       GetAuthGoogleCallbackErrors,
-      ThrowOnError
+      ThrowOnError,
+      'data'
     >({
+      responseStyle: 'data',
       url: '/api/v1/auth/google/callback',
       ...options,
     });
@@ -177,8 +190,10 @@ export class AuthService {
     return (options?.client ?? client).post<
       PostAuthPasswordlessLoginResponses,
       PostAuthPasswordlessLoginErrors,
-      ThrowOnError
+      ThrowOnError,
+      'data'
     >({
+      responseStyle: 'data',
       url: '/api/v1/auth/passwordless/login',
       ...options,
       headers: {
@@ -194,8 +209,10 @@ export class AuthService {
     return (options?.client ?? client).post<
       PostAuthPasswordlessRequestTokenResponses,
       PostAuthPasswordlessRequestTokenErrors,
-      ThrowOnError
+      ThrowOnError,
+      'data'
     >({
+      responseStyle: 'data',
       url: '/api/v1/auth/passwordless/request-token',
       ...options,
       headers: {
@@ -211,8 +228,10 @@ export class AuthService {
     return (options?.client ?? client).post<
       PostAuthLoginResponses,
       PostAuthLoginErrors,
-      ThrowOnError
+      ThrowOnError,
+      'data'
     >({
+      responseStyle: 'data',
       url: '/api/v1/auth/login',
       ...options,
       headers: {
@@ -228,8 +247,10 @@ export class AuthService {
     return (options?.client ?? client).post<
       PostAuthChangePasswordResponses,
       PostAuthChangePasswordErrors,
-      ThrowOnError
+      ThrowOnError,
+      'data'
     >({
+      responseStyle: 'data',
       url: '/api/v1/auth/change-password',
       ...options,
       headers: {
@@ -245,8 +266,10 @@ export class AuthService {
     return (options?.client ?? client).post<
       PostAuthVerifyEmailRequestResponses,
       PostAuthVerifyEmailRequestErrors,
-      ThrowOnError
+      ThrowOnError,
+      'data'
     >({
+      responseStyle: 'data',
       url: '/api/v1/auth/verify-email-request',
       ...options,
       headers: {
@@ -262,8 +285,10 @@ export class AuthService {
     return (options?.client ?? client).post<
       PostAuthVerifyEmailResponses,
       PostAuthVerifyEmailErrors,
-      ThrowOnError
+      ThrowOnError,
+      'data'
     >({
+      responseStyle: 'data',
       url: '/api/v1/auth/verify-email',
       ...options,
       headers: {
@@ -279,8 +304,10 @@ export class AuthService {
     return (options?.client ?? client).post<
       PostAuthResetResponses,
       PostAuthResetErrors,
-      ThrowOnError
+      ThrowOnError,
+      'data'
     >({
+      responseStyle: 'data',
       url: '/api/v1/auth/reset',
       ...options,
       headers: {
@@ -298,8 +325,10 @@ export class UsersService {
     return (options?.client ?? client).post<
       PostUsersResponses,
       PostUsersErrors,
-      ThrowOnError
+      ThrowOnError,
+      'data'
     >({
+      responseStyle: 'data',
       url: '/api/v1/users/',
       ...options,
       headers: {
@@ -317,8 +346,10 @@ export class SubscriptionsService {
     return (options?.client ?? client).get<
       GetSubscriptionsSuccessResponses,
       GetSubscriptionsSuccessErrors,
-      ThrowOnError
+      ThrowOnError,
+      'data'
     >({
+      responseStyle: 'data',
       url: '/api/v1/subscriptions/success',
       ...options,
     });
@@ -330,8 +361,10 @@ export class SubscriptionsService {
     return (options?.client ?? client).get<
       GetSubscriptionsPlansResponses,
       GetSubscriptionsPlansErrors,
-      ThrowOnError
+      ThrowOnError,
+      'data'
     >({
+      responseStyle: 'data',
       url: '/api/v1/subscriptions/plans',
       ...options,
     });
@@ -343,8 +376,10 @@ export class SubscriptionsService {
     return (options?.client ?? client).post<
       PostSubscriptionsResponses,
       PostSubscriptionsErrors,
-      ThrowOnError
+      ThrowOnError,
+      'data'
     >({
+      responseStyle: 'data',
       url: '/api/v1/subscriptions/',
       ...options,
       headers: {
@@ -362,8 +397,10 @@ export class ReviewsService {
     return (options?.client ?? client).get<
       GetReviewsResponses,
       GetReviewsErrors,
-      ThrowOnError
+      ThrowOnError,
+      'data'
     >({
+      responseStyle: 'data',
       url: '/api/v1/reviews/',
       ...options,
     });
@@ -375,8 +412,10 @@ export class ReviewsService {
     return (options?.client ?? client).post<
       PostReviewsResponses,
       PostReviewsErrors,
-      ThrowOnError
+      ThrowOnError,
+      'data'
     >({
+      responseStyle: 'data',
       url: '/api/v1/reviews/',
       ...options,
       headers: {
@@ -392,8 +431,10 @@ export class ReviewsService {
     return (options.client ?? client).delete<
       DeleteReviewsIdResponses,
       DeleteReviewsIdErrors,
-      ThrowOnError
+      ThrowOnError,
+      'data'
     >({
+      responseStyle: 'data',
       url: '/api/v1/reviews/{id}',
       ...options,
     });
@@ -405,8 +446,10 @@ export class ReviewsService {
     return (options.client ?? client).put<
       PutReviewsIdResponses,
       PutReviewsIdErrors,
-      ThrowOnError
+      ThrowOnError,
+      'data'
     >({
+      responseStyle: 'data',
       url: '/api/v1/reviews/{id}',
       ...options,
       headers: {
@@ -424,8 +467,10 @@ export class UpdatesService {
     return (options?.client ?? client).get<
       GetUpdatesResponses,
       GetUpdatesErrors,
-      ThrowOnError
+      ThrowOnError,
+      'data'
     >({
+      responseStyle: 'data',
       url: '/api/v1/updates',
       ...options,
     });

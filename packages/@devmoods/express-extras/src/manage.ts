@@ -106,9 +106,8 @@ export function registerDefaultCommands(
               path: openApiFile,
             },
             output: {
-              format: null,
               path: options.output,
-              lint: null,
+              postProcess: [],
               tsConfigPath: resolve('./tsconfig.json'),
               importFileExtension: '.js',
             },
@@ -118,12 +117,13 @@ export function registerDefaultCommands(
                 name: '@hey-api/typescript',
               },
               {
-                asClass: true,
-                classStructure: 'off',
-                /* v8 ignore start -- @preserve */
-                classNameBuilder: (name) => `${name}Service`,
-                /* v8 ignore end -- @preserve */
                 name: '@hey-api/sdk',
+                operations: {
+                  strategy: 'byTags',
+                  nesting: 'operationId',
+                  containerName: '{{name}}Service',
+                },
+                responseStyle: 'data',
               },
             ],
           });
