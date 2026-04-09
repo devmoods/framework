@@ -194,13 +194,13 @@ async function getAssetLinks(
       return;
     }
     visited.add(key);
-    const chunk = manifest[key];
+    const manifestValue = manifest[key];
 
-    if (!chunk) {
+    if (!manifestValue) {
       return;
     }
 
-    for (const importKey of chunk.imports ?? []) {
+    for (const importKey of manifestValue.imports ?? []) {
       collectImports(importKey);
     }
   };
