@@ -22,7 +22,7 @@ import { router as usersRouter, filterUser } from './users.js';
 
 export async function createServer(enableVite: boolean = true) {
   const onStart = async () => {
-    await withTimeout(redis.connect(), 10000);
+    await withTimeout(() => redis.connect(), 10000);
   };
 
   const beforeShutdown = async () => {
@@ -31,14 +31,14 @@ export async function createServer(enableVite: boolean = true) {
 
   const onShutdown = async () => {
     await Promise.allSettled([
-      withTimeout(redis.close(), 5000).catch(() => redis.destroy()),
+      withTimeout(() => redis.close(), 5000).catch(() => redis.destroy()),
       postgres.end(),
     ]);
   };
 
   const healthCheck = async () => {
     await Promise.all([
-      withTimeout(redis.ping(), 1000),
+      withTimeout(() => redis.ping(), 1000),
       postgres.query('SELECT 1'),
       pingJob.delay(),
     ]);
