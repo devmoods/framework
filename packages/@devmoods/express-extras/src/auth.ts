@@ -190,7 +190,7 @@ export function createAuth<UserModel extends AnyUser>({
       const user = useCurrentUser()!;
       if (!user) {
         setAccessTokenCookie(res, null);
-        throw Unauthorized();
+        return { token: null, user: null };
       }
       const { token } = await providerContext.login(req, res, user, true);
       logger.info('refreshed token');

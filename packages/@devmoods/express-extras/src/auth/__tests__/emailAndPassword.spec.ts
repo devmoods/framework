@@ -222,7 +222,10 @@ test.each(['application/json', 'text/html'])(
 
     await expect(
       anotherClient.get('/auth/token/refresh'),
-    ).resolves.toMatchResponse(401, expect.objectContaining({}));
+    ).resolves.toMatchResponse(200, {
+      token: null,
+      user: null,
+    });
 
     await expect(
       anotherClient.get('/auth/token/refresh', {

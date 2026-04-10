@@ -139,7 +139,10 @@ test(
       '/api/v1/auth/token/refresh',
     );
 
-    expect(refreshResponse).toMatchResponse(401, expect.any(Object));
+    expect(refreshResponse).toMatchResponse(200, {
+      token: null,
+      user: null,
+    });
 
     await delay(1000);
 
