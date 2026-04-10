@@ -1,7 +1,7 @@
 {
   "name": "@devmoods/example",
   "private": true,
-  "version": "1.6.2",
+  "version": "1.6.3",
   "description": "",
   "type": "module",
   "main": "index.js",
