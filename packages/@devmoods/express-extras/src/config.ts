@@ -19,7 +19,7 @@ const app = define({
   SENTRY_DSN: t.string(),
   SENTRY_TRACES_SAMPLE_RATE: t.number(0.3),
   SENTRY_PROFILES_SAMPLE_RATE: t.number(0.3),
-  SENTRY_EVENT_LOOP_THRESHOLD: t.number(300),
+  SENTRY_EVENT_LOOP_THRESHOLD: t.number(750),
   LOG_LEVEL: t.string(),
   LOG_SQL: t.boolean(),
   NODE_ENV: t.string(),

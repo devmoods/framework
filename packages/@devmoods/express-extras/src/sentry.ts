@@ -43,7 +43,7 @@ export async function sentryOptions(
   return {
     dsn: config.SENTRY_DSN,
     tracesSampleRate: config.SENTRY_TRACES_SAMPLE_RATE,
-    profilesSampleRate: config.SENTRY_PROFILES_SAMPLE_RATE,
+    profileSessionSampleRate: config.SENTRY_PROFILES_SAMPLE_RATE,
     integrations: nativeIntegrations,
     enableLogs: true,
     ...options,
