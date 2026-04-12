@@ -25,9 +25,7 @@
     "/api/v1/auth/me": {
       "get": {
         "operationId": "getAuthMe",
-        "tags": [
-          "Auth"
-        ],
+        "tags": ["Auth"],
         "parameters": [],
         "responses": {
           "200": {
@@ -53,11 +51,7 @@
                       "type": "number"
                     }
                   },
-                  "required": [
-                    "type",
-                    "title",
-                    "status"
-                  ]
+                  "required": ["type", "title", "status"]
                 }
               }
             }
@@ -68,9 +62,7 @@
     "/api/v1/auth/logout": {
       "get": {
         "operationId": "getAuthLogout",
-        "tags": [
-          "Auth"
-        ],
+        "tags": ["Auth"],
         "parameters": [],
         "responses": {
           "200": {
@@ -96,11 +88,7 @@
                       "type": "number"
                     }
                   },
-                  "required": [
-                    "type",
-                    "title",
-                    "status"
-                  ]
+                  "required": ["type", "title", "status"]
                 }
               }
             }
@@ -111,9 +99,7 @@
     "/api/v1/auth/reset/{token}": {
       "get": {
         "operationId": "getAuthResetToken",
-        "tags": [
-          "Auth"
-        ],
+        "tags": ["Auth"],
         "parameters": [
           {
             "name": "token",
@@ -148,11 +134,7 @@
                       "type": "number"
                     }
                   },
-                  "required": [
-                    "type",
-                    "title",
-                    "status"
-                  ]
+                  "required": ["type", "title", "status"]
                 }
               }
             }
@@ -161,11 +143,9 @@
       }
     },
     "/api/v1/auth/token/refresh": {
-      "get": {
+      "post": {
         "operationId": "getAuthTokenRefresh",
-        "tags": [
-          "Auth"
-        ],
+        "tags": ["Auth"],
         "parameters": [],
         "responses": {
           "200": {
@@ -191,11 +171,7 @@
                       "type": "number"
                     }
                   },
-                  "required": [
-                    "type",
-                    "title",
-                    "status"
-                  ]
+                  "required": ["type", "title", "status"]
                 }
               }
             }
@@ -206,9 +182,7 @@
     "/api/v1/auth/google/login": {
       "get": {
         "operationId": "getAuthGoogleLogin",
-        "tags": [
-          "Auth"
-        ],
+        "tags": ["Auth"],
         "parameters": [],
         "responses": {
           "200": {
@@ -234,11 +208,7 @@
                       "type": "number"
                     }
                   },
-                  "required": [
-                    "type",
-                    "title",
-                    "status"
-                  ]
+                  "required": ["type", "title", "status"]
                 }
               }
             }
@@ -249,9 +219,7 @@
     "/api/v1/auth/google/callback": {
       "get": {
         "operationId": "getAuthGoogleCallback",
-        "tags": [
-          "Auth"
-        ],
+        "tags": ["Auth"],
         "parameters": [
           {
             "name": "code",
@@ -310,11 +278,7 @@
                       "type": "number"
                     }
                   },
-                  "required": [
-                    "type",
-                    "title",
-                    "status"
-                  ]
+                  "required": ["type", "title", "status"]
                 }
               }
             }
@@ -325,9 +289,7 @@
     "/api/v1/auth/passwordless/login": {
       "post": {
         "operationId": "postAuthPasswordlessLogin",
-        "tags": [
-          "Auth"
-        ],
+        "tags": ["Auth"],
         "parameters": [],
         "requestBody": {
           "content": {
@@ -337,10 +299,7 @@
                 "properties": {
                   "type": {
                     "type": "string",
-                    "enum": [
-                      "otp",
-                      "token"
-                    ]
+                    "enum": ["otp", "token"]
                   },
                   "otp": {
                     "type": "string"
@@ -349,9 +308,7 @@
                     "type": "string"
                   }
                 },
-                "required": [
-                  "type"
-                ]
+                "required": ["type"]
               }
             }
           }
@@ -380,11 +337,7 @@
                       "type": "number"
                     }
                   },
-                  "required": [
-                    "type",
-                    "title",
-                    "status"
-                  ]
+                  "required": ["type", "title", "status"]
                 }
               }
             }
@@ -395,9 +348,7 @@
     "/api/v1/auth/passwordless/request-token": {
       "post": {
         "operationId": "postAuthPasswordlessRequestToken",
-        "tags": [
-          "Auth"
-        ],
+        "tags": ["Auth"],
         "parameters": [],
         "requestBody": {
           "content": {
@@ -409,9 +360,7 @@
                     "type": "string"
                   }
                 },
-                "required": [
-                  "email"
-                ]
+                "required": ["email"]
               }
             }
           }
@@ -440,11 +389,7 @@
                       "type": "number"
                     }
                   },
-                  "required": [
-                    "type",
-                    "title",
-                    "status"
-                  ]
+                  "required": ["type", "title", "status"]
                 }
               }
             }
@@ -455,9 +400,7 @@
     "/api/v1/auth/login": {
       "post": {
         "operationId": "postAuthLogin",
-        "tags": [
-          "Auth"
-        ],
+        "tags": ["Auth"],
         "parameters": [],
         "requestBody": {
           "content": {
@@ -474,10 +417,7 @@
                     "minLength": 4
                   }
                 },
-                "required": [
-                  "email",
-                  "password"
-                ]
+                "required": ["email", "password"]
               }
             }
           }
@@ -506,11 +446,7 @@
                       "type": "number"
                     }
                   },
-                  "required": [
-                    "type",
-                    "title",
-                    "status"
-                  ]
+                  "required": ["type", "title", "status"]
                 }
               }
             }
@@ -521,9 +457,7 @@
     "/api/v1/auth/change-password": {
       "post": {
         "operationId": "postAuthChangePassword",
-        "tags": [
-          "Auth"
-        ],
+        "tags": ["Auth"],
         "parameters": [],
         "requestBody": {
           "content": {
@@ -541,10 +475,7 @@
                     "minLength": 4
                   }
                 },
-                "required": [
-                  "token",
-                  "password"
-                ]
+                "required": ["token", "password"]
               }
             }
           }
@@ -573,11 +504,7 @@
                       "type": "number"
                     }
                   },
-                  "required": [
-                    "type",
-                    "title",
-                    "status"
-                  ]
+                  "required": ["type", "title", "status"]
                 }
               }
             }
@@ -588,9 +515,7 @@
     "/api/v1/auth/verify-email-request": {
       "post": {
         "operationId": "postAuthVerifyEmailRequest",
-        "tags": [
-          "Auth"
-        ],
+        "tags": ["Auth"],
         "parameters": [],
         "requestBody": {
           "content": {
@@ -603,9 +528,7 @@
                     "minLength": 4
                   }
                 },
-                "required": [
-                  "email"
-                ]
+                "required": ["email"]
               }
             }
           }
@@ -634,11 +557,7 @@
                       "type": "number"
                     }
                   },
-                  "required": [
-                    "type",
-                    "title",
-                    "status"
-                  ]
+                  "required": ["type", "title", "status"]
                 }
               }
             }
@@ -649,9 +568,7 @@
     "/api/v1/auth/verify-email": {
       "post": {
         "operationId": "postAuthVerifyEmail",
-        "tags": [
-          "Auth"
-        ],
+        "tags": ["Auth"],
         "parameters": [],
         "requestBody": {
           "content": {
@@ -669,10 +586,7 @@
                     "minLength": 4
                   }
                 },
-                "required": [
-                  "token",
-                  "email"
-                ]
+                "required": ["token", "email"]
               }
             }
           }
@@ -701,11 +615,7 @@
                       "type": "number"
                     }
                   },
-                  "required": [
-                    "type",
-                    "title",
-                    "status"
-                  ]
+                  "required": ["type", "title", "status"]
                 }
               }
             }
@@ -716,9 +626,7 @@
     "/api/v1/auth/reset": {
       "post": {
         "operationId": "postAuthReset",
-        "tags": [
-          "Auth"
-        ],
+        "tags": ["Auth"],
         "parameters": [],
         "requestBody": {
           "content": {
@@ -731,9 +639,7 @@
                     "minLength": 4
                   }
                 },
-                "required": [
-                  "email"
-                ]
+                "required": ["email"]
               }
             }
           }
@@ -762,11 +668,7 @@
                       "type": "number"
                     }
                   },
-                  "required": [
-                    "type",
-                    "title",
-                    "status"
-                  ]
+                  "required": ["type", "title", "status"]
                 }
               }
             }
@@ -777,9 +679,7 @@
     "/api/v1/users/": {
       "post": {
         "operationId": "postUsers",
-        "tags": [
-          "Users"
-        ],
+        "tags": ["Users"],
         "parameters": [],
         "requestBody": {
           "content": {
@@ -801,11 +701,7 @@
                     "minLength": 8
                   }
                 },
-                "required": [
-                  "email",
-                  "name",
-                  "password"
-                ]
+                "required": ["email", "name", "password"]
               }
             }
           }
@@ -834,11 +730,7 @@
                       "type": "number"
                     }
                   },
-                  "required": [
-                    "type",
-                    "title",
-                    "status"
-                  ]
+                  "required": ["type", "title", "status"]
                 }
               }
             }
@@ -849,9 +741,7 @@
     "/api/v1/subscriptions/success": {
       "get": {
         "operationId": "getSubscriptionsSuccess",
-        "tags": [
-          "Subscriptions"
-        ],
+        "tags": ["Subscriptions"],
         "parameters": [],
         "responses": {
           "200": {
@@ -877,11 +767,7 @@
                       "type": "number"
                     }
                   },
-                  "required": [
-                    "type",
-                    "title",
-                    "status"
-                  ]
+                  "required": ["type", "title", "status"]
                 }
               }
             }
@@ -892,9 +778,7 @@
     "/api/v1/subscriptions/plans": {
       "get": {
         "operationId": "getSubscriptionsPlans",
-        "tags": [
-          "Subscriptions"
-        ],
+        "tags": ["Subscriptions"],
         "parameters": [],
         "responses": {
           "200": {
@@ -925,10 +809,7 @@
                               "type": "string"
                             },
                             "paymentInterval": {
-                              "enum": [
-                                "month",
-                                "year"
-                              ]
+                              "enum": ["month", "year"]
                             },
                             "priceKey": {
                               "type": "string"
@@ -985,11 +866,7 @@
                       "type": "number"
                     }
                   },
-                  "required": [
-                    "type",
-                    "title",
-                    "status"
-                  ]
+                  "required": ["type", "title", "status"]
                 }
               }
             }
@@ -1000,9 +877,7 @@
     "/api/v1/subscriptions/": {
       "post": {
         "operationId": "postSubscriptions",
-        "tags": [
-          "Subscriptions"
-        ],
+        "tags": ["Subscriptions"],
         "parameters": [],
         "requestBody": {
           "content": {
@@ -1015,9 +890,7 @@
                     "type": "string"
                   }
                 },
-                "required": [
-                  "priceKey"
-                ]
+                "required": ["priceKey"]
               }
             }
           }
@@ -1035,9 +908,7 @@
                       "type": "string"
                     }
                   },
-                  "required": [
-                    "url"
-                  ]
+                  "required": ["url"]
                 }
               }
             }
@@ -1062,11 +933,7 @@
                       "type": "number"
                     }
                   },
-                  "required": [
-                    "type",
-                    "title",
-                    "status"
-                  ]
+                  "required": ["type", "title", "status"]
                 }
               }
             }
@@ -1077,9 +944,7 @@
     "/api/v1/reviews/": {
       "get": {
         "operationId": "getReviews",
-        "tags": [
-          "Reviews"
-        ],
+        "tags": ["Reviews"],
         "parameters": [
           {
             "name": "limit",
@@ -1126,11 +991,7 @@
                         ]
                       }
                     },
-                    "required": [
-                      "content",
-                      "id",
-                      "title"
-                    ]
+                    "required": ["content", "id", "title"]
                   }
                 }
               }
@@ -1156,11 +1017,7 @@
                       "type": "number"
                     }
                   },
-                  "required": [
-                    "type",
-                    "title",
-                    "status"
-                  ]
+                  "required": ["type", "title", "status"]
                 }
               }
             }
@@ -1169,9 +1026,7 @@
       },
       "post": {
         "operationId": "postReviews",
-        "tags": [
-          "Reviews"
-        ],
+        "tags": ["Reviews"],
         "parameters": [],
         "requestBody": {
           "content": {
@@ -1189,10 +1044,7 @@
                     "minLength": 3
                   }
                 },
-                "required": [
-                  "content",
-                  "title"
-                ]
+                "required": ["content", "title"]
               }
             }
           }
@@ -1230,11 +1082,7 @@
                       ]
                     }
                   },
-                  "required": [
-                    "content",
-                    "id",
-                    "title"
-                  ]
+                  "required": ["content", "id", "title"]
                 }
               }
             }
@@ -1259,11 +1107,7 @@
                       "type": "number"
                     }
                   },
-                  "required": [
-                    "type",
-                    "title",
-                    "status"
-                  ]
+                  "required": ["type", "title", "status"]
                 }
               }
             }
@@ -1274,9 +1118,7 @@
     "/api/v1/reviews/{id}": {
       "put": {
         "operationId": "putReviewsId",
-        "tags": [
-          "Reviews"
-        ],
+        "tags": ["Reviews"],
         "parameters": [
           {
             "name": "id",
@@ -1303,10 +1145,7 @@
                     "minLength": 3
                   }
                 },
-                "required": [
-                  "content",
-                  "title"
-                ]
+                "required": ["content", "title"]
               }
             }
           }
@@ -1344,11 +1183,7 @@
                       ]
                     }
                   },
-                  "required": [
-                    "content",
-                    "id",
-                    "title"
-                  ]
+                  "required": ["content", "id", "title"]
                 }
               }
             }
@@ -1373,11 +1208,7 @@
                       "type": "number"
                     }
                   },
-                  "required": [
-                    "type",
-                    "title",
-                    "status"
-                  ]
+                  "required": ["type", "title", "status"]
                 }
               }
             }
@@ -1386,9 +1217,7 @@
       },
       "delete": {
         "operationId": "deleteReviewsId",
-        "tags": [
-          "Reviews"
-        ],
+        "tags": ["Reviews"],
         "parameters": [
           {
             "name": "id",
@@ -1423,11 +1252,7 @@
                       "type": "number"
                     }
                   },
-                  "required": [
-                    "type",
-                    "title",
-                    "status"
-                  ]
+                  "required": ["type", "title", "status"]
                 }
               }
             }
@@ -1438,9 +1263,7 @@
     "/api/v1/updates": {
       "get": {
         "operationId": "getUpdates",
-        "tags": [
-          "Updates"
-        ],
+        "tags": ["Updates"],
         "parameters": [],
         "responses": {
           "200": {
@@ -1466,11 +1289,7 @@
                       "type": "number"
                     }
                   },
-                  "required": [
-                    "type",
-                    "title",
-                    "status"
-                  ]
+                  "required": ["type", "title", "status"]
                 }
               }
             }

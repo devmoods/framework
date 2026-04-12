@@ -221,14 +221,14 @@ test.each(['application/json', 'text/html'])(
     const token = loginResponse.jsonData!.token;
 
     await expect(
-      anotherClient.get('/auth/token/refresh'),
+      anotherClient.post('/auth/token/refresh'),
     ).resolves.toMatchResponse(200, {
       token: null,
       user: null,
     });
 
     await expect(
-      anotherClient.get('/auth/token/refresh', {
+      anotherClient.post('/auth/token/refresh', {
         headers: {
           Authorization: `Bearer ${token}`,
         },

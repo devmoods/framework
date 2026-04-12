@@ -16,7 +16,7 @@ test('sentryOptions', async () => {
       dsn: 'https://example.com/sentry',
       enableLogs: true,
       integrations: expect.any(Array),
-      profilesSampleRate: 0.3,
+      profileSessionSampleRate: 0.3,
       tracesSampleRate: 0.3,
     }),
   );

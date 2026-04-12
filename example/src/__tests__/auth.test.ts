@@ -85,7 +85,7 @@ test(
 );
 
 test(
-  'GET /api/v1/auth/token/refresh',
+  'POST /api/v1/auth/token/refresh',
   isolate.transaction(async () => {
     const server = await createServer();
     const client = await createTestClient(server);
@@ -135,8 +135,16 @@ test(
     const token = loginResponse.jsonData!.token;
     expect(token).toBeTruthy();
 
-    const refreshResponse = await anotherClient.get(
+    const anotherCsrfResponse = await anotherClient.get<{ token: string }>('/csrf');
+    const anotherCsrfToken = anotherCsrfResponse.jsonData!.token;
+
+    const refreshResponse = await anotherClient.post(
       '/api/v1/auth/token/refresh',
+      {
+        headers: {
+          'X-CSRF-Token': anotherCsrfToken,
+        },
+      },
     );
 
     expect(refreshResponse).toMatchResponse(200, {
@@ -146,11 +154,12 @@ test(
 
     await delay(1000);
 
-    const refreshResponseWithToken = await client.get<{ token: string }>(
+    const refreshResponseWithToken = await client.post<{ token: string }>(
       '/api/v1/auth/token/refresh',
       {
         headers: {
           Authorization: `Bearer ${token}`,
+          'X-CSRF-Token': csrfToken,
         },
       },
     );

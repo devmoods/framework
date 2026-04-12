@@ -186,7 +186,7 @@ export function createAuth<UserModel extends AnyUser>({
       },
     );
 
-    router.get('/token/refresh', {}, middleware(false), async (req, res) => {
+    router.post('/token/refresh', {}, middleware(false), async (req, res) => {
       const user = useCurrentUser()!;
       if (!user) {
         setAccessTokenCookie(res, null);
