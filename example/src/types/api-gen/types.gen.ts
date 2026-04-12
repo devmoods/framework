@@ -32,14 +32,14 @@ export interface GetAuthMeResponses {
   200: unknown;
 }
 
-export interface GetAuthLogoutData {
+export interface PostAuthLogoutData {
   body?: never;
   path?: never;
   query?: never;
   url: '/api/v1/auth/logout';
 }
 
-export interface GetAuthLogoutErrors {
+export interface PostAuthLogoutErrors {
   /**
    * Bad Request
    */
@@ -51,9 +51,10 @@ export interface GetAuthLogoutErrors {
   };
 }
 
-export type GetAuthLogoutError = GetAuthLogoutErrors[keyof GetAuthLogoutErrors];
+export type PostAuthLogoutError =
+  PostAuthLogoutErrors[keyof PostAuthLogoutErrors];
 
-export interface GetAuthLogoutResponses {
+export interface PostAuthLogoutResponses {
   /**
    * Successful response
    */

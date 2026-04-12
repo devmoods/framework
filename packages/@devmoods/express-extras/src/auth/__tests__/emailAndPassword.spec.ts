@@ -450,7 +450,7 @@ test.each(['application/json', 'text/html'])(
       expect.objectContaining({ detail: 'Invalid token' }),
     );
 
-    const logoutResponse = await anotherClient.get('/auth/logout', {
+    const logoutResponse = await anotherClient.post('/auth/logout', {
       headers: {
         Authorization: `Bearer ${token}`,
       },
@@ -461,7 +461,7 @@ test.each(['application/json', 'text/html'])(
       expect.any(String),
     );
 
-    await expect(anotherClient.get('/auth/logout')).resolves.toMatchResponse(
+    await expect(anotherClient.post('/auth/logout')).resolves.toMatchResponse(
       302,
       expect.objectContaining({}),
     );

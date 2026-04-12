@@ -135,7 +135,9 @@ test(
     const token = loginResponse.jsonData!.token;
     expect(token).toBeTruthy();
 
-    const anotherCsrfResponse = await anotherClient.get<{ token: string }>('/csrf');
+    const anotherCsrfResponse = await anotherClient.get<{ token: string }>(
+      '/csrf',
+    );
     const anotherCsrfToken = anotherCsrfResponse.jsonData!.token;
 
     const refreshResponse = await anotherClient.post(

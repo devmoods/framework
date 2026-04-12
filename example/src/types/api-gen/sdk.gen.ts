@@ -16,9 +16,9 @@ import {
   type GetAuthGoogleLoginData,
   type GetAuthGoogleLoginErrors,
   type GetAuthGoogleLoginResponses,
-  type GetAuthLogoutData,
-  type GetAuthLogoutErrors,
-  type GetAuthLogoutResponses,
+  type PostAuthLogoutData,
+  type PostAuthLogoutErrors,
+  type PostAuthLogoutResponses,
   type GetAuthMeData,
   type GetAuthMeErrors,
   type GetAuthMeResponses,
@@ -109,12 +109,12 @@ export class AuthService {
     });
   }
 
-  public static getAuthLogout<ThrowOnError extends boolean = false>(
-    options?: Options<GetAuthLogoutData, ThrowOnError>,
+  public static postAuthLogout<ThrowOnError extends boolean = false>(
+    options?: Options<PostAuthLogoutData, ThrowOnError>,
   ) {
-    return (options?.client ?? client).get<
-      GetAuthLogoutResponses,
-      GetAuthLogoutErrors,
+    return (options?.client ?? client).post<
+      PostAuthLogoutResponses,
+      PostAuthLogoutErrors,
       ThrowOnError,
       'data'
     >({

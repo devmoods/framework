@@ -156,7 +156,7 @@ export function createAuth<UserModel extends AnyUser>({
       return filterUser(user);
     });
 
-    router.get('/logout', {}, async (req, res) => {
+    router.post('/logout', {}, async (req, res) => {
       await logout(req as Request, res);
       res.redirect(loginUrl);
     });

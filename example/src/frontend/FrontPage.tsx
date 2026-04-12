@@ -12,7 +12,7 @@ import {
   useQuery,
 } from '@devmoods/ui';
 import { Helmet } from '@devmoods/ui/helmet';
-import { useTransition } from 'react';
+import { useState, useTransition } from 'react';
 import { Link, useLoaderData } from 'react-router';
 
 import { SignedIn, useCurrentUser, VerifyEmailBanner } from './Auth.js';
@@ -26,6 +26,7 @@ import { jsonStringifyFormData, useForm } from './useForm.js';
 
 function Header() {
   const currentUser = useCurrentUser();
+  const [isSigningOut, setIsSigningOut] = useState(false);
 
   return (
     <ResponsiveMobileAppHeader title={<Logo />} height={64}>
@@ -34,7 +35,21 @@ function Header() {
           <div>
             Logged in as <strong>{currentUser.email}</strong>
             {currentUser.subscriptionPlan === 'premium' && '⭐️'}.{' '}
-            <a href="/api/v1/auth/logout">Sign out</a>
+            <Button
+              variant="text"
+              size="s"
+              isPending={isSigningOut}
+              onClick={async () => {
+                try {
+                  setIsSigningOut(true);
+                  await fetch('/auth/logout', { method: 'POST' });
+                } finally {
+                  window.location.href = '/';
+                }
+              }}
+            >
+              Sign out
+            </Button>
           </div>
         ) : (
           <Link to="/auth">Sign in</Link>
