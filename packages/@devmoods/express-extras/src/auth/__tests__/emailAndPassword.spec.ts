@@ -394,6 +394,7 @@ test.each(['application/json', 'text/html'])(
     const passwordResetToken = onPasswordResetRequest.mock.calls[0][1];
     expect(passwordResetToken).toEqual(expect.any(String));
 
+    // TODO: Remove
     await expect(
       anotherClient.get(
         '/auth/reset/b1e5aef252116c3696f16239be12ef5c81753ebce602b4c1c60711d2d62c60771231',
@@ -403,7 +404,7 @@ test.each(['application/json', 'text/html'])(
           },
         },
       ),
-    ).resolves.toMatchResponse(404, expect.objectContaining({}));
+    ).resolves.toMatchResponse(200, expect.objectContaining({}));
 
     await expect(
       anotherClient.get(`/auth/reset/${passwordResetToken}`, {

@@ -363,13 +363,6 @@ function PasswordInput(props: ComponentProps<typeof Input>) {
 export function ChooseNewPassword() {
   const { token = requiredProp() } = useParams<'token'>();
 
-  const result = useQuery(
-    async (signal) => {
-      return fetch(`/auth/reset/${token}`, { signal });
-    },
-    [token],
-  );
-
   const form = useForm(async (formData) => {
     await fetch('/auth/change-password', {
       method: 'POST',
@@ -382,26 +375,6 @@ export function ChooseNewPassword() {
     window.location.href = '/auth?passwordChanged=true';
   });
 
-  if (result.error) {
-    return (
-      <Alert intent="error" title="Invalid token">
-        The token is invalid or has expired.
-        <br />
-        <Button as="a" href="/auth/forgot" size="s" variant="text">
-          Try again
-        </Button>
-      </Alert>
-    );
-  }
-
-  if (result.loading || result.data == null) {
-    return (
-      <div>
-        <Loader />
-      </div>
-    );
-  }
-
   return (
     <>
       <Stack spacing="s">
@@ -412,9 +385,12 @@ export function ChooseNewPassword() {
       </Stack>
       <Stack as="form" action={form.action} className="dmk-margin-top-m">
         {form.state === 'error' && (
-          <Alert intent="error" title="Failed to update password">
-            Check that the password is good enough and that the token has not
-            expired.
+          <Alert intent="error" title="Invalid or expired link">
+            This password reset link is invalid or has expired.
+            <br />
+            <Button as="a" href="/auth/forgot" size="s" variant="text">
+              Request a new reset link
+            </Button>
           </Alert>
         )}
         <input name="token" type="hidden" value={token} />

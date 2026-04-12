@@ -25,7 +25,7 @@ import {
   type DecodedTemporaryToken,
 } from './auth/types.js';
 import { setRequestContext, useRequestContext } from './context.js';
-import { Forbidden, NotFound, Unauthorized } from './errors.js';
+import { Forbidden, Unauthorized } from './errors.js';
 import { getLogger } from './logger.js';
 import { createRouter } from './router.js';
 import { jsonSchema } from './validate.js';
@@ -161,9 +161,6 @@ export function createAuth<UserModel extends AnyUser>({
       res.redirect(loginUrl);
     });
 
-    /**
-     * Check that a reset token is valid.
-     */
     router.get(
       '/reset/:token',
       {
@@ -173,17 +170,7 @@ export function createAuth<UserModel extends AnyUser>({
           required: ['token'],
         }),
       },
-      async (req) => {
-        const { token } = req.params;
-        const value = await tokenStorage.get(token);
-
-        if (!value) {
-          logger.info('invalid reset token', { token });
-          throw NotFound();
-        }
-
-        return 200;
-      },
+      async () => 200,
     );
 
     router.post('/token/refresh', {}, middleware(false), async (req, res) => {
