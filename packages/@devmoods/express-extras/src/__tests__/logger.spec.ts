@@ -9,6 +9,9 @@ import {
   getLoggers,
   JsonStreamAdapter,
   setGlobalLoggerContext,
+  addDefaultLoggerOutput,
+  clearDefaultLoggerOutputs,
+  SentryLoggerAdapter,
 } from '../logger.js';
 
 function createMockStdout() {
@@ -58,6 +61,7 @@ test('getLogger', () => {
 });
 
 test('log levels', () => {
+  addDefaultLoggerOutput(new SentryLoggerAdapter());
   const logger = createLogger({
     name: 'log-level-test',
     getContext() {
@@ -158,4 +162,13 @@ test('logger default context', () => {
     foo: 'bar',
     baz: 1,
   });
+});
+
+test('clearDefaultLoggerOutputs', () => {
+  const adapter = new SentryLoggerAdapter();
+  addDefaultLoggerOutput(adapter);
+  addDefaultLoggerOutput(adapter);
+  const logger = getLogger();
+  logger.info('Hello World');
+  clearDefaultLoggerOutputs();
 });

@@ -4,12 +4,9 @@ import { type Writable } from 'node:stream';
 import { config } from '@devmoods/config';
 import * as Sentry from '@sentry/node';
 
-export type LoggerContext = Record<string, any>;
+import { type LoggerAdapter } from '@devmoods/observability';
 
-export interface LoggerAdapter {
-  captureError(error: Error | null, attributes?: Record<string, any>): void;
-  write(chunk: Record<string, any>): boolean;
-}
+export type LoggerContext = Record<string, any>;
 
 export class JsonStreamAdapter implements LoggerAdapter {
   #stream: Writable;
@@ -132,11 +129,26 @@ function baseContext() {
 
 export type Logger = ReturnType<typeof createLogger>;
 
+const defaultLoggerOutputs: LoggerAdapter[] = [
+  new JsonStreamAdapter(process.stdout),
+];
+
+export function addDefaultLoggerOutput(output: LoggerAdapter) {
+  if (defaultLoggerOutputs.includes(output)) {
+    return;
+  }
+  defaultLoggerOutputs.push(output);
+}
+
+export function clearDefaultLoggerOutputs() {
+  defaultLoggerOutputs.length = 0;
+}
+
 export function createLogger({
   name,
   getContext,
   level = config.LOG_LEVEL,
-  outputs = [new JsonStreamAdapter(process.stdout), new SentryLoggerAdapter()],
+  outputs = defaultLoggerOutputs,
 }: LoggerOptions) {
   if (_loggers.has(name)) {
     throw new Error(`A logger named ${name} already exists`);

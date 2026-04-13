@@ -19,3 +19,8 @@ export function startTimer() {
     },
   };
 }
+
+export interface LoggerAdapter {
+  captureError(error: Error | null, attributes?: Record<string, any>): void;
+  write(chunk: Record<string, any>): boolean;
+}
