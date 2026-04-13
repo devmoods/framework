@@ -16,9 +16,6 @@ import {
   type GetAuthGoogleLoginData,
   type GetAuthGoogleLoginErrors,
   type GetAuthGoogleLoginResponses,
-  type PostAuthLogoutData,
-  type PostAuthLogoutErrors,
-  type PostAuthLogoutResponses,
   type GetAuthMeData,
   type GetAuthMeErrors,
   type GetAuthMeResponses,
@@ -46,6 +43,9 @@ import {
   type PostAuthLoginData,
   type PostAuthLoginErrors,
   type PostAuthLoginResponses,
+  type PostAuthLogoutData,
+  type PostAuthLogoutErrors,
+  type PostAuthLogoutResponses,
   type PostAuthPasswordlessLoginData,
   type PostAuthPasswordlessLoginErrors,
   type PostAuthPasswordlessLoginResponses,
@@ -142,7 +142,7 @@ export class AuthService {
   public static getAuthTokenRefresh<ThrowOnError extends boolean = false>(
     options?: Options<GetAuthTokenRefreshData, ThrowOnError>,
   ) {
-    return (options?.client ?? client).get<
+    return (options?.client ?? client).post<
       GetAuthTokenRefreshResponses,
       GetAuthTokenRefreshErrors,
       ThrowOnError,
