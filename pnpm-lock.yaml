@@ -60,6 +60,9 @@ importers:
       '@devmoods/postgres-admin':
         specifier: workspace:*
         version: link:../packages/@devmoods/postgres-admin
+      '@devmoods/sentry':
+        specifier: workspace:*
+        version: link:../packages/@devmoods/sentry
       '@devmoods/ui':
         specifier: ^2.16.0
         version: 2.16.0(react-dom@19.2.5(react@19.2.5))(react-icons@5.6.0(react@19.2.5))(react@19.2.5)
@@ -120,15 +123,6 @@ importers:
       '@rolldown/plugin-babel':
         specifier: ^0.2.2
         version: 0.2.2(@babel/core@7.29.0)(@babel/runtime@7.29.2)(rolldown@1.0.0-rc.15)(vite@8.0.8(@types/node@25.6.0)(esbuild@0.27.7)(jiti@2.6.1)(sass@1.99.0)(tsx@4.21.0)(yaml@2.8.3))
-      '@sentry/node':
-        specifier: ^10.48.0
-        version: 10.48.0
-      '@sentry/node-native':
-        specifier: ^10.48.0
-        version: 10.48.0
-      '@sentry/profiling-node':
-        specifier: ^10.48.0
-        version: 10.48.0
       '@standard-schema/spec':
         specifier: ^1.1.0
         version: 1.1.0
@@ -332,6 +326,27 @@ importers:
       vite:
         specifier: ^8.0.8
         version: 8.0.8(@types/node@25.6.0)(esbuild@0.27.7)(jiti@2.6.1)(sass@1.99.0)(tsx@4.21.0)(yaml@2.8.3)
+
+  packages/@devmoods/sentry:
+    dependencies:
+      '@devmoods/config':
+        specifier: workspace:*
+        version: link:../config
+      '@devmoods/observability':
+        specifier: workspace:*
+        version: link:../observability
+      '@sentry/node':
+        specifier: ^10.48.0
+        version: 10.48.0
+      '@sentry/node-native':
+        specifier: ^10.48.0
+        version: 10.48.0
+      '@sentry/profiling-node':
+        specifier: ^10.48.0
+        version: 10.48.0
+      express:
+        specifier: ^4.21.2
+        version: 4.21.2
 
 packages:
 
@@ -6482,7 +6497,7 @@ snapshots:
 
   '@npmcli/fs@5.0.0':
     dependencies:
-      semver: 7.7.2
+      semver: 7.7.4
 
   '@npmcli/git@6.0.3':
     dependencies:
@@ -7424,7 +7439,7 @@ snapshots:
 
   '@types/pg-pool@2.0.7':
     dependencies:
-      '@types/pg': 8.15.6
+      '@types/pg': 8.20.0
 
   '@types/pg@8.15.6':
     dependencies:
@@ -10117,7 +10132,7 @@ snapshots:
 
   npm-install-checks@8.0.0:
     dependencies:
-      semver: 7.7.2
+      semver: 7.7.4
 
   npm-normalize-package-bin@4.0.0: {}
 
@@ -10127,7 +10142,7 @@ snapshots:
     dependencies:
       hosted-git-info: 8.1.0
       proc-log: 5.0.0
-      semver: 7.7.2
+      semver: 7.7.4
       validate-npm-package-name: 6.0.2
 
   npm-package-arg@13.0.1:

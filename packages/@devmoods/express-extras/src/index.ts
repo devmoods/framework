@@ -21,7 +21,6 @@ export * from './rate-limit.js';
 export * from './redis.js';
 export * from './router.js';
 export * from './routes.js';
-export * from './sentry.js';
 export * from './slack.js';
 export * from './utils.js';
 export * from './validate.js';

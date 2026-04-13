@@ -6,7 +6,6 @@ import { type NextFunction, type Request, type Response } from 'express';
 import { InvalidToken } from './auth/errors.js';
 import { errors, type ErrorHandler } from './composeMiddleware.js';
 import { getLogger } from './logger.js';
-import { sentryErrorHandler } from './sentry.js';
 
 type AnyPayload = Record<string, unknown>;
 
@@ -123,8 +122,6 @@ function _errorHandler({ onError }: ErrorHandlerOptions) {
 
 /**
  * Generic error handler for JSON-based apps.
- *
- * Composed together with the Sentry error handler.
  */
 export function errorHandler({ onError }: ErrorHandlerOptions = {}) {
   const logger = getLogger();
@@ -140,7 +137,6 @@ export function errorHandler({ onError }: ErrorHandlerOptions = {}) {
   };
 
   return errors([
-    sentryErrorHandler(),
     _errorHandler({
       onError: onError || _defaultErrorHandler,
     }),

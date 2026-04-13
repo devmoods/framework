@@ -1,9 +1,9 @@
 import {
   addDefaultLoggerOutput,
-  SentryLoggerAdapter,
   setGlobalLoggerContext,
   useRequestId,
 } from '@devmoods/express-extras';
+import { SentryLoggerAdapter } from '@devmoods/sentry';
 
 import { auth } from './api/auth.js';
 import { createServer } from './api/index.js';

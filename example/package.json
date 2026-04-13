@@ -25,6 +25,7 @@
     "@devmoods/config": "workspace:*",
     "@devmoods/express-extras": "workspace:*",
     "@devmoods/fetch": "^4.3.0",
+    "@devmoods/sentry": "workspace:*",
     "@devmoods/postgres": "workspace:*",
     "@devmoods/postgres-admin": "workspace:*",
     "@devmoods/ui": "^2.16.0",

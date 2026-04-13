@@ -1,8 +1,18 @@
-import { config } from '@devmoods/config';
+import { config, define, t, type ConfigFromDefs } from '@devmoods/config';
 import { type LoggerAdapter } from '@devmoods/observability';
 import * as Sentry from '@sentry/node';
+import { type ErrorRequestHandler } from 'express';
 
-import { type ErrorHandler } from './composeMiddleware.js';
+declare module '@devmoods/config' {
+  interface Config extends ConfigFromDefs<typeof sentryConfig> {}
+}
+
+export const sentryConfig = define({
+  SENTRY_DSN: t.string(),
+  SENTRY_TRACES_SAMPLE_RATE: t.number(0.3),
+  SENTRY_PROFILES_SAMPLE_RATE: t.number(0.3),
+  SENTRY_EVENT_LOOP_THRESHOLD: t.number(750),
+});
 
 export type { Sentry };
 
@@ -65,13 +75,13 @@ export async function sentryOptions(
 
 export function sentryErrorHandler(
   options: Sentry.NodeOptions = {},
-): ErrorHandler<any, any> {
+): ErrorRequestHandler {
   return Sentry.expressErrorHandler({
     shouldHandleError() {
       return process.env.NODE_ENV === 'production';
     },
     ...options,
-  });
+  }) as unknown as ErrorRequestHandler;
 }
 
 export class SentryLoggerAdapter implements LoggerAdapter {

@@ -8,8 +8,8 @@ import {
   createRouter,
   withTimeout,
   impress,
-  closeSentry,
 } from '@devmoods/express-extras';
+import { closeSentry } from '@devmoods/sentry';
 import { createSsrMiddleware } from '@devmoods/express-extras/vite/ssr';
 import { admin } from '@devmoods/postgres-admin';
 
