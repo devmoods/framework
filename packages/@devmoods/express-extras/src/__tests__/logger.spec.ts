@@ -11,8 +11,8 @@ import {
   setGlobalLoggerContext,
   addDefaultLoggerOutput,
   clearDefaultLoggerOutputs,
-  SentryLoggerAdapter,
 } from '../logger.js';
+import { SentryLoggerAdapter } from '../sentry.js';
 
 function createMockStdout() {
   let output = '';

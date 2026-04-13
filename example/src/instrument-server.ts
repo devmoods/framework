@@ -1,4 +1,3 @@
-import { sentryOptions } from '@devmoods/express-extras';
-import * as Sentry from '@sentry/node';
+import { initSentry } from '@devmoods/express-extras';
 
-Sentry.init(await sentryOptions());
+await initSentry();

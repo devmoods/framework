@@ -1,9 +1,22 @@
 import { config } from '@devmoods/config';
-import type * as Sentry from '@sentry/node';
+import { type LoggerAdapter } from '@devmoods/observability';
+import * as Sentry from '@sentry/node';
+
+import { type ErrorHandler } from './composeMiddleware.js';
 
 export type { Sentry };
 
 export interface SentryOptions extends Sentry.NodeOptions {}
+
+/* c8 ignore start */
+export async function initSentry(options: SentryOptions = {}) {
+  Sentry.init(await sentryOptions(options));
+}
+
+export async function closeSentry() {
+  await Sentry.close(5000);
+}
+/* c8 ignore end */
 
 /**
  * Safely imports native Sentry integrations if available.
@@ -48,4 +61,52 @@ export async function sentryOptions(
     enableLogs: true,
     ...options,
   };
+}
+
+export function sentryErrorHandler(
+  options: Sentry.NodeOptions = {},
+): ErrorHandler<any, any> {
+  return Sentry.expressErrorHandler({
+    shouldHandleError() {
+      return process.env.NODE_ENV === 'production';
+    },
+    ...options,
+  });
+}
+
+export class SentryLoggerAdapter implements LoggerAdapter {
+  constructor() {}
+
+  captureError(error: Error | null, attributes?: Record<string, any>) {
+    /* v8 ignore next -- @preserve */
+    if (error == null) {
+      return;
+    }
+
+    /* v8 ignore next -- @preserve */
+    if (Sentry.isInitialized()) {
+      Sentry.captureException(error, {
+        tags: attributes,
+      });
+    }
+  }
+
+  write(log: Record<string, any>) {
+    const { message, ...attributes } = log;
+
+    /* v8 ignore next -- @preserve */
+    if (Sentry.isInitialized()) {
+      const fn = log.level as
+        | 'trace'
+        | 'debug'
+        | 'info'
+        | 'warn'
+        | 'error'
+        | 'fatal';
+
+      Sentry.logger[fn](message, attributes);
+    }
+
+    return true;
+  }
 }

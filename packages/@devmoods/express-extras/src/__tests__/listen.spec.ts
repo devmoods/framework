@@ -22,6 +22,7 @@ test.each([true, false])('impress() options', async (trustProxy) => {
   const onStart = vi.fn();
   const beforeShutdown = vi.fn();
   const onShutdown = vi.fn();
+  const afterShutdown = vi.fn();
   const healthCheck = vi.fn();
 
   const app = impress({
@@ -29,6 +30,7 @@ test.each([true, false])('impress() options', async (trustProxy) => {
     onStart,
     beforeShutdown,
     onShutdown,
+    afterShutdown,
     healthCheck,
   });
 
@@ -41,6 +43,7 @@ test.each([true, false])('impress() options', async (trustProxy) => {
   expect(onStart).toHaveBeenCalled();
   expect(beforeShutdown).toHaveBeenCalled();
   expect(onShutdown).toHaveBeenCalled();
+  expect(afterShutdown).toHaveBeenCalled();
   expect(healthCheck).toHaveBeenCalled();
 
   expect(app.get('trust proxy')).toEqual(trustProxy);

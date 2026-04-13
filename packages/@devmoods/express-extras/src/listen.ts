@@ -132,6 +132,7 @@ export interface ExpressServerOptions {
   onStart?(): Promise<void> | void;
   onShutdown?(): Promise<void> | void;
   beforeShutdown?(): Promise<void> | void;
+  afterShutdown?(): Promise<void> | void;
   healthCheck?(type?: 'live' | 'ready'): Promise<unknown>;
   gracePeriodMs?: number;
 }
@@ -183,6 +184,7 @@ export function createExpressServer(
         duration: timer.getDuration(),
         gracefully,
       });
+      await options.afterShutdown?.();
       process.exit(0);
     } catch (error: any) {
       logger.error(error, 'error during shutdown', {

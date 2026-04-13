@@ -8,6 +8,7 @@ import {
   createRouter,
   withTimeout,
   impress,
+  closeSentry,
 } from '@devmoods/express-extras';
 import { createSsrMiddleware } from '@devmoods/express-extras/vite/ssr';
 import { admin } from '@devmoods/postgres-admin';
@@ -36,6 +37,10 @@ export async function createServer(enableVite: boolean = true) {
     ]);
   };
 
+  const afterShutdown = async () => {
+    await closeSentry();
+  };
+
   const healthCheck = async () => {
     await Promise.all([
       withTimeout(() => redis.ping(), 1000),
@@ -49,6 +54,7 @@ export async function createServer(enableVite: boolean = true) {
     onStart,
     beforeShutdown,
     onShutdown,
+    afterShutdown,
     healthCheck,
   });
 

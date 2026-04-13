@@ -2,8 +2,6 @@ import * as os from 'node:os';
 import { type Writable } from 'node:stream';
 
 import { config } from '@devmoods/config';
-import * as Sentry from '@sentry/node';
-
 import { type LoggerAdapter } from '@devmoods/observability';
 
 export type LoggerContext = Record<string, any>;
@@ -18,43 +16,6 @@ export class JsonStreamAdapter implements LoggerAdapter {
   write(log: Record<string, any>) {
     const chunk = `${JSON.stringify(log)}\n`;
     return this.#stream.write(chunk);
-  }
-}
-
-export class SentryLoggerAdapter implements LoggerAdapter {
-  constructor() {}
-
-  captureError(error: Error | null, attributes?: Record<string, any>) {
-    /* v8 ignore next -- @preserve */
-    if (error == null) {
-      return;
-    }
-
-    /* v8 ignore next -- @preserve */
-    if (Sentry.isInitialized()) {
-      Sentry.captureException(error, {
-        tags: attributes,
-      });
-    }
-  }
-
-  write(log: Record<string, any>) {
-    const { message, ...attributes } = log;
-
-    /* v8 ignore next -- @preserve */
-    if (Sentry.isInitialized()) {
-      const fn = log.level as
-        | 'trace'
-        | 'debug'
-        | 'info'
-        | 'warn'
-        | 'error'
-        | 'fatal';
-
-      Sentry.logger[fn](message, attributes);
-    }
-
-    return true;
   }
 }
 

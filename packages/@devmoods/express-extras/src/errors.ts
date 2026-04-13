@@ -1,12 +1,12 @@
 import { STATUS_CODES } from 'node:http';
 
 import { DoesNotExistError, IntegrityError } from '@devmoods/postgres';
-import * as Sentry from '@sentry/node';
 import { type NextFunction, type Request, type Response } from 'express';
 
 import { InvalidToken } from './auth/errors.js';
 import { errors, type ErrorHandler } from './composeMiddleware.js';
 import { getLogger } from './logger.js';
+import { sentryErrorHandler } from './sentry.js';
 
 type AnyPayload = Record<string, unknown>;
 
@@ -140,14 +140,7 @@ export function errorHandler({ onError }: ErrorHandlerOptions = {}) {
   };
 
   return errors([
-    Sentry.expressErrorHandler({
-      shouldHandleError(error) {
-        if (error instanceof ApiError && error.status! < 500) {
-          return false;
-        }
-        return process.env.NODE_ENV === 'production';
-      },
-    }),
+    sentryErrorHandler(),
     _errorHandler({
       onError: onError || _defaultErrorHandler,
     }),
