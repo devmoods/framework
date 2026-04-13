@@ -9,9 +9,9 @@ import {
   withTimeout,
   impress,
 } from '@devmoods/express-extras';
-import { closeSentry } from '@devmoods/sentry';
 import { createSsrMiddleware } from '@devmoods/express-extras/vite/ssr';
 import { admin } from '@devmoods/postgres-admin';
+import { closeSentry } from '@devmoods/sentry';
 
 import { auth } from './auth.js';
 import { pingJob, processStripeWebhookJob } from './jobs.js';
