@@ -25,9 +25,9 @@
     "@devmoods/config": "workspace:*",
     "@devmoods/express-extras": "workspace:*",
     "@devmoods/fetch": "^4.3.0",
-    "@devmoods/sentry": "workspace:*",
     "@devmoods/postgres": "workspace:*",
     "@devmoods/postgres-admin": "workspace:*",
+    "@devmoods/sentry": "workspace:*",
     "@devmoods/ui": "^2.16.0",
     "@zxcvbn-ts/core": "^3.0.4",
     "arktype": "^2.2.0",
@@ -35,7 +35,7 @@
     "express": "^4.21.2",
     "react": "^19.2.5",
     "react-dom": "^19.2.5",
-    "react-router": "^7.14.0",
+    "react-router": "^7.14.1",
     "stripe": "^22.0.1"
   },
   "devDependencies": {
