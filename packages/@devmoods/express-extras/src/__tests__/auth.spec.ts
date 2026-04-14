@@ -254,14 +254,60 @@ test('auth.createOtp', async () => {
   });
 
   const user = { id: '1' };
-  const otp = await auth.createOtp(user);
+  const { challengeId, otp } = await auth.createOtp(user);
+  expect(challengeId).toEqual(expect.any(String));
   expect(otp).toEqual(expect.stringMatching(/^\d{6}$/));
 
-  await expect(auth.verifyOtp(otp, user, false)).resolves.toEqual(user.id);
-  await expect(auth.verifyOtp(otp, { id: '2' }, false)).rejects.toThrow(
+  await expect(auth.verifyOtp(challengeId, otp, user, false)).resolves.toEqual(
+    user.id,
+  );
+  await expect(auth.verifyOtp(challengeId, otp, { id: '2' }, false)).rejects.toThrow(
     'Invalid OTP',
   );
-  await expect(auth.verifyOtp('123456', user)).rejects.toThrow('Invalid OTP');
+  await expect(auth.verifyOtp(challengeId, '123456', user)).rejects.toThrow(
+    'Invalid OTP',
+  );
+});
+
+test('auth.createOtp invalidates malformed and exhausted challenges', async () => {
+  const tokenStorage = new MemoryTokenStorage();
+  const auth = createAuth({
+    getUserById: async (id) => ({ id }),
+    filterUser: (u) => u,
+    tokenStorage,
+    providers: [],
+  });
+
+  await tokenStorage.set('otp:broken', '{', 1000);
+  await expect(auth.verifyOtp('broken', '123456', null)).rejects.toThrow(
+    'Invalid OTP',
+  );
+  await expect(tokenStorage.get('otp:broken')).resolves.toBeNull();
+
+  await tokenStorage.set(
+    'otp:short-hash',
+    JSON.stringify({ uid: '1', otpHash: 'abc', attempts: 0, maxAttempts: 5 }),
+    1000,
+  );
+  await expect(auth.verifyOtp('short-hash', '123456', { id: '1' })).rejects.toThrow(
+    'Invalid OTP',
+  );
+
+  const { challengeId, otp } = await auth.createOtp({ id: '1' });
+
+  for (let i = 0; i < 4; i++) {
+    await expect(
+      auth.verifyOtp(challengeId, '000000', { id: '1' }, false),
+    ).rejects.toThrow('Invalid OTP');
+  }
+
+  await expect(
+    auth.verifyOtp(challengeId, '000000', { id: '1' }, false),
+  ).rejects.toThrow('Invalid OTP');
+  await expect(tokenStorage.get(`otp:${challengeId}`)).resolves.toBeNull();
+  await expect(auth.verifyOtp(challengeId, otp, { id: '1' })).rejects.toThrow(
+    'Invalid OTP',
+  );
 });
 
 test('auth.createTemporaryToken', async () => {

@@ -23,6 +23,7 @@ import {
   type AuthOptions,
   type AuthProviderContext,
   type DecodedTemporaryToken,
+  type OtpChallenge,
 } from './auth/types.js';
 import { setRequestContext, useRequestContext } from './context.js';
 import { Forbidden, Unauthorized } from './errors.js';
@@ -52,8 +53,9 @@ export interface CreateAuth<UserModel extends AnyUser> {
     consume?: boolean,
   ): Promise<string>;
   decodeTemporaryToken(token: string): DecodedTemporaryToken;
-  createOtp(user: UserModel): Promise<string>;
+  createOtp(user: UserModel): Promise<OtpChallenge>;
   verifyOtp(
+    challengeId: string,
     otp: string,
     user: UserModel | null,
     consume?: boolean,
@@ -64,6 +66,17 @@ export interface CreateAuth<UserModel extends AnyUser> {
 
 const sha256 = (value: string) =>
   crypto.createHash('sha256').update(value).digest('hex');
+
+const hashEquals = (left: string, right: string) => {
+  const leftBuffer = Buffer.from(left, 'hex');
+  const rightBuffer = Buffer.from(right, 'hex');
+
+  if (leftBuffer.length !== rightBuffer.length) {
+    return false;
+  }
+
+  return crypto.timingSafeEqual(leftBuffer, rightBuffer);
+};
 
 export function createAuth<UserModel extends AnyUser>({
   getUserById,
@@ -317,33 +330,77 @@ export function createAuth<UserModel extends AnyUser>({
 
   async function createOtp(user: UserModel) {
     const otp = crypto.randomInt(100000, 999999).toString();
+    const challengeId = crypto.randomUUID();
+    const otpHash = sha256(otp);
 
-    await tokenStorage.set(otp, String(user.id), config.AUTH_OTP_EXPIRES);
+    await tokenStorage.set(
+      `otp:${challengeId}`,
+      JSON.stringify({
+        uid: String(user.id),
+        otpHash,
+        attempts: 0,
+        maxAttempts: config.AUTH_OTP_MAX_ATTEMPTS,
+      }),
+      config.AUTH_OTP_EXPIRES,
+    );
 
-    return otp;
+    return { challengeId, otp };
   }
 
   async function verifyOtp(
+    challengeId: string,
     otp: string,
     user: UserModel | null,
     consume: boolean = true,
   ) {
-    const storedUid = await tokenStorage.get(otp);
+    const storedChallenge = await tokenStorage.get(`otp:${challengeId}`);
 
-    if (!storedUid) {
+    if (!storedChallenge) {
       throw new InvalidToken('Invalid OTP');
     }
 
-    /* c8 ignore next 3 */
-    if (user && storedUid !== user.id) {
+    let parsedChallenge: {
+      uid: string;
+      otpHash: string;
+      attempts: number;
+      maxAttempts: number;
+    };
+
+    try {
+      parsedChallenge = JSON.parse(storedChallenge);
+    } catch (error) {
+      await tokenStorage.invalidate(`otp:${challengeId}`);
+      throw new InvalidToken('Invalid OTP', { cause: error });
+    }
+
+    if (user && parsedChallenge.uid !== String(user.id)) {
+      throw new InvalidToken('Invalid OTP');
+    }
+
+    const attemptedOtpHash = sha256(otp);
+    const matches = hashEquals(parsedChallenge.otpHash, attemptedOtpHash);
+
+    if (!matches) {
+      const attempts = parsedChallenge.attempts + 1;
+
+      if (attempts >= parsedChallenge.maxAttempts) {
+        await tokenStorage.invalidate(`otp:${challengeId}`);
+      } else {
+        await tokenStorage.set(
+          `otp:${challengeId}`,
+          JSON.stringify({ ...parsedChallenge, attempts }),
+          config.AUTH_OTP_EXPIRES,
+        );
+      }
+
       throw new InvalidToken('Invalid OTP');
     }
 
     if (consume) {
-      await tokenStorage.invalidate(otp);
+      await tokenStorage.invalidate(`otp:${challengeId}`);
     }
 
-    return storedUid;
+    return parsedChallenge.uid;
   }
 
   /**

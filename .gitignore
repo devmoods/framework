@@ -10,3 +10,4 @@ coverage
 .claude
 coverage
 *.tsbuildinfo
+plans

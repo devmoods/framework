@@ -168,14 +168,24 @@ export function MagicLinkLoginForm() {
   const navigate = useNavigate();
   const form = useForm(
     async (formData) => {
-      await fetch('/auth/passwordless/request-token', {
-        method: 'POST',
-        body: JSON.stringify({
-          email: formData.get('email'),
-        }),
-      });
+      const response = await fetch<{ challengeId: string }>(
+        '/auth/passwordless/request-token',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            email: formData.get('email'),
+          }),
+        },
+      );
 
-      navigate('/auth/magic-link/otp');
+      const challengeId = response.jsonData!.challengeId;
+      try {
+        window.sessionStorage.setItem('passwordless.challengeId', challengeId);
+      } catch {
+        // ignore storage errors
+      }
+
+      navigate(`/auth/magic-link/otp?challengeId=${challengeId}`);
     },
     { email: '', password: '' },
   );
@@ -504,31 +514,81 @@ export function VerifyMagicLink() {
 }
 
 export function MagicLinkOtp() {
-  const form = useForm(async (formData) => {
-    await fetch('/auth/passwordless/login', {
-      method: 'POST',
-      body: JSON.stringify({
-        type: 'otp',
-        otp: formData.get('otp'),
-      }),
-    });
+  const [searchParams] = useSearchParams();
+  const challengeId =
+    searchParams.get('challengeId') ??
+    (() => {
+      try {
+        return window.sessionStorage.getItem('passwordless.challengeId') ?? '';
+      } catch {
+        return '';
+      }
+    })();
 
-    window.location.href = '/';
-  });
+  const form = useForm(
+    async (formData) => {
+      await fetch('/auth/passwordless/login', {
+        method: 'POST',
+        body: JSON.stringify({
+          type: 'otp',
+          challengeId,
+          otp: formData.get('otp'),
+        }),
+      });
+
+      try {
+        window.sessionStorage.removeItem('passwordless.challengeId');
+      } catch {
+        // ignore storage errors
+      }
+
+      window.location.href = '/';
+    },
+    { otp: '' },
+  );
+
+  if (!challengeId) {
+    return (
+      <Stack spacing="m">
+        <Alert intent="warning" title="Request a new login code">
+          Open the one-time password link from your email, or request a new
+          passwordless login email.
+        </Alert>
+        <Button as={Link} to="../login/magic-link">
+          Send a new code
+        </Button>
+      </Stack>
+    );
+  }
 
   return (
-    <Stack as="form" action={form.action}>
+    <Stack as="form" action={form.action} spacing="m">
+      <Stack spacing="s">
+        <h2 className="dmk-text-title2 dmk-text-600">Enter your login code</h2>
+        <p className="dmk-text-muted">
+          Check your email for the magic link or one-time password.
+        </p>
+      </Stack>
       {form.state === 'error' && (
         <Alert intent="error" title="Invalid OTP">
-          The OTP is invalid or has expired.
+          The one-time password is invalid or has expired.
         </Alert>
       )}
       <NumberInput
         name="otp"
-        label="Enter OTP"
-        hint="Check your email for the one-time password"
+        label="One-time password"
+        required
+        defaultValue={form.defaultValues?.otp}
+        hint="Enter the one-time password from your email"
       />
-      <Button type="submit">Login</Button>
+      <Stack horizontal>
+        <Button type="submit" disabled={form.isPending}>
+          Login
+        </Button>
+        <Button as={Link} to="../login/magic-link" variant="outlined">
+          Send a new code
+        </Button>
+      </Stack>
     </Stack>
   );
 }

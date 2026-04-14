@@ -1,8 +1,11 @@
+import * as crypto from 'node:crypto';
+
 import { DoesNotExistError } from '@devmoods/postgres';
 
 import { createTokenResponse } from './token.js';
 import { type AnyUser, type AuthProvider } from './types.js';
 
+import { BadRequest } from '../errors.js';
 import { getLogger } from '../logger.js';
 import { jsonSchema } from '../validate.js';
 
@@ -12,6 +15,7 @@ export interface PasswordlessAuthProviderOptions<UserModel = AnyUser> {
   getUserByEmail(email: string): Promise<UserModel | null>;
   onLoginRequest(
     user: UserModel,
+    challengeId: string,
     temporaryToken: string,
     otp: string,
   ): Promise<void>;
@@ -39,13 +43,15 @@ export function PasswordlessAuthProvider<UserModel extends AnyUser>(
         '/passwordless/login',
         {
           request: jsonSchema<{
-            type: 'otp';
+            type: 'otp' | 'token';
+            challengeId?: string | null;
             otp?: string | null;
             token?: string | null;
           }>({
             type: 'object',
             properties: {
               type: { type: 'string', enum: ['otp', 'token'] },
+              challengeId: { type: 'string' },
               otp: { type: 'string' },
               token: { type: 'string' },
             },
@@ -53,17 +59,31 @@ export function PasswordlessAuthProvider<UserModel extends AnyUser>(
           }),
         },
         async (req, res) => {
-          const { token: temporaryToken, otp, type: tokenType } = req.body;
+          const {
+            challengeId,
+            token: temporaryToken,
+            otp,
+            type: tokenType,
+          } = req.body;
 
-          const verify =
+          if (tokenType === 'otp' && (!challengeId || !otp)) {
+            throw BadRequest('OTP logins require challengeId and otp');
+          }
+
+          if (tokenType === 'token' && !temporaryToken) {
+            throw BadRequest('Token logins require token');
+          }
+
+          const uid =
             tokenType === 'otp'
-              ? context.verifyOtp
-              : context.verifyTemporaryToken;
-          const tokenValue = String(tokenType === 'otp' ? otp : temporaryToken);
-
-          const uid = await verify(tokenValue, null, false);
+              ? await context.verifyOtp(String(challengeId), String(otp), null, false)
+              : await context.verifyTemporaryToken(String(temporaryToken), null, false);
           const user = await context.getUserById(uid);
-          await verify(tokenValue, user);
+          if (tokenType === 'otp') {
+            await context.verifyOtp(String(challengeId), String(otp), user);
+          } else {
+            await context.verifyTemporaryToken(String(temporaryToken), user);
+          }
 
           const accessToken = await context.login(req, res, user);
           logger.info('passwordless login', { tokenType, uid: user.id });
@@ -98,14 +118,14 @@ export function PasswordlessAuthProvider<UserModel extends AnyUser>(
 
           if (!user) {
             logger.warn('passwordless: user not found', { email });
-            return 202;
+            return [202, { challengeId: crypto.randomUUID() }] as const;
           }
 
           const token = await context.createTemporaryToken(user);
-          const otp = await context.createOtp(user);
-          await options.onLoginRequest(user, token, otp);
+          const { challengeId, otp } = await context.createOtp(user);
+          await options.onLoginRequest(user, challengeId, token, otp);
           logger.info('passwordless login requested', { email });
-          return 202;
+          return [202, { challengeId }] as const;
         },
       );
     },

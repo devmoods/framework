@@ -39,6 +39,11 @@ export interface DecodedTemporaryToken {
   signature: string;
 }
 
+export interface OtpChallenge {
+  challengeId: string;
+  otp: string;
+}
+
 export interface AuthProviderContext<UserModel extends AnyUser> {
   filterUser: AuthOptions<UserModel>['filterUser'];
   tokenStorage: AuthOptions<UserModel>['tokenStorage'];
@@ -50,8 +55,9 @@ export interface AuthProviderContext<UserModel extends AnyUser> {
     consume?: boolean,
   ): Promise<string>;
   decodeTemporaryToken(token: string): DecodedTemporaryToken;
-  createOtp(user: UserModel): Promise<string>;
+  createOtp(user: UserModel): Promise<OtpChallenge>;
   verifyOtp(
+    challengeId: string,
     otp: string,
     user: UserModel | null,
     consume?: boolean,

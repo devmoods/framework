@@ -101,16 +101,20 @@ test.each(['application/json', 'text/html'])(
 
     expect(response).toMatchResponse(202);
 
-    await client.post('/auth/passwordless/request-token', {
+    response = await client.post('/auth/passwordless/request-token', {
       body: JSON.stringify({
         email: 'u3@example.com',
       }),
     });
-    expect(response).toMatchResponse(202);
+    expect(response).toMatchResponse(202, {
+      challengeId: expect.any(String),
+    });
 
-    const token = onLoginRequest.mock.calls[0][1];
-    const otp = onLoginRequest.mock.calls[0][2];
+    const challengeId = onLoginRequest.mock.calls[0][1];
+    const token = onLoginRequest.mock.calls[0][2];
+    const otp = onLoginRequest.mock.calls[0][3];
 
+    expect(challengeId).toEqual(expect.any(String));
     expect(otp).toHaveLength(6);
 
     // This is legit
@@ -143,6 +147,7 @@ test.each(['application/json', 'text/html'])(
     // Use otp
     response = await client.post(`/auth/passwordless/login`, {
       body: JSON.stringify({
+        challengeId,
         otp,
         type: 'otp',
       }),
@@ -155,3 +160,73 @@ test.each(['application/json', 'text/html'])(
     }
   },
 );
+
+test('auth/passwordless rejects incomplete login payloads', async () => {
+  const redis = createRedis();
+  await redis.connect();
+
+  async function getUserByEmail(email: string) {
+    for (const user of users.values()) {
+      if (user.email === email) {
+        return user;
+      }
+    }
+    throw new DoesNotExistError(`User with email ${email} not found`);
+  }
+
+  async function getUserById(id: string) {
+    for (const user of users.values()) {
+      if (user.id === id) {
+        return user;
+      }
+    }
+    throw new DoesNotExistError(`User with id ${id} not found`);
+  }
+
+  const auth = createAuth({
+    getUserById,
+    providers: [
+      PasswordlessAuthProvider({
+        getUserByEmail,
+        onLoginRequest: vi.fn(),
+      }),
+    ],
+    tokenStorage: new RedisTokenStorage(redis),
+    filterUser: (user) => user,
+  });
+
+  const app = express();
+  const server = createExpressServer(app);
+  app.use(before({ csrf: false }));
+  app.use('/auth', auth.createRouter());
+  app.use(after());
+  app.use(errorHandler());
+
+  const client = await createTestClient(server, {
+    headers: { accept: 'application/json' },
+  });
+
+  await expect(
+    client.post('/auth/passwordless/login', {
+      body: JSON.stringify({ type: 'otp', otp: '123456' }),
+    }),
+  ).resolves.toMatchResponse(
+    400,
+    expect.objectContaining({
+      reason: 'OTP logins require challengeId and otp',
+    }),
+  );
+
+  await expect(
+    client.post('/auth/passwordless/login', {
+      body: JSON.stringify({ type: 'token' }),
+    }),
+  ).resolves.toMatchResponse(
+    400,
+    expect.objectContaining({
+      reason: 'Token logins require token',
+    }),
+  );
+
+  await redis.close();
+});

@@ -12,6 +12,7 @@ const app = define({
   AUTH_TOKEN_EXPIRES: t.number(3600 * 24 * 30),
   AUTH_TEMP_TOKEN_EXPIRES: t.number(3600),
   AUTH_OTP_EXPIRES: t.number(5 * 60),
+  AUTH_OTP_MAX_ATTEMPTS: t.number(5),
   AUTH_JWT_SECRET: t.string(),
   AUTH_COOKIE_SAME_SITE: t.enum(['strict', 'lax', 'none'], 'strict'),
   REDIS_URL: t.string(),
