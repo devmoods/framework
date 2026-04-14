@@ -36,20 +36,40 @@ export function createRedisCacheAdapter(
       }
       return JSON.parse(value);
     },
-    async set(key: string, value: unknown, expires: number) {
-      await redis.set(withKeyPrefix(key), JSON.stringify(value), {
+    async set(key: string, value: unknown, expires?: number | null) {
+      const serializedValue = JSON.stringify(value);
+
+      if (expires == null) {
+        await redis.set(withKeyPrefix(key), serializedValue);
+        return;
+      }
+
+      await redis.set(withKeyPrefix(key), serializedValue, {
         PX: expires,
       });
     },
     async clear(key?: string) {
       if (key) {
         await redis.del(withKeyPrefix(key));
+        return;
       }
 
-      const keys = await redis.keys(`${keyPrefix}*`);
-      for (const existingKey of keys) {
-        await redis.del(existingKey);
-      }
+      let cursor = '0';
+      const pattern = `${keyPrefix}*`;
+
+      do {
+        const result = await redis.scan(cursor, {
+          MATCH: pattern,
+          COUNT: 100,
+        });
+
+        cursor = result.cursor;
+
+        /* v8 ignore next -- @preserve */
+        if (result.keys.length > 0) {
+          await redis.unlink(result.keys);
+        }
+      } while (cursor !== '0');
     },
   };
 }
