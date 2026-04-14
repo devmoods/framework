@@ -9,6 +9,8 @@
   "types": "./dist/index.d.ts",
   "scripts": {
     "clean": "rm -rf dist",
+    "lint": "oxlint .",
+    "format": "oxfmt .",
     "build:server": "tsup-node src/index.ts --format esm --dts",
     "build:client": "tsgo --noEmit && vite build",
     "build": "pnpm run build:client && pnpm run build:server",

@@ -1,6 +1,7 @@
 import { type RequestHandler, type Request, type Response } from 'express';
 
 import { type AccessToken } from './token.js';
+
 import { type TypedRouter } from '../router.js';
 
 export interface AnyUser {
@@ -77,5 +78,5 @@ export type AuthIsAllowedFn<UserModel extends AnyUser> = (
   user: UserModel,
 ) => Promise<boolean> | boolean;
 
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
+// oxlint-disable-next-line @typescript-eslint/no-unused-vars
 export type AuthMiddlewareOptions<UserModel extends AnyUser> = false | {};

@@ -4,6 +4,7 @@ import bcrypt from 'bcrypt';
 
 import { createTokenResponse, tokenSchema } from './token.js';
 import { type AnyUser, type AuthProvider } from './types.js';
+
 import { Unauthorized } from '../errors.js';
 import { getLogger } from '../logger.js';
 import { jsonSchema, type ValidationSchema } from '../validate.js';

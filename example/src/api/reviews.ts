@@ -5,6 +5,7 @@ import { type } from 'arktype';
 import { auth } from './auth.js';
 import { postSlackMessageJob } from './jobs.js';
 import { eventStream, postgres } from './setup.js';
+
 import { type DB } from '../types/db.gen.js';
 
 export const router = createRouter();

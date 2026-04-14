@@ -1,5 +1,4 @@
 import 'dotenv/config';
-
 import { define, loadConfig } from '@devmoods/config';
 import { config } from '@devmoods/express-extras/config';
 import { extendMatchers } from '@devmoods/express-extras/vitest';

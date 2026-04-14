@@ -11,7 +11,7 @@ export class JsonStreamAdapter implements LoggerAdapter {
   constructor(stream: Writable) {
     this.#stream = stream;
   }
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  // oxlint-disable-next-line @typescript-eslint/no-unused-vars
   captureError(error: Error, attributes?: Record<string, any>) {}
   write(log: Record<string, any>) {
     const chunk = `${JSON.stringify(log)}\n`;
@@ -125,7 +125,7 @@ export function createLogger({
     return Object.assign(baseContext(), getContext?.(), context);
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-shadow
+  // oxlint-disable-next-line @typescript-eslint/no-shadow
   function log(level: number, message: string, context: LoggerContext) {
     if (level < logLevel) {
       return;

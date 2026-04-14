@@ -7,19 +7,19 @@
     "start:worker": "pushd example; pnpm run start:worker; popd example;",
     "clean": "pnpm run -r clean",
     "build": "pnpm run -r build",
-    "lint": "pnpm run -r lint",
     "test": "pnpm run -r test --run --coverage",
-    "format": "prettier --write '**/*.{js,css,md,ts,tsx}'",
+    "lint": "oxlint .",
+    "format": "oxfmt .",
     "version": "lerna version",
     "publish": "lerna publish from-package"
   },
   "devDependencies": {
-    "@devmoods/eslint-config": "^2.16.0",
+    "@devmoods/oxc": "workspace:*",
     "@types/node": "25.6.0",
     "@typescript/native-preview": "7.0.0-dev.20260413.1",
     "@vitest/coverage-v8": "^4.1.4",
-    "eslint": "^9.39.2",
-    "prettier": "3.8.2",
+    "oxfmt": "^0.44.0",
+    "oxlint": "^1.59.0",
     "tsx": "^4.21.0",
     "typescript": "6.0.2",
     "vitest": "^4.1.4"
@@ -34,13 +34,9 @@
     ],
     "updateConfig": {
       "ignoreDependencies": [
-        "express",
-        "eslint"
+        "express"
       ]
     }
-  },
-  "prettier": {
-    "singleQuote": true
   },
   "dependencies": {
     "lerna": "^9.0.7"

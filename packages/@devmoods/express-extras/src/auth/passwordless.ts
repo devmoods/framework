@@ -2,6 +2,7 @@ import { DoesNotExistError } from '@devmoods/postgres';
 
 import { createTokenResponse } from './token.js';
 import { type AnyUser, type AuthProvider } from './types.js';
+
 import { getLogger } from '../logger.js';
 import { jsonSchema } from '../validate.js';
 

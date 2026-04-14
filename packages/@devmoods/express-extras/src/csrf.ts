@@ -78,6 +78,7 @@ const generateTokenAndHash = (
   { overwrite = false }: TokenOptions = {},
 ) => {
   const secret = getCsrfSecret();
+  // oxlint-disable-next-line eslint-plugin-react-hooks/rules-of-hooks
   const { sessionIdentifier, cookieName } = useCsrfOptions();
   const csrfCookie = req.cookies[cookieName];
   if (typeof csrfCookie === 'string' && !overwrite) {
@@ -111,6 +112,7 @@ export const generateCsrfToken = (
 ) => {
   const { csrfToken, csrfTokenHash } = generateTokenAndHash(req, options);
   const cookieContent = `${csrfToken}|${csrfTokenHash}`;
+  // oxlint-disable-next-line eslint-plugin-react-hooks/rules-of-hooks
   const { cookieName } = useCsrfOptions();
   res.cookie(cookieName, cookieContent, {
     sameSite: 'lax',
@@ -144,6 +146,7 @@ const validateTokenHash = ({
 };
 
 const validateRequest = (req: Request) => {
+  // oxlint-disable-next-line eslint-plugin-react-hooks/rules-of-hooks
   const { cookieName, sessionIdentifier } = useCsrfOptions();
   const csrfCookie = req.cookies[cookieName];
   if (typeof csrfCookie !== 'string') {
@@ -179,6 +182,7 @@ const validateRequest = (req: Request) => {
 };
 
 export function doubleCsrfProtection(req: Request<any, any, any, any>) {
+  // oxlint-disable-next-line eslint-plugin-react-hooks/rules-of-hooks
   return async () => {
     const { exempt } = useCsrfOptions();
 

@@ -10,6 +10,7 @@ import { useNavigate, useParams } from 'react-router';
 
 import { FormRenderer } from './FormRenderer.js';
 import { useTableRowData, useUpdateTableRowMutation } from './queries.js';
+
 import { type TableDefinition } from '../types.js';
 
 interface RowEditorModalProps {

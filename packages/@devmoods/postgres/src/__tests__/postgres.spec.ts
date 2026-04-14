@@ -1,6 +1,7 @@
+import { createTestPostgres } from './utils.js';
+
 import { IntegrityError } from '../postgres.js';
 import { sql } from '../sql.js';
-import { createTestPostgres } from './utils.js';
 
 test('postgres select 1', async () => {
   await using handle = await createTestPostgres();

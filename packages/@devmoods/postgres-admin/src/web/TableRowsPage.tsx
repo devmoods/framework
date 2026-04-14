@@ -32,6 +32,7 @@ import {
   type TableConfig,
 } from './state.js';
 import { TableConfigEditorModal } from './TableConfigEditor.js';
+
 import { type TableDefinition, type UnknownTableRow } from '../types.js';
 
 function replacePlaceholders(

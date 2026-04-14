@@ -40,7 +40,7 @@ export type TypedRequestHandler<
   ResponseBodySchema extends StandardSchemaV1 | undefined,
   RequestBodySchema extends StandardSchemaV1 | undefined,
   RequestQuery extends StandardSchemaV1 | undefined,
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  // oxlint-disable-next-line @typescript-eslint/no-unused-vars
   RequestParamsSchema extends StandardSchemaV1 | undefined = undefined,
 > = (
   req: Request<

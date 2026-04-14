@@ -273,6 +273,7 @@ export function createAuth<UserModel extends AnyUser>({
   function protect(isAuthorized?: AuthIsAllowedFn<UserModel>): RequestHandler {
     return async function authorizationMiddleware(req, res, next) {
       try {
+        // oxlint-disable-next-line eslint-plugin-react-hooks/rules-of-hooks
         const user = useCurrentUser();
 
         if (!user) {

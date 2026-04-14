@@ -2,6 +2,7 @@ import { Select } from '@devmoods/ui';
 import { type FieldProps, type NumberSchema } from '@devmoods/ui/forms';
 
 import { useForeignKeyOptions } from './queries.js';
+
 import { type UnknownTableRow } from '../types.js';
 
 interface ForeignKeyWidgetProps extends FieldProps<NumberSchema> {}

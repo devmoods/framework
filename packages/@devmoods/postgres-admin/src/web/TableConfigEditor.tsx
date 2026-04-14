@@ -17,6 +17,7 @@ import {
   useTableConfig,
   type TableConfig,
 } from './state.js';
+
 import { displayTypes, type TableDefinition } from '../types.js';
 
 export function TableConfigEditorModal({ table }: { table: TableDefinition }) {

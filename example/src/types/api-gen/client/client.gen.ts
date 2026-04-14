@@ -15,6 +15,7 @@ import {
   mergeHeaders,
   setAuthParams,
 } from './utils.gen.js';
+
 import { createSseClient } from '../core/serverSentEvents.gen.js';
 import { type HttpMethod } from '../core/types.gen.js';
 import { getValidRequestBody } from '../core/utils.gen.js';

@@ -2,10 +2,11 @@ import { config } from '@devmoods/config';
 import { type } from 'arktype';
 import { OAuth2Client } from 'google-auth-library';
 
-import { BadRequest, Unauthorized } from '../errors.js';
-import { getLogger } from '../logger.js';
 import { createTokenResponse } from './token.js';
 import { type AnyUser, type AuthProvider } from './types.js';
+
+import { BadRequest, Unauthorized } from '../errors.js';
+import { getLogger } from '../logger.js';
 
 const logger = getLogger('auth');
 

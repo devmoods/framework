@@ -3,8 +3,9 @@ import * as path from 'node:path';
 
 import { Command } from 'commander';
 
-import { asCli, Migrator } from '../migrate.js';
 import { createTestPostgres } from './utils.js';
+
+import { asCli, Migrator } from '../migrate.js';
 
 const defaultPathToMigrations = path.resolve(
   process.cwd(),

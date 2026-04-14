@@ -79,6 +79,7 @@ test('faktory worker', async () => {
   });
 
   const ping = jobs.job(async function ping(args, context) {
+    // oxlint-disable-next-line eslint-plugin-react-hooks/rules-of-hooks
     const jobId = useJobId();
     fn(jobId);
     contextFn(context);

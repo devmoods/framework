@@ -125,10 +125,9 @@ Prefer editing `src/` files and then rebuilding if needed.
 
 ## Linting and formatting
 
-- Root formatting uses Prettier with single quotes.
+- Root formatting uses Oxfmt with single quotes.
 - Root format glob: `**/*.{js,css,md,ts,tsx}`
 - Example app has its own broader format glob including `mjs`, `mts`, `scss`, `html`, and `yml`.
-- Root ESLint config re-exports `@devmoods/eslint-config`.
 
 When making code changes:
 

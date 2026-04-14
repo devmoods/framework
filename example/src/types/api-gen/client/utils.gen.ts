@@ -6,6 +6,7 @@ import {
   type Config,
   type RequestOptions,
 } from './types.gen.js';
+
 import { getAuthToken } from '../core/auth.gen.js';
 import {
   type QuerySerializerOptions,

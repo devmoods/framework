@@ -1,6 +1,7 @@
+import type Stripe from 'stripe';
+
 import { type SendEmailOptions, getLogger } from '@devmoods/express-extras';
 import { delay } from '@devmoods/fetch';
-import type Stripe from 'stripe';
 
 import { email, jobs, slack } from './setup.js';
 
@@ -33,7 +34,11 @@ export const processStripeWebhookJob = jobs.job(
   async function processStripeWebhookJob(event: Stripe.Event) {
     const { updateStripeSubscription } = await import('./subscriptions.js');
 
-    const { customer: customerId } = event?.data?.object as {
+    if (!event.data.object) {
+      return;
+    }
+
+    const { customer: customerId } = event.data.object as {
       customer: string | null;
     };
 

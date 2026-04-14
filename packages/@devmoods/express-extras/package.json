@@ -45,7 +45,8 @@
   },
   "scripts": {
     "clean": "rm -rf dist",
-    "lint": "eslint",
+    "lint": "oxlint .",
+    "format": "oxfmt .",
     "test": "NODE_ENV=test DOTENV_CONFIG_PATH=.env.test vitest",
     "test:coverage": "pnpm run test --coverage",
     "build": "pnpm run clean && tsgo",

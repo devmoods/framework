@@ -17,7 +17,8 @@
   ],
   "scripts": {
     "clean": "rm -rf dist",
-    "lint": "eslint",
+    "lint": "oxlint .",
+    "format": "oxfmt.",
     "test": "vitest",
     "test:coverage": "pnpm run test --coverage",
     "build": "pnpm run clean && tsgo",

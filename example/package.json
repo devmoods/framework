@@ -14,8 +14,8 @@
     "build:tsc": "tsgo",
     "build:client": "NODE_ENV=production vite build --outDir dist/client",
     "build:server": "NODE_ENV=production vite build --outDir dist/server --ssr src/entry-server.tsx",
-    "lint": "eslint",
-    "format": "prettier --write '**/*.{md,js,mjs,ts,mts,tsx,css,scss,html,yml}' --log-level=silent",
+    "lint": "oxlint .",
+    "format": "oxfmt .",
     "test": "DOTENV_CONFIG_PATH=.env.test vitest",
     "openapi": "bin/server manage routes --openapi > openapi.json",
     "generate-types": "pnpm run manage generate-api && pnpm run manage generate-db && sleep 1 && pnpm run lint --fix && pnpm run format"
@@ -39,7 +39,6 @@
     "stripe": "^22.0.1"
   },
   "devDependencies": {
-    "eslint": "^9.39.2",
     "tsx": "^4.21.0",
     "vite": "^8.0.8"
   }

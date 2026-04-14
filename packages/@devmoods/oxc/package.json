@@ -1,0 +1,25 @@
+{
+  "name": "@devmoods/oxc",
+  "version": "0.1.0",
+  "description": "Shared oxfmt and oxlint configs for Devmoods projects",
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./oxfmt": "./oxfmt.json",
+    "./oxfmt.json": "./oxfmt.json",
+    "./oxlint": "./oxlint.json",
+    "./oxlint.json": "./oxlint.json",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "oxfmt.json",
+    "oxlint.json",
+    "README.md"
+  ],
+  "peerDependencies": {
+    "oxfmt": "^0.44.0",
+    "oxlint": "^1.59.0"
+  },
+  "license": "MIT"
+}

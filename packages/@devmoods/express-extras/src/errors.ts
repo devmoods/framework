@@ -110,7 +110,7 @@ function _errorHandler({ onError }: ErrorHandlerOptions) {
     err: Error | ApiError,
     req: Request,
     res: Response,
-    next: NextFunction, // eslint-disable-line @typescript-eslint/no-unused-vars
+    next: NextFunction, // oxlint-disable-line @typescript-eslint/no-unused-vars
   ) => {
     onError?.(err);
 

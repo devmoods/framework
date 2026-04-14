@@ -58,7 +58,7 @@ function generate<T, U, V = void>(handlers: Array<Handler<T, U, V>>) {
   ): V {
     let index = -1;
 
-    // eslint-disable-next-line @typescript-eslint/no-shadow
+    // oxlint-disable-next-line @typescript-eslint/no-shadow
     function dispatch(pos: number, err?: Error | null): V {
       const handler = stack[pos];
 
@@ -68,7 +68,7 @@ function generate<T, U, V = void>(handlers: Array<Handler<T, U, V>>) {
         return done(err);
       }
 
-      // eslint-disable-next-line @typescript-eslint/no-shadow
+      // oxlint-disable-next-line @typescript-eslint/no-shadow
       function next(err?: Error | null) {
         /* v8 ignore next -- @preserve */
         if (pos < index) {

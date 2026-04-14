@@ -1,9 +1,10 @@
 import * as crypto from 'node:crypto';
 import { promises as fs } from 'node:fs';
 
+import { createTestPostgres } from './utils.js';
+
 import { sql } from '../sql.js';
 import { generateDatabaseTypes } from '../ts-generator.js';
-import { createTestPostgres } from './utils.js';
 
 test('generateDatabaseTypes', async () => {
   await using handle = await createTestPostgres();

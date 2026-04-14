@@ -15,6 +15,7 @@ import {
   fetchTables,
   updateTableRow,
 } from './api.client.js';
+
 import { type TableDefinition, type UnknownTableRow } from '../types.js';
 
 export interface Database {

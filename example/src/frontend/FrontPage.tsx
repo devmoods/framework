@@ -82,7 +82,7 @@ export function FrontPage() {
       }
     },
     onError(error) {
-      // eslint-disable-next-line no-console
+      // oxlint-disable-next-line no-console
       console.error(error);
     },
   });

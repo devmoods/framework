@@ -48,14 +48,14 @@ export function registerDefaultCommands(
 
           if (options.openapi) {
             const routes = toOpenAPISpec(app);
-            // eslint-disable-next-line no-console
+            // oxlint-disable-next-line no-console
             console.log(JSON.stringify(routes, null, 2));
             return;
           }
 
           const routes = parseRoutes(app);
           if (options.json) {
-            // eslint-disable-next-line no-console
+            // oxlint-disable-next-line no-console
             console.log(JSON.stringify(routes, null, 2));
             return;
           }
@@ -83,7 +83,7 @@ export function registerDefaultCommands(
       .action(
         cli.wrap(async (options: { json: boolean }) => {
           if (options.json) {
-            // eslint-disable-next-line no-console
+            // oxlint-disable-next-line no-console
             console.log(JSON.stringify(config, null, 2));
             return;
           }

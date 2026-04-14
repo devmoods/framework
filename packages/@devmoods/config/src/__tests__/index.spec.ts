@@ -36,12 +36,12 @@ test('config', () => {
   expect(() => config.NODE_ENV).toThrow();
   expect(Object.keys(config)).toEqual([]);
 
-  // eslint-disable-next-line no-prototype-builtins
+  // oxlint-disable-next-line no-prototype-builtins
   expect(() => config.hasOwnProperty('NODE_ENV')).toThrow();
 
   loadConfig(cfg, {});
 
-  // eslint-disable-next-line no-prototype-builtins
+  // oxlint-disable-next-line no-prototype-builtins
   expect(config.hasOwnProperty('NODE_ENV')).toEqual(true);
 
   expect(config.NODE_ENV).toEqual('');

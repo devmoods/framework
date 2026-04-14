@@ -1,7 +1,8 @@
 import { config } from '@devmoods/config';
 
-import { type RedisClient } from '../redis.js';
 import { TokenStorage } from './types.js';
+
+import { type RedisClient } from '../redis.js';
 
 export class RedisTokenStorage extends TokenStorage {
   redis: RedisClient;

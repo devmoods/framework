@@ -13,6 +13,7 @@ import { type } from 'arktype';
 
 import { sendEmailVerification } from './auth.js';
 import { postgres, redis } from './setup.js';
+
 import { type DB } from '../types/db.gen.js';
 
 const logger = getLogger();
