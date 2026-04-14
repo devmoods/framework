@@ -77,7 +77,7 @@ export function EmailAndPasswordAuthProvider<UserModel extends AnyUser>(
           } catch (error: any) {
             logger.error(error);
             await context.jitter(timer.getDuration());
-            throw Unauthorized(error.message, { cause: error });
+            throw Unauthorized('Invalid email or password', { cause: error });
           }
         },
       );

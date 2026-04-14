@@ -259,9 +259,7 @@ export function createAuth<UserModel extends AnyUser>({
           if (req.accepts('html')) {
             return res.redirect(loginUrl);
           }
-          return next(
-            Unauthorized(`Invalid token: ${error.message}`, { cause: error }),
-          );
+          return next(Unauthorized('Invalid token', { cause: error }));
         }
 
         /* v8 ignore next -- @preserve */

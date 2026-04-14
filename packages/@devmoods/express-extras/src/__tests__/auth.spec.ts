@@ -125,7 +125,7 @@ test.each(['application/json', 'text/html'])(
       accept === 'application/json' ? 401 : 302,
       accept === 'application/json'
         ? expect.objectContaining({
-            detail: 'Invalid token: Invalid token version',
+            detail: 'Invalid token',
           })
         : expect.stringContaining('Found'),
     );

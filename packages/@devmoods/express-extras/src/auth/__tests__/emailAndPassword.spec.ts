@@ -211,7 +211,7 @@ test.each(['application/json', 'text/html'])(
     ).resolves.toMatchResponse(
       401,
       expect.objectContaining({
-        detail: 'User with email invalid@example.com not found',
+        detail: 'Invalid email or password',
       }),
     );
 
