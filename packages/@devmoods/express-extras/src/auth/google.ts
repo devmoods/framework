@@ -121,8 +121,6 @@ export function GoogleAuthProvider<UserModel extends AnyUser>({
 
           const payload = await verifyIdToken(idToken);
 
-          logger.info('google payload', { payload });
-
           const user = await getOrCreateUserFromUserIdentifier(payload?.sub, {
             email: payload.email!,
             fullName: payload.name!,

@@ -172,7 +172,6 @@ export function EmailAndPasswordAuthProvider<UserModel extends AnyUser>(
             await context.verifyTemporaryToken(token, user);
           } catch (error: any) {
             logger.warn('failed to verify token', {
-              token,
               user: context.filterUser(user),
               error: error.message,
             });
