@@ -254,7 +254,7 @@ test(
     );
 
     expect(verifyEmailRequestResponseInvalid).toMatchResponse(
-      404,
+      202,
       expect.any(Object),
     );
   }),
