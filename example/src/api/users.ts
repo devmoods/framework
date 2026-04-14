@@ -38,15 +38,16 @@ router.post(
   withTransaction(postgres),
   async (req) => {
     const { email, password, name } = req.body;
+    const normalizedEmail = normalizeEmail(email);
     const user = await createUser({
-      email,
+      email: normalizedEmail,
       password,
       name: name ?? '',
     });
 
     await sendEmailVerification(user);
 
-    logger.info('user created', { email });
+    logger.info('user created', { email: normalizedEmail });
 
     return [201, filterUser(user)];
   },
@@ -55,6 +56,10 @@ router.post(
 export type User = Awaited<ReturnType<typeof _findUserByAttribute>>;
 
 export type FilteredUser = ReturnType<typeof filterUser>;
+
+export function normalizeEmail(email: string) {
+  return email.trim().toLowerCase();
+}
 
 export function filterUser(user: User) {
   return {
@@ -71,6 +76,10 @@ async function _findUserByAttribute(
   attribute: 'id' | 'email' | 'stripe_customer_id' | 'google_id',
   value: string,
 ) {
+  if (attribute === 'email') {
+    value = normalizeEmail(value);
+  }
+
   const user = await postgres.first<
     Pick<
       DB['users'],
@@ -139,10 +148,11 @@ type AtLeast<T, K extends keyof T> = Partial<T> & Pick<T, K>;
 export async function createUser(input: AtLeast<User, 'email' | 'password'>) {
   return postgres.transaction(async () => {
     try {
+      const normalizedEmail = normalizeEmail(input.email || '');
       const { id } = await postgres.get<Pick<DB['users'], 'id'>>(sql`
         INSERT INTO users ${sql.spreadInsert({
           name: input.name || '',
-          email: input.email || '',
+          email: normalizedEmail,
           password: input.password ? await hashPassword(input.password) : '',
           email_verified_at: input.isEmailVerified ? new Date() : null,
           google_id: input.googleId || null,

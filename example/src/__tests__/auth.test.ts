@@ -214,6 +214,77 @@ test(
 );
 
 test(
+  'auth normalizes email for signup, login and duplicate detection',
+  isolate.transaction(async () => {
+    const server = await createServer();
+    const client = await createTestClient(server);
+
+    const csrfResponse = await client.get<{ token: string }>('/csrf');
+    const csrfToken = csrfResponse.jsonData!.token;
+    expect(csrfToken).toBeTruthy();
+
+    const username = randomUUID();
+    const mixedCaseEmail = `  ${username.toUpperCase()}@Example.COM  `;
+    const normalizedEmail = `${username}@example.com`;
+
+    const signupResponse = await client.post('/api/v1/users', {
+      headers: {
+        'X-CSRF-Token': csrfToken,
+      },
+      body: JSON.stringify({
+        email: mixedCaseEmail,
+        name: username,
+        password: '12345678',
+      }),
+    });
+
+    expect(signupResponse).toMatchResponse(
+      201,
+      expect.objectContaining({
+        email: normalizedEmail,
+      }),
+    );
+
+    const duplicateSignupResponse = await client.post('/api/v1/users', {
+      headers: {
+        'X-CSRF-Token': csrfToken,
+      },
+      body: JSON.stringify({
+        email: normalizedEmail.toUpperCase(),
+        name: username,
+        password: '12345678',
+      }),
+    });
+
+    expect(duplicateSignupResponse).toMatchResponse(409, expect.any(Object));
+
+    const loginResponse = await client.post<{ token: string }>(
+      '/api/v1/auth/login',
+      {
+        headers: {
+          'X-CSRF-Token': csrfToken,
+        },
+        body: JSON.stringify({
+          email: normalizedEmail.toUpperCase(),
+          password: '12345678',
+        }),
+      },
+    );
+
+    expect(loginResponse).toMatchResponse(201, {
+      token: expect.any(String),
+    });
+
+    await expect(client.get('/api/v1/auth/me')).resolves.toMatchResponse(
+      200,
+      expect.objectContaining({
+        email: normalizedEmail,
+      }),
+    );
+  }),
+);
+
+test(
   'POST /api/v1/auth/verify-email-request',
   isolate.transaction(async () => {
     const server = await createServer();
