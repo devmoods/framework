@@ -9,7 +9,7 @@ import { Unauthorized } from '../errors.js';
 import { getLogger } from '../logger.js';
 import { jsonSchema, type ValidationSchema } from '../validate.js';
 
-const passwordSchema: ValidationSchema = { type: 'string', minLength: 4 };
+const passwordSchema: ValidationSchema = { type: 'string', minLength: 8 };
 const emailSchema: ValidationSchema = { type: 'string', minLength: 4 };
 
 const logger = getLogger('auth');

@@ -4,6 +4,36 @@
  */
 
 /**
+ * Products table interface
+ */
+export interface Products {
+  /** id */
+  id: string;
+  /** slug */
+  slug: string;
+  /** name */
+  name: string;
+  /** short_description */
+  short_description: string;
+  /** description */
+  description: string;
+  /** image_url */
+  image_url: string;
+  /** price_cents */
+  price_cents: number;
+  /** inventory_count */
+  inventory_count: number;
+  /** category */
+  category: string;
+  /** featured */
+  featured: boolean;
+  /** created_at */
+  created_at: Date;
+  /** updated_at */
+  updated_at: Date;
+}
+
+/**
  * Reviews table interface
  */
 export interface Reviews {
@@ -12,13 +42,17 @@ export interface Reviews {
   /** user_id */
   user_id: string | null;
   /** title */
-  title: string | null;
+  title: string;
   /** content */
-  content: string | null;
+  content: string;
   /** created_at */
   created_at: Date | null;
   /** updated_at */
   updated_at: Date | null;
+  /** product_id */
+  product_id: string;
+  /** rating */
+  rating: number;
 }
 
 /**
@@ -35,6 +69,8 @@ export interface Users {
   email_verified_at: Date | null;
   /** password */
   password: string;
+  /** google_id */
+  google_id: string | null;
   /** last_login_at */
   last_login_at: Date | null;
   /** last_login_ip */
@@ -55,8 +91,6 @@ export interface Users {
   subscription_ends_at: Date | null;
   /** subscription_plan */
   subscription_plan: string | null;
-  /** google_id */
-  google_id: string | null;
 }
 
 /**
@@ -64,6 +98,7 @@ export interface Users {
  * Maps table names to their respective interfaces
  */
 export interface DB {
+  products: Products;
   reviews: Reviews;
   users: Users;
 }

@@ -39,7 +39,7 @@ test.each(['application/json', 'text/html'])(
       users.set(email, {
         id: `${i}`,
         email,
-        password: await hashPassword('123456'),
+        password: await hashPassword('12345678'),
         permissions: ['test'],
         isSuperuser: i === 0,
       });
@@ -196,7 +196,7 @@ test.each(['application/json', 'text/html'])(
       client.post('/auth/login', {
         body: JSON.stringify({
           email: 'invalid@example.com',
-          password: '123456',
+          password: '12345678',
         }),
       }),
     ).resolves.toMatchResponse(
@@ -209,7 +209,7 @@ test.each(['application/json', 'text/html'])(
     const loginResponse = await client.post<{ token: string }>('/auth/login', {
       body: JSON.stringify({
         email: 'u1@example.com',
-        password: '123456',
+        password: '12345678',
       }),
     });
 
