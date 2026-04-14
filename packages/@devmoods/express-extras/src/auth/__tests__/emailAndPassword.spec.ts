@@ -149,6 +149,15 @@ test.each(['application/json', 'text/html'])(
       }),
     ).resolves.toMatchResponse(202, expect.objectContaining({}));
 
+    // Don't leak information about the existence of the email address
+    await expect(
+      client.post('/auth/verify-email-request', {
+        body: JSON.stringify({
+          email: 'xxx@example.com',
+        }),
+      }),
+    ).resolves.toMatchResponse(202, expect.objectContaining({}));
+
     expect(onEmailVerificationRequest).toHaveBeenCalledWith(
       users.get('u1@example.com'),
       expect.any(String),

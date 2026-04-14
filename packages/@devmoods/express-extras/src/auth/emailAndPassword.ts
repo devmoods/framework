@@ -138,12 +138,18 @@ export function EmailAndPasswordAuthProvider<UserModel extends AnyUser>(
 
           const timer = startTimer();
 
-          const user = await options.login(email, skipPasswordCheck);
-          const temporaryToken = await context.createTemporaryToken(user);
-          await options.onEmailVerificationRequest?.(user, temporaryToken);
+          try {
+            const user = await options.login(email, skipPasswordCheck);
+            const temporaryToken = await context.createTemporaryToken(user);
+            await options.onEmailVerificationRequest?.(user, temporaryToken);
 
-          await context.jitter(timer.getDuration());
-          return 202;
+            await context.jitter(timer.getDuration());
+            return 202;
+          } catch (error: any) {
+            logger.error(error);
+            await context.jitter(timer.getDuration());
+            return 202;
+          }
         },
       );
 
