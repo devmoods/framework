@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import { config } from '@devmoods/config';
 import { type Response, type Request } from 'express';
 import { SignJWT, jwtVerify } from 'jose';
@@ -40,7 +42,7 @@ export async function createAccessToken(
   const expiresIn = config.AUTH_TOKEN_EXPIRES;
   const secretKey = new TextEncoder().encode(secret);
 
-  const token = await new SignJWT({ v: version, ...payload })
+  const token = await new SignJWT({ jti: randomUUID(), v: version, ...payload })
     .setProtectedHeader({ alg: 'HS256' })
     .setExpirationTime(`${expiresIn}s`)
     .setIssuedAt(new Date())

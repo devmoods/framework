@@ -236,13 +236,16 @@ test.each(['application/json', 'text/html'])(
       user: null,
     });
 
-    await expect(
-      anotherClient.post('/auth/token/refresh', {
+    const refreshResponse = await anotherClient.post<{ token: string }>(
+      '/auth/token/refresh',
+      {
         headers: {
           Authorization: `Bearer ${token}`,
         },
-      }),
-    ).resolves.toMatchResponse(
+      },
+    );
+
+    expect(refreshResponse).toMatchResponse(
       200,
       expect.objectContaining({
         token: expect.any(String),
@@ -254,10 +257,13 @@ test.each(['application/json', 'text/html'])(
       }),
     );
 
+    const refreshedToken = refreshResponse.jsonData!.token;
+    expect(refreshedToken).not.toEqual(token);
+
     await expect(
       anotherClient.get('/auth/me', {
         headers: {
-          Authorization: `Bearer ${token}`,
+          Authorization: `Bearer ${refreshedToken}`,
         },
       }),
     ).resolves.toMatchResponse(
@@ -272,7 +278,7 @@ test.each(['application/json', 'text/html'])(
     await expect(
       anotherClient.get('/admin', {
         headers: {
-          Authorization: `Bearer ${token}`,
+          Authorization: `Bearer ${refreshedToken}`,
         },
       }),
     ).resolves.toMatchResponse(
@@ -285,7 +291,7 @@ test.each(['application/json', 'text/html'])(
     await expect(
       anotherClient.get('/auth/me', {
         headers: {
-          Authorization: `${token}`,
+          Authorization: `${refreshedToken}`,
         },
       }),
     ).resolves.toMatchResponse(
@@ -301,7 +307,7 @@ test.each(['application/json', 'text/html'])(
       anotherClient.get('/auth/me', {
         headers: {
           Accept: 'application/json',
-          Cookie: `access_token=${token}`,
+          Cookie: `access_token=${refreshedToken}`,
         },
       }),
     ).resolves.toMatchResponse(
@@ -316,7 +322,7 @@ test.each(['application/json', 'text/html'])(
     await expect(
       anotherClient.get('/test', {
         headers: {
-          Authorization: `Bearer ${token}`,
+          Authorization: `Bearer ${refreshedToken}`,
         },
       }),
     ).resolves.toMatchResponse(
@@ -339,12 +345,25 @@ test.each(['application/json', 'text/html'])(
     await expect(
       anotherClient.get('/test-2', {
         headers: {
-          Authorization: `Bearer ${token}`,
+          Authorization: `Bearer ${refreshedToken}`,
         },
       }),
     ).resolves.toMatchResponse(
       200,
       expect.objectContaining({ loggedIn: true }),
+    );
+
+    await expect(
+      anotherClient.get('/auth/me', {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      }),
+    ).resolves.toMatchResponse(
+      accept === 'application/json' ? 401 : 302,
+      accept === 'application/json'
+        ? expect.objectContaining({})
+        : expect.stringContaining('Found'),
     );
 
     await expect(
@@ -461,7 +480,7 @@ test.each(['application/json', 'text/html'])(
 
     const logoutResponse = await anotherClient.post('/auth/logout', {
       headers: {
-        Authorization: `Bearer ${token}`,
+        Authorization: `Bearer ${refreshedToken}`,
       },
     });
 
@@ -479,7 +498,7 @@ test.each(['application/json', 'text/html'])(
       anotherClient.get('/auth/me', {
         headers: {
           Accept: 'application/json',
-          Authorization: `Bearer ${token}`,
+          Authorization: `Bearer ${refreshedToken}`,
         },
       }),
     ).resolves.toMatchResponse(401, expect.objectContaining({}));

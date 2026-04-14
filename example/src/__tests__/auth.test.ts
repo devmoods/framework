@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
 import { createTestClient } from '@devmoods/express-extras/vitest';
-import { delay } from '@devmoods/fetch';
 import { testIsolation } from '@devmoods/postgres/vitest';
 
 import { createServer } from '../api/index.js';
@@ -154,8 +153,6 @@ test(
       user: null,
     });
 
-    await delay(1000);
-
     const refreshResponseWithToken = await client.post<{ token: string }>(
       '/api/v1/auth/token/refresh',
       {
@@ -170,7 +167,25 @@ test(
       token: expect.any(String),
       user: expect.any(Object),
     });
-    expect(refreshResponseWithToken.jsonData!.token).not.toEqual(token);
+
+    const refreshedToken = refreshResponseWithToken.jsonData!.token;
+    expect(refreshedToken).not.toEqual(token);
+
+    await expect(
+      client.get('/api/v1/auth/me', {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      }),
+    ).resolves.toMatchResponse(401, expect.any(Object));
+
+    await expect(
+      client.get('/api/v1/auth/me', {
+        headers: {
+          Authorization: `Bearer ${refreshedToken}`,
+        },
+      }),
+    ).resolves.toMatchResponse(200, expect.any(Object));
   }),
 );
 

@@ -85,6 +85,9 @@ export function createAuth<UserModel extends AnyUser>({
     user: UserModel,
     isRefresh: boolean = false,
   ) => {
+    const previousToken = isRefresh ? extractAccessTokenFromRequest(req) : null;
+    const previousSessionId = previousToken ? sha256(previousToken) : null;
+
     const accessToken = await createAccessToken(
       { uid: user.id },
       sessionTokenVersion,
@@ -92,6 +95,10 @@ export function createAuth<UserModel extends AnyUser>({
     const sessionId = sha256(accessToken.token);
 
     await tokenStorage.set(sessionId, String(user.id), accessToken.expiresIn);
+
+    if (previousSessionId && previousSessionId !== sessionId) {
+      await tokenStorage.invalidate(previousSessionId);
+    }
 
     setAccessTokenCookie(res, accessToken.token);
     setCurrentUser(user);

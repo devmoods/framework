@@ -162,6 +162,7 @@ test('decodeAccessToken()', async () => {
     exp: expect.any(Number),
     foo: 'bar',
     iat: expect.any(Number),
+    jti: expect.any(String),
     v: '1',
   });
 });
