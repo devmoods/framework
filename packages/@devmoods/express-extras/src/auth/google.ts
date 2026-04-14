@@ -19,6 +19,7 @@ interface GoogleAuthProviderOptions<UserModel = AnyUser> {
   clientId?: string;
   clientSecret?: string;
   redirectUri?: string;
+  hostedDomain?: string;
   getOrCreateUserFromUserIdentifier(
     userIdentifier: string,
     profile: GoogleProfile,
@@ -29,6 +30,7 @@ export function GoogleAuthProvider<UserModel extends AnyUser>({
   clientId = config.GOOGLE_AUTH_CLIENT_ID,
   clientSecret = config.GOOGLE_AUTH_CLIENT_SECRET,
   redirectUri = `${config.PUBLIC_URL}/api/v1/auth/google/callback`,
+  hostedDomain,
   getOrCreateUserFromUserIdentifier,
 }: GoogleAuthProviderOptions<UserModel>): AuthProvider<UserModel> {
   const client = new OAuth2Client({
@@ -121,9 +123,21 @@ export function GoogleAuthProvider<UserModel extends AnyUser>({
 
           const payload = await verifyIdToken(idToken);
 
-          const user = await getOrCreateUserFromUserIdentifier(payload?.sub, {
-            email: payload.email!,
-            fullName: payload.name!,
+          if (!payload.sub) {
+            throw Unauthorized('Token from Google is missing subject');
+          }
+
+          if (!payload.email || payload.email_verified !== true) {
+            throw Unauthorized('Token from Google contains unverified email');
+          }
+
+          if (hostedDomain && payload.hd !== hostedDomain) {
+            throw Unauthorized('Token from Google contains invalid hosted domain');
+          }
+
+          const user = await getOrCreateUserFromUserIdentifier(payload.sub, {
+            email: payload.email,
+            fullName: payload.name ?? '',
           });
 
           const accessToken = await context.login(req, res, user);

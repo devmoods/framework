@@ -5,6 +5,7 @@ import { testIsolation } from '@devmoods/postgres/vitest';
 
 import { createServer } from '../api/index.js';
 import { postgres } from '../api/setup.js';
+import { getOrCreateUserByGoogleId } from '../api/users.js';
 
 const isolate = testIsolation(postgres);
 
@@ -272,5 +273,25 @@ test(
       202,
       expect.any(Object),
     );
+  }),
+);
+
+test(
+  'getOrCreateUserByGoogleId creates verified users',
+  isolate.transaction(async () => {
+    const googleId = randomUUID();
+    const email = `${randomUUID()}@example.com`;
+
+    const user = await getOrCreateUserByGoogleId(googleId, {
+      email,
+      fullName: 'Google User',
+    });
+
+    expect(user).toMatchObject({
+      email,
+      googleId,
+      isEmailVerified: true,
+      name: 'Google User',
+    });
   }),
 );

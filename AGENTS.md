@@ -35,13 +35,13 @@ Run these from the repo root unless noted otherwise:
 Useful per-package patterns:
 
 - Most packages support: `pnpm --dir <path> run lint`
-- Most packages support: `pnpm --dir <path> run test`
+- Most packages support: `pnpm --dir <path> run test --run --coverage`
 - Most packages support: `pnpm --dir <path> run build`
 
 Examples:
 
-- `pnpm --dir packages/@devmoods/express-extras run test`
-- `pnpm --dir packages/@devmoods/postgres run test`
+- `pnpm --dir packages/@devmoods/express-extras run test --run --coverage`
+- `pnpm --dir packages/@devmoods/postgres run test --run --coverage``
 - `pnpm --dir example run manage routes`
 - `pnpm --dir example run manage migrate up`
 
@@ -183,7 +183,7 @@ For realistic usage patterns:
 find packages -maxdepth 3 -name package.json | sort
 
 # test one package
-pnpm --dir packages/@devmoods/express-extras run test
+pnpm --dir packages/@devmoods/express-extras run test --run --coverage
 
 # lint one package
 pnpm --dir packages/@devmoods/postgres run lint

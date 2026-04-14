@@ -144,7 +144,7 @@ export async function createUser(input: AtLeast<User, 'email' | 'password'>) {
           name: input.name || '',
           email: input.email || '',
           password: input.password ? await hashPassword(input.password) : '',
-          email_verified_at: null,
+          email_verified_at: input.isEmailVerified ? new Date() : null,
           google_id: input.googleId || null,
         })}
         RETURNING id

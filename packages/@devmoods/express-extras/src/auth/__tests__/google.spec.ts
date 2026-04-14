@@ -158,6 +158,7 @@ test.each(['application/json', 'text/html'])('auth/google', async (accept) => {
         sub: '123',
         name: 'Test',
         email: 'test@example.com',
+        email_verified: true,
       };
     },
   } as any);
@@ -181,9 +182,53 @@ test.each(['application/json', 'text/html'])('auth/google', async (accept) => {
   vi.spyOn(OAuth2Client.prototype, 'verifyIdToken').mockResolvedValue({
     getPayload() {
       return {
+        name: 'Test',
+        email: 'test@example.com',
+        email_verified: true,
+      };
+    },
+  } as any);
+
+  state = await auth.createTemporaryToken(null);
+  response = await client.get(
+    `/auth/google/callback?code=123&scope=email openid profile&state=${state}`,
+  );
+  expect(response).toMatchResponse(
+    401,
+    expect.objectContaining({
+      detail: 'Token from Google is missing subject',
+    }),
+  );
+
+  vi.spyOn(OAuth2Client.prototype, 'verifyIdToken').mockResolvedValue({
+    getPayload() {
+      return {
         sub: '123',
         name: 'Test',
         email: 'test@example.com',
+        email_verified: false,
+      };
+    },
+  } as any);
+
+  state = await auth.createTemporaryToken(null);
+  response = await client.get(
+    `/auth/google/callback?code=123&scope=email openid profile&state=${state}`,
+  );
+  expect(response).toMatchResponse(
+    401,
+    expect.objectContaining({
+      detail: 'Token from Google contains unverified email',
+    }),
+  );
+
+  vi.spyOn(OAuth2Client.prototype, 'verifyIdToken').mockResolvedValue({
+    getPayload() {
+      return {
+        sub: '123',
+        name: 'Test',
+        email: 'test@example.com',
+        email_verified: true,
       };
     },
   } as any);
@@ -203,4 +248,154 @@ test.each(['application/json', 'text/html'])('auth/google', async (accept) => {
   } else if (accept === 'text/html') {
     expect(response).toMatchResponse(302);
   }
+});
+
+test('auth/google validates hosted domain when configured', async () => {
+  const users = new Map<string, User>();
+
+  const redis = createRedis();
+  await redis.connect();
+
+  const auth = createAuth({
+    async getUserById(id: string) {
+      return users.get(id)!;
+    },
+    providers: [
+      GoogleAuthProvider({
+        clientId: 'test',
+        clientSecret: 'test',
+        redirectUri: '/',
+        hostedDomain: 'example.com',
+        async getOrCreateUserFromUserIdentifier(userIdentifier, profile) {
+          const user: User = {
+            id: randomUUID(),
+            email: profile.email,
+            googleIdentifier: userIdentifier,
+            name: profile.fullName,
+          };
+          users.set(user.id, user);
+          return user;
+        },
+      }),
+    ],
+    tokenStorage: new RedisTokenStorage(redis),
+    filterUser: (user) => user,
+  });
+
+  const app = express();
+  const server = createExpressServer(app);
+  app.use(before({ csrf: false }));
+  app.use('/auth', auth.createRouter());
+  app.use(after());
+  app.use(errorHandler());
+
+  vi.spyOn(OAuth2Client.prototype, 'getToken').mockResolvedValue({
+    tokens: { id_token: (await createAccessToken({})).token },
+  } as any);
+
+  vi.spyOn(OAuth2Client.prototype, 'verifyIdToken').mockResolvedValue({
+    getPayload() {
+      return {
+        sub: '123',
+        name: 'Test',
+        email: 'test@example.com',
+        email_verified: true,
+        hd: 'other.example.com',
+      };
+    },
+  } as any);
+
+  const client = await createTestClient(server, {
+    headers: { accept: 'application/json' },
+  });
+  const state = await auth.createTemporaryToken(null);
+  const response = await client.get(
+    `/auth/google/callback?code=123&scope=email openid profile&state=${state}`,
+  );
+
+  expect(response).toMatchResponse(
+    401,
+    expect.objectContaining({
+      detail: 'Token from Google contains invalid hosted domain',
+    }),
+  );
+});
+
+test('auth/google defaults missing name to empty string', async () => {
+  const users = new Map<string, User>();
+  let capturedProfile:
+    | {
+        email: string;
+        fullName: string;
+      }
+    | undefined;
+
+  const redis = createRedis();
+  await redis.connect();
+
+  const auth = createAuth({
+    async getUserById(id: string) {
+      return users.get(id)!;
+    },
+    providers: [
+      GoogleAuthProvider({
+        clientId: 'test',
+        clientSecret: 'test',
+        redirectUri: '/',
+        async getOrCreateUserFromUserIdentifier(userIdentifier, profile) {
+          capturedProfile = profile;
+          const user: User = {
+            id: randomUUID(),
+            email: profile.email,
+            googleIdentifier: userIdentifier,
+            name: profile.fullName,
+          };
+          users.set(user.id, user);
+          return user;
+        },
+      }),
+    ],
+    tokenStorage: new RedisTokenStorage(redis),
+    filterUser: (user) => user,
+  });
+
+  const app = express();
+  const server = createExpressServer(app);
+  app.use(before({ csrf: false }));
+  app.use('/auth', auth.createRouter());
+  app.use(after());
+  app.use(errorHandler());
+
+  vi.spyOn(OAuth2Client.prototype, 'getToken').mockResolvedValue({
+    tokens: { id_token: (await createAccessToken({})).token },
+  } as any);
+
+  vi.spyOn(OAuth2Client.prototype, 'verifyIdToken').mockResolvedValue({
+    getPayload() {
+      return {
+        sub: '123',
+        email: 'test@example.com',
+        email_verified: true,
+      };
+    },
+  } as any);
+
+  const client = await createTestClient(server, {
+    headers: { accept: 'application/json' },
+  });
+  const state = await auth.createTemporaryToken(null);
+  const response = await client.get(
+    `/auth/google/callback?code=123&scope=email openid profile&state=${state}`,
+  );
+
+  expect(response).toMatchResponse(
+    201,
+    expect.objectContaining({
+      token: expect.any(String),
+    }),
+  );
+  expect(capturedProfile).toEqual({
+    email: 'test@example.com',
+    fullName: '',
+  });
 });
