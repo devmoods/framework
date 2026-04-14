@@ -1,6 +1,6 @@
 {
   "name": "@devmoods/postgres-admin",
-  "version": "0.17.5",
+  "version": "0.18.0",
   "type": "module",
   "files": [
     "dist"
