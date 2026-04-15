@@ -76,8 +76,17 @@ export function PasswordlessAuthProvider<UserModel extends AnyUser>(
 
           const uid =
             tokenType === 'otp'
-              ? await context.verifyOtp(String(challengeId), String(otp), null, false)
-              : await context.verifyTemporaryToken(String(temporaryToken), null, false);
+              ? await context.verifyOtp(
+                  String(challengeId),
+                  String(otp),
+                  null,
+                  false,
+                )
+              : await context.verifyTemporaryToken(
+                  String(temporaryToken),
+                  null,
+                  false,
+                );
           const user = await context.getUserById(uid);
           if (tokenType === 'otp') {
             await context.verifyOtp(String(challengeId), String(otp), user);

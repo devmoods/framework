@@ -132,7 +132,9 @@ export function GoogleAuthProvider<UserModel extends AnyUser>({
           }
 
           if (hostedDomain && payload.hd !== hostedDomain) {
-            throw Unauthorized('Token from Google contains invalid hosted domain');
+            throw Unauthorized(
+              'Token from Google contains invalid hosted domain',
+            );
           }
 
           const user = await getOrCreateUserFromUserIdentifier(payload.sub, {

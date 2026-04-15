@@ -261,9 +261,9 @@ test('auth.createOtp', async () => {
   await expect(auth.verifyOtp(challengeId, otp, user, false)).resolves.toEqual(
     user.id,
   );
-  await expect(auth.verifyOtp(challengeId, otp, { id: '2' }, false)).rejects.toThrow(
-    'Invalid OTP',
-  );
+  await expect(
+    auth.verifyOtp(challengeId, otp, { id: '2' }, false),
+  ).rejects.toThrow('Invalid OTP');
   await expect(auth.verifyOtp(challengeId, '123456', user)).rejects.toThrow(
     'Invalid OTP',
   );
@@ -289,9 +289,9 @@ test('auth.createOtp invalidates malformed and exhausted challenges', async () =
     JSON.stringify({ uid: '1', otpHash: 'abc', attempts: 0, maxAttempts: 5 }),
     1000,
   );
-  await expect(auth.verifyOtp('short-hash', '123456', { id: '1' })).rejects.toThrow(
-    'Invalid OTP',
-  );
+  await expect(
+    auth.verifyOtp('short-hash', '123456', { id: '1' }),
+  ).rejects.toThrow('Invalid OTP');
 
   const { challengeId, otp } = await auth.createOtp({ id: '1' });
 

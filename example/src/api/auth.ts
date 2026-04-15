@@ -47,7 +47,12 @@ export const auth = createAuth({
         await sendEmailJob.delay({
           to: user.email,
           subject: 'Your one-time password',
-          message: passwordlessLoginTemplate(user, challengeId, temporaryToken, otp),
+          message: passwordlessLoginTemplate(
+            user,
+            challengeId,
+            temporaryToken,
+            otp,
+          ),
         });
       },
     }),

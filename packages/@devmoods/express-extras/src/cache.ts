@@ -33,7 +33,9 @@ export class RedisCacheAdapter extends CacheAdapter {
 
   constructor(
     redis: RedisClient,
-    { keyPrefix = `${config.REDIS_KEY_PREFIX}cache:` }: RedisCacheAdapterOptions = {},
+    {
+      keyPrefix = `${config.REDIS_KEY_PREFIX}cache:`,
+    }: RedisCacheAdapterOptions = {},
   ) {
     super();
     this.redis = redis;
@@ -125,7 +127,10 @@ export class MemoryCacheAdapter extends CacheAdapter {
 
   async set(key: string, value: unknown, expires?: number) {
     this.#cache.delete(key);
-    this.#cache.set(key, [value, expires == null ? null : Date.now() + expires]);
+    this.#cache.set(key, [
+      value,
+      expires == null ? null : Date.now() + expires,
+    ]);
     this.evictLeastRecentlyUsedEntries();
   }
 
