@@ -2,6 +2,8 @@ import { config } from '@devmoods/config';
 
 import { type RedisClient } from './redis.js';
 
+const MAX_CACHE_KEY_SIZE_BYTES = 256;
+
 export interface CacheOptions {
   key?: string;
   expiresMs?: number | null;
@@ -111,6 +113,8 @@ export function createCache(adapter: CacheAdapter) {
     options: CacheOptions | number | null,
     fn: () => Promise<T>,
   ): Promise<T> {
+    assertCacheKeySize(key);
+
     const cachedValue = await adapter.get(key);
 
     if (cachedValue != null) {
@@ -136,7 +140,9 @@ export function createCache(adapter: CacheAdapter) {
         typeof options === 'object' && options != null
           ? options.key
           : undefined;
-      return `${baseKey ?? Buffer.from(fn.toString()).toString('hex')}-${hashKey(args)}`;
+      const cacheKey = `${baseKey ?? Buffer.from(fn.toString()).toString('hex')}-${hashKey(args)}`;
+      assertCacheKeySize(cacheKey);
+      return cacheKey;
     };
 
     const wrapped = async (...args: Arguments): Promise<T> => {
@@ -186,6 +192,16 @@ function hashKey(obj: unknown): string {
         return result;
       }, {});
   });
+}
+
+function assertCacheKeySize(key: string) {
+  if (Buffer.byteLength(key, 'utf8') <= MAX_CACHE_KEY_SIZE_BYTES) {
+    return;
+  }
+
+  throw new Error(
+    `Cache key exceeds ${MAX_CACHE_KEY_SIZE_BYTES} bytes. Provide a shorter explicit key or reduce the size of the cache arguments.`,
+  );
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {

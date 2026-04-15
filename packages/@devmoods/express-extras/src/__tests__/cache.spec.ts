@@ -144,6 +144,22 @@ test('cache.decorate().clear', async () => {
   expect(fn).toHaveBeenCalledTimes(2);
 });
 
+test('cache.wrap throws when key exceeds 256 bytes', async () => {
+  const cache = createCache(createMemoryCacheAdapter());
+  const key = 'x'.repeat(257);
+
+  await expect(cache.wrap(key, null, async () => 1)).rejects.toThrow(
+    'Cache key exceeds 256 bytes',
+  );
+});
+
+test('cache.decorate throws when generated key exceeds 256 bytes', async () => {
+  const cache = createCache(createMemoryCacheAdapter());
+  const bar = cache.decorate({ key: 'x'.repeat(250) }, async () => 1);
+
+  await expect(bar('foo')).rejects.toThrow('Cache key exceeds 256 bytes');
+});
+
 test('cache.hashKey()', () => {
   const cache = createCache(createMemoryCacheAdapter());
   expect(cache.hashKey({ b: 2, a: 1 })).toEqual('{"a":1,"b":2}');
