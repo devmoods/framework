@@ -174,23 +174,25 @@ export function createCache(adapter: CacheAdapter) {
 }
 
 function hashKey(obj: unknown): string {
-  return JSON.stringify(obj, (key, value) => {
-    if (value === null || value === undefined) {
-      return String(value);
+  return JSON.stringify(obj, (_, value) => {
+    if (!isPlainObject(value)) {
+      return value;
     }
 
-    if (typeof value === 'object') {
-      if (Array.isArray(value)) {
-        return value;
-      }
-      return Object.keys(value)
-        .sort()
-        .reduce<Record<string, unknown>>((result, item) => {
-          result[item] = value[item];
-          return result;
-        }, {});
-    }
-
-    return value;
+    return Object.keys(value)
+      .sort()
+      .reduce<Record<string, unknown>>((result, key) => {
+        result[key] = value[key];
+        return result;
+      }, {});
   });
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  if (Object.prototype.toString.call(value) !== '[object Object]') {
+    return false;
+  }
+
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === null || prototype === Object.prototype;
 }
