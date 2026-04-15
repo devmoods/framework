@@ -73,6 +73,41 @@ test('cache.wrap', async () => {
   expect(fn).toHaveBeenCalledTimes(1);
 });
 
+test('cache memory evicts least recently used entries when maxSize is exceeded', async () => {
+  const cache = createCache(createMemoryCacheAdapter({ maxSize: 2 }));
+
+  await cache.set('a', 1);
+  await cache.set('b', 2);
+  expect(await cache.get('a')).toEqual(1);
+
+  await cache.set('c', 3);
+
+  expect(await cache.get('a')).toEqual(1);
+  expect(await cache.get('b')).toEqual(null);
+  expect(await cache.get('c')).toEqual(3);
+});
+
+test('cache memory updates recency when overwriting an existing key', async () => {
+  const cache = createCache(createMemoryCacheAdapter({ maxSize: 2 }));
+
+  await cache.set('a', 1);
+  await cache.set('b', 2);
+  await cache.set('a', 3);
+  await cache.set('c', 4);
+
+  expect(await cache.get('a')).toEqual(3);
+  expect(await cache.get('b')).toEqual(null);
+  expect(await cache.get('c')).toEqual(4);
+});
+
+test('cache memory handles negative maxSize without crashing', async () => {
+  const cache = createCache(createMemoryCacheAdapter({ maxSize: -1 }));
+
+  await cache.set('a', 1);
+
+  expect(await cache.get('a')).toEqual(null);
+});
+
 test('cache.wrap(expiresMs)', async () => {
   const fn = vi.fn();
   const cache = createCache(createMemoryCacheAdapter());

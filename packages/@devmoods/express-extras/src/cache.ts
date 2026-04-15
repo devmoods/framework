@@ -23,6 +23,10 @@ export interface RedisCacheAdapterOptions {
   keyPrefix?: string;
 }
 
+export interface MemoryCacheAdapterOptions {
+  maxSize?: number;
+}
+
 export function createRedisCacheAdapter(
   redis: RedisClient,
   options: RedisCacheAdapterOptions = {},
@@ -76,8 +80,27 @@ export function createRedisCacheAdapter(
   };
 }
 
-export function createMemoryCacheAdapter(): CacheAdapter {
+export function createMemoryCacheAdapter(
+  options: MemoryCacheAdapterOptions = {},
+): CacheAdapter {
+  const { maxSize } = options;
   const cache = new Map<string, [unknown, number | null]>();
+
+  const evictLeastRecentlyUsedEntries = () => {
+    if (maxSize == null) {
+      return;
+    }
+
+    while (cache.size > maxSize) {
+      const oldestKey = cache.keys().next().value;
+      if (oldestKey == null) {
+        return;
+      }
+
+      cache.delete(oldestKey);
+    }
+  };
+
   return {
     async get(key: string) {
       const entry = cache.get(key);
@@ -90,10 +113,15 @@ export function createMemoryCacheAdapter(): CacheAdapter {
         return null;
       }
 
+      // Mark as recently used by deleting the entry and adding it back to the cache
+      cache.delete(key);
+      cache.set(key, entry);
       return value;
     },
     async set(key: string, value: unknown, expires?: number) {
+      cache.delete(key);
       cache.set(key, [value, expires == null ? null : Date.now() + expires]);
+      evictLeastRecentlyUsedEntries();
     },
     async clear(key?: string) {
       if (key) {
