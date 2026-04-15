@@ -3,20 +3,28 @@
   "version": "0.1.0",
   "description": "Shared oxfmt and oxlint configs for Devmoods projects",
   "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
   "exports": {
-    ".": "./index.js",
-    "./oxfmt": "./oxfmt.json",
-    "./oxfmt.json": "./oxfmt.json",
-    "./oxlint": "./oxlint.json",
-    "./oxlint.json": "./oxlint.json",
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      }
+    },
     "./package.json": "./package.json"
   },
   "files": [
-    "index.js",
-    "oxfmt.json",
-    "oxlint.json",
+    "dist",
     "README.md"
   ],
+  "scripts": {
+    "clean": "rm -rf dist",
+    "lint": "oxlint .",
+    "format": "oxfmt .",
+    "build": "pnpm run clean && tsgo",
+    "prepublishOnly": "pnpm run clean && pnpm run build"
+  },
   "peerDependencies": {
     "oxfmt": "^0.44.0",
     "oxlint": "^1.59.0"
