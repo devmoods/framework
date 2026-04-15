@@ -2,19 +2,37 @@
 
 Shared `oxfmt` and `oxlint` configs for Devmoods projects.
 
-The initial config was copied from `../ui` and packaged for reuse.
-
 ## Install
 
 ```bash
 pnpm add -D @devmoods/oxc oxfmt oxlint
 ```
 
+## Setup
+
+Create an `oxfmt.config.ts` at the root of your project:
+
+```ts
+import { oxfmtConfig } from '@devmoods/oxc';
+import { defineConfig } from 'oxfmt';
+
+export default defineConfig({ ...oxfmtConfig });
+```
+
+Create an `oxlint.config.ts`:
+
+```ts
+import { oxlintConfig } from '@devmoods/oxc';
+import { defineConfig } from 'oxlint';
+
+export default defineConfig({ ...oxlintConfig });
+```
+
 ## CLI usage
 
 ```bash
-oxfmt --config ./node_modules/@devmoods/oxc/oxfmt.json .
-oxlint --config ./node_modules/@devmoods/oxc/oxlint.json .
+oxfmt .
+oxlint .
 ```
 
 ## package.json scripts
@@ -22,16 +40,10 @@ oxlint --config ./node_modules/@devmoods/oxc/oxlint.json .
 ```json
 {
   "scripts": {
-    "format": "oxfmt --config ./node_modules/@devmoods/oxc/oxfmt.json .",
-    "lint": "oxlint --config ./node_modules/@devmoods/oxc/oxlint.json ."
+    "format": "oxfmt .",
+    "lint": "oxlint ."
   }
 }
 ```
 
 For monorepos, a root script can run once across the whole repository, while package-local scripts can still exist for targeted runs.
-
-## Programmatic paths
-
-```js
-import { oxfmtConfigPath, oxlintConfigPath } from '@devmoods/oxc';
-```
