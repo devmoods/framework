@@ -10,7 +10,6 @@ import express, { type Application } from 'express';
 import { BadRequest } from './errors.js';
 import { getLogger } from './logger.js';
 import { before, route } from './middleware.js';
-import { envPort } from './utils.js';
 
 const logger = getLogger('http');
 
@@ -247,7 +246,7 @@ export function createExpressServer(
   });
 
   enhanced.start = async function start() {
-    const port = app.get('port') ?? envPort(0);
+    const port = config.PORT;
 
     await options.onStart?.();
     await ctl.start(port);

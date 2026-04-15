@@ -1,4 +1,4 @@
-import { envPort, readEnv } from '../utils.js';
+import { readEnv } from '../utils.js';
 
 test('readEnv', () => {
   expect(readEnv('FOO')).toEqual(undefined);
@@ -18,11 +18,4 @@ test('readEnv', () => {
 
   process.env.FOO_LIMIT = '1';
   expect(readEnv.number('FOO_LIMIT', 2)).toEqual(1);
-});
-
-test('envPort', () => {
-  expect(envPort()).toEqual(3000);
-
-  process.env.PORT = '4000';
-  expect(envPort()).toEqual(4000);
 });

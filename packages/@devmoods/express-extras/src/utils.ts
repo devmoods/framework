@@ -25,6 +25,3 @@ function readEnvBoolean(key: string, defaultValue: boolean): boolean {
     readEnv(key, `${defaultValue}`).toLowerCase(),
   );
 }
-
-export const envPort = (defaultPort = 3000) =>
-  readEnv.number('PORT', defaultPort);
