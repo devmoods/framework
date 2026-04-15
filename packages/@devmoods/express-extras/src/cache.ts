@@ -9,14 +9,14 @@ export interface CacheOptions {
   expiresMs?: number | null;
 }
 
-export interface CacheAdapter {
-  get(key: string): Promise<any>;
-  set(
+export abstract class CacheAdapter {
+  abstract get(key: string): Promise<any>;
+  abstract set(
     key: string,
     value: any,
     expires?: number | null | undefined,
   ): Promise<void>;
-  clear(key?: string): Promise<void>;
+  abstract clear(key?: string): Promise<void>;
 }
 
 export interface RedisCacheAdapterOptions {
@@ -27,110 +27,136 @@ export interface MemoryCacheAdapterOptions {
   maxSize?: number;
 }
 
+export class RedisCacheAdapter extends CacheAdapter {
+  redis: RedisClient;
+  keyPrefix: string;
+
+  constructor(
+    redis: RedisClient,
+    { keyPrefix = `${config.REDIS_KEY_PREFIX}cache:` }: RedisCacheAdapterOptions = {},
+  ) {
+    super();
+    this.redis = redis;
+    this.keyPrefix = keyPrefix;
+  }
+
+  async get(key: string) {
+    const value = await this.redis.get(this.withKeyPrefix(key));
+    if (value == null) {
+      return null;
+    }
+    return JSON.parse(value);
+  }
+
+  async set(key: string, value: unknown, expires?: number | null) {
+    const serializedValue = JSON.stringify(value);
+
+    if (expires == null) {
+      await this.redis.set(this.withKeyPrefix(key), serializedValue);
+      return;
+    }
+
+    await this.redis.set(this.withKeyPrefix(key), serializedValue, {
+      PX: expires,
+    });
+  }
+
+  async clear(key?: string) {
+    if (key) {
+      await this.redis.del(this.withKeyPrefix(key));
+      return;
+    }
+
+    let cursor = '0';
+    const pattern = `${this.keyPrefix}*`;
+
+    do {
+      const result = await this.redis.scan(cursor, {
+        MATCH: pattern,
+        COUNT: 100,
+      });
+
+      cursor = result.cursor;
+
+      /* v8 ignore next -- @preserve */
+      if (result.keys.length > 0) {
+        await this.redis.unlink(result.keys);
+      }
+    } while (cursor !== '0');
+  }
+
+  private withKeyPrefix(key: string) {
+    return `${this.keyPrefix}${key}`;
+  }
+}
+
 export function createRedisCacheAdapter(
   redis: RedisClient,
   options: RedisCacheAdapterOptions = {},
 ): CacheAdapter {
-  const { keyPrefix = `${config.REDIS_KEY_PREFIX}cache:` } = options;
-  const withKeyPrefix = (key: string) => `${keyPrefix}${key}`;
+  return new RedisCacheAdapter(redis, options);
+}
 
-  return {
-    async get(key: string) {
-      const value = await redis.get(withKeyPrefix(key));
-      if (value == null) {
-        return null;
-      }
-      return JSON.parse(value);
-    },
-    async set(key: string, value: unknown, expires?: number | null) {
-      const serializedValue = JSON.stringify(value);
+export class MemoryCacheAdapter extends CacheAdapter {
+  maxSize?: number;
+  #cache = new Map<string, [unknown, number | null]>();
 
-      if (expires == null) {
-        await redis.set(withKeyPrefix(key), serializedValue);
+  constructor({ maxSize }: MemoryCacheAdapterOptions = {}) {
+    super();
+    this.maxSize = maxSize;
+  }
+
+  async get(key: string) {
+    const entry = this.#cache.get(key);
+    if (entry == null) {
+      return null;
+    }
+    const [value, expires] = entry;
+    if (expires != null && Date.now() >= expires) {
+      this.#cache.delete(key);
+      return null;
+    }
+
+    // Mark as recently used by deleting the entry and adding it back to the cache
+    this.#cache.delete(key);
+    this.#cache.set(key, entry);
+    return value;
+  }
+
+  async set(key: string, value: unknown, expires?: number) {
+    this.#cache.delete(key);
+    this.#cache.set(key, [value, expires == null ? null : Date.now() + expires]);
+    this.evictLeastRecentlyUsedEntries();
+  }
+
+  async clear(key?: string) {
+    if (key) {
+      this.#cache.delete(key);
+    } else {
+      this.#cache.clear();
+    }
+  }
+
+  private evictLeastRecentlyUsedEntries() {
+    if (this.maxSize == null) {
+      return;
+    }
+
+    while (this.#cache.size > this.maxSize) {
+      const oldestKey = this.#cache.keys().next().value;
+      if (oldestKey == null) {
         return;
       }
 
-      await redis.set(withKeyPrefix(key), serializedValue, {
-        PX: expires,
-      });
-    },
-    async clear(key?: string) {
-      if (key) {
-        await redis.del(withKeyPrefix(key));
-        return;
-      }
-
-      let cursor = '0';
-      const pattern = `${keyPrefix}*`;
-
-      do {
-        const result = await redis.scan(cursor, {
-          MATCH: pattern,
-          COUNT: 100,
-        });
-
-        cursor = result.cursor;
-
-        /* v8 ignore next -- @preserve */
-        if (result.keys.length > 0) {
-          await redis.unlink(result.keys);
-        }
-      } while (cursor !== '0');
-    },
-  };
+      this.#cache.delete(oldestKey);
+    }
+  }
 }
 
 export function createMemoryCacheAdapter(
   options: MemoryCacheAdapterOptions = {},
 ): CacheAdapter {
-  const { maxSize } = options;
-  const cache = new Map<string, [unknown, number | null]>();
-
-  const evictLeastRecentlyUsedEntries = () => {
-    if (maxSize == null) {
-      return;
-    }
-
-    while (cache.size > maxSize) {
-      const oldestKey = cache.keys().next().value;
-      if (oldestKey == null) {
-        return;
-      }
-
-      cache.delete(oldestKey);
-    }
-  };
-
-  return {
-    async get(key: string) {
-      const entry = cache.get(key);
-      if (entry == null) {
-        return null;
-      }
-      const [value, expires] = entry;
-      if (expires != null && Date.now() >= expires) {
-        cache.delete(key);
-        return null;
-      }
-
-      // Mark as recently used by deleting the entry and adding it back to the cache
-      cache.delete(key);
-      cache.set(key, entry);
-      return value;
-    },
-    async set(key: string, value: unknown, expires?: number) {
-      cache.delete(key);
-      cache.set(key, [value, expires == null ? null : Date.now() + expires]);
-      evictLeastRecentlyUsedEntries();
-    },
-    async clear(key?: string) {
-      if (key) {
-        cache.delete(key);
-      } else {
-        cache.clear();
-      }
-    },
-  };
+  return new MemoryCacheAdapter(options);
 }
 
 export type Cache = ReturnType<typeof createCache>;
