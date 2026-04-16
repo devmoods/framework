@@ -187,14 +187,22 @@ test.each([true, false])('before(urlencoded=%s)', async (urlencoded) => {
   }
 });
 
-test('middleware withTransaction', async () => {
+test('middleware withTransaction commits successful requests and rolls back failed ones', async () => {
+  const events: string[] = [];
   const app = express();
   app.use(before());
   app.post(
     '/',
     withTransaction({
-      transaction: (fn) => {
-        return fn();
+      transaction: async (fn) => {
+        events.push('begin');
+        try {
+          await fn();
+          events.push('commit');
+        } catch (error) {
+          events.push('rollback');
+          throw error;
+        }
       },
     }),
     route((req) => {
@@ -212,10 +220,12 @@ test('middleware withTransaction', async () => {
   let response = await client.post('/');
 
   expect(response).toMatchResponse(201, { id: '1' });
+  expect(events).toEqual(['begin', 'commit']);
 
   response = await client.post('/', {
     body: JSON.stringify({ error: true }),
   });
 
   expect(response).toMatchResponse(500, expect.any(Object));
+  expect(events).toEqual(['begin', 'commit', 'begin', 'rollback']);
 });

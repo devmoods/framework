@@ -375,15 +375,49 @@ export function withTransaction(wrapper: {
   return async function withTransactionMiddleware(req, res, next) {
     try {
       await wrapper.transaction(async () => {
-        await new Promise((resolve, reject) => {
-          res.on('finish', resolve);
-          res.on('error', reject);
+        await new Promise<void>((resolve, reject) => {
+          const cleanup = () => {
+            res.off('finish', onFinish);
+            res.off('close', onClose);
+            res.off('error', onError);
+          };
+
+          const onFinish = () => {
+            cleanup();
+            if (res.statusCode >= 400) {
+              reject(
+                new Error(
+                  `Request finished with status ${res.statusCode}; rolling back transaction.`,
+                ),
+              );
+              return;
+            }
+            resolve();
+          };
+
+          const onClose = () => {
+            cleanup();
+            if (!res.writableFinished) {
+              reject(new Error('Request closed before the response finished.'));
+            }
+          };
+
+          const onError = (error: Error) => {
+            cleanup();
+            reject(error);
+          };
+
+          res.once('finish', onFinish);
+          res.once('close', onClose);
+          res.once('error', onError);
           next();
         });
       });
     } catch (error) {
       /* v8 ignore next -- @preserve */
-
+      if (res.headersSent || res.writableEnded) {
+        return;
+      }
       next(error);
     }
   };
