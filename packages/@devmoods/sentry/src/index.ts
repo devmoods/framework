@@ -1,5 +1,5 @@
 import { config, define, t, type ConfigFromDefs } from '@devmoods/config';
-import { type LoggerAdapter } from '@devmoods/observability';
+import { type LoggerAdapter, type MetricAttributes, type MetricsAdapter } from '@devmoods/observability';
 import * as Sentry from '@sentry/node';
 import { type ErrorRequestHandler } from 'express';
 
@@ -82,6 +82,51 @@ export function sentryErrorHandler(
     },
     ...options,
   }) as unknown as ErrorRequestHandler;
+}
+
+/**
+ * MetricsAdapter backed by `Sentry.metrics` (available in @sentry/node >=10.25.0).
+ * Requires `Sentry.init()` to have been called; calls are silently dropped when
+ * Sentry is not initialised, matching the behaviour of SentryLoggerAdapter.
+ *
+ * Instrument mapping:
+ *   increment    → Sentry.metrics.count        (monotonically increasing counter)
+ *   gauge        → Sentry.metrics.gauge        (current absolute value)
+ *   distribution → Sentry.metrics.distribution (arbitrary value distribution)
+ *   timing       → Sentry.metrics.distribution (distribution with unit "millisecond")
+ */
+export class SentryMetricsAdapter implements MetricsAdapter {
+  increment(name: string, value = 1, attributes?: MetricAttributes): void {
+    /* v8 ignore next -- @preserve */
+    if (!Sentry.isInitialized()) {
+      return;
+    }
+    Sentry.metrics.count(name, value, { attributes });
+  }
+
+  gauge(name: string, value: number, attributes?: MetricAttributes): void {
+    /* v8 ignore next -- @preserve */
+    if (!Sentry.isInitialized()) {
+      return;
+    }
+    Sentry.metrics.gauge(name, value, { attributes });
+  }
+
+  distribution(name: string, value: number, attributes?: MetricAttributes): void {
+    /* v8 ignore next -- @preserve */
+    if (!Sentry.isInitialized()) {
+      return;
+    }
+    Sentry.metrics.distribution(name, value, { attributes });
+  }
+
+  timing(name: string, value: number, attributes?: MetricAttributes): void {
+    /* v8 ignore next -- @preserve */
+    if (!Sentry.isInitialized()) {
+      return;
+    }
+    Sentry.metrics.distribution(name, value, { unit: 'millisecond', attributes });
+  }
 }
 
 export class SentryLoggerAdapter implements LoggerAdapter {
