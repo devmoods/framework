@@ -222,11 +222,12 @@ export class Transaction extends Connection {
     }
 
     const query = super.query<T>(text, values);
-    this.activeQuery = query.finally(() => {
+    this.activeQuery = query;
+    try {
+      return await query;
+    } finally {
       this.activeQuery = null;
-    });
-
-    return await query;
+    }
   }
 
   async waitForIdle(): Promise<void> {

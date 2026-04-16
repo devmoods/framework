@@ -39,10 +39,11 @@ test('postgres.query supports booleans, json, and arrays as values', async () =>
     enabled: boolean;
     payload: { foo: string };
     ids: number[];
-  }>(
-    'SELECT $1::boolean AS enabled, $2::jsonb AS payload, $3::int[] AS ids',
-    [true, { foo: 'bar' }, [1, 2, 3]],
-  );
+  }>('SELECT $1::boolean AS enabled, $2::jsonb AS payload, $3::int[] AS ids', [
+    true,
+    { foo: 'bar' },
+    [1, 2, 3],
+  ]);
 
   expect(result).toEqual({
     enabled: true,
@@ -257,8 +258,12 @@ test('postgres error classification', async () => {
     } catch (error) {
       expect(error).toBeInstanceOf(ErrorClass);
       expect(error).toBeInstanceOf(Error);
-      expect((error as Error).message).toEqual('postgres failure: extra detail');
-      expect((error as Error & { cause?: unknown }).cause).toBeInstanceOf(Error);
+      expect((error as Error).message).toEqual(
+        'postgres failure: extra detail',
+      );
+      expect((error as Error & { cause?: unknown }).cause).toBeInstanceOf(
+        Error,
+      );
     }
   }
 });
@@ -439,13 +444,17 @@ test('postgres.transaction manual savepoint methods keep bookkeeping in sync', a
     expect(savepoint1).toEqual('sp_1');
     expect(tx?.savepoints).toEqual(['sp_1']);
 
-    await postgres.insert("INSERT INTO posts (title) VALUES ('before rollback')");
+    await postgres.insert(
+      "INSERT INTO posts (title) VALUES ('before rollback')",
+    );
 
     const savepoint2 = await tx!.createSavepoint();
     expect(savepoint2).toEqual('sp_2');
     expect(tx?.savepoints).toEqual(['sp_1', 'sp_2']);
 
-    await postgres.insert("INSERT INTO posts (title) VALUES ('after rollback')");
+    await postgres.insert(
+      "INSERT INTO posts (title) VALUES ('after rollback')",
+    );
 
     await tx!.rollbackToSavepoint(savepoint2);
     expect(tx?.savepoints).toEqual(['sp_1']);
@@ -546,7 +555,8 @@ test('postgres.transaction preserves the original error when savepoint rollback 
   ).rejects.toSatisfy((error) => {
     expect(error).toBeInstanceOf(TransactionCleanupError);
     expect(error).toMatchObject({
-      message: 'Nested transaction failed and rollback to savepoint also failed.',
+      message:
+        'Nested transaction failed and rollback to savepoint also failed.',
       cause: expect.objectContaining({
         message: 'nested callback failed',
       }),

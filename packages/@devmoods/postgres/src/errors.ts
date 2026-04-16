@@ -139,7 +139,9 @@ export function mapPostgresError(error: unknown): unknown {
     return error;
   }
 
-  const message = error.detail ? `${error.message}: ${error.detail}` : error.message;
+  const message = error.detail
+    ? `${error.message}: ${error.detail}`
+    : error.message;
   const options = {
     cause: error,
     code: error.code,
