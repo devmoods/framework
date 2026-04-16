@@ -475,8 +475,13 @@ export function createPostgres({
   }
 
   /**
-   * Run a callback within an advisory lock.
-   * The lock is automatically released when the callback completes or throws an error.
+   * Run a callback within a PostgreSQL session-level advisory lock.
+   * The lock is acquired on a dedicated connection and released when the callback
+   * completes, throws, or the lock connection is closed.
+   *
+   * This helper is not transaction-scoped. If called inside `postgres.transaction()`,
+   * the advisory lock is still acquired on a separate session and is released when
+   * the callback finishes, not when the surrounding transaction commits or rolls back.
    *
    * @param lockId - A unique identifier for the advisory lock (string or positive integer)
    * @param callback - The function to execute while holding the lock
@@ -488,8 +493,13 @@ export function createPostgres({
   ): Promise<T>;
 
   /**
-   * Run a callback within an advisory lock.
-   * The lock is automatically released when the callback completes or throws an error.
+   * Run a callback within a PostgreSQL session-level advisory lock.
+   * The lock is acquired on a dedicated connection and released when the callback
+   * completes, throws, or the lock connection is closed.
+   *
+   * This helper is not transaction-scoped. If called inside `postgres.transaction()`,
+   * the advisory lock is still acquired on a separate session and is released when
+   * the callback finishes, not when the surrounding transaction commits or rolls back.
    *
    * @param lockId - A unique identifier for the advisory lock (string or positive integer)
    * @param options - Optional configuration including timeout and retry interval
