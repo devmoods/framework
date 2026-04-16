@@ -5,21 +5,28 @@ test('exports', () => {
 
   expect(exportedNames).toEqual([
     'asCli',
+    'CheckViolationError',
     'Connection',
     'createPostgres',
+    'DeadlockDetectedError',
     'DoesNotExistError',
     'escapePostgresIdentifier',
     'escapePostgresLiteral',
+    'ForeignKeyViolationError',
     'formatSql',
     'generateDatabaseTypes',
     'IntegrityError',
     'joinStatements',
     'Migrator',
     'MultipleRowsReturnedError',
+    'NotNullViolationError',
     'postgresConfig',
+    'PostgresError',
+    'SerializationFailureError',
     'sql',
     'SqlStatement',
     'Transaction',
     'transactionStorage',
+    'UniqueViolationError',
   ]);
 });

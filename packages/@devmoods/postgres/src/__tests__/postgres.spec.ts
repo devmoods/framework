@@ -1,6 +1,16 @@
 import { createTestPostgres } from './utils.js';
 
-import { IntegrityError } from '../postgres.js';
+import {
+  CheckViolationError,
+  Connection,
+  DeadlockDetectedError,
+  ForeignKeyViolationError,
+  IntegrityError,
+  NotNullViolationError,
+  PostgresError,
+  SerializationFailureError,
+  UniqueViolationError,
+} from '../postgres.js';
 import { sql } from '../sql.js';
 
 test('postgres select 1', async () => {
@@ -205,6 +215,58 @@ test('postgres.all', async () => {
   expect(
     await postgres.all(sql`SELECT * FROM posts WHERE title = 'CBA'`),
   ).toEqual([]);
+});
+
+test('postgres error classification', async () => {
+  const cases = [
+    ['23505', UniqueViolationError],
+    ['23503', ForeignKeyViolationError],
+    ['23502', NotNullViolationError],
+    ['23514', CheckViolationError],
+    ['40001', SerializationFailureError],
+    ['40P01', DeadlockDetectedError],
+    ['99999', PostgresError],
+  ] as const;
+
+  for (const [code, ErrorClass] of cases) {
+    const connection = new Connection(
+      {
+        query: async () => {
+          const error = new Error('postgres failure');
+          Object.assign(error, {
+            code,
+            detail: 'extra detail',
+          });
+          throw error;
+        },
+      } as any,
+      {},
+    );
+
+    try {
+      await connection.query('SELECT 1');
+      throw new Error('Expected query to throw');
+    } catch (error) {
+      expect(error).toBeInstanceOf(ErrorClass);
+      expect(error).toBeInstanceOf(Error);
+      expect((error as Error).message).toEqual('postgres failure: extra detail');
+      expect((error as Error & { cause?: unknown }).cause).toBeInstanceOf(Error);
+    }
+  }
+});
+
+test('postgres leaves non-pg errors untouched', async () => {
+  const error = new TypeError('plain failure');
+  const connection = new Connection(
+    {
+      query: async () => {
+        throw error;
+      },
+    } as any,
+    {},
+  );
+
+  await expect(connection.query('SELECT 1')).rejects.toBe(error);
 });
 
 test('postgres.insert', async () => {
