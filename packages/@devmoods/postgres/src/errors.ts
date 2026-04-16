@@ -1,3 +1,28 @@
+export class ConcurrentTransactionQueryError extends Error {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
+    this.name = 'ConcurrentTransactionQueryError';
+  }
+}
+
+export class TransactionCleanupError extends Error {
+  originalError: unknown;
+  cleanupError: unknown;
+
+  constructor(
+    message: string,
+    options: ErrorOptions & {
+      originalError: unknown;
+      cleanupError: unknown;
+    },
+  ) {
+    super(message, options);
+    this.name = 'TransactionCleanupError';
+    this.originalError = options.originalError;
+    this.cleanupError = options.cleanupError;
+  }
+}
+
 export class DoesNotExistError extends Error {
   constructor(message: string, options?: ErrorOptions) {
     super(message, options);

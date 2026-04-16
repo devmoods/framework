@@ -12,14 +12,17 @@ import {
 } from 'pg';
 
 import {
+  ConcurrentTransactionQueryError,
   DoesNotExistError,
   mapPostgresError,
   MultipleRowsReturnedError,
+  TransactionCleanupError,
 } from './errors.js';
 import { formatSql, sql, type SqlStatement } from './sql.js';
 
 export {
   CheckViolationError,
+  ConcurrentTransactionQueryError,
   DeadlockDetectedError,
   DoesNotExistError,
   ForeignKeyViolationError,
@@ -28,6 +31,7 @@ export {
   NotNullViolationError,
   PostgresError,
   SerializationFailureError,
+  TransactionCleanupError,
   UniqueViolationError,
 } from './errors.js';
 
@@ -75,7 +79,7 @@ export interface ConnectionOptions {
 }
 
 export interface TransactionContext {
-  connection: Connection;
+  connection: Transaction;
   savepoints: string[];
   isCommitted: boolean;
   isRolledBack: boolean;
@@ -189,10 +193,50 @@ export class Connection {
   }
 }
 
+function createTransactionCleanupError(
+  message: string,
+  originalError: unknown,
+  cleanupError: unknown,
+) {
+  return new TransactionCleanupError(message, {
+    cause: originalError,
+    originalError,
+    cleanupError,
+  });
+}
+
 export class Transaction extends Connection {
   savepoints: string[] = [];
   isCommitted = false;
   isRolledBack = false;
+  private activeQuery: Promise<unknown> | null = null;
+
+  override async query<T extends QueryResultRow>(
+    text: string | SqlStatement,
+    values?: QueryValue[],
+  ): Promise<QueryResult<T>> {
+    if (this.activeQuery) {
+      throw new ConcurrentTransactionQueryError(
+        'Concurrent queries are not allowed inside a transaction. Await each query before starting the next one.',
+      );
+    }
+
+    const query = super.query<T>(text, values);
+    this.activeQuery = query.finally(() => {
+      this.activeQuery = null;
+    });
+
+    return await query;
+  }
+
+  async waitForIdle(): Promise<void> {
+    try {
+      await this.activeQuery;
+      /* c8 ignore next 2 */
+    } catch {
+      // Ignore query errors while waiting for the connection to become idle.
+    }
+  }
 
   async createSavepoint(): Promise<string> {
     const savepointName = `sp_${this.savepoints.length + 1}`;
@@ -203,6 +247,11 @@ export class Transaction extends Connection {
 
   async rollbackToSavepoint(savepointName: string): Promise<void> {
     await this.query(`ROLLBACK TO SAVEPOINT ${savepointName}`);
+    const index = this.savepoints.indexOf(savepointName);
+    /* v8 ignore next -- @preserve */
+    if (index !== -1) {
+      this.savepoints.splice(index);
+    }
   }
 
   async releaseSavepoint(savepointName: string): Promise<void> {
@@ -290,15 +339,25 @@ export function createPostgres({
 
     if (existingTxContext) {
       // We're already in a transaction, create a savepoint for nested transaction
-      const txConnection = existingTxContext.connection as Transaction;
+      const txConnection = existingTxContext.connection;
       const savepointName = await txConnection.createSavepoint();
 
       try {
         const result = await callback();
+        await txConnection.waitForIdle();
         await txConnection.releaseSavepoint(savepointName);
         return result;
       } catch (error) {
-        await txConnection.rollbackToSavepoint(savepointName);
+        try {
+          await txConnection.waitForIdle();
+          await txConnection.rollbackToSavepoint(savepointName);
+        } catch (rollbackError) {
+          throw createTransactionCleanupError(
+            'Nested transaction failed and rollback to savepoint also failed.',
+            error,
+            rollbackError,
+          );
+        }
         throw error;
       }
     }
@@ -309,27 +368,38 @@ export function createPostgres({
       onLogStatement,
       printSql,
     });
+    const txContext: TransactionContext = {
+      connection: txConnection,
+      savepoints: txConnection.savepoints,
+      isCommitted: txConnection.isCommitted,
+      isRolledBack: txConnection.isRolledBack,
+    };
     try {
       await txConnection.query('BEGIN');
-
-      // Create transaction context
-      const txContext: TransactionContext = {
-        connection: txConnection,
-        savepoints: [],
-        isCommitted: false,
-        isRolledBack: false,
-      };
 
       // Run the callback within the transaction context
       const result = await transactionStorage.run(txContext, async () => {
         return await callback();
       });
 
+      await txConnection.waitForIdle();
       await txConnection.query('COMMIT');
+      txConnection.isCommitted = true;
       txContext.isCommitted = true;
       return result;
     } catch (error) {
-      await txConnection.query('ROLLBACK');
+      try {
+        await txConnection.waitForIdle();
+        await txConnection.query('ROLLBACK');
+        txConnection.isRolledBack = true;
+        txContext.isRolledBack = true;
+      } catch (rollbackError) {
+        throw createTransactionCleanupError(
+          'Transaction failed and rollback also failed.',
+          error,
+          rollbackError,
+        );
+      }
       throw error;
       /* c8 ignore next 2*/
     } finally {
@@ -373,7 +443,7 @@ export function createPostgres({
    */
   function getCurrentTransaction(): Transaction | null {
     const txContext = transactionStorage.getStore();
-    return txContext ? (txContext.connection as Transaction) : null;
+    return txContext ? txContext.connection : null;
   }
 
   async function newPool<T>(

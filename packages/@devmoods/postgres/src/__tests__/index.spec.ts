@@ -6,6 +6,7 @@ test('exports', () => {
   expect(exportedNames).toEqual([
     'asCli',
     'CheckViolationError',
+    'ConcurrentTransactionQueryError',
     'Connection',
     'createPostgres',
     'DeadlockDetectedError',
@@ -26,6 +27,7 @@ test('exports', () => {
     'sql',
     'SqlStatement',
     'Transaction',
+    'TransactionCleanupError',
     'transactionStorage',
     'UniqueViolationError',
   ]);

@@ -2,6 +2,7 @@ import { createTestPostgres } from './utils.js';
 
 import {
   CheckViolationError,
+  ConcurrentTransactionQueryError,
   Connection,
   DeadlockDetectedError,
   ForeignKeyViolationError,
@@ -9,6 +10,7 @@ import {
   NotNullViolationError,
   PostgresError,
   SerializationFailureError,
+  TransactionCleanupError,
   UniqueViolationError,
 } from '../postgres.js';
 import { sql } from '../sql.js';
@@ -122,14 +124,20 @@ test('postgres.transaction', async () => {
     'CREATE TABLE posts (id serial primary key, title varchar(255))',
   );
 
+  let rolledBackTx = null as ReturnType<typeof postgres.getCurrentTransaction>;
+
   await expect(
     postgres.transaction(async () => {
+      rolledBackTx = postgres.getCurrentTransaction();
       await postgres.insert(
         sql`INSERT INTO posts (title) VALUES ('Hello World')`,
       );
       throw new Error('should rollback');
     }),
   ).rejects.toThrow('should rollback');
+
+  expect(rolledBackTx?.isCommitted).toEqual(false);
+  expect(rolledBackTx?.isRolledBack).toEqual(true);
 
   const posts = await postgres.all(sql`SELECT * FROM posts`);
   expect(posts.length).toEqual(0);
@@ -311,8 +319,11 @@ test('postgres.transaction', async () => {
 
   expect(postgres.getCurrentTransaction()).toEqual(null);
 
+  let committedTx = null as ReturnType<typeof postgres.getCurrentTransaction>;
+
   try {
     await postgres.transaction(async () => {
+      committedTx = postgres.getCurrentTransaction();
       await postgres.insert(
         "INSERT INTO posts (id, title) VALUES (1, 'Hello World')",
       );
@@ -328,8 +339,13 @@ test('postgres.transaction', async () => {
           throw new Error('should rollback');
         });
       } catch {}
+
+      expect(committedTx?.savepoints.length).toEqual(0);
     });
   } catch {}
+
+  expect(committedTx?.isCommitted).toEqual(true);
+  expect(committedTx?.isRolledBack).toEqual(false);
 
   await postgres.transaction(async () => {
     const tx1 = postgres.getCurrentTransaction();
@@ -347,9 +363,216 @@ test('postgres.transaction', async () => {
 
     const tx4 = postgres.getCurrentTransaction();
     expect(tx4?.savepoints.length).toEqual(0);
+
+    try {
+      await postgres.transaction(async () => {
+        const tx5 = postgres.getCurrentTransaction();
+        expect(tx5?.savepoints.length).toEqual(1);
+        throw new Error('nested rollback');
+      });
+    } catch {}
+
+    const tx6 = postgres.getCurrentTransaction();
+    expect(tx6?.savepoints.length).toEqual(0);
   });
 
   expect((await postgres.all(sql`SELECT * FROM posts`)).length).toEqual(2);
+});
+
+test('postgres.transaction cleans up savepoints after deep nested rollback', async () => {
+  await using handle = await createTestPostgres();
+  const { postgres } = handle;
+
+  await postgres.query(sql`
+    CREATE TABLE posts (
+      id serial primary key,
+      title varchar(255)
+    )
+  `);
+
+  await postgres.transaction(async () => {
+    const tx = postgres.getCurrentTransaction();
+    expect(tx?.savepoints.length).toEqual(0);
+
+    await postgres.transaction(async () => {
+      expect(tx?.savepoints).toEqual(['sp_1']);
+
+      try {
+        await postgres.transaction(async () => {
+          await postgres.insert(
+            "INSERT INTO posts (title) VALUES ('deep rollback')",
+          );
+          expect(tx?.savepoints).toEqual(['sp_1', 'sp_2']);
+          throw new Error('rollback inner-most');
+        });
+      } catch {}
+
+      expect(tx?.savepoints).toEqual(['sp_1']);
+      expect(
+        await postgres.first(
+          sql`SELECT * FROM posts WHERE title = 'deep rollback'`,
+        ),
+      ).toEqual(null);
+    });
+
+    expect(tx?.savepoints.length).toEqual(0);
+  });
+});
+
+test('postgres.transaction manual savepoint methods keep bookkeeping in sync', async () => {
+  await using handle = await createTestPostgres();
+  const { postgres } = handle;
+
+  await postgres.query(sql`
+    CREATE TABLE posts (
+      id serial primary key,
+      title varchar(255)
+    )
+  `);
+
+  await postgres.transaction(async () => {
+    const tx = postgres.getCurrentTransaction();
+    expect(tx).not.toEqual(null);
+    expect(tx?.savepoints).toEqual([]);
+
+    const savepoint1 = await tx!.createSavepoint();
+    expect(savepoint1).toEqual('sp_1');
+    expect(tx?.savepoints).toEqual(['sp_1']);
+
+    await postgres.insert("INSERT INTO posts (title) VALUES ('before rollback')");
+
+    const savepoint2 = await tx!.createSavepoint();
+    expect(savepoint2).toEqual('sp_2');
+    expect(tx?.savepoints).toEqual(['sp_1', 'sp_2']);
+
+    await postgres.insert("INSERT INTO posts (title) VALUES ('after rollback')");
+
+    await tx!.rollbackToSavepoint(savepoint2);
+    expect(tx?.savepoints).toEqual(['sp_1']);
+
+    expect(
+      await postgres.first(
+        sql`SELECT * FROM posts WHERE title = 'after rollback'`,
+      ),
+    ).toEqual(null);
+    expect(
+      await postgres.first(
+        sql`SELECT * FROM posts WHERE title = 'before rollback'`,
+      ),
+    ).toEqual({
+      id: 1,
+      title: 'before rollback',
+    });
+
+    await tx!.releaseSavepoint(savepoint1);
+    expect(tx?.savepoints).toEqual([]);
+  });
+});
+
+test('postgres.transaction context flags are visible inside the callback and finalized after exit', async () => {
+  await using handle = await createTestPostgres();
+  const { postgres } = handle;
+
+  let tx = null as ReturnType<typeof postgres.getCurrentTransaction>;
+
+  await postgres.transaction(async () => {
+    tx = postgres.getCurrentTransaction();
+    expect(tx?.isCommitted).toEqual(false);
+    expect(tx?.isRolledBack).toEqual(false);
+  });
+
+  expect(tx?.isCommitted).toEqual(true);
+  expect(tx?.isRolledBack).toEqual(false);
+});
+
+test('postgres.transaction preserves the original error when rollback fails', async () => {
+  await using handle = await createTestPostgres();
+  const { postgres } = handle;
+
+  let tx = null as ReturnType<typeof postgres.getCurrentTransaction>;
+
+  await expect(
+    postgres.transaction(async () => {
+      tx = postgres.getCurrentTransaction();
+      const originalQuery = tx!.query.bind(tx);
+      vi.spyOn(tx!, 'query').mockImplementation(async (...args) => {
+        if (args[0] === 'ROLLBACK') {
+          throw new Error('rollback failed');
+        }
+        return await originalQuery(...args);
+      });
+      throw new Error('callback failed');
+    }),
+  ).rejects.toSatisfy((error) => {
+    expect(error).toBeInstanceOf(TransactionCleanupError);
+    expect(error).toMatchObject({
+      message: 'Transaction failed and rollback also failed.',
+      cause: expect.objectContaining({
+        message: 'callback failed',
+      }),
+      originalError: expect.objectContaining({
+        message: 'callback failed',
+      }),
+      cleanupError: expect.objectContaining({
+        message: 'rollback failed',
+      }),
+    });
+    return true;
+  });
+});
+
+test('postgres.transaction preserves the original error when savepoint rollback fails', async () => {
+  await using handle = await createTestPostgres();
+  const { postgres } = handle;
+
+  await expect(
+    postgres.transaction(async () => {
+      const tx = postgres.getCurrentTransaction();
+      const originalQuery = tx!.query.bind(tx);
+      vi.spyOn(tx!, 'query').mockImplementation(async (...args) => {
+        if (
+          typeof args[0] === 'string' &&
+          args[0].startsWith('ROLLBACK TO SAVEPOINT')
+        ) {
+          throw new Error('savepoint rollback failed');
+        }
+        return await originalQuery(...args);
+      });
+
+      await postgres.transaction(async () => {
+        throw new Error('nested callback failed');
+      });
+    }),
+  ).rejects.toSatisfy((error) => {
+    expect(error).toBeInstanceOf(TransactionCleanupError);
+    expect(error).toMatchObject({
+      message: 'Nested transaction failed and rollback to savepoint also failed.',
+      cause: expect.objectContaining({
+        message: 'nested callback failed',
+      }),
+      originalError: expect.objectContaining({
+        message: 'nested callback failed',
+      }),
+      cleanupError: expect.objectContaining({
+        message: 'savepoint rollback failed',
+      }),
+    });
+    return true;
+  });
+});
+
+test('postgres.transaction rejects concurrent queries with a clear error', async () => {
+  await using handle = await createTestPostgres();
+  const { postgres } = handle;
+
+  await expect(
+    postgres.transaction(async () => {
+      await Promise.all([
+        postgres.query('SELECT pg_sleep(0.05)'),
+        postgres.query('SELECT 1'),
+      ]);
+    }),
+  ).rejects.toThrow(ConcurrentTransactionQueryError);
 });
 
 test('postgres.printSql', async () => {
