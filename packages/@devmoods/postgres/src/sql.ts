@@ -147,21 +147,26 @@ function spreadInsert<TData extends Record<string, any>>(
 
   const toInsert = [];
   for (const row of rows) {
-    const values = Object.values(row);
-    if (values.length === 0) {
-      continue;
+    const rowKeys = Object.keys(row);
+
+    if (rowKeys.length === 0) {
+      throw new Error('Invalid SQL, row has no values to insert');
     }
+
+    const unknownKeys = rowKeys.filter((key) => !firstRowKeys.includes(key));
+    if (unknownKeys.length > 0) {
+      throw new Error(
+        `Invalid SQL, row contains keys not present in first row: ${unknownKeys.join(', ')}`,
+      );
+    }
+
+    const values = firstRowKeys.map((key) => row[key]);
     toInsert.push(
       sql`(${joinStatements(
         values.map((value) => sql`${value ?? sql.raw('NULL')}`),
         ', ',
       )})`,
     );
-  }
-
-  /* v8 ignore next -- @preserve */
-  if (toInsert.length === 0) {
-    throw new Error('Invalid SQL, no values to insert');
   }
 
   statement.append(joinStatements(toInsert, ', '));

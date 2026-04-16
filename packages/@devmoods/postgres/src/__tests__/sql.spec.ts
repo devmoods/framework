@@ -43,6 +43,22 @@ test('sql.spreadInsert', () => {
   ).toThrow('Invalid SQL, no values to insert');
 
   expect(
+    () =>
+      sql`INSERT INTO users ${sql.spreadInsert([
+        { name: 'hanse', age: 10 },
+        {},
+      ])}`.text,
+  ).toThrow('Invalid SQL, row has no values to insert');
+
+  expect(
+    () =>
+      sql`INSERT INTO users ${sql.spreadInsert([
+        { name: 'hanse' },
+        { name: 'john', age: 10 },
+      ])}`.text,
+  ).toThrow('Invalid SQL, row contains keys not present in first row: age');
+
+  expect(
     sql`INSERT INTO users ${sql.spreadInsert({ name: 'hanse' })}`.text,
   ).toEqual('INSERT INTO users ("name") VALUES ($1)');
 
@@ -50,9 +66,18 @@ test('sql.spreadInsert', () => {
     sql`INSERT INTO users ${sql.spreadInsert([
       { name: 'hanse', age: 10 },
       { name: 'john', age: undefined },
-      {},
     ])}`.text,
   ).toEqual('INSERT INTO users ("name", "age") VALUES ($1, $2), ($3, NULL)');
+
+  const reorderedRows = sql`INSERT INTO users ${sql.spreadInsert([
+    { name: 'hanse', age: 10 },
+    { age: 20, name: 'john' },
+  ])}`;
+
+  expect(reorderedRows.text).toEqual(
+    'INSERT INTO users ("name", "age") VALUES ($1, $2), ($3, $4)',
+  );
+  expect(reorderedRows.values).toEqual(['hanse', 10, 'john', 20]);
 });
 
 test('sql', () => {
