@@ -38,7 +38,11 @@ export interface MetricsAdapter {
   /** Record the current value of a gauge */
   gauge(name: string, value: number, attributes?: MetricAttributes): void;
   /** Record a sample in a distribution/histogram */
-  distribution(name: string, value: number, attributes?: MetricAttributes): void;
+  distribution(
+    name: string,
+    value: number,
+    attributes?: MetricAttributes,
+  ): void;
   /** Record a timing in milliseconds */
   timing(name: string, value: number, attributes?: MetricAttributes): void;
 }
@@ -74,7 +78,11 @@ export class Metrics implements MetricsAdapter {
     }
   }
 
-  distribution(name: string, value: number, attributes?: MetricAttributes): void {
+  distribution(
+    name: string,
+    value: number,
+    attributes?: MetricAttributes,
+  ): void {
     for (const adapter of this.#adapters) {
       adapter.distribution(name, value, attributes);
     }

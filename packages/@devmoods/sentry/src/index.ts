@@ -1,5 +1,9 @@
 import { config, define, t, type ConfigFromDefs } from '@devmoods/config';
-import { type LoggerAdapter, type MetricAttributes, type MetricsAdapter } from '@devmoods/observability';
+import {
+  type LoggerAdapter,
+  type MetricAttributes,
+  type MetricsAdapter,
+} from '@devmoods/observability';
 import * as Sentry from '@sentry/node';
 import { type ErrorRequestHandler } from 'express';
 
@@ -112,7 +116,11 @@ export class SentryMetricsAdapter implements MetricsAdapter {
     Sentry.metrics.gauge(name, value, { attributes });
   }
 
-  distribution(name: string, value: number, attributes?: MetricAttributes): void {
+  distribution(
+    name: string,
+    value: number,
+    attributes?: MetricAttributes,
+  ): void {
     /* v8 ignore next -- @preserve */
     if (!Sentry.isInitialized()) {
       return;
@@ -125,7 +133,10 @@ export class SentryMetricsAdapter implements MetricsAdapter {
     if (!Sentry.isInitialized()) {
       return;
     }
-    Sentry.metrics.distribution(name, value, { unit: 'millisecond', attributes });
+    Sentry.metrics.distribution(name, value, {
+      unit: 'millisecond',
+      attributes,
+    });
   }
 }
 

@@ -23,7 +23,12 @@ test('Metrics: hasSubscribers returns false with no adapters', () => {
 
 test('Metrics: subscribe adds adapter and returns unsubscribe function', () => {
   const m = new Metrics();
-  const adapter = { increment: vi.fn(), gauge: vi.fn(), distribution: vi.fn(), timing: vi.fn() };
+  const adapter = {
+    increment: vi.fn(),
+    gauge: vi.fn(),
+    distribution: vi.fn(),
+    timing: vi.fn(),
+  };
 
   const unsubscribe = m.subscribe(adapter);
   expect(m.hasSubscribers()).toBe(true);
@@ -34,8 +39,18 @@ test('Metrics: subscribe adds adapter and returns unsubscribe function', () => {
 
 test('Metrics: routes increment to all adapters with default value', () => {
   const m = new Metrics();
-  const a = { increment: vi.fn(), gauge: vi.fn(), distribution: vi.fn(), timing: vi.fn() };
-  const b = { increment: vi.fn(), gauge: vi.fn(), distribution: vi.fn(), timing: vi.fn() };
+  const a = {
+    increment: vi.fn(),
+    gauge: vi.fn(),
+    distribution: vi.fn(),
+    timing: vi.fn(),
+  };
+  const b = {
+    increment: vi.fn(),
+    gauge: vi.fn(),
+    distribution: vi.fn(),
+    timing: vi.fn(),
+  };
 
   m.subscribe(a);
   m.subscribe(b);
@@ -50,7 +65,12 @@ test('Metrics: routes increment to all adapters with default value', () => {
 
 test('Metrics: routes gauge to all adapters', () => {
   const m = new Metrics();
-  const adapter = { increment: vi.fn(), gauge: vi.fn(), distribution: vi.fn(), timing: vi.fn() };
+  const adapter = {
+    increment: vi.fn(),
+    gauge: vi.fn(),
+    distribution: vi.fn(),
+    timing: vi.fn(),
+  };
   m.subscribe(adapter);
 
   m.gauge('cpu', 0.75, { host: 'web-1' });
@@ -59,25 +79,46 @@ test('Metrics: routes gauge to all adapters', () => {
 
 test('Metrics: routes distribution to all adapters', () => {
   const m = new Metrics();
-  const adapter = { increment: vi.fn(), gauge: vi.fn(), distribution: vi.fn(), timing: vi.fn() };
+  const adapter = {
+    increment: vi.fn(),
+    gauge: vi.fn(),
+    distribution: vi.fn(),
+    timing: vi.fn(),
+  };
   m.subscribe(adapter);
 
   m.distribution('payload.size', 1024);
-  expect(adapter.distribution).toHaveBeenCalledWith('payload.size', 1024, undefined);
+  expect(adapter.distribution).toHaveBeenCalledWith(
+    'payload.size',
+    1024,
+    undefined,
+  );
 });
 
 test('Metrics: routes timing to all adapters', () => {
   const m = new Metrics();
-  const adapter = { increment: vi.fn(), gauge: vi.fn(), distribution: vi.fn(), timing: vi.fn() };
+  const adapter = {
+    increment: vi.fn(),
+    gauge: vi.fn(),
+    distribution: vi.fn(),
+    timing: vi.fn(),
+  };
   m.subscribe(adapter);
 
   m.timing('db.query', 42, { table: 'users' });
-  expect(adapter.timing).toHaveBeenCalledWith('db.query', 42, { table: 'users' });
+  expect(adapter.timing).toHaveBeenCalledWith('db.query', 42, {
+    table: 'users',
+  });
 });
 
 test('Metrics: does not route to unsubscribed adapters', () => {
   const m = new Metrics();
-  const adapter = { increment: vi.fn(), gauge: vi.fn(), distribution: vi.fn(), timing: vi.fn() };
+  const adapter = {
+    increment: vi.fn(),
+    gauge: vi.fn(),
+    distribution: vi.fn(),
+    timing: vi.fn(),
+  };
 
   const unsubscribe = m.subscribe(adapter);
   unsubscribe();

@@ -70,7 +70,9 @@ describe('SentryMetricsAdapter', () => {
 
     adapter.increment('req.count');
 
-    expect(Sentry.metrics.count).toHaveBeenCalledWith('req.count', 1, { attributes: undefined });
+    expect(Sentry.metrics.count).toHaveBeenCalledWith('req.count', 1, {
+      attributes: undefined,
+    });
   });
 
   test('increment passes explicit value and attributes', async () => {
@@ -85,7 +87,8 @@ describe('SentryMetricsAdapter', () => {
   });
 
   test('increment is a no-op when Sentry is not initialised', async () => {
-    const { Sentry, SentryMetricsAdapter } = await loadModuleWithSentryMock(false);
+    const { Sentry, SentryMetricsAdapter } =
+      await loadModuleWithSentryMock(false);
     const adapter = new SentryMetricsAdapter();
 
     adapter.increment('req.count');
@@ -105,7 +108,8 @@ describe('SentryMetricsAdapter', () => {
   });
 
   test('gauge is a no-op when Sentry is not initialised', async () => {
-    const { Sentry, SentryMetricsAdapter } = await loadModuleWithSentryMock(false);
+    const { Sentry, SentryMetricsAdapter } =
+      await loadModuleWithSentryMock(false);
     const adapter = new SentryMetricsAdapter();
 
     adapter.gauge('mem.usage', 512);
@@ -119,13 +123,18 @@ describe('SentryMetricsAdapter', () => {
 
     adapter.distribution('payload.size', 2048, { route: '/upload' });
 
-    expect(Sentry.metrics.distribution).toHaveBeenCalledWith('payload.size', 2048, {
-      attributes: { route: '/upload' },
-    });
+    expect(Sentry.metrics.distribution).toHaveBeenCalledWith(
+      'payload.size',
+      2048,
+      {
+        attributes: { route: '/upload' },
+      },
+    );
   });
 
   test('distribution is a no-op when Sentry is not initialised', async () => {
-    const { Sentry, SentryMetricsAdapter } = await loadModuleWithSentryMock(false);
+    const { Sentry, SentryMetricsAdapter } =
+      await loadModuleWithSentryMock(false);
     const adapter = new SentryMetricsAdapter();
 
     adapter.distribution('payload.size', 2048);
@@ -146,7 +155,8 @@ describe('SentryMetricsAdapter', () => {
   });
 
   test('timing is a no-op when Sentry is not initialised', async () => {
-    const { Sentry, SentryMetricsAdapter } = await loadModuleWithSentryMock(false);
+    const { Sentry, SentryMetricsAdapter } =
+      await loadModuleWithSentryMock(false);
     const adapter = new SentryMetricsAdapter();
 
     adapter.timing('db.query', 37);
