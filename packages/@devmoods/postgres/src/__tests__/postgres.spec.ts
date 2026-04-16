@@ -19,6 +19,26 @@ test('postgres select 1::text', async () => {
   expect(result.rows[0].n).toEqual('1');
 });
 
+test('postgres.query supports booleans, json, and arrays as values', async () => {
+  await using handle = await createTestPostgres();
+  const { postgres } = handle;
+
+  const result = await postgres.get<{
+    enabled: boolean;
+    payload: { foo: string };
+    ids: number[];
+  }>(
+    'SELECT $1::boolean AS enabled, $2::jsonb AS payload, $3::int[] AS ids',
+    [true, { foo: 'bar' }, [1, 2, 3]],
+  );
+
+  expect(result).toEqual({
+    enabled: true,
+    payload: { foo: 'bar' },
+    ids: [1, 2, 3],
+  });
+});
+
 test('postgres.query', async () => {
   await using handle = await createTestPostgres();
   const { postgres } = handle;

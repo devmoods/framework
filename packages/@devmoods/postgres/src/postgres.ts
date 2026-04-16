@@ -44,12 +44,34 @@ export class IntegrityError extends Error {
   }
 }
 
-type Value = null | string | number | Date;
+export type JsonValue =
+  | null
+  | string
+  | number
+  | boolean
+  | JsonValue[]
+  | { [key: string]: JsonValue };
+
+export interface PostgresSerializable {
+  toPostgres(prepareValue: (value: QueryValue) => unknown): unknown;
+}
+
+export type QueryValue =
+  | null
+  | string
+  | number
+  | boolean
+  | Date
+  | Buffer
+  | Uint8Array
+  | JsonValue
+  | QueryValue[]
+  | PostgresSerializable;
 
 export interface ConnectionOptions {
   onLogStatement?: (
     statement: SqlStatement | string,
-    values: unknown[] | undefined,
+    values: QueryValue[] | undefined,
     duration: number,
   ) => void;
   printSql?: boolean;
@@ -75,7 +97,7 @@ export class Connection {
 
   logStatement(
     text: string | SqlStatement,
-    values: unknown[] | undefined,
+    values: QueryValue[] | undefined,
     duration: number,
   ) {
     if (this.options.onLogStatement) {
@@ -92,7 +114,7 @@ export class Connection {
 
   async query<T extends QueryResultRow>(
     text: string | SqlStatement,
-    values?: Value[],
+    values?: QueryValue[],
   ): Promise<QueryResult<T>> {
     const timer = startTimer();
     try {
@@ -113,7 +135,7 @@ export class Connection {
    */
   async all<T extends QueryResultRow>(
     text: string | SqlStatement,
-    values?: Value[],
+    values?: QueryValue[],
   ): Promise<T[]> {
     const result = await this.query<T>(text, values);
     /* v8 ignore if -- @preserve */
@@ -131,7 +153,7 @@ export class Connection {
    */
   async insert<T extends QueryResultRow>(
     text: string | SqlStatement,
-    values?: Value[],
+    values?: QueryValue[],
   ): Promise<QueryResult<T>> {
     return await this.query(text, values);
   }
@@ -143,7 +165,7 @@ export class Connection {
    */
   async first<T extends QueryResultRow>(
     text: string | SqlStatement,
-    values?: Value[],
+    values?: QueryValue[],
   ): Promise<T | null> {
     const result = await this.query<T>(text, values);
     return result.rows && result.rows.length ? result.rows[0] : null;
@@ -156,7 +178,7 @@ export class Connection {
    */
   async get<T extends QueryResultRow>(
     text: string | SqlStatement,
-    values?: Value[],
+    values?: QueryValue[],
   ): Promise<T> {
     const result = await this.query<T>(text, values);
     if (result.rowCount === 0) {
