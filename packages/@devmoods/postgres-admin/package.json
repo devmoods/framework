@@ -18,8 +18,8 @@
   },
   "dependencies": {
     "@devmoods/fetch": "^4.3.0",
-    "@devmoods/ui": "^2.16.0",
-    "@tanstack/react-query": "^5.99.0",
+    "@devmoods/ui": "^2.17.0",
+    "@tanstack/react-query": "^5.99.2",
     "arktype": "^2.2.0",
     "date-fns": "^4.1.0",
     "pg-structure": "^7.15.3",
