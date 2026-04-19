@@ -1,7 +1,10 @@
 import { config } from '@devmoods/config';
 import { type } from 'arktype';
-import { OAuth2Client } from 'google-auth-library';
 
+import {
+  exchangeGoogleAuthorizationCode,
+  verifyGoogleIdToken,
+} from './google-client.js';
 import { createTokenResponse } from './token.js';
 import { type AnyUser, type AuthProvider } from './types.js';
 
@@ -33,15 +36,14 @@ export function GoogleAuthProvider<UserModel extends AnyUser>({
   hostedDomain,
   getOrCreateUserFromUserIdentifier,
 }: GoogleAuthProviderOptions<UserModel>): AuthProvider<UserModel> {
-  const client = new OAuth2Client({
-    clientId,
-    clientSecret,
-    redirectUri,
-  });
-
   const verifyAuthorizationCode = async (inputCode: string) => {
     try {
-      const { tokens } = await client.getToken(inputCode);
+      const tokens = await exchangeGoogleAuthorizationCode({
+        code: inputCode,
+        clientId,
+        clientSecret,
+        redirectUri,
+      });
       return { idToken: tokens.id_token };
     } catch (e: any) {
       logger.error(e);
@@ -50,15 +52,17 @@ export function GoogleAuthProvider<UserModel extends AnyUser>({
   };
 
   const verifyIdToken = async (token: string) => {
-    const ticket = await client.verifyIdToken({
-      idToken: token,
-      audience: clientId,
-    });
-    const payload = ticket.getPayload();
-    if (!payload) {
-      throw Unauthorized('Token from Google contains invalid payload');
+    try {
+      return await verifyGoogleIdToken({
+        token,
+        clientId,
+      });
+    } catch (e: any) {
+      logger.error(e);
+      throw Unauthorized('Token from Google contains invalid payload', {
+        cause: e,
+      });
     }
-    return payload;
   };
 
   const requiredScopes = ['openid', 'email', 'profile'];
@@ -123,15 +127,21 @@ export function GoogleAuthProvider<UserModel extends AnyUser>({
 
           const payload = await verifyIdToken(idToken);
 
-          if (!payload.sub) {
+          if (typeof payload.sub !== 'string' || payload.sub.length === 0) {
             throw Unauthorized('Token from Google is missing subject');
           }
 
-          if (!payload.email || payload.email_verified !== true) {
+          if (
+            typeof payload.email !== 'string' ||
+            payload.email_verified !== true
+          ) {
             throw Unauthorized('Token from Google contains unverified email');
           }
 
-          if (hostedDomain && payload.hd !== hostedDomain) {
+          if (
+            hostedDomain &&
+            (typeof payload.hd !== 'string' || payload.hd !== hostedDomain)
+          ) {
             throw Unauthorized(
               'Token from Google contains invalid hosted domain',
             );
@@ -139,7 +149,7 @@ export function GoogleAuthProvider<UserModel extends AnyUser>({
 
           const user = await getOrCreateUserFromUserIdentifier(payload.sub, {
             email: payload.email,
-            fullName: payload.name ?? '',
+            fullName: typeof payload.name === 'string' ? payload.name : '',
           });
 
           const accessToken = await context.login(req, res, user);

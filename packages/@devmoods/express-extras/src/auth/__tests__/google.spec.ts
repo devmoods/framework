@@ -1,10 +1,9 @@
 import { randomUUID } from 'node:crypto';
 
+import { overrideConfig } from '@devmoods/config';
 import express from 'express';
-import { OAuth2Client } from 'google-auth-library';
 
 import {
-  createAccessToken,
   createAuth,
   GoogleAuthProvider,
   RedisTokenStorage,
@@ -14,6 +13,7 @@ import { createExpressServer } from '../../listen.js';
 import { after, before } from '../../middleware.js';
 import { createRedis } from '../../redis.js';
 import { createTestClient } from '../../vitest/index.js';
+import * as googleClient from '../google-client.js';
 
 interface User {
   id: string;
@@ -22,7 +22,17 @@ interface User {
   googleIdentifier: string;
 }
 
+let resetConfig: (() => void) | undefined;
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  resetConfig?.();
+  resetConfig = undefined;
+});
+
 test.each(['application/json', 'text/html'])('auth/google', async (accept) => {
+  resetConfig = overrideConfig({ AUTH_JWT_SECRET: 'test-secret' });
+
   const users = new Map<string, User>();
 
   const redis = createRedis();
@@ -69,6 +79,9 @@ test.each(['application/json', 'text/html'])('auth/google', async (accept) => {
   app.use(after());
   app.use(errorHandler());
 
+  const exchangeSpy = vi.spyOn(googleClient, 'exchangeGoogleAuthorizationCode');
+  const verifySpy = vi.spyOn(googleClient, 'verifyGoogleIdToken');
+
   const client = await createTestClient(server, {
     headers: { accept },
   });
@@ -111,9 +124,7 @@ test.each(['application/json', 'text/html'])('auth/google', async (accept) => {
     }),
   );
 
-  vi.spyOn(OAuth2Client.prototype, 'getToken').mockRejectedValue(
-    new Error('test'),
-  );
+  exchangeSpy.mockRejectedValue(new Error('test'));
 
   let state = await auth.createTemporaryToken(null);
   response = await client.get(
@@ -127,15 +138,10 @@ test.each(['application/json', 'text/html'])('auth/google', async (accept) => {
     }),
   );
 
-  vi.spyOn(OAuth2Client.prototype, 'getToken').mockResolvedValue({
-    tokens: { id_token: (await createAccessToken({})).token },
-  } as any);
-
-  vi.spyOn(OAuth2Client.prototype, 'verifyIdToken').mockResolvedValue({
-    getPayload() {
-      return null;
-    },
-  } as any);
+  exchangeSpy.mockResolvedValue({
+    id_token: 'test-id-token',
+  });
+  verifySpy.mockRejectedValue(new Error('invalid payload'));
 
   state = await auth.createTemporaryToken(null);
   response = await client.get(
@@ -148,19 +154,14 @@ test.each(['application/json', 'text/html'])('auth/google', async (accept) => {
     }),
   );
 
-  vi.spyOn(OAuth2Client.prototype, 'getToken').mockResolvedValue({
-    tokens: { id_token: null },
-  } as any);
-
-  vi.spyOn(OAuth2Client.prototype, 'verifyIdToken').mockResolvedValue({
-    getPayload() {
-      return {
-        sub: '123',
-        name: 'Test',
-        email: 'test@example.com',
-        email_verified: true,
-      };
-    },
+  exchangeSpy.mockResolvedValue({
+    id_token: null,
+  });
+  verifySpy.mockResolvedValue({
+    sub: '123',
+    name: 'Test',
+    email: 'test@example.com',
+    email_verified: true,
   } as any);
 
   state = await auth.createTemporaryToken(null);
@@ -175,18 +176,13 @@ test.each(['application/json', 'text/html'])('auth/google', async (accept) => {
     }),
   );
 
-  vi.spyOn(OAuth2Client.prototype, 'getToken').mockResolvedValue({
-    tokens: { id_token: (await createAccessToken({})).token },
-  } as any);
-
-  vi.spyOn(OAuth2Client.prototype, 'verifyIdToken').mockResolvedValue({
-    getPayload() {
-      return {
-        name: 'Test',
-        email: 'test@example.com',
-        email_verified: true,
-      };
-    },
+  exchangeSpy.mockResolvedValue({
+    id_token: 'test-id-token',
+  });
+  verifySpy.mockResolvedValue({
+    name: 'Test',
+    email: 'test@example.com',
+    email_verified: true,
   } as any);
 
   state = await auth.createTemporaryToken(null);
@@ -200,15 +196,11 @@ test.each(['application/json', 'text/html'])('auth/google', async (accept) => {
     }),
   );
 
-  vi.spyOn(OAuth2Client.prototype, 'verifyIdToken').mockResolvedValue({
-    getPayload() {
-      return {
-        sub: '123',
-        name: 'Test',
-        email: 'test@example.com',
-        email_verified: false,
-      };
-    },
+  verifySpy.mockResolvedValue({
+    sub: '123',
+    name: 'Test',
+    email: 'test@example.com',
+    email_verified: false,
   } as any);
 
   state = await auth.createTemporaryToken(null);
@@ -222,15 +214,11 @@ test.each(['application/json', 'text/html'])('auth/google', async (accept) => {
     }),
   );
 
-  vi.spyOn(OAuth2Client.prototype, 'verifyIdToken').mockResolvedValue({
-    getPayload() {
-      return {
-        sub: '123',
-        name: 'Test',
-        email: 'test@example.com',
-        email_verified: true,
-      };
-    },
+  verifySpy.mockResolvedValue({
+    sub: '123',
+    name: 'Test',
+    email: 'test@example.com',
+    email_verified: true,
   } as any);
 
   state = await auth.createTemporaryToken(null);
@@ -251,6 +239,8 @@ test.each(['application/json', 'text/html'])('auth/google', async (accept) => {
 });
 
 test('auth/google validates hosted domain when configured', async () => {
+  resetConfig = overrideConfig({ AUTH_JWT_SECRET: 'test-secret' });
+
   const users = new Map<string, User>();
 
   const redis = createRedis();
@@ -289,20 +279,15 @@ test('auth/google validates hosted domain when configured', async () => {
   app.use(after());
   app.use(errorHandler());
 
-  vi.spyOn(OAuth2Client.prototype, 'getToken').mockResolvedValue({
-    tokens: { id_token: (await createAccessToken({})).token },
-  } as any);
-
-  vi.spyOn(OAuth2Client.prototype, 'verifyIdToken').mockResolvedValue({
-    getPayload() {
-      return {
-        sub: '123',
-        name: 'Test',
-        email: 'test@example.com',
-        email_verified: true,
-        hd: 'other.example.com',
-      };
-    },
+  vi.spyOn(googleClient, 'exchangeGoogleAuthorizationCode').mockResolvedValue({
+    id_token: 'test-id-token',
+  });
+  vi.spyOn(googleClient, 'verifyGoogleIdToken').mockResolvedValue({
+    sub: '123',
+    name: 'Test',
+    email: 'test@example.com',
+    email_verified: true,
+    hd: 'other.example.com',
   } as any);
 
   const client = await createTestClient(server, {
@@ -322,6 +307,8 @@ test('auth/google validates hosted domain when configured', async () => {
 });
 
 test('auth/google defaults missing name to empty string', async () => {
+  resetConfig = overrideConfig({ AUTH_JWT_SECRET: 'test-secret' });
+
   const users = new Map<string, User>();
   let capturedProfile:
     | {
@@ -366,18 +353,13 @@ test('auth/google defaults missing name to empty string', async () => {
   app.use(after());
   app.use(errorHandler());
 
-  vi.spyOn(OAuth2Client.prototype, 'getToken').mockResolvedValue({
-    tokens: { id_token: (await createAccessToken({})).token },
-  } as any);
-
-  vi.spyOn(OAuth2Client.prototype, 'verifyIdToken').mockResolvedValue({
-    getPayload() {
-      return {
-        sub: '123',
-        email: 'test@example.com',
-        email_verified: true,
-      };
-    },
+  vi.spyOn(googleClient, 'exchangeGoogleAuthorizationCode').mockResolvedValue({
+    id_token: 'test-id-token',
+  });
+  vi.spyOn(googleClient, 'verifyGoogleIdToken').mockResolvedValue({
+    sub: '123',
+    email: 'test@example.com',
+    email_verified: true,
   } as any);
 
   const client = await createTestClient(server, {
