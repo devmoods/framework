@@ -11,7 +11,7 @@
     "manage": "bin/server manage",
     "clean": "rm -rf dist",
     "build": "pnpm run build:tsc && pnpm run build:client && pnpm build:server",
-    "build:tsc": "tsgo",
+    "build:tsc": "tsc",
     "build:client": "NODE_ENV=production vite build --outDir dist/client",
     "build:server": "NODE_ENV=production vite build --outDir dist/server --ssr src/entry-server.tsx",
     "lint": "oxlint .",

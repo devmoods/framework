@@ -141,7 +141,7 @@ When making code changes:
 - `@devmoods/postgres-admin` has a different build setup:
   - client: `vite build`
   - server: `tsup-node src/index.ts --format esm --dts`
-- Most other packages build with `tsgo`.
+- Most other packages build with `tsc`.
 - `example` builds three pieces:
   - `build:tsc`
   - `build:client`

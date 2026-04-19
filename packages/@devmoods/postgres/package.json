@@ -31,7 +31,7 @@
     "format": "oxfmt .",
     "test": "NODE_ENV=test DOTENV_CONFIG_PATH=.env.test vitest",
     "test:coverage": "pnpm run test --coverage",
-    "build": "pnpm run clean && tsgo",
+    "build": "pnpm run clean && tsc",
     "prepublishOnly": "pnpm run clean && pnpm run build"
   },
   "repository": {

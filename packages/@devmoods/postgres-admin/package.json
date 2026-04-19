@@ -12,7 +12,7 @@
     "lint": "oxlint .",
     "format": "oxfmt .",
     "build:server": "tsup-node src/index.ts --format esm --dts",
-    "build:client": "tsgo --noEmit && vite build",
+    "build:client": "tsc --noEmit && vite build",
     "build": "pnpm run build:client && pnpm run build:server",
     "test": "DOTENV_CONFIG_PATH=.env.test vitest"
   },

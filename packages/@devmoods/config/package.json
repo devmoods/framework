@@ -21,7 +21,7 @@
     "format": "oxfmt.",
     "test": "vitest",
     "test:coverage": "pnpm run test --coverage",
-    "build": "pnpm run clean && tsgo",
+    "build": "pnpm run clean && tsc",
     "prepublishOnly": "pnpm run clean && pnpm run build"
   }
 }

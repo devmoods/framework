@@ -22,7 +22,7 @@
     "clean": "rm -rf dist",
     "lint": "oxlint .",
     "format": "oxfmt .",
-    "build": "pnpm run clean && tsgo",
+    "build": "pnpm run clean && tsc",
     "prepublishOnly": "pnpm run clean && pnpm run build"
   },
   "peerDependencies": {
