@@ -1,16 +1,7 @@
-import {
-  addDefaultLoggerOutput,
-  metrics,
-  setGlobalLoggerContext,
-  useRequestId,
-} from '@devmoods/express-extras';
-import { SentryLoggerAdapter, SentryMetricsAdapter } from '@devmoods/sentry';
+import { setGlobalLoggerContext, useRequestId } from '@devmoods/express-extras';
 
 import { auth } from './api/auth.js';
 import { createServer } from './api/index.js';
-
-addDefaultLoggerOutput(new SentryLoggerAdapter());
-metrics.subscribe(new SentryMetricsAdapter());
 
 setGlobalLoggerContext(() => {
   const user = auth.useCurrentUser();
