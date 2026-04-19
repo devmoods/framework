@@ -3,7 +3,6 @@ import { randomUUID } from 'node:crypto';
 import { config } from '@devmoods/config';
 import { type Response, type Request } from 'express';
 import { SignJWT, jwtVerify } from 'jose';
-import { v4 } from 'uuid';
 
 import { InvalidToken } from './errors.js';
 
@@ -136,7 +135,7 @@ export function setAccessTokenCookie(
   const sameSite = config.AUTH_COOKIE_SAME_SITE as 'strict' | 'lax' | 'none';
 
   if (token == null) {
-    res.cookie(ACCESS_TOKEN_COOKIE_NAME, v4(), {
+    res.cookie(ACCESS_TOKEN_COOKIE_NAME, randomUUID(), {
       expires: new Date(1970, 0, 1),
       sameSite,
       secure: process.env.NODE_ENV === 'production',

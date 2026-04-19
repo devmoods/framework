@@ -1,8 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { randomUUID } from 'node:crypto';
 
 import { type Request, type RequestHandler } from 'express';
-import { v4 as uuid } from 'uuid';
-
 export const requestContext = new AsyncLocalStorage<Map<string, any>>();
 
 export const REQUEST_ID_CONTEXT_KEY = 'requestId';
@@ -19,7 +18,7 @@ export function withRequestContext({
   getRequestId = (req) => req.headers['X-Request-ID'] as string | undefined,
 }: RequestContextOptions = {}): RequestHandler {
   return (req, res, next) => {
-    const requestId = getRequestId(req) || uuid();
+    const requestId = getRequestId(req) || randomUUID();
     requestContext.run(new Map(), () => {
       setRequestContext(REQUEST_ID_CONTEXT_KEY, requestId);
       next();
