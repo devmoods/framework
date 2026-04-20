@@ -28,6 +28,8 @@ import { defineConfig } from 'oxlint';
 export default defineConfig({ ...oxlintConfig });
 ```
 
+The shared lint config ignores generated `api-gen` output by default.
+
 ## CLI usage
 
 ```bash

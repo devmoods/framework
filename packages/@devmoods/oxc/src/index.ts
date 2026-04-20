@@ -193,6 +193,7 @@ export const oxlintConfig = defineOxlintConfig({
     '**/dist/**',
     '**/snap/**',
     '**/vite.config.*.timestamp-*.*',
+    '**/api-gen/**',
   ],
   overrides: [
     {
