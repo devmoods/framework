@@ -2,7 +2,7 @@ import * as crypto from 'node:crypto';
 import { type ServerResponse, type IncomingMessage } from 'node:http';
 
 import { config } from '@devmoods/config';
-import { startTimer } from '@devmoods/observability';
+import { metrics, startTimer } from '@devmoods/observability';
 import cookieParser from 'cookie-parser';
 import {
   type NextFunction,
@@ -19,6 +19,7 @@ import { type createAuth } from './auth.js';
 import { compose, type Middleware } from './composeMiddleware.js';
 import {
   ANONYMOUS_SESSION_KEY,
+  requestContext,
   setRequestContext,
   useRequestContext,
   withRequestContext,
@@ -114,6 +115,7 @@ export function before({
   const middleware: BeforeMiddleware = compose(
     [
       withRequestContext(),
+      startRequestTimer(),
       (cookies || useCsrf) && cookieParser(),
       cookies && setAnonymousCookie(),
       typeof useCsrf === 'object' && useCsrf != null
@@ -168,23 +170,60 @@ export function before({
   return middleware;
 }
 
-function logRequestDuration(): RequestHandler {
-  const FILTERED_PATHS = [
-    '/src',
-    '/node_modules',
-    '/@fs',
-    '/@vite',
-    '/@react-refresh',
-    '/@id',
-    '/analytics.js',
-  ];
+const REQUEST_TIMER_KEY = 'request-timer';
 
+const LOG_REQUEST_FILTERED_PATHS = [
+  '/src',
+  '/node_modules',
+  '/@fs',
+  '/@vite',
+  '/@react-refresh',
+  '/@id',
+  '/analytics.js',
+];
+
+function isLogFilteredPath(req: Request) {
+  return LOG_REQUEST_FILTERED_PATHS.some((p) => req.path.startsWith(p));
+}
+
+/**
+ * Derive a low-cardinality route label (e.g. `/users/:id`) for metrics.
+ * Falls back to `unknown` when no route matched (e.g. 404).
+ */
+function getRouteLabel(req: Request): string {
+  const routePath = req.route?.path;
+  if (!routePath) {
+    return 'unknown';
+  }
+  /* c8 ignore next 1 */
+  const pattern = Array.isArray(routePath) ? routePath.join('|') : routePath;
+  return `${req.baseUrl}${pattern}`;
+}
+
+/**
+ * Start a timer as early as possible in the middleware chain so the
+ * duration reported by `logRequestDuration` includes time spent in
+ * upstream middlewares (cookie parsing, CSRF, auth, etc.).
+ */
+function startRequestTimer(): RequestHandler {
+  return function startRequestTimerMiddleware(req, res, next) {
+    if (isLogFilteredPath(req)) {
+      return next();
+    }
+    setRequestContext(REQUEST_TIMER_KEY, startTimer());
+    next();
+  };
+}
+
+function logRequestDuration(): RequestHandler {
   return function logRequestDurationMiddleware(req, res, next) {
-    if (FILTERED_PATHS.some((p) => req.path.startsWith(p))) {
+    const timer = requestContext.getStore()?.get(REQUEST_TIMER_KEY) as
+      | ReturnType<typeof startTimer>
+      | undefined;
+    if (!timer) {
       return next();
     }
 
-    const timer = startTimer();
     logger.info('http request', {
       method: req.method,
       url: req.originalUrl,
@@ -202,12 +241,20 @@ function logRequestDuration(): RequestHandler {
 
     res.on('finish', () => {
       const duration = timer.getDuration();
+      const route = getRouteLabel(req);
       logger.info('http response', {
         method: req.method,
         url: req.originalUrl,
         path: req.path,
+        route,
         duration,
         status: res.statusCode,
+      });
+
+      metrics.distribution('http_request_duration_seconds', duration, {
+        method: req.method,
+        route,
+        status: res.statusCode >= 400 ? 'error' : 'success',
       });
     });
 
