@@ -66,14 +66,14 @@
     "faktory-worker": "^4.7.1",
     "react": "^19.2.5",
     "react-dom": "^19.2.5",
-    "vite": "^8.0.8"
+    "vite": "^8.0.10"
   },
   "dependencies": {
     "@devmoods/config": "workspace:*",
     "@devmoods/fetch": "^4.3.0",
     "@devmoods/observability": "workspace:*",
     "@devmoods/postgres": "workspace:*",
-    "@hey-api/openapi-ts": "^0.96.0",
+    "@hey-api/openapi-ts": "^0.96.1",
     "@rolldown/plugin-babel": "^0.2.3",
     "@standard-schema/spec": "^1.1.0",
     "@types/bcrypt": "^6.0.0",
