@@ -156,46 +156,34 @@ test('createEventStream heartbeat', async () => {
 });
 
 const startTestStream = async (client: TestClient, timeout: number) => {
-  // Use native fetch with AbortController
-  const abortController = new AbortController();
-  let responseText = '';
+  const response = await client.fetch('/', { json: false });
 
-  const responsePromise = client
-    .fetch('/', {
-      signal: abortController.signal,
-      json: false,
-    })
-    .then(async (response) => {
-      if (!response.body) {
-        return '';
-      }
+  /* v8 ignore next 3 -- @preserve */
+  if (!response.body) {
+    return '';
+  }
 
-      const reader = response.body.getReader();
-      let result = '';
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let result = '';
 
-      try {
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) {
-            break;
-          }
-
-          const chunk = new TextDecoder().decode(value);
-          result += chunk;
-          responseText = result;
-        }
-      } catch {
-        // Expected when aborted
-      }
-
-      return result;
-    })
-    .catch(() => responseText);
-
-  // Let it run for 1 second, then abort
-  setTimeout(() => {
-    abortController.abort();
+  const cancelTimer = setTimeout(() => {
+    reader.cancel().catch(() => {});
   }, timeout);
 
-  return responsePromise;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) {
+        break;
+      }
+      result += decoder.decode(value);
+    }
+  } catch {
+    // Expected when the reader is cancelled.
+  } finally {
+    clearTimeout(cancelTimer);
+  }
+
+  return result;
 };
