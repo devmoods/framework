@@ -70,7 +70,7 @@
   },
   "dependencies": {
     "@devmoods/config": "workspace:*",
-    "@devmoods/fetch": "^4.3.0",
+    "@devmoods/fetch": "^4.3.1",
     "@devmoods/observability": "workspace:*",
     "@devmoods/postgres": "workspace:*",
     "@hey-api/openapi-ts": "^0.97.0",

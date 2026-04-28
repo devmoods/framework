@@ -46,8 +46,8 @@ importers:
         specifier: workspace:*
         version: link:../packages/@devmoods/express-extras
       '@devmoods/fetch':
-        specifier: ^4.3.0
-        version: 4.3.0
+        specifier: ^4.3.1
+        version: 4.3.1
       '@devmoods/postgres':
         specifier: workspace:*
         version: link:../packages/@devmoods/postgres
@@ -100,8 +100,8 @@ importers:
         specifier: workspace:*
         version: link:../config
       '@devmoods/fetch':
-        specifier: ^4.3.0
-        version: 4.3.0
+        specifier: ^4.3.1
+        version: 4.3.1
       '@devmoods/observability':
         specifier: workspace:*
         version: link:../observability
@@ -251,8 +251,8 @@ importers:
   packages/@devmoods/postgres-admin:
     dependencies:
       '@devmoods/fetch':
-        specifier: ^4.3.0
-        version: 4.3.0
+        specifier: ^4.3.1
+        version: 4.3.1
       '@devmoods/ui':
         specifier: ^2.17.0
         version: 2.17.0(oxfmt@0.47.0)(oxlint@1.62.0)(react-dom@19.2.5(react@19.2.5))(react-icons@5.6.0(react@19.2.5))(react@19.2.5)
@@ -440,8 +440,8 @@ packages:
     resolution: {integrity: sha512-6zABk/ECA/QYSCQ1NGiVwwbQerUCZ+TQbp64Q3AgmfNvurHH0j8TtXa1qbShXA6qqkpAj4V5W8pP6mLe1mcMqA==}
     engines: {node: '>=18'}
 
-  '@devmoods/fetch@4.3.0':
-    resolution: {integrity: sha512-7V+V73/vcL5GHgS5Du1vDjv38CfDWuE3+Fe81BsCl/jgVTYvoY6GDDT2716fUvXr4Sq26MGL6IlVTLvqa/hAHw==}
+  '@devmoods/fetch@4.3.1':
+    resolution: {integrity: sha512-3O19lig5LTUFwAmu8L4IG2BGBhp9ZmlWreOPiDJje+UwoZtH6Vz/TkpqmCZ7I6hxpZfW0xPuk/Mjoapze+H6hw==}
     engines: {node: '>=22.0.0'}
 
   '@devmoods/oxc@0.2.1':
@@ -5391,7 +5391,7 @@ snapshots:
 
   '@bcoe/v8-coverage@1.0.2': {}
 
-  '@devmoods/fetch@4.3.0':
+  '@devmoods/fetch@4.3.1':
     dependencies:
       '@standard-schema/spec': 1.1.0
 
@@ -5403,7 +5403,7 @@ snapshots:
   '@devmoods/ui@2.17.0(oxfmt@0.47.0)(oxlint@1.62.0)(react-dom@19.2.5(react@19.2.5))(react-icons@5.6.0(react@19.2.5))(react@19.2.5)':
     dependencies:
       '@ariakit/react': 0.4.26(react-dom@19.2.5(react@19.2.5))(react@19.2.5)
-      '@devmoods/fetch': 4.3.0
+      '@devmoods/fetch': 4.3.1
       '@devmoods/oxc': 0.2.1(oxfmt@0.47.0)(oxlint@1.62.0)
       '@dr.pogodin/react-helmet': 3.1.1(react@19.2.5)
       '@types/prismjs': 1.26.6
@@ -8557,7 +8557,7 @@ snapshots:
 
   minimatch@10.2.4:
     dependencies:
-      brace-expansion: 5.0.2
+      brace-expansion: 5.0.5
 
   minimatch@10.2.5:
     dependencies:
