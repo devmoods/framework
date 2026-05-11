@@ -182,8 +182,8 @@ const validateRequest = (req: Request) => {
 };
 
 export function doubleCsrfProtection(req: Request<any, any, any, any>) {
-  // oxlint-disable-next-line eslint-plugin-react-hooks/rules-of-hooks
   return async () => {
+    // oxlint-disable-next-line eslint-plugin-react-hooks/rules-of-hooks
     const { exempt } = useCsrfOptions();
 
     if (exempt) {
