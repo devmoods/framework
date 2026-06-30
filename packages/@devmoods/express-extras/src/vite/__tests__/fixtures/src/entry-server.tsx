@@ -3,8 +3,6 @@ import { renderToString } from 'react-dom/server';
 import { type SsrRenderOptions } from '../../../types.js';
 
 export async function render(req: Request, options: SsrRenderOptions) {
-  const helmetContext: Record<string, any> = {};
-
   const initialData = await options.getInitialData(req);
 
   if ((initialData as any).shouldRedirect) {
@@ -55,6 +53,6 @@ export async function render(req: Request, options: SsrRenderOptions) {
 
   return {
     html,
-    context: helmetContext.helmet,
+    context: undefined,
   };
 }

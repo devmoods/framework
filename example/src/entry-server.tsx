@@ -1,4 +1,5 @@
 import { type SsrRenderOptions } from '@devmoods/express-extras/vite/types';
+import { type HelmetServerState } from '@devmoods/ui/helmet';
 import { renderToString } from 'react-dom/server';
 import {
   StaticRouterProvider,
@@ -19,7 +20,7 @@ export async function render(req: Request, options: SsrRenderOptions) {
 
   const router = createStaticRouter(routes, context);
 
-  const helmetContext: Record<string, any> = {};
+  let helmetState: HelmetServerState | undefined;
 
   const initialData = await options.getInitialData(req);
 
@@ -50,7 +51,11 @@ export async function render(req: Request, options: SsrRenderOptions) {
       </head>
       <body>
         <div id="root">
-          <Root helmetContext={helmetContext}>
+          <Root
+            onHelmetServerState={(state) => {
+              helmetState = state;
+            }}
+          >
             <AuthProvider currentUser={currentUser}>
               <StaticRouterProvider
                 router={router}
@@ -77,6 +82,6 @@ export async function render(req: Request, options: SsrRenderOptions) {
 
   return {
     html,
-    context: helmetContext.helmet,
+    context: helmetState,
   };
 }

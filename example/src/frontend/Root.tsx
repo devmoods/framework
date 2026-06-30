@@ -11,7 +11,11 @@ import {
   ToastProvider,
   createTheme,
 } from '@devmoods/ui';
-import { Helmet, HelmetProvider } from '@devmoods/ui/helmet';
+import {
+  Helmet,
+  type HelmetServerState,
+  HelmetProvider,
+} from '@devmoods/ui/helmet';
 import { type ReactNode, StrictMode } from 'react';
 import { Outlet, useRouteError, type RouteObject } from 'react-router';
 
@@ -129,14 +133,14 @@ export const routes: RouteObject[] = [
 ];
 
 interface RootProps {
-  helmetContext?: Record<string, any>;
+  onHelmetServerState?: (state: HelmetServerState) => void;
   children: ReactNode;
 }
 
-export function Root({ children, helmetContext }: RootProps) {
+export function Root({ children, onHelmetServerState }: RootProps) {
   return (
     <StrictMode>
-      <HelmetProvider context={helmetContext}>
+      <HelmetProvider onServerState={onHelmetServerState}>
         <ErrorBoundary>
           <Helmet titleTemplate="%s - express-extras" />
           <ThemeProvider theme={theme}>
