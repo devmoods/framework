@@ -6,12 +6,12 @@ export interface RedisOptions {
   onError?: (error: Error) => void;
 }
 
-export type RedisClient = ReturnType<typeof createClient>;
+export type RedisClient = ReturnType<typeof createRedis>;
 
 export function createRedis({
   url = config.REDIS_URL,
   onError,
-}: RedisOptions = {}): RedisClient {
+}: RedisOptions = {}) {
   const client = createClient({ url });
   // Always attach a listener even if
   // onError is not provided.

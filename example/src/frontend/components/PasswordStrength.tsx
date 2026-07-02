@@ -1,9 +1,8 @@
 import { ProgressBar } from '@devmoods/ui';
-import { zxcvbnOptions, zxcvbnAsync, type ZxcvbnResult } from '@zxcvbn-ts/core';
+import { ZxcvbnFactory, type ZxcvbnResult } from '@zxcvbn-ts/core';
 import { useState, useEffect, useDeferredValue, memo } from 'react';
 
-const options = {};
-zxcvbnOptions.setOptions(options);
+const zxcvbn = new ZxcvbnFactory();
 
 export function usePasswordStrength(password: string) {
   const [result, setResult] = useState<ZxcvbnResult | null>(null);
@@ -11,9 +10,9 @@ export function usePasswordStrength(password: string) {
 
   useEffect(() => {
     let isCurrent = true;
-    zxcvbnAsync(deferredPassword).then(
-      (response) => isCurrent && setResult(response),
-    );
+    zxcvbn
+      .checkAsync(deferredPassword)
+      .then((response) => isCurrent && setResult(response));
     return () => {
       isCurrent = false;
     };
