@@ -59,6 +59,51 @@ test('sentryOptions', async () => {
   reset();
 });
 
+describe('sentryErrorHandler', () => {
+  beforeEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  test('ignores HTTP 40x errors in production', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+
+    const { Sentry, sentryErrorHandler } = await loadModuleWithSentryMock();
+
+    sentryErrorHandler();
+
+    const options = Sentry.expressErrorHandler.mock.calls[0]![0];
+    expect(options.shouldHandleError({ status: 400 })).toEqual(false);
+    expect(options.shouldHandleError({ statusCode: 401 })).toEqual(false);
+    expect(options.shouldHandleError({ status_code: '403' })).toEqual(false);
+    expect(options.shouldHandleError({ output: { statusCode: 429 } })).toEqual(
+      false,
+    );
+  });
+
+  test('handles server and unknown errors in production', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+
+    const { Sentry, sentryErrorHandler } = await loadModuleWithSentryMock();
+
+    sentryErrorHandler();
+
+    const options = Sentry.expressErrorHandler.mock.calls[0]![0];
+    expect(options.shouldHandleError(new Error('boom'))).toEqual(true);
+    expect(options.shouldHandleError({ status: 500 })).toEqual(true);
+  });
+
+  test('does not handle errors outside production', async () => {
+    vi.stubEnv('NODE_ENV', 'test');
+
+    const { Sentry, sentryErrorHandler } = await loadModuleWithSentryMock();
+
+    sentryErrorHandler();
+
+    const options = Sentry.expressErrorHandler.mock.calls[0]![0];
+    expect(options.shouldHandleError({ status: 500 })).toEqual(false);
+  });
+});
+
 describe('SentryMetricsAdapter', () => {
   beforeEach(() => {
     vi.restoreAllMocks();

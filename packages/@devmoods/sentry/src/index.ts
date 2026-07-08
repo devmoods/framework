@@ -77,12 +77,41 @@ export async function sentryOptions(
   };
 }
 
+function getHttpStatusCode(error: unknown) {
+  if (error == null || typeof error !== 'object') {
+    return undefined;
+  }
+
+  const {
+    status,
+    statusCode,
+    status_code: statusCodeSnake,
+    output,
+  } = error as {
+    status?: number | string;
+    statusCode?: number | string;
+    status_code?: number | string;
+    output?: { statusCode?: number | string };
+  };
+  const value = status ?? statusCode ?? statusCodeSnake ?? output?.statusCode;
+  const parsed = typeof value === 'string' ? Number.parseInt(value, 10) : value;
+
+  return typeof parsed === 'number' && Number.isFinite(parsed)
+    ? parsed
+    : undefined;
+}
+
 export function sentryErrorHandler(
   options: Sentry.NodeOptions = {},
 ): ErrorRequestHandler {
   return Sentry.expressErrorHandler({
-    shouldHandleError() {
-      return process.env.NODE_ENV === 'production';
+    shouldHandleError(error) {
+      const status = getHttpStatusCode(error);
+
+      return (
+        process.env.NODE_ENV === 'production' &&
+        (status == null || status < 400 || status >= 500)
+      );
     },
     ...options,
   }) as unknown as ErrorRequestHandler;
