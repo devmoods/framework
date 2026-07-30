@@ -2,7 +2,9 @@
 
 import type {
   Client,
+  ClientMeta,
   Options as Options2,
+  RequestResult,
   TDataShape,
 } from './client/index.js';
 import type {
@@ -91,13 +93,13 @@ export type Options<
    * You can pass arbitrary values through the `meta` object. This can be
    * used to access values that aren't defined as part of the SDK function.
    */
-  meta?: Record<string, unknown>;
+  meta?: keyof ClientMeta extends never ? Record<string, unknown> : ClientMeta;
 };
 
 export class AuthService {
   public static getAuthMe<ThrowOnError extends boolean = false>(
     options?: Options<GetAuthMeData, ThrowOnError>,
-  ) {
+  ): RequestResult<GetAuthMeResponses, GetAuthMeErrors, ThrowOnError, 'data'> {
     return (options?.client ?? client).get<
       GetAuthMeResponses,
       GetAuthMeErrors,
@@ -112,7 +114,12 @@ export class AuthService {
 
   public static postAuthLogout<ThrowOnError extends boolean = false>(
     options?: Options<PostAuthLogoutData, ThrowOnError>,
-  ) {
+  ): RequestResult<
+    PostAuthLogoutResponses,
+    PostAuthLogoutErrors,
+    ThrowOnError,
+    'data'
+  > {
     return (options?.client ?? client).post<
       PostAuthLogoutResponses,
       PostAuthLogoutErrors,
@@ -127,7 +134,12 @@ export class AuthService {
 
   public static getAuthResetToken<ThrowOnError extends boolean = false>(
     options: Options<GetAuthResetTokenData, ThrowOnError>,
-  ) {
+  ): RequestResult<
+    GetAuthResetTokenResponses,
+    GetAuthResetTokenErrors,
+    ThrowOnError,
+    'data'
+  > {
     return (options.client ?? client).get<
       GetAuthResetTokenResponses,
       GetAuthResetTokenErrors,
@@ -142,7 +154,12 @@ export class AuthService {
 
   public static getAuthTokenRefresh<ThrowOnError extends boolean = false>(
     options?: Options<GetAuthTokenRefreshData, ThrowOnError>,
-  ) {
+  ): RequestResult<
+    GetAuthTokenRefreshResponses,
+    GetAuthTokenRefreshErrors,
+    ThrowOnError,
+    'data'
+  > {
     return (options?.client ?? client).post<
       GetAuthTokenRefreshResponses,
       GetAuthTokenRefreshErrors,
@@ -157,7 +174,12 @@ export class AuthService {
 
   public static getAuthGoogleLogin<ThrowOnError extends boolean = false>(
     options?: Options<GetAuthGoogleLoginData, ThrowOnError>,
-  ) {
+  ): RequestResult<
+    GetAuthGoogleLoginResponses,
+    GetAuthGoogleLoginErrors,
+    ThrowOnError,
+    'data'
+  > {
     return (options?.client ?? client).get<
       GetAuthGoogleLoginResponses,
       GetAuthGoogleLoginErrors,
@@ -172,7 +194,12 @@ export class AuthService {
 
   public static getAuthGoogleCallback<ThrowOnError extends boolean = false>(
     options?: Options<GetAuthGoogleCallbackData, ThrowOnError>,
-  ) {
+  ): RequestResult<
+    GetAuthGoogleCallbackResponses,
+    GetAuthGoogleCallbackErrors,
+    ThrowOnError,
+    'data'
+  > {
     return (options?.client ?? client).get<
       GetAuthGoogleCallbackResponses,
       GetAuthGoogleCallbackErrors,
@@ -187,7 +214,12 @@ export class AuthService {
 
   public static postAuthPasswordlessLogin<ThrowOnError extends boolean = false>(
     options?: Options<PostAuthPasswordlessLoginData, ThrowOnError>,
-  ) {
+  ): RequestResult<
+    PostAuthPasswordlessLoginResponses,
+    PostAuthPasswordlessLoginErrors,
+    ThrowOnError,
+    'data'
+  > {
     return (options?.client ?? client).post<
       PostAuthPasswordlessLoginResponses,
       PostAuthPasswordlessLoginErrors,
@@ -206,7 +238,14 @@ export class AuthService {
 
   public static postAuthPasswordlessRequestToken<
     ThrowOnError extends boolean = false,
-  >(options?: Options<PostAuthPasswordlessRequestTokenData, ThrowOnError>) {
+  >(
+    options?: Options<PostAuthPasswordlessRequestTokenData, ThrowOnError>,
+  ): RequestResult<
+    PostAuthPasswordlessRequestTokenResponses,
+    PostAuthPasswordlessRequestTokenErrors,
+    ThrowOnError,
+    'data'
+  > {
     return (options?.client ?? client).post<
       PostAuthPasswordlessRequestTokenResponses,
       PostAuthPasswordlessRequestTokenErrors,
@@ -225,7 +264,12 @@ export class AuthService {
 
   public static postAuthLogin<ThrowOnError extends boolean = false>(
     options?: Options<PostAuthLoginData, ThrowOnError>,
-  ) {
+  ): RequestResult<
+    PostAuthLoginResponses,
+    PostAuthLoginErrors,
+    ThrowOnError,
+    'data'
+  > {
     return (options?.client ?? client).post<
       PostAuthLoginResponses,
       PostAuthLoginErrors,
@@ -244,7 +288,12 @@ export class AuthService {
 
   public static postAuthChangePassword<ThrowOnError extends boolean = false>(
     options?: Options<PostAuthChangePasswordData, ThrowOnError>,
-  ) {
+  ): RequestResult<
+    PostAuthChangePasswordResponses,
+    PostAuthChangePasswordErrors,
+    ThrowOnError,
+    'data'
+  > {
     return (options?.client ?? client).post<
       PostAuthChangePasswordResponses,
       PostAuthChangePasswordErrors,
@@ -263,7 +312,14 @@ export class AuthService {
 
   public static postAuthVerifyEmailRequest<
     ThrowOnError extends boolean = false,
-  >(options?: Options<PostAuthVerifyEmailRequestData, ThrowOnError>) {
+  >(
+    options?: Options<PostAuthVerifyEmailRequestData, ThrowOnError>,
+  ): RequestResult<
+    PostAuthVerifyEmailRequestResponses,
+    PostAuthVerifyEmailRequestErrors,
+    ThrowOnError,
+    'data'
+  > {
     return (options?.client ?? client).post<
       PostAuthVerifyEmailRequestResponses,
       PostAuthVerifyEmailRequestErrors,
@@ -282,7 +338,12 @@ export class AuthService {
 
   public static postAuthVerifyEmail<ThrowOnError extends boolean = false>(
     options?: Options<PostAuthVerifyEmailData, ThrowOnError>,
-  ) {
+  ): RequestResult<
+    PostAuthVerifyEmailResponses,
+    PostAuthVerifyEmailErrors,
+    ThrowOnError,
+    'data'
+  > {
     return (options?.client ?? client).post<
       PostAuthVerifyEmailResponses,
       PostAuthVerifyEmailErrors,
@@ -301,7 +362,12 @@ export class AuthService {
 
   public static postAuthReset<ThrowOnError extends boolean = false>(
     options?: Options<PostAuthResetData, ThrowOnError>,
-  ) {
+  ): RequestResult<
+    PostAuthResetResponses,
+    PostAuthResetErrors,
+    ThrowOnError,
+    'data'
+  > {
     return (options?.client ?? client).post<
       PostAuthResetResponses,
       PostAuthResetErrors,
@@ -322,7 +388,7 @@ export class AuthService {
 export class UsersService {
   public static postUsers<ThrowOnError extends boolean = false>(
     options?: Options<PostUsersData, ThrowOnError>,
-  ) {
+  ): RequestResult<PostUsersResponses, PostUsersErrors, ThrowOnError, 'data'> {
     return (options?.client ?? client).post<
       PostUsersResponses,
       PostUsersErrors,
@@ -343,7 +409,12 @@ export class UsersService {
 export class SubscriptionsService {
   public static getSubscriptionsSuccess<ThrowOnError extends boolean = false>(
     options?: Options<GetSubscriptionsSuccessData, ThrowOnError>,
-  ) {
+  ): RequestResult<
+    GetSubscriptionsSuccessResponses,
+    GetSubscriptionsSuccessErrors,
+    ThrowOnError,
+    'data'
+  > {
     return (options?.client ?? client).get<
       GetSubscriptionsSuccessResponses,
       GetSubscriptionsSuccessErrors,
@@ -358,7 +429,12 @@ export class SubscriptionsService {
 
   public static getSubscriptionsPlans<ThrowOnError extends boolean = false>(
     options?: Options<GetSubscriptionsPlansData, ThrowOnError>,
-  ) {
+  ): RequestResult<
+    GetSubscriptionsPlansResponses,
+    GetSubscriptionsPlansErrors,
+    ThrowOnError,
+    'data'
+  > {
     return (options?.client ?? client).get<
       GetSubscriptionsPlansResponses,
       GetSubscriptionsPlansErrors,
@@ -373,7 +449,12 @@ export class SubscriptionsService {
 
   public static postSubscriptions<ThrowOnError extends boolean = false>(
     options?: Options<PostSubscriptionsData, ThrowOnError>,
-  ) {
+  ): RequestResult<
+    PostSubscriptionsResponses,
+    PostSubscriptionsErrors,
+    ThrowOnError,
+    'data'
+  > {
     return (options?.client ?? client).post<
       PostSubscriptionsResponses,
       PostSubscriptionsErrors,
@@ -394,7 +475,12 @@ export class SubscriptionsService {
 export class ReviewsService {
   public static getReviews<ThrowOnError extends boolean = false>(
     options?: Options<GetReviewsData, ThrowOnError>,
-  ) {
+  ): RequestResult<
+    GetReviewsResponses,
+    GetReviewsErrors,
+    ThrowOnError,
+    'data'
+  > {
     return (options?.client ?? client).get<
       GetReviewsResponses,
       GetReviewsErrors,
@@ -409,7 +495,12 @@ export class ReviewsService {
 
   public static postReviews<ThrowOnError extends boolean = false>(
     options?: Options<PostReviewsData, ThrowOnError>,
-  ) {
+  ): RequestResult<
+    PostReviewsResponses,
+    PostReviewsErrors,
+    ThrowOnError,
+    'data'
+  > {
     return (options?.client ?? client).post<
       PostReviewsResponses,
       PostReviewsErrors,
@@ -428,7 +519,12 @@ export class ReviewsService {
 
   public static deleteReviewsId<ThrowOnError extends boolean = false>(
     options: Options<DeleteReviewsIdData, ThrowOnError>,
-  ) {
+  ): RequestResult<
+    DeleteReviewsIdResponses,
+    DeleteReviewsIdErrors,
+    ThrowOnError,
+    'data'
+  > {
     return (options.client ?? client).delete<
       DeleteReviewsIdResponses,
       DeleteReviewsIdErrors,
@@ -443,7 +539,12 @@ export class ReviewsService {
 
   public static putReviewsId<ThrowOnError extends boolean = false>(
     options: Options<PutReviewsIdData, ThrowOnError>,
-  ) {
+  ): RequestResult<
+    PutReviewsIdResponses,
+    PutReviewsIdErrors,
+    ThrowOnError,
+    'data'
+  > {
     return (options.client ?? client).put<
       PutReviewsIdResponses,
       PutReviewsIdErrors,
@@ -464,7 +565,12 @@ export class ReviewsService {
 export class UpdatesService {
   public static getUpdates<ThrowOnError extends boolean = false>(
     options?: Options<GetUpdatesData, ThrowOnError>,
-  ) {
+  ): RequestResult<
+    GetUpdatesResponses,
+    GetUpdatesErrors,
+    ThrowOnError,
+    'data'
+  > {
     return (options?.client ?? client).get<
       GetUpdatesResponses,
       GetUpdatesErrors,
