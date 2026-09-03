@@ -15,16 +15,16 @@
   },
   "devDependencies": {
     "@devmoods/oxc": "workspace:*",
-    "@types/node": "26.1.1",
-    "@vitest/coverage-v8": "^4.1.10",
-    "oxfmt": "^0.58.0",
-    "oxlint": "^1.73.0",
-    "tsx": "^4.23.0",
+    "@types/node": "26.4.1",
+    "@vitest/coverage-v8": "^4.1.11",
+    "oxfmt": "^0.66.0",
+    "oxlint": "^1.81.0",
+    "tsx": "^4.23.13",
     "typescript": "6.0.3",
-    "vitest": "^4.1.10"
+    "vitest": "^4.1.11"
   },
   "dependencies": {
-    "lerna": "^9.0.7"
+    "lerna": "^10.0.1"
   },
   "packageManager": "pnpm@11.18.0+sha512.33d83c77da82f49fba836925c6f1b841181ec3132b670639bd012f7075f5c7cf634c5f870147c19aae7478fac01df09d8892e880454896edd23ee9b33757563c"
 }
