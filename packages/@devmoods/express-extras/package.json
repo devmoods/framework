@@ -96,8 +96,7 @@
     "nodemailer": "^9.1.1",
     "redis": "^6.2.1",
     "sonda": "^0.14.0",
-    "tough-cookie": "^6.0.2",
-    "vitest-fail-on-console": "^0.10.1"
+    "tough-cookie": "^6.0.2"
   },
   "peerDependencies": {
     "@vitejs/plugin-react": ">=6.0.1",

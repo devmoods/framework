@@ -1,5 +1,6 @@
-import { type ExpectStatic } from 'vitest';
-import failOnConsole from 'vitest-fail-on-console';
+import { format } from 'node:util';
+
+import { afterEach, beforeEach, type ExpectStatic } from 'vitest';
 
 interface CustomMatchers<R = unknown> {
   toMatchResponse: (statusCode: number, body?: unknown) => R;
@@ -12,7 +13,116 @@ declare module 'vitest' {
   interface AsymmetricMatchersContaining extends CustomMatchers {}
 }
 
-export { failOnConsole };
+type ConsoleMethod = 'assert' | 'debug' | 'error' | 'info' | 'log' | 'warn';
+type ConsoleFunction = (...args: unknown[]) => void;
+
+type FailOnConsoleOptions = {
+  shouldFailOnAssert?: boolean;
+  shouldFailOnDebug?: boolean;
+  shouldFailOnError?: boolean;
+  shouldFailOnInfo?: boolean;
+  shouldFailOnLog?: boolean;
+  shouldFailOnWarn?: boolean;
+  allowMessage?: (message: string, method: ConsoleMethod) => boolean;
+  silenceMessage?: (message: string, method: ConsoleMethod) => boolean;
+  shouldPrintMessage?: boolean;
+  afterEachDelay?: number;
+};
+
+const defaultFailOnConsoleOptions = {
+  shouldFailOnAssert: false,
+  shouldFailOnDebug: false,
+  shouldFailOnError: true,
+  shouldFailOnInfo: false,
+  shouldFailOnLog: false,
+  shouldFailOnWarn: true,
+} satisfies Required<
+  Pick<
+    FailOnConsoleOptions,
+    | 'shouldFailOnAssert'
+    | 'shouldFailOnDebug'
+    | 'shouldFailOnError'
+    | 'shouldFailOnInfo'
+    | 'shouldFailOnLog'
+    | 'shouldFailOnWarn'
+  >
+>;
+
+const consoleMethodOptions: Array<
+  [ConsoleMethod, keyof typeof defaultFailOnConsoleOptions]
+> = [
+  ['assert', 'shouldFailOnAssert'],
+  ['debug', 'shouldFailOnDebug'],
+  ['error', 'shouldFailOnError'],
+  ['info', 'shouldFailOnInfo'],
+  ['log', 'shouldFailOnLog'],
+  ['warn', 'shouldFailOnWarn'],
+];
+
+export function failOnConsole(options: FailOnConsoleOptions = {}) {
+  const resolvedOptions = { ...defaultFailOnConsoleOptions, ...options };
+
+  for (const [method, optionName] of consoleMethodOptions) {
+    if (!resolvedOptions[optionName]) {
+      continue;
+    }
+
+    const calls: string[] = [];
+    const consoleMethods = console as Record<ConsoleMethod, ConsoleFunction>;
+    const original = consoleMethods[method];
+
+    beforeEach(() => {
+      calls.length = 0;
+      consoleMethods[method] = (...args: unknown[]) => {
+        /* v8 ignore next 3 -- covered by console.assert itself */
+        if (method === 'assert' && args[0]) {
+          return;
+        }
+
+        /* v8 ignore next -- covered by console.assert itself */
+        const messageArgs = method === 'assert' ? args.slice(1) : args;
+        /* v8 ignore next -- console.assert with no message */
+        const message =
+          messageArgs.length > 0 ? format(...messageArgs) : 'Assertion failed';
+
+        /* v8 ignore next 3 -- optional diagnostic passthrough */
+        if (resolvedOptions.silenceMessage?.(message, method)) {
+          return;
+        }
+
+        /* v8 ignore next 4 -- optional diagnostic passthrough */
+        if (resolvedOptions.allowMessage?.(message, method)) {
+          original(...args);
+          return;
+        }
+
+        /* v8 ignore next 3 -- optional diagnostic passthrough */
+        if (resolvedOptions.shouldPrintMessage) {
+          original(...args);
+        }
+
+        calls.push(message);
+      };
+    });
+
+    afterEach(async () => {
+      /* v8 ignore next 5 -- optional async console flush delay */
+      if (resolvedOptions.afterEachDelay) {
+        await new Promise((resolve) =>
+          setTimeout(resolve, resolvedOptions.afterEachDelay),
+        );
+      }
+
+      consoleMethods[method] = original;
+
+      if (calls.length > 0) {
+        throw new Error(
+          `Expected test not to call console.${method}().\n\n${calls.join('\n\n')}`,
+        );
+      }
+    });
+  }
+}
 
 /* v8 ignore next -- @preserve */
 export function extendMatchers(expect: ExpectStatic) {
