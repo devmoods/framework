@@ -16,7 +16,7 @@ declare module 'vitest' {
 type ConsoleMethod = 'assert' | 'debug' | 'error' | 'info' | 'log' | 'warn';
 type ConsoleFunction = (...args: unknown[]) => void;
 
-type FailOnConsoleOptions = {
+interface FailOnConsoleOptions {
   shouldFailOnAssert?: boolean;
   shouldFailOnDebug?: boolean;
   shouldFailOnError?: boolean;
@@ -27,7 +27,7 @@ type FailOnConsoleOptions = {
   silenceMessage?: (message: string, method: ConsoleMethod) => boolean;
   shouldPrintMessage?: boolean;
   afterEachDelay?: number;
-};
+}
 
 const defaultFailOnConsoleOptions = {
   shouldFailOnAssert: false,
