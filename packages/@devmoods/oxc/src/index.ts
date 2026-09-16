@@ -237,7 +237,7 @@ export const oxlintConfig = defineOxlintConfig({
         'import/no-default-export': 'error',
         'import/no-mutable-exports': 'error',
         'import/consistent-type-specifier-style': ['error', 'prefer-inline'],
-        'import/no-duplicates': ['error', { 'prefer-inline': true }],
+        'import/no-duplicates': ['error', { preferInline: true }],
         'import/no-named-as-default-member': 'off',
         curly: 'error',
         'no-console': 'error',
