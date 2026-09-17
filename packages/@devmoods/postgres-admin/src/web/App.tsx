@@ -16,7 +16,10 @@ function Sidebar() {
       <ul>
         {(database.tableIds || []).map((tableId) => (
           <li key={tableId}>
-            <ResponsiveSidebarAppSidebarMenuItem as={NavLink} to={tableId}>
+            <ResponsiveSidebarAppSidebarMenuItem
+              as={NavLink}
+              to={encodeURIComponent(tableId)}
+            >
               {tableConfig[tableId]?.displayName || tableId}
             </ResponsiveSidebarAppSidebarMenuItem>
           </li>

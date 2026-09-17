@@ -11,6 +11,7 @@ import { useNavigate, useParams } from 'react-router';
 import { FormRenderer } from './FormRenderer.js';
 import { formatRecordLabel } from './labels.js';
 import { useTableRowData, useUpdateTableRowMutation } from './queries.js';
+import { prepareRowValues } from './rowValues.js';
 import { useTableConfig } from './state.js';
 
 import { type TableDefinition } from '../types.js';
@@ -23,11 +24,11 @@ export function RowEditorModal({ table }: RowEditorModalProps) {
   const { pk = null } = useParams<'pk'>();
 
   const navigate = useNavigate();
-  const mutation = useUpdateTableRowMutation(table.tableName);
+  const mutation = useUpdateTableRowMutation(table.tableId);
   const tableConfig = useTableConfig();
 
   const { data: initialValues = {}, isLoading } = useTableRowData(
-    table.tableName,
+    table.tableId,
     pk,
   );
 
@@ -39,14 +40,16 @@ export function RowEditorModal({ table }: RowEditorModalProps) {
       throw new SubmissionError({});
     }
 
-    await mutation.mutateAsync({ pk, data: values });
+    const data = prepareRowValues(table, values, pk == null);
+
+    await mutation.mutateAsync({ pk, data });
     navigate('..', { replace: true });
   };
 
-  const recordLabel = tableConfig[table.tableName]?.recordLabel;
+  const recordLabel = tableConfig[table.tableId]?.recordLabel;
   const title =
     pk == null
-      ? `Add ${tableConfig[table.tableName]?.displayName || table.tableName}`
+      ? `Add ${tableConfig[table.tableId]?.displayName || table.tableName}`
       : `Edit ${
           recordLabel && initialValues
             ? formatRecordLabel(recordLabel, initialValues)
@@ -67,7 +70,7 @@ export function RowEditorModal({ table }: RowEditorModalProps) {
             initialValues as unknown as SchemaValueType<typeof table.schema>
           }
           schema={table.schema}
-          name={table.tableName}
+          name={table.tableId}
           component={FormRenderer}
           onSubmit={handleSubmit}
         />

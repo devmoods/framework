@@ -25,6 +25,8 @@ const guessLabel = (o: UnknownTableRow) => {
 export function ForeignKeyWidget(props: ForeignKeyWidgetProps) {
   const widgetProps = props.schema.$bitiforms?.widgetProps;
   const { foreignTable, foreignColumn } = widgetProps || {};
+  const nullable = widgetProps?.nullable === true;
+  const stringValue = (props.value ?? '').toString();
 
   const { data: options = [] } = useForeignKeyOptions(
     foreignTable as string,
@@ -34,8 +36,6 @@ export function ForeignKeyWidget(props: ForeignKeyWidgetProps) {
   const recordLabel =
     tableConfig[foreignTable as string]?.recordLabel ||
     `{{ ${foreignColumn as string} }}`;
-
-  const stringValue = (props.value ?? '').toString();
 
   return (
     <Select
@@ -47,13 +47,19 @@ export function ForeignKeyWidget(props: ForeignKeyWidgetProps) {
           target: {
             name: props.name,
             value:
-              props.schema.type === 'number' || props.schema.type === 'integer'
-                ? Number(e.target.value)
-                : e.target.value,
+              e.target.value === '' && nullable
+                ? null
+                : props.schema.type === 'number' ||
+                    props.schema.type === 'integer'
+                  ? Number(e.target.value)
+                  : e.target.value,
           },
         });
       }}
     >
+      <option value="" disabled={!nullable}>
+        {nullable ? 'NULL' : 'Select…'}
+      </option>
       {options.map((o) => {
         const value = o[foreignColumn as string];
         return (

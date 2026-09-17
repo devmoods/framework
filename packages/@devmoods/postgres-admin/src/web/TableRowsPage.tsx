@@ -65,7 +65,7 @@ function renderDisplayType(
       if (typeof value !== 'string') {
         return renderPre(value);
       }
-      return formatISO(new Date(value), { representation: 'date' });
+      return value;
     }
     case 'number': {
       return String(value);
@@ -90,13 +90,15 @@ function renderColumnValue(
   }
 
   const metadata = table.columnMetadata[columnName] || undefined;
-  const columnConfig = tableConfig[table.tableName].columns[columnName];
+  const columnConfig = tableConfig[table.tableId].columns[columnName];
 
   if (metadata && metadata.foreignKeys.length > 0) {
     const fk = metadata.foreignKeys.at(0)!;
     const foreignPk = rowValue;
     return (
-      <Link to={`/${fk?.table}/edit/${foreignPk}`}>
+      <Link
+        to={`/${encodeURIComponent(fk.tableId)}/edit/${encodeURIComponent(String(foreignPk))}`}
+      >
         <Badge>{renderDisplayType(columnName, row, columnConfig)}</Badge>
       </Link>
     );
@@ -105,7 +107,7 @@ function renderColumnValue(
   return renderDisplayType(
     columnName,
     row,
-    tableConfig[table.tableName].columns[columnName],
+    tableConfig[table.tableId].columns[columnName],
   );
 }
 
@@ -139,7 +141,7 @@ function TableDetailsInner({
   rowCount: number;
 }) {
   const tableConfig = useTableConfig();
-  const state = tableConfig[table.tableName] ?? defaultConfig;
+  const state = tableConfig[table.tableId] ?? defaultConfig;
   const throttledSearch = useThrottle(state.search, 500);
   const setTableState = useSetTableConfig();
   const { sortColumns, getThProps } = useSorting(tableSorting, {
@@ -147,10 +149,10 @@ function TableDetailsInner({
   });
 
   useEffect(() => {
-    setTableState(table.tableName, { sortBy: sortColumns });
-  }, [sortColumns, table.tableName, setTableState]);
+    setTableState(table.tableId, { sortBy: sortColumns });
+  }, [sortColumns, table.tableId, setTableState]);
 
-  const { data: rows } = useTableRows(table.tableName, {
+  const { data: rows } = useTableRows(table.tableId, {
     page: state.page,
     limit: state.limit,
     order: sortColumns,
@@ -189,7 +191,7 @@ function TableDetailsInner({
         <SearchInput
           value={state.search}
           onChange={(e) =>
-            setTableState(table.tableName, { search: e.currentTarget.value })
+            setTableState(table.tableId, { search: e.currentTarget.value })
           }
         />
       </div>
@@ -252,9 +254,9 @@ export const TableDetailsInnerFooter = memo(function TableDetailsInnerFooter({
       <div className="dmk-margin-top-l">
         <PaginationControls
           limit={limit}
-          onLimitChange={(v) => setTableState(table.tableName, { limit: v })}
+          onLimitChange={(v) => setTableState(table.tableId, { limit: v })}
           page={page}
-          onPageChange={(p) => setTableState(table.tableName, { page: p })}
+          onPageChange={(p) => setTableState(table.tableId, { page: p })}
           total={total}
           limits={[10, 50, 100, 500]}
         />
@@ -283,7 +285,7 @@ const TableRow = memo(function TableRow({
   row: UnknownTableRow;
   visibleColumns: string[];
 }) {
-  const deleteMutation = useDeleteTableRowMutation(table.tableName);
+  const deleteMutation = useDeleteTableRowMutation(table.tableId);
   const confirm = useBoolean();
   const primaryKey = table.primaryKey;
   const primaryKeyValue = primaryKey ? row[primaryKey] : null;

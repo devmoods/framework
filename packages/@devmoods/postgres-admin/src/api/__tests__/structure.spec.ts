@@ -19,7 +19,7 @@ test('readTables refreshes cached table metadata', async () => {
     );
     await readTables(postgres.connectionString);
     await expect(
-      getTable(tableName, postgres.connectionString),
+      getTable(`public.${tableName}`, postgres.connectionString),
     ).resolves.toMatchObject({ tableName });
   } finally {
     await postgres.end();

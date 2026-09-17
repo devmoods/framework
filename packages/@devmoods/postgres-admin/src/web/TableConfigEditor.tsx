@@ -40,7 +40,7 @@ export function TableConfigEditor({
   onSubmit: () => void;
 }) {
   const tableConfig = useTableConfig();
-  const initialValues = tableConfig[table.tableName] ?? defaultConfig;
+  const initialValues = tableConfig[table.tableId] ?? defaultConfig;
   const setTableConfig = useSetTableConfig();
 
   const schema = useMemo(
@@ -107,10 +107,10 @@ export function TableConfigEditor({
   const save = useCallback(
     (values: SchemaValueType<typeof schema>) => {
       if (!isDeepEqual(values, tableConfig)) {
-        setTableConfig(table.tableName, values as unknown as TableConfig);
+        setTableConfig(table.tableId, values as unknown as TableConfig);
       }
     },
-    [table.tableName, setTableConfig, tableConfig],
+    [table.tableId, setTableConfig, tableConfig],
   );
 
   const handleSubmit: SubmitHandler<typeof schema> = async ({

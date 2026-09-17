@@ -1,4 +1,9 @@
-import { NotFound, readEnv } from '@devmoods/express-extras';
+import {
+  createPostgres,
+  NotFound,
+  readEnv,
+  sql,
+} from '@devmoods/express-extras';
 import { type Column, type Table } from 'pg-structure';
 import { pgStructure } from 'pg-structure/dist/main.js';
 
@@ -61,29 +66,40 @@ const getPrimitiveType = (dbType: string): PrimitiveType => {
   }
 };
 
-function stripStringValue(value: string): string | null {
-  if (value.startsWith('nextval(')) {
-    return null;
+function getDefault(column: Column): unknown {
+  const value = column.default;
+  if (typeof value !== 'string') {
+    return value;
   }
 
-  if (value.includes('now()')) {
-    return null;
+  if (value.startsWith("'") && value.endsWith("'")) {
+    return value.slice(1, -1).replaceAll("''", "'");
   }
 
-  // Default values are quoted like 'this'
-  return value.slice(1, -1);
+  if (column.type.name === 'boolean') {
+    if (value === 'true') {
+      return true;
+    }
+    if (value === 'false') {
+      return false;
+    }
+  }
+
+  if (/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(value)) {
+    return ['numeric', 'bigint'].includes(column.type.name)
+      ? value
+      : Number(value);
+  }
+
+  // Expressions must be evaluated by PostgreSQL, not copied into the form.
+  return undefined;
 }
 
-function getDefault(value: unknown) {
-  if (typeof value === 'string') {
-    return stripStringValue(value);
-  }
-
-  return value;
-}
-
-function toJsonSchemaProperty(column: Column) {
-  const defaultValue = getDefault(column.default);
+function toJsonSchemaProperty(
+  column: Column,
+  tableId: (table: Table) => string,
+) {
+  const defaultValue = getDefault(column);
   const type = getPrimitiveType(column.type.name);
   const description = column.comment;
 
@@ -92,23 +108,26 @@ function toJsonSchemaProperty(column: Column) {
       type: 'array',
       title: column.name,
       items: { type },
-      default: defaultValue || [],
       description,
     };
   }
   const $bitiforms: Record<string, unknown> = {};
   if (column.isForeignKey) {
+    const foreignKey = column.foreignKeys.at(0);
     $bitiforms.widget = 'ForeignKeyWidget';
     $bitiforms.widgetProps = {
-      foreignTable: column.foreignKeys.at(0)?.referencedTable.name,
-      foreignColumn: column.foreignKeys.at(0)?.referencedColumns.at(0)?.name,
+      foreignTable: foreignKey
+        ? tableId(foreignKey.referencedTable)
+        : undefined,
+      foreignColumn: foreignKey?.referencedColumns.at(0)?.name,
+      nullable: !column.notNull,
     };
   }
 
   return {
     type,
     title: column.name,
-    default: defaultValue,
+    ...(defaultValue === undefined ? {} : { default: defaultValue }),
     description,
     $bitiforms,
   };
@@ -119,12 +138,20 @@ const tableCache = new Map<
   Awaited<ReturnType<typeof readTables>>['tables'][0]
 >();
 
-function toJsonSchema(table: Table) {
+function toJsonSchema(
+  table: Table,
+  tableId: (table: Table) => string,
+  identityColumns: Set<string>,
+) {
   const required = [];
   const properties: Record<string, any> = {};
 
   for (const column of table.columns) {
-    properties[column.name] = toJsonSchemaProperty(column);
+    const columnId = `${table.schema.name}\0${table.name}\0${column.name}`;
+    if (column.isGenerated || identityColumns.has(columnId)) {
+      continue;
+    }
+    properties[column.name] = toJsonSchemaProperty(column, tableId);
     if (column.notNull && !column.isSerial && column.default == null) {
       required.push(column.name);
     }
@@ -155,36 +182,74 @@ export async function getTable(
 }
 
 export async function readTables(connectionString = readEnv('POSTGRES_URL')) {
-  const structure = await pgStructure({
-    connectionString,
-  });
+  const [structure, identityRows] = await Promise.all([
+    pgStructure({ connectionString }),
+    (async () => {
+      const postgres = createPostgres({ url: connectionString });
+      try {
+        return await postgres.all<{
+          table_schema: string;
+          table_name: string;
+          column_name: string;
+        }>(sql`
+          SELECT table_schema, table_name, column_name
+          FROM information_schema.columns
+          WHERE is_identity = 'YES'
+        `);
+      } finally {
+        await postgres.end();
+      }
+    })(),
+  ]);
+
+  const identityColumns = new Set(
+    identityRows.map(
+      (row) => `${row.table_schema}\0${row.table_name}\0${row.column_name}`,
+    ),
+  );
+  const tableId = (table: Table) => `${table.schema.name}.${table.name}`;
 
   const toMetadata = (column: Column) => ({
     type: getPrimitiveType(column.type.name),
     displayType: getDisplayType(column.type.name),
     dbType: column.type.name,
-    foreignKeys: column.foreignKeys.mapToArray((fk) => ({
-      table: fk.referencedTable.name,
-      column: fk.referencedColumns.at(0)!.name,
-    })),
+    hasDefault: column.default != null || column.isSerial,
+    isGenerated: column.isGenerated,
+    isIdentity: identityColumns.has(
+      `${column.table!.schema.name}\0${column.table!.name}\0${column.name}`,
+    ),
+    nullable: !column.notNull,
+    foreignKeys: column.foreignKeys
+      .filter(
+        (fk) => fk.columns.length === 1 && fk.referencedColumns.length === 1,
+      )
+      .mapToArray((fk) => ({
+        table: fk.referencedTable.name,
+        tableId: tableId(fk.referencedTable),
+        column: fk.referencedColumns.at(0)!.name,
+      })),
   });
 
   const toBelongsTo = (table: Table) => {
-    return table.belongsToTables.mapToArray((t) => {
-      const foreignKey = t
-        .getForeignKeysFrom(table.name)
-        .mapToArray((fk) => fk.columns.at(0)?.name)
-        .at(0)!;
-
-      const belongsToTableColumns = t.columns.mapToArray((c) => c.name);
-      return {
-        foreignKey,
-        belongsToTable: t.name,
-        includeColumnNames: belongsToTableColumns.map(
-          (c) => `${foreignKey.replace(/_id$/, '')}__${c}`,
-        ),
-      };
-    });
+    return table.foreignKeys
+      .filter(
+        (fk) => fk.columns.length === 1 && fk.referencedColumns.length === 1,
+      )
+      .mapToArray((fk) => {
+        const foreignKey = fk.columns.at(0)!.name;
+        const referencedTable = fk.referencedTable;
+        const belongsToTableColumns = referencedTable.columns.mapToArray(
+          (c) => c.name,
+        );
+        return {
+          foreignKey,
+          belongsToTable: referencedTable.name,
+          belongsToTableId: tableId(referencedTable),
+          includeColumnNames: belongsToTableColumns.map(
+            (c) => `${foreignKey.replace(/_id$/, '')}__${c}`,
+          ),
+        };
+      });
   };
 
   const tables: TableDefinition[] = [];
@@ -194,6 +259,8 @@ export async function readTables(connectionString = readEnv('POSTGRES_URL')) {
     const primaryKeyColumns =
       table.primaryKey?.columns.mapToArray((column) => column.name) ?? [];
     tables.push({
+      tableId: tableId(table),
+      schemaName: table.schema.name,
       tableName: table.name,
       primaryKey:
         primaryKeyColumns.length === 1 ? primaryKeyColumns.at(0)! : null,
@@ -203,7 +270,7 @@ export async function readTables(connectionString = readEnv('POSTGRES_URL')) {
       columnMetadata: Object.fromEntries(
         columnsArray.map((column) => [column.name, toMetadata(column)]),
       ),
-      schema: toJsonSchema(table),
+      schema: toJsonSchema(table, tableId, identityColumns),
     });
   }
 
@@ -214,7 +281,11 @@ export async function readTables(connectionString = readEnv('POSTGRES_URL')) {
     }
   }
   for (const table of tables) {
-    tableCache.set(`${cachePrefix}${table.tableName}`, table);
+    tableCache.set(`${cachePrefix}${table.tableId}`, table);
+    if (table.schemaName === 'public') {
+      // Preserve the original unqualified API identifier for public tables.
+      tableCache.set(`${cachePrefix}${table.tableName}`, table);
+    }
   }
 
   return {

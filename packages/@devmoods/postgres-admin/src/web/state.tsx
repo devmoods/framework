@@ -74,10 +74,23 @@ function createDatabaseConfig(
   database: Database,
   existing: AllTablesConfig = {},
 ): AllTablesConfig {
+  const tables = Object.values(database.tables);
+  const tableNameCounts: Record<string, number> = {};
+  for (const table of tables) {
+    tableNameCounts[table.tableName] =
+      (tableNameCounts[table.tableName] ?? 0) + 1;
+  }
   return Object.fromEntries(
-    Object.values(database.tables).map((table) => [
-      table.tableName,
-      createTableConfig(table, existing[table.tableName]),
+    tables.map((table) => [
+      table.tableId,
+      createTableConfig(
+        table,
+        existing[table.tableId] ??
+          (table.schemaName === 'public' ||
+          tableNameCounts[table.tableName] === 1
+            ? existing[table.tableName]
+            : undefined),
+      ),
     ]),
   );
 }

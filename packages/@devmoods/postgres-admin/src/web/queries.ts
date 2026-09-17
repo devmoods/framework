@@ -25,6 +25,25 @@ export interface Database {
   rowCounts: Record<string, number>;
 }
 
+function updateCachedRowCount(
+  queryClient: ReturnType<typeof useQueryClient>,
+  tableId: string,
+  change: number,
+) {
+  queryClient.setQueryData<Database>(['database'], (database) => {
+    if (!database) {
+      return database;
+    }
+    return {
+      ...database,
+      rowCounts: {
+        ...database.rowCounts,
+        [tableId]: Math.max(0, (database.rowCounts[tableId] ?? 0) + change),
+      },
+    };
+  });
+}
+
 export function useDatabase() {
   return useSuspenseQuery({
     queryKey: ['database'],
@@ -34,8 +53,8 @@ export function useDatabase() {
       const tables: Record<string, TableDefinition> = {};
 
       for (const table of response.jsonData?.tables ?? []) {
-        tableIds.push(table.tableName);
-        tables[table.tableName] = table;
+        tableIds.push(table.tableId);
+        tables[table.tableId] = table;
       }
 
       return {
@@ -84,8 +103,11 @@ export function useUpdateTableRowMutation(tableId: string) {
       }
       return updateTableRow(tableId, pk, data);
     },
-    onSuccess: () => {
+    onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: ['tables', tableId] });
+      if (variables.pk == null) {
+        updateCachedRowCount(queryClient, tableId, 1);
+      }
     },
     onError: () => {
       toast({
@@ -104,6 +126,7 @@ export function useDeleteTableRowMutation(tableId: string) {
     mutationFn: (pk: string | number) => deleteTableRow(tableId, pk),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['tables', tableId] });
+      updateCachedRowCount(queryClient, tableId, -1);
     },
     onError: () => {
       toast({

@@ -5,15 +5,22 @@ export interface TableColumnMetadata {
   type: string;
   displayType: string;
   dbType: string;
-  foreignKeys: { table: string; column: string }[];
+  hasDefault: boolean;
+  isGenerated: boolean;
+  isIdentity: boolean;
+  nullable: boolean;
+  foreignKeys: { table: string; tableId: string; column: string }[];
 }
 
 export interface TableDefinition {
+  tableId: string;
+  schemaName: string;
   tableName: string;
   primaryKey: string | null;
   belongsTo: {
     foreignKey: string;
     belongsToTable: string;
+    belongsToTableId: string;
     includeColumnNames: string[];
   }[];
   schema: object;

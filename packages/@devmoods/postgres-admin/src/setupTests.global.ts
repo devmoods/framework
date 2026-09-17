@@ -50,6 +50,7 @@ export default async function setup() {
       CREATE TABLE posts (
         id serial PRIMARY KEY,
         user_id integer NOT NULL REFERENCES users(id),
+        editor_id integer REFERENCES users(id),
         title text NOT NULL
       );
 
@@ -65,6 +66,19 @@ export default async function setup() {
         key text NOT NULL,
         value text NOT NULL,
         PRIMARY KEY (locale, key)
+      );
+
+      CREATE TABLE identity_items (
+        id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+        base integer NOT NULL DEFAULT 2,
+        doubled integer GENERATED ALWAYS AS (base * 2) STORED,
+        created_at timestamp with time zone NOT NULL DEFAULT now()
+      );
+
+      CREATE SCHEMA audit;
+      CREATE TABLE audit.settings (
+        key text PRIMARY KEY,
+        value text NOT NULL
       );
     `,
   );

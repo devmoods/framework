@@ -1,10 +1,15 @@
 import { createFetch } from '@devmoods/fetch';
 
+import { getApiRootUrl } from '../basename.js';
 import { type GetTablesApiResponse, type UnknownTableRow } from '../types.js';
 
 const fetch = createFetch({
-  getRootUrl: () =>
-    `/${document.querySelector('meta[name="x-basename"]')?.getAttribute('content')}/api`,
+  getRootUrl: () => {
+    const basename = document
+      .querySelector('meta[name="x-basename"]')
+      ?.getAttribute('content');
+    return getApiRootUrl(basename ?? '');
+  },
   headers: {
     'X-CSRF-Token':
       document
