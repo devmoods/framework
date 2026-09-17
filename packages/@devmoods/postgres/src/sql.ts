@@ -2,11 +2,15 @@ import { format } from 'sql-formatter';
 
 import { escapePostgresIdentifier, escapePostgresLiteral } from './postgres.js';
 
-const isRaw = (value: unknown): value is { raw: true; name: string } => {
-  return (
-    typeof value === 'object' && value !== null && 'raw' in value && !!value.raw
-  );
-};
+class RawSql {
+  readonly name: string;
+
+  constructor(name: string) {
+    this.name = name;
+  }
+}
+
+const isRaw = (value: unknown): value is RawSql => value instanceof RawSql;
 
 export class SqlStatement {
   stringsAndValues: [string, unknown | undefined][];
@@ -178,14 +182,14 @@ function spreadInsert<TData extends Record<string, any>>(
  * Inject an identifier into the template string
  */
 sql.identifier = (name: string) => {
-  return { name: escapePostgresIdentifier(name), raw: true };
+  return new RawSql(escapePostgresIdentifier(name));
 };
 
 /**
  * Inject a raw value into the template string
  */
 sql.raw = (name: string) => {
-  return { name, raw: true };
+  return new RawSql(name);
 };
 
 /**
@@ -193,9 +197,9 @@ sql.raw = (name: string) => {
  */
 sql.literal = (name: string | null) => {
   if (name === null) {
-    return { name: 'NULL', raw: true };
+    return new RawSql('NULL');
   }
-  return { name: escapePostgresLiteral(name), raw: true };
+  return new RawSql(escapePostgresLiteral(name));
 };
 
 sql.spreadUpdate = spreadUpdate;

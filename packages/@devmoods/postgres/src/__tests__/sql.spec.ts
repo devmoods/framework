@@ -19,6 +19,14 @@ test('SqlStatement parameterizes null values', () => {
   expect(statement.values).toEqual([null, 'next']);
 });
 
+test('SqlStatement does not mistake JSON values for raw SQL', () => {
+  const value = { raw: true, name: "'); DROP TABLE users; --" };
+  const statement = sql`SELECT ${value}::jsonb`;
+
+  expect(statement.text).toEqual('SELECT $1::jsonb');
+  expect(statement.values).toEqual([value]);
+});
+
 test('sql.spreadUpdate', () => {
   expect(() => sql`UPDATE users SET ${sql.spreadUpdate({})}`.text).toThrow(
     'Invalid SQL, no values to update',

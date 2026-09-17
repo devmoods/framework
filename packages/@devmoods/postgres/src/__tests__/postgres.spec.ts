@@ -521,6 +521,40 @@ test('postgres.transaction context flags are visible inside the callback and fin
   expect(tx?.isRolledBack).toEqual(false);
 });
 
+test('postgres.transaction keeps contexts isolated between instances', async () => {
+  await using firstHandle = await createTestPostgres();
+  await using secondHandle = await createTestPostgres();
+  const first = firstHandle.postgres;
+  const second = secondHandle.postgres;
+
+  const firstDatabase = await first.get<{ name: string }>(
+    'SELECT current_database() AS name',
+  );
+  const secondDatabase = await second.get<{ name: string }>(
+    'SELECT current_database() AS name',
+  );
+
+  await first.transaction(async () => {
+    expect(first.getCurrentTransaction()).not.toBeNull();
+    expect(second.getCurrentTransaction()).toBeNull();
+
+    await second.transaction(async () => {
+      expect(first.getCurrentTransaction()).not.toBeNull();
+      expect(second.getCurrentTransaction()).not.toBeNull();
+
+      await expect(
+        first.get<{ name: string }>('SELECT current_database() AS name'),
+      ).resolves.toEqual(firstDatabase);
+      await expect(
+        second.get<{ name: string }>('SELECT current_database() AS name'),
+      ).resolves.toEqual(secondDatabase);
+    });
+
+    expect(first.getCurrentTransaction()).not.toBeNull();
+    expect(second.getCurrentTransaction()).toBeNull();
+  });
+});
+
 test('postgres.transaction preserves the original error when rollback fails', async () => {
   await using handle = await createTestPostgres();
   const { postgres } = handle;
@@ -775,6 +809,26 @@ test('postgres.advisoryLock - error handling and cleanup', async () => {
   });
 
   expect(result).toEqual('success-after-error');
+});
+
+test('postgres.advisoryLock destroys a connection when unlock fails', async () => {
+  await using handle = await createTestPostgres();
+  const { postgres } = handle;
+  const pool = postgres.getCurrentPool();
+  const release = vi.fn();
+  const client = {
+    query: vi
+      .fn()
+      .mockResolvedValueOnce({ rows: [] })
+      .mockRejectedValueOnce(new Error('unlock failed')),
+    release,
+  };
+  vi.spyOn(pool, 'connect').mockResolvedValue(client as any);
+
+  await expect(
+    postgres.advisoryLock(123, async () => 'result'),
+  ).resolves.toEqual('result');
+  expect(release).toHaveBeenCalledWith(true);
 });
 
 test('postgres.advisoryLock - invalid lock ID', async () => {

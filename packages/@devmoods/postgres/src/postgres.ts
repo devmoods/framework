@@ -83,6 +83,8 @@ export interface TransactionContext {
   savepoints: string[];
   isCommitted: boolean;
   isRolledBack: boolean;
+  postgresId?: symbol;
+  parent?: TransactionContext;
 }
 
 export const transactionStorage = new AsyncLocalStorage<TransactionContext>();
@@ -279,6 +281,7 @@ export function createPostgres({
   onLogStatement,
   ...postgresOptions
 }: PostgresOptions = {}) {
+  const postgresId = Symbol('postgres');
   const pools = new Map<string, Pool>();
 
   // Storage for injecting different postgres instances (useful for tests)
@@ -305,11 +308,19 @@ export function createPostgres({
     return contextPostgres || createPool(url);
   }
 
+  function getTransactionContext(): TransactionContext | undefined {
+    let context = transactionStorage.getStore();
+    while (context && context.postgresId !== postgresId) {
+      context = context.parent;
+    }
+    return context;
+  }
+
   async function withConnection<T>(
     callback: (connection: Connection) => Promise<T>,
   ) {
     // Check if we're already in a transaction context
-    const txContext = transactionStorage.getStore();
+    const txContext = getTransactionContext();
     if (txContext) {
       return callback(txContext.connection);
     }
@@ -336,7 +347,7 @@ export function createPostgres({
    */
   async function transaction<T>(callback: () => Promise<T> | T) {
     // Check if we're already in a transaction context
-    const existingTxContext = transactionStorage.getStore();
+    const existingTxContext = getTransactionContext();
 
     if (existingTxContext) {
       // We're already in a transaction, create a savepoint for nested transaction
@@ -374,6 +385,8 @@ export function createPostgres({
       savepoints: txConnection.savepoints,
       isCommitted: txConnection.isCommitted,
       isRolledBack: txConnection.isRolledBack,
+      postgresId,
+      parent: transactionStorage.getStore(),
     };
     try {
       await txConnection.query('BEGIN');
@@ -443,7 +456,7 @@ export function createPostgres({
    * Returns null if not in a transaction.
    */
   function getCurrentTransaction(): Transaction | null {
-    const txContext = transactionStorage.getStore();
+    const txContext = getTransactionContext();
     return txContext ? txContext.connection : null;
   }
 
@@ -556,6 +569,7 @@ export function createPostgres({
 
     // Use a dedicated connection for advisory locks to ensure they work across the pool
     const client = await getCurrentPool().connect();
+    let destroyClient = false;
     try {
       if (timeout && timeout > 0) {
         // Use polling with pg_try_advisory_lock for timeout scenarios
@@ -601,14 +615,13 @@ export function createPostgres({
         // Always release the lock, even if the callback throws an error
         try {
           await client.query(sql`SELECT pg_advisory_unlock(${numericLockId})`);
-          /* c8 ignore next 5 */
         } catch {
-          // Log the unlock error but don't throw it, as the lock will be released
-          // when the connection is closed anyway
+          // Destroy the session so PostgreSQL releases any lock it may still hold.
+          destroyClient = true;
         }
       }
     } finally {
-      client.release();
+      client.release(destroyClient);
     }
   }
 
