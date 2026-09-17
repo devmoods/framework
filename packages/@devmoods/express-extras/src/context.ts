@@ -30,6 +30,10 @@ export function withRequestContext({
  * Return a value from the request context
  */
 export function useRequestContext<T>(key: string): T | undefined {
+  return getRequestContextValue<T>(key);
+}
+
+function getRequestContextValue<T>(key: string): T | undefined {
   const store = requestContext.getStore();
   if (store) {
     return store.get(key);
@@ -48,8 +52,9 @@ export function setRequestContext<T>(key: string, value: T) {
 }
 
 export function useRequestCounter(key: string) {
-  const value = useRequestContext<number>(key) || 0;
-  const increase = () => setRequestContext(key, value + 1);
+  const value = getRequestContextValue<number>(key) || 0;
+  const increase = () =>
+    setRequestContext(key, (getRequestContextValue<number>(key) || 0) + 1);
   return {
     value,
     increase,
