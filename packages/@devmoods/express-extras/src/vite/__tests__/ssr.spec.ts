@@ -1,10 +1,24 @@
 import * as path from 'node:path';
 
+import type * as Vite from 'vite';
+
 import express from 'express';
 
 import { after, before } from '../../middleware.js';
 import { createTestClient } from '../../vitest/index.js';
 import { createSsrMiddleware, replaceSsrPlaceholders } from '../ssr.js';
+
+vi.mock('vite', async (importOriginal) => {
+  const vite = await importOriginal<typeof Vite>();
+  return {
+    ...vite,
+    createServer: (config?: Vite.InlineConfig) =>
+      vite.createServer({
+        ...config,
+        server: { ...config?.server, hmr: false },
+      }),
+  };
+});
 
 test.each([true, false])('createSsrMiddleware(%s)', async (useDevServer) => {
   const middleware = await createSsrMiddleware({
