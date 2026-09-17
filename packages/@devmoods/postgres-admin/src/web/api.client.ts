@@ -33,27 +33,34 @@ export async function fetchTableRows<Data extends UnknownTableRow>(
   if (search) {
     searchParams.append('search', search);
   }
-  return fetch<Data[]>(`/tables/${tableId}?${searchParams.toString()}`);
+  return fetch<Data[]>(
+    `/tables/${encodeURIComponent(tableId)}?${searchParams.toString()}`,
+  );
 }
 
 export async function fetchTableRow<Data extends UnknownTableRow>(
   tableId: string,
   pk: string | number,
 ) {
-  return fetch<Data[]>(`/tables/${tableId}/${pk}`);
+  return fetch<Data | null>(
+    `/tables/${encodeURIComponent(tableId)}/${encodeURIComponent(pk)}`,
+  );
 }
 
 export async function deleteTableRow(tableId: string, pk: string | number) {
-  return fetch<undefined>(`/tables/${tableId}/${pk}`, {
-    method: 'DELETE',
-  });
+  return fetch<undefined>(
+    `/tables/${encodeURIComponent(tableId)}/${encodeURIComponent(pk)}`,
+    {
+      method: 'DELETE',
+    },
+  );
 }
 
 export async function createTableRow<Data extends UnknownTableRow>(
   tableId: string,
   data: Data,
 ) {
-  return fetch<Data>(`/tables/${tableId}`, {
+  return fetch<Data>(`/tables/${encodeURIComponent(tableId)}`, {
     method: 'POST',
     body: JSON.stringify(data),
   });
@@ -64,10 +71,13 @@ export async function updateTableRow<Data extends UnknownTableRow>(
   pk: string | number,
   data: Data,
 ) {
-  return fetch<Data>(`/tables/${tableId}/${pk}`, {
-    method: 'PUT',
-    body: JSON.stringify(data),
-  });
+  return fetch<Data>(
+    `/tables/${encodeURIComponent(tableId)}/${encodeURIComponent(pk)}`,
+    {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    },
+  );
 }
 
 export async function fetchForeignKeyOptions(
@@ -75,6 +85,6 @@ export async function fetchForeignKeyOptions(
   foreignColumn: string,
 ) {
   return fetch<UnknownTableRow[]>(
-    `/tables/${foreignTable}/suggestions/${foreignColumn}`,
+    `/tables/${encodeURIComponent(foreignTable)}/suggestions/${encodeURIComponent(foreignColumn)}`,
   );
 }

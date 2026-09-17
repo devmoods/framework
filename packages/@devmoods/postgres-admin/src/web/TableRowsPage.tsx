@@ -133,6 +133,10 @@ export function TableRowsPage() {
   const { data: database } = useDatabase();
   const table = database?.tables[tableId];
 
+  if (!table) {
+    return null;
+  }
+
   return (
     <TableDetailsInner
       key={tableId}
@@ -223,7 +227,9 @@ function TableDetailsInner({
           )}
           renderRow={(row) => (
             <TableRow
-              key={String(row.id)}
+              key={String(
+                table.primaryKey ? row[table.primaryKey] : JSON.stringify(row),
+              )}
               table={table}
               row={row}
               visibleColumns={visibleColumns}
@@ -294,10 +300,15 @@ const TableRow = memo(function TableRow({
 }) {
   const deleteMutation = useDeleteTableRowMutation(table.tableName);
   const confirm = useBoolean();
+  const primaryKey = table.primaryKey;
+  const primaryKeyValue = primaryKey ? row[primaryKey] : null;
 
   const handleDelete = () => {
+    if (primaryKeyValue == null) {
+      return;
+    }
     if (confirm.value) {
-      deleteMutation.mutate(String(row.id));
+      deleteMutation.mutate(String(primaryKeyValue));
     } else {
       confirm.enable();
       setTimeout(() => confirm.disable(), 3000);
@@ -305,25 +316,34 @@ const TableRow = memo(function TableRow({
   };
 
   return (
-    <tr key={String(row.id)}>
+    <tr>
       {visibleColumns.map((columnName) => (
         <td key={columnName}>
           {renderColumnValue(columnName, row, table, tableConfig)}
         </td>
       ))}
       <td>
-        <Button as={Link} size="s" variant="text" to={`edit/${row.id}`}>
-          Edit
-        </Button>
-        <Button
-          size="s"
-          variant="text"
-          intent="danger"
-          disabled={deleteMutation.isPending}
-          onClick={handleDelete}
-        >
-          {confirm.value ? 'Sure?' : 'Delete'}
-        </Button>
+        {primaryKeyValue != null && (
+          <>
+            <Button
+              as={Link}
+              size="s"
+              variant="text"
+              to={`edit/${encodeURIComponent(String(primaryKeyValue))}`}
+            >
+              Edit
+            </Button>
+            <Button
+              size="s"
+              variant="text"
+              intent="danger"
+              disabled={deleteMutation.isPending}
+              onClick={handleDelete}
+            >
+              {confirm.value ? 'Sure?' : 'Delete'}
+            </Button>
+          </>
+        )}
       </td>
     </tr>
   );

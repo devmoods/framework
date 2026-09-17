@@ -52,6 +52,20 @@ export default async function setup() {
         user_id integer NOT NULL REFERENCES users(id),
         title text NOT NULL
       );
+
+      CREATE TABLE settings (
+        key text PRIMARY KEY,
+        value jsonb NOT NULL,
+        precise_number numeric NOT NULL DEFAULT 12345678901234567890,
+        updated_at timestamp with time zone NOT NULL DEFAULT now()
+      );
+
+      CREATE TABLE translations (
+        locale text NOT NULL,
+        key text NOT NULL,
+        value text NOT NULL,
+        PRIMARY KEY (locale, key)
+      );
     `,
   );
 

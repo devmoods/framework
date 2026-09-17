@@ -14,12 +14,7 @@ import {
 import { type } from 'arktype';
 
 import { getTable, readTables } from './structure.js';
-import {
-  counter,
-  parseOrderBy,
-  queryParamToArray,
-  stripIdentifier,
-} from './utils.js';
+import { counter, parseOrderBy, queryParamToArray } from './utils.js';
 
 import { type UnknownTableRow } from '../types.js';
 
@@ -32,6 +27,15 @@ export interface AdminRouterOptions {
 
 export interface AdminUIOptions {
   title?: string;
+}
+
+function escapeHtml(value: string) {
+  return value
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
 }
 
 export function createAdminRouter({
@@ -47,12 +51,12 @@ export function createAdminRouter({
     throw new Error(`Option 'basename' must start with a slash /`);
   }
 
-  const unknownTableRow = type(
-    'Record<string, string | number | boolean | null>',
-  );
+  const unknownTableRow = type('Record<string, unknown>');
 
   router.get('/api/tables', {}, async () => {
-    const { databaseName, tables } = await readTables();
+    const { databaseName, tables } = await readTables(
+      postgres.connectionString,
+    );
     const rowCounts = Object.fromEntries(
       await Promise.all(
         tables.map(async (table) => {
@@ -75,9 +79,9 @@ export function createAdminRouter({
   });
 
   router.get('/api/tables/:table/suggestions/:column', {}, async (req) => {
-    const table = stripIdentifier(req.params.table);
-    const definition = await getTable(table);
-    const column = stripIdentifier(req.params.column);
+    const table = req.params.table;
+    const definition = await getTable(table, postgres.connectionString);
+    const column = req.params.column;
 
     if (!definition.columnNames.includes(column)) {
       throw BadRequest(
@@ -105,13 +109,20 @@ export function createAdminRouter({
       }),
     },
     async (req) => {
-      const table = stripIdentifier(req.params.table);
+      const table = req.params.table;
       const orders = queryParamToArray(req.query.order);
       const limit = parseInt((req.query.limit ?? '50') as string);
       const page = parseInt((req.query.page ?? '1') as string);
       const search = String(req.query.search || '');
 
-      const definition = await getTable(table);
+      if (limit < 1 || limit > 500) {
+        throw BadRequest('Limit must be between 1 and 500');
+      }
+      if (page < 1) {
+        throw BadRequest('Page must be 1 or greater');
+      }
+
+      const definition = await getTable(table, postgres.connectionString);
       const orderBy = orders
         .map((order) => parseOrderBy(order))
         .filter((x) => x != null);
@@ -191,10 +202,12 @@ export function createAdminRouter({
         statement.append(sql` ORDER BY `);
         statement.append(
           joinStatements(
-            orderBy.map(
-              (o) =>
-                sql`${sql.identifier(table)}.${sql.identifier(o.column)} ${sql.raw(o.direction)}`,
-            ),
+            orderBy.map((o) => {
+              const column = definition.columnNames.includes(o.column)
+                ? sql`${sql.identifier(table)}.${sql.identifier(o.column)}`
+                : sql`${sql.identifier(o.column)}`;
+              return sql`${column} ${sql.raw(o.direction)}`;
+            }),
             ', ',
           ),
         );
@@ -211,8 +224,8 @@ export function createAdminRouter({
   );
 
   router.get('/api/tables/:table/:pk', {}, async (req) => {
-    const table = stripIdentifier(req.params.table);
-    const definition = await getTable(table);
+    const table = req.params.table;
+    const definition = await getTable(table, postgres.connectionString);
     const primaryKey = definition.primaryKey;
 
     if (!primaryKey) {
@@ -235,20 +248,25 @@ export function createAdminRouter({
     '/api/tables/:table',
     { request: unknownTableRow },
     async (req) => {
-      const table = stripIdentifier(req.params.table);
-      const definition = await getTable(table);
+      const table = req.params.table;
+      const definition = await getTable(table, postgres.connectionString);
       const primaryKey = definition.primaryKey;
 
-      if (!primaryKey) {
-        throw BadRequest(`Table ${table} has no primary key`);
+      const data = { ...req.body };
+      if (primaryKey && (data[primaryKey] == null || data[primaryKey] === '')) {
+        delete data[primaryKey];
+      }
+      const invalidColumns = Object.keys(data).filter(
+        (column) => !definition.columnNames.includes(column),
+      );
+      if (invalidColumns.length > 0) {
+        throw BadRequest(`Invalid columns: ${invalidColumns.join(', ')}`);
       }
 
-      const { [primaryKey]: pk, ...data } = req.body;
-
-      const statement = sql`
-        INSERT INTO ${sql.identifier(table)}
-        ${sql.spreadInsert(data)}
-      `;
+      const statement =
+        Object.keys(data).length > 0
+          ? sql`INSERT INTO ${sql.identifier(table)} ${sql.spreadInsert(data)} RETURNING *`
+          : sql`INSERT INTO ${sql.identifier(table)} DEFAULT VALUES RETURNING *`;
 
       return postgres.first(statement);
     },
@@ -261,9 +279,9 @@ export function createAdminRouter({
     '/api/tables/:table/:pk',
     { request: unknownTableRow },
     async (req) => {
-      const table = stripIdentifier(req.params.table);
+      const table = req.params.table;
       const pk = req.params.pk;
-      const definition = await getTable(table);
+      const definition = await getTable(table, postgres.connectionString);
       const primaryKey = definition.primaryKey;
 
       if (!primaryKey) {
@@ -277,9 +295,21 @@ export function createAdminRouter({
       const data: Record<string, any> = {
         ...req.body,
       };
+      delete data[primaryKey];
+
+      const invalidColumns = Object.keys(data).filter(
+        (column) => !definition.columnNames.includes(column),
+      );
+      if (invalidColumns.length > 0) {
+        throw BadRequest(`Invalid columns: ${invalidColumns.join(', ')}`);
+      }
 
       for (const updateAtColumn of updatedAtColumns) {
         data[updateAtColumn] = sql.raw('NOW()');
+      }
+
+      if (Object.keys(data).length === 0) {
+        throw BadRequest('No values to update');
       }
 
       return await postgres.transaction(async () => {
@@ -300,9 +330,9 @@ export function createAdminRouter({
   );
 
   router.delete('/api/tables/:table/:pk', {}, async (req) => {
-    const table = stripIdentifier(req.params.table);
-    const pk = parseInt(req.params.pk);
-    const definition = await getTable(table);
+    const table = req.params.table;
+    const pk = req.params.pk;
+    const definition = await getTable(table, postgres.connectionString);
     const primaryKey = definition.primaryKey;
 
     if (!primaryKey) {
@@ -327,10 +357,11 @@ export function createAdminRouter({
 
   router.get('*', {}, async (req, res) => {
     const content = await fs.readFile(indexHtml, 'utf-8');
+    const title = escapeHtml(uiOptions.title ?? 'Posterboi');
     return content
       .replace(/{{ csrf_token }}/g, generateCsrfToken(req as any, res))
-      .replace(/{{ basename }}/g, basename.slice(1))
-      .replace(/{{ title }}/g, uiOptions.title ?? 'Posterboi');
+      .replace(/{{ basename }}/g, escapeHtml(basename.slice(1)))
+      .replace(/{{ title }}/g, title);
   });
 
   return router.getRouter();

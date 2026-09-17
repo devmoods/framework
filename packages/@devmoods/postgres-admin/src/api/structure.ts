@@ -49,10 +49,11 @@ const getPrimitiveType = (dbType: string): PrimitiveType => {
     case 'uuid':
       return 'string';
     case 'integer':
-    case 'numeric':
     case 'smallint':
-    case 'bigint':
       return 'number';
+    case 'numeric':
+    case 'bigint':
+      return 'string';
     case 'boolean':
       return 'boolean';
     default:
@@ -124,7 +125,7 @@ function toJsonSchema(table: Table) {
 
   for (const column of table.columns) {
     properties[column.name] = toJsonSchemaProperty(column);
-    if (column.notNull && !column.isSerial) {
+    if (column.notNull && !column.isSerial && column.default == null) {
       required.push(column.name);
     }
   }
@@ -135,15 +136,19 @@ function toJsonSchema(table: Table) {
   } as const;
 }
 
-export async function getTable(tableId: string) {
-  if (!tableCache.has(tableId)) {
-    const { tables } = await readTables();
+export async function getTable(
+  tableId: string,
+  connectionString = readEnv('POSTGRES_URL'),
+) {
+  const cacheKey = `${connectionString}\0${tableId}`;
+  if (!tableCache.has(cacheKey)) {
+    const { tables } = await readTables(connectionString);
     for (const table of tables) {
-      tableCache.set(table.tableName, table);
+      tableCache.set(`${connectionString}\0${table.tableName}`, table);
     }
   }
 
-  const value = tableCache.get(tableId);
+  const value = tableCache.get(cacheKey);
 
   if (value == null) {
     throw NotFound();
@@ -152,8 +157,7 @@ export async function getTable(tableId: string) {
   return value;
 }
 
-export async function readTables() {
-  const connectionString = readEnv('POSTGRES_URL');
+export async function readTables(connectionString = readEnv('POSTGRES_URL')) {
   const structure = await pgStructure({
     connectionString,
   });
@@ -190,9 +194,12 @@ export async function readTables() {
   for (const table of structure.tables) {
     const belongsTo = toBelongsTo(table);
     const columnsArray = table.columns.mapToArray((column) => column);
+    const primaryKeyColumns =
+      table.primaryKey?.columns.mapToArray((column) => column.name) ?? [];
     tables.push({
       tableName: table.name,
-      primaryKey: table.primaryKey?.columns.at(0)?.name ?? null,
+      primaryKey:
+        primaryKeyColumns.length === 1 ? primaryKeyColumns.at(0)! : null,
       belongsTo,
       columnNames: columnsArray.map((column) => column.name),
       relatedColumnNames: belongsTo.flatMap((b) => b.includeColumnNames),

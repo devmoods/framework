@@ -1,11 +1,11 @@
 import { Select } from '@devmoods/ui';
-import { type FieldProps, type NumberSchema } from '@devmoods/ui/forms';
+import { type FieldProps, type PrimitiveSchema } from '@devmoods/ui/forms';
 
 import { useForeignKeyOptions } from './queries.js';
 
 import { type UnknownTableRow } from '../types.js';
 
-interface ForeignKeyWidgetProps extends FieldProps<NumberSchema> {}
+interface ForeignKeyWidgetProps extends FieldProps<PrimitiveSchema> {}
 
 const guessLabel = (o: UnknownTableRow) => {
   if (o.name) {
@@ -29,7 +29,7 @@ export function ForeignKeyWidget(props: ForeignKeyWidgetProps) {
     foreignColumn as string,
   );
 
-  const stringValue = (props.value || '').toString();
+  const stringValue = (props.value ?? '').toString();
 
   return (
     <Select
@@ -40,16 +40,22 @@ export function ForeignKeyWidget(props: ForeignKeyWidgetProps) {
         props.onChange({
           target: {
             name: props.name,
-            value: Number(e.target.value),
+            value:
+              props.schema.type === 'number' || props.schema.type === 'integer'
+                ? Number(e.target.value)
+                : e.target.value,
           },
         });
       }}
     >
-      {options.map((o) => (
-        <option key={String(o.id)} value={String(o.id)}>
-          {String(o.id)}: {guessLabel(o)}
-        </option>
-      ))}
+      {options.map((o) => {
+        const value = o[foreignColumn as string];
+        return (
+          <option key={String(value)} value={String(value)}>
+            {String(value)}: {guessLabel(o)}
+          </option>
+        );
+      })}
     </Select>
   );
 }
