@@ -9,7 +9,9 @@ import {
 import { useNavigate, useParams } from 'react-router';
 
 import { FormRenderer } from './FormRenderer.js';
+import { formatRecordLabel } from './labels.js';
 import { useTableRowData, useUpdateTableRowMutation } from './queries.js';
+import { useTableConfig } from './state.js';
 
 import { type TableDefinition } from '../types.js';
 
@@ -22,6 +24,7 @@ export function RowEditorModal({ table }: RowEditorModalProps) {
 
   const navigate = useNavigate();
   const mutation = useUpdateTableRowMutation(table.tableName);
+  const tableConfig = useTableConfig();
 
   const { data: initialValues = {}, isLoading } = useTableRowData(
     table.tableName,
@@ -40,7 +43,15 @@ export function RowEditorModal({ table }: RowEditorModalProps) {
     navigate('..', { replace: true });
   };
 
-  const title = pk == null ? 'Add row' : `Edit row ${pk}`;
+  const recordLabel = tableConfig[table.tableName]?.recordLabel;
+  const title =
+    pk == null
+      ? `Add ${tableConfig[table.tableName]?.displayName || table.tableName}`
+      : `Edit ${
+          recordLabel && initialValues
+            ? formatRecordLabel(recordLabel, initialValues)
+            : pk
+        }`;
 
   return (
     <Modal

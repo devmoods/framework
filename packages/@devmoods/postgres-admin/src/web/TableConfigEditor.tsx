@@ -52,6 +52,11 @@ export function TableConfigEditor({
             type: 'string',
             title: 'Display name',
           },
+          recordLabel: {
+            type: 'string',
+            title: 'Record label',
+            description: 'Use placeholders such as {{ name }} or {{ email }}',
+          },
           columns: {
             type: 'object',
             properties: Object.fromEntries(

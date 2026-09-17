@@ -142,10 +142,7 @@ export async function getTable(
 ) {
   const cacheKey = `${connectionString}\0${tableId}`;
   if (!tableCache.has(cacheKey)) {
-    const { tables } = await readTables(connectionString);
-    for (const table of tables) {
-      tableCache.set(`${connectionString}\0${table.tableName}`, table);
-    }
+    await readTables(connectionString);
   }
 
   const value = tableCache.get(cacheKey);
@@ -208,6 +205,16 @@ export async function readTables(connectionString = readEnv('POSTGRES_URL')) {
       ),
       schema: toJsonSchema(table),
     });
+  }
+
+  const cachePrefix = `${connectionString}\0`;
+  for (const key of tableCache.keys()) {
+    if (key.startsWith(cachePrefix)) {
+      tableCache.delete(key);
+    }
+  }
+  for (const table of tables) {
+    tableCache.set(`${cachePrefix}${table.tableName}`, table);
   }
 
   return {

@@ -1,11 +1,14 @@
-import { createContext, useContext, useState } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
 import { createStore, useStore } from 'zustand';
 import { devtools, persist } from 'zustand/middleware';
 
 import { type Database } from './queries.js';
 
+import { type TableDefinition } from '../types.js';
+
 export interface TableConfig {
   displayName: string;
+  recordLabel: string;
   columns: Record<
     string,
     {
@@ -23,6 +26,7 @@ export interface TableConfig {
 
 export const defaultConfig: TableConfig = {
   displayName: '',
+  recordLabel: '',
   columns: {},
   sortBy: [],
   page: 1,
@@ -35,6 +39,47 @@ export type AllTablesConfig = Record<string, TableConfig>;
 interface TableConfigStore {
   config: AllTablesConfig;
   setConfig: (tableId: string, config: Partial<TableConfig>) => void;
+  syncDatabase: (database: Database) => void;
+}
+
+function createTableConfig(
+  table: TableDefinition,
+  existing?: TableConfig,
+): TableConfig {
+  const columns = Object.fromEntries(
+    table.columnNames.concat(table.relatedColumnNames).map((column) => [
+      column,
+      {
+        displayName: column,
+        displayType: table.columnMetadata[column]?.displayType ?? 'string',
+        valueTemplate: undefined,
+        visible: true,
+        ...existing?.columns[column],
+      },
+    ]),
+  );
+
+  return {
+    ...defaultConfig,
+    displayName: table.tableName,
+    recordLabel: table.primaryKey
+      ? `{{ ${table.primaryKey} }}`
+      : table.tableName,
+    ...existing,
+    columns,
+  };
+}
+
+function createDatabaseConfig(
+  database: Database,
+  existing: AllTablesConfig = {},
+): AllTablesConfig {
+  return Object.fromEntries(
+    Object.values(database.tables).map((table) => [
+      table.tableName,
+      createTableConfig(table, existing[table.tableName]),
+    ]),
+  );
 }
 
 function createTableConfigStore(database: Database) {
@@ -45,29 +90,7 @@ function createTableConfigStore(database: Database) {
     devtools(
       persist(
         (set) => ({
-          config: Object.fromEntries(
-            Object.values(database.tables).map((table) => [
-              table.tableName,
-              {
-                ...defaultConfig,
-                displayName: table.tableName,
-                columns: Object.fromEntries(
-                  table.columnNames
-                    .concat(table.relatedColumnNames)
-                    .map((column) => [
-                      column,
-                      {
-                        displayName: column,
-                        displayType:
-                          table.columnMetadata[column]?.displayType ?? 'string',
-                        valueTemplate: undefined,
-                        visible: true,
-                      },
-                    ]),
-                ),
-              },
-            ]),
-          ),
+          config: createDatabaseConfig(database),
           setConfig: (tableId: string, config: Partial<TableConfig>) => {
             set((state) => ({
               config: {
@@ -80,8 +103,22 @@ function createTableConfigStore(database: Database) {
               },
             }));
           },
+          syncDatabase: (nextDatabase) => {
+            set((state) => ({
+              config: createDatabaseConfig(nextDatabase, state.config),
+            }));
+          },
         }),
-        { name: `tableConfig:${database.databaseName}` },
+        {
+          name: `tableConfig:${database.databaseName}`,
+          merge: (persisted, current) => ({
+            ...current,
+            config: createDatabaseConfig(
+              database,
+              (persisted as Partial<TableConfigStore>)?.config,
+            ),
+          }),
+        },
       ),
     ),
   );
@@ -99,6 +136,9 @@ export function StoreProvider({
   database: Database;
 }) {
   const [store] = useState(() => createTableConfigStore(database));
+  useEffect(() => {
+    store.getState().syncDatabase(database);
+  }, [database, store]);
   return (
     <StoreContext.Provider value={store}>{children}</StoreContext.Provider>
   );

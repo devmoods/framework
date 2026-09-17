@@ -18,6 +18,7 @@ import { IoIosAddCircleOutline } from 'react-icons/io';
 import { IoSettingsOutline } from 'react-icons/io5';
 import { Link, Route, Routes, useParams } from 'react-router';
 
+import { formatRecordLabel } from './labels.js';
 import {
   useDatabase,
   useDeleteTableRowMutation,
@@ -35,22 +36,6 @@ import { TableConfigEditorModal } from './TableConfigEditor.js';
 
 import { type TableDefinition, type UnknownTableRow } from '../types.js';
 
-function replacePlaceholders(
-  template: string,
-  values: Record<string, unknown>,
-): string {
-  return template.replace(/\{\{\s*(\w+)\s*\}\}/g, (match, variableName) => {
-    if (Object.prototype.hasOwnProperty.call(values, variableName)) {
-      const value = values[variableName];
-      if (value == null) {
-        return '';
-      }
-      return String(value);
-    }
-    return match;
-  });
-}
-
 const renderPre = (value: unknown) => (
   <pre style={{ maxWidth: 250 }}>{JSON.stringify(value)}</pre>
 );
@@ -63,7 +48,7 @@ function renderDisplayType(
   const value = row[columnName];
   switch (columnConfig.displayType) {
     case 'format-string': {
-      return replacePlaceholders(columnConfig.valueTemplate || '', row);
+      return formatRecordLabel(columnConfig.valueTemplate || '', row);
     }
     case 'yes-no': {
       return value ? 'Yes' : 'No';

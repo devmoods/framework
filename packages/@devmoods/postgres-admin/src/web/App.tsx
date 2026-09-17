@@ -6,17 +6,18 @@ import {
 import { NavLink, Outlet } from 'react-router';
 
 import { useDatabase } from './queries.js';
-import { StoreProvider } from './state.js';
+import { StoreProvider, useTableConfig } from './state.js';
 
 function Sidebar() {
   const { data: database } = useDatabase();
+  const tableConfig = useTableConfig();
   return (
     <div className="sidebar-menu">
       <ul>
         {(database.tableIds || []).map((tableId) => (
           <li key={tableId}>
             <ResponsiveSidebarAppSidebarMenuItem as={NavLink} to={tableId}>
-              {tableId}
+              {tableConfig[tableId]?.displayName || tableId}
             </ResponsiveSidebarAppSidebarMenuItem>
           </li>
         ))}

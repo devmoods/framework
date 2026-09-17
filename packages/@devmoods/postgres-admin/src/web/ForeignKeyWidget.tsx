@@ -1,7 +1,9 @@
 import { Select } from '@devmoods/ui';
 import { type FieldProps, type PrimitiveSchema } from '@devmoods/ui/forms';
 
+import { formatRecordLabel } from './labels.js';
 import { useForeignKeyOptions } from './queries.js';
+import { useTableConfig } from './state.js';
 
 import { type UnknownTableRow } from '../types.js';
 
@@ -28,6 +30,10 @@ export function ForeignKeyWidget(props: ForeignKeyWidgetProps) {
     foreignTable as string,
     foreignColumn as string,
   );
+  const tableConfig = useTableConfig();
+  const recordLabel =
+    tableConfig[foreignTable as string]?.recordLabel ||
+    `{{ ${foreignColumn as string} }}`;
 
   const stringValue = (props.value ?? '').toString();
 
@@ -52,7 +58,7 @@ export function ForeignKeyWidget(props: ForeignKeyWidgetProps) {
         const value = o[foreignColumn as string];
         return (
           <option key={String(value)} value={String(value)}>
-            {String(value)}: {guessLabel(o)}
+            {formatRecordLabel(recordLabel, o) || guessLabel(o)}
           </option>
         );
       })}
