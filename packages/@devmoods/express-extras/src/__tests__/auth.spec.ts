@@ -18,7 +18,6 @@ import { BadRequest, errorHandler } from '../errors.js';
 import { impress } from '../listen.js';
 import { after, before, route } from '../middleware.js';
 import { createRedis } from '../redis.js';
-import { delay } from '../utils.js';
 import { jsonSchema } from '../validate.js';
 import { createTestClient } from '../vitest/index.js';
 
@@ -345,15 +344,20 @@ test('auth.createTemporaryToken', async () => {
     'Invalid token',
   );
 
-  await tokenStorage.set(temporaryToken, '2', 100);
-  await expect(
-    auth.verifyTemporaryToken(temporaryToken, user, false),
-  ).rejects.toThrow('Invalid user 1');
+  vi.useFakeTimers();
+  try {
+    await tokenStorage.set(temporaryToken, '2', 1);
+    await expect(
+      auth.verifyTemporaryToken(temporaryToken, user, false),
+    ).rejects.toThrow('Invalid user 1');
 
-  await delay(150);
-  await expect(
-    auth.verifyTemporaryToken(temporaryToken, user, false),
-  ).rejects.toThrow('Invalid token not found');
+    vi.advanceTimersByTime(1000);
+    await expect(
+      auth.verifyTemporaryToken(temporaryToken, user, false),
+    ).rejects.toThrow('Invalid token not found');
+  } finally {
+    vi.useRealTimers();
+  }
 
   await tokenStorage.set(temporaryToken, '1', 1000);
   await expect(

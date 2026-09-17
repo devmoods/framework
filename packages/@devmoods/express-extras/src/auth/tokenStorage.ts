@@ -17,9 +17,9 @@ export class RedisTokenStorage extends TokenStorage {
     this.keyPrefix = keyPrefix;
   }
 
-  async set(token: string, userId: string, expiresIn: number) {
+  async set(token: string, userId: string, expiresInSeconds: number) {
     await this.redis.set(`${this.keyPrefix}${token}`, userId, {
-      EX: expiresIn,
+      EX: expiresInSeconds,
     });
   }
 
@@ -35,8 +35,8 @@ export class RedisTokenStorage extends TokenStorage {
 export class MemoryTokenStorage extends TokenStorage {
   #tokens: Map<string, [string, number]> = new Map();
 
-  async set(token: string, userId: string, expiresIn: number) {
-    this.#tokens.set(token, [userId, Date.now() + expiresIn]);
+  async set(token: string, userId: string, expiresInSeconds: number) {
+    this.#tokens.set(token, [userId, Date.now() + expiresInSeconds * 1000]);
   }
 
   async get(token: string): Promise<string | null> {

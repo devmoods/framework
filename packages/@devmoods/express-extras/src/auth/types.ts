@@ -10,7 +10,12 @@ export interface AnyUser {
 }
 
 export abstract class TokenStorage {
-  abstract set(token: string, userId: string, expiresIn: number): Promise<void>;
+  /** Store a token for the given number of seconds. */
+  abstract set(
+    token: string,
+    userId: string,
+    expiresInSeconds: number,
+  ): Promise<void>;
   abstract get(token: string): Promise<string | null>;
   abstract invalidate(token: string): Promise<void>;
 }
