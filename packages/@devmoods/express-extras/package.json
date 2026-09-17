@@ -20,7 +20,7 @@
     },
     "./vite": {
       "import": {
-        "types": "./dist/vite/vite.d.ts",
+        "types": "./dist/vite/index.d.ts",
         "default": "./dist/vite/index.js"
       }
     },
@@ -49,7 +49,8 @@
     "format": "oxfmt .",
     "test": "NODE_ENV=test DOTENV_CONFIG_PATH=.env.test vitest",
     "test:coverage": "pnpm run test --coverage",
-    "build": "pnpm run clean && tsc",
+    "build": "pnpm run clean && tsc && pnpm run validate:package",
+    "validate:package": "node scripts/validate-package-exports.mjs",
     "prepublishOnly": "pnpm run clean && pnpm run build"
   },
   "repository": {
