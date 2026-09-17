@@ -1,4 +1,5 @@
 import * as http from 'node:http';
+import { type AddressInfo } from 'node:net';
 
 import { createFetch, delay } from '@devmoods/fetch';
 import express from 'express';
@@ -100,8 +101,12 @@ test('stoppable.close', async () => {
     res.setHeader('content-type', 'text/plain').end('hello'),
   );
   const ctl = stoppable(server);
+  const listeningListeners = server.listenerCount('listening');
+  const errorListeners = server.listenerCount('error');
 
   await ctl.start();
+  expect(server.listenerCount('listening')).toEqual(listeningListeners);
+  expect(server.listenerCount('error')).toEqual(errorListeners);
   const port = ctl.port;
 
   const response = await fetch(`http://localhost:${port}`);
@@ -111,6 +116,45 @@ test('stoppable.close', async () => {
   server.close();
 
   await expect(fetch(`http://localhost:${port}`)).rejects.toThrow();
+});
+
+test('stoppable.start rejects when the port is occupied', async () => {
+  const occupiedServer = http.createServer();
+  await new Promise<void>((resolve) => occupiedServer.listen(0, resolve));
+
+  try {
+    const address = occupiedServer.address();
+    expect(address).not.toBeNull();
+    expect(typeof address).not.toEqual('string');
+
+    const server = http.createServer();
+    const ctl = stoppable(server);
+    const listeningListeners = server.listenerCount('listening');
+    const errorListeners = server.listenerCount('error');
+
+    await expect(
+      ctl.start((address as AddressInfo).port),
+    ).rejects.toMatchObject({
+      code: 'EADDRINUSE',
+    });
+    expect(server.listenerCount('listening')).toEqual(listeningListeners);
+    expect(server.listenerCount('error')).toEqual(errorListeners);
+  } finally {
+    await new Promise<void>((resolve, reject) =>
+      occupiedServer.close((error) => (error ? reject(error) : resolve())),
+    );
+  }
+});
+
+test('stoppable.start rejects invalid ports', async () => {
+  const server = http.createServer();
+  const ctl = stoppable(server);
+  const listeningListeners = server.listenerCount('listening');
+  const errorListeners = server.listenerCount('error');
+
+  await expect(ctl.start(-1)).rejects.toBeInstanceOf(RangeError);
+  expect(server.listenerCount('listening')).toEqual(listeningListeners);
+  expect(server.listenerCount('error')).toEqual(errorListeners);
 });
 
 test('stoppable.stop()', async () => {

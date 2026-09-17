@@ -99,10 +99,29 @@ export function stoppable(server: Server, gracePeriodMs: number = Infinity) {
   };
 
   const start = (port: number = 0) => {
-    return new Promise<void>((resolve) => {
-      server.listen(port, () => {
+    return new Promise<void>((resolve, reject) => {
+      const cleanup = () => {
+        server.off('listening', onListening);
+        server.off('error', onError);
+      };
+      const onListening = () => {
+        cleanup();
         resolve();
-      });
+      };
+      const onError = (error: Error) => {
+        cleanup();
+        reject(error);
+      };
+
+      server.once('listening', onListening);
+      server.once('error', onError);
+
+      try {
+        server.listen(port);
+      } catch (error) {
+        cleanup();
+        reject(error);
+      }
     });
   };
 
