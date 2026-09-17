@@ -409,9 +409,9 @@ export function createAuth<UserModel extends AnyUser>({
    */
   async function createTemporaryToken(user: UserModel | null) {
     try {
-      const uid = user === null ? 'anonymous' : user.id;
+      const uid = user === null ? 'anonymous' : String(user.id);
       const randomBytes = crypto.randomBytes(32).toString('hex');
-      const payload = { v: '1', uid: uid, r: randomBytes };
+      const payload = { v: '1', uid, r: randomBytes };
       const signature = crypto
         .createHmac('sha256', config.AUTH_JWT_SECRET)
         .update(JSON.stringify(payload))
@@ -428,7 +428,7 @@ export function createAuth<UserModel extends AnyUser>({
 
       await tokenStorage.set(
         temporaryToken,
-        String(uid),
+        uid,
         config.AUTH_TEMP_TOKEN_EXPIRES,
       );
 
@@ -468,7 +468,7 @@ export function createAuth<UserModel extends AnyUser>({
       throw new InvalidToken('Invalid signature');
     }
 
-    if (user !== null && decoded.payload.uid !== user.id) {
+    if (user !== null && decoded.payload.uid !== String(user.id)) {
       throw new InvalidToken(`Invalid user ${user.id}`);
     }
 
@@ -478,7 +478,7 @@ export function createAuth<UserModel extends AnyUser>({
       throw new InvalidToken('Invalid token not found');
     }
 
-    if (user !== null && storedUid !== user.id) {
+    if (user !== null && storedUid !== String(user.id)) {
       throw new InvalidToken(`Invalid user ${user.id}`);
     }
 

@@ -328,6 +328,15 @@ test('auth.createTemporaryToken', async () => {
     auth.verifyTemporaryToken(temporaryToken, user, false),
   ).resolves.toEqual(user.id);
 
+  const numericUser = { id: 42 };
+  const numericTemporaryToken = await auth.createTemporaryToken(numericUser);
+  expect(auth.decodeTemporaryToken(numericTemporaryToken).payload.uid).toEqual(
+    String(numericUser.id),
+  );
+  await expect(
+    auth.verifyTemporaryToken(numericTemporaryToken, numericUser, false),
+  ).resolves.toEqual(String(numericUser.id));
+
   await expect(
     auth.verifyTemporaryToken(temporaryToken, { id: '2' }, false),
   ).rejects.toThrow('Invalid user 2');
