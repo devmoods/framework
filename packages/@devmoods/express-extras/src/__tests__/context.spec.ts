@@ -1,3 +1,5 @@
+import express from 'express';
+
 import {
   ANONYMOUS_SESSION_KEY,
   requestContext,
@@ -5,7 +7,22 @@ import {
   useAnonymousSession,
   useRequestCounter,
   useRequestId,
+  withRequestContext,
 } from '../context.js';
+import { createTestClient } from '../vitest/testClient.js';
+
+test('withRequestContext preserves an incoming request ID', async () => {
+  const app = express();
+  app.use(withRequestContext());
+  app.get('/', (_req, res) => res.json({ requestId: useRequestId() }));
+
+  await using client = await createTestClient(app);
+  const response = await client.get('/', {
+    headers: { 'X-Request-ID': 'caller-id' },
+  });
+
+  expect(await response.json()).toEqual({ requestId: 'caller-id' });
+});
 
 test('useRequestCounter', () => {
   requestContext.run(new Map(), () => {

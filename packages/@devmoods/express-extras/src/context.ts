@@ -15,7 +15,7 @@ export interface RequestContextOptions {
  * Middleware for setting a `requestId` on the request context.
  */
 export function withRequestContext({
-  getRequestId = (req) => req.headers['X-Request-ID'] as string | undefined,
+  getRequestId = (req) => req.get('X-Request-ID'),
 }: RequestContextOptions = {}): RequestHandler {
   return (req, res, next) => {
     const requestId = getRequestId(req) || randomUUID();
