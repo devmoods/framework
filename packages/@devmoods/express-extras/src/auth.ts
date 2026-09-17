@@ -409,7 +409,12 @@ export function createAuth<UserModel extends AnyUser>({
    */
   async function createTemporaryToken(user: UserModel | null) {
     try {
-      const uid = user === null ? 'anonymous' : String(user.id);
+      const uid = user === null ? 'anonymous' : String(user.id ?? '');
+
+      if (!uid) {
+        throw new Error('User ID is required to create a token');
+      }
+
       const randomBytes = crypto.randomBytes(32).toString('hex');
       const payload = { v: '1', uid, r: randomBytes };
       const signature = crypto
@@ -417,10 +422,6 @@ export function createAuth<UserModel extends AnyUser>({
         .update(JSON.stringify(payload))
         .digest('base64')
         .slice(0, 12);
-
-      if (!uid) {
-        throw new Error('User ID is required to create a token');
-      }
 
       const temporaryToken = Buffer.from(
         JSON.stringify({ payload, signature }),
