@@ -109,6 +109,7 @@ export async function generateDatabaseTypes(
     connectionString,
     schema = 'public',
     excludeTables = ['migrations', 'migration_lock'],
+    includeTables,
   } = options;
 
   // Connect to database and get schema
@@ -123,7 +124,10 @@ export async function generateDatabaseTypes(
 
   const tables = db.schemas.get(schema)!.tables;
   const filteredTables = tables.filter((table) => {
-    return !excludeTables.includes(table.name);
+    return (
+      !excludeTables.includes(table.name) &&
+      (!includeTables || includeTables.includes(table.name))
+    );
   });
 
   // Generate table interfaces

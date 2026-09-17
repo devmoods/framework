@@ -451,11 +451,16 @@ export function createPostgres({
     connectionString: string,
     fn: () => Promise<T> | T,
   ): Promise<T> {
-    const pool = createPool(connectionString);
-    const result = await poolStorage.run(pool, fn);
-    await pool.end();
-    pools.delete(connectionString);
-    return result;
+    const pool = new pg.Pool({ connectionString, ...postgresOptions });
+    pool.on('error', (error) => {
+      onError?.(error, pool);
+    });
+
+    try {
+      return await poolStorage.run(pool, fn);
+    } finally {
+      await pool.end();
+    }
   }
 
   /**

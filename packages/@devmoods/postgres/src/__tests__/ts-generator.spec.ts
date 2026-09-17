@@ -61,3 +61,26 @@ test('generateDatabaseTypes empty db', async () => {
   expect(await fs.readFile(outputPath, 'utf-8')).toMatchSnapshot();
   await fs.unlink(outputPath);
 });
+
+test('generateDatabaseTypes limits output to includeTables', async () => {
+  await using handle = await createTestPostgres();
+  const { postgres } = handle;
+
+  await postgres.query('CREATE TABLE included_table (id integer not null)');
+  await postgres.query('CREATE TABLE other_table (id integer not null)');
+
+  await using outputDir = await fs.mkdtempDisposable('generated');
+  const outputPath = `${outputDir.path}/${crypto.randomBytes(8).toString('hex')}.ts`;
+
+  await generateDatabaseTypes({
+    outputPath,
+    connectionString: postgres.connectionString,
+    includeTables: ['included_table'],
+  });
+
+  const output = await fs.readFile(outputPath, 'utf-8');
+  expect(output).toContain('export interface Included_table');
+  expect(output).toContain('included_table: Included_table;');
+  expect(output).not.toContain('Other_table');
+  expect(output).not.toContain('other_table:');
+});

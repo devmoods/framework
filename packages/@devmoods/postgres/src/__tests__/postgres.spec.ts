@@ -104,6 +104,29 @@ test('postgres.newPool', async () => {
   });
 });
 
+test('postgres.newPool uses an isolated pool and closes it after errors', async () => {
+  await using handle = await createTestPostgres();
+  const { postgres } = handle;
+
+  const defaultPool = postgres.getCurrentPool();
+  let temporaryPool: typeof defaultPool | undefined;
+
+  await expect(
+    postgres.newPool(postgres.connectionString, async () => {
+      temporaryPool = postgres.getCurrentPool();
+      expect(temporaryPool).not.toBe(defaultPool);
+      throw new Error('callback failed');
+    }),
+  ).rejects.toThrow('callback failed');
+
+  expect((temporaryPool as typeof defaultPool & { ended: boolean }).ended).toBe(
+    true,
+  );
+  await expect(postgres.get('SELECT 1 AS value')).resolves.toEqual({
+    value: 1,
+  });
+});
+
 test('postgres onError', async () => {
   const onError = vi.fn();
 

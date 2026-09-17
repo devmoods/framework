@@ -75,6 +75,15 @@ test('migrate.getMigrations', async () => {
   ]);
 });
 
+test('migrate only recognizes complete migration filenames', () => {
+  const migrator = new Migrator();
+
+  expect('1_valid.sql'.match(migrator.filenameRegExp)).not.toBeNull();
+  expect('prefix_1_invalid.sql'.match(migrator.filenameRegExp)).toBeNull();
+  expect('1_invalid.sql.bak'.match(migrator.filenameRegExp)).toBeNull();
+  expect('1_.sql'.match(migrator.filenameRegExp)).toBeNull();
+});
+
 test('migrate.run', async () => {
   await using handle = await createTestPostgres();
   const { postgres } = handle;

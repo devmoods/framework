@@ -30,7 +30,7 @@ export class Migrator {
   postgres: ReturnType<typeof createPostgres>;
   migrationTableName: string;
   pathToMigrations: string;
-  filenameRegExp = /(\d+)_(.*)\.(js|ts|mjs|mts|sql)/;
+  filenameRegExp = /^(\d+)_(.+)\.(js|ts|mjs|mts|sql)$/;
   verbose: boolean;
 
   constructor({

@@ -74,7 +74,7 @@ export class SqlStatement {
       let paramIndex = 1;
 
       for (const [string, value] of this.stringsAndValues) {
-        if (value == null) {
+        if (value === undefined) {
           result += string;
         } else {
           result += `${string}$${paramIndex}`;
@@ -88,7 +88,7 @@ export class SqlStatement {
       let paramIndex = 1;
 
       for (const [string, value] of this.stringsAndValues) {
-        if (value == null) {
+        if (value === undefined) {
           parts.push(string);
         } else {
           parts.push(string, `$${paramIndex}`);

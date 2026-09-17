@@ -12,6 +12,13 @@ test('SqlStatement', () => {
   ).toEqual('SELECT "name" FROM "users" WHERE "id" = $1');
 });
 
+test('SqlStatement parameterizes null values', () => {
+  const statement = sql`SELECT ${null}::text AS value, ${'next'}::text AS next`;
+
+  expect(statement.text).toEqual('SELECT $1::text AS value, $2::text AS next');
+  expect(statement.values).toEqual([null, 'next']);
+});
+
 test('sql.spreadUpdate', () => {
   expect(() => sql`UPDATE users SET ${sql.spreadUpdate({})}`.text).toThrow(
     'Invalid SQL, no values to update',
