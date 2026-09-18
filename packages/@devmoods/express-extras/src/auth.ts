@@ -132,7 +132,11 @@ export function createAuth<UserModel extends AnyUser>({
   const logout = async (req: Request, res: Response) => {
     const token = extractAccessTokenFromRequest(req);
     if (token) {
-      await tokenStorage.invalidate(sha256(token));
+      try {
+        await tokenStorage.invalidate(sha256(token));
+      } catch (error) {
+        logger.error(error, 'could not invalidate access token');
+      }
       setAccessTokenCookie(res, null);
     }
   };
@@ -242,7 +246,13 @@ export function createAuth<UserModel extends AnyUser>({
           throw new InvalidToken('session token expired');
         }
 
-        const decoded = await decodeAccessToken(token);
+        let decoded: Awaited<ReturnType<typeof decodeAccessToken>>;
+        try {
+          decoded = await decodeAccessToken(token);
+        } catch (error) {
+          await logout(req, res);
+          throw error;
+        }
 
         if (decoded.v !== sessionTokenVersion) {
           await logout(req, res);
