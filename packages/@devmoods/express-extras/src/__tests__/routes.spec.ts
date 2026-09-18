@@ -313,3 +313,48 @@ test('toOpenAPISpec uses successStatus when provided', () => {
   const spec = toOpenAPISpec(app);
   expect(spec.paths['/api/v1/create'].post.responses).toHaveProperty('201');
 });
+
+test('toOpenAPISpec expands optional path parameters into valid paths', () => {
+  const app = express();
+
+  app.get('/api/users/:id?', () => {});
+  app.get('/api/posts/:category([a-z]+)/:id?', () => {});
+  app.post('/api/optional/:version?/data', () => {});
+
+  const spec = toOpenAPISpec(app);
+
+  expect(Object.keys(spec.paths)).toEqual([
+    '/api/users',
+    '/api/users/{id}',
+    '/api/posts/{category}',
+    '/api/posts/{category}/{id}',
+    '/api/optional/data',
+    '/api/optional/{version}/data',
+  ]);
+  expect(spec.paths['/api/users'].get.parameters).toEqual([]);
+  expect(spec.paths['/api/users/{id}'].get.parameters).toEqual([
+    {
+      name: 'id',
+      in: 'path',
+      required: true,
+      schema: { type: 'string' },
+    },
+  ]);
+
+  for (const [path, pathItem] of Object.entries(spec.paths)) {
+    expect(path).not.toMatch(/[?()]/);
+    for (const operation of Object.values(pathItem as Record<string, any>)) {
+      const pathParameters = operation.parameters.filter(
+        (parameter: any) => parameter.in === 'path',
+      );
+      expect(pathParameters.every((parameter: any) => parameter.required)).toBe(
+        true,
+      );
+      expect(
+        pathParameters.map((parameter: any) => parameter.name).sort(),
+      ).toEqual(
+        [...path.matchAll(/{([^}]+)}/g)].map((match) => match[1]).sort(),
+      );
+    }
+  }
+});

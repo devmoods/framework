@@ -298,6 +298,53 @@ interface OpenAPISchema {
   [key: string]: unknown;
 }
 
+interface OpenAPIPathVariant {
+  path: string;
+  parameterNames: Set<string>;
+}
+
+const expressPathParameterPattern =
+  /([/.])?:([A-Za-z0-9_]+)(?:\((?:\\.|[^)])*\))?(\?)?/g;
+
+const expandOpenAPIPaths = (path: string): OpenAPIPathVariant[] => {
+  let variants: OpenAPIPathVariant[] = [
+    { path: '', parameterNames: new Set() },
+  ];
+  let previousIndex = 0;
+
+  for (const match of path.matchAll(expressPathParameterPattern)) {
+    const [token, prefix = '', name, optional] = match;
+    const literal = path.slice(previousIndex, match.index);
+
+    variants = variants.flatMap((variant) => {
+      const basePath = variant.path + literal;
+      if (optional) {
+        return [
+          { path: basePath, parameterNames: new Set(variant.parameterNames) },
+          {
+            path: `${basePath}${prefix}{${name}}`,
+            parameterNames: new Set([...variant.parameterNames, name]),
+          },
+        ];
+      }
+
+      return [
+        {
+          path: `${basePath}${prefix}{${name}}`,
+          parameterNames: new Set([...variant.parameterNames, name]),
+        },
+      ];
+    });
+    previousIndex = match.index + token.length;
+  }
+
+  const suffix = path.slice(previousIndex);
+  return variants.map((variant) => ({
+    ...variant,
+    path: variant.path + suffix,
+  }));
+};
+
 export function toOpenAPISpec(
   app: Application,
   info: {
@@ -327,29 +374,9 @@ export function toOpenAPISpec(
       allTags.add(tag);
     }
 
-    // Convert Express path params to OpenAPI path params
-    const openApiPath = path.replace(/:([^/]+)/g, '{$1}');
+    const pathVariants = expandOpenAPIPaths(path);
 
-    /* v8 ignore next -- @preserve */
-    if (!paths[openApiPath]) {
-      paths[openApiPath] = {};
-    }
-
-    const parameters: any[] = [];
-
-    // Add path parameters
-    if (params) {
-      parameters.push(
-        ...Object.keys(params.properties).map((name) => ({
-          name,
-          in: 'path',
-          /* v8 ignore start -- @preserve */
-          required: params.required?.includes(name) ?? true,
-          schema: params.properties[name],
-          /* v8 ignore end -- @preserve */
-        })),
-      );
-    }
+    const queryParameters: any[] = [];
 
     // Add query parameters
     if (query && typeof query === 'object' && 'properties' in query) {
@@ -357,7 +384,7 @@ export function toOpenAPISpec(
       /* v8 ignore next -- @preserve */
       const properties = querySchema.properties || {};
       /* v8 ignore next -- @preserve */
-      parameters.push(
+      queryParameters.push(
         ...Object.keys(properties).map((name) => ({
           name,
           in: 'query',
@@ -369,59 +396,77 @@ export function toOpenAPISpec(
       );
     }
 
-    paths[openApiPath][method.toLowerCase()] = {
-      operationId: convertPathToOperationId(method, path), // Use original path, not openApiPath
-      tags,
-      parameters,
-      ...(body && {
-        requestBody: {
-          content: {
-            'application/json': {
-              schema: body,
+    for (const pathVariant of pathVariants) {
+      /* v8 ignore next -- @preserve */
+      if (!paths[pathVariant.path]) {
+        paths[pathVariant.path] = {};
+      }
+
+      const pathParameters = params
+        ? Object.keys(params.properties)
+            .filter((name) => pathVariant.parameterNames.has(name))
+            .map((name) => ({
+              name,
+              in: 'path',
+              required: true,
+              schema: params.properties[name],
+            }))
+        : [];
+
+      paths[pathVariant.path][method.toLowerCase()] = {
+        operationId: convertPathToOperationId(method, pathVariant.path),
+        tags,
+        parameters: [...pathParameters, ...queryParameters],
+        ...(body && {
+          requestBody: {
+            content: {
+              'application/json': {
+                schema: body,
+              },
             },
           },
-        },
-      }),
-      responses: {
-        ...(() => {
-          const code = String(successStatus ?? 200);
-          if (response) {
+        }),
+        responses: {
+          ...(() => {
+            const code = String(successStatus ?? 200);
+            if (response) {
+              return {
+                [code]: {
+                  description: 'Successful response',
+                  content: {
+                    'application/json': {
+                      schema: response,
+                    },
+                  },
+                },
+              } as Record<string, any>;
+            }
             return {
               [code]: {
                 description: 'Successful response',
-                content: {
-                  'application/json': {
-                    schema: response,
-                  },
-                },
               },
             } as Record<string, any>;
-          }
-          return {
-            [code]: {
-              description: 'Successful response',
-            },
-          } as Record<string, any>;
-        })(),
-        '400': {
-          description: 'Bad Request',
-          content: {
-            'application/json': {
-              schema: {
-                type: 'object',
-                properties: {
-                  type: { type: 'string' },
-                  title: { type: 'string' },
-                  detail: { type: 'string' },
-                  status: { type: 'number' },
+          })(),
+          '400': {
+            description: 'Bad Request',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    type: { type: 'string' },
+                    title: { type: 'string' },
+                    detail: { type: 'string' },
+                    status: { type: 'number' },
+                  },
+                  required: ['type', 'title', 'status'],
                 },
-                required: ['type', 'title', 'status'],
               },
             },
           },
         },
-      },
-    };
+      };
+    }
   }
 
   return {
