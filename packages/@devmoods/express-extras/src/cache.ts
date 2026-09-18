@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import { config } from '@devmoods/config';
 
 import { type RedisClient } from './redis.js';
@@ -194,12 +196,12 @@ export function createCache(adapter: CacheAdapter) {
     options: CacheOptions | number | null,
     fn: (...args: Arguments) => T | Promise<T>,
   ) {
+    const explicitKey =
+      typeof options === 'object' && options != null ? options.key : undefined;
+    const baseKey = explicitKey ?? randomUUID();
+
     const getCacheKey = (...args: Arguments) => {
-      const baseKey =
-        typeof options === 'object' && options != null
-          ? options.key
-          : undefined;
-      const cacheKey = `${baseKey ?? Buffer.from(fn.toString()).toString('hex')}-${hashKey(args)}`;
+      const cacheKey = `${baseKey}-${hashKey(args)}`;
       assertCacheKeySize(cacheKey);
       return cacheKey;
     };

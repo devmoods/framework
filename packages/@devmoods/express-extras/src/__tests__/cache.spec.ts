@@ -144,6 +144,28 @@ test('cache.decorate', async () => {
   expect(value).toEqual('oof1');
 });
 
+test('cache.decorate isolates closures created from the same expression', async () => {
+  const cache = createCache(createMemoryCacheAdapter());
+  const make = (suffix: string) =>
+    cache.decorate({}, (value: string) => `${value}-${suffix}`);
+  const withA = make('A');
+  const withB = make('B');
+
+  expect(await withA('value')).toBe('value-A');
+  expect(await withB('value')).toBe('value-B');
+  expect(await withA('value')).toBe('value-A');
+  expect(await withB('value')).toBe('value-B');
+});
+
+test('cache.decorate shares entries when given the same explicit key', async () => {
+  const cache = createCache(createMemoryCacheAdapter());
+  const withA = cache.decorate({ key: 'shared' }, () => 'A');
+  const withB = cache.decorate({ key: 'shared' }, () => 'B');
+
+  expect(await withA()).toBe('A');
+  expect(await withB()).toBe('A');
+});
+
 test.each([
   [null, 1],
   [{ expiresMs: 10 }, 2],
