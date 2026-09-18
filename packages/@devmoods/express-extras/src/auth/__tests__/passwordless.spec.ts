@@ -21,7 +21,7 @@ const users = new Map<string, User>();
 users.set('1', { id: '1', email: 'u1@example.com', name: 'User 1' });
 users.set('2', { id: '2', email: 'u2@example.com', name: 'User 2' });
 
-test.each(['application/json', 'text/html'])(
+test.each(['application/json', 'text/html', '*/*'])(
   'auth/passwordless accept:%s',
   async (accept) => {
     const redis = createRedis();
@@ -125,10 +125,10 @@ test.each(['application/json', 'text/html'])(
       }),
     });
 
-    if (accept === 'application/json') {
-      expect(response).toMatchResponse(201, { token: expect.any(String) });
-    } else if (accept === 'text/html') {
+    if (accept === 'text/html') {
       expect(response).toMatchResponse(302);
+    } else {
+      expect(response).toMatchResponse(201, { token: expect.any(String) });
     }
 
     // Try to re-use token, this should not be possible
@@ -153,10 +153,10 @@ test.each(['application/json', 'text/html'])(
       }),
     });
 
-    if (accept === 'application/json') {
-      expect(response).toMatchResponse(201, expect.objectContaining({}));
-    } else if (accept === 'text/html') {
+    if (accept === 'text/html') {
       expect(response).toMatchResponse(302);
+    } else {
+      expect(response).toMatchResponse(201, expect.objectContaining({}));
     }
   },
 );

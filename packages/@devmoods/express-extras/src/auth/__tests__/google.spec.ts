@@ -30,7 +30,9 @@ afterEach(() => {
   resetConfig = undefined;
 });
 
-test.each(['application/json', 'text/html'])('auth/google', async (accept) => {
+const acceptTypes = ['application/json', 'text/html', '*/*'] as const;
+
+test.each(acceptTypes)('auth/google', async (accept) => {
   resetConfig = overrideConfig({ AUTH_JWT_SECRET: 'test-secret' });
 
   const users = new Map<string, User>();
@@ -226,15 +228,15 @@ test.each(['application/json', 'text/html'])('auth/google', async (accept) => {
     `/auth/google/callback?code=123&scope=email openid profile&state=${state}`,
   );
 
-  if (accept === 'application/json') {
+  if (accept === 'text/html') {
+    expect(response).toMatchResponse(302);
+  } else {
     expect(response).toMatchResponse(
       201,
       expect.objectContaining({
         token: expect.any(String),
       }),
     );
-  } else if (accept === 'text/html') {
-    expect(response).toMatchResponse(302);
   }
 });
 

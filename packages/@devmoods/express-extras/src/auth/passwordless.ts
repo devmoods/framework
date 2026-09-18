@@ -2,6 +2,7 @@ import * as crypto from 'node:crypto';
 
 import { DoesNotExistError } from '@devmoods/postgres';
 
+import { prefersHtml } from './contentNegotiation.js';
 import { createTokenResponse } from './token.js';
 import { type AnyUser, type AuthProvider } from './types.js';
 
@@ -97,7 +98,7 @@ export function PasswordlessAuthProvider<UserModel extends AnyUser>(
           const accessToken = await context.login(req, res, user);
           logger.info('passwordless login', { tokenType, uid: user.id });
 
-          if (req.accepts('html')) {
+          if (prefersHtml(req)) {
             return res.redirect('/');
           }
 

@@ -1,6 +1,7 @@
 import { config } from '@devmoods/config';
 import { type } from 'arktype';
 
+import { prefersHtml } from './contentNegotiation.js';
 import {
   exchangeGoogleAuthorizationCode,
   verifyGoogleIdToken,
@@ -155,7 +156,7 @@ export function GoogleAuthProvider<UserModel extends AnyUser>({
           const accessToken = await context.login(req, res, user);
           logger.info('google-login', { email: user.email });
 
-          if (req.accepts('html')) {
+          if (prefersHtml(req)) {
             return res.redirect('/');
           }
 

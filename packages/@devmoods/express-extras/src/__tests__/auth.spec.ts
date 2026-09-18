@@ -21,7 +21,7 @@ import { createRedis } from '../redis.js';
 import { jsonSchema } from '../validate.js';
 import { createTestClient } from '../vitest/index.js';
 
-test.each(['application/json', 'text/html'])(
+test.each(['application/json', 'text/html', '*/*'])(
   'auth provider api accept:%s',
   async (accept) => {
     const redis = createRedis();
@@ -107,7 +107,7 @@ test.each(['application/json', 'text/html'])(
     const user = users.get('1')!;
 
     await expect(client.get('/admin')).resolves.toMatchResponse(
-      accept === 'application/json' ? 401 : 302,
+      accept === 'text/html' ? 302 : 401,
     );
     await client.post('/auth/login', { body: JSON.stringify({ id: user.id }) });
     expect(onUserLoggedIn).toHaveBeenCalledWith(user, {
@@ -121,12 +121,12 @@ test.each(['application/json', 'text/html'])(
 
     // Token not valid anymore since we changed the system version
     await expect(client.get('/admin')).resolves.toMatchResponse(
-      accept === 'application/json' ? 401 : 302,
-      accept === 'application/json'
-        ? expect.objectContaining({
+      accept === 'text/html' ? 302 : 401,
+      accept === 'text/html'
+        ? expect.stringContaining('Found')
+        : expect.objectContaining({
             detail: 'Invalid token',
-          })
-        : expect.stringContaining('Found'),
+          }),
     );
 
     await client.post('/auth/login', { body: JSON.stringify({ id: user.id }) });
@@ -137,7 +137,7 @@ test.each(['application/json', 'text/html'])(
     // User was deleted
     users.clear();
     await expect(client.get('/auth/me')).resolves.toMatchResponse(
-      accept === 'application/json' ? 401 : 302,
+      accept === 'text/html' ? 302 : 401,
     );
 
     await redis.close();

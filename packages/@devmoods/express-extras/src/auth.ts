@@ -8,6 +8,7 @@ import {
   type Router,
 } from 'express';
 
+import { prefersHtml } from './auth/contentNegotiation.js';
 import { InvalidToken, PermissionDenied } from './auth/errors.js';
 import {
   createAccessToken,
@@ -276,7 +277,7 @@ export function createAuth<UserModel extends AnyUser>({
         logger.error(error);
         /* v8 ignore next -- @preserve */
         if (error instanceof InvalidToken) {
-          if (req.accepts('html')) {
+          if (prefersHtml(req)) {
             return res.redirect(loginUrl);
           }
           return next(Unauthorized('Invalid token', { cause: error }));
@@ -307,14 +308,14 @@ export function createAuth<UserModel extends AnyUser>({
         logger.error(error);
 
         if (error instanceof PermissionDenied) {
-          if (req.accepts('html')) {
+          if (prefersHtml(req)) {
             return res.redirect(loginUrl);
           }
           return next(Forbidden('Permission denied', { cause: error }));
         }
         /* v8 ignore next -- @preserve */
         if (error instanceof InvalidToken) {
-          if (req.accepts('html')) {
+          if (prefersHtml(req)) {
             return res.redirect(loginUrl);
           }
           return next(
