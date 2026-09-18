@@ -14,7 +14,7 @@ export function writeChunk(
   // If we're already draining, just enqueue.
   if (state.draining) {
     if (state.queue.length >= state.maxQueue) {
-      // Drop the oldest chunk to keep memory bounded.
+      // Queue entries are atomic: callers should enqueue complete protocol units.
       state.queue.shift();
     }
     state.queue.push(chunk);

@@ -92,8 +92,7 @@ export function createEventStream<
           try {
             /* v8 ignore next -- @preserve */
             if (!res.writableEnded) {
-              writeChunk(res, 'event: heartbeat\n', state);
-              writeChunk(res, 'data: ping\n\n', state);
+              writeChunk(res, 'event: heartbeat\ndata: ping\n\n', state);
             }
           } catch (error: any) {
             /* v8 ignore next -- @preserve */
@@ -115,11 +114,8 @@ export function createEventStream<
               /* v8 ignore next -- @preserve */
               if (!res.writableEnded) {
                 const id = getIdFromMessage?.(value);
-                if (id) {
-                  writeChunk(res, `id: ${id}\n`, state);
-                }
-                writeChunk(res, 'event: data\n', state);
-                writeChunk(res, `data: ${JSON.stringify(value)}\n\n`, state);
+                const event = `${id ? `id: ${id}\n` : ''}event: data\ndata: ${JSON.stringify(value)}\n\n`;
+                writeChunk(res, event, state);
               }
             });
           } catch (error: any) {
@@ -177,8 +173,7 @@ export function createEventStream<
 
           /* v8 ignore next -- @preserve */
           if (!res.writableEnded) {
-            writeChunk(res, 'event: close\n', state);
-            writeChunk(res, 'data: shutdown\n\n', state);
+            writeChunk(res, 'event: close\ndata: shutdown\n\n', state);
             res.end();
           }
 

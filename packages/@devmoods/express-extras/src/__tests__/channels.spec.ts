@@ -1,7 +1,13 @@
+import { EventEmitter } from 'node:events';
+
 import { type } from 'arktype';
 import express from 'express';
 
-import { createEventStream, RedisEventStreamBackend } from '../channels.js';
+import {
+  createEventStream,
+  type EventStreamBackend,
+  RedisEventStreamBackend,
+} from '../channels.js';
 import { createRedis } from '../redis.js';
 import { delay } from '../utils.js';
 import { createTestClient, type TestClient } from '../vitest/index.js';
@@ -153,6 +159,68 @@ test('createEventStream heartbeat', async () => {
   await client.close();
   await eventStream.close();
   await redis.close();
+});
+
+test('createEventStream drops complete events during backpressure', async () => {
+  let listener: (message: string) => void = () => {};
+  const backend: EventStreamBackend = {
+    publish: async (_channel, message) => {
+      listener(message);
+      return 1;
+    },
+    createSubscriber: async () => ({
+      subscribe: async (_channels, messageListener) => {
+        listener = messageListener;
+      },
+      close: vi.fn(),
+    }),
+  };
+  const schema = type({ id: 'number', type: "'A'" });
+  const eventStream = createEventStream(backend, { schema });
+  const handler = eventStream.sse({ channels: () => ['test'] });
+
+  let backpressured = true;
+  const chunks: string[] = [];
+  const response = Object.assign(new EventEmitter(), {
+    writableEnded: false,
+    writeHead: vi.fn(),
+    write: vi.fn((chunk: string) => {
+      chunks.push(chunk);
+      return !backpressured;
+    }),
+    end: vi.fn(),
+  });
+  const request = Object.assign(new EventEmitter(), {
+    socket: new EventEmitter(),
+  });
+
+  await handler(request as any, response as any, vi.fn());
+  for (let id = 0; id < 1002; id++) {
+    await eventStream.publish('test', { id, type: 'A' });
+  }
+
+  backpressured = false;
+  response.emit('drain');
+  await eventStream.close();
+
+  const events = chunks
+    .join('')
+    .split('\n\n')
+    .filter((event) => event.includes('event: data'))
+    .map((event) =>
+      Object.fromEntries(
+        event.split('\n').map((line) => line.split(/: (.*)/s).slice(0, 2)),
+      ),
+    );
+
+  expect(events).toHaveLength(1000);
+  expect(events.map((event) => Number(event.id))).toEqual(
+    Array.from({ length: 1000 }, (_, index) => index + 2),
+  );
+  for (const event of events) {
+    expect(event.event).toBe('data');
+    expect(JSON.parse(event.data).id).toBe(Number(event.id));
+  }
 });
 
 const startTestStream = async (client: TestClient, timeout: number) => {
