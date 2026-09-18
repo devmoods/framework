@@ -1,5 +1,6 @@
 import * as crypto from 'node:crypto';
 
+import { config } from '@devmoods/config';
 import express from 'express';
 
 import {
@@ -11,6 +12,7 @@ import {
   hashPassword,
   RedisTokenStorage,
   MemoryTokenStorage,
+  TokenStorage,
   type AnyUser,
   type AuthProvider,
 } from '../auth.js';
@@ -20,6 +22,63 @@ import { after, before, route } from '../middleware.js';
 import { createRedis } from '../redis.js';
 import { jsonSchema } from '../validate.js';
 import { createTestClient } from '../vitest/index.js';
+
+test('explicit token refresh creates one replacement session', async () => {
+  class TrackingTokenStorage extends TokenStorage {
+    tokens = new Map<string, string>();
+    set = vi.fn(async (token: string, userId: string) => {
+      this.tokens.set(token, userId);
+    });
+    get = vi.fn(async (token: string) => this.tokens.get(token) ?? null);
+    invalidate = vi.fn(async (token: string) => {
+      this.tokens.delete(token);
+    });
+  }
+
+  const tokenStorage = new TrackingTokenStorage();
+  const auth = createAuth({
+    getUserById: async (id) => ({ id }),
+    filterUser: (user) => user,
+    tokenStorage,
+    providers: [],
+  });
+  const app = impress();
+  app.use(before({ auth }));
+  app.use('/auth', auth.createRouter());
+  app.use(after());
+  app.use(errorHandler());
+
+  vi.useFakeTimers({
+    now: Date.now() - Math.floor(config.AUTH_TOKEN_EXPIRES * 0.8) * 1000,
+  });
+  const { token: expiringToken } = await createAccessToken({ uid: '1' });
+  vi.useRealTimers();
+
+  const expiringSessionId = crypto
+    .createHash('sha256')
+    .update(expiringToken)
+    .digest('hex');
+  await tokenStorage.set(expiringSessionId, '1');
+  tokenStorage.set.mockClear();
+
+  const client = await createTestClient(app);
+  const response = await client.post<{ token: string }>('/auth/token/refresh', {
+    headers: { Authorization: `Bearer ${expiringToken}` },
+  });
+
+  expect(response).toMatchResponse(200, {
+    token: expect.any(String),
+    user: { id: '1' },
+  });
+  expect(tokenStorage.set).toHaveBeenCalledOnce();
+  expect(tokenStorage.tokens.size).toBe(1);
+  expect(tokenStorage.tokens.has(expiringSessionId)).toBe(false);
+  const replacementSessionId = crypto
+    .createHash('sha256')
+    .update(response.jsonData!.token)
+    .digest('hex');
+  expect(tokenStorage.tokens.get(replacementSessionId)).toBe('1');
+});
 
 test.each(['application/json', 'text/html'])(
   'auth provider api accept:%s',

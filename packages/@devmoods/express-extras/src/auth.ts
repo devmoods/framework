@@ -193,16 +193,21 @@ export function createAuth<UserModel extends AnyUser>({
       async () => 200,
     );
 
-    router.post('/token/refresh', {}, middleware(false), async (req, res) => {
-      const user = useCurrentUser()!;
-      if (!user) {
-        setAccessTokenCookie(res, null);
-        return { token: null, user: null };
-      }
-      const { token } = await providerContext.login(req, res, user, true);
-      logger.info('refreshed token');
-      return { token, user: filterUser(user) };
-    });
+    router.post(
+      '/token/refresh',
+      {},
+      middleware({ authenticate: false, refresh: false }),
+      async (req, res) => {
+        const user = useCurrentUser()!;
+        if (!user) {
+          setAccessTokenCookie(res, null);
+          return { token: null, user: null };
+        }
+        const { token } = await providerContext.login(req, res, user, true);
+        logger.info('refreshed token');
+        return { token, user: filterUser(user) };
+      },
+    );
 
     for (const provider of providers) {
       provider.setupRoutes(router, providerContext);
@@ -215,9 +220,12 @@ export function createAuth<UserModel extends AnyUser>({
     options: AuthMiddlewareOptions<UserModel> = {},
   ): RequestHandler {
     let authenticate = true;
+    let refresh = true;
     if (typeof options === 'boolean') {
       authenticate = options;
-      options = {};
+    } else {
+      authenticate = options.authenticate ?? true;
+      refresh = options.refresh ?? true;
     }
     return async function authenticationMiddleware(req, res, next) {
       try {
@@ -265,7 +273,7 @@ export function createAuth<UserModel extends AnyUser>({
         const shouldRefresh = remainingMs < tokenLifetimeMs * 0.25;
 
         /* v8 ignore next -- @preserve */
-        if (shouldRefresh) {
+        if (refresh && shouldRefresh) {
           await providerContext.login(req, res, user, true);
         }
 

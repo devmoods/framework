@@ -90,4 +90,9 @@ export type AuthIsAllowedFn<UserModel extends AnyUser> = (
 ) => Promise<boolean> | boolean;
 
 // oxlint-disable-next-line @typescript-eslint/no-unused-vars
-export type AuthMiddlewareOptions<UserModel extends AnyUser> = false | {};
+export type AuthMiddlewareOptions<UserModel extends AnyUser> =
+  | false
+  | {
+      authenticate?: boolean;
+      refresh?: boolean;
+    };
