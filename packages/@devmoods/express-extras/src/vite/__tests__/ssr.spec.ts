@@ -87,6 +87,28 @@ test('createSsrMiddleware(getInitialData=undefined)', async () => {
   expect(await response.text()).toContain('Hello World');
 });
 
+test.each([true, false])(
+  'createSsrMiddleware handles null context values (%s)',
+  async (useDevServer) => {
+    const middleware = await createSsrMiddleware({
+      root: path.join(process.cwd(), 'src', 'vite', '__tests__', 'fixtures'),
+      getInitialData: async () => ({ nullMetadata: true }),
+      useDevServer,
+    });
+
+    const app = express();
+    app.use(before());
+    app.use(middleware);
+    app.use(after());
+
+    const client = await createTestClient(app);
+    const response = await client.get('/');
+
+    expect(response.status).toEqual(200);
+    expect(await response.text()).toContain('<title></title>');
+  },
+);
+
 test('replaceSsrPlaceholders()', () => {
   const template = `
     <html>

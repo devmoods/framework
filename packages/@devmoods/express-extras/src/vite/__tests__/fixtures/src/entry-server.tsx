@@ -9,6 +9,13 @@ export async function render(req: Request, options: SsrRenderOptions) {
     throw new Response('redirect', { status: 302 });
   }
 
+  if ((initialData as any).nullMetadata) {
+    return {
+      html: '<title>{{ ssr-title }}</title>',
+      context: { title: null },
+    };
+  }
+
   const html = renderToString(
     <html lang="en">
       <head>
