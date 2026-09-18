@@ -197,7 +197,6 @@ export function createExpressServer(
     }
 
     stopping = true;
-    removeSignalHandlers();
     const timer = startTimer();
 
     try {
@@ -211,11 +210,13 @@ export function createExpressServer(
         gracefully,
       });
       await options.afterShutdown?.();
+      removeSignalHandlers();
       process.exit(0);
     } catch (error: any) {
       logger.error(error, 'error during shutdown', {
         duration: timer.getDuration(),
       });
+      removeSignalHandlers();
       process.exit(1);
     }
   }
