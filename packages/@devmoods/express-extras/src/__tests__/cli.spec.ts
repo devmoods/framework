@@ -19,10 +19,17 @@ test('CLI', () => {
 
 test('CLI.wrap', async () => {
   const cli = new CLI({ printStackTraces: true });
+  const exitCode = process.exitCode;
 
-  await cli.wrap(() => {})();
+  try {
+    await cli.wrap(() => {})();
 
-  await cli.wrap(() => {
-    throw new Error('test');
-  })();
+    await cli.wrap(() => {
+      throw new Error('test');
+    })();
+
+    expect(process.exitCode).toBe(1);
+  } finally {
+    process.exitCode = exitCode;
+  }
 });
