@@ -6,7 +6,6 @@ import { mergeConfig, defineConfig } from 'vite';
 export default mergeConfig(
   defineViteConfig({
     ssr: false,
-    reactCompiler: true,
   }),
   defineConfig({
     build: {

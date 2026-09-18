@@ -16,7 +16,6 @@ export function defineViteConfig({
   analyze = readEnv.boolean('VITE_ANALYZE', false),
 }: {
   base?: string;
-  reactCompiler?: boolean;
   ssr?: boolean;
   analyze?: boolean;
 }): UserConfig {
