@@ -96,6 +96,48 @@ test('createExpressServer', async () => {
   await server.stop();
 });
 
+test('createExpressServer releases signal handlers when stopped', async () => {
+  const sigtermListeners = process.listenerCount('SIGTERM');
+  const sigintListeners = process.listenerCount('SIGINT');
+  const server = createExpressServer(express());
+
+  expect(process.listenerCount('SIGTERM')).toEqual(sigtermListeners + 1);
+  expect(process.listenerCount('SIGINT')).toEqual(sigintListeners + 1);
+
+  await server.start();
+  await server.stop();
+
+  expect(process.listenerCount('SIGTERM')).toEqual(sigtermListeners);
+  expect(process.listenerCount('SIGINT')).toEqual(sigintListeners);
+});
+
+test('createExpressServer preserves signal handlers during shutdown', async () => {
+  vi.spyOn(process, 'exit').mockImplementation((code) => {
+    return code as never;
+  });
+
+  const sigtermListeners = process.listenerCount('SIGTERM');
+  const sigintListeners = process.listenerCount('SIGINT');
+  const beforeShutdown = vi.fn(async () => {
+    expect(process.listenerCount('SIGTERM')).toEqual(sigtermListeners + 1);
+    expect(process.listenerCount('SIGINT')).toEqual(sigintListeners + 1);
+
+    await server.terminate();
+
+    expect(process.listenerCount('SIGTERM')).toEqual(sigtermListeners + 1);
+    expect(process.listenerCount('SIGINT')).toEqual(sigintListeners + 1);
+  });
+  const server = createExpressServer(express(), { beforeShutdown });
+
+  await server.start();
+  await server.terminate();
+
+  expect(beforeShutdown).toHaveBeenCalledOnce();
+  expect(process.exit).toHaveBeenCalledWith(0);
+  expect(process.listenerCount('SIGTERM')).toEqual(sigtermListeners);
+  expect(process.listenerCount('SIGINT')).toEqual(sigintListeners);
+});
+
 test('stoppable.close', async () => {
   const server = http.createServer((req, res) =>
     res.setHeader('content-type', 'text/plain').end('hello'),

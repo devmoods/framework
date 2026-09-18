@@ -183,6 +183,13 @@ export function createExpressServer(
   }
 
   let stopping = false;
+  const signals = ['SIGTERM', 'SIGINT'] as const;
+
+  function removeSignalHandlers() {
+    for (const signal of signals) {
+      process.off(signal, onSignal);
+    }
+  }
 
   async function onSignal(signal: string) {
     if (stopping) {
@@ -203,16 +210,18 @@ export function createExpressServer(
         gracefully,
       });
       await options.afterShutdown?.();
+      removeSignalHandlers();
       process.exit(0);
     } catch (error: any) {
       logger.error(error, 'error during shutdown', {
         duration: timer.getDuration(),
       });
+      removeSignalHandlers();
       process.exit(1);
     }
   }
 
-  for (const signal of ['SIGTERM', 'SIGINT']) {
+  for (const signal of signals) {
     process.on(signal, onSignal);
   }
 
@@ -276,8 +285,12 @@ export function createExpressServer(
     });
   };
 
-  enhanced.stop = () => {
-    return ctl.stop();
+  enhanced.stop = async () => {
+    try {
+      return await ctl.stop();
+    } finally {
+      removeSignalHandlers();
+    }
   };
 
   enhanced.terminate = function terminate() {
