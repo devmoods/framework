@@ -56,8 +56,8 @@ Examples:
   - `verbatimModuleSyntax: true`
   - `rewriteRelativeImportExtensions: true`
 - Prefer valid ESM imports with explicit relative paths/extensions when needed.
-- The repo targets modern Node. CI runs on Node `24.x` and `25.x`.
-- `@devmoods/express-extras`, `@devmoods/postgres`, and related packages declare `node >=20 <26`.
+- The repo targets modern Node. CI runs on Node `24.x`, `25.x`, and `26.x`.
+- `@devmoods/express-extras`, `@devmoods/postgres`, and related packages declare `node >=20 <27`.
 
 ## Testing and services
 
