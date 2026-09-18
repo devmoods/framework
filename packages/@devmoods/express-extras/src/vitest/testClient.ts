@@ -103,10 +103,22 @@ export async function createTestClient(
   };
   delete_.intercept = fetch.intercept;
 
-  const close = async () => {
-    if (started) {
-      server.close();
+  let closePromise: Promise<void> | undefined;
+  const close = () => {
+    if (!started) {
+      return Promise.resolve();
     }
+
+    closePromise ??= new Promise<void>((resolve, reject) => {
+      server.close((error) => {
+        if (error) {
+          reject(error);
+        } else {
+          resolve();
+        }
+      });
+    });
+    return closePromise;
   };
 
   return {
