@@ -147,3 +147,44 @@ test('faktory fail to submit job', async () => {
   await expect(ping.delay({})).rejects.toThrow('Failed to connect');
   expect(fn).not.toHaveBeenCalled();
 });
+
+test('faktory closes the client when job submission fails', async () => {
+  const pushError = new Error('Failed to push');
+  const close = vi.fn().mockRejectedValue(new Error('Failed to close'));
+  const push = vi.fn().mockRejectedValue(pushError);
+  const jobs = createJobs({
+    queues: ['test'],
+    faktory: () =>
+      ({
+        connect: vi.fn().mockResolvedValue({
+          job: vi.fn().mockReturnValue({ push }),
+          close,
+        }),
+      }) as unknown as FaktoryControl,
+  });
+
+  const ping = jobs.job(function ping() {});
+
+  await expect(ping.delay({})).rejects.toBe(pushError);
+  expect(close).toHaveBeenCalledOnce();
+});
+
+test('faktory reports a client close failure after job submission', async () => {
+  const closeError = new Error('Failed to close');
+  const close = vi.fn().mockRejectedValue(closeError);
+  const jobs = createJobs({
+    queues: ['test'],
+    faktory: () =>
+      ({
+        connect: vi.fn().mockResolvedValue({
+          job: vi.fn().mockReturnValue({ push: vi.fn() }),
+          close,
+        }),
+      }) as unknown as FaktoryControl,
+  });
+
+  const ping = jobs.job(function ping() {});
+
+  await expect(ping.delay({})).rejects.toBe(closeError);
+  expect(close).toHaveBeenCalledOnce();
+});

@@ -60,21 +60,47 @@ export function createJobs<
       options,
       async delay(args?: Parameters<JobFn<Arguments, GlobalContext>>[0]) {
         const jid = randomUUID();
+        let client: Awaited<ReturnType<typeof faktory.connect>> | undefined;
+        let enqueueFailed = false;
+        let enqueueError: any;
+        let closeFailed = false;
+        let closeError: any;
         try {
-          const client = await faktory.connect();
+          client = await faktory.connect();
           const j = client.job(jobName, args);
           j.jid = jid;
           j.queue = options.queue || queues[0];
           Object.assign(j, options);
           await j.push();
-          await client.close();
         } catch (error: any) {
+          enqueueFailed = true;
+          enqueueError = error;
           logger.error(error, 'failed to create job', {
             jobId: jid,
             jobName,
             args: JSON.stringify(args),
           });
-          throw error;
+        } finally {
+          if (client) {
+            try {
+              await client.close();
+            } catch (error: any) {
+              closeFailed = true;
+              closeError = error;
+            }
+          }
+        }
+        if (closeFailed) {
+          logger.error(closeError, 'failed to close faktory client', {
+            jobId: jid,
+            jobName,
+          });
+        }
+        if (enqueueFailed) {
+          throw enqueueError;
+        }
+        if (closeFailed) {
+          throw closeError;
         }
         return jid;
       },
