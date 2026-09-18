@@ -183,6 +183,13 @@ export function createExpressServer(
   }
 
   let stopping = false;
+  const signals = ['SIGTERM', 'SIGINT'] as const;
+
+  function removeSignalHandlers() {
+    for (const signal of signals) {
+      process.off(signal, onSignal);
+    }
+  }
 
   async function onSignal(signal: string) {
     if (stopping) {
@@ -190,6 +197,7 @@ export function createExpressServer(
     }
 
     stopping = true;
+    removeSignalHandlers();
     const timer = startTimer();
 
     try {
@@ -212,7 +220,7 @@ export function createExpressServer(
     }
   }
 
-  for (const signal of ['SIGTERM', 'SIGINT']) {
+  for (const signal of signals) {
     process.on(signal, onSignal);
   }
 
@@ -276,8 +284,12 @@ export function createExpressServer(
     });
   };
 
-  enhanced.stop = () => {
-    return ctl.stop();
+  enhanced.stop = async () => {
+    try {
+      return await ctl.stop();
+    } finally {
+      removeSignalHandlers();
+    }
   };
 
   enhanced.terminate = function terminate() {
