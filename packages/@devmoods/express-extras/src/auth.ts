@@ -134,7 +134,7 @@ export function createAuth<UserModel extends AnyUser>({
     if (token) {
       try {
         await tokenStorage.invalidate(sha256(token));
-      } catch (error) {
+      } catch (error: any) {
         logger.error(error, 'could not invalidate access token');
       }
       setAccessTokenCookie(res, null);
