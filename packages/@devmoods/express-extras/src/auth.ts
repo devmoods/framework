@@ -132,11 +132,7 @@ export function createAuth<UserModel extends AnyUser>({
   const logout = async (req: Request, res: Response) => {
     const token = extractAccessTokenFromRequest(req);
     if (token) {
-      try {
-        await tokenStorage.invalidate(sha256(token));
-      } catch (error: any) {
-        logger.error(error, 'could not invalidate access token');
-      }
+      await tokenStorage.invalidate(sha256(token));
       setAccessTokenCookie(res, null);
     }
   };

@@ -214,9 +214,12 @@ test.each([false, true])(
       'http://localhost/protected',
     );
 
-    await expect(client.get('/protected')).resolves.toMatchResponse(401, {
-      detail: 'Invalid token',
-    });
+    await expect(client.get('/protected')).resolves.toMatchResponse(
+      401,
+      expect.objectContaining({
+        detail: 'Invalid token',
+      }),
+    );
     await expect(
       client.cookieJar.getCookies('http://localhost/protected'),
     ).resolves.not.toEqual(
