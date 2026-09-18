@@ -199,7 +199,10 @@ test.each([false, true])(
 
     const app = impress();
     app.use(before({ auth }));
-    app.get('/protected', route(() => 200));
+    app.get(
+      '/protected',
+      route(() => 200),
+    );
     app.use(after());
     app.use(errorHandler());
 
