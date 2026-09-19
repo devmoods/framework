@@ -197,6 +197,7 @@ test.each([
 
     expect(next).toHaveBeenCalledWith(error);
     expect(close).toHaveBeenCalledOnce();
+    expectStreamListenersRemoved(request, response);
     expect(vi.getTimerCount()).toBe(0);
   } finally {
     vi.useRealTimers();
@@ -232,6 +233,7 @@ test('createEventStream closes a subscriber created after client abort', async (
     expect(subscribe).not.toHaveBeenCalled();
     expect(response.writeHead).not.toHaveBeenCalled();
     expect(next).not.toHaveBeenCalled();
+    expectStreamListenersRemoved(request, response);
     expect(vi.getTimerCount()).toBe(0);
   } finally {
     vi.useRealTimers();
@@ -270,6 +272,7 @@ test('createEventStream cleans up when client aborts during channel resolution',
     expect(subscribe).not.toHaveBeenCalled();
     expect(response.writeHead).not.toHaveBeenCalled();
     expect(next).not.toHaveBeenCalled();
+    expectStreamListenersRemoved(request, response);
     expect(vi.getTimerCount()).toBe(0);
   } finally {
     vi.useRealTimers();
@@ -307,6 +310,7 @@ test('createEventStream cleans up when client aborts during subscribe', async ()
     expect(close).toHaveBeenCalledOnce();
     expect(response.writeHead).not.toHaveBeenCalled();
     expect(next).not.toHaveBeenCalled();
+    expectStreamListenersRemoved(request, response);
     expect(vi.getTimerCount()).toBe(0);
   } finally {
     vi.useRealTimers();
@@ -386,6 +390,16 @@ const createMockStream = () => {
     socket: new EventEmitter(),
   });
   return { request, response };
+};
+
+const expectStreamListenersRemoved = (
+  request: EventEmitter & { socket: EventEmitter },
+  response: EventEmitter,
+) => {
+  expect(response.listenerCount('close')).toBe(0);
+  expect(response.listenerCount('finish')).toBe(0);
+  expect(request.listenerCount('aborted')).toBe(0);
+  expect(request.socket.listenerCount('error')).toBe(0);
 };
 
 const startTestStream = async (client: TestClient, timeout: number) => {

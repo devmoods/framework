@@ -137,6 +137,10 @@ export function createEventStream<
       };
 
       const cleanup = () => {
+        res.off('close', cleanup);
+        res.off('finish', cleanup);
+        req.off('aborted', cleanup);
+        req.socket.off('error', cleanup);
         subscribers.delete(gracefulClose);
         close();
       };
