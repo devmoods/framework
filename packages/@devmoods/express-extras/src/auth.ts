@@ -110,22 +110,27 @@ export function createAuth<UserModel extends AnyUser>({
 
     await tokenStorage.set(sessionId, String(user.id), accessToken.expiresIn);
 
+    try {
+      if (!isRefresh) {
+        await onUserLoggedIn?.(user, {
+          /* v8 ignore start -- @preserve */
+          ip: req.ip ?? '',
+          userAgent: req.headers['user-agent'] ?? '',
+          /* v8 ignore end -- @preserve */
+          sessionId,
+        });
+      }
+    } catch (error) {
+      await tokenStorage.invalidate(sessionId);
+      throw error;
+    }
+
     if (previousSessionId && previousSessionId !== sessionId) {
       await tokenStorage.invalidate(previousSessionId);
     }
 
     setAccessTokenCookie(res, accessToken.token);
     setCurrentUser(user);
-
-    if (!isRefresh) {
-      await onUserLoggedIn?.(user, {
-        /* v8 ignore start -- @preserve */
-        ip: req.ip ?? '',
-        userAgent: req.headers['user-agent'] ?? '',
-        /* v8 ignore end -- @preserve */
-        sessionId,
-      });
-    }
 
     return accessToken;
   };

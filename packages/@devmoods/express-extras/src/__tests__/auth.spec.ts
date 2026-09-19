@@ -144,6 +144,45 @@ test.each(['application/json', 'text/html', '*/*'])(
   },
 );
 
+test('failed onUserLoggedIn hook rolls back the session', async () => {
+  const user = { id: '1' };
+  const tokenStorage = new MemoryTokenStorage();
+  const invalidate = vi.spyOn(tokenStorage, 'invalidate');
+
+  const provider: AuthProvider<typeof user> = {
+    setupRoutes(router, context) {
+      router.post('/login', {}, (req, res) => context.login(req, res, user));
+    },
+  };
+
+  const auth = createAuth({
+    getUserById: async () => user,
+    filterUser: (value) => value,
+    tokenStorage,
+    providers: [provider],
+    onUserLoggedIn: async () => {
+      throw new Error('post-login hook failed');
+    },
+  });
+
+  const app = impress();
+  app.use(before({ auth }));
+  app.use('/auth', auth.createRouter());
+  app.use(after());
+  app.use(errorHandler());
+
+  const client = await createTestClient(app);
+
+  await expect(client.post('/auth/login')).resolves.toMatchResponse(500);
+  expect(invalidate).toHaveBeenCalledOnce();
+
+  const [sessionId] = invalidate.mock.calls[0]!;
+  await expect(tokenStorage.get(sessionId)).resolves.toBeNull();
+  const cookies = await client.cookieJar.getCookies('http://localhost');
+  expect(cookies.some((cookie) => cookie.key === 'access_token')).toBe(false);
+  await expect(client.get('/auth/me')).resolves.toMatchResponse(401);
+});
+
 test('createAccessToken()', async () => {
   vi.useFakeTimers();
   const first = await createAccessToken({});
