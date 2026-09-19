@@ -73,6 +73,47 @@ test('cache.wrap', async () => {
   expect(fn).toHaveBeenCalledTimes(1);
 });
 
+test.each([null, undefined])(
+  'cache memory caches a %s result',
+  async (result) => {
+    const cache = createCache(createMemoryCacheAdapter());
+    const wrappedFn = vi.fn(async () => result);
+    const decoratedFn = cache.decorate({ key: 'decorated' }, wrappedFn);
+
+    expect(await cache.wrap('wrapped', null, wrappedFn)).toBe(result);
+    expect(await cache.wrap('wrapped', null, wrappedFn)).toBe(result);
+    expect(await decoratedFn()).toBe(result);
+    expect(await decoratedFn()).toBe(result);
+
+    expect(wrappedFn).toHaveBeenCalledTimes(2);
+  },
+);
+
+test.each([null, undefined])(
+  'cache redis caches a %s result',
+  async (result) => {
+    const redis = createRedis();
+    await redis.connect();
+
+    const cache = createCache(createRedisCacheAdapter(redis));
+    const wrappedFn = vi.fn(async () => result);
+    const decoratedFn = cache.decorate({ key: 'decorated-nullish' }, wrappedFn);
+
+    try {
+      await cache.clear();
+      expect(await cache.wrap('wrapped-nullish', null, wrappedFn)).toBe(result);
+      expect(await cache.wrap('wrapped-nullish', null, wrappedFn)).toBe(result);
+      expect(await decoratedFn()).toBe(result);
+      expect(await decoratedFn()).toBe(result);
+
+      expect(wrappedFn).toHaveBeenCalledTimes(2);
+    } finally {
+      await cache.clear();
+      await redis.close();
+    }
+  },
+);
+
 test('cache memory evicts least recently used entries when maxSize is exceeded', async () => {
   const cache = createCache(createMemoryCacheAdapter({ maxSize: 2 }));
 

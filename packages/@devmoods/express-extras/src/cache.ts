@@ -5,6 +5,7 @@ import { config } from '@devmoods/config';
 import { type RedisClient } from './redis.js';
 
 const MAX_CACHE_KEY_SIZE_BYTES = 256;
+const SERIALIZED_UNDEFINED = '@devmoods/express-extras/cache:undefined';
 
 export interface CacheOptions {
   key?: string;
@@ -13,6 +14,7 @@ export interface CacheOptions {
 
 export abstract class CacheAdapter {
   abstract get(key: string): Promise<any>;
+  abstract has(key: string): Promise<boolean>;
   abstract set(
     key: string,
     value: any,
@@ -49,11 +51,19 @@ export class RedisCacheAdapter extends CacheAdapter {
     if (value == null) {
       return null;
     }
+    if (value === SERIALIZED_UNDEFINED) {
+      return undefined;
+    }
     return JSON.parse(value);
   }
 
+  async has(key: string) {
+    return (await this.redis.exists(this.withKeyPrefix(key))) > 0;
+  }
+
   async set(key: string, value: unknown, expires?: number | null) {
-    const serializedValue = JSON.stringify(value);
+    const serializedValue =
+      value === undefined ? SERIALIZED_UNDEFINED : JSON.stringify(value);
 
     if (expires == null) {
       await this.redis.set(this.withKeyPrefix(key), serializedValue);
@@ -127,6 +137,21 @@ export class MemoryCacheAdapter extends CacheAdapter {
     return value;
   }
 
+  async has(key: string) {
+    const entry = this.#cache.get(key);
+    if (entry == null) {
+      return false;
+    }
+
+    const [, expires] = entry;
+    if (expires != null && Date.now() >= expires) {
+      this.#cache.delete(key);
+      return false;
+    }
+
+    return true;
+  }
+
   async set(key: string, value: unknown, expires?: number) {
     this.#cache.delete(key);
     this.#cache.set(key, [
@@ -178,7 +203,7 @@ export function createCache(adapter: CacheAdapter) {
 
     const cachedValue = await adapter.get(key);
 
-    if (cachedValue != null) {
+    if (cachedValue != null || (await adapter.has(key))) {
       return cachedValue;
     }
 
@@ -210,7 +235,7 @@ export function createCache(adapter: CacheAdapter) {
       const cacheKey = getCacheKey(...args);
       const cachedValue = await adapter.get(cacheKey);
 
-      if (cachedValue != null) {
+      if (cachedValue != null || (await adapter.has(cacheKey))) {
         return cachedValue;
       }
 
