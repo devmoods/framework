@@ -28,6 +28,7 @@ Run these from the repo root unless noted otherwise:
 - Build everything: `pnpm run build`
 - Lint everything: `pnpm run lint`
 - Test everything: `pnpm run test`
+  - Make sure the test `--coverage` is always 100%. The CI will FAIL if not.
 - Format repo: `pnpm run format`
 - Start example app in watch mode: `pnpm run start`
 - Start example worker: `pnpm run start:worker`
