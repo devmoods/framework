@@ -108,6 +108,7 @@ export function createEventStream<
 
       const close = () => {
         if (closed) {
+          closeSubscriber();
           return;
         }
         closed = true;

@@ -203,6 +203,79 @@ test.each([
   }
 });
 
+test('createEventStream closes a subscriber created after client abort', async () => {
+  vi.useFakeTimers();
+  let finishCreateSubscriber: (() => void) | undefined;
+  const close = vi.fn();
+  const subscribe = vi.fn();
+  const backend: EventStreamBackend = {
+    publish: vi.fn(),
+    createSubscriber: () =>
+      new Promise((resolve) => {
+        finishCreateSubscriber = () => resolve({ subscribe, close });
+      }),
+  };
+  const eventStream = createEventStream(backend, {
+    schema: type({ type: "'A'" }),
+  });
+  const handler = eventStream.sse({ channels: () => ['test'] });
+  const { request, response } = createMockStream();
+  const next = vi.fn();
+
+  try {
+    const handling = handler(request as any, response as any, next);
+    request.emit('aborted');
+    finishCreateSubscriber!();
+    await handling;
+
+    expect(close).toHaveBeenCalledOnce();
+    expect(subscribe).not.toHaveBeenCalled();
+    expect(response.writeHead).not.toHaveBeenCalled();
+    expect(next).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test('createEventStream cleans up when client aborts during channel resolution', async () => {
+  vi.useFakeTimers();
+  let finishChannels: (() => void) | undefined;
+  const close = vi.fn();
+  const subscribe = vi.fn();
+  const backend: EventStreamBackend = {
+    publish: vi.fn(),
+    createSubscriber: async () => ({ subscribe, close }),
+  };
+  const eventStream = createEventStream(backend, {
+    schema: type({ type: "'A'" }),
+  });
+  const handler = eventStream.sse({
+    channels: () =>
+      new Promise((resolve) => {
+        finishChannels = () => resolve(['test']);
+      }),
+  });
+  const { request, response } = createMockStream();
+  const next = vi.fn();
+
+  try {
+    const handling = handler(request as any, response as any, next);
+    await vi.waitFor(() => expect(finishChannels).toBeTypeOf('function'));
+    request.emit('aborted');
+    finishChannels!();
+    await handling;
+
+    expect(close).toHaveBeenCalledOnce();
+    expect(subscribe).not.toHaveBeenCalled();
+    expect(response.writeHead).not.toHaveBeenCalled();
+    expect(next).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 test('createEventStream cleans up when client aborts during subscribe', async () => {
   vi.useFakeTimers();
   let finishSubscribe: (() => void) | undefined;
