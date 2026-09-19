@@ -85,10 +85,83 @@ export function createEventStream<
     any
   > => {
     return async (req, res, next) => {
-      try {
-        const subscriber = await backend.createSubscriber();
+      let subscriber: EventStreamSubscriber | undefined;
+      let subscriberClosed = false;
+      let heartbeat: ReturnType<typeof setInterval> | undefined;
+      let closed = false;
 
-        const heartbeat = setInterval(() => {
+      const state: ClientState = {
+        draining: false,
+        queue: [],
+        maxQueue: 1000,
+      };
+
+      const store = requestContext.getStore();
+
+      const closeSubscriber = () => {
+        if (!subscriber || subscriberClosed) {
+          return;
+        }
+        subscriberClosed = true;
+        subscriber.close();
+      };
+
+      const close = () => {
+        if (closed) {
+          closeSubscriber();
+          return;
+        }
+        closed = true;
+        requestContext.run(store!, () => {
+          logger.info('event stream close');
+          if (heartbeat) {
+            clearInterval(heartbeat);
+          }
+          closeSubscriber();
+        });
+      };
+
+      const gracefulClose = () => {
+        /* v8 ignore next -- @preserve */
+        if (closed) {
+          return;
+        }
+
+        /* v8 ignore next -- @preserve */
+        if (!res.writableEnded) {
+          writeChunk(res, 'event: close\ndata: shutdown\n\n', state);
+          res.end();
+        }
+
+        close();
+      };
+
+      const cleanup = () => {
+        res.off('close', cleanup);
+        res.off('finish', cleanup);
+        req.off('aborted', cleanup);
+        req.socket.off('error', cleanup);
+        subscribers.delete(gracefulClose);
+        close();
+      };
+
+      const isDisconnected = () =>
+        closed || req.aborted || res.destroyed || res.writableEnded;
+
+      subscribers.add(gracefulClose);
+      res.on('close', cleanup);
+      res.on('finish', cleanup);
+      req.on('aborted', cleanup);
+      req.socket.on('error', cleanup);
+
+      try {
+        subscriber = await backend.createSubscriber();
+        if (isDisconnected()) {
+          cleanup();
+          return;
+        }
+
+        heartbeat = setInterval(() => {
           try {
             /* v8 ignore next -- @preserve */
             if (!res.writableEnded) {
@@ -99,14 +172,6 @@ export function createEventStream<
             logger.error(error);
           }
         }, options.heartbeatInterval ?? 15000);
-
-        const state: ClientState = {
-          draining: false,
-          queue: [],
-          maxQueue: 1000,
-        };
-
-        const store = requestContext.getStore();
 
         const listener = (value: unknown) => {
           try {
@@ -125,6 +190,10 @@ export function createEventStream<
         };
 
         const _channels = await channels(req as any);
+        if (isDisconnected()) {
+          cleanup();
+          return;
+        }
         await subscriber.subscribe(_channels.map(withKeyPrefix), (message) => {
           let parsedMessage: unknown | undefined;
           try {
@@ -139,6 +208,10 @@ export function createEventStream<
             listener(parsedMessage);
           }
         });
+        if (isDisconnected()) {
+          cleanup();
+          return;
+        }
 
         logger.info('event stream subscribe', { channels: _channels });
 
@@ -151,49 +224,13 @@ export function createEventStream<
 
         res.writeHead(200, headers);
         writeChunk(res, 'retry: 10000\n', state);
-
-        let closed = false;
-        const close = () => {
-          if (closed) {
-            return;
-          }
-          closed = true;
-          requestContext.run(store!, () => {
-            logger.info('event stream close');
-            clearInterval(heartbeat);
-            subscriber.close();
-          });
-        };
-
-        const gracefulClose = () => {
-          /* v8 ignore next -- @preserve */
-          if (closed) {
-            return;
-          }
-
-          /* v8 ignore next -- @preserve */
-          if (!res.writableEnded) {
-            writeChunk(res, 'event: close\ndata: shutdown\n\n', state);
-            res.end();
-          }
-
-          close();
-        };
-
-        subscribers.add(gracefulClose);
-
-        const cleanup = () => {
-          subscribers.delete(gracefulClose);
-          close();
-        };
-
-        res.on('close', cleanup);
-        res.on('finish', cleanup);
-        req.on('aborted', cleanup);
-        req.socket.on('error', cleanup);
       } catch (error) {
+        const disconnected = isDisconnected();
+        cleanup();
         /* v8 ignore next -- @preserve */
-        next(error);
+        if (!disconnected) {
+          next(error);
+        }
       }
     };
   };

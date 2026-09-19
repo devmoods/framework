@@ -161,6 +161,162 @@ test('createEventStream heartbeat', async () => {
   await redis.close();
 });
 
+test.each([
+  ['channel resolution', new Error('channels failed')],
+  ['subscription', new Error('subscribe failed')],
+])('createEventStream cleans up after failed %s', async (failure, error) => {
+  vi.useFakeTimers();
+  const close = vi.fn();
+  const backend: EventStreamBackend = {
+    publish: vi.fn(),
+    createSubscriber: async () => ({
+      subscribe: async () => {
+        if (failure === 'subscription') {
+          throw error;
+        }
+      },
+      close,
+    }),
+  };
+  const eventStream = createEventStream(backend, {
+    schema: type({ type: "'A'" }),
+  });
+  const handler = eventStream.sse({
+    channels: () => {
+      if (failure === 'channel resolution') {
+        throw error;
+      }
+      return ['test'];
+    },
+  });
+  const { request, response } = createMockStream();
+  const next = vi.fn();
+
+  try {
+    await handler(request as any, response as any, next);
+
+    expect(next).toHaveBeenCalledWith(error);
+    expect(close).toHaveBeenCalledOnce();
+    expectStreamListenersRemoved(request, response);
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test('createEventStream closes a subscriber created after client abort', async () => {
+  vi.useFakeTimers();
+  let finishCreateSubscriber: (() => void) | undefined;
+  const close = vi.fn();
+  const subscribe = vi.fn();
+  const backend: EventStreamBackend = {
+    publish: vi.fn(),
+    createSubscriber: () =>
+      new Promise((resolve) => {
+        finishCreateSubscriber = () => resolve({ subscribe, close });
+      }),
+  };
+  const eventStream = createEventStream(backend, {
+    schema: type({ type: "'A'" }),
+  });
+  const handler = eventStream.sse({ channels: () => ['test'] });
+  const { request, response } = createMockStream();
+  const next = vi.fn();
+
+  try {
+    const handling = handler(request as any, response as any, next);
+    request.emit('aborted');
+    finishCreateSubscriber!();
+    await handling;
+
+    expect(close).toHaveBeenCalledOnce();
+    expect(subscribe).not.toHaveBeenCalled();
+    expect(response.writeHead).not.toHaveBeenCalled();
+    expect(next).not.toHaveBeenCalled();
+    expectStreamListenersRemoved(request, response);
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test('createEventStream cleans up when client aborts during channel resolution', async () => {
+  vi.useFakeTimers();
+  let finishChannels: (() => void) | undefined;
+  const close = vi.fn();
+  const subscribe = vi.fn();
+  const backend: EventStreamBackend = {
+    publish: vi.fn(),
+    createSubscriber: async () => ({ subscribe, close }),
+  };
+  const eventStream = createEventStream(backend, {
+    schema: type({ type: "'A'" }),
+  });
+  const handler = eventStream.sse({
+    channels: () =>
+      new Promise((resolve) => {
+        finishChannels = () => resolve(['test']);
+      }),
+  });
+  const { request, response } = createMockStream();
+  const next = vi.fn();
+
+  try {
+    const handling = handler(request as any, response as any, next);
+    await vi.waitFor(() => expect(finishChannels).toBeTypeOf('function'));
+    request.emit('aborted');
+    finishChannels!();
+    await handling;
+
+    expect(close).toHaveBeenCalledOnce();
+    expect(subscribe).not.toHaveBeenCalled();
+    expect(response.writeHead).not.toHaveBeenCalled();
+    expect(next).not.toHaveBeenCalled();
+    expectStreamListenersRemoved(request, response);
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test('createEventStream cleans up when client aborts during subscribe', async () => {
+  vi.useFakeTimers();
+  let finishSubscribe: (() => void) | undefined;
+  const close = vi.fn();
+  const subscribe = vi.fn(
+    () =>
+      new Promise<void>((resolve) => {
+        finishSubscribe = resolve;
+      }),
+  );
+  const backend: EventStreamBackend = {
+    publish: vi.fn(),
+    createSubscriber: async () => ({ subscribe, close }),
+  };
+  const eventStream = createEventStream(backend, {
+    schema: type({ type: "'A'" }),
+  });
+  const handler = eventStream.sse({ channels: () => ['test'] });
+  const { request, response } = createMockStream();
+  const next = vi.fn();
+
+  try {
+    const handling = handler(request as any, response as any, next);
+    await vi.waitFor(() => expect(subscribe).toHaveBeenCalledOnce());
+    request.emit('aborted');
+    finishSubscribe!();
+    await handling;
+
+    expect(close).toHaveBeenCalledOnce();
+    expect(response.writeHead).not.toHaveBeenCalled();
+    expect(next).not.toHaveBeenCalled();
+    expectStreamListenersRemoved(request, response);
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 test('createEventStream drops complete events during backpressure', async () => {
   let listener: (message: string) => void = () => {};
   const backend: EventStreamBackend = {
@@ -222,6 +378,29 @@ test('createEventStream drops complete events during backpressure', async () => 
     expect(JSON.parse(event.data).id).toBe(Number(event.id));
   }
 });
+
+const createMockStream = () => {
+  const response = Object.assign(new EventEmitter(), {
+    writableEnded: false,
+    writeHead: vi.fn(),
+    write: vi.fn(() => true),
+    end: vi.fn(),
+  });
+  const request = Object.assign(new EventEmitter(), {
+    socket: new EventEmitter(),
+  });
+  return { request, response };
+};
+
+const expectStreamListenersRemoved = (
+  request: EventEmitter & { socket: EventEmitter },
+  response: EventEmitter,
+) => {
+  expect(response.listenerCount('close')).toBe(0);
+  expect(response.listenerCount('finish')).toBe(0);
+  expect(request.listenerCount('aborted')).toBe(0);
+  expect(request.socket.listenerCount('error')).toBe(0);
+};
 
 const startTestStream = async (client: TestClient, timeout: number) => {
   const response = await client.fetch('/', { json: false });
