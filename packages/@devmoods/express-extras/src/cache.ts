@@ -5,7 +5,12 @@ import { config } from '@devmoods/config';
 import { type RedisClient } from './redis.js';
 
 const MAX_CACHE_KEY_SIZE_BYTES = 256;
-const SERIALIZED_UNDEFINED = '@devmoods/express-extras/cache:undefined';
+
+type CacheValue = {} | null;
+
+interface CacheEntry {
+  value: any;
+}
 
 export interface CacheOptions {
   key?: string;
@@ -14,10 +19,10 @@ export interface CacheOptions {
 
 export abstract class CacheAdapter {
   abstract get(key: string): Promise<any>;
-  abstract has(key: string): Promise<boolean>;
+  getEntry?(key: string): Promise<CacheEntry | null>;
   abstract set(
     key: string,
-    value: any,
+    value: CacheValue,
     expires?: number | null | undefined,
   ): Promise<void>;
   abstract clear(key?: string): Promise<void>;
@@ -47,23 +52,20 @@ export class RedisCacheAdapter extends CacheAdapter {
   }
 
   async get(key: string) {
+    const entry = await this.getEntry(key);
+    return entry == null ? null : entry.value;
+  }
+
+  async getEntry(key: string): Promise<CacheEntry | null> {
     const value = await this.redis.get(this.withKeyPrefix(key));
     if (value == null) {
       return null;
     }
-    if (value === SERIALIZED_UNDEFINED) {
-      return undefined;
-    }
-    return JSON.parse(value);
+    return { value: JSON.parse(value) };
   }
 
-  async has(key: string) {
-    return (await this.redis.exists(this.withKeyPrefix(key))) > 0;
-  }
-
-  async set(key: string, value: unknown, expires?: number | null) {
-    const serializedValue =
-      value === undefined ? SERIALIZED_UNDEFINED : JSON.stringify(value);
+  async set(key: string, value: CacheValue, expires?: number | null) {
+    const serializedValue = JSON.stringify(value);
 
     if (expires == null) {
       await this.redis.set(this.withKeyPrefix(key), serializedValue);
@@ -121,6 +123,11 @@ export class MemoryCacheAdapter extends CacheAdapter {
   }
 
   async get(key: string) {
+    const entry = await this.getEntry(key);
+    return entry == null ? null : entry.value;
+  }
+
+  async getEntry(key: string): Promise<CacheEntry | null> {
     const entry = this.#cache.get(key);
     if (entry == null) {
       return null;
@@ -134,25 +141,10 @@ export class MemoryCacheAdapter extends CacheAdapter {
     // Mark as recently used by deleting the entry and adding it back to the cache
     this.#cache.delete(key);
     this.#cache.set(key, entry);
-    return value;
+    return { value };
   }
 
-  async has(key: string) {
-    const entry = this.#cache.get(key);
-    if (entry == null) {
-      return false;
-    }
-
-    const [, expires] = entry;
-    if (expires != null && Date.now() >= expires) {
-      this.#cache.delete(key);
-      return false;
-    }
-
-    return true;
-  }
-
-  async set(key: string, value: unknown, expires?: number) {
+  async set(key: string, value: CacheValue, expires?: number) {
     this.#cache.delete(key);
     this.#cache.set(key, [
       value,
@@ -194,17 +186,26 @@ export function createMemoryCacheAdapter(
 export type Cache = ReturnType<typeof createCache>;
 
 export function createCache(adapter: CacheAdapter) {
-  async function cached<T>(
+  async function getEntry(key: string): Promise<CacheEntry | null> {
+    if (adapter.getEntry != null) {
+      return adapter.getEntry(key);
+    }
+
+    const value = await adapter.get(key);
+    return value == null ? null : { value };
+  }
+
+  async function cached<T extends CacheValue>(
     key: string,
     options: CacheOptions | number | null,
     fn: () => Promise<T>,
   ): Promise<T> {
     assertCacheKeySize(key);
 
-    const cachedValue = await adapter.get(key);
+    const entry = await getEntry(key);
 
-    if (cachedValue != null || (await adapter.has(key))) {
-      return cachedValue;
+    if (entry != null) {
+      return entry.value;
     }
 
     const expiresMs =
@@ -217,7 +218,7 @@ export function createCache(adapter: CacheAdapter) {
     return result;
   }
 
-  function cachedFn<T, Arguments extends any[]>(
+  function cachedFn<T extends CacheValue, Arguments extends any[]>(
     options: CacheOptions | number | null,
     fn: (...args: Arguments) => T | Promise<T>,
   ) {
@@ -233,10 +234,10 @@ export function createCache(adapter: CacheAdapter) {
 
     const wrapped = async (...args: Arguments): Promise<T> => {
       const cacheKey = getCacheKey(...args);
-      const cachedValue = await adapter.get(cacheKey);
+      const entry = await getEntry(cacheKey);
 
-      if (cachedValue != null || (await adapter.has(cacheKey))) {
-        return cachedValue;
+      if (entry != null) {
+        return entry.value;
       }
 
       const expiresMs =

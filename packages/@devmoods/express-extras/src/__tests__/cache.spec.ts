@@ -73,46 +73,64 @@ test('cache.wrap', async () => {
   expect(fn).toHaveBeenCalledTimes(1);
 });
 
-test.each([null, undefined])(
-  'cache memory caches a %s result',
-  async (result) => {
-    const cache = createCache(createMemoryCacheAdapter());
-    const wrappedFn = vi.fn(async () => result);
-    const decoratedFn = cache.decorate({ key: 'decorated' }, wrappedFn);
+test('cache memory caches a null result', async () => {
+  const cache = createCache(createMemoryCacheAdapter());
+  const wrappedFn = vi.fn(async () => null);
+  const decoratedFn = cache.decorate({ key: 'decorated' }, wrappedFn);
 
-    expect(await cache.wrap('wrapped', null, wrappedFn)).toBe(result);
-    expect(await cache.wrap('wrapped', null, wrappedFn)).toBe(result);
-    expect(await decoratedFn()).toBe(result);
-    expect(await decoratedFn()).toBe(result);
+  expect(await cache.wrap('wrapped', null, wrappedFn)).toBe(null);
+  expect(await cache.wrap('wrapped', null, wrappedFn)).toBe(null);
+  expect(await decoratedFn()).toBe(null);
+  expect(await decoratedFn()).toBe(null);
+
+  expect(wrappedFn).toHaveBeenCalledTimes(2);
+});
+
+test('cache redis caches a null result', async () => {
+  const redis = createRedis();
+  await redis.connect();
+
+  const cache = createCache(createRedisCacheAdapter(redis));
+  const wrappedFn = vi.fn(async () => null);
+  const decoratedFn = cache.decorate({ key: 'decorated-null' }, wrappedFn);
+
+  try {
+    await cache.clear();
+    expect(await cache.wrap('wrapped-null', null, wrappedFn)).toBe(null);
+    expect(await cache.wrap('wrapped-null', null, wrappedFn)).toBe(null);
+    expect(await decoratedFn()).toBe(null);
+    expect(await decoratedFn()).toBe(null);
 
     expect(wrappedFn).toHaveBeenCalledTimes(2);
-  },
-);
+  } finally {
+    await cache.clear();
+    await redis.close();
+  }
+});
 
-test.each([null, undefined])(
-  'cache redis caches a %s result',
-  async (result) => {
-    const redis = createRedis();
-    await redis.connect();
+test('cache remains compatible with adapters without atomic entry reads', async () => {
+  const adapter = {
+    get: vi.fn().mockResolvedValueOnce(null).mockResolvedValue('cached'),
+    set: vi.fn(async () => undefined),
+    clear: vi.fn(async () => undefined),
+  };
+  const cache = createCache(adapter);
+  const fn = vi.fn(async () => 'value');
 
-    const cache = createCache(createRedisCacheAdapter(redis));
-    const wrappedFn = vi.fn(async () => result);
-    const decoratedFn = cache.decorate({ key: 'decorated-nullish' }, wrappedFn);
+  expect(await cache.wrap('key', null, fn)).toBe('value');
+  expect(await cache.wrap('key', null, fn)).toBe('cached');
 
-    try {
-      await cache.clear();
-      expect(await cache.wrap('wrapped-nullish', null, wrappedFn)).toBe(result);
-      expect(await cache.wrap('wrapped-nullish', null, wrappedFn)).toBe(result);
-      expect(await decoratedFn()).toBe(result);
-      expect(await decoratedFn()).toBe(result);
+  expect(adapter.get).toHaveBeenCalledTimes(2);
+  expect(adapter.set).toHaveBeenCalledWith('key', 'value', null);
+  expect(fn).toHaveBeenCalledOnce();
+});
 
-      expect(wrappedFn).toHaveBeenCalledTimes(2);
-    } finally {
-      await cache.clear();
-      await redis.close();
-    }
-  },
-);
+test('cache types exclude undefined results', () => {
+  const cache = createCache(createMemoryCacheAdapter());
+
+  // @ts-expect-error undefined is not a cacheable value
+  cache.decorate({}, () => undefined);
+});
 
 test('cache memory evicts least recently used entries when maxSize is exceeded', async () => {
   const cache = createCache(createMemoryCacheAdapter({ maxSize: 2 }));
