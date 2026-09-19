@@ -125,24 +125,24 @@ export async function validateSchema(
   try {
     await standardValidate(schema, data);
   } catch (error) {
+    if (!(error instanceof ValidationError)) {
+      throw error;
+    }
+
     return {
       isValid: false,
       /* v8 ignore start -- @preserve */
-      errors: (error instanceof ValidationError
-        ? error.issues.map((issue) => [
-            String(issue.path ?? '/'),
-            issue.message,
-          ])
-        : []
-      ).reduce<{ [key: string]: any[] }>((result, item) => {
-        const [key, value] = item;
-        if (Array.isArray(result[key])) {
-          result[key].push(value);
-        } else {
-          result[key] = [value];
-        }
-        return result;
-      }, {}),
+      errors: error.issues
+        .map((issue) => [String(issue.path ?? '/'), issue.message])
+        .reduce<{ [key: string]: any[] }>((result, item) => {
+          const [key, value] = item;
+          if (Array.isArray(result[key])) {
+            result[key].push(value);
+          } else {
+            result[key] = [value];
+          }
+          return result;
+        }, {}),
       /* v8 ignore end -- @preserve */
     };
   }

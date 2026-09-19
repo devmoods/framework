@@ -87,6 +87,21 @@ test('validateSchema simple', async () => {
   });
 });
 
+test('validateSchema propagates schema implementation errors', async () => {
+  const error = new Error('Validator failed');
+  const brokenSchema = {
+    '~standard': {
+      version: 1 as const,
+      vendor: 'broken-validator',
+      validate: async () => {
+        throw error;
+      },
+    },
+  };
+
+  await expect(validateSchema({}, brokenSchema)).rejects.toBe(error);
+});
+
 test('validate middlewares', async () => {
   const queryCapture = vi.fn();
   const paramsCapture = vi.fn();
