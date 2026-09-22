@@ -27,6 +27,7 @@ export interface EventStreamSseOptions<Schema extends StandardSchemaV1> {
 }
 
 export interface EventStreamSubscriber {
+  /** Subscribe to logical channel names; any transport-specific prefixes belong to the backend. */
   subscribe: (
     channels: string[],
     listener: (message: string) => void,
@@ -35,29 +36,88 @@ export interface EventStreamSubscriber {
 }
 
 export interface EventStreamBackend {
+  /** Publish to a logical channel and return the number of subscribers reached. */
   publish: (channel: string, message: string) => Promise<number>;
   createSubscriber: () => Promise<EventStreamSubscriber>;
 }
 
+/** In-process Pub/Sub. Share an instance to share channels; messages are not retained. */
+export class MemoryEventStreamBackend implements EventStreamBackend {
+  private subscribers = new Set<Map<string, Set<(message: string) => void>>>();
+
+  async publish(channel: string, message: string): Promise<number> {
+    const deliveries = [...this.subscribers].map((subscriptions) => [
+      ...(subscriptions.get(channel) ?? []),
+    ]);
+    let count = 0;
+    for (const listeners of deliveries) {
+      if (listeners.length > 0) {
+        count++;
+        for (const listener of listeners) {
+          listener(message);
+        }
+      }
+    }
+    return count;
+  }
+
+  async createSubscriber(): Promise<EventStreamSubscriber> {
+    const subscriptions = new Map<string, Set<(message: string) => void>>();
+    let closed = false;
+    return {
+      subscribe: async (channels, listener) => {
+        if (closed) {
+          throw new Error('Subscriber is closed');
+        }
+        for (const channel of channels) {
+          let listeners = subscriptions.get(channel);
+          if (!listeners) {
+            listeners = new Set();
+            subscriptions.set(channel, listeners);
+          }
+          listeners.add(listener);
+        }
+        this.subscribers.add(subscriptions);
+      },
+      close: () => {
+        closed = true;
+        this.subscribers.delete(subscriptions);
+        subscriptions.clear();
+      },
+    };
+  }
+}
+
 export class RedisEventStreamBackend implements EventStreamBackend {
   redis: RedisClient;
+  private keyPrefix: string;
 
   constructor(redis: RedisClient) {
     this.redis = redis;
+    this.keyPrefix = `${config.REDIS_KEY_PREFIX}events:`;
   }
 
   publish(channel: string, message: string) {
-    return this.redis.publish(channel, message);
+    return this.redis.publish(`${this.keyPrefix}${channel}`, message);
   }
 
-  async createSubscriber(): Promise<RedisClient> {
+  async createSubscriber(): Promise<EventStreamSubscriber> {
     const subscriber = this.redis.duplicate();
     /* v8 ignore next -- @preserve */
     subscriber.on('error', (error) => {
       logger.error(error);
     });
     await subscriber.connect();
-    return subscriber;
+    return {
+      subscribe: (channels, listener) =>
+        subscriber.subscribe(
+          channels.map((channel) => `${this.keyPrefix}${channel}`),
+          listener,
+        ),
+      close: () => {
+        subscriber.close();
+      },
+    };
   }
 }
 
@@ -70,9 +130,6 @@ export function createEventStream<
   Channels extends string,
   Schema extends StandardSchemaV1,
 >(backend: EventStreamBackend, options: EventStreamOptions<Schema>) {
-  const keyPrefix = `${config.REDIS_KEY_PREFIX}events:`;
-  const withKeyPrefix = (key: string) => `${keyPrefix}${key}`;
-
   const subscribers = new Set<() => void>();
 
   const sse = <const Path extends string>({
@@ -194,7 +251,7 @@ export function createEventStream<
           cleanup();
           return;
         }
-        await subscriber.subscribe(_channels.map(withKeyPrefix), (message) => {
+        await subscriber.subscribe(_channels, (message) => {
           let parsedMessage: unknown | undefined;
           try {
             parsedMessage = JSON.parse(message);
@@ -239,7 +296,7 @@ export function createEventStream<
     channel: Channels,
     message: StandardSchemaV1.InferOutput<Schema>,
   ) => {
-    return backend.publish(withKeyPrefix(channel), JSON.stringify(message));
+    return backend.publish(channel, JSON.stringify(message));
   };
 
   const close = async () => {

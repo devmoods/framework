@@ -64,6 +64,27 @@ await postgres.transaction(() => {
 - Built in auth backends! Email+password, passwordless, easy to extend with more
 - OpenAPI v3 generator
 - Redis
+- Server-sent events with interchangeable Redis and in-memory Pub/Sub backends
+
+```typescript
+import {
+  createEventStream,
+  MemoryEventStreamBackend,
+} from '@devmoods/express-extras';
+
+const eventStream = createEventStream(new MemoryEventStreamBackend(), {
+  schema: type({ type: "'reviewsUpdated'" }),
+});
+
+app.get('/events', eventStream.sse({ channels: () => ['reviews'] }));
+await eventStream.publish('reviews', { type: 'reviewsUpdated' });
+```
+
+`MemoryEventStreamBackend` requires no external service. Channels are local to each
+backend instance; reuse an instance to connect multiple event streams in the same
+process. Messages are delivered to current subscribers and are not retained.
+Use `new RedisEventStreamBackend(redis)` to share events across processes.
+
 - Slack/Discord client for sending operational notifications
 - CLI commands inspired by Django's management commands
 

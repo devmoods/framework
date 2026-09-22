@@ -6,6 +6,7 @@ import express from 'express';
 import {
   createEventStream,
   type EventStreamBackend,
+  MemoryEventStreamBackend,
   RedisEventStreamBackend,
 } from '../channels.js';
 import { createRedis } from '../redis.js';
@@ -318,19 +319,7 @@ test('createEventStream cleans up when client aborts during subscribe', async ()
 });
 
 test('createEventStream drops complete events during backpressure', async () => {
-  let listener: (message: string) => void = () => {};
-  const backend: EventStreamBackend = {
-    publish: async (_channel, message) => {
-      listener(message);
-      return 1;
-    },
-    createSubscriber: async () => ({
-      subscribe: async (_channels, messageListener) => {
-        listener = messageListener;
-      },
-      close: vi.fn(),
-    }),
-  };
+  const backend = new MemoryEventStreamBackend();
   const schema = type({ id: 'number', type: "'A'" });
   const eventStream = createEventStream(backend, { schema });
   const handler = eventStream.sse({ channels: () => ['test'] });
