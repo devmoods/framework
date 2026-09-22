@@ -1,6 +1,8 @@
+import { randomUUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 
 import { config } from '@devmoods/config';
+import { createPostgres, type Postgres } from '@devmoods/postgres';
 import { type } from 'arktype';
 
 import {
@@ -8,26 +10,46 @@ import {
   type EventStreamBackend,
   type EventStreamSubscriber,
   MemoryEventStreamBackend,
+  PostgresEventStreamBackend,
   RedisEventStreamBackend,
 } from '../channels.js';
 import { createRedis, type RedisClient } from '../redis.js';
 
-describe.each(['memory', 'redis'])('%s event stream backend', (name) => {
+const backends = ['memory', 'redis', 'postgres'];
+
+describe.each(backends)('%s event stream backend', (name) => {
   let backend: EventStreamBackend;
   let redis: RedisClient | undefined;
+  let postgres: Postgres | undefined;
+  let namespace: string;
   const subscribers = new Set<EventStreamSubscriber>();
+  const cleanup = new Set<() => Promise<void>>();
+  const subscriberCount = (count: number) =>
+    name === 'postgres' ? undefined : count;
 
   beforeEach(async () => {
     if (name === 'redis') {
       redis = createRedis();
       await redis.connect();
       backend = new RedisEventStreamBackend(redis);
+    } else if (name === 'postgres') {
+      // No schema is needed; use the maintenance database available in CI.
+      postgres = createPostgres({
+        url: new URL('/postgres', config.POSTGRES_URL).toString(),
+        connectionTimeoutMillis: 1000,
+      });
+      namespace = randomUUID();
+      backend = new PostgresEventStreamBackend(postgres, { namespace });
     } else {
       backend = new MemoryEventStreamBackend();
     }
   });
 
   afterEach(async () => {
+    for (const close of cleanup) {
+      await close();
+    }
+    cleanup.clear();
     for (const subscriber of subscribers) {
       subscriber.close();
     }
@@ -35,6 +57,7 @@ describe.each(['memory', 'redis'])('%s event stream backend', (name) => {
     if (redis?.isOpen) {
       await redis.close();
     }
+    await postgres?.end();
   });
 
   const createSubscriber = async () => {
@@ -43,7 +66,7 @@ describe.each(['memory', 'redis'])('%s event stream backend', (name) => {
     return subscriber;
   };
 
-  test('routes messages to matching subscribers and counts subscribers', async () => {
+  test('routes messages to matching subscribers and returns counts when available', async () => {
     const first = await createSubscriber();
     const second = await createSubscriber();
     const firstListener = vi.fn();
@@ -55,9 +78,11 @@ describe.each(['memory', 'redis'])('%s event stream backend', (name) => {
     await first.subscribe(['one'], additionalListener);
     await second.subscribe(['two'], secondListener);
 
-    expect(await backend.publish('missing', 'ignored')).toBe(0);
-    expect(await backend.publish('one', 'first')).toBe(1);
-    expect(await backend.publish('two', 'second')).toBe(2);
+    expect(await backend.publish('missing', 'ignored')).toBe(
+      subscriberCount(0),
+    );
+    expect(await backend.publish('one', 'first')).toBe(subscriberCount(1));
+    expect(await backend.publish('two', 'second')).toBe(subscriberCount(2));
 
     await vi.waitFor(() => {
       expect(firstListener.mock.calls.map(([message]) => message)).toEqual([
@@ -74,13 +99,15 @@ describe.each(['memory', 'redis'])('%s event stream backend', (name) => {
   });
 
   test('does not replay messages published before subscription', async () => {
-    expect(await backend.publish('one', 'before')).toBe(0);
+    expect(await backend.publish('one', 'before')).toBe(subscriberCount(0));
     const subscriber = await createSubscriber();
     const listener = vi.fn();
     await subscriber.subscribe([], listener);
-    expect(await backend.publish('one', 'still before')).toBe(0);
+    expect(await backend.publish('one', 'still before')).toBe(
+      subscriberCount(0),
+    );
     await subscriber.subscribe(['one'], listener);
-    expect(await backend.publish('one', 'after')).toBe(1);
+    expect(await backend.publish('one', 'after')).toBe(subscriberCount(1));
 
     await vi.waitFor(() => {
       expect(listener.mock.calls.map(([message]) => message)).toEqual([
@@ -97,13 +124,20 @@ describe.each(['memory', 'redis'])('%s event stream backend', (name) => {
     await second.subscribe(['two'], listener);
 
     first.close();
+    first.close();
     subscribers.delete(first);
 
     await vi.waitFor(async () => {
-      expect(await backend.publish('one', 'ignored')).toBe(0);
-      expect(await backend.publish('two', 'remaining')).toBe(1);
+      expect(await backend.publish('one', 'ignored')).toBe(subscriberCount(0));
+      expect(await backend.publish('two', 'remaining')).toBe(
+        subscriberCount(1),
+      );
     });
-    await expect(first.subscribe(['one'], listener)).rejects.toThrow();
+    for (const channels of [['one'], ['new'], []]) {
+      await expect(first.subscribe(channels, listener)).rejects.toThrow(
+        'Subscriber is closed',
+      );
+    }
   });
 
   test('streams events, heartbeats and shutdown between streams sharing a backend', async () => {
@@ -115,7 +149,7 @@ describe.each(['memory', 'redis'])('%s event stream backend', (name) => {
     });
     const { request, response } = createMockStream();
     const next = vi.fn();
-    onTestFinished(() => stream.close());
+    cleanup.add(() => stream.close());
 
     await stream.sse({ channels: async () => ['one'] })(
       request as any,
@@ -131,8 +165,12 @@ describe.each(['memory', 'redis'])('%s event stream backend', (name) => {
       'x-accel-buffering': 'no',
     });
     expect(response.write).toHaveBeenCalledWith('retry: 10000\n');
-    expect(await publisher.publish('other', { id: 1, type: 'A' })).toBe(0);
-    expect(await publisher.publish('one', { id: 2, type: 'A' })).toBe(1);
+    expect(await publisher.publish('other', { id: 1, type: 'A' })).toBe(
+      subscriberCount(0),
+    );
+    expect(await publisher.publish('one', { id: 2, type: 'A' })).toBe(
+      subscriberCount(1),
+    );
     await vi.waitFor(() => {
       expect(response.write).toHaveBeenCalledWith(
         'id: 2\nevent: data\ndata: {"id":2,"type":"A"}\n\n',
@@ -143,7 +181,9 @@ describe.each(['memory', 'redis'])('%s event stream backend', (name) => {
     });
 
     // Stream channels must also work directly through the backend contract.
-    expect(await backend.publish('one', '{"id":3,"type":"A"}')).toBe(1);
+    expect(await backend.publish('one', '{"id":3,"type":"A"}')).toBe(
+      subscriberCount(1),
+    );
     await vi.waitFor(() => {
       expect(response.write).toHaveBeenCalledWith(
         'id: 3\nevent: data\ndata: {"id":3,"type":"A"}\n\n',
@@ -160,7 +200,9 @@ describe.each(['memory', 'redis'])('%s event stream backend', (name) => {
     expect(request.listenerCount('aborted')).toBe(0);
     expect(request.socket.listenerCount('error')).toBe(0);
     await vi.waitFor(async () => {
-      expect(await publisher.publish('one', { id: 3, type: 'A' })).toBe(0);
+      expect(await publisher.publish('one', { id: 3, type: 'A' })).toBe(
+        subscriberCount(0),
+      );
     });
   });
 
@@ -168,7 +210,7 @@ describe.each(['memory', 'redis'])('%s event stream backend', (name) => {
     const stream = createEventStream(backend, {
       schema: type({ type: "'A'" }),
     });
-    onTestFinished(() => stream.close());
+    cleanup.add(() => stream.close());
     const { request, response } = createMockStream();
     const next = vi.fn();
 
@@ -178,7 +220,7 @@ describe.each(['memory', 'redis'])('%s event stream backend', (name) => {
       next,
     );
     expect(next).not.toHaveBeenCalled();
-    expect(await stream.publish('one', { type: 'A' })).toBe(1);
+    expect(await stream.publish('one', { type: 'A' })).toBe(subscriberCount(1));
     await vi.waitFor(() => {
       expect(response.write).toHaveBeenCalledWith(
         'event: data\ndata: {"type":"A"}\n\n',
@@ -191,12 +233,55 @@ describe.each(['memory', 'redis'])('%s event stream backend', (name) => {
       response.emit('close');
     }
     await vi.waitFor(async () => {
-      expect(await stream.publish('one', { type: 'A' })).toBe(0);
+      expect(await stream.publish('one', { type: 'A' })).toBe(
+        subscriberCount(0),
+      );
     });
     await stream.close();
     expect(response.end).not.toHaveBeenCalled();
     expect(response.write).toHaveBeenCalledTimes(2);
   });
+
+  test.runIf(name === 'postgres')(
+    'publishes between backend instances on commit, but not rollback',
+    async () => {
+      const publisher = new PostgresEventStreamBackend(postgres!, {
+        namespace,
+      });
+      const isolatedPublisher = new PostgresEventStreamBackend(postgres!, {
+        namespace: `${namespace}-other`,
+      });
+      const subscriber = await createSubscriber();
+      const listener = vi.fn();
+      const channel = 'long channel with quotes " and Unicode 🔔'.repeat(10);
+      await subscriber.subscribe([channel], listener);
+      await isolatedPublisher.publish(channel, 'isolated');
+
+      await postgres!.transaction(async () => {
+        await publisher.publish(channel, 'committed');
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        expect(listener).not.toHaveBeenCalled();
+      });
+      await vi.waitFor(() =>
+        expect(listener).toHaveBeenCalledExactlyOnceWith('committed'),
+      );
+
+      const rollback = new Error('rollback');
+      await expect(
+        postgres!.transaction(async () => {
+          await publisher.publish(channel, 'rolled back');
+          throw rollback;
+        }),
+      ).rejects.toThrow(rollback);
+      await publisher.publish(channel, 'after rollback');
+      await vi.waitFor(() => {
+        expect(listener.mock.calls.map(([message]) => message)).toEqual([
+          'committed',
+          'after rollback',
+        ]);
+      });
+    },
+  );
 });
 
 const createMockStream = () => {

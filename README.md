@@ -64,7 +64,7 @@ await postgres.transaction(() => {
 - Built in auth backends! Email+password, passwordless, easy to extend with more
 - OpenAPI v3 generator
 - Redis
-- Server-sent events with interchangeable Redis and in-memory Pub/Sub backends
+- Server-sent events with interchangeable Redis, Postgres and in-memory Pub/Sub backends
 
 ```typescript
 import {
@@ -84,6 +84,28 @@ await eventStream.publish('reviews', { type: 'reviewsUpdated' });
 backend instance; reuse an instance to connect multiple event streams in the same
 process. Messages are delivered to current subscribers and are not retained.
 Use `new RedisEventStreamBackend(redis)` to share events across processes.
+
+`new PostgresEventStreamBackend(postgres)` uses PostgreSQL `LISTEN`/`NOTIFY`
+with an instance from `createPostgres()`. An optional `{ namespace: 'my-app' }`
+second argument isolates applications sharing a database; the default is `events`.
+Logical channel names are hashed to fit PostgreSQL's identifier limit.
+
+Each Postgres subscriber holds one dedicated pool connection until closed, so size
+the pool for subscribers plus application queries, or use a separate Postgres
+instance for streams. Listening requires a direct or session-pooled connection;
+transaction-pooling proxies cannot preserve `LISTEN` sessions. Close event streams
+before calling `postgres.end()`. A failed listening connection closes that
+subscriber; subscriptions must be recreated after a connection failure.
+
+Postgres messages must be smaller than 8000 UTF-8 bytes. Notifications published
+inside `postgres.transaction()` are delivered only after commit, and discarded on
+rollback; repeated identical notifications in one transaction may be combined.
+Messages are not retained for disconnected subscribers. See the
+[PostgreSQL NOTIFY documentation](https://www.postgresql.org/docs/current/sql-notify.html).
+
+`publish()` returns the subscriber count for Redis and memory, and `undefined` for
+Postgres, which does not provide a count. Consumers should not depend on a count
+when using interchangeable backends.
 
 - Slack/Discord client for sending operational notifications
 - CLI commands inspired by Django's management commands

@@ -1,4 +1,7 @@
+import { createHash } from 'node:crypto';
+
 import { config } from '@devmoods/config';
+import { escapePostgresIdentifier, type Postgres } from '@devmoods/postgres';
 import { type StandardSchemaV1 } from '@standard-schema/spec';
 import { type Request } from 'express';
 
@@ -36,8 +39,8 @@ export interface EventStreamSubscriber {
 }
 
 export interface EventStreamBackend {
-  /** Publish to a logical channel and return the number of subscribers reached. */
-  publish: (channel: string, message: string) => Promise<number>;
+  /** Publish to a logical channel, returning a subscriber count when the backend provides one. */
+  publish: (channel: string, message: string) => Promise<number | void>;
   createSubscriber: () => Promise<EventStreamSubscriber>;
 }
 
@@ -108,15 +111,130 @@ export class RedisEventStreamBackend implements EventStreamBackend {
       logger.error(error);
     });
     await subscriber.connect();
+    let closed = false;
     return {
-      subscribe: (channels, listener) =>
-        subscriber.subscribe(
+      subscribe: async (channels, listener) => {
+        if (closed) {
+          throw new Error('Subscriber is closed');
+        }
+        return subscriber.subscribe(
           channels.map((channel) => `${this.keyPrefix}${channel}`),
           listener,
-        ),
+        );
+      },
       close: () => {
+        if (closed) {
+          return;
+        }
+        closed = true;
         subscriber.close();
       },
+    };
+  }
+}
+
+export interface PostgresEventStreamBackendOptions {
+  /** Isolate streams sharing a database. Defaults to "events". */
+  namespace?: string;
+}
+
+/** LISTEN/NOTIFY Pub/Sub. Each subscriber holds a pool connection until closed. */
+export class PostgresEventStreamBackend implements EventStreamBackend {
+  private postgres: Postgres;
+  private namespace: string;
+
+  constructor(
+    postgres: Postgres,
+    { namespace = 'events' }: PostgresEventStreamBackendOptions = {},
+  ) {
+    this.postgres = postgres;
+    this.namespace = namespace;
+  }
+
+  private channelName(channel: string): string {
+    // Keep arbitrary logical channels within PostgreSQL's 63-byte identifier limit.
+    const hash = createHash('sha256')
+      .update(JSON.stringify([this.namespace, channel]))
+      .digest('base64url');
+    return `events_${hash}`;
+  }
+
+  async publish(channel: string, message: string): Promise<void> {
+    if (Buffer.byteLength(message, 'utf8') >= 8000) {
+      throw new RangeError(
+        'Postgres event messages must be smaller than 8000 bytes',
+      );
+    }
+    // Use the wrapper so notifications participate in the current transaction.
+    await this.postgres.query('SELECT pg_notify($1, $2)', [
+      this.channelName(channel),
+      message,
+    ]);
+  }
+
+  async createSubscriber(): Promise<EventStreamSubscriber> {
+    // LISTEN needs its own session, independent of request transactions.
+    const client = await this.postgres.getCurrentPool().connect();
+    const subscriptions = new Map<string, Set<(message: string) => void>>();
+    let closed = false;
+
+    const onNotification = (notification: {
+      channel: string;
+      payload?: string;
+    }) => {
+      for (const listener of [
+        ...(subscriptions.get(notification.channel) ?? []),
+      ]) {
+        listener(notification.payload ?? '');
+      }
+    };
+    const close = () => {
+      if (closed) {
+        return;
+      }
+      closed = true;
+      subscriptions.clear();
+      client.off('notification', onNotification);
+      client.off('error', onError);
+      client.off('end', close);
+      // Destroy the session so LISTEN state can never leak to another pool user.
+      client.release(true);
+    };
+    const onError = (error: Error) => {
+      logger.error(error);
+      close();
+    };
+    client.on('notification', onNotification);
+    client.on('error', onError);
+    client.on('end', close);
+
+    return {
+      subscribe: async (channels, listener) => {
+        if (closed) {
+          throw new Error('Subscriber is closed');
+        }
+        try {
+          for (const channel of new Set(
+            channels.map((value) => this.channelName(value)),
+          )) {
+            let listeners = subscriptions.get(channel);
+            if (!listeners) {
+              listeners = new Set();
+              subscriptions.set(channel, listeners);
+            }
+            listeners.add(listener);
+            // Repeating LISTEN is harmless and also awaits concurrent subscriptions.
+            await client.query(`LISTEN ${escapePostgresIdentifier(channel)}`);
+            if (closed) {
+              throw new Error('Subscriber is closed');
+            }
+          }
+        } catch (error) {
+          close();
+          throw error;
+        }
+      },
+      close,
     };
   }
 }
