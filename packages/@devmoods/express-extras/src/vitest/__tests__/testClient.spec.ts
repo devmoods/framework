@@ -36,7 +36,7 @@ test('close waits for in-flight requests to finish', async () => {
   });
   const client = await createTestClient(server);
 
-  const request = client.get('/');
+  const request = client.get('/', { headers: { connection: 'close' } });
   await requestReceived;
 
   let closed = false;

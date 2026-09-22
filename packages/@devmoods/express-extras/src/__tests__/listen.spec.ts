@@ -7,6 +7,18 @@ import express from 'express';
 import { createExpressServer, impress, stoppable } from '../listen.js';
 import { createTestClient } from '../vitest/testClient.js';
 
+async function terminateAfterReadinessDelay(app: ReturnType<typeof impress>) {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    const terminating = app.terminate();
+    await vi.advanceTimersByTimeAsync(1000);
+    vi.useRealTimers();
+    await terminating;
+  } finally {
+    vi.useRealTimers();
+  }
+}
+
 test('impress()', async () => {
   const app = impress();
   await app.start();
@@ -39,7 +51,7 @@ test.each([true, false])('impress() options', async (trustProxy) => {
 
   await app.start();
   await client.get('/health');
-  await app.terminate();
+  await terminateAfterReadinessDelay(app);
 
   expect(onStart).toHaveBeenCalled();
   expect(beforeShutdown).toHaveBeenCalled();
@@ -130,7 +142,7 @@ test('createExpressServer preserves signal handlers during shutdown', async () =
   const server = createExpressServer(express(), { beforeShutdown });
 
   await server.start();
-  await server.terminate();
+  await terminateAfterReadinessDelay(server);
 
   expect(beforeShutdown).toHaveBeenCalledOnce();
   expect(process.exit).toHaveBeenCalledWith(0);

@@ -1,5 +1,3 @@
-import { delay } from '@devmoods/fetch';
-
 import {
   createCache,
   createMemoryCacheAdapter,
@@ -8,6 +6,7 @@ import {
 import { createRedis } from '../redis.js';
 
 test('cache memory', async () => {
+  const now = vi.spyOn(Date, 'now').mockReturnValue(0);
   const cache = createCache(createMemoryCacheAdapter());
 
   await cache.set('foo', 1, 100);
@@ -18,7 +17,7 @@ test('cache memory', async () => {
 
   await cache.set('foo', 1, 100);
   expect(await cache.get('foo')).toEqual(1);
-  await new Promise((resolve) => setTimeout(resolve, 200));
+  now.mockReturnValue(100);
   expect(await cache.get('foo')).toEqual(null);
 
   await cache.set('foo', 1);
@@ -109,6 +108,7 @@ test('cache memory handles negative maxSize without crashing', async () => {
 });
 
 test('cache.wrap(expiresMs)', async () => {
+  const now = vi.spyOn(Date, 'now').mockReturnValue(0);
   const fn = vi.fn();
   const cache = createCache(createMemoryCacheAdapter());
 
@@ -120,7 +120,7 @@ test('cache.wrap(expiresMs)', async () => {
   }
 
   await read();
-  await delay(100);
+  now.mockReturnValue(1);
   await read();
 
   await cache.clear();
@@ -171,6 +171,7 @@ test.each([
   [{ expiresMs: 10 }, 2],
   [200, 1],
 ] as const)('cache.decorate(%s, fn)', async (options, expected) => {
+  const now = vi.spyOn(Date, 'now').mockReturnValue(0);
   const fn = vi.fn();
   const cache = createCache(createMemoryCacheAdapter());
   const bar = cache.decorate(options, async (value: string) => {
@@ -180,7 +181,7 @@ test.each([
 
   await bar('foo');
   await bar('foo');
-  await delay(100);
+  now.mockReturnValue(100);
   await bar('foo');
 
   expect(fn).toHaveBeenCalledTimes(expected);
