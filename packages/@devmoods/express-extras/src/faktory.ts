@@ -1,5 +1,3 @@
-import { randomUUID } from 'node:crypto';
-
 import { startTimer } from '@devmoods/observability';
 import { type JobFunction, create, type WorkerOptions } from 'faktory-worker';
 
@@ -8,130 +6,85 @@ import {
   requestContext,
   setRequestContext,
 } from './context.js';
+import {
+  type Job,
+  type JobBackend,
+  type JobSubmission,
+  type JobWorkerOptions,
+} from './jobs.js';
 import { getLogger } from './logger.js';
+
+export {
+  createJobs,
+  createJobWorker,
+  type AnyJobContext,
+  type Job,
+  type JobBackend,
+  type JobOptions,
+  type JobSubmission,
+  type JobWorker,
+  type JobWorkerOptions,
+  type JobsOptions,
+} from './jobs.js';
 
 const logger = getLogger('faktory');
 
-export interface JobsOptions<QueueName extends string> {
-  queues: QueueName[];
+export interface FaktoryJobBackendOptions {
   faktory?: typeof create;
 }
 
-export type AnyJobContext = Record<string, any>;
+export class FaktoryJobBackend implements JobBackend {
+  private createFactory: typeof create;
 
-export interface JobOptions<QueueName extends string> {
-  retry?: number;
-  priority?: number;
-  at?: Date | string;
-  queue?: QueueName;
-}
-
-type JobFn<Arguments, Context extends AnyJobContext> = (
-  input: Arguments,
-  ctx: Context,
-) => undefined | Promise<any>;
-
-export function createJobs<
-  QueueName extends string,
-  GlobalContext extends AnyJobContext,
->({ queues, faktory: createFactory = create }: JobsOptions<QueueName>) {
-  const faktory = createFactory();
-
-  function job<Arguments>(
-    optionsOrFn: JobOptions<QueueName> | JobFn<Arguments, GlobalContext>,
-    fnOrUndefined?: JobFn<Arguments, GlobalContext>,
-  ) {
-    const fn = typeof optionsOrFn === 'function' ? optionsOrFn : fnOrUndefined;
-    const options = typeof optionsOrFn === 'function' ? {} : optionsOrFn;
-    if (!fn) {
-      throw new Error(
-        'job() must get a function as the first or second argument',
-      );
-    }
-    const jobName = fn.name;
-
-    if (!jobName) {
-      throw new Error('Can not create job without a name');
-    }
-
-    return {
-      $job: true,
-      jobName,
-      options,
-      async delay(args?: Parameters<JobFn<Arguments, GlobalContext>>[0]) {
-        const jid = randomUUID();
-        let client: Awaited<ReturnType<typeof faktory.connect>> | undefined;
-        let enqueueFailed = false;
-        let enqueueError: any;
-        let closeFailed = false;
-        let closeError: any;
-        try {
-          client = await faktory.connect();
-          const j = client.job(jobName, args);
-          j.jid = jid;
-          j.queue = options.queue || queues[0];
-          Object.assign(j, options);
-          await j.push();
-        } catch (error: any) {
-          enqueueFailed = true;
-          enqueueError = error;
-          logger.error(error, 'failed to create job', {
-            jobId: jid,
-            jobName,
-            args: JSON.stringify(args),
-          });
-        } finally {
-          if (client) {
-            try {
-              await client.close();
-            } catch (error: any) {
-              closeFailed = true;
-              closeError = error;
-            }
-          }
-        }
-        if (closeFailed) {
-          logger.error(closeError, 'failed to close faktory client', {
-            jobId: jid,
-            jobName,
-          });
-        }
-        if (enqueueFailed) {
-          throw enqueueError;
-        }
-        if (closeFailed) {
-          throw closeError;
-        }
-        return jid;
-      },
-      async execute(
-        args: Parameters<JobFn<Arguments, GlobalContext>>[0],
-        context: GlobalContext,
-      ) {
-        try {
-          const result = await fn(args, context);
-          return result;
-        } catch (error: any) {
-          logger.error(error);
-          throw error;
-        }
-      },
-    };
+  constructor({ faktory = create }: FaktoryJobBackendOptions = {}) {
+    this.createFactory = faktory;
   }
 
-  return { job, queues };
+  async enqueue({ jid, jobName, args, queue, ...options }: JobSubmission) {
+    const faktory = this.createFactory();
+    let client: Awaited<ReturnType<typeof faktory.connect>> | undefined;
+    let enqueueError: unknown;
+    let closeError: unknown;
+    try {
+      client = await faktory.connect();
+      const job = client.job(jobName, args);
+      job.jid = jid;
+      job.queue = queue;
+      Object.assign(job, options);
+      await job.push();
+    } catch (error) {
+      enqueueError = error;
+    } finally {
+      if (client) {
+        try {
+          await client.close();
+        } catch (error) {
+          closeError = error;
+          logger.error(error as Error, 'failed to close faktory client', {
+            jobId: jid,
+            jobName,
+          });
+        }
+      }
+    }
+    if (enqueueError) {
+      throw enqueueError;
+    }
+    if (closeError) {
+      throw closeError;
+    }
+  }
+
+  createWorker(options: JobWorkerOptions<any>) {
+    return createFaktoryWorker({ ...options, faktory: this.createFactory });
+  }
 }
 
-export type Job = ReturnType<ReturnType<typeof createJobs>['job']>;
-
-export interface FaktoryWorkerOptions<GlobalContext> {
-  jobs: unknown[];
-  queues: string[];
+export interface FaktoryWorkerOptions<
+  GlobalContext,
+> extends JobWorkerOptions<GlobalContext> {
   faktory?: typeof create;
-  jobContext?: GlobalContext;
 }
-
-export { createFaktoryWorker as createJobWorker };
 
 export async function createFaktoryWorker<GlobalContext>({
   queues,
@@ -140,10 +93,8 @@ export async function createFaktoryWorker<GlobalContext>({
   jobContext,
 }: FaktoryWorkerOptions<GlobalContext>) {
   const faktory = createFactory();
-
   const filter = (j: unknown): j is Job =>
     !!Object.prototype.hasOwnProperty.call(j, '$job');
-
   const availableJobs = jobs.filter(filter);
 
   for (const job of availableJobs) {
@@ -156,7 +107,6 @@ export async function createFaktoryWorker<GlobalContext>({
   const onSignal = async (signal: string) => {
     logger.info('faktory worker received signal', { signal });
   };
-
   for (const signal of ['SIGTERM', 'SIGINT']) {
     process.once(signal, onSignal);
   }
@@ -169,34 +119,21 @@ export async function createFaktoryWorker<GlobalContext>({
           queues,
           availableJobs: availableJobs.map((j) => j.jobName),
         });
-
         faktory.use(async (ctx, next) => {
           const jobId = ctx.job.jid;
           const timer = startTimer();
-
-          logger.info('job started', {
-            jobName: ctx.job.jobtype,
-            jobId,
-          });
-
+          logger.info('job started', { jobName: ctx.job.jobtype, jobId });
           await requestContext.run(new Map(), async () => {
             setRequestContext(JOB_ID_CONTEXT_KEY, jobId);
             await next();
           });
-
-          const duration = timer.getDuration();
-
           logger.info('job succeeded', {
             jobName: ctx.job.jobtype,
             jobId,
-            duration,
+            duration: timer.getDuration(),
           });
         });
-
-        await faktory.work({
-          queues,
-          ...workerOptions,
-        });
+        await faktory.work({ queues, ...workerOptions });
       } catch (error: any) {
         logger.error(error);
         process.exit(1);

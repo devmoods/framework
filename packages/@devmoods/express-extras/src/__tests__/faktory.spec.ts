@@ -1,7 +1,12 @@
 import { type FaktoryControl } from 'faktory-worker';
 
 import { useJobId } from '../context.js';
-import { createFaktoryWorker, createJobs } from '../faktory.js';
+import {
+  createFaktoryWorker,
+  createJobWorker,
+  createJobs,
+  FaktoryJobBackend,
+} from '../faktory.js';
 
 test('faktory', async () => {
   const jobs = createJobs({ queues: ['test'] });
@@ -187,4 +192,14 @@ test('faktory reports a client close failure after job submission', async () => 
 
   await expect(ping.delay({})).rejects.toBe(closeError);
   expect(close).toHaveBeenCalledOnce();
+});
+
+test('generic worker API accepts a Faktory backend', async () => {
+  const stop = vi.fn();
+  const backend = new FaktoryJobBackend({
+    faktory: () => ({ register: vi.fn(), stop }) as unknown as FaktoryControl,
+  });
+  const worker = await createJobWorker({ backend, queues: [], jobs: [] });
+  await worker.stop();
+  expect(stop).toHaveBeenCalledOnce();
 });

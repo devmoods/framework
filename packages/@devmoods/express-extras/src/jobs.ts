@@ -1,0 +1,125 @@
+import { randomUUID } from 'node:crypto';
+
+import { type create } from 'faktory-worker';
+
+import { FaktoryJobBackend } from './faktory.js';
+import { getLogger } from './logger.js';
+
+const logger = getLogger('jobs');
+
+export type AnyJobContext = Record<string, any>;
+
+export interface JobOptions<QueueName extends string> {
+  retry?: number;
+  priority?: number;
+  at?: Date | string;
+  queue?: QueueName;
+}
+
+export interface JobSubmission {
+  jid: string;
+  jobName: string;
+  args: unknown;
+  queue: string;
+  retry?: number;
+  priority?: number;
+  at?: Date | string;
+}
+
+export interface JobWorker {
+  start(options?: any): Promise<void>;
+  stop(): Promise<void>;
+}
+
+export interface JobBackend {
+  enqueue(job: JobSubmission): Promise<void>;
+  createWorker(options: JobWorkerOptions<any>): Promise<JobWorker> | JobWorker;
+}
+
+export interface JobWorkerOptions<GlobalContext> {
+  jobs: unknown[];
+  queues: string[];
+  jobContext?: GlobalContext;
+  backend?: JobBackend;
+}
+
+export interface JobsOptions<QueueName extends string> {
+  queues: QueueName[];
+  backend?: JobBackend;
+  /** @deprecated Pass `new FaktoryJobBackend({ faktory })` as backend. */
+  faktory?: typeof create;
+}
+
+type JobFn<Arguments, Context extends AnyJobContext> = (
+  input: Arguments,
+  ctx: Context,
+) => undefined | Promise<any>;
+
+export function createJobs<
+  QueueName extends string,
+  GlobalContext extends AnyJobContext,
+>({ queues, backend, faktory }: JobsOptions<QueueName>) {
+  const jobBackend = backend ?? new FaktoryJobBackend({ faktory });
+
+  function job<Arguments>(
+    optionsOrFn: JobOptions<QueueName> | JobFn<Arguments, GlobalContext>,
+    fnOrUndefined?: JobFn<Arguments, GlobalContext>,
+  ) {
+    const fn = typeof optionsOrFn === 'function' ? optionsOrFn : fnOrUndefined;
+    const options = typeof optionsOrFn === 'function' ? {} : optionsOrFn;
+    if (!fn) {
+      throw new Error(
+        'job() must get a function as the first or second argument',
+      );
+    }
+    const jobName = fn.name;
+    if (!jobName) {
+      throw new Error('Can not create job without a name');
+    }
+
+    return {
+      $job: true,
+      jobName,
+      options,
+      async delay(args?: Arguments) {
+        const jid = randomUUID();
+        try {
+          await jobBackend.enqueue({
+            jid,
+            jobName,
+            args,
+            queue: options.queue ?? queues[0],
+            ...options,
+          });
+        } catch (error: any) {
+          logger.error(error, 'failed to create job', {
+            jobId: jid,
+            jobName,
+            args: JSON.stringify(args),
+          });
+          throw error;
+        }
+        return jid;
+      },
+      async execute(args: Arguments, context: GlobalContext) {
+        try {
+          return await fn(args, context);
+        } catch (error: any) {
+          logger.error(error);
+          throw error;
+        }
+      },
+    };
+  }
+
+  return { job, queues, backend: jobBackend };
+}
+
+export type Job = ReturnType<ReturnType<typeof createJobs>['job']>;
+
+export function createJobWorker<GlobalContext>({
+  backend = new FaktoryJobBackend(),
+  ...options
+}: JobWorkerOptions<GlobalContext>) {
+  return backend.createWorker(options);
+}

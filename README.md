@@ -8,7 +8,7 @@ Due to [internal changes in the router](https://github.com/pillarjs/router/issue
 
 ## Get ready
 
-_Extremely opinionated_ set of utilities for cranking out production-ready Node.js apps in a timely manner. We assume you are using PostgreSQL as the main database, Redis for data you don't want in Postgres and [Faktory](https://contribsys.com/faktory/) for background jobs.
+_Extremely opinionated_ set of utilities for cranking out production-ready Node.js apps in a timely manner. We assume you are using PostgreSQL as the main database and Redis for data you don't want in Postgres. Background jobs can use [Faktory](https://contribsys.com/faktory/) or Redis.
 
 - Only works with [ECMAScript Modules (ESM)](https://nodejs.org/api/esm.html)
 - Thin layer on top of [Express](https://expressjs.com) with better support for `async`/`await` and type safety.
@@ -122,7 +122,46 @@ registerManagementCommand((command, cli) => {
 });
 ```
 
-- Delayed/async jobs with [Faktory](https://contribsys.com/faktory/)
+- Delayed/async jobs with interchangeable Faktory and Redis backends
+
+`createJobs({ queues })` continues to use Faktory by default. Pass the same backend
+to `createJobs` and `createJobWorker` to use Redis:
+
+```typescript
+import {
+  createJobWorker,
+  createJobs,
+  createRedis,
+  RedisJobBackend,
+} from '@devmoods/express-extras';
+
+const redis = createRedis();
+await redis.connect();
+const backend = new RedisJobBackend(redis);
+const jobs = createJobs({ queues: ['default'], backend });
+const sendEmail = jobs.job(async function sendEmail(address: string) {
+  // Send the email here.
+});
+
+// In a worker process, import the same job definitions and use their backend.
+const worker = await createJobWorker({
+  backend: jobs.backend,
+  queues: jobs.queues,
+  jobs: [sendEmail],
+});
+await worker.start();
+await sendEmail.delay('person@example.com');
+// On shutdown: await worker.stop(); await redis.close();
+```
+
+Both backends support queue, priority, schedule (`at`), and retry options. The
+Redis worker processes one job at a time, retries failures with exponential
+backoff, and recovers jobs when a worker's reservation expires. Delivery is at
+least once, so handlers should tolerate duplicate execution. Jobs that exhaust
+their retries remain in the queue's `failed` sorted set. The Redis backend
+accepts an optional `keyPrefix` and `leaseMs`; its default prefix is
+`REDIS_KEY_PREFIX` followed by `jobs:`.
+
 - Validation of HTTP requests using [Standard Schema](https://github.com/standard-schema/standard-schema), including [`jsonSchema()`](https://json-schema.org/) and [arktype](https://arktype.io/).
 - Logging helpers to write well-formatted contextual JSON logs to `stdout`
 

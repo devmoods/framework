@@ -12,6 +12,7 @@ setGlobalLoggerContext(() => ({
 }));
 
 const worker = await createJobWorker({
+  backend: jobs.backend,
   jobs: Object.values(appJobs),
   queues: jobs.queues,
 });
