@@ -169,31 +169,51 @@ export async function updateStripeSubscription(
  */
 function getPlans() {
   const stripe = getStripe();
-  return redisCache.wrap('plans', { expiresMs: 1000 * 60 * 60 }, async () => {
-    const products = await stripe.products.list({ active: true });
-    logger.info('fetched products from stripe', { products });
+  return redisCache.wrap(
+    'plans:priced',
+    { expiresMs: 1000 * 60 * 60 },
+    async () => {
+      const products = await stripe.products
+        .list({ active: true, limit: 100 })
+        .autoPagingToArray({ limit: 10000 });
+      logger.info('fetched products from stripe', { count: products.length });
 
-    const prices = await stripe.prices.list({ active: true });
-    logger.info('fetched prices from stripe', { prices });
+      const prices = await stripe.prices
+        .list({ active: true, limit: 100 })
+        .autoPagingToArray({ limit: 10000 });
+      logger.info('fetched prices from stripe', { count: prices.length });
 
-    return products.data.map((product) => {
-      const productPrices = prices.data.filter(
-        (price) => price.product === product.id && price.type === 'recurring',
-      );
+      return products.flatMap((product) => {
+        const productPrices = prices.filter(
+          (price) =>
+            price.product === product.id &&
+            price.type === 'recurring' &&
+            (price.recurring?.interval === 'month' ||
+              price.recurring?.interval === 'year') &&
+            price.lookup_key != null &&
+            price.unit_amount != null,
+        );
 
-      return subscriptionPlan.assert({
-        providerId: product.id,
-        name: product.name,
-        planKey: product.metadata?.['plan_id'] ?? '',
-        isRecommended: product.metadata?.['recommended'] === '1',
-        prices: productPrices.map((price) => ({
-          priceKey: price.lookup_key!,
-          value: (price.unit_amount || 0) / 100,
-          paymentInterval: price.recurring?.interval,
-          currency: price.currency.toUpperCase(),
-          providerId: price.id,
-        })),
+        if (productPrices.length === 0) {
+          return [];
+        }
+
+        return [
+          subscriptionPlan.assert({
+            providerId: product.id,
+            name: product.name,
+            planKey: product.metadata?.['plan_id'] ?? '',
+            isRecommended: product.metadata?.['recommended'] === '1',
+            prices: productPrices.map((price) => ({
+              priceKey: price.lookup_key!,
+              value: price.unit_amount! / 100,
+              paymentInterval: price.recurring?.interval,
+              currency: price.currency.toUpperCase(),
+              providerId: price.id,
+            })),
+          }),
+        ];
       });
-    });
-  });
+    },
+  );
 }

@@ -18,6 +18,7 @@ import {
   lazy,
   Suspense,
   use,
+  type ComponentType,
   type ComponentProps,
   type ReactNode,
 } from 'react';
@@ -352,17 +353,21 @@ export function SignUp() {
   );
 }
 
-const PasswordStrength = lazy(async () => {
-  const { PasswordStrength: Component } =
-    await import('./components/PasswordStrength.js');
-  return { default: Component };
+const PasswordStrength = lazy<ComponentType<{ password: string }>>(async () => {
+  try {
+    const { PasswordStrength: Component } =
+      await import('./components/PasswordStrength.js');
+    return { default: Component };
+  } catch {
+    return { default: () => null };
+  }
 });
 
 function PasswordInput(props: ComponentProps<typeof Input>) {
   const password = useInputState(String(props.defaultValue ?? ''));
   return (
     <>
-      <Input {...password} {...props} />
+      <Input {...password} {...props} defaultValue={undefined} />
       <Suspense fallback={<ProgressBar value={0} />}>
         <PasswordStrength password={password.value} />
       </Suspense>

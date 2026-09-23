@@ -1,6 +1,6 @@
 import {
+  Badge,
   Button,
-  cx,
   Panel,
   Radio,
   RadioGroup,
@@ -27,56 +27,72 @@ export function SubscriptionBanner({ plans }: { plans: SubscriptionPlan[] }) {
 }
 
 function PricingTable({ plans }: { plans: SubscriptionPlan[] }) {
-  const [paymentInterval, setPaymentInterval] =
-    useState<PaymentInterval>('month');
+  const availableIntervals = new Set(
+    plans.flatMap((plan) => plan.prices.map((price) => price.paymentInterval)),
+  );
+  const [paymentInterval, setPaymentInterval] = useState<PaymentInterval>(
+    availableIntervals.has('month') ? 'month' : 'year',
+  );
+  const visiblePlans = plans
+    .map((plan) => ({
+      plan,
+      prices: plan.prices.filter(
+        (price) => price.paymentInterval === paymentInterval,
+      ),
+    }))
+    .filter(({ prices }) => prices.length > 0);
+
+  if (availableIntervals.size === 0) {
+    return null;
+  }
 
   return (
-    <Stack alignItems="center">
-      <div>
-        <RadioGroup
-          as={Stack}
-          horizontal
-          variant="toggleGroup"
-          value={paymentInterval}
-          onChange={(e) =>
-            setPaymentInterval(e.target.value as PaymentInterval)
-          }
-        >
-          <Radio value="month">Monthly</Radio>
-          <Radio value="year">Yearly</Radio>
-        </RadioGroup>
+    <Stack
+      as="section"
+      className="plans-section"
+      spacing="l"
+      aria-labelledby="plans-heading"
+    >
+      <div className="docs-section-heading">
+        <h2 id="plans-heading">Plans</h2>
+        {availableIntervals.size > 1 && (
+          <RadioGroup
+            as={Stack}
+            horizontal
+            variant="toggleGroup"
+            value={paymentInterval}
+            onChange={(event) =>
+              setPaymentInterval(event.target.value as PaymentInterval)
+            }
+          >
+            <Radio value="month">Monthly</Radio>
+            <Radio value="year">Yearly</Radio>
+          </RadioGroup>
+        )}
       </div>
-      <Stack horizontal>
-        {plans.map((plan) => (
-          <Panel key={plan.planKey} elevation="0">
-            <Stack>
-              <h2
-                className={cx(
-                  'dmk-text-title2',
-                  plan.isRecommended && 'dmk-text-600',
-                )}
-              >
-                {plan.name}
-              </h2>
-              <Stack horizontal>
-                {plan.prices
-                  .filter((p) => p.paymentInterval === paymentInterval)
-                  .map((price) => (
-                    <SubscribeButton
-                      key={price.priceKey}
-                      priceKey={price.priceKey}
-                    >
-                      {price.value} {price.currency}
-                      <span className="dmk-text-muted">
-                        / {paymentInterval}
-                      </span>
-                    </SubscribeButton>
-                  ))}
-              </Stack>
+      <div className="plan-grid">
+        {visiblePlans.map(({ plan, prices }) => (
+          <Panel key={plan.providerId} padding="l" elevation="0">
+            <Stack spacing="m">
+              {plan.isRecommended && <Badge pill>Recommended</Badge>}
+              <h3>{plan.name}</h3>
+              {prices.map((price) => (
+                <Stack key={price.priceKey} spacing="m">
+                  <p className="plan-price">
+                    <strong>
+                      {price.value.toLocaleString()} {price.currency}
+                    </strong>
+                    <span> / {paymentInterval}</span>
+                  </p>
+                  <SubscribeButton priceKey={price.priceKey}>
+                    Choose {plan.name}
+                  </SubscribeButton>
+                </Stack>
+              ))}
             </Stack>
           </Panel>
         ))}
-      </Stack>
+      </div>
     </Stack>
   );
 }
@@ -111,7 +127,7 @@ function SubscribeButton({
   });
 
   return (
-    <Button onClick={mutation.mutate} size="m" variant="outlined">
+    <Button onClick={mutation.mutate} isPending={mutation.isPending}>
       {children}
     </Button>
   );

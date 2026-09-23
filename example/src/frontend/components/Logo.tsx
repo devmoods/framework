@@ -2,8 +2,14 @@ import { Link } from 'react-router';
 
 export function Logo() {
   return (
-    <div className="dmk-text-title1 dmk-text-600">
-      <Link to="/">devmoods.</Link>
-    </div>
+    <Link to="/" className="brand" aria-label="express-extras home">
+      <span className="brand-wordmark">
+        <span>express</span>
+        <span className="brand-plus" aria-hidden="true">
+          +
+        </span>
+        <span>extras</span>
+      </span>
+    </Link>
   );
 }

@@ -13,6 +13,12 @@ if (typeof (window as any).global === 'undefined') {
 
 const router = createBrowserRouter(routes);
 
+// Root imports the app styles, so they are ready once this module runs.
+const foucStyle = document.getElementById('fouc');
+if (foucStyle) {
+  foucStyle.textContent = '';
+}
+
 hydrateRoot(
   document.getElementById('root') as HTMLElement,
   <Root>
