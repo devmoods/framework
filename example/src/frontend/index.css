@@ -1,20 +1,28 @@
 :root {
-  --header-background: #fff;
-  --docs-ink: #1c2630;
-  --docs-muted: #596676;
-  --docs-line: #e0e5e9;
-  --docs-accent: #166c67;
+  --theme-body-background: #f7f5ef;
+  --header-background: #fffdf9;
+  --docs-paper: #f7f5ef;
+  --docs-surface: #fffdf9;
+  --docs-ink: #252b39;
+  --docs-muted: #5d6675;
+  --docs-line: #dedbd3;
+  --docs-accent: #3d4fa3;
+  --docs-copper: #b7643c;
+}
+
+html,
+body {
+  background: var(--docs-paper);
 }
 
 body {
-  background: #fff;
   color: var(--docs-ink);
-  font-family: 'Commissioner', 'Avenir Next', sans-serif;
+  font-family: 'DM Sans', 'Avenir Next', sans-serif;
 }
 
 .site-header {
   border-bottom: 1px solid var(--docs-line);
-  background: #fff;
+  background: var(--docs-surface);
 }
 
 .site-header-inner {
@@ -40,15 +48,16 @@ body {
 .brand-wordmark {
   display: inline-flex;
   align-items: baseline;
-  font-size: 23px;
+  font-family: 'Space Grotesk', 'Avenir Next', sans-serif;
+  font-size: 24px;
   font-weight: 700;
-  letter-spacing: -0.065em;
+  letter-spacing: -0.075em;
   line-height: 1;
 }
 
 .brand-plus {
   margin: 0 3px;
-  color: var(--docs-accent);
+  color: var(--docs-copper);
   font-weight: 600;
 }
 
@@ -86,6 +95,7 @@ body {
 .site-header-links a {
   color: var(--docs-muted);
   font-size: 14px;
+  font-weight: 500;
   text-decoration: none;
   white-space: nowrap;
 }
@@ -101,10 +111,10 @@ body {
 
 .docs-overline {
   margin: 0 0 14px;
-  color: var(--docs-muted);
+  color: var(--docs-copper);
   font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
+  font-weight: 700;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
 }
 
@@ -123,10 +133,11 @@ body {
 .auth-stage h1,
 .status-stage h1 {
   margin: 0 0 12px;
-  font-size: clamp(36px, 4vw, 46px);
+  font-family: 'Space Grotesk', 'Avenir Next', sans-serif;
+  font-size: clamp(38px, 4vw, 50px);
   font-weight: 700;
-  letter-spacing: -0.045em;
-  line-height: 1.15;
+  letter-spacing: -0.06em;
+  line-height: 1.1;
 }
 
 .docs-intro > p:not(.docs-overline) {
@@ -142,15 +153,22 @@ body {
 
 .docs-content h2 {
   margin: 0;
-  font-size: 27px;
+  font-family: 'Space Grotesk', 'Avenir Next', sans-serif;
+  font-size: 28px;
   font-weight: 700;
-  letter-spacing: -0.035em;
+  letter-spacing: -0.045em;
 }
 
 .docs-content h3 {
   margin: 0;
+  font-family: 'Space Grotesk', 'Avenir Next', sans-serif;
   font-size: 20px;
   font-weight: 600;
+}
+
+.auth-form-panel h2 {
+  font-family: 'Space Grotesk', 'Avenir Next', sans-serif;
+  letter-spacing: -0.035em;
 }
 
 .docs-section-heading {

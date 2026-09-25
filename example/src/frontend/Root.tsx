@@ -36,13 +36,13 @@ import { SubscriptionSuccessPage } from './SubscriptionSuccessPage.js';
 
 const theme = createTheme({
   fonts: {
-    base: "'Commissioner', 'Avenir Next', sans-serif",
+    base: "'DM Sans', 'Avenir Next', sans-serif",
   },
   colors: {
-    base: '#ffffff',
-    primary: '#166c67',
-    secondary: '#d8f071',
-    linkText: '#166c67',
+    base: '#fffdf9',
+    primary: '#3d4fa3',
+    secondary: '#f3dcaa',
+    linkText: '#354794',
   },
 });
 

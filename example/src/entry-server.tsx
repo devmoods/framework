@@ -39,7 +39,7 @@ export async function render(req: Request, options: SsrRenderOptions) {
           name="viewport"
           content="width=device-width, initial-scale=1, shrink-to-fit=no"
         />
-        <meta name="theme-color" content="#FFFFFF" />
+        <meta name="theme-color" content="#f7f5ef" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-title" content="express-extras" />
 
@@ -52,7 +52,7 @@ export async function render(req: Request, options: SsrRenderOptions) {
         />
         <link
           rel="stylesheet"
-          href="https://fonts.googleapis.com/css2?family=Commissioner:wght@400;500;600;700&display=swap"
+          href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap"
         />
 
         {options.placeholders}
