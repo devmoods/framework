@@ -177,6 +177,53 @@ logger.info('hello world', { foo: 'bar', baz: 10 });
 - Uses [Sentry](https://sentry.io/) for external error monitoring
 - [The Twelve-Factor App](https://12factor.net/)
 
+## Rate limiting
+
+```typescript
+const registrationLimit = rateLimit(redis, {
+  namespace: 'user-registration',
+  max: 2,
+  windowSizeInSeconds: 3600,
+});
+router.post('/users', registrationLimit, createUser);
+```
+
+Each policy requires a stable, nonempty `namespace`. Use the same namespace,
+`max`, window, and key function across application workers that share a quota.
+Use distinct namespaces for independent policies. Do not generate namespaces
+randomly at startup: that would give each worker a separate allowance.
+
+The default key is `req.ip`. `getKey(req)` can return an authenticated user ID
+or another application-defined identity. `max` and `windowSizeInSeconds` must
+be positive safe integers, with the window also safely representable in
+milliseconds. They default to 100 requests and 60 seconds.
+
+This is a fixed window starting at the first accepted request. One atomic Redis
+script checks and consumes the allowance and maintains its expiry, including
+repairing counters with a missing TTL. Rejected requests do not increment the
+counter or extend the window. As with any fixed-window limiter, a client can
+spend one allowance just before expiry and another just after it.
+
+Responses include `X-RateLimit-Limit` and `X-RateLimit-Remaining`; rejected
+requests receive 429 with `Retry-After` in seconds. Redis and key-generation
+errors are forwarded to Express error handling without admitting the request.
+Redis must allow `EVAL` and the script's `GET`, `PTTL`, `SET`, `PEXPIRE`, and
+`INCR` commands. The limiter uses `EVAL` directly, so script cache eviction or
+Redis restart requires no application-side cache recovery. Counters depend on
+Redis retaining its data; eviction or data loss resets the affected allowances.
+
+`registrationLimit.clear(key)` resets one identity in that namespace.
+`registrationLimit.clearAll()` uses `SCAN` and `UNLINK` to reset only that
+namespace and returns the number of keys actually deleted. Clearing requires
+`DEL`, `SCAN`, and `UNLINK` permissions. `clearAll()` is not atomic with requests
+arriving during the scan; pause traffic if a complete reset is required.
+
+**Migration:** `namespace` is now required. Update every `rateLimit` call and
+deploy matching policies across workers. Counters use a new `rate-limit:v2:`
+key format, so upgrading starts fresh allowances; old counters are not reused
+or removed by the new clearing methods. Drain old workers when switching over
+to avoid enforcing independent old and new quotas during a rolling deployment.
+
 ## Goals
 
 - Time-to-market and top-notch developer experience.

@@ -27,6 +27,7 @@ const userInput = type({
 });
 
 export const userRateLimit: ReturnType<typeof rateLimit> = rateLimit(redis, {
+  namespace: 'user-registration',
   max: 2,
   windowSizeInSeconds: 3600,
 });
