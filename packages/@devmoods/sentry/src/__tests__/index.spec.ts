@@ -9,7 +9,6 @@ async function loadModuleWithSentryMock(initialized = true) {
     init: vi.fn(),
     close: vi.fn(),
     isInitialized: vi.fn(() => initialized),
-    expressErrorHandler: vi.fn(() => vi.fn()),
     expressIntegration: vi.fn<
       (options: { shouldHandleError(error: unknown): boolean }) => {
         name: string;
@@ -116,15 +115,6 @@ describe('Express integration', () => {
     const options = Sentry.expressIntegration.mock.calls[0]![0];
     expect(options.shouldHandleError({ status: 500 })).toEqual(false);
   });
-});
-
-test('sentryErrorHandler calls the Sentry v11 handler without options', async () => {
-  const { Sentry, sentryErrorHandler } = await loadModuleWithSentryMock();
-
-  expect(sentryErrorHandler()).toBe(
-    Sentry.expressErrorHandler.mock.results[0]!.value,
-  );
-  expect(Sentry.expressErrorHandler).toHaveBeenCalledWith();
 });
 
 describe('SentryMetricsAdapter', () => {

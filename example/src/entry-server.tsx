@@ -1,5 +1,4 @@
 import { type SsrRenderOptions } from '@devmoods/express-extras/vite/types';
-import { type HelmetServerState } from '@devmoods/ui/helmet';
 import { renderToString } from 'react-dom/server';
 import {
   StaticRouterProvider,
@@ -8,7 +7,7 @@ import {
 } from 'react-router';
 
 import { AuthProvider } from './frontend/Auth.js';
-import { Root, routes } from './frontend/Root.js';
+import { Root, routes, type HelmetServerState } from './frontend/Root.js';
 
 export async function render(req: Request, options: SsrRenderOptions) {
   const { query } = createStaticHandler(routes);

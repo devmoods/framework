@@ -11,12 +11,8 @@ import {
   ToastProvider,
   createTheme,
 } from '@devmoods/ui';
-import {
-  Helmet,
-  type HelmetServerState,
-  HelmetProvider,
-} from '@devmoods/ui/helmet';
-import { type ReactNode, StrictMode } from 'react';
+import { Helmet, HelmetProvider } from '@devmoods/ui/helmet';
+import { type ComponentProps, type ReactNode, StrictMode } from 'react';
 import { Link, Outlet, useRouteError, type RouteObject } from 'react-router';
 
 import {
@@ -167,6 +163,12 @@ export const routes: RouteObject[] = [
     ],
   },
 ];
+
+type HelmetServerStateCallback = NonNullable<
+  ComponentProps<typeof HelmetProvider>['onServerState']
+>;
+
+export type HelmetServerState = Parameters<HelmetServerStateCallback>[0];
 
 interface RootProps {
   onHelmetServerState?: (state: HelmetServerState) => void;

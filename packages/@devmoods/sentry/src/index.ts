@@ -5,7 +5,6 @@ import {
   type MetricsAdapter,
 } from '@devmoods/observability';
 import * as Sentry from '@sentry/node';
-import { type ErrorRequestHandler } from 'express';
 
 declare module '@devmoods/config' {
   interface Config extends ConfigFromDefs<typeof sentryConfig> {}
@@ -110,11 +109,6 @@ function getHttpStatusCode(error: unknown) {
   return typeof parsed === 'number' && Number.isFinite(parsed)
     ? parsed
     : undefined;
-}
-
-/** @deprecated Express errors are captured automatically by sentryOptions' integration. */
-export function sentryErrorHandler(): ErrorRequestHandler {
-  return Sentry.expressErrorHandler() as ErrorRequestHandler;
 }
 
 /**

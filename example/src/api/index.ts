@@ -11,7 +11,7 @@ import {
 } from '@devmoods/express-extras';
 import { createSsrMiddleware } from '@devmoods/express-extras/vite/ssr';
 import { admin } from '@devmoods/postgres-admin';
-import { closeSentry, sentryErrorHandler } from '@devmoods/sentry';
+import { closeSentry } from '@devmoods/sentry';
 
 import { auth } from './auth.js';
 import { pingJob, processStripeWebhookJob } from './jobs.js';
@@ -134,7 +134,6 @@ export async function createServer(enableVite: boolean = true) {
     app.use(ssr);
   }
   app.use(notFound());
-  app.use(sentryErrorHandler());
   app.use(errorHandler());
 
   return app;
