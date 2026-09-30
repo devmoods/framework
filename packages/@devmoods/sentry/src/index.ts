@@ -71,8 +71,19 @@ export async function sentryOptions(
     dsn: config.SENTRY_DSN,
     tracesSampleRate: config.SENTRY_TRACES_SAMPLE_RATE,
     profileSessionSampleRate: config.SENTRY_PROFILES_SAMPLE_RATE,
-    integrations: nativeIntegrations,
-    enableLogs: true,
+    integrations: [
+      ...nativeIntegrations,
+      Sentry.expressIntegration({
+        shouldHandleError(error) {
+          const status = getHttpStatusCode(error);
+
+          return (
+            process.env.NODE_ENV === 'production' &&
+            (status == null || status < 400 || status >= 500)
+          );
+        },
+      }),
+    ],
     ...options,
   };
 }
@@ -101,20 +112,9 @@ function getHttpStatusCode(error: unknown) {
     : undefined;
 }
 
-export function sentryErrorHandler(
-  options: Sentry.NodeOptions = {},
-): ErrorRequestHandler {
-  return Sentry.expressErrorHandler({
-    shouldHandleError(error) {
-      const status = getHttpStatusCode(error);
-
-      return (
-        process.env.NODE_ENV === 'production' &&
-        (status == null || status < 400 || status >= 500)
-      );
-    },
-    ...options,
-  }) as unknown as ErrorRequestHandler;
+/** @deprecated Express errors are captured automatically by sentryOptions' integration. */
+export function sentryErrorHandler(): ErrorRequestHandler {
+  return Sentry.expressErrorHandler() as ErrorRequestHandler;
 }
 
 /**

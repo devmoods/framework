@@ -10,6 +10,11 @@ async function loadModuleWithSentryMock(initialized = true) {
     close: vi.fn(),
     isInitialized: vi.fn(() => initialized),
     expressErrorHandler: vi.fn(() => vi.fn()),
+    expressIntegration: vi.fn<
+      (options: { shouldHandleError(error: unknown): boolean }) => {
+        name: string;
+      }
+    >(() => ({ name: 'Express' })),
     captureException: vi.fn(),
     logger: {
       trace: vi.fn(),
@@ -49,7 +54,6 @@ test('sentryOptions', async () => {
   expect(options).toEqual(
     expect.objectContaining({
       dsn: 'https://example.com/sentry',
-      enableLogs: true,
       integrations: expect.any(Array),
       profileSessionSampleRate: 0.3,
       tracesSampleRate: 0.3,
@@ -59,7 +63,7 @@ test('sentryOptions', async () => {
   reset();
 });
 
-describe('sentryErrorHandler', () => {
+describe('Express integration', () => {
   beforeEach(() => {
     vi.unstubAllEnvs();
   });
@@ -67,11 +71,16 @@ describe('sentryErrorHandler', () => {
   test('ignores HTTP 40x errors in production', async () => {
     vi.stubEnv('NODE_ENV', 'production');
 
-    const { Sentry, sentryErrorHandler } = await loadModuleWithSentryMock();
+    const { Sentry, sentryOptions: getSentryOptions } =
+      await loadModuleWithSentryMock();
 
-    sentryErrorHandler();
+    const sdkOptions = await getSentryOptions();
 
-    const options = Sentry.expressErrorHandler.mock.calls[0]![0];
+    expect(sdkOptions.integrations).toContain(
+      Sentry.expressIntegration.mock.results[0]!.value,
+    );
+
+    const options = Sentry.expressIntegration.mock.calls[0]![0];
     expect(options.shouldHandleError({ status: 400 })).toEqual(false);
     expect(options.shouldHandleError({ statusCode: 401 })).toEqual(false);
     expect(options.shouldHandleError({ status_code: '403' })).toEqual(false);
@@ -83,25 +92,39 @@ describe('sentryErrorHandler', () => {
   test('handles server and unknown errors in production', async () => {
     vi.stubEnv('NODE_ENV', 'production');
 
-    const { Sentry, sentryErrorHandler } = await loadModuleWithSentryMock();
+    const { Sentry, sentryOptions: getSentryOptions } =
+      await loadModuleWithSentryMock();
 
-    sentryErrorHandler();
+    await getSentryOptions();
 
-    const options = Sentry.expressErrorHandler.mock.calls[0]![0];
+    const options = Sentry.expressIntegration.mock.calls[0]![0];
     expect(options.shouldHandleError(new Error('boom'))).toEqual(true);
     expect(options.shouldHandleError({ status: 500 })).toEqual(true);
+    expect(options.shouldHandleError({ status: 399 })).toEqual(true);
+    expect(options.shouldHandleError({ status: 'invalid' })).toEqual(true);
+    expect(options.shouldHandleError(null)).toEqual(true);
   });
 
   test('does not handle errors outside production', async () => {
     vi.stubEnv('NODE_ENV', 'test');
 
-    const { Sentry, sentryErrorHandler } = await loadModuleWithSentryMock();
+    const { Sentry, sentryOptions: getSentryOptions } =
+      await loadModuleWithSentryMock();
 
-    sentryErrorHandler();
+    await getSentryOptions();
 
-    const options = Sentry.expressErrorHandler.mock.calls[0]![0];
+    const options = Sentry.expressIntegration.mock.calls[0]![0];
     expect(options.shouldHandleError({ status: 500 })).toEqual(false);
   });
+});
+
+test('sentryErrorHandler calls the Sentry v11 handler without options', async () => {
+  const { Sentry, sentryErrorHandler } = await loadModuleWithSentryMock();
+
+  expect(sentryErrorHandler()).toBe(
+    Sentry.expressErrorHandler.mock.results[0]!.value,
+  );
+  expect(Sentry.expressErrorHandler).toHaveBeenCalledWith();
 });
 
 describe('SentryMetricsAdapter', () => {
