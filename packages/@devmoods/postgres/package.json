@@ -43,18 +43,18 @@
   ],
   "license": "ISC",
   "devDependencies": {
-    "dotenv": "^18.0.1",
+    "dotenv": "^18.0.4",
     "vitest-fail-on-console": "^0.10.1"
   },
   "dependencies": {
     "@devmoods/config": "workspace:*",
     "@devmoods/observability": "workspace:*",
     "@types/pg": "^8.23.1",
-    "chalk": "^6.0.0",
+    "chalk": "^6.0.1",
     "commander": "^15.0.0",
     "pg": "^8.23.0",
     "pg-structure": "^7.15.3",
-    "sql-formatter": "^15.8.2"
+    "sql-formatter": "^15.9.0"
   },
   "engines": {
     "node": ">=20 <27"
