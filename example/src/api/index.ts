@@ -124,6 +124,7 @@ export async function createServer(enableVite: boolean = true) {
 
   if (enableVite) {
     const ssr = await createSsrMiddleware({
+      server: app.server,
       async getInitialData() {
         const user = auth.useCurrentUser();
         return {

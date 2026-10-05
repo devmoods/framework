@@ -1,9 +1,10 @@
 import * as fs from 'node:fs/promises';
+import { type Server } from 'node:http';
 import * as path from 'node:path';
 
 import { config } from '@devmoods/config';
 import express, { type RequestHandler } from 'express';
-import { type Manifest, type ViteDevServer } from 'vite';
+import { type Manifest, type ServerOptions, type ViteDevServer } from 'vite';
 
 import { type EntryRenderFn, type SsrRenderOptions } from './types.js';
 
@@ -29,6 +30,13 @@ export interface SsrMiddlewareOptions<InitialData = unknown> {
    * Uses `config.VITE_USE_DEV_SERVER` if not provided.
    */
   useDevServer?: boolean;
+
+  /**
+   * The app's HTTP server. When given, the dev server runs HMR on it instead
+   * of on a separate port, so HMR works behind a proxy (e.g. over https) and
+   * several dev servers can run side by side.
+   */
+  server?: Server;
 }
 
 export interface SsrMiddleware extends RequestHandler {}
@@ -42,6 +50,7 @@ export async function createSsrMiddleware<InitialData = unknown>({
   root = process.cwd(),
   getInitialData,
   useDevServer = config.VITE_USE_DEV_SERVER,
+  server,
 }: SsrMiddlewareOptions<InitialData> = {}): Promise<SsrMiddleware> {
   const resolve = (p: string) => path.resolve(root, p);
 
@@ -54,7 +63,10 @@ export async function createSsrMiddleware<InitialData = unknown>({
     vite = await import('vite').then((mod) =>
       mod.createServer({
         root,
-        server: { middlewareMode: true },
+        server: {
+          middlewareMode: true,
+          ...websocketServerOptions(mod.version, server),
+        },
         appType: 'custom',
       }),
     );
@@ -152,6 +164,23 @@ export async function createSsrMiddleware<InitialData = unknown>({
   );
 
   return composeMiddleware(middlewares as unknown as Middleware<any, any>[]);
+}
+
+/**
+ * Runs the HMR websocket on the given server. Vite 8 moved the option from
+ * `server.hmr.server` to `server.ws.server`.
+ */
+function websocketServerOptions(
+  viteVersion: string,
+  server: Server | undefined,
+): ServerOptions {
+  if (!server) {
+    return {};
+  }
+
+  return Number.parseInt(viteVersion, 10) >= 8
+    ? { ws: { server } }
+    : { hmr: { server } };
 }
 
 export function replaceSsrPlaceholders(

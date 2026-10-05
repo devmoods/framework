@@ -1,3 +1,4 @@
+import * as http from 'node:http';
 import * as path from 'node:path';
 
 import type * as Vite from 'vite';
@@ -8,15 +9,25 @@ import { after, before } from '../../middleware.js';
 import { createTestClient } from '../../vitest/index.js';
 import { createSsrMiddleware, replaceSsrPlaceholders } from '../ssr.js';
 
+const viteMock = vi.hoisted(() => ({
+  createServerConfigs: [] as Vite.InlineConfig[],
+  version: undefined as string | undefined,
+}));
+
 vi.mock('vite', async (importOriginal) => {
   const vite = await importOriginal<typeof Vite>();
   return {
     ...vite,
-    createServer: (config?: Vite.InlineConfig) =>
-      vite.createServer({
+    get version() {
+      return viteMock.version ?? vite.version;
+    },
+    createServer: (config: Vite.InlineConfig) => {
+      viteMock.createServerConfigs.push(config);
+      return vite.createServer({
         ...config,
-        server: { ...config?.server, hmr: false },
-      }),
+        server: { ...config.server, hmr: false, ws: false },
+      });
+    },
   };
 });
 
@@ -86,6 +97,30 @@ test('createSsrMiddleware(getInitialData=undefined)', async () => {
   );
   expect(await response.text()).toContain('Hello World');
 });
+
+test.each([
+  ['8.3.1', { ws: { server: expect.any(http.Server) } }],
+  ['7.1.0', { hmr: { server: expect.any(http.Server) } }],
+])(
+  'createSsrMiddleware(server) runs HMR on the given server (vite %s)',
+  async (version, expected) => {
+    viteMock.version = version;
+    try {
+      await createSsrMiddleware({
+        root: path.join(process.cwd(), 'src', 'vite', '__tests__', 'fixtures'),
+        useDevServer: true,
+        server: http.createServer(),
+      });
+    } finally {
+      viteMock.version = undefined;
+    }
+
+    expect(viteMock.createServerConfigs.at(-1)?.server).toEqual({
+      middlewareMode: true,
+      ...expected,
+    });
+  },
+);
 
 test('replaceSsrPlaceholders()', () => {
   const template = `
