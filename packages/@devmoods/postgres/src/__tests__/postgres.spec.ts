@@ -1,9 +1,12 @@
+import * as pg from 'pg';
+
 import { createTestPostgres } from './utils.js';
 
 import {
   CheckViolationError,
   ConcurrentTransactionQueryError,
   Connection,
+  createPostgres,
   DeadlockDetectedError,
   ForeignKeyViolationError,
   IntegrityError,
@@ -78,6 +81,31 @@ test('postgres.query', async () => {
       },
     ]
   `);
+});
+
+test('postgres.query supports SqlStatement values and overrides without mutation', async () => {
+  const onLogStatement = vi.fn();
+  await using handle = await createTestPostgres({ onLogStatement });
+  const { postgres } = handle;
+  const statement = sql`SELECT ${42}::int AS n, ${null}::text AS value`;
+
+  const result = await postgres.query(statement);
+  expect(result.rows).toEqual([{ n: 42, value: null }]);
+  expect(onLogStatement).toHaveBeenCalledWith(
+    statement,
+    undefined,
+    expect.any(Number),
+  );
+
+  const values = [7, 'updated'];
+  const overridden = await postgres.query(statement, values);
+  expect(overridden.rows).toEqual([{ n: 7, value: 'updated' }]);
+  expect(statement.values).toEqual([42, null]);
+  expect(onLogStatement).toHaveBeenCalledWith(
+    statement,
+    values,
+    expect.any(Number),
+  );
 });
 
 test('postgres.newPool', async () => {
@@ -665,6 +693,58 @@ test('postgres.printSql', async () => {
   expect(onLogStatement).toHaveBeenCalledTimes(2);
   expect(consoleLog).toHaveBeenCalledTimes(2);
 });
+
+test.each(['blocking', 'polling', 'final attempt'])(
+  'postgres.advisoryLock normalizes queries for pg (%s)',
+  async (mode) => {
+    const postgres = createPostgres({
+      url: 'postgresql://localhost:5432/postgres',
+      printSql: false,
+    });
+    const release = vi.fn();
+    const query = vi.fn(
+      async (text: string | pg.QueryConfig, values?: unknown[]) => {
+        // Exercise pg's real normalization without opening a database connection.
+        new pg.Query(text, values);
+        return { rows: [{ pg_try_advisory_lock: true }] };
+      },
+    );
+    const connect = vi
+      .spyOn(postgres.getCurrentPool(), 'connect')
+      .mockResolvedValue({ query, release } as any);
+    const clock =
+      mode === 'final attempt'
+        ? vi.spyOn(Date, 'now').mockReturnValueOnce(0).mockReturnValueOnce(100)
+        : undefined;
+
+    try {
+      const callback = vi.fn(() => 'result');
+      const result =
+        mode === 'blocking'
+          ? await postgres.advisoryLock(123, callback)
+          : await postgres.advisoryLock(123, { timeout: 100 }, callback);
+      expect(result).toEqual('result');
+      expect(callback).toHaveBeenCalledOnce();
+      expect(query).toHaveBeenNthCalledWith(
+        1,
+        mode === 'blocking'
+          ? 'SELECT pg_advisory_lock($1)'
+          : 'SELECT pg_try_advisory_lock($1)',
+        [123],
+      );
+      expect(query).toHaveBeenNthCalledWith(
+        2,
+        'SELECT pg_advisory_unlock($1)',
+        [123],
+      );
+      expect(release).toHaveBeenCalledWith(false);
+    } finally {
+      clock?.mockRestore();
+      connect.mockRestore();
+      await postgres.end();
+    }
+  },
+);
 
 test('postgres.advisoryLock - basic functionality with string ID', async () => {
   await using handle = await createTestPostgres();

@@ -18,7 +18,7 @@ import {
   MultipleRowsReturnedError,
   TransactionCleanupError,
 } from './errors.js';
-import { formatSql, sql, type SqlStatement } from './sql.js';
+import { formatSql, type SqlStatement } from './sql.js';
 
 export {
   CheckViolationError,
@@ -121,7 +121,12 @@ export class Connection {
   ): Promise<QueryResult<T>> {
     const timer = startTimer();
     try {
-      return await this.client.query(text, values);
+      // pg clones query configs, so evaluate getters on the original statement.
+      const query =
+        typeof text === 'string'
+          ? text
+          : { text: text.text, values: text.values };
+      return await this.client.query(query, values);
     } catch (error: any) {
       throw mapPostgresError(error);
       /* c8 ignore next 2*/
@@ -577,9 +582,9 @@ export function createPostgres({
         let lockAcquired = false;
 
         while (Date.now() - startTime < timeout) {
-          const result = await client.query(
-            sql`SELECT pg_try_advisory_lock(${numericLockId})`,
-          );
+          const result = await client.query('SELECT pg_try_advisory_lock($1)', [
+            numericLockId,
+          ]);
 
           if (result.rows[0].pg_try_advisory_lock) {
             lockAcquired = true;
@@ -594,7 +599,8 @@ export function createPostgres({
         /* v8 ignore next -- @preserve */
         if (!lockAcquired) {
           const finalResult = await client.query(
-            sql`SELECT pg_try_advisory_lock(${numericLockId})`,
+            'SELECT pg_try_advisory_lock($1)',
+            [numericLockId],
           );
 
           if (!finalResult.rows[0].pg_try_advisory_lock) {
@@ -605,7 +611,7 @@ export function createPostgres({
         }
       } else {
         // Use blocking lock for no-timeout scenarios
-        await client.query(sql`SELECT pg_advisory_lock(${numericLockId})`);
+        await client.query('SELECT pg_advisory_lock($1)', [numericLockId]);
       }
 
       try {
@@ -614,7 +620,7 @@ export function createPostgres({
       } finally {
         // Always release the lock, even if the callback throws an error
         try {
-          await client.query(sql`SELECT pg_advisory_unlock(${numericLockId})`);
+          await client.query('SELECT pg_advisory_unlock($1)', [numericLockId]);
         } catch {
           // Destroy the session so PostgreSQL releases any lock it may still hold.
           destroyClient = true;
