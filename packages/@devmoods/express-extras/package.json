@@ -62,7 +62,7 @@
   ],
   "license": "ISC",
   "devDependencies": {
-    "@vitejs/plugin-react": "^6.1.1",
+    "@vitejs/plugin-react": "^6.1.2",
     "arktype": "^2.2.7",
     "faktory-worker": "^4.7.1",
     "react": "^19.3.0",
@@ -94,7 +94,7 @@
     "express": "^4.21.2",
     "helmet": "^8.3.0",
     "jose": "^6.2.12",
-    "nodemailer": "^10.0.14",
+    "nodemailer": "^10.0.15",
     "redis": "^6.3.0",
     "sonda": "^0.14.0",
     "tough-cookie": "^6.0.2"

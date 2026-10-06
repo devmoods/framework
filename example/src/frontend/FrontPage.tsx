@@ -108,10 +108,7 @@ export function FrontPage() {
       <Helmet title="Review board" />
       <div className="docs-shell">
         <Stack className="docs-content" spacing="xl" paddingBottom="xl">
-          <section
-            className="docs-intro"
-            aria-labelledby="page-heading"
-          >
+          <section className="docs-intro" aria-labelledby="page-heading">
             <p className="docs-overline">Example app</p>
             <h1 id="page-heading">Review board</h1>
             <p>Read reviews and add your own.</p>
