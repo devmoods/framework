@@ -110,6 +110,7 @@ test.each([
         root: path.join(process.cwd(), 'src', 'vite', '__tests__', 'fixtures'),
         useDevServer: true,
         server: http.createServer(),
+        hmr: true,
       });
     } finally {
       viteMock.version = undefined;
@@ -121,6 +122,22 @@ test.each([
     });
   },
 );
+
+test('createSsrMiddleware() skips HMR and dependency discovery under Vitest', async () => {
+  await createSsrMiddleware({
+    root: path.join(process.cwd(), 'src', 'vite', '__tests__', 'fixtures'),
+    useDevServer: true,
+    server: http.createServer(),
+  });
+
+  const config = viteMock.createServerConfigs.at(-1);
+  expect(config?.server).toEqual({
+    middlewareMode: true,
+    hmr: false,
+    ws: false,
+  });
+  expect(config?.optimizeDeps).toEqual({ noDiscovery: true });
+});
 
 test('replaceSsrPlaceholders()', () => {
   const template = `

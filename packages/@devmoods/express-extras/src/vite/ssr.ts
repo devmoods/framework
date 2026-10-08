@@ -37,6 +37,16 @@ export interface SsrMiddlewareOptions<InitialData = unknown> {
    * several dev servers can run side by side.
    */
   server?: Server;
+
+  /**
+   * Whether the dev server should serve a browser: run HMR and pre-bundle
+   * client dependencies.
+   *
+   * Defaults to `false` under Vitest, where several test workers each start a
+   * dev server and would otherwise fight over the HMR port and race on the
+   * dependency cache.
+   */
+  hmr?: boolean;
 }
 
 export interface SsrMiddleware extends RequestHandler {}
@@ -51,6 +61,7 @@ export async function createSsrMiddleware<InitialData = unknown>({
   getInitialData,
   useDevServer = config.VITE_USE_DEV_SERVER,
   server,
+  hmr = !process.env.VITEST,
 }: SsrMiddlewareOptions<InitialData> = {}): Promise<SsrMiddleware> {
   const resolve = (p: string) => path.resolve(root, p);
 
@@ -65,8 +76,11 @@ export async function createSsrMiddleware<InitialData = unknown>({
         root,
         server: {
           middlewareMode: true,
-          ...websocketServerOptions(mod.version, server),
+          ...(hmr
+            ? websocketServerOptions(mod.version, server)
+            : { hmr: false, ws: false }),
         },
+        ...(!hmr && { optimizeDeps: { noDiscovery: true } }),
         appType: 'custom',
       }),
     );
