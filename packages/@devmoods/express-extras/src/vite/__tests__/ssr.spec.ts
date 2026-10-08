@@ -123,6 +123,18 @@ test.each([
   },
 );
 
+test('createSsrMiddleware(hmr=true) without server uses Vite defaults', async () => {
+  await createSsrMiddleware({
+    root: path.join(process.cwd(), 'src', 'vite', '__tests__', 'fixtures'),
+    useDevServer: true,
+    hmr: true,
+  });
+
+  expect(viteMock.createServerConfigs.at(-1)?.server).toEqual({
+    middlewareMode: true,
+  });
+});
+
 test('createSsrMiddleware() skips HMR and dependency discovery under Vitest', async () => {
   await createSsrMiddleware({
     root: path.join(process.cwd(), 'src', 'vite', '__tests__', 'fixtures'),
