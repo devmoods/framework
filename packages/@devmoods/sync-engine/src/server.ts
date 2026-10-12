@@ -1,0 +1,708 @@
+import { randomUUID } from 'node:crypto';
+
+import {
+  BadRequest,
+  createEventStream,
+  createRouter,
+  type EventStreamBackend,
+  getLogger,
+  joinStatements,
+  jsonSchema,
+  type Postgres,
+  type QueryValue,
+  sql,
+} from '@devmoods/express-extras';
+import { type StandardSchemaV1 } from '@standard-schema/spec';
+import { type Request } from 'express';
+
+import {
+  type Change,
+  type Operation,
+  type PullResponse,
+  type PushResponse,
+  type Row,
+  type SyncEvent,
+} from './index.js';
+
+export type * from './index.js';
+
+/**
+ * The engine's own tables. Copy them into a migration. `space_id` is text so
+ * any ID type works for spaces.
+ */
+export const syncTables = `
+create table sync_engine_spaces (
+  space_id text primary key,
+  revision bigint not null default 0,
+  -- Bump to make every client drop its copy and pull again.
+  epoch integer not null default 0
+);
+
+-- The latest revision of each row that ever changed. Pulls read the rows
+-- themselves, so this is all the history the engine keeps.
+create table sync_engine_changes (
+  space_id text not null references sync_engine_spaces (space_id) on delete cascade,
+  entity text not null,
+  entity_id text not null,
+  revision bigint not null,
+  deleted boolean not null,
+  primary key (space_id, entity, entity_id)
+);
+
+create unique index sync_engine_changes_revision on sync_engine_changes (space_id, revision);
+
+-- Applied operation IDs, so a retried push is not applied twice.
+create table sync_engine_operations (
+  space_id text not null references sync_engine_spaces (space_id) on delete cascade,
+  operation_id text not null,
+  created_at timestamptz not null default now(),
+  primary key (space_id, operation_id)
+);
+`;
+
+export interface EntityConfig<Context = any> {
+  /**
+   * The table must have an `id` primary key, the space column, `updated_at`
+   * and a nullable `deleted_at`. Rows are soft-deleted and their IDs are
+   * never reused.
+   */
+  table: string;
+  /**
+   * Fields clients may write, with a validator for each. A field is stored in
+   * the snake_cased column (`thingId` in `thing_id`). Fields not listed here
+   * are ignored, so clients can't set columns like `created_by`.
+   */
+  fields: Record<string, StandardSchemaV1>;
+  /** Validates row IDs from clients. Defaults to a string of 1–128 characters. */
+  id?: StandardSchemaV1<unknown, string>;
+  /**
+   * The row belongs to a row of another entity. Deleting the parent deletes
+   * its children, and writes to a child of a deleted parent are dropped.
+   */
+  parent?: { entity: string; field: string };
+  /** Extra columns for new rows, e.g. `{ created_by: context.userId }`. */
+  defaults?: (context: Context) => Record<string, QueryValue>;
+}
+
+export interface SyncEngineOptions<
+  Context,
+  Entities extends Record<string, EntityConfig<Context>>,
+> {
+  postgres: Postgres;
+  /**
+   * Checks that the request may read or write the space, and returns the
+   * context passed to `defaults`. Throw (e.g. `Forbidden()`) to deny access.
+   */
+  authorize: (request: {
+    spaceId: string;
+    access: 'read' | 'write';
+    req: Request;
+  }) => Context | Promise<Context>;
+  entities: Entities;
+  /** Notifies clients of changes. Without it, clients poll. */
+  events?: EventStreamBackend;
+  /** The column in each entity table that holds the space ID. */
+  spaceColumn?: string;
+  /** Validates space IDs. Defaults to a string of 1–128 characters. */
+  spaceId?: StandardSchemaV1<unknown, string>;
+  /** Changes per pull. */
+  pageSize?: number;
+  /** Operations per push. */
+  batchSize?: number;
+}
+
+type InferFields<Fields> = {
+  [Field in keyof Fields]: Fields[Field] extends StandardSchemaV1
+    ? StandardSchemaV1.InferOutput<Fields[Field]>
+    : never;
+};
+
+/** The row types of an engine: `InferEntities<typeof engine>`. */
+export type InferEntities<Engine> = Engine extends {
+  entities: infer Entities;
+}
+  ? {
+      [Name in keyof Entities]: Entities[Name] extends { fields: infer Fields }
+        ? Row & InferFields<Fields>
+        : never;
+    }
+  : never;
+
+/** An operation from server code. The operation ID is optional there. */
+export type ServerOperation = (Operation extends infer Op
+  ? Op extends Operation
+    ? Omit<Op, 'operationId'>
+    : never
+  : never) & { operationId?: string };
+
+const vendor = 'devmoods-sync-engine';
+
+function stringOfLength(name: string): StandardSchemaV1<unknown, string> {
+  return {
+    '~standard': {
+      version: 1,
+      vendor,
+      validate: (value) =>
+        typeof value === 'string' && value.length > 0 && value.length <= 128
+          ? { value }
+          : { issues: [{ message: `${name} must have 1–128 characters` }] },
+    },
+  };
+}
+
+/** A refused operation: it will never succeed, so the client drops it. */
+class Rejection extends Error {}
+
+/** Data (22) and integrity (23) errors mean the operation itself is bad. */
+function isRejection(error: unknown): error is Error {
+  if (error instanceof Rejection) {
+    return true;
+  }
+  const code = (error as { code?: unknown } | null)?.code;
+  return typeof code === 'string' && /^2[23][0-9A-Z]{3}$/.test(code);
+}
+
+async function validate<Output>(
+  schema: StandardSchemaV1<unknown, Output>,
+  value: unknown,
+): Promise<StandardSchemaV1.Result<Output>> {
+  return schema['~standard'].validate(value);
+}
+
+const toColumn = (field: string) =>
+  field.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
+
+const pullQuery = jsonSchema<{ since?: string; epoch?: string }>({
+  type: 'object',
+  properties: {
+    since: { type: 'string', pattern: '^[0-9]{1,15}$' },
+    epoch: { type: 'string', pattern: '^[0-9]{1,9}$' },
+  },
+});
+
+const pullResponse = jsonSchema<PullResponse>({
+  type: 'object',
+  required: ['changes', 'cursor', 'epoch', 'hasMore'],
+  properties: {
+    changes: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['entity', 'id', 'op'],
+        properties: {
+          entity: { type: 'string' },
+          id: { type: 'string' },
+          op: { enum: ['upsert', 'delete'] },
+          data: { type: 'object' },
+        },
+      },
+    },
+    cursor: { type: 'integer' },
+    epoch: { type: 'integer' },
+    hasMore: { type: 'boolean' },
+    reset: { type: 'boolean' },
+  },
+});
+
+const pushResponse = jsonSchema<PushResponse>({
+  type: 'object',
+  required: ['revision', 'rejected'],
+  properties: {
+    revision: { type: 'integer' },
+    rejected: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['operationId', 'reason'],
+        properties: {
+          operationId: { type: 'string' },
+          reason: { type: 'string' },
+        },
+      },
+    },
+  },
+});
+
+const eventSchema = jsonSchema<SyncEvent>({
+  type: 'object',
+  required: ['revision'],
+  properties: { revision: { type: 'integer' } },
+});
+
+export function createSyncEngine<
+  Context,
+  Entities extends Record<string, EntityConfig<Context>>,
+>({
+  postgres,
+  authorize,
+  entities,
+  events,
+  spaceColumn = 'space_id',
+  spaceId: spaceIdSchema = stringOfLength('Space ID'),
+  pageSize = 500,
+  batchSize = 100,
+}: SyncEngineOptions<Context, Entities>) {
+  const space = sql.identifier(spaceColumn);
+  const defaultId = stringOfLength('ID');
+
+  const entityConfig = (name: string): EntityConfig<Context> | undefined =>
+    Object.hasOwn(entities, name) ? entities[name] : undefined;
+
+  /** Child entities and the column that points at their parent, per parent. */
+  const children = new Map<string, { entity: string; column: string }[]>();
+  for (const [name, entity] of Object.entries(entities)) {
+    if (!entity.parent) {
+      continue;
+    }
+    if (!entityConfig(entity.parent.entity)) {
+      throw new Error(`Unknown parent entity ${entity.parent.entity}`);
+    }
+    if (!Object.hasOwn(entity.fields, entity.parent.field)) {
+      throw new Error(`${entity.parent.field} is not a field of ${name}`);
+    }
+    const list = children.get(entity.parent.entity) ?? [];
+    list.push({ entity: name, column: toColumn(entity.parent.field) });
+    children.set(entity.parent.entity, list);
+  }
+
+  const stream = events
+    ? createEventStream<`sync:${string}`, typeof eventSchema>(events, {
+        schema: eventSchema,
+      })
+    : undefined;
+
+  type RecordChange = (
+    entity: string,
+    id: string,
+    deleted: boolean,
+  ) => Promise<void>;
+
+  /** Same space and deleted, or in another space. Null if there's no row. */
+  async function findRow(table: string, id: string, spaceId: string) {
+    return postgres.first<{ same_space: boolean; deleted: boolean }>(sql`
+      select ${space} = ${spaceId} as same_space, deleted_at is not null as deleted
+      from ${sql.identifier(table)} where id = ${id}
+    `);
+  }
+
+  async function toColumns(entity: EntityConfig<Context>, data: object) {
+    const columns: { [column: string]: unknown } = {};
+    const issues: string[] = [];
+    for (const [field, value] of Object.entries(data)) {
+      if (!Object.hasOwn(entity.fields, field) || value === undefined) {
+        // Unknown fields come from newer or older clients, or are read-only.
+        continue;
+      }
+      const result = await validate(entity.fields[field], value);
+      if (result.issues) {
+        issues.push(
+          `${field} ${result.issues.map((issue) => issue.message).join(', ')}`,
+        );
+      } else {
+        columns[toColumn(field)] = result.value;
+      }
+    }
+    if (issues.length) {
+      throw new Rejection(issues.join('; '));
+    }
+    return columns;
+  }
+
+  /** False if the parent is deleted. Throws if it isn't in the space. */
+  async function checkParent(
+    entity: EntityConfig<Context>,
+    columns: { [column: string]: unknown },
+    spaceId: string,
+  ) {
+    const parent = entity.parent;
+    const parentId = parent && columns[toColumn(parent.field)];
+    if (parentId == null) {
+      return true;
+    }
+    const row = await findRow(
+      entities[parent!.entity].table,
+      String(parentId),
+      spaceId,
+    );
+    if (!row?.same_space) {
+      throw new Rejection(`The ${parent!.entity} row does not exist`);
+    }
+    return !row.deleted;
+  }
+
+  async function deleteChildren(
+    spaceId: string,
+    name: string,
+    id: string,
+    record: RecordChange,
+  ) {
+    for (const child of children.get(name) ?? []) {
+      const rows = await postgres.all<{ id: string }>(sql`
+        update ${sql.identifier(entities[child.entity].table)}
+        set deleted_at = now(), updated_at = now()
+        where ${sql.identifier(child.column)} = ${id}
+          and ${space} = ${spaceId} and deleted_at is null
+        returning id
+      `);
+      for (const row of rows) {
+        await record(child.entity, String(row.id), true);
+        await deleteChildren(spaceId, child.entity, String(row.id), record);
+      }
+    }
+  }
+
+  async function applyOperation(
+    spaceId: string,
+    operation: ServerOperation,
+    context: Context,
+    record: RecordChange,
+  ) {
+    const entity = entityConfig(operation.entity);
+    if (!entity) {
+      throw new Rejection(`Unknown entity ${operation.entity}`);
+    }
+    const checked = await validate(entity.id ?? defaultId, operation.id);
+    if (checked.issues) {
+      throw new Rejection(checked.issues.map((i) => i.message).join(', '));
+    }
+    const id = checked.value;
+    const table = sql.identifier(entity.table);
+
+    if (operation.op === 'delete') {
+      const deleted = await postgres.first<{ id: string }>(sql`
+        update ${table} set deleted_at = now(), updated_at = now()
+        where id = ${id} and ${space} = ${spaceId} and deleted_at is null
+        returning id
+      `);
+      if (deleted) {
+        await record(operation.entity, String(deleted.id), true);
+        await deleteChildren(
+          spaceId,
+          operation.entity,
+          String(deleted.id),
+          record,
+        );
+      } else if (
+        (await findRow(entity.table, id, spaceId))?.same_space === false
+      ) {
+        throw new Rejection('The row belongs to another space');
+      }
+      return;
+    }
+
+    const columns = await toColumns(entity, operation.data ?? {});
+    if (!(await checkParent(entity, columns, spaceId))) {
+      // Deletion wins over writes from clients that missed it.
+      return;
+    }
+    const assignments = joinStatements(
+      [
+        ...Object.keys(columns).map(
+          (column) =>
+            sql`${sql.identifier(column)} = ${
+              operation.op === 'insert'
+                ? sql`excluded.${sql.identifier(column)}`
+                : (columns[column] as QueryValue)
+            }`,
+        ),
+        sql`updated_at = now()`,
+      ],
+      ', ',
+    );
+    const row =
+      operation.op === 'insert'
+        ? await postgres.first<{ id: string }>(sql`
+            insert into ${table} ${sql.spreadInsert({
+              ...entity.defaults?.(context),
+              ...columns,
+              id,
+              [spaceColumn]: spaceId,
+            })}
+            on conflict (id) do update set ${assignments}
+            where ${table}.${space} = ${spaceId} and ${table}.deleted_at is null
+            returning id
+          `)
+        : await postgres.first<{ id: string }>(sql`
+            update ${table} set ${assignments}
+            where id = ${id} and ${space} = ${spaceId} and deleted_at is null
+            returning id
+          `);
+    if (row) {
+      await record(operation.entity, String(row.id), false);
+    } else if (
+      (await findRow(entity.table, id, spaceId))?.same_space === false
+    ) {
+      throw new Rejection('The row belongs to another space');
+    }
+    // Otherwise the row is deleted (deletion wins) or, for an update, gone.
+  }
+
+  /**
+   * Applies operations in order, each on its own: a rejected operation does
+   * not stop the others. Use it for server-side writes too (imports, jobs),
+   * so clients pull the changes. Called inside another transaction, it
+   * notifies clients before that transaction commits.
+   */
+  async function apply(
+    spaceId: string,
+    operations: ServerOperation[],
+    context: Context,
+  ): Promise<PushResponse> {
+    const result = await postgres.transaction(async () => {
+      // Writers to a space take turns, so revisions follow commit order.
+      await postgres.query(sql`
+        insert into sync_engine_spaces (space_id) values (${spaceId}) on conflict do nothing
+      `);
+      const row = await postgres.get<{ revision: string }>(sql`
+        select revision from sync_engine_spaces where space_id = ${spaceId} for update
+      `);
+      const start = Number(row.revision);
+      let revision = start;
+      const record: RecordChange = async (entity, id, deleted) => {
+        revision += 1;
+        await postgres.query(sql`
+          insert into sync_engine_changes (space_id, entity, entity_id, revision, deleted)
+          values (${spaceId}, ${entity}, ${id}, ${revision}, ${deleted})
+          on conflict (space_id, entity, entity_id) do update
+          set revision = excluded.revision, deleted = excluded.deleted
+        `);
+      };
+      const rejected: PushResponse['rejected'] = [];
+      for (const operation of operations) {
+        const operationId = operation.operationId ?? randomUUID();
+        const before = revision;
+        try {
+          await postgres.transaction(async () => {
+            const fresh = await postgres.first(sql`
+              insert into sync_engine_operations (space_id, operation_id)
+              values (${spaceId}, ${operationId})
+              on conflict do nothing returning operation_id
+            `);
+            if (fresh) {
+              await applyOperation(spaceId, operation, context, record);
+            }
+          });
+        } catch (error) {
+          revision = before;
+          if (!isRejection(error)) {
+            throw error;
+          }
+          rejected.push({ operationId, reason: error.message });
+        }
+      }
+      if (revision !== start) {
+        await postgres.query(sql`
+          update sync_engine_spaces set revision = ${revision} where space_id = ${spaceId}
+        `);
+      }
+      return { revision, rejected, changed: revision !== start };
+    });
+    if (result.changed && stream) {
+      try {
+        await stream.publish(`sync:${spaceId}`, { revision: result.revision });
+      } catch (error) {
+        // The changes are saved. Clients still pick them up when they poll.
+        getLogger().error(error as Error);
+      }
+    }
+    return { revision: result.revision, rejected: result.rejected };
+  }
+
+  async function loadRows(
+    spaceId: string,
+    entries: { entity: string; entity_id: string }[],
+  ) {
+    const ids = new Map<string, string[]>();
+    for (const entry of entries) {
+      if (entityConfig(entry.entity)) {
+        ids.set(entry.entity, [
+          ...(ids.get(entry.entity) ?? []),
+          entry.entity_id,
+        ]);
+      }
+    }
+    const rows = new Map<string, Map<string, Row>>();
+    for (const [name, list] of ids) {
+      const entity = entities[name];
+      const columns = joinStatements(
+        [
+          sql`id`,
+          ...Object.keys(entity.fields).map(
+            (field) =>
+              sql`${sql.identifier(toColumn(field))} as ${sql.identifier(field)}`,
+          ),
+        ],
+        ', ',
+      );
+      const found = await postgres.all<Row>(sql`
+        select ${columns} from ${sql.identifier(entity.table)}
+        where ${space} = ${spaceId} and deleted_at is null and id = any(${list})
+      `);
+      rows.set(
+        name,
+        new Map(
+          found.map((row) => [String(row.id), { ...row, id: String(row.id) }]),
+        ),
+      );
+    }
+    return rows;
+  }
+
+  /**
+   * Changes after `since`, as the current state of each changed row. A row
+   * that changed many times is sent once.
+   */
+  async function pull(
+    spaceId: string,
+    since: number,
+    epoch?: number,
+  ): Promise<PullResponse> {
+    // Read before the changes: every change up to this revision is visible.
+    const state = await postgres.first<{ revision: string; epoch: number }>(sql`
+      select revision, epoch from sync_engine_spaces where space_id = ${spaceId}
+    `);
+    const current = {
+      revision: Number(state?.revision ?? 0),
+      epoch: state?.epoch ?? 0,
+    };
+    // A cursor from the future means the database was restored from a backup.
+    const reset =
+      since > current.revision ||
+      (epoch !== undefined && epoch !== current.epoch);
+    const from = reset ? 0 : since;
+    const entries = await postgres.all<{
+      entity: string;
+      entity_id: string;
+      revision: string;
+    }>(sql`
+      select entity, entity_id, revision from sync_engine_changes
+      where space_id = ${spaceId} and revision > ${from}
+        ${from === 0 ? sql`and not deleted` : sql``}
+      order by revision limit ${pageSize + 1}
+    `);
+    const hasMore = entries.length > pageSize;
+    const page = entries.slice(0, pageSize);
+    const rows = await loadRows(spaceId, page);
+    const changes: Change[] = [];
+    for (const entry of page) {
+      if (!entityConfig(entry.entity)) {
+        continue;
+      }
+      const data = rows.get(entry.entity)!.get(entry.entity_id);
+      if (data) {
+        changes.push({
+          entity: entry.entity,
+          id: entry.entity_id,
+          op: 'upsert',
+          data,
+        });
+      } else if (from > 0) {
+        // A client starting from scratch has nothing to delete.
+        changes.push({
+          entity: entry.entity,
+          id: entry.entity_id,
+          op: 'delete',
+        });
+      }
+    }
+    const last = Number(page.at(-1)?.revision ?? from);
+    return {
+      changes,
+      cursor: hasMore ? last : Math.max(last, current.revision),
+      epoch: current.epoch,
+      hasMore,
+      ...(reset ? { reset: true } : {}),
+    };
+  }
+
+  async function parseSpaceId(value: unknown) {
+    const result = await validate(spaceIdSchema, value);
+    if (result.issues) {
+      throw BadRequest({
+        spaceId: result.issues.map((issue) => issue.message),
+      });
+    }
+    return result.value;
+  }
+
+  const pushBody = jsonSchema<Operation[]>({
+    type: 'array',
+    maxItems: batchSize,
+    items: {
+      type: 'object',
+      required: ['operationId', 'entity', 'id', 'op'],
+      properties: {
+        operationId: { type: 'string', minLength: 1, maxLength: 128 },
+        entity: { type: 'string' },
+        id: { type: 'string' },
+        op: { enum: ['insert', 'update', 'delete'] },
+        data: { type: 'object' },
+      },
+    },
+  });
+
+  const router = createRouter();
+
+  router.get(
+    '/:spaceId',
+    { query: pullQuery, response: pullResponse },
+    async (req) => {
+      const spaceId = await parseSpaceId(req.params.spaceId);
+      await authorize({ spaceId, access: 'read', req });
+      const { since, epoch } = req.query;
+      return pull(
+        spaceId,
+        Number(since ?? 0),
+        epoch === undefined ? undefined : Number(epoch),
+      );
+    },
+  );
+
+  router.post(
+    '/:spaceId',
+    { request: pushBody, response: pushResponse },
+    async (req) => {
+      const spaceId = await parseSpaceId(req.params.spaceId);
+      const context = await authorize({ spaceId, access: 'write', req });
+      return apply(spaceId, req.body, context);
+    },
+  );
+
+  /**
+   * Streams change events for the space `getSpaceId` picks from the request,
+   * for apps that need the stream on a route of their own.
+   */
+  function eventStream(getSpaceId: (req: Request) => unknown) {
+    if (!stream) {
+      throw new Error('eventStream needs the events option');
+    }
+    return stream.sse({
+      async channels(req) {
+        const spaceId = await parseSpaceId(getSpaceId(req));
+        await authorize({ spaceId, access: 'read', req });
+        return [`sync:${spaceId}`];
+      },
+    });
+  }
+
+  if (stream) {
+    router.get(
+      '/:spaceId/events',
+      {},
+      eventStream((req) => req.params.spaceId),
+    );
+  }
+
+  return {
+    entities,
+    /** Mount after a JSON body parser, e.g. at `/api/v1/sync`. */
+    router,
+    apply,
+    pull,
+    eventStream,
+    /** Ends open event streams, for graceful shutdown. */
+    async close() {
+      await stream?.close();
+    },
+  };
+}

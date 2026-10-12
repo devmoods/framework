@@ -18,6 +18,7 @@ Current workspace packages:
 - `packages/@devmoods/postgres`
 - `packages/@devmoods/postgres-admin`
 - `packages/@devmoods/sentry`
+- `packages/@devmoods/sync-engine`
 - `example`
 
 ## High-signal commands

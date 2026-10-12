@@ -1,0 +1,826 @@
+import {
+  type Operation,
+  type PullResponse,
+  type PushResponse,
+  type Row,
+  type SyncEvent,
+} from './index.js';
+
+export type * from './index.js';
+
+/** Entity names mapped to row types, as inferred by `InferEntities`. */
+export type Entities<E> = { [K in keyof E]: Row };
+
+export type SyncStatus = 'offline' | 'error' | 'syncing' | 'pending' | 'synced';
+
+export interface SpaceStatus {
+  status: SyncStatus;
+  /** Local edits not yet sent to the server. */
+  pending: number;
+  /** A pull has completed on this device, so an empty space really is empty. */
+  pulled: boolean;
+}
+
+export class SyncHttpError extends Error {
+  status: number;
+
+  constructor(status: number) {
+    super(`Sync request failed with status ${status}`);
+    this.name = 'SyncHttpError';
+    this.status = status;
+  }
+}
+
+export interface SyncClientOptions {
+  /** Prefixes local storage keys and lock names. Use the app's name. */
+  name: string;
+  /** Where the server's sync router is mounted, e.g. `/api/v1/sync`. */
+  url: string;
+  /**
+   * Bump to make this device drop its copy of the data and pull it again,
+   * e.g. when the app starts using a new field. Pending edits are kept.
+   */
+  version?: number;
+  /** Listen for changes over server-sent events. Defaults to true. */
+  events?: boolean;
+  /** Replaces `fetch`, e.g. to add headers. */
+  fetch?: typeof fetch;
+  /** A sync failed. It is retried later. Defaults to `console.error`. */
+  onError?: (error: unknown, spaceId: string) => void;
+  /**
+   * The server refused an operation, so it was dropped. Defaults to
+   * `console.error`.
+   */
+  onReject?: (operation: Operation, reason: string, spaceId: string) => void;
+  /**
+   * Brings in spaces stored some other way, e.g. by an older version of the
+   * app, so a device keeps its data and unsent edits across the upgrade.
+   */
+  migrate?: {
+    /** The space as stored elsewhere, or undefined. Must not change anything. */
+    read: (spaceId: string) => ImportedSpace | undefined;
+    /** The space is saved in this client's storage: remove the old copy. */
+    remove: (spaceId: string) => void;
+  };
+}
+
+/** A space stored some other way. See `migrate`. */
+export interface ImportedSpace {
+  /**
+   * The server revision `rows` are at, if it is one of this server's
+   * revisions. Leave it out otherwise: the first pull then replaces the rows.
+   */
+  cursor?: number;
+  pulled?: boolean;
+  /** Rows per entity, as the server last sent them. */
+  rows?: { [entity: string]: Row[] };
+  /**
+   * Edits the server hasn't confirmed, oldest first. Keep their operation
+   * IDs: the server skips the ones it has applied already. Edits that show up
+   * after the space was brought in are added too.
+   */
+  outbox?: Operation[];
+}
+
+type Insert<T extends Row> = Omit<T, 'id'> & { id?: string };
+type Patch<T extends Row> = Partial<Omit<T, 'id'>>;
+
+/** Edits applied together, in one write to local storage. */
+export interface Transaction<E extends Entities<E>> {
+  /** Creates a row. Without an ID, it gets a random UUID. */
+  insert<K extends keyof E & string>(entity: K, data: Insert<E[K]>): E[K];
+  /** Changes some fields of a row. Returns undefined if there's no such row. */
+  update<K extends keyof E & string>(
+    entity: K,
+    id: string,
+    patch: Patch<E[K]>,
+  ): E[K] | undefined;
+  delete<K extends keyof E & string>(entity: K, id: string): void;
+  get<K extends keyof E & string>(entity: K, id: string): E[K] | undefined;
+  rows<K extends keyof E & string>(entity: K): E[K][];
+}
+
+type Pending = Operation & {
+  /** Set once the server has applied it, at or before this revision. */
+  revision?: number;
+};
+
+interface Tables {
+  [entity: string]: { [id: string]: Row };
+}
+
+interface LocalState {
+  version: number;
+  epoch?: number;
+  /** The last revision pulled. `rows` is the server's state at it. */
+  cursor: number;
+  pulled: boolean;
+  rows: Tables;
+  /** Local edits, applied on top of `rows`, until a pull includes them. */
+  outbox: Pending[];
+}
+
+const pushBatchSize = 50;
+// Well under the 100 kB that Express accepts by default.
+const pushBatchBytes = 64 * 1024;
+const scheduleDelay = 400;
+const pollInterval = 30_000;
+const requestTimeout = 15_000;
+// The server sends a heartbeat every 15 s. A proxy can keep a dead connection
+// open (Vite's dev proxy does when the API restarts), so a stream that has
+// been silent for this long is treated as dropped.
+const silenceTimeout = 35_000;
+// The browser retries a dropped stream by itself, but gives up for good when
+// a reconnect gets an error response (e.g. a 502 while the server is down).
+const reconnectDelay = (failures: number) =>
+  Math.min(5_000 * 2 ** failures, 15_000);
+
+const noRows: never[] = [];
+
+const isOffline = () =>
+  typeof navigator !== 'undefined' && navigator.onLine === false;
+
+const isOperation = (value: unknown): value is Operation => {
+  const op = value as Partial<Operation> | null;
+  return (
+    typeof op?.operationId === 'string' &&
+    typeof op.entity === 'string' &&
+    typeof op.id === 'string' &&
+    (op.op === 'insert' || op.op === 'update' || op.op === 'delete')
+  );
+};
+
+/** The rows with the outbox applied. Shares unchanged tables with `rows`. */
+function createView(rows: Tables) {
+  const tables: Tables = { ...rows };
+  const copied = new Set<string>();
+  const apply = (operation: Operation) => {
+    if (!copied.has(operation.entity)) {
+      tables[operation.entity] = { ...tables[operation.entity] };
+      copied.add(operation.entity);
+    }
+    const table = tables[operation.entity];
+    const current = table[operation.id];
+    if (operation.op === 'delete') {
+      delete table[operation.id];
+    } else if (operation.op === 'insert' || current) {
+      table[operation.id] = { ...current, ...operation.data, id: operation.id };
+    }
+  };
+  return { tables, apply };
+}
+
+/**
+ * Keeps local copies of spaces in sync with the server. Reads and writes are
+ * local and instant; edits are pushed in the background, and changes from
+ * others are pulled when the server announces them.
+ */
+export function createSyncClient<E extends Entities<E>>({
+  name,
+  url,
+  version = 1,
+  events = true,
+  fetch: customFetch,
+  migrate,
+  // oxlint-disable-next-line no-console
+  onError = (error) => console.error('Failed to sync:', error),
+  onReject = (operation, reason) =>
+    // oxlint-disable-next-line no-console
+    console.error('The server refused a change:', reason, operation),
+}: SyncClientOptions) {
+  const prefix = `${name}:sync:`;
+  const key = (spaceId: string) => `${prefix}${spaceId}`;
+
+  interface Entry {
+    state: LocalState;
+    tables?: Tables;
+    arrays: Map<string, Row[]>;
+  }
+  const entries = new Map<string, Entry>();
+  const statuses = new Map<string, SpaceStatus>();
+  const listeners = new Map<string, Set<() => void>>();
+  const localLocks = new Map<string, Promise<void>>();
+  const running = new Map<string, Promise<void>>();
+  const again = new Set<string>();
+  const failed = new Set<string>();
+  const timers = new Map<string, ReturnType<typeof setTimeout>>();
+  const connections = new Map<string, { count: number; close: () => void }>();
+  const importing = new Set<string>();
+
+  function notify(spaceId: string) {
+    listeners.get(spaceId)?.forEach((listener) => listener());
+  }
+
+  function subscribe(spaceId: string, listener: () => void) {
+    const set = listeners.get(spaceId) ?? new Set();
+    listeners.set(spaceId, set.add(listener));
+    return () => {
+      set.delete(listener);
+    };
+  }
+
+  if (typeof window !== 'undefined') {
+    // Another tab wrote, or cleared all of local storage (key is null).
+    window.addEventListener('storage', (event) => {
+      if (event.key === null) {
+        entries.clear();
+        listeners.forEach((_, spaceId) => notify(spaceId));
+      } else if (event.key.startsWith(prefix)) {
+        const spaceId = event.key.slice(prefix.length);
+        entries.delete(spaceId);
+        notify(spaceId);
+      }
+    });
+  }
+
+  function parse(raw: string | null): LocalState {
+    const empty: LocalState = {
+      version,
+      cursor: 0,
+      pulled: false,
+      rows: {},
+      outbox: [],
+    };
+    if (raw === null) {
+      return empty;
+    }
+    let state: Partial<LocalState> | null = null;
+    try {
+      state = JSON.parse(raw);
+    } catch {
+      // A broken copy is pulled again below.
+    }
+    if (
+      state?.version === version &&
+      Number.isSafeInteger(state.cursor) &&
+      typeof state.rows === 'object' &&
+      state.rows !== null &&
+      Array.isArray(state.outbox)
+    ) {
+      return state as LocalState;
+    }
+    // A new version, or a broken copy: pull everything again, but keep the
+    // edits that haven't reached the server. Send them again in case the
+    // server lost them.
+    const outbox = Array.isArray(state?.outbox) ? state.outbox : [];
+    return {
+      ...empty,
+      outbox: outbox
+        .filter(isOperation)
+        .map(({ revision: _, ...operation }: Pending) => operation),
+    };
+  }
+
+  /** The stored state, with anything `migrate` has for the space. */
+  function load(spaceId: string) {
+    const raw = localStorage.getItem(key(spaceId));
+    const state = parse(raw);
+    const imported = migrate?.read(spaceId);
+    if (imported) {
+      const known = new Set(state.outbox.map((item) => item.operationId));
+      for (const operation of imported.outbox ?? []) {
+        if (isOperation(operation) && !known.has(operation.operationId)) {
+          state.outbox.push(operation);
+        }
+      }
+      if (raw === null) {
+        state.cursor = imported.cursor ?? 0;
+        state.pulled = imported.pulled ?? false;
+        for (const [entity, list] of Object.entries(imported.rows ?? {})) {
+          state.rows[entity] = Object.fromEntries(
+            list.map((row) => [row.id, row]),
+          );
+        }
+      }
+    }
+    return { state, imported: imported !== undefined };
+  }
+
+  function entry(spaceId: string): Entry {
+    let cached = entries.get(spaceId);
+    if (!cached) {
+      const { state, imported } = load(spaceId);
+      cached = { state, arrays: new Map() };
+      entries.set(spaceId, cached);
+      if (imported && !importing.has(spaceId)) {
+        // Save it in this client's storage soon, so the old copy can go.
+        importing.add(spaceId);
+        void updateState(spaceId, () => {})
+          .catch((error: unknown) => onError(error, spaceId))
+          .finally(() => importing.delete(spaceId));
+      }
+    }
+    return cached;
+  }
+
+  async function withLock<T>(lock: string, task: () => T): Promise<T> {
+    if (navigator.locks) {
+      return navigator.locks.request(lock, task);
+    }
+    // Without Web Locks, at least serialize within this tab.
+    const previous = localLocks.get(lock) ?? Promise.resolve();
+    let release!: () => void;
+    const next = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    localLocks.set(lock, next);
+    await previous;
+    try {
+      return await task();
+    } finally {
+      release();
+      if (localLocks.get(lock) === next) {
+        localLocks.delete(lock);
+      }
+    }
+  }
+
+  /** Reads, changes and writes a space's state, one tab at a time. */
+  async function updateState<T>(
+    spaceId: string,
+    change: (state: LocalState) => T,
+  ): Promise<T> {
+    return withLock(key(spaceId), () => {
+      const { state, imported } = load(spaceId);
+      const result = change(state);
+      localStorage.setItem(key(spaceId), JSON.stringify(state));
+      if (imported) {
+        migrate!.remove(spaceId);
+      }
+      entries.set(spaceId, { state, arrays: new Map() });
+      notify(spaceId);
+      return result;
+    });
+  }
+
+  /** Drops edits the pulled rows already include. */
+  function settle(state: LocalState) {
+    state.outbox = state.outbox.filter(
+      (operation) =>
+        operation.revision === undefined || operation.revision > state.cursor,
+    );
+  }
+
+  function tables(spaceId: string) {
+    const cached = entry(spaceId);
+    if (!cached.tables) {
+      const view = createView(cached.state.rows);
+      cached.state.outbox.forEach(view.apply);
+      cached.tables = view.tables;
+    }
+    return cached.tables;
+  }
+
+  /** The rows of an entity, including local edits. The array is stable until they change. */
+  function rows<K extends keyof E & string>(
+    spaceId: string,
+    entity: K,
+  ): E[K][] {
+    const cached = entry(spaceId);
+    let list = cached.arrays.get(entity);
+    if (!list) {
+      const table = tables(spaceId)[entity];
+      list = table ? Object.values(table) : noRows;
+      cached.arrays.set(entity, list);
+    }
+    return list as E[K][];
+  }
+
+  function get<K extends keyof E & string>(
+    spaceId: string,
+    entity: K,
+    id: string,
+  ): E[K] | undefined {
+    return tables(spaceId)[entity]?.[id] as E[K] | undefined;
+  }
+
+  function status(spaceId: string): SpaceStatus {
+    const { state } = entry(spaceId);
+    const pending = state.outbox.filter(
+      (operation) => operation.revision === undefined,
+    ).length;
+    const next: SpaceStatus = {
+      status: isOffline()
+        ? 'offline'
+        : // A failed sync stays an error through retries until one succeeds.
+          failed.has(spaceId)
+          ? 'error'
+          : running.has(spaceId)
+            ? 'syncing'
+            : pending
+              ? 'pending'
+              : 'synced',
+      pending,
+      pulled: state.pulled,
+    };
+    const previous = statuses.get(spaceId);
+    if (
+      previous?.status === next.status &&
+      previous.pending === next.pending &&
+      previous.pulled === next.pulled
+    ) {
+      return previous;
+    }
+    statuses.set(spaceId, next);
+    return next;
+  }
+
+  /** Applies edits locally right away and schedules a push. */
+  async function mutate<T>(
+    spaceId: string,
+    change: (transaction: Transaction<E>) => T,
+  ): Promise<T> {
+    let changed = false;
+    const result = await updateState(spaceId, (state) => {
+      const view = createView(state.rows);
+      state.outbox.forEach(view.apply);
+      const add = (operation: Operation) => {
+        changed = true;
+        view.apply(operation);
+        const last = state.outbox.at(-1);
+        if (
+          last?.revision !== undefined ||
+          last?.entity !== operation.entity ||
+          last.id !== operation.id ||
+          last.op === 'delete'
+        ) {
+          state.outbox.push(operation);
+          return;
+        }
+        // Consecutive edits of one row become one operation. It's a new one,
+        // since the last may be on its way to the server already. Only the
+        // last can be merged: later ones may depend on it.
+        state.outbox[state.outbox.length - 1] =
+          operation.op === 'delete'
+            ? operation
+            : {
+                ...operation,
+                op: last.op === 'insert' ? 'insert' : operation.op,
+                data: { ...last.data, ...operation.data },
+              };
+      };
+      const operationId = () => crypto.randomUUID();
+      const transaction: Transaction<E> = {
+        insert(entity, { id = crypto.randomUUID(), ...data }) {
+          add({ operationId: operationId(), entity, id, op: 'insert', data });
+          return view.tables[entity][id] as E[typeof entity];
+        },
+        update(entity, id, patch) {
+          if (!view.tables[entity]?.[id]) {
+            return undefined;
+          }
+          const { id: _, ...data } = patch as Patch<E[typeof entity]> & {
+            id?: string;
+          };
+          add({ operationId: operationId(), entity, id, op: 'update', data });
+          return view.tables[entity][id] as E[typeof entity];
+        },
+        delete(entity, id) {
+          add({ operationId: operationId(), entity, id, op: 'delete' });
+        },
+        get: (entity, id) =>
+          view.tables[entity]?.[id] as E[typeof entity] | undefined,
+        rows: (entity) =>
+          Object.values(view.tables[entity] ?? {}) as E[typeof entity][],
+      };
+      return change(transaction);
+    });
+    if (changed) {
+      schedule(spaceId);
+    }
+    return result;
+  }
+
+  async function request<T>(
+    spaceId: string,
+    path: string,
+    init?: RequestInit,
+  ): Promise<T> {
+    const response = await (customFetch ?? fetch)(
+      `${url}/${encodeURIComponent(spaceId)}${path}`,
+      {
+        ...init,
+        headers: {
+          accept: 'application/json',
+          ...(init?.body ? { 'content-type': 'application/json' } : {}),
+        },
+        signal: AbortSignal.timeout(requestTimeout),
+      },
+    );
+    if (!response.ok) {
+      throw new SyncHttpError(response.status);
+    }
+    return response.json();
+  }
+
+  async function push(spaceId: string) {
+    const encoder = new TextEncoder();
+    const unsent = () => {
+      const batch: Pending[] = [];
+      let bytes = 0;
+      for (const operation of load(spaceId).state.outbox) {
+        if (operation.revision !== undefined) {
+          continue;
+        }
+        bytes += encoder.encode(JSON.stringify(operation)).length + 1;
+        if (
+          batch.length === pushBatchSize ||
+          (batch.length > 0 && bytes > pushBatchBytes)
+        ) {
+          break;
+        }
+        batch.push(operation);
+      }
+      return batch;
+    };
+    for (let batch = unsent(); batch.length; batch = unsent()) {
+      const response = await request<PushResponse>(spaceId, '', {
+        method: 'POST',
+        body: JSON.stringify(batch),
+      });
+      const sent = new Set(batch.map((operation) => operation.operationId));
+      const rejected = new Map(
+        response.rejected.map((item) => [item.operationId, item.reason]),
+      );
+      await updateState(spaceId, (state) => {
+        state.outbox = state.outbox.filter(
+          (operation) => !rejected.has(operation.operationId),
+        );
+        for (const operation of state.outbox) {
+          if (sent.has(operation.operationId)) {
+            operation.revision = response.revision;
+          }
+        }
+        settle(state);
+      });
+      for (const operation of batch) {
+        const reason = rejected.get(operation.operationId);
+        if (reason !== undefined) {
+          onReject(operation, reason, spaceId);
+        }
+      }
+    }
+  }
+
+  async function pull(spaceId: string) {
+    let hasMore = true;
+    while (hasMore) {
+      const { cursor, epoch } = load(spaceId).state;
+      const page = await request<PullResponse>(
+        spaceId,
+        `?since=${cursor}${epoch === undefined ? '' : `&epoch=${epoch}`}`,
+      );
+      const applied = await updateState(spaceId, (state) => {
+        if (page.reset) {
+          state.rows = {};
+          state.pulled = false;
+          if (state.outbox.length) {
+            // The server may have lost them, e.g. in a restore from backup.
+            state.outbox = state.outbox.map(
+              ({ revision: _, ...operation }) => operation,
+            );
+            again.add(spaceId);
+          }
+        } else if (state.cursor !== cursor) {
+          // Someone else moved the cursor meanwhile. Pull from there.
+          return false;
+        } else if (cursor === 0) {
+          // A pull from scratch has no deletes, so it replaces the rows, e.g.
+          // ones brought in by `migrate`.
+          state.rows = {};
+        }
+        for (const change of page.changes) {
+          const table = (state.rows[change.entity] ??= {});
+          if (change.op === 'upsert') {
+            table[change.id] = change.data;
+          } else {
+            delete table[change.id];
+          }
+        }
+        state.cursor = page.cursor;
+        state.epoch = page.epoch;
+        state.pulled ||= !page.hasMore;
+        settle(state);
+        return true;
+      });
+      if (applied && page.hasMore && !page.reset && page.cursor <= cursor) {
+        throw new Error('Sync page did not advance');
+      }
+      hasMore = page.hasMore || !applied;
+    }
+  }
+
+  /**
+   * Pushes local edits, then pulls changes. Concurrent calls share a run, and
+   * one tab syncs a space at a time. Never rejects: errors go to `onError`
+   * and show in the status until a later sync succeeds.
+   */
+  function sync(spaceId: string): Promise<void> {
+    const active = running.get(spaceId);
+    if (active) {
+      again.add(spaceId);
+      return active;
+    }
+    const task = (async () => {
+      try {
+        await withLock(`${name}:sync-run:${spaceId}`, async () => {
+          do {
+            again.delete(spaceId);
+            await push(spaceId);
+            await pull(spaceId);
+          } while (again.has(spaceId));
+        });
+        failed.delete(spaceId);
+      } catch (error) {
+        failed.add(spaceId);
+        onError(error, spaceId);
+      } finally {
+        running.delete(spaceId);
+        notify(spaceId);
+      }
+      // A trigger that came in as the run was finishing.
+      if (again.has(spaceId) && !failed.has(spaceId)) {
+        void sync(spaceId);
+      }
+    })();
+    running.set(spaceId, task);
+    notify(spaceId);
+    return task;
+  }
+
+  function schedule(spaceId: string) {
+    clearTimeout(timers.get(spaceId));
+    timers.set(
+      spaceId,
+      setTimeout(() => {
+        timers.delete(spaceId);
+        // Offline, the push would only fail. Going online syncs instead.
+        if (!isOffline()) {
+          void sync(spaceId);
+        }
+      }, scheduleDelay),
+    );
+  }
+
+  function listen(spaceId: string, trigger: () => void) {
+    let source: EventSource;
+    let lastSeen = 0;
+    let failures = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const reconnect = (delay: number) => {
+      source.close();
+      timer ??= setTimeout(open, delay);
+    };
+    function open() {
+      timer = undefined;
+      source = new EventSource(`${url}/${encodeURIComponent(spaceId)}/events`, {
+        withCredentials: true,
+      });
+      const current = source;
+      lastSeen = Date.now();
+      current.addEventListener('open', () => {
+        lastSeen = Date.now();
+        failures = 0;
+        // Catch up on what happened while disconnected.
+        trigger();
+      });
+      current.addEventListener('heartbeat', () => {
+        lastSeen = Date.now();
+      });
+      current.addEventListener('data', (event) => {
+        lastSeen = Date.now();
+        let revision = NaN;
+        try {
+          revision = (JSON.parse((event as MessageEvent).data) as SyncEvent)
+            .revision;
+        } catch {
+          // Sync anyway.
+        }
+        // Skip the echo of our own push.
+        if (!(revision <= entry(spaceId).state.cursor)) {
+          trigger();
+        }
+      });
+      current.addEventListener('error', () => {
+        // Usually the server is gone. Syncing fails fast and shows that.
+        trigger();
+        if (current.readyState === EventSource.CLOSED) {
+          reconnect(reconnectDelay(failures++));
+        }
+      });
+    }
+    const watchdog = setInterval(() => {
+      if (
+        source.readyState === EventSource.OPEN &&
+        Date.now() - lastSeen > silenceTimeout
+      ) {
+        trigger();
+        reconnect(0);
+      }
+    }, 5_000);
+    open();
+    return () => {
+      clearTimeout(timer);
+      clearInterval(watchdog);
+      source.close();
+    };
+  }
+
+  function start(spaceId: string) {
+    const trigger = () => {
+      if (!isOffline()) {
+        void sync(spaceId);
+      }
+    };
+    const online = () => {
+      // A failure from before going offline is stale.
+      failed.delete(spaceId);
+      notify(spaceId);
+      trigger();
+    };
+    const offline = () => notify(spaceId);
+    window.addEventListener('online', online);
+    window.addEventListener('offline', offline);
+    window.addEventListener('focus', trigger);
+    const interval = setInterval(trigger, pollInterval);
+    const stop = events ? listen(spaceId, trigger) : undefined;
+    trigger();
+    return () => {
+      window.removeEventListener('online', online);
+      window.removeEventListener('offline', offline);
+      window.removeEventListener('focus', trigger);
+      clearInterval(interval);
+      stop?.();
+    };
+  }
+
+  /**
+   * Keeps a space in sync until the returned function is called: syncs now,
+   * on changes from the server, when the window gets focus or comes online,
+   * and every 30 seconds. Connections to the same space are shared.
+   */
+  function connect(spaceId: string): () => void {
+    let connection = connections.get(spaceId);
+    if (!connection) {
+      connection = { count: 0, close: start(spaceId) };
+      connections.set(spaceId, connection);
+    }
+    const shared = connection;
+    shared.count += 1;
+    let connected = true;
+    return () => {
+      if (connected) {
+        connected = false;
+        shared.count -= 1;
+        if (shared.count === 0) {
+          connections.delete(spaceId);
+          shared.close();
+        }
+      }
+    };
+  }
+
+  /** Removes all local data, including edits not yet sent, e.g. on logout. */
+  function clear() {
+    for (let index = localStorage.length - 1; index >= 0; index--) {
+      const storageKey = localStorage.key(index);
+      if (storageKey?.startsWith(prefix)) {
+        localStorage.removeItem(storageKey);
+      }
+    }
+    entries.clear();
+    listeners.forEach((_, spaceId) => notify(spaceId));
+  }
+
+  return {
+    rows,
+    get,
+    status,
+    subscribe,
+    mutate,
+    insert: <K extends keyof E & string>(
+      spaceId: string,
+      entity: K,
+      data: Insert<E[K]>,
+    ) => mutate(spaceId, (transaction) => transaction.insert(entity, data)),
+    update: <K extends keyof E & string>(
+      spaceId: string,
+      entity: K,
+      id: string,
+      patch: Patch<E[K]>,
+    ) =>
+      mutate(spaceId, (transaction) => transaction.update(entity, id, patch)),
+    delete: <K extends keyof E & string>(
+      spaceId: string,
+      entity: K,
+      id: string,
+    ) => mutate(spaceId, (transaction) => transaction.delete(entity, id)),
+    connect,
+    sync,
+    clear,
+  };
+}
+
+export type SyncClient<E extends Entities<E>> = ReturnType<
+  typeof createSyncClient<E>
+>;
