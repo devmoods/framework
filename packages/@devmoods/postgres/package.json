@@ -1,6 +1,6 @@
 {
   "name": "@devmoods/postgres",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "description": "PostgreSQL utilities for Node.js applications",
   "type": "module",
   "main": "./dist/index.js",
