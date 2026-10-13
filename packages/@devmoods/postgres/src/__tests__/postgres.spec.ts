@@ -694,6 +694,29 @@ test('postgres.printSql', async () => {
   expect(consoleLog).toHaveBeenCalledTimes(2);
 });
 
+function deferred<T = void>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((r) => {
+    resolve = r;
+  });
+  return { promise, resolve };
+}
+
+async function waitForBlockedAdvisoryLock(
+  postgres: ReturnType<typeof createPostgres>,
+) {
+  // pg_advisory_lock shows up as an ungranted lock while it waits.
+  while (
+    !(
+      await postgres.get<{ blocked: boolean }>(
+        sql`SELECT EXISTS(SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted) AS blocked`,
+      )
+    ).blocked
+  ) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+}
+
 test.each(['blocking', 'polling', 'final attempt'])(
   'postgres.advisoryLock normalizes queries for pg (%s)',
   async (mode) => {
@@ -781,96 +804,75 @@ test('postgres.advisoryLock - prevents concurrent execution with string IDs', as
   const { postgres } = handle;
 
   const executionOrder: string[] = [];
-  let lock1Started = false;
-  let lock2Started = false;
+  const lock1Acquired = deferred();
+  const releaseLock1 = deferred();
 
-  // Start both locks at the same time
   const lock1Promise = postgres.advisoryLock(
     'critical-section',
     {},
     async () => {
-      lock1Started = true;
       executionOrder.push('lock1-start');
-      // Simulate some work
-      await new Promise((resolve) => setTimeout(resolve, 200));
+      lock1Acquired.resolve();
+      await releaseLock1.promise;
       executionOrder.push('lock1-end');
       return 'lock1-result';
     },
   );
+  await lock1Acquired.promise;
 
+  // Polls with pg_try_advisory_lock; the timeout only needs to outlast the hold below.
   const lock2Promise = postgres.advisoryLock(
     'critical-section',
-    { timeout: 500 },
+    { timeout: 10_000 },
     async () => {
-      lock2Started = true;
       executionOrder.push('lock2-start');
-      await new Promise((resolve) => setTimeout(resolve, 50));
       executionOrder.push('lock2-end');
       return 'lock2-result';
     },
   );
 
+  // Give lock2 time to retry while lock1 is still held.
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  expect(executionOrder).toEqual(['lock1-start']);
+  releaseLock1.resolve();
+
   const [result1, result2] = await Promise.all([lock1Promise, lock2Promise]);
 
   expect(result1).toEqual('lock1-result');
   expect(result2).toEqual('lock2-result');
-
-  // Both locks should have started, but they should execute sequentially
-  expect(lock1Started).toEqual(true);
-  expect(lock2Started).toEqual(true);
-
-  // The execution should be sequential, not concurrent
-  // One lock should complete before the other starts
-  const lock1StartIndex = executionOrder.indexOf('lock1-start');
-  const lock1EndIndex = executionOrder.indexOf('lock1-end');
-  const lock2StartIndex = executionOrder.indexOf('lock2-start');
-  const lock2EndIndex = executionOrder.indexOf('lock2-end');
-
-  // Either lock1 completes before lock2 starts, or lock2 completes before lock1 starts
-  const lock1CompletesFirst = lock1EndIndex < lock2StartIndex;
-  const lock2CompletesFirst = lock2EndIndex < lock1StartIndex;
-
-  expect(lock1CompletesFirst || lock2CompletesFirst).toEqual(true);
+  expect(executionOrder).toEqual([
+    'lock1-start',
+    'lock1-end',
+    'lock2-start',
+    'lock2-end',
+  ]);
 });
 
 test('postgres.advisoryLock - different lock IDs can run concurrently', async () => {
   await using handle = await createTestPostgres();
   const { postgres } = handle;
 
-  const executionOrder: string[] = [];
-  const startTime = Date.now();
+  const lock1Started = deferred();
+  const lock2Started = deferred();
 
+  // Each callback waits for the other to start, so this only resolves if
+  // both locks are held at the same time.
   const lock1Promise = postgres.advisoryLock('user-update', async () => {
-    executionOrder.push('lock1-start');
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    executionOrder.push('lock1-end');
+    lock1Started.resolve();
+    await lock2Started.promise;
     return 'lock1-result';
   });
 
   const lock2Promise = postgres.advisoryLock('order-processing', async () => {
-    executionOrder.push('lock2-start');
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    executionOrder.push('lock2-end');
+    lock2Started.resolve();
+    await lock1Started.promise;
     return 'lock2-result';
   });
 
   const [result1, result2] = await Promise.all([lock1Promise, lock2Promise]);
-  const totalTime = Date.now() - startTime;
 
   expect(result1).toEqual('lock1-result');
   expect(result2).toEqual('lock2-result');
-
-  // Different lock IDs should be able to run concurrently
-  // Both should start before either finishes
-  expect(executionOrder).toContain('lock1-start');
-  expect(executionOrder).toContain('lock2-start');
-  expect(executionOrder).toContain('lock1-end');
-  expect(executionOrder).toContain('lock2-end');
-
-  // The total time should be close to the longer operation (100ms), not the sum (150ms)
-  // This proves they ran concurrently
-  expect(totalTime).toBeLessThan(150);
-  expect(totalTime).toBeGreaterThan(90);
 });
 
 test('postgres.advisoryLock - error handling and cleanup', async () => {
@@ -977,40 +979,37 @@ test('postgres.advisoryLock - string hash consistency', async () => {
   const { postgres } = handle;
 
   const executionOrder: string[] = [];
+  const lock1Acquired = deferred();
+  const releaseLock1 = deferred();
 
   // Same string should produce same lock ID
   const lock1Promise = postgres.advisoryLock('consistent-lock', async () => {
     executionOrder.push('lock1-start');
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    lock1Acquired.resolve();
+    await releaseLock1.promise;
     executionOrder.push('lock1-end');
     return 'lock1-result';
   });
+  await lock1Acquired.promise;
 
-  const lock2Promise = postgres.advisoryLock(
-    'consistent-lock',
-    { timeout: 200 },
-    async () => {
-      executionOrder.push('lock2-start');
-      await new Promise((resolve) => setTimeout(resolve, 50));
-      executionOrder.push('lock2-end');
-      return 'lock2-result';
-    },
-  );
+  const lock2Promise = postgres.advisoryLock('consistent-lock', async () => {
+    executionOrder.push('lock2-start');
+    executionOrder.push('lock2-end');
+    return 'lock2-result';
+  });
+
+  await waitForBlockedAdvisoryLock(postgres);
+  expect(executionOrder).toEqual(['lock1-start']);
+  releaseLock1.resolve();
 
   const [result1, result2] = await Promise.all([lock1Promise, lock2Promise]);
 
   expect(result1).toEqual('lock1-result');
   expect(result2).toEqual('lock2-result');
-
-  // Same string should block each other (sequential execution)
-  const lock1StartIndex = executionOrder.indexOf('lock1-start');
-  const lock1EndIndex = executionOrder.indexOf('lock1-end');
-  const lock2StartIndex = executionOrder.indexOf('lock2-start');
-  const lock2EndIndex = executionOrder.indexOf('lock2-end');
-
-  // Either lock1 completes before lock2 starts, or lock2 completes before lock1 starts
-  const lock1CompletesFirst = lock1EndIndex < lock2StartIndex;
-  const lock2CompletesFirst = lock2EndIndex < lock1StartIndex;
-
-  expect(lock1CompletesFirst || lock2CompletesFirst).toEqual(true);
+  expect(executionOrder).toEqual([
+    'lock1-start',
+    'lock1-end',
+    'lock2-start',
+    'lock2-end',
+  ]);
 });
