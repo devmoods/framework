@@ -12,6 +12,7 @@ import {
   makeError,
   mapToProblem,
 } from '../errors.js';
+import { getLogger } from '../logger.js';
 import { route } from '../middleware.js';
 import { createTestClient } from '../vitest/index.js';
 
@@ -44,6 +45,91 @@ test('mapToProblem()', () => {
     detail: 'Test',
   });
 });
+
+test('mapToProblem() does not let payload override reserved fields', () => {
+  expect(
+    mapToProblem(
+      makeError(400, 'Bad', {
+        status: 200,
+        type: 'x',
+        title: 'y',
+        detail: 'z',
+        reason: 'r',
+      }),
+    ),
+  ).toEqual({
+    status: 400,
+    title: 'Bad Request',
+    type: '/api/problems/bad-request',
+    detail: 'Bad',
+    reason: 'r',
+  });
+});
+
+test.each([
+  [499, 499, 'Client Error'],
+  [599, 599, 'Server Error'],
+  [200, 500, 'Internal Server Error'],
+  [399, 500, 'Internal Server Error'],
+  [600, 500, 'Internal Server Error'],
+  [400.5, 500, 'Internal Server Error'],
+])('mapToProblem() with status %s', (input, status, title) => {
+  expect(mapToProblem(makeError(input, 'Oops'))).toEqual({
+    status,
+    title,
+    type: `/api/problems/${title.toLowerCase().replace(/ /g, '-')}`,
+    detail: 'Oops',
+  });
+});
+
+test('errorHandler uses ApiError status, not payload status', async () => {
+  const app = express();
+  app.use(
+    route(() => {
+      throw makeError(400, 'Bad', { status: 200 });
+    }),
+  );
+  app.use(errorHandler({ onError: () => {} }));
+
+  const client = await createTestClient(app);
+  const response = await client.get('/');
+
+  expect(response).toMatchResponse(400, {
+    detail: 'Bad',
+    status: 400,
+    title: 'Bad Request',
+    type: '/api/problems/bad-request',
+  });
+});
+
+test.each([
+  [makeError(404), 'warn'],
+  [makeError(200), 'error'],
+  [makeError(500), 'error'],
+] as const)(
+  'errorHandler() default logging for status %#',
+  async (error, level) => {
+    const logger = getLogger();
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+    const logError = vi.spyOn(logger, 'error').mockImplementation(() => {});
+
+    const app = express();
+    app.use(
+      route(() => {
+        throw error;
+      }),
+    );
+    app.use(errorHandler());
+    const client = await createTestClient(app);
+    await client.get('/');
+
+    expect(level === 'warn' ? warn : logError).toHaveBeenCalledOnce();
+    expect(level === 'warn' ? logError : warn).not.toHaveBeenCalled();
+
+    warn.mockRestore();
+    logError.mockRestore();
+  },
+);
 
 test('DoesNotExistError', () => {
   const error = new DoesNotExistError('Hello World');
