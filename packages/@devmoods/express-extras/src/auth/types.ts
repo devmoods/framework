@@ -18,6 +18,16 @@ export abstract class TokenStorage {
   ): Promise<void>;
   abstract get(token: string): Promise<string | null>;
   abstract invalidate(token: string): Promise<void>;
+  /**
+   * Atomically replace the stored value with `value` if it currently equals
+   * `expected`. A `null` value deletes the token. The remaining expiry is
+   * preserved. Resolves to `true` if the swap happened.
+   */
+  abstract compareAndSwap(
+    token: string,
+    expected: string,
+    value: string | null,
+  ): Promise<boolean>;
 }
 
 export interface AuthLoginMetadata {

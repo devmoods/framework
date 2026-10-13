@@ -348,6 +348,100 @@ test('auth.createOtp invalidates malformed and exhausted challenges', async () =
   );
 });
 
+describe.each([
+  ['memory', async () => [new MemoryTokenStorage(), async () => {}]],
+  [
+    'redis',
+    async () => {
+      const redis = createRedis();
+      await redis.connect();
+      return [
+        new RedisTokenStorage(redis, `test-${crypto.randomUUID()}:`),
+        () => redis.close(),
+      ];
+    },
+  ],
+] as const)('one-time credentials are atomic (%s)', (_, setup) => {
+  let tokenStorage: MemoryTokenStorage | RedisTokenStorage;
+  let teardown: () => Promise<void>;
+  let auth: ReturnType<typeof createAuth<{ id: string }>>;
+
+  beforeEach(async () => {
+    [tokenStorage, teardown] = (await setup()) as [
+      MemoryTokenStorage | RedisTokenStorage,
+      () => Promise<void>,
+    ];
+    auth = createAuth({
+      getUserById: async (id) => ({ id }),
+      filterUser: (u) => u,
+      tokenStorage,
+      providers: [],
+    });
+  });
+
+  afterEach(async () => {
+    await teardown();
+  });
+
+  test('temporary token is consumed at most once', async () => {
+    const user = { id: '1' };
+    const token = await auth.createTemporaryToken(user);
+
+    const results = await Promise.allSettled(
+      Array.from({ length: 5 }, () => auth.verifyTemporaryToken(token, user)),
+    );
+
+    expect(results.filter((r) => r.status === 'fulfilled')).toEqual([
+      { status: 'fulfilled', value: '1' },
+    ]);
+    await expect(tokenStorage.get(token)).resolves.toBeNull();
+  });
+
+  test('OTP is consumed at most once', async () => {
+    const user = { id: '1' };
+    const { challengeId, otp } = await auth.createOtp(user);
+
+    const results = await Promise.allSettled(
+      Array.from({ length: 5 }, () => auth.verifyOtp(challengeId, otp, user)),
+    );
+
+    expect(results.filter((r) => r.status === 'fulfilled')).toEqual([
+      { status: 'fulfilled', value: '1' },
+    ]);
+    await expect(tokenStorage.get(`otp:${challengeId}`)).resolves.toBeNull();
+  });
+
+  test('concurrent wrong OTP attempts are all counted', async () => {
+    const user = { id: '1' };
+    const { challengeId, otp } = await auth.createOtp(user);
+
+    const results = await Promise.allSettled(
+      Array.from({ length: 5 }, () =>
+        auth.verifyOtp(challengeId, '000000', user),
+      ),
+    );
+
+    expect(results.every((r) => r.status === 'rejected')).toBe(true);
+    await expect(tokenStorage.get(`otp:${challengeId}`)).resolves.toBeNull();
+    await expect(auth.verifyOtp(challengeId, otp, user)).rejects.toThrow(
+      'Invalid OTP',
+    );
+  });
+
+  test('correct OTP still succeeds when racing a wrong attempt', async () => {
+    const user = { id: '1' };
+    const { challengeId, otp } = await auth.createOtp(user);
+
+    const [wrong, correct] = await Promise.allSettled([
+      auth.verifyOtp(challengeId, '000000', user),
+      auth.verifyOtp(challengeId, otp, user),
+    ]);
+
+    expect(wrong.status).toEqual('rejected');
+    expect(correct).toEqual({ status: 'fulfilled', value: '1' });
+  });
+});
+
 test('auth.createTemporaryToken', async () => {
   const tokenStorage = new MemoryTokenStorage();
   const auth = createAuth({

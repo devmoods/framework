@@ -230,3 +230,56 @@ test('auth/passwordless rejects incomplete login payloads', async () => {
 
   await redis.close();
 });
+
+test('auth/passwordless concurrent logins with the same credential succeed once', async () => {
+  const redis = createRedis();
+  await redis.connect();
+
+  const onLoginRequest = vi.fn();
+  const auth = createAuth({
+    getUserById: async (id) => users.get(id)!,
+    providers: [
+      PasswordlessAuthProvider({
+        getUserByEmail: async (email) =>
+          [...users.values()].find((user) => user.email === email)!,
+        onLoginRequest,
+      }),
+    ],
+    tokenStorage: new RedisTokenStorage(redis, `test-${randomUUID()}:`),
+    filterUser: (user) => user,
+  });
+
+  const app = express();
+  const server = createExpressServer(app);
+  app.use(before({ csrf: false }));
+  app.use('/auth', auth.createRouter());
+  app.use(after());
+  app.use(errorHandler());
+
+  const client = await createTestClient(server, {
+    headers: { accept: 'application/json' },
+  });
+
+  await client.post('/auth/passwordless/request-token', {
+    body: JSON.stringify({ email: 'u1@example.com' }),
+  });
+  const [, challengeId, token, otp] = onLoginRequest.mock.calls[0];
+
+  for (const body of [
+    { type: 'token', token },
+    { type: 'otp', challengeId, otp },
+  ]) {
+    const responses = await Promise.all(
+      Array.from({ length: 5 }, () =>
+        client.post('/auth/passwordless/login', {
+          body: JSON.stringify(body),
+        }),
+      ),
+    );
+    expect(responses.map((r) => r.status).sort()).toEqual([
+      201, 401, 401, 401, 401,
+    ]);
+  }
+
+  await redis.close();
+});
