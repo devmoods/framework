@@ -49,7 +49,7 @@ function serializeBody(body: unknown, headers: Headers): BodyInit | null {
     return body as Uint8Array<ArrayBuffer>;
   }
 
-  const contentType = headers.get('content-type') ?? '';
+  const contentType = (headers.get('content-type') ?? '').toLowerCase();
 
   if (contentType.includes('application/x-www-form-urlencoded')) {
     const params = new URLSearchParams();
@@ -84,7 +84,9 @@ function appendFormValue(
     for (const [k, v] of Object.entries(value)) {
       appendFormValue(
         params,
-        key ? `${key}[${isArray && typeof v !== 'object' ? '' : k}]` : k,
+        // Repeated keys (`tag=a&tag=b`) parse back to arrays with both the
+        // simple and the extended (qs) urlencoded parsers
+        !key ? k : isArray && typeof v !== 'object' ? key : `${key}[${k}]`,
         v,
       );
     }

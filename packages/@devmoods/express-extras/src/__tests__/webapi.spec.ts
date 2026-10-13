@@ -108,6 +108,45 @@ describe('createFetchRequest body', () => {
     expect(captured!.text).toEqual('{"a":1}');
   });
 
+  test('matches JSON content types case-insensitively', async () => {
+    const client = await setup();
+    await client.post('/', {
+      headers: { 'content-type': 'Application/JSON' },
+      body: '{}',
+    });
+
+    expect(captured!.text).toEqual('{}');
+
+    await client.post('/', {
+      headers: { 'content-type': 'application/problem+JSON' },
+      body: JSON.stringify({ a: 1 }),
+    });
+
+    expect(captured!.text).toEqual('{"a":1}');
+    expect(captured!.headers.get('content-type')).toEqual(
+      'application/problem+JSON',
+    );
+  });
+
+  test('preserves names of repeated simple urlencoded fields', async () => {
+    const app = express();
+    app.use(express.urlencoded({ extended: false }));
+    app.post('/', async (req, res) => {
+      captured = {
+        text: await createFetchRequest(req, res).text(),
+        headers: new Headers(),
+      };
+      res.sendStatus(204);
+    });
+    const client = await createTestClient(app);
+    await client.post('/', {
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: 'tag=a&tag=b',
+    });
+
+    expect(captured!.text).toEqual('tag=a&tag=b');
+  });
+
   test('serializes parsed urlencoded bodies', async () => {
     const client = await setup();
     await client.post('/', {
@@ -118,8 +157,8 @@ describe('createFetchRequest body', () => {
     const params = new URLSearchParams(captured!.text);
     expect([...params]).toEqual([
       ['name', 'Ola'],
-      ['tags[]', 'a'],
-      ['tags[]', 'b'],
+      ['tags', 'a'],
+      ['tags', 'b'],
       ['user[email]', 'ola@example.com'],
       ['items[0][id]', '1'],
       ['empty', ''],
