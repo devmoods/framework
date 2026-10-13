@@ -359,54 +359,67 @@ export function createAuth<UserModel extends AnyUser>({
     user: UserModel | null,
     consume: boolean = true,
   ) {
-    const storedChallenge = await tokenStorage.get(`otp:${challengeId}`);
-
-    if (!storedChallenge) {
-      throw new InvalidToken('Invalid OTP');
-    }
-
-    let parsedChallenge: {
-      uid: string;
-      otpHash: string;
-      attempts: number;
-      maxAttempts: number;
-    };
-
-    try {
-      parsedChallenge = JSON.parse(storedChallenge);
-    } catch (error) {
-      await tokenStorage.invalidate(`otp:${challengeId}`);
-      throw new InvalidToken('Invalid OTP', { cause: error });
-    }
-
-    if (user && parsedChallenge.uid !== String(user.id)) {
-      throw new InvalidToken('Invalid OTP');
-    }
-
+    const key = `otp:${challengeId}`;
     const attemptedOtpHash = sha256(otp);
-    const matches = hashEquals(parsedChallenge.otpHash, attemptedOtpHash);
 
-    if (!matches) {
-      const attempts = parsedChallenge.attempts + 1;
+    // Every state change is a compare-and-swap against the value we read, so
+    // concurrent verifications cannot both consume the challenge or lose an
+    // attempt increment. A failed swap means another request changed the
+    // challenge, so re-read and try again. This terminates because every
+    // successful swap either increments attempts (bounded) or deletes it.
+    while (true) {
+      const storedChallenge = await tokenStorage.get(key);
 
-      if (attempts >= parsedChallenge.maxAttempts) {
-        await tokenStorage.invalidate(`otp:${challengeId}`);
-      } else {
-        await tokenStorage.set(
-          `otp:${challengeId}`,
-          JSON.stringify({ ...parsedChallenge, attempts }),
-          config.AUTH_OTP_EXPIRES,
-        );
+      if (!storedChallenge) {
+        throw new InvalidToken('Invalid OTP');
       }
 
-      throw new InvalidToken('Invalid OTP');
-    }
+      let parsedChallenge: {
+        uid: string;
+        otpHash: string;
+        attempts: number;
+        maxAttempts: number;
+      };
 
-    if (consume) {
-      await tokenStorage.invalidate(`otp:${challengeId}`);
-    }
+      try {
+        parsedChallenge = JSON.parse(storedChallenge);
+      } catch (error) {
+        await tokenStorage.invalidate(key);
+        throw new InvalidToken('Invalid OTP', { cause: error });
+      }
 
-    return parsedChallenge.uid;
+      if (user && parsedChallenge.uid !== String(user.id)) {
+        throw new InvalidToken('Invalid OTP');
+      }
+
+      const matches = hashEquals(parsedChallenge.otpHash, attemptedOtpHash);
+
+      if (!matches) {
+        const attempts = parsedChallenge.attempts + 1;
+        const swapped = await tokenStorage.compareAndSwap(
+          key,
+          storedChallenge,
+          attempts >= parsedChallenge.maxAttempts
+            ? null
+            : JSON.stringify({ ...parsedChallenge, attempts }),
+        );
+
+        if (!swapped) {
+          continue;
+        }
+
+        throw new InvalidToken('Invalid OTP');
+      }
+
+      if (
+        consume &&
+        !(await tokenStorage.compareAndSwap(key, storedChallenge, null))
+      ) {
+        continue;
+      }
+
+      return parsedChallenge.uid;
+    }
   }
 
   /**
@@ -489,8 +502,11 @@ export function createAuth<UserModel extends AnyUser>({
       throw new InvalidToken(`Invalid user ${user.id}`);
     }
 
-    if (consume) {
-      await tokenStorage.invalidate(token);
+    if (
+      consume &&
+      !(await tokenStorage.compareAndSwap(token, storedUid, null))
+    ) {
+      throw new InvalidToken('Invalid token not found');
     }
 
     return storedUid;

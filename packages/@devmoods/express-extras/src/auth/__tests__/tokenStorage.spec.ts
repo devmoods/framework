@@ -1,4 +1,8 @@
-import { MemoryTokenStorage } from '../tokenStorage.js';
+import { randomUUID } from 'node:crypto';
+
+import { createRedis } from '../../redis.js';
+import { MemoryTokenStorage, RedisTokenStorage } from '../tokenStorage.js';
+import { type TokenStorage } from '../types.js';
 
 test('MemoryTokenStorage expires tokens in seconds', async () => {
   vi.useFakeTimers();
@@ -14,5 +18,112 @@ test('MemoryTokenStorage expires tokens in seconds', async () => {
     await expect(storage.get('token')).resolves.toBeNull();
   } finally {
     vi.useRealTimers();
+  }
+});
+
+test('MemoryTokenStorage.compareAndSwap keeps expiry and ignores expired tokens', async () => {
+  vi.useFakeTimers();
+
+  try {
+    const storage = new MemoryTokenStorage();
+    await storage.set('token', 'a', 1);
+
+    vi.advanceTimersByTime(500);
+    await expect(storage.compareAndSwap('token', 'a', 'b')).resolves.toBe(true);
+
+    vi.advanceTimersByTime(499);
+    await expect(storage.get('token')).resolves.toEqual('b');
+
+    vi.advanceTimersByTime(1);
+    await expect(storage.compareAndSwap('token', 'b', 'c')).resolves.toBe(
+      false,
+    );
+    await expect(storage.get('token')).resolves.toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+describe.each([
+  [
+    'MemoryTokenStorage',
+    async () => [new MemoryTokenStorage(), async () => {}],
+  ],
+  [
+    'RedisTokenStorage',
+    async () => {
+      const redis = createRedis();
+      await redis.connect();
+      return [
+        new RedisTokenStorage(redis, `test-${randomUUID()}:`),
+        () => redis.close(),
+      ];
+    },
+  ],
+] as const)('%s.compareAndSwap', (_, setup) => {
+  let storage: TokenStorage;
+  let teardown: () => Promise<void>;
+
+  beforeEach(async () => {
+    [storage, teardown] = (await setup()) as [
+      TokenStorage,
+      () => Promise<void>,
+    ];
+  });
+
+  afterEach(async () => {
+    await teardown();
+  });
+
+  test('swaps only when the current value matches', async () => {
+    await expect(storage.compareAndSwap('missing', 'a', 'b')).resolves.toBe(
+      false,
+    );
+    await expect(storage.get('missing')).resolves.toBeNull();
+
+    await storage.set('token', 'a', 60);
+    await expect(storage.compareAndSwap('token', 'x', 'b')).resolves.toBe(
+      false,
+    );
+    await expect(storage.get('token')).resolves.toEqual('a');
+
+    await expect(storage.compareAndSwap('token', 'a', 'b')).resolves.toBe(true);
+    await expect(storage.get('token')).resolves.toEqual('b');
+  });
+
+  test('deletes when the new value is null', async () => {
+    await storage.set('token', 'a', 60);
+    await expect(storage.compareAndSwap('token', 'a', null)).resolves.toBe(
+      true,
+    );
+    await expect(storage.get('token')).resolves.toBeNull();
+  });
+
+  test('only one concurrent swap from the same value wins', async () => {
+    await storage.set('token', 'a', 60);
+    const results = await Promise.all(
+      Array.from({ length: 10 }, () =>
+        storage.compareAndSwap('token', 'a', null),
+      ),
+    );
+    expect(results.filter(Boolean)).toHaveLength(1);
+  });
+});
+
+test('RedisTokenStorage.compareAndSwap keeps expiry', async () => {
+  const redis = createRedis();
+  await redis.connect();
+
+  try {
+    const keyPrefix = `test-${randomUUID()}:`;
+    const storage = new RedisTokenStorage(redis, keyPrefix);
+    await storage.set('token', 'a', 60);
+    await expect(storage.compareAndSwap('token', 'a', 'b')).resolves.toBe(true);
+
+    const ttl = await redis.ttl(`${keyPrefix}token`);
+    expect(ttl).toBeGreaterThan(0);
+    expect(ttl).toBeLessThanOrEqual(60);
+  } finally {
+    await redis.close();
   }
 });
