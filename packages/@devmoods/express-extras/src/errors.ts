@@ -61,13 +61,19 @@ export interface APIProblem {
   [key: string]: any;
 }
 
-function isErrorStatus(status: number | null | undefined): status is number {
-  return Number.isInteger(status) && status! >= 400 && status! <= 599;
+/**
+ * The HTTP status used for an ApiError. Anything outside 400-599 is 500.
+ */
+function getErrorStatus(error: ApiError): number {
+  const { status } = error;
+  return Number.isInteger(status) && status! >= 400 && status! <= 599
+    ? status!
+    : 500;
 }
 
 export function mapToProblem(error: Error): APIProblem {
   if (error instanceof ApiError) {
-    const status = isErrorStatus(error.status) ? error.status : 500;
+    const status = getErrorStatus(error);
     const statusMessage =
       STATUS_CODES[status] || (status < 500 ? 'Client Error' : 'Server Error');
     // Spread the payload first so it cannot override the reserved fields
@@ -133,7 +139,7 @@ export function errorHandler({ onError }: ErrorHandlerOptions = {}) {
   const logger = getLogger();
 
   const _defaultErrorHandler = (error: Error) => {
-    if (error instanceof ApiError && error.status! < 500) {
+    if (error instanceof ApiError && getErrorStatus(error) < 500) {
       logger.warn(`${error.status}: ${error.message}`, {
         reason: error.payload,
       });

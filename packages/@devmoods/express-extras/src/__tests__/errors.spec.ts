@@ -12,6 +12,7 @@ import {
   makeError,
   mapToProblem,
 } from '../errors.js';
+import { getLogger } from '../logger.js';
 import { route } from '../middleware.js';
 import { createTestClient } from '../vitest/index.js';
 
@@ -100,6 +101,35 @@ test('errorHandler uses ApiError status, not payload status', async () => {
     type: '/api/problems/bad-request',
   });
 });
+
+test.each([
+  [makeError(404), 'warn'],
+  [makeError(200), 'error'],
+  [makeError(500), 'error'],
+] as const)(
+  'errorHandler() default logging for status %#',
+  async (error, level) => {
+    const logger = getLogger();
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+    const logError = vi.spyOn(logger, 'error').mockImplementation(() => {});
+
+    const app = express();
+    app.use(
+      route(() => {
+        throw error;
+      }),
+    );
+    app.use(errorHandler());
+    const client = await createTestClient(app);
+    await client.get('/');
+
+    expect(level === 'warn' ? warn : logError).toHaveBeenCalledOnce();
+    expect(level === 'warn' ? logError : warn).not.toHaveBeenCalled();
+
+    warn.mockRestore();
+    logError.mockRestore();
+  },
+);
 
 test('DoesNotExistError', () => {
   const error = new DoesNotExistError('Hello World');
