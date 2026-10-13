@@ -49,7 +49,7 @@ test('faktory: job options', async () => {
 
 test('faktory: invalid job fn', () => {
   const jobs = createJobs({ queues: ['example'] });
-  expect(() => jobs.job({}, undefined)).toThrowError(
+  expect(() => jobs.job({}, undefined)).toThrow(
     'job() must get a function as the first or second argument',
   );
 });
@@ -66,7 +66,7 @@ test('faktory: execute error', async () => {
 test('faktory: job without name should fail', async () => {
   const jobs = createJobs({ queues: ['test'] });
 
-  expect(() => jobs.job(async () => {})).toThrowError(
+  expect(() => jobs.job(async () => {})).toThrow(
     'Can not create job without a name',
   );
 });
@@ -140,6 +140,7 @@ test('faktory worker work error', async () => {
 test('faktory fail to submit job', async () => {
   const jobs = createJobs({
     queues: ['test'],
+    // oxlint-disable-next-line typescript/no-deprecated -- covers the deprecated `faktory` option, still supported until it is removed
     faktory: () =>
       ({
         connect: vi.fn().mockRejectedValue(new Error('Failed to connect')),
@@ -159,6 +160,7 @@ test('faktory closes the client when job submission fails', async () => {
   const push = vi.fn().mockRejectedValue(pushError);
   const jobs = createJobs({
     queues: ['test'],
+    // oxlint-disable-next-line typescript/no-deprecated -- covers the deprecated `faktory` option, still supported until it is removed
     faktory: () =>
       ({
         connect: vi.fn().mockResolvedValue({
@@ -179,6 +181,7 @@ test('faktory reports a client close failure after job submission', async () => 
   const close = vi.fn().mockRejectedValue(closeError);
   const jobs = createJobs({
     queues: ['test'],
+    // oxlint-disable-next-line typescript/no-deprecated -- covers the deprecated `faktory` option, still supported until it is removed
     faktory: () =>
       ({
         connect: vi.fn().mockResolvedValue({

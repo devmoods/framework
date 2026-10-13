@@ -61,7 +61,7 @@ export class RedisCacheAdapter extends CacheAdapter {
     }
 
     await this.redis.set(this.withKeyPrefix(key), serializedValue, {
-      PX: expires,
+      expiration: { type: 'PX', value: expires },
     });
   }
 

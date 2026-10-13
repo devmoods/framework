@@ -160,7 +160,7 @@ export class RedisJobBackend implements JobBackend {
               score: Date.now() + this.leaseMs,
               value: JSON.stringify(job),
             },
-            { XX: true },
+            { condition: 'XX' },
           )
           .catch((error) => logger.error(error));
       }, this.leaseMs / 3);

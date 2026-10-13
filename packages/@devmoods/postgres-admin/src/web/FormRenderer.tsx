@@ -5,7 +5,7 @@ import {
   type FormRendererProps,
 } from '@devmoods/ui/forms';
 import { SubmissionErrors } from '@devmoods/ui/forms/widgets';
-import { type FormEventHandler } from 'react';
+import { type SubmitEventHandler } from 'react';
 
 export function FormRenderer<T extends FormBaseSchema>({
   onSubmit,
@@ -15,7 +15,7 @@ export function FormRenderer<T extends FormBaseSchema>({
   clearSubmission,
   submitButtonText = 'Submit',
 }: FormRendererProps<T> & { submitButtonText?: string | null }) {
-  const handleSubmit: FormEventHandler<HTMLFormElement> = (e) => {
+  const handleSubmit: SubmitEventHandler<HTMLFormElement> = (e) => {
     e.preventDefault();
 
     onSubmit(e);

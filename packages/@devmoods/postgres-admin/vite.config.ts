@@ -9,7 +9,7 @@ export default mergeConfig(
   }),
   defineConfig({
     build: {
-      rollupOptions: {
+      rolldownOptions: {
         input: {
           index: path.resolve(process.cwd(), '_index.html'),
         },

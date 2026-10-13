@@ -58,7 +58,12 @@ type JobFn<Arguments, Context extends AnyJobContext> = (
 export function createJobs<
   QueueName extends string,
   GlobalContext extends AnyJobContext,
->({ queues, backend, faktory }: JobsOptions<QueueName>) {
+>({
+  queues,
+  backend,
+  // oxlint-disable-next-line typescript/no-deprecated -- deprecated `faktory` option is still supported until it is removed from JobsOptions
+  faktory,
+}: JobsOptions<QueueName>) {
   const jobBackend = backend ?? new FaktoryJobBackend({ faktory });
 
   function job<Arguments>(

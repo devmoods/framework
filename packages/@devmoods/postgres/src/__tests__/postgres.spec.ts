@@ -363,7 +363,7 @@ test('postgres.insert', async () => {
     );
   };
 
-  await expect(insert()).rejects.toThrowError(IntegrityError);
+  await expect(insert()).rejects.toThrow(IntegrityError);
 });
 
 test('postgres.transaction', async () => {

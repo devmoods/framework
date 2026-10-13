@@ -199,7 +199,7 @@ test('namespace delimiters and glob characters cannot clear another policy or ap
   try {
     await request(first, 'nested:client');
     await request(second, 'client');
-    await redis.set(foreignKey, '1', { EX: 60 });
+    await redis.set(foreignKey, '1', { expiration: { type: 'EX', value: 60 } });
     expect(await first.clearAll()).toBe(1);
     expect(await redis.get(redisKey(`${namespace}:nested`, 'client'))).toBe(
       '1',

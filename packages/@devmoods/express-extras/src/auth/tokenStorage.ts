@@ -19,7 +19,7 @@ export class RedisTokenStorage extends TokenStorage {
 
   async set(token: string, userId: string, expiresInSeconds: number) {
     await this.redis.set(`${this.keyPrefix}${token}`, userId, {
-      EX: expiresInSeconds,
+      expiration: { type: 'EX', value: expiresInSeconds },
     });
   }
 

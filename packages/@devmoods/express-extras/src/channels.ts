@@ -321,7 +321,7 @@ export function createEventStream<
       };
 
       const isDisconnected = () =>
-        closed || req.aborted || res.destroyed || res.writableEnded;
+        closed || req.readableAborted || res.destroyed || res.writableEnded;
 
       subscribers.add(gracefulClose);
       res.on('close', cleanup);

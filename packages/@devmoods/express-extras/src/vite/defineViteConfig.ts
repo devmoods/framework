@@ -58,7 +58,7 @@ export function defineViteConfig({
       sourcemap: analyze,
       // Set via cli arg --outDir for ssr
       outDir: ssr ? undefined : 'dist/client',
-      rollupOptions: ssr
+      rolldownOptions: ssr
         ? {
             input: {
               index: path.resolve(process.cwd(), 'src/entry-client.tsx'),
