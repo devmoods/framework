@@ -183,6 +183,57 @@ test('failed onUserLoggedIn hook rolls back the session', async () => {
   await expect(client.get('/auth/me')).resolves.toMatchResponse(401);
 });
 
+test.each([false, true])(
+  'auth middleware clears a token signed with the wrong secret (cleanup fails: %s)',
+  async (cleanupFails) => {
+    const tokenStorage = new MemoryTokenStorage();
+    const auth = createAuth({
+      getUserById: async (id) => ({ id }),
+      filterUser: (user) => user,
+      tokenStorage,
+      providers: [],
+    });
+    const { token } = await createAccessToken(
+      { uid: '1' },
+      '1',
+      'wrong-secret',
+    );
+    const sessionId = crypto.createHash('sha256').update(token).digest('hex');
+    await tokenStorage.set(sessionId, '1', 3600);
+
+    if (cleanupFails) {
+      vi.spyOn(tokenStorage, 'invalidate').mockRejectedValue(
+        new Error('storage unavailable'),
+      );
+    }
+
+    const app = impress();
+    app.use(before({ auth }));
+    app.get(
+      '/protected',
+      route(() => 200),
+    );
+    app.use(after());
+    app.use(errorHandler());
+
+    const client = await createTestClient(app, {
+      headers: { accept: 'application/json' },
+    });
+    await client.cookieJar.setCookie(
+      `access_token=${token}`,
+      'http://localhost',
+    );
+
+    await expect(client.get('/protected')).resolves.toMatchResponse(401);
+
+    const cookies = await client.cookieJar.getCookies('http://localhost');
+    expect(cookies.some((cookie) => cookie.key === 'access_token')).toBe(false);
+    await expect(tokenStorage.get(sessionId)).resolves.toBe(
+      cleanupFails ? '1' : null,
+    );
+  },
+);
+
 test('createAccessToken()', async () => {
   vi.useFakeTimers();
   const first = await createAccessToken({});
