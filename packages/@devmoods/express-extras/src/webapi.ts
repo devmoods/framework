@@ -24,6 +24,76 @@ export function createFetchHeaders(
   return headers;
 }
 
+const OMITTED_REQUEST_HEADERS = [
+  'content-length',
+  'content-encoding',
+  'transfer-encoding',
+  'connection',
+  'keep-alive',
+  'proxy-connection',
+  'te',
+  'trailer',
+  'upgrade',
+];
+
+function serializeBody(body: unknown, headers: Headers): BodyInit | null {
+  if (body == null) {
+    return null;
+  }
+
+  if (typeof body === 'string') {
+    return body;
+  }
+
+  if (body instanceof Uint8Array) {
+    return body as Uint8Array<ArrayBuffer>;
+  }
+
+  const contentType = headers.get('content-type') ?? '';
+
+  if (contentType.includes('application/x-www-form-urlencoded')) {
+    const params = new URLSearchParams();
+    appendFormValue(params, '', body);
+    return params;
+  }
+
+  if (/[/+]json\b/.test(contentType)) {
+    return JSON.stringify(body);
+  }
+
+  // No body parser matched, e.g. body-parser leaves an empty `{}` behind
+  if (typeof body === 'object' && Object.keys(body).length === 0) {
+    return null;
+  }
+
+  headers.set('content-type', 'application/json');
+  return JSON.stringify(body);
+}
+
+function appendFormValue(
+  params: URLSearchParams,
+  key: string,
+  value: unknown,
+): void {
+  if (value == null) {
+    return;
+  }
+
+  if (typeof value === 'object') {
+    const isArray = Array.isArray(value);
+    for (const [k, v] of Object.entries(value)) {
+      appendFormValue(
+        params,
+        key ? `${key}[${isArray && typeof v !== 'object' ? '' : k}]` : k,
+        v,
+      );
+    }
+    return;
+  }
+
+  params.append(key, String(value));
+}
+
 export function createFetchRequest(
   req: ExpressRequest,
   res: ExpressResponse,
@@ -34,9 +104,16 @@ export function createFetchRequest(
 
   let controller: AbortController | null = new AbortController();
 
+  const headers = createFetchHeaders(req.headers);
+  // The body is reconstructed below (and was already decoded by any body
+  // parser), so length/encoding/hop-by-hop headers would no longer be valid.
+  for (const name of OMITTED_REQUEST_HEADERS) {
+    headers.delete(name);
+  }
+
   const init: RequestInit = {
     method: req.method,
-    headers: createFetchHeaders(req.headers),
+    headers,
     signal: controller.signal,
   };
 
@@ -51,7 +128,7 @@ export function createFetchRequest(
   });
 
   if (req.method !== 'GET' && req.method !== 'HEAD') {
-    init.body = req.body;
+    init.body = serializeBody(req.body, headers);
   }
 
   return new Request(url.href, init);
