@@ -5,7 +5,7 @@ Shared `oxfmt` and `oxlint` configs for Devmoods projects.
 ## Install
 
 ```bash
-pnpm add -D @devmoods/oxc oxfmt oxlint
+pnpm add -D @devmoods/oxc oxfmt oxlint oxlint-tsgolint
 ```
 
 ## Setup
@@ -29,6 +29,15 @@ export default defineConfig({ ...oxlintConfig });
 ```
 
 The shared lint config ignores generated `api-gen` output by default.
+
+Linting is type-aware (`options.typeAware`), so rules that need type
+information run too: using anything marked `@deprecated` is an error
+(`typescript/no-deprecated`). It runs `tsgolint` from `oxlint-tsgolint`, which
+pnpm installs as a peer dependency, and it needs a `tsconfig.json`.
+
+oxlint only accepts `options.typeAware` in the root config. In a monorepo that
+lints from the root and also has configs in its packages, lint from the root
+with `oxlint --disable-nested-config .`.
 
 ## CLI usage
 

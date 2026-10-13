@@ -37,6 +37,11 @@ export const oxfmtConfig = defineOxfmtConfig({
 });
 
 export const oxlintConfig = defineOxlintConfig({
+  // Rules that need type information, like typescript/no-deprecated. Runs
+  // tsgolint from the oxlint-tsgolint peer dependency.
+  options: {
+    typeAware: true,
+  },
   plugins: ['typescript', 'jsx-a11y', 'react'],
   categories: {
     correctness: 'off',
@@ -120,6 +125,7 @@ export const oxlintConfig = defineOxlintConfig({
     '@typescript-eslint/prefer-as-const': 'error',
     '@typescript-eslint/prefer-namespace-keyword': 'error',
     '@typescript-eslint/triple-slash-reference': 'error',
+    '@typescript-eslint/no-deprecated': 'error',
     'jsx-a11y/alt-text': 'error',
     'jsx-a11y/anchor-has-content': 'error',
     'jsx-a11y/anchor-is-valid': 'error',
