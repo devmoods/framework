@@ -145,7 +145,7 @@ export async function createSsrMiddleware<InitialData = unknown>({
           assetLinks,
         );
         const ssrPlaceholders = Object.fromEntries(
-          Object.entries(context).map(([k, v]) => [`ssr-${k}`, v!.toString()]),
+          Object.entries(context).map(([k, v]) => [`ssr-${k}`, v]),
         );
 
         // Add nonce to all bare script tags

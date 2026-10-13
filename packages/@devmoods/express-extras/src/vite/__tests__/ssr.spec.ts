@@ -151,6 +151,25 @@ test('createSsrMiddleware() skips HMR and dependency discovery under Vitest', as
   expect(config?.optimizeDeps).toEqual({ noDiscovery: true });
 });
 
+test('createSsrMiddleware renders null context values as empty strings', async () => {
+  const middleware = await createSsrMiddleware({
+    root: path.join(process.cwd(), 'src', 'vite', '__tests__', 'fixtures'),
+    getInitialData: async () => ({ nullTitle: true }),
+    useDevServer: false,
+  });
+
+  const app = express();
+  app.use(before());
+  app.use(middleware);
+  app.use(after());
+
+  const client = await createTestClient(app);
+  const response = await client.get('/');
+
+  expect(response.status).toEqual(200);
+  expect(await response.text()).toContain('<title></title>');
+});
+
 test('replaceSsrPlaceholders()', () => {
   const template = `
     <html>
