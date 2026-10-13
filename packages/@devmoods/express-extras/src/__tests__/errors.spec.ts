@@ -45,6 +45,62 @@ test('mapToProblem()', () => {
   });
 });
 
+test('mapToProblem() does not let payload override reserved fields', () => {
+  expect(
+    mapToProblem(
+      makeError(400, 'Bad', {
+        status: 200,
+        type: 'x',
+        title: 'y',
+        detail: 'z',
+        reason: 'r',
+      }),
+    ),
+  ).toEqual({
+    status: 400,
+    title: 'Bad Request',
+    type: '/api/problems/bad-request',
+    detail: 'Bad',
+    reason: 'r',
+  });
+});
+
+test.each([
+  [499, 499, 'Client Error'],
+  [599, 599, 'Server Error'],
+  [200, 500, 'Internal Server Error'],
+  [399, 500, 'Internal Server Error'],
+  [600, 500, 'Internal Server Error'],
+  [400.5, 500, 'Internal Server Error'],
+])('mapToProblem() with status %s', (input, status, title) => {
+  expect(mapToProblem(makeError(input, 'Oops'))).toEqual({
+    status,
+    title,
+    type: `/api/problems/${title.toLowerCase().replace(/ /g, '-')}`,
+    detail: 'Oops',
+  });
+});
+
+test('errorHandler uses ApiError status, not payload status', async () => {
+  const app = express();
+  app.use(
+    route(() => {
+      throw makeError(400, 'Bad', { status: 200 });
+    }),
+  );
+  app.use(errorHandler({ onError: () => {} }));
+
+  const client = await createTestClient(app);
+  const response = await client.get('/');
+
+  expect(response).toMatchResponse(400, {
+    detail: 'Bad',
+    status: 400,
+    title: 'Bad Request',
+    type: '/api/problems/bad-request',
+  });
+});
+
 test('DoesNotExistError', () => {
   const error = new DoesNotExistError('Hello World');
   expect(error.message).toEqual('Hello World');

@@ -61,18 +61,24 @@ export interface APIProblem {
   [key: string]: any;
 }
 
+function isErrorStatus(status: number | null | undefined): status is number {
+  return Number.isInteger(status) && status! >= 400 && status! <= 599;
+}
+
 export function mapToProblem(error: Error): APIProblem {
   if (error instanceof ApiError) {
-    const status = error.status || 500;
-    const statusMessage = STATUS_CODES[status]!;
+    const status = isErrorStatus(error.status) ? error.status : 500;
+    const statusMessage =
+      STATUS_CODES[status] || (status < 500 ? 'Client Error' : 'Server Error');
+    // Spread the payload first so it cannot override the reserved fields
     return {
+      ...error.payload,
       type: `/api/problems/${statusMessage
         .toLocaleLowerCase()
         .replace(/ /g, '-')}`,
       title: statusMessage,
       detail: error.message || '',
       status,
-      ...error.payload,
     };
   }
 
