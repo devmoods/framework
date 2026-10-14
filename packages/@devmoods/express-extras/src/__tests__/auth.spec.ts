@@ -18,6 +18,7 @@ import { BadRequest, errorHandler } from '../errors.js';
 import { impress } from '../listen.js';
 import { after, before, route } from '../middleware.js';
 import { createRedis } from '../redis.js';
+import { respond } from '../response.js';
 import { jsonSchema } from '../validate.js';
 import { createTestClient } from '../vitest/index.js';
 
@@ -240,12 +241,9 @@ test('extractAccessTokenFromRequest()', async () => {
     '/auth-header',
     route(async (req) => {
       try {
-        return [
-          200,
-          {
-            token: extractAccessTokenFromRequest(req),
-          },
-        ];
+        return respond(200, {
+          token: extractAccessTokenFromRequest(req),
+        });
       } catch (error: any) {
         throw BadRequest(`invalid token: ${error.message}`);
       }

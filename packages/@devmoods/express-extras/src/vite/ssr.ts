@@ -11,6 +11,7 @@ import { type EntryRenderFn, type SsrRenderOptions } from './types.js';
 import { type Middleware } from '../composeMiddleware.js';
 import { generateCsrfToken } from '../csrf.js';
 import { composeMiddleware, route, useCspNonce } from '../middleware.js';
+import { respond } from '../response.js';
 import { createFetchRequest } from '../webapi.js';
 
 export interface SsrMiddlewareOptions<InitialData = unknown> {
@@ -152,7 +153,7 @@ export async function createSsrMiddleware<InitialData = unknown>({
         html = html.replace(/<script>/g, `<script nonce="${nonce}">`);
         html = replaceSsrPlaceholders(html, ssrPlaceholders);
         html = `<!DOCTYPE html>\n${html}`;
-        return [200, html, { 'Content-type': 'text/html' }];
+        return respond(200, html, { 'Content-type': 'text/html' });
       } catch (error) {
         /* v8 ignore next -- @preserve */
         if (

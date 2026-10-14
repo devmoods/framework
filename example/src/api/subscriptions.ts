@@ -1,5 +1,10 @@
 import { config } from '@devmoods/config';
-import { BadRequest, createRouter, getLogger } from '@devmoods/express-extras';
+import {
+  BadRequest,
+  createRouter,
+  getLogger,
+  respond,
+} from '@devmoods/express-extras';
 import { type } from 'arktype';
 
 import { auth } from './auth.js';
@@ -109,7 +114,7 @@ router.post(
       ],
     });
 
-    return [201, { url: checkout.url ?? '' }];
+    return respond(201, { url: checkout.url ?? '' });
   },
 );
 /**

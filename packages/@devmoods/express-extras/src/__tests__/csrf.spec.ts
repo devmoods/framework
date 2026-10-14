@@ -5,6 +5,7 @@ import { csrf, generateCsrfToken, useCsrfOptions } from '../csrf.js';
 import { errorHandler } from '../errors.js';
 import { impress } from '../listen.js';
 import { after, before, route } from '../middleware.js';
+import { respond } from '../response.js';
 import { createTestClient } from '../vitest/index.js';
 
 const testCookieName = 'Test-cookie-name';
@@ -32,7 +33,7 @@ const createApp = (overwriteCsrf: boolean = false) => {
   app.get(
     '/resource',
     route(() => {
-      return [200, {}];
+      return respond(200, {});
     }),
   );
 
@@ -40,14 +41,14 @@ const createApp = (overwriteCsrf: boolean = false) => {
     '/',
     csrf({ exempt: true }),
     route(() => {
-      return [201, {}];
+      return respond(201, {});
     }),
   );
 
   app.post(
     '/w',
     route(() => {
-      return [201, {}];
+      return respond(201, {});
     }),
   );
 

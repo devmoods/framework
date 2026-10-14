@@ -6,6 +6,7 @@ import { SignJWT, jwtVerify } from 'jose';
 
 import { InvalidToken } from './errors.js';
 
+import { respond } from '../response.js';
 import { type ValidationSchema } from '../validate.js';
 
 const ACCESS_TOKEN_COOKIE_NAME = 'access_token';
@@ -17,7 +18,7 @@ export const tokenSchema: ValidationSchema = {
 };
 
 export function createTokenResponse(accessToken: AccessToken) {
-  return [
+  return respond(
     201,
     {
       token: accessToken.token,
@@ -25,7 +26,7 @@ export function createTokenResponse(accessToken: AccessToken) {
     {
       'Cache-Control': 'no-store',
     },
-  ] as const;
+  );
 }
 
 export type AccessToken = Awaited<ReturnType<typeof createAccessToken>>;

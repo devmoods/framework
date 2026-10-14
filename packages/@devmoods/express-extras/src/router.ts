@@ -8,18 +8,8 @@ import {
 } from 'express';
 
 import { asyncMiddleware } from './middleware.js';
+import { type ResponseWrapper } from './response.js';
 import { validateStandardSchema, type ValidationSpec } from './validate.js';
-
-type ResponseHeaders = Record<string, string>;
-
-type HttpResponseCode = number;
-
-type ResponseWrapper<TResponseBody> =
-  | TResponseBody
-  | TResponseBody[]
-  | HttpResponseCode
-  | [HttpResponseCode, TResponseBody]
-  | [HttpResponseCode, TResponseBody, ResponseHeaders];
 
 type Prettify<T> = {
   [K in keyof T]: T[K];

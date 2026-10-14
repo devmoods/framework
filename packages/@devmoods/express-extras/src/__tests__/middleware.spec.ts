@@ -10,6 +10,7 @@ import {
   withTransaction,
   type BeforeMiddlewareOptions,
 } from '../middleware.js';
+import { respond } from '../response.js';
 import { createTestClient } from '../vitest/index.js';
 
 test('middleware before()', async () => {
@@ -32,21 +33,17 @@ test('middleware before()', async () => {
   app.get(
     '/text-plain',
     route<undefined, { limit: string | undefined }, string>((req) => {
-      return [
-        200,
-        'Hello World',
-        {
-          'Content-Type': 'text/plain',
-          'X-Foo': 'bar',
-          'X-Limit': `${parseInt(req.query.limit ?? '0')}`,
-        },
-      ];
+      return respond(200, 'Hello World', {
+        'Content-Type': 'text/plain',
+        'X-Foo': 'bar',
+        'X-Limit': `${parseInt(req.query.limit ?? '0')}`,
+      });
     }),
   );
   app.post(
     '/',
     route<{ name: string }, {}, { fullName: string }>((req) => {
-      return [201, { fullName: req.body.name }];
+      return respond(201, { fullName: req.body.name });
     }),
   );
 
@@ -128,7 +125,7 @@ test('before() useCspNonce', async () => {
   app.post(
     '/',
     route(() => {
-      return [201, { nonce: useCspNonce() }];
+      return respond(201, { nonce: useCspNonce() });
     }),
   );
   app.use(after());
@@ -160,7 +157,7 @@ test.each([true, false])('before(urlencoded=%s)', async (urlencoded) => {
     route((req) => {
       const body = req.body;
       onBody(body);
-      return [201, body];
+      return respond(201, body);
     }),
   );
   app.use(after());
@@ -209,7 +206,7 @@ test('middleware withTransaction commits successful requests and rolls back fail
       if (req.body.error) {
         throw new Error('test');
       }
-      return [201, { id: '1' }];
+      return respond(201, { id: '1' });
     }),
   );
   app.use(after());
@@ -228,4 +225,43 @@ test('middleware withTransaction commits successful requests and rolls back fail
 
   expect(response).toMatchResponse(500, expect.any(Object));
   expect(events).toEqual(['begin', 'commit', 'begin', 'rollback']);
+});
+
+test.each([[[1, 2]], [[1, 2, 3]], [[200, 201]], [[200, { id: 1 }]]])(
+  'route() sends array %j as a JSON body',
+  async (body) => {
+    const app = express();
+    app.get(
+      '/',
+      route(() => body),
+    );
+    app.use(errorHandler());
+
+    const client = await createTestClient(app);
+    const response = await client.get('/');
+
+    expect(response).toMatchResponse(200, body);
+  },
+);
+
+test('route() respond() without a body sends an empty response', async () => {
+  const app = express();
+  app.get(
+    '/',
+    route(() => respond(204, undefined, { 'X-Foo': 'bar' })),
+  );
+  app.get(
+    '/array',
+    route(() => respond(201, [1, 2])),
+  );
+  app.use(errorHandler());
+
+  const client = await createTestClient(app);
+
+  let response = await client.get('/');
+  expect(response.headers.get('x-foo')).toEqual('bar');
+  expect(response).toMatchResponse(204);
+
+  response = await client.get('/array');
+  expect(response).toMatchResponse(201, [1, 2]);
 });

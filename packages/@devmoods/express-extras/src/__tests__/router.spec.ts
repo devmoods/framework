@@ -4,6 +4,7 @@ import express from 'express';
 import { csrf } from '../csrf.js';
 import { errorHandler } from '../errors.js';
 import { after, before, jsonParser } from '../middleware.js';
+import { respond } from '../response.js';
 import { createRouter } from '../router.js';
 import { createTestClient } from '../vitest/index.js';
 
@@ -51,7 +52,7 @@ test('router', async () => {
 
       const product = { id: +params.id, ...body };
       PRODUCTS.set(product.id, product);
-      return [200, product];
+      return respond(200, product);
     },
   );
 

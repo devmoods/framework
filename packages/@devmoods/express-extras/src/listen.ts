@@ -10,6 +10,7 @@ import express, { type Application } from 'express';
 import { BadRequest } from './errors.js';
 import { getLogger } from './logger.js';
 import { before, route } from './middleware.js';
+import { respond } from './response.js';
 
 const logger = getLogger('http');
 
@@ -254,7 +255,7 @@ export function createExpressServer(
           return { status: 'ok', type, meta, timestamp };
         } catch (error: any) {
           logger.error(error, 'Failed health check');
-          return [503, { status: 'error', timestamp }];
+          return respond(503, { status: 'error', timestamp });
         }
       }),
     );

@@ -6,6 +6,7 @@ import {
   hashPassword,
   IntegrityError,
   rateLimit,
+  respond,
   sql,
   withTransaction,
 } from '@devmoods/express-extras';
@@ -50,7 +51,7 @@ router.post(
 
     logger.info('user created', { email: normalizedEmail });
 
-    return [201, filterUser(user)];
+    return respond(201, filterUser(user));
   },
 );
 

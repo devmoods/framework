@@ -3,6 +3,7 @@ import express from 'express';
 
 import { createExpressServer } from '../listen.js';
 import { route } from '../middleware.js';
+import { respond } from '../response.js';
 import { createRouter } from '../router.js';
 import {
   convertPathToOperationId,
@@ -269,7 +270,7 @@ test('toOpenAPISpec', () => {
       response: type({ success: 'boolean' }),
     },
     () => {
-      return [200, { success: true }];
+      return respond(200, { success: true });
     },
   );
 
@@ -304,7 +305,7 @@ test('toOpenAPISpec uses successStatus when provided', () => {
       successStatus: 201,
     },
     () => {
-      return [201, { id: 1 }];
+      return respond(201, { id: 1 });
     },
   );
 

@@ -1,4 +1,4 @@
-import { createRouter, sql } from '@devmoods/express-extras';
+import { createRouter, respond, sql } from '@devmoods/express-extras';
 import { snakeToCamelCase } from '@devmoods/fetch';
 import { type } from 'arktype';
 
@@ -74,7 +74,7 @@ router.post(
     });
 
     await eventStream.publish('reviews', { type: 'reviewsUpdated' });
-    return [201, snakeToCamelCase(row)];
+    return respond(201, snakeToCamelCase(row));
   },
 );
 
@@ -101,7 +101,7 @@ router.put(
     });
 
     await eventStream.publish('reviews', { type: 'reviewsUpdated' });
-    return [200, snakeToCamelCase(row)];
+    return respond(200, snakeToCamelCase(row));
   },
 );
 

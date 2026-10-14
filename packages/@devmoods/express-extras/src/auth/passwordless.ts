@@ -8,6 +8,7 @@ import { type AnyUser, type AuthProvider } from './types.js';
 
 import { BadRequest } from '../errors.js';
 import { getLogger } from '../logger.js';
+import { respond } from '../response.js';
 import { jsonSchema } from '../validate.js';
 
 const logger = getLogger('auth');
@@ -128,14 +129,14 @@ export function PasswordlessAuthProvider<UserModel extends AnyUser>(
 
           if (!user) {
             logger.warn('passwordless: user not found', { email });
-            return [202, { challengeId: crypto.randomUUID() }] as const;
+            return respond(202, { challengeId: crypto.randomUUID() });
           }
 
           const token = await context.createTemporaryToken(user);
           const { challengeId, otp } = await context.createOtp(user);
           await options.onLoginRequest(user, challengeId, token, otp);
           logger.info('passwordless login requested', { email });
-          return [202, { challengeId }] as const;
+          return respond(202, { challengeId });
         },
       );
     },

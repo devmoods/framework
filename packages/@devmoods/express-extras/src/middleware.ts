@@ -31,6 +31,7 @@ import {
 } from './csrf.js';
 import { NotFound } from './errors.js';
 import { getLogger } from './logger.js';
+import { isHttpResponse, type ResponseWrapper } from './response.js';
 
 export { urlencodedParser, jsonParser };
 
@@ -336,18 +337,7 @@ export function after(): RequestHandler {
   return compose([notFound()] as Middleware<any, any>[]);
 }
 
-type ResponseHeaders = Record<string, string>;
-
 type AnyResponseBody = Record<string, any> | Record<string, any>[] | string;
-
-type HttpResponseCode = number;
-
-type ResponseWrapper<TResponseBody extends AnyResponseBody> =
-  | TResponseBody
-  | TResponseBody[]
-  | HttpResponseCode
-  | [HttpResponseCode, TResponseBody]
-  | [HttpResponseCode, TResponseBody, ResponseHeaders];
 
 /**
  * Alias of `route()`
@@ -388,16 +378,17 @@ export function asyncMiddleware<
         if (typeof result === 'undefined') {
           return result;
         }
-        if (
-          Array.isArray(result) &&
-          (result.length === 2 || result.length === 3) &&
-          typeof result[0] === 'number'
-        ) {
-          const [status, body, headers = {}] = result;
+        if (isHttpResponse(result)) {
+          const { status, body, headers = {} } = result;
           for (const header of Object.keys(headers)) {
             res.setHeader(header, headers[header]);
           }
-          res.status(status).send(body);
+          res.status(status);
+          if (typeof body === 'undefined') {
+            res.end();
+          } else {
+            res.send(body as ResponseBody);
+          }
         } else if (typeof result === 'number') {
           res.status(result).end();
         } else {
