@@ -1,5 +1,3 @@
-import { EventEmitter } from 'node:events';
-
 import express from 'express';
 
 import { before, route } from '../middleware.js';
@@ -54,24 +52,41 @@ test('createFetchRequest', async () => {
   expect(fetchRequest.url).toEqual(expect.stringMatching('http://localhost:*'));
   expect(fetchRequest.headers.get('content-type')).toEqual('application/json');
   expect(fetchRequest.headers.get('authorization')).toEqual('Bearer 123456');
-  expect(fetchRequest.body).not.toEqual(null);
+  // express.json() in before() consumed the stream
+  expect(fetchRequest.body).toEqual(null);
+  expect(fetchRequest.headers.get('content-length')).toEqual(null);
 });
 
 describe('createFetchRequest body', () => {
-  let captured: { text: string; headers: Headers } | null = null;
+  let captured: {
+    body: string | null;
+    form: [string, string][] | null;
+    headers: Headers;
+  } | null = null;
 
-  async function setup() {
+  async function setup(
+    parsers: express.RequestHandler[] = [express.json()],
+    read: 'text' | 'formData' = 'text',
+  ) {
     const app = express();
-    app.use(express.json({ type: ['application/json', '*/*+json'] }));
-    app.use(express.urlencoded({ extended: true }));
-    app.use(express.text());
-    app.use(express.raw({ type: 'application/octet-stream' }));
+    app.use(...parsers);
     app.all('*', async (req, res) => {
       const fetchRequest = createFetchRequest(req, res);
-      captured = {
-        text: await fetchRequest.text(),
-        headers: fetchRequest.headers,
-      };
+      captured = { body: null, form: null, headers: fetchRequest.headers };
+      if (read === 'formData') {
+        captured.form = [];
+        for (const [key, value] of await fetchRequest.formData()) {
+          captured.form.push([
+            key,
+            typeof value === 'string'
+              ? value
+              : `${value.name}:${await value.text()}`,
+          ]);
+        }
+      } else {
+        captured.body =
+          fetchRequest.body === null ? null : await fetchRequest.text();
+      }
       res.sendStatus(204);
     });
     return createTestClient(app);
@@ -82,151 +97,75 @@ describe('createFetchRequest body', () => {
   });
 
   test.each(['post', 'put'] as const)(
-    'serializes parsed JSON bodies on %s',
+    'relays unparsed urlencoded bodies on %s',
     async (method) => {
-      const client = await setup();
+      const client = await setup([express.json()], 'formData');
       await client[method]('/', {
-        body: JSON.stringify({ a: 1, nested: { b: [1, 2] } }),
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body: 'name=Ola&tag=a&tag=b&emoji=%F0%9F%98%80',
       });
 
-      expect(JSON.parse(captured!.text)).toEqual({
-        a: 1,
-        nested: { b: [1, 2] },
-      });
-      expect(captured!.headers.get('content-type')).toEqual('application/json');
-      expect(captured!.headers.get('content-length')).toEqual(null);
+      expect(captured!.form).toEqual([
+        ['name', 'Ola'],
+        ['tag', 'a'],
+        ['tag', 'b'],
+        ['emoji', '😀'],
+      ]);
     },
   );
 
-  test('serializes JSON for +json content types', async () => {
-    const client = await setup();
-    await client.post('/', {
-      headers: { 'content-type': 'application/vnd.api+json' },
-      body: JSON.stringify({ a: 1 }),
-    });
+  test('relays multipart bodies with files', async () => {
+    const client = await setup([express.json()], 'formData');
+    const formData = new FormData();
+    formData.append('title', 'Hello');
+    formData.append('file', new Blob(['file contents']), 'a.txt');
+    await client.post('/', { body: formData });
 
-    expect(captured!.text).toEqual('{"a":1}');
-  });
-
-  test('matches JSON content types case-insensitively', async () => {
-    const client = await setup();
-    await client.post('/', {
-      headers: { 'content-type': 'Application/JSON' },
-      body: '{}',
-    });
-
-    expect(captured!.text).toEqual('{}');
-
-    await client.post('/', {
-      headers: { 'content-type': 'application/problem+JSON' },
-      body: JSON.stringify({ a: 1 }),
-    });
-
-    expect(captured!.text).toEqual('{"a":1}');
-    expect(captured!.headers.get('content-type')).toEqual(
-      'application/problem+JSON',
-    );
-  });
-
-  test('preserves names of repeated simple urlencoded fields', async () => {
-    const app = express();
-    app.use(express.urlencoded({ extended: false }));
-    app.post('/', async (req, res) => {
-      captured = {
-        text: await createFetchRequest(req, res).text(),
-        headers: new Headers(),
-      };
-      res.sendStatus(204);
-    });
-    const client = await createTestClient(app);
-    await client.post('/', {
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: 'tag=a&tag=b',
-    });
-
-    expect(captured!.text).toEqual('tag=a&tag=b');
-  });
-
-  test('serializes parsed urlencoded bodies', async () => {
-    const client = await setup();
-    await client.post('/', {
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: 'name=Ola&tags[]=a&tags[]=b&user[email]=ola@example.com&items[0][id]=1&empty=',
-    });
-
-    const params = new URLSearchParams(captured!.text);
-    expect([...params]).toEqual([
-      ['name', 'Ola'],
-      ['tags', 'a'],
-      ['tags', 'b'],
-      ['user[email]', 'ola@example.com'],
-      ['items[0][id]', '1'],
-      ['empty', ''],
+    expect(captured!.form).toEqual([
+      ['title', 'Hello'],
+      ['file', 'a.txt:file contents'],
     ]);
-    expect(captured!.headers.get('content-type')).toEqual(
-      'application/x-www-form-urlencoded',
-    );
   });
 
-  test('preserves string bodies', async () => {
+  test('relays text bodies and keeps content-length', async () => {
     const client = await setup();
     await client.post('/', {
       headers: { 'content-type': 'text/plain' },
       body: 'hello',
     });
 
-    expect(captured!.text).toEqual('hello');
+    expect(captured!.body).toEqual('hello');
+    expect(captured!.headers.get('content-length')).toEqual('5');
   });
 
-  test('preserves Buffer bodies', async () => {
-    const client = await setup();
+  test('omits bodies already consumed by a body parser', async () => {
+    const client = await setup([
+      express.json(),
+      express.urlencoded({ extended: true }),
+    ]);
+    await client.post('/', { body: JSON.stringify({ a: 1 }) });
+
+    expect(captured!.body).toEqual(null);
+    expect(captured!.headers.get('content-length')).toEqual(null);
+
     await client.post('/', {
-      headers: { 'content-type': 'application/octet-stream' },
-      body: 'binary',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: 'a=1',
     });
 
-    expect(captured!.text).toEqual('binary');
+    expect(captured!.body).toEqual(null);
   });
 
-  test('omits body when no parser matched', async () => {
+  test('drops hop-by-hop headers', async () => {
     const client = await setup();
     await client.post('/', {
-      headers: { 'content-type': 'image/png' },
-      body: 'unparsed',
-    });
+      headers: { 'content-type': 'text/plain', connection: 'keep-alive' },
+      body: new Blob(['streamed']).stream(),
+      duplex: 'half',
+    } as RequestInit);
 
-    expect(captured!.text).toEqual('');
+    expect(captured!.body).toEqual('streamed');
+    expect(captured!.headers.get('transfer-encoding')).toEqual(null);
+    expect(captured!.headers.get('connection')).toEqual(null);
   });
-});
-
-test('createFetchRequest handles missing and custom bodies', async () => {
-  const res = new EventEmitter() as unknown as express.Response;
-  const makeReq = (body: unknown, headers: Record<string, string> = {}) =>
-    ({
-      method: 'POST',
-      protocol: 'http',
-      originalUrl: '/',
-      headers: { host: 'localhost', ...headers },
-      get: () => 'localhost',
-      body,
-    }) as unknown as express.Request;
-
-  expect(createFetchRequest(makeReq(undefined), res).body).toEqual(null);
-
-  const fetchRequest = createFetchRequest(
-    makeReq({ a: 1, skip: null }, { 'transfer-encoding': 'chunked' }),
-    res,
-  );
-  expect(await fetchRequest.text()).toEqual('{"a":1,"skip":null}');
-  expect(fetchRequest.headers.get('content-type')).toEqual('application/json');
-  expect(fetchRequest.headers.get('transfer-encoding')).toEqual(null);
-
-  const formRequest = createFetchRequest(
-    makeReq(
-      { a: 1, skip: null },
-      { 'content-type': 'application/x-www-form-urlencoded' },
-    ),
-    res,
-  );
-  expect(await formRequest.text()).toEqual('a=1');
 });

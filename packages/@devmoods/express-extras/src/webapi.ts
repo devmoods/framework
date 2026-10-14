@@ -1,3 +1,5 @@
+import { Readable } from 'node:stream';
+
 import {
   type Request as ExpressRequest,
   type Response as ExpressResponse,
@@ -24,77 +26,15 @@ export function createFetchHeaders(
   return headers;
 }
 
-const OMITTED_REQUEST_HEADERS = [
-  'content-length',
-  'content-encoding',
-  'transfer-encoding',
+const HOP_BY_HOP_HEADERS = [
   'connection',
   'keep-alive',
   'proxy-connection',
   'te',
   'trailer',
+  'transfer-encoding',
   'upgrade',
 ];
-
-function serializeBody(body: unknown, headers: Headers): BodyInit | null {
-  if (body == null) {
-    return null;
-  }
-
-  if (typeof body === 'string') {
-    return body;
-  }
-
-  if (body instanceof Uint8Array) {
-    return body as Uint8Array<ArrayBuffer>;
-  }
-
-  const contentType = (headers.get('content-type') ?? '').toLowerCase();
-
-  if (contentType.includes('application/x-www-form-urlencoded')) {
-    const params = new URLSearchParams();
-    appendFormValue(params, '', body);
-    return params;
-  }
-
-  if (/[/+]json\b/.test(contentType)) {
-    return JSON.stringify(body);
-  }
-
-  // No body parser matched, e.g. body-parser leaves an empty `{}` behind
-  if (typeof body === 'object' && Object.keys(body).length === 0) {
-    return null;
-  }
-
-  headers.set('content-type', 'application/json');
-  return JSON.stringify(body);
-}
-
-function appendFormValue(
-  params: URLSearchParams,
-  key: string,
-  value: unknown,
-): void {
-  if (value == null) {
-    return;
-  }
-
-  if (typeof value === 'object') {
-    const isArray = Array.isArray(value);
-    for (const [k, v] of Object.entries(value)) {
-      appendFormValue(
-        params,
-        // Repeated keys (`tag=a&tag=b`) parse back to arrays with both the
-        // simple and the extended (qs) urlencoded parsers
-        !key ? k : isArray && typeof v !== 'object' ? key : `${key}[${k}]`,
-        v,
-      );
-    }
-    return;
-  }
-
-  params.append(key, String(value));
-}
 
 export function createFetchRequest(
   req: ExpressRequest,
@@ -107,13 +47,12 @@ export function createFetchRequest(
   let controller: AbortController | null = new AbortController();
 
   const headers = createFetchHeaders(req.headers);
-  // The body is reconstructed below (and was already decoded by any body
-  // parser), so length/encoding/hop-by-hop headers would no longer be valid.
-  for (const name of OMITTED_REQUEST_HEADERS) {
+  for (const name of HOP_BY_HOP_HEADERS) {
     headers.delete(name);
   }
 
-  const init: RequestInit = {
+  // `duplex` is required by Node for streaming bodies but missing from the DOM types
+  const init: RequestInit & { duplex?: 'half' } = {
     method: req.method,
     headers,
     signal: controller.signal,
@@ -130,7 +69,15 @@ export function createFetchRequest(
   });
 
   if (req.method !== 'GET' && req.method !== 'HEAD') {
-    init.body = serializeBody(req.body, headers);
+    if (req.readableDidRead) {
+      // A body parser (e.g. express.json()) already consumed the stream, so
+      // the raw body is gone. Send none rather than a lossy reconstruction.
+      headers.delete('content-length');
+      headers.delete('content-encoding');
+    } else {
+      init.body = Readable.toWeb(req) as ReadableStream<Uint8Array>;
+      init.duplex = 'half';
+    }
   }
 
   return new Request(url.href, init);
