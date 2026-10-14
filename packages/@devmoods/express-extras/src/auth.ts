@@ -14,6 +14,7 @@ import {
   createAccessToken,
   decodeAccessToken,
   extractAccessTokenFromRequest,
+  parseAuthorizationHeader,
   setAccessTokenCookie,
   tokenSchema,
 } from './auth/token.js';
@@ -138,8 +139,8 @@ export function createAuth<UserModel extends AnyUser>({
   const logout = async (req: Request, res: Response) => {
     const token = extractAccessTokenFromRequest(req);
     if (token) {
-      setAccessTokenCookie(res, null);
       await tokenStorage.invalidate(sha256(token));
+      setAccessTokenCookie(res, null);
     }
   };
 
@@ -281,9 +282,17 @@ export function createAuth<UserModel extends AnyUser>({
         if (error instanceof InvalidToken) {
           // Clear the rejected token, but never let a storage failure mask
           // the original authentication error.
-          await logout(req, res).catch((cleanupError) => {
-            logger.error(cleanupError, 'could not invalidate session');
-          });
+          const token = extractAccessTokenFromRequest(req);
+          if (token) {
+            if (!parseAuthorizationHeader(req)) {
+              setAccessTokenCookie(res, null);
+            }
+            await tokenStorage
+              .invalidate(sha256(token))
+              .catch((cleanupError) => {
+                logger.error(cleanupError, 'could not invalidate session');
+              });
+          }
           if (prefersHtml(req)) {
             return res.redirect(loginUrl);
           }

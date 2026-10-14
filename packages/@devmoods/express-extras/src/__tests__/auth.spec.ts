@@ -234,6 +234,49 @@ test.each([false, true])(
   },
 );
 
+test('auth middleware keeps the cookie when a bearer token is rejected', async () => {
+  const tokenStorage = new MemoryTokenStorage();
+  const auth = createAuth({
+    getUserById: async (id) => ({ id }),
+    filterUser: (user) => user,
+    tokenStorage,
+    providers: [],
+  });
+  const valid = await createAccessToken({ uid: '1' });
+  const invalid = await createAccessToken({ uid: '1' }, '1', 'wrong-secret');
+  const sha256 = (token: string) =>
+    crypto.createHash('sha256').update(token).digest('hex');
+  await tokenStorage.set(sha256(valid.token), '1', 3600);
+  await tokenStorage.set(sha256(invalid.token), '1', 3600);
+
+  const app = impress();
+  app.use(before({ auth }));
+  app.get(
+    '/protected',
+    route(() => 200),
+  );
+  app.use(after());
+  app.use(errorHandler());
+
+  const client = await createTestClient(app, {
+    headers: { accept: 'application/json' },
+  });
+  await client.cookieJar.setCookie(
+    `access_token=${valid.token}`,
+    'http://localhost',
+  );
+
+  await expect(
+    client.get('/protected', {
+      headers: { authorization: `Bearer ${invalid.token}` },
+    }),
+  ).resolves.toMatchResponse(401);
+
+  await expect(tokenStorage.get(sha256(invalid.token))).resolves.toBeNull();
+  await expect(tokenStorage.get(sha256(valid.token))).resolves.toBe('1');
+  await expect(client.get('/protected')).resolves.toMatchResponse(200);
+});
+
 test('createAccessToken()', async () => {
   vi.useFakeTimers();
   const first = await createAccessToken({});
