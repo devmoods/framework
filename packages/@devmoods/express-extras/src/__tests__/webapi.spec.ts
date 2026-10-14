@@ -52,5 +52,120 @@ test('createFetchRequest', async () => {
   expect(fetchRequest.url).toEqual(expect.stringMatching('http://localhost:*'));
   expect(fetchRequest.headers.get('content-type')).toEqual('application/json');
   expect(fetchRequest.headers.get('authorization')).toEqual('Bearer 123456');
-  expect(fetchRequest.body).not.toEqual(null);
+  // express.json() in before() consumed the stream
+  expect(fetchRequest.body).toEqual(null);
+  expect(fetchRequest.headers.get('content-length')).toEqual(null);
+});
+
+describe('createFetchRequest body', () => {
+  let captured: {
+    body: string | null;
+    form: [string, string][] | null;
+    headers: Headers;
+  } | null = null;
+
+  async function setup(
+    parsers: express.RequestHandler[] = [express.json()],
+    read: 'text' | 'formData' = 'text',
+  ) {
+    const app = express();
+    app.use(...parsers);
+    app.all('*', async (req, res) => {
+      const fetchRequest = createFetchRequest(req, res);
+      captured = { body: null, form: null, headers: fetchRequest.headers };
+      if (read === 'formData') {
+        captured.form = [];
+        for (const [key, value] of await fetchRequest.formData()) {
+          captured.form.push([
+            key,
+            typeof value === 'string'
+              ? value
+              : `${value.name}:${await value.text()}`,
+          ]);
+        }
+      } else {
+        captured.body =
+          fetchRequest.body === null ? null : await fetchRequest.text();
+      }
+      res.sendStatus(204);
+    });
+    return createTestClient(app);
+  }
+
+  beforeEach(() => {
+    captured = null;
+  });
+
+  test.each(['post', 'put'] as const)(
+    'relays unparsed urlencoded bodies on %s',
+    async (method) => {
+      const client = await setup([express.json()], 'formData');
+      await client[method]('/', {
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body: 'name=Ola&tag=a&tag=b&emoji=%F0%9F%98%80',
+      });
+
+      expect(captured!.form).toEqual([
+        ['name', 'Ola'],
+        ['tag', 'a'],
+        ['tag', 'b'],
+        ['emoji', '😀'],
+      ]);
+    },
+  );
+
+  test('relays multipart bodies with files', async () => {
+    const client = await setup([express.json()], 'formData');
+    const formData = new FormData();
+    formData.append('title', 'Hello');
+    formData.append('file', new Blob(['file contents']), 'a.txt');
+    await client.post('/', { body: formData });
+
+    expect(captured!.form).toEqual([
+      ['title', 'Hello'],
+      ['file', 'a.txt:file contents'],
+    ]);
+  });
+
+  test('relays text bodies and keeps content-length', async () => {
+    const client = await setup();
+    await client.post('/', {
+      headers: { 'content-type': 'text/plain' },
+      body: 'hello',
+    });
+
+    expect(captured!.body).toEqual('hello');
+    expect(captured!.headers.get('content-length')).toEqual('5');
+  });
+
+  test('omits bodies already consumed by a body parser', async () => {
+    const client = await setup([
+      express.json(),
+      express.urlencoded({ extended: true }),
+    ]);
+    await client.post('/', { body: JSON.stringify({ a: 1 }) });
+
+    expect(captured!.body).toEqual(null);
+    expect(captured!.headers.get('content-length')).toEqual(null);
+
+    await client.post('/', {
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: 'a=1',
+    });
+
+    expect(captured!.body).toEqual(null);
+  });
+
+  test('drops hop-by-hop headers', async () => {
+    const client = await setup();
+    await client.post('/', {
+      headers: { 'content-type': 'text/plain', connection: 'keep-alive' },
+      body: new Blob(['streamed']).stream(),
+      duplex: 'half',
+    } as RequestInit);
+
+    expect(captured!.body).toEqual('streamed');
+    expect(captured!.headers.get('transfer-encoding')).toEqual(null);
+    expect(captured!.headers.get('connection')).toEqual(null);
+  });
 });

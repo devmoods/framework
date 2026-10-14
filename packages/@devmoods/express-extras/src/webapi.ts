@@ -1,3 +1,5 @@
+import { Readable } from 'node:stream';
+
 import {
   type Request as ExpressRequest,
   type Response as ExpressResponse,
@@ -24,6 +26,16 @@ export function createFetchHeaders(
   return headers;
 }
 
+const HOP_BY_HOP_HEADERS = [
+  'connection',
+  'keep-alive',
+  'proxy-connection',
+  'te',
+  'trailer',
+  'transfer-encoding',
+  'upgrade',
+];
+
 export function createFetchRequest(
   req: ExpressRequest,
   res: ExpressResponse,
@@ -34,9 +46,15 @@ export function createFetchRequest(
 
   let controller: AbortController | null = new AbortController();
 
-  const init: RequestInit = {
+  const headers = createFetchHeaders(req.headers);
+  for (const name of HOP_BY_HOP_HEADERS) {
+    headers.delete(name);
+  }
+
+  // `duplex` is required by Node for streaming bodies but missing from the DOM types
+  const init: RequestInit & { duplex?: 'half' } = {
     method: req.method,
-    headers: createFetchHeaders(req.headers),
+    headers,
     signal: controller.signal,
   };
 
@@ -51,7 +69,15 @@ export function createFetchRequest(
   });
 
   if (req.method !== 'GET' && req.method !== 'HEAD') {
-    init.body = req.body;
+    if (req.readableDidRead) {
+      // A body parser (e.g. express.json()) already consumed the stream, so
+      // the raw body is gone. Send none rather than a lossy reconstruction.
+      headers.delete('content-length');
+      headers.delete('content-encoding');
+    } else {
+      init.body = Readable.toWeb(req) as ReadableStream<Uint8Array>;
+      init.duplex = 'half';
+    }
   }
 
   return new Request(url.href, init);
