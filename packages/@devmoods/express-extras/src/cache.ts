@@ -40,6 +40,10 @@ export class RedisCacheAdapter extends CacheAdapter {
     }: RedisCacheAdapterOptions = {},
   ) {
     super();
+    if (!keyPrefix) {
+      // An empty prefix would make clear() scan `*` and wipe the whole database.
+      throw new Error('RedisCacheAdapter requires a nonempty keyPrefix');
+    }
     this.redis = redis;
     this.keyPrefix = keyPrefix;
   }
@@ -72,7 +76,8 @@ export class RedisCacheAdapter extends CacheAdapter {
     }
 
     let cursor = '0';
-    const pattern = `${this.keyPrefix}*`;
+    // Escape Redis glob metacharacters so the prefix is matched literally.
+    const pattern = `${this.keyPrefix.replace(/[\\*?[\]]/g, '\\$&')}*`;
 
     do {
       const result = await this.redis.scan(cursor, {

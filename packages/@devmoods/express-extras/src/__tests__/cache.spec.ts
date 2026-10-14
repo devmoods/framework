@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import {
   createCache,
   createMemoryCacheAdapter,
@@ -52,6 +54,45 @@ test('cache redis', async () => {
   expect(await cache.get('b')).toEqual(null);
 
   await redis.close();
+});
+
+test('cache redis rejects an empty keyPrefix before any SCAN/UNLINK', () => {
+  const redis = { scan: vi.fn(), unlink: vi.fn(), del: vi.fn() };
+
+  expect(() =>
+    createRedisCacheAdapter(redis as any, { keyPrefix: '' }),
+  ).toThrow('RedisCacheAdapter requires a nonempty keyPrefix');
+  expect(redis.scan).not.toHaveBeenCalled();
+  expect(redis.unlink).not.toHaveBeenCalled();
+  expect(redis.del).not.toHaveBeenCalled();
+});
+
+test('cache redis clear() only removes keys under its literal prefix', async () => {
+  const redis = createRedis();
+  await redis.connect();
+
+  const id = randomUUID();
+  const otherKey = `test-cache-other:${id}`;
+  // `*` in the prefix must be matched literally, not as a glob.
+  const siblingKey = `test-cache-${id}-ab:x`;
+  const cache = createCache(
+    createRedisCacheAdapter(redis, { keyPrefix: `test-cache-${id}-a*:` }),
+  );
+
+  try {
+    await redis.set(otherKey, 'x');
+    await redis.set(siblingKey, 'y');
+    await cache.set('foo', 1);
+
+    await cache.clear();
+
+    expect(await cache.get('foo')).toEqual(null);
+    expect(await redis.get(otherKey)).toEqual('x');
+    expect(await redis.get(siblingKey)).toEqual('y');
+  } finally {
+    await redis.del([otherKey, siblingKey]);
+    await redis.close();
+  }
 });
 
 test('cache.wrap', async () => {
