@@ -14,6 +14,7 @@ import {
   createAccessToken,
   decodeAccessToken,
   extractAccessTokenFromRequest,
+  parseAuthorizationHeader,
   setAccessTokenCookie,
   tokenSchema,
 } from './auth/token.js';
@@ -244,14 +245,12 @@ export function createAuth<UserModel extends AnyUser>({
             logger.warn('request with invalid access token');
             return next();
           }
-          await logout(req, res);
           throw new InvalidToken('session token expired');
         }
 
         const decoded = await decodeAccessToken(token);
 
         if (decoded.v !== sessionTokenVersion) {
-          await logout(req, res);
           throw new InvalidToken('Invalid token version');
         }
 
@@ -262,7 +261,6 @@ export function createAuth<UserModel extends AnyUser>({
             throw new Error('getUserById returned an empty result');
           }
         } catch (error) {
-          await logout(req, res);
           throw new InvalidToken('User not found', { cause: error });
         }
 
@@ -282,6 +280,19 @@ export function createAuth<UserModel extends AnyUser>({
         logger.error(error);
         /* v8 ignore next -- @preserve */
         if (error instanceof InvalidToken) {
+          // Clear the rejected token, but never let a storage failure mask
+          // the original authentication error.
+          const token = extractAccessTokenFromRequest(req);
+          if (token) {
+            if (!parseAuthorizationHeader(req)) {
+              setAccessTokenCookie(res, null);
+            }
+            await tokenStorage
+              .invalidate(sha256(token))
+              .catch((cleanupError) => {
+                logger.error(cleanupError, 'could not invalidate session');
+              });
+          }
           if (prefersHtml(req)) {
             return res.redirect(loginUrl);
           }
