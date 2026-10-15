@@ -9,6 +9,7 @@ import {
   validateParams,
   validateQuery,
   validateSchema,
+  validateStandardSchema,
   type ValidationSchema,
 } from '../validate.js';
 import { createTestClient } from '../vitest/index.js';
@@ -199,4 +200,60 @@ test.skip('test validation response', async () => {
   );
 
   expect(a).toEqual(b);
+});
+
+test('morph schemas do not crash route registration', async () => {
+  const middleware = validateStandardSchema({
+    query: type({ limit: 'string.integer.parse' }),
+    params: type({ id: 'string.numeric.parse' }),
+    body: type({ date: 'string.date.parse', title: 'string = "untitled"' }),
+    response: type({ count: 'string' }).pipe((value) => value.count.length),
+  });
+
+  expect(middleware.metadata.querySchema).toMatchObject({
+    type: 'object',
+    properties: { limit: { type: 'string' } },
+  });
+  expect(middleware.metadata.paramsSchema).toMatchObject({
+    type: 'object',
+    properties: { id: { type: 'string' } },
+  });
+  expect(middleware.metadata.bodySchema).toMatchObject({
+    type: 'object',
+    properties: { date: { type: 'string' }, title: { type: 'string' } },
+  });
+  expect(middleware.metadata.responseSchema).toMatchObject({
+    type: 'object',
+    properties: { count: { type: 'string' } },
+  });
+
+  const app = express();
+  app.use(before());
+  app.post(
+    '/posts/:id',
+    middleware,
+    route(() => ({})),
+  );
+  app.use(after());
+  app.use(errorHandler());
+
+  const client = await createTestClient(app);
+
+  let response = await client.post('/posts/1?limit=12', {
+    body: JSON.stringify({ date: '2026-01-01' }),
+  });
+  expect(response).toMatchResponse(200, {});
+
+  response = await client.post('/posts/1?limit=abc', {
+    body: JSON.stringify({ date: '2026-01-01' }),
+  });
+  expect(response.status).toBe(400);
+});
+
+test('schemas that cannot be converted to JSON Schema get empty metadata', () => {
+  const middleware = validateStandardSchema({
+    query: type({ limit: 'bigint' }),
+  });
+
+  expect(middleware.metadata.querySchema).toEqual({});
 });

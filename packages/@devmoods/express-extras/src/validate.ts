@@ -234,6 +234,10 @@ export function validateStandardSchema(
   return middleware;
 }
 
+/**
+ * Builds documentation metadata on a best-effort basis. Schemas that can't be
+ * represented as JSON Schema must not crash route registration.
+ */
 function toJsonSchema<Input>(
   standardSchema: StandardSchemaV1<Input>,
 ): ValidationSchema {
@@ -242,7 +246,18 @@ function toJsonSchema<Input>(
     'toJsonSchema' in standardSchema &&
     typeof standardSchema.toJsonSchema === 'function'
   ) {
-    return standardSchema.toJsonSchema() as ValidationSchema;
+    try {
+      // ArkType: describe the input side of morphs, defaults and narrows.
+      return standardSchema.toJsonSchema({
+        fallback: {
+          morph: (ctx: { base: unknown }) => ctx.base,
+          defaultValue: (ctx: { base: unknown }) => ctx.base,
+          predicate: (ctx: { base: unknown }) => ctx.base,
+        },
+      }) as ValidationSchema;
+    } catch {
+      return {};
+    }
   }
 
   /* v8 ignore next -- @preserve */
