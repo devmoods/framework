@@ -222,10 +222,8 @@ test('morph schemas do not crash route registration', async () => {
     type: 'object',
     properties: { date: { type: 'string' }, title: { type: 'string' } },
   });
-  expect(middleware.metadata.responseSchema).toMatchObject({
-    type: 'object',
-    properties: { count: { type: 'string' } },
-  });
+  // Untyped pipe output can't be described, so it must not show the input.
+  expect(middleware.metadata.responseSchema).not.toHaveProperty('properties');
 
   const app = express();
   app.use(before());
@@ -256,4 +254,26 @@ test('schemas that cannot be converted to JSON Schema get empty metadata', () =>
   });
 
   expect(middleware.metadata.querySchema).toEqual({});
+});
+
+test('response schemas document the output side of morphs', () => {
+  expect(
+    validateStandardSchema({
+      response: type({ id: 'string.integer.parse' }),
+    }).metadata.responseSchema,
+  ).toMatchObject({
+    type: 'object',
+    properties: { id: { type: 'integer' } },
+  });
+
+  expect(
+    validateStandardSchema({ response: type({ createdAt: 'Date' }) }).metadata
+      .responseSchema,
+  ).toEqual({});
+
+  expect(
+    validateStandardSchema({
+      response: jsonSchema({ type: 'object', properties: {} }),
+    }).metadata.responseSchema,
+  ).toEqual({ type: 'object', properties: {} });
 });

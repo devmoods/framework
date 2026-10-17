@@ -221,7 +221,7 @@ export function validateStandardSchema(
     metadata.paramsSchema = toJsonSchema(schemas.params);
   }
   if (schemas.response) {
-    metadata.responseSchema = toJsonSchema(schemas.response);
+    metadata.responseSchema = toOutputJsonSchema(schemas.response);
   }
 
   Object.assign(metadata, extraMetadata);
@@ -262,6 +262,32 @@ function toJsonSchema<Input>(
 
   /* v8 ignore next -- @preserve */
   return {};
+}
+
+/**
+ * Response schemas describe what the handler returns, so document the output
+ * side of morphs instead of the input.
+ */
+function toOutputJsonSchema<Input>(
+  standardSchema: StandardSchemaV1<Input>,
+): ValidationSchema {
+  const converter = (
+    standardSchema['~standard'] as {
+      jsonSchema?: {
+        output?: (options: { target: string }) => Record<string, unknown>;
+      };
+    }
+  ).jsonSchema;
+
+  if (typeof converter?.output !== 'function') {
+    return toJsonSchema(standardSchema);
+  }
+
+  try {
+    return converter.output({ target: 'draft-2020-12' }) as ValidationSchema;
+  } catch {
+    return {};
+  }
 }
 
 function transformAjvErrors(errors: ErrorObject[] | null | undefined) {
