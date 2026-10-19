@@ -53,7 +53,9 @@ test.each(['application/json', 'text/html'])(
       return user;
     }
 
+    const lookedUpUserIds: string[] = [];
     async function getUserById(id: string) {
+      lookedUpUserIds.push(id);
       for (const user of users.values()) {
         if (user.id === id) {
           return user;
@@ -477,6 +479,35 @@ test.each(['application/json', 'text/html'])(
       401,
       expect.objectContaining({ detail: 'Invalid token' }),
     );
+
+    const forge = (value: unknown) =>
+      Buffer.from(JSON.stringify(value)).toString('base64url');
+    const anonymousToken = await auth.createTemporaryToken(null);
+    const anonymousClient = await createTestClient(app);
+    lookedUpUserIds.length = 0;
+
+    for (const forgedToken of [
+      forge({ payload: { uid: '1' }, signature: 'x' }),
+      forge({ payload: { uid: '999' }, signature: 'x' }),
+      forge(null),
+      forge([1, 2, 3]),
+      forge({ payload: null, signature: 'x' }),
+      forge({ payload: { uid: 1 }, signature: 'x' }),
+      anonymousToken,
+    ]) {
+      await expect(
+        anonymousClient.post('/auth/change-password', {
+          body: JSON.stringify({ password: '87654321', token: forgedToken }),
+          headers: {
+            Accept: 'application/json',
+          },
+        }),
+      ).resolves.toMatchResponse(
+        401,
+        expect.objectContaining({ detail: 'Invalid token' }),
+      );
+    }
+    expect(lookedUpUserIds).toEqual([]);
 
     const logoutResponse = await anotherClient.post('/auth/logout', {
       headers: {

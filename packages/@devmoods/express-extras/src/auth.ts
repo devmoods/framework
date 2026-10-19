@@ -471,14 +471,30 @@ export function createAuth<UserModel extends AnyUser>({
   }
 
   function decodeTemporaryToken(token: string): DecodedTemporaryToken {
+    let decoded: any;
     try {
-      return JSON.parse(Buffer.from(token, 'base64url').toString('utf-8'));
+      decoded = JSON.parse(Buffer.from(token, 'base64url').toString('utf-8'));
     } catch (error) {
       throw new InvalidToken(
         `Invalid token not created by createTemporaryToken`,
         { cause: error },
       );
     }
+
+    if (
+      typeof decoded !== 'object' ||
+      decoded === null ||
+      typeof decoded.signature !== 'string' ||
+      typeof decoded.payload !== 'object' ||
+      decoded.payload === null ||
+      typeof decoded.payload.uid !== 'string'
+    ) {
+      throw new InvalidToken(
+        `Invalid token not created by createTemporaryToken`,
+      );
+    }
+
+    return decoded;
   }
 
   async function verifyTemporaryToken(
@@ -494,7 +510,6 @@ export function createAuth<UserModel extends AnyUser>({
       .digest('base64')
       .slice(0, 12);
 
-    /* v8 ignore next -- @preserve */
     if (expectedSignature !== decoded.signature) {
       throw new InvalidToken('Invalid signature');
     }

@@ -571,6 +571,29 @@ test('auth.createTemporaryToken', async () => {
     'Invalid token',
   );
 
+  const forge = (value: unknown) =>
+    Buffer.from(JSON.stringify(value)).toString('base64url');
+  for (const value of [
+    null,
+    [],
+    'string',
+    {},
+    { payload: null, signature: 'x' },
+    { payload: { uid: 1 }, signature: 'x' },
+    { payload: { uid: '1' } },
+  ]) {
+    expect(() => auth.decodeTemporaryToken(forge(value))).toThrow(
+      'Invalid token not created by createTemporaryToken',
+    );
+  }
+  await expect(
+    auth.verifyTemporaryToken(
+      forge({ payload: { v: '1', uid: '1' }, signature: 'x' }),
+      null,
+      false,
+    ),
+  ).rejects.toThrow('Invalid signature');
+
   vi.useFakeTimers();
   try {
     await tokenStorage.set(temporaryToken, '2', 1);

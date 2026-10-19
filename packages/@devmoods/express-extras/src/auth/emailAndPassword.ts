@@ -96,10 +96,16 @@ export function EmailAndPasswordAuthProvider<UserModel extends AnyUser>(
         },
         async (req) => {
           const { password, token } = req.body;
-          const decoded = context.decodeTemporaryToken(token);
-          const user = await context.getUserById(decoded.payload.uid);
 
+          let user;
           try {
+            // Verify signature and stored record before looking up the user,
+            // so unverified token data never reaches getUserById.
+            const uid = await context.verifyTemporaryToken(token, null, false);
+            if (uid === 'anonymous') {
+              throw new Error('Anonymous token');
+            }
+            user = await context.getUserById(uid);
             await context.verifyTemporaryToken(token, user);
           } catch (error: any) {
             throw Unauthorized('Invalid token', { cause: error });
