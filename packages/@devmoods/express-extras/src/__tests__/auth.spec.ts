@@ -277,6 +277,118 @@ test('auth middleware keeps the cookie when a bearer token is rejected', async (
   await expect(client.get('/protected')).resolves.toMatchResponse(200);
 });
 
+describe('near-expiry token', () => {
+  const user = { id: '1' };
+  let tokenStorage: MemoryTokenStorage;
+  let sessionIds: Set<string>;
+  let client: Awaited<ReturnType<typeof createTestClient>>;
+  let token: string;
+
+  const sha256 = (value: string) =>
+    crypto.createHash('sha256').update(value).digest('hex');
+
+  const liveSessionIds = async () => {
+    const live = [];
+    for (const sessionId of sessionIds) {
+      if (await tokenStorage.get(sessionId)) {
+        live.push(sessionId);
+      }
+    }
+    return live;
+  };
+
+  beforeEach(async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+
+    tokenStorage = new MemoryTokenStorage();
+    sessionIds = new Set();
+    const set = tokenStorage.set.bind(tokenStorage);
+    vi.spyOn(tokenStorage, 'set').mockImplementation(async (key, ...rest) => {
+      sessionIds.add(key);
+      return set(key, ...rest);
+    });
+
+    const auth = createAuth({
+      getUserById: async () => user,
+      filterUser: (value) => value,
+      tokenStorage,
+      providers: [
+        {
+          setupRoutes(router, context) {
+            router.post('/login', {}, (req, res) =>
+              context.login(req, res, user),
+            );
+          },
+        },
+      ],
+    });
+
+    const app = impress();
+    app.use(before({ auth }));
+    app.use('/auth', auth.createRouter());
+    app.post(
+      '/logout',
+      route(async (req, res) => {
+        await auth.logout(req, res);
+        return 204;
+      }),
+    );
+    app.use(after());
+    app.use(errorHandler());
+
+    client = await createTestClient(app);
+    const response = await client.post<{ token: string }>('/auth/login');
+    token = response.jsonData!.token;
+    expect(await liveSessionIds()).toEqual([sha256(token)]);
+
+    // Less than 25% of the token lifetime is left
+    vi.setSystemTime(Date.now() + 50 * 60 * 1000);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  test('explicit refresh creates exactly one replacement session', async () => {
+    const response = await client.post<{ token: string }>(
+      '/auth/token/refresh',
+      { headers: { Authorization: `Bearer ${token}` } },
+    );
+
+    expect(response).toMatchResponse(200, {
+      token: expect.any(String),
+      user,
+    });
+    const refreshedToken = response.jsonData!.token;
+    expect(refreshedToken).not.toEqual(token);
+    expect(sessionIds.size).toBe(2);
+    expect(await liveSessionIds()).toEqual([sha256(refreshedToken)]);
+
+    const cookies = await client.cookieJar.getCookies('http://localhost');
+    expect(cookies.find((c) => c.key === 'access_token')?.value).toBe(
+      refreshedToken,
+    );
+  });
+
+  test('protected route accepts the token rotated earlier in the request', async () => {
+    await expect(
+      client.get('/auth/me', {
+        headers: { Authorization: `Bearer ${token}` },
+      }),
+    ).resolves.toMatchResponse(200, user);
+    expect(await liveSessionIds()).toHaveLength(1);
+  });
+
+  test('logout invalidates the token rotated earlier in the request', async () => {
+    await expect(
+      client.post('/logout', {
+        headers: { Authorization: `Bearer ${token}` },
+      }),
+    ).resolves.toMatchResponse(204);
+    expect(await liveSessionIds()).toEqual([]);
+  });
+});
+
 test('createAccessToken()', async () => {
   vi.useFakeTimers();
   const first = await createAccessToken({});

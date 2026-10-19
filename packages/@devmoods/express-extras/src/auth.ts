@@ -11,6 +11,7 @@ import {
 import { prefersHtml } from './auth/contentNegotiation.js';
 import { InvalidToken, PermissionDenied } from './auth/errors.js';
 import {
+  type AccessToken,
   createAccessToken,
   decodeAccessToken,
   extractAccessTokenFromRequest,
@@ -69,6 +70,8 @@ export interface CreateAuth<UserModel extends AnyUser> {
 const sha256 = (value: string) =>
   crypto.createHash('sha256').update(value).digest('hex');
 
+const REFRESHED_ACCESS_TOKEN_CONTEXT_KEY = 'refreshedAccessToken';
+
 const hashEquals = (left: string, right: string) => {
   const leftBuffer = Buffer.from(left, 'hex');
   const rightBuffer = Buffer.from(right, 'hex');
@@ -94,13 +97,27 @@ export function createAuth<UserModel extends AnyUser>({
   const setCurrentUser = (user: UserModel) =>
     setRequestContext('currentUser', user);
 
+  // A token rotated earlier in this request replaces the one the client sent,
+  // so later middleware, refreshes and logouts in the same request see it.
+  const getRefreshedAccessToken = () =>
+    // oxlint-disable-next-line eslint-plugin-react-hooks/rules-of-hooks
+    useRequestContext<AccessToken>(REFRESHED_ACCESS_TOKEN_CONTEXT_KEY);
+  const getAccessToken = (req: Request) =>
+    getRefreshedAccessToken()?.token ?? extractAccessTokenFromRequest(req);
+
   const login = async (
     req: Request,
     res: Response,
     user: UserModel,
     isRefresh: boolean = false,
   ) => {
-    const previousToken = isRefresh ? extractAccessTokenFromRequest(req) : null;
+    const refreshedAccessToken = isRefresh ? getRefreshedAccessToken() : null;
+    if (refreshedAccessToken) {
+      setCurrentUser(user);
+      return refreshedAccessToken;
+    }
+
+    const previousToken = isRefresh ? getAccessToken(req) : null;
     const previousSessionId = previousToken ? sha256(previousToken) : null;
 
     const accessToken = await createAccessToken(
@@ -132,12 +149,15 @@ export function createAuth<UserModel extends AnyUser>({
 
     setAccessTokenCookie(res, accessToken.token);
     setCurrentUser(user);
+    if (isRefresh) {
+      setRequestContext(REFRESHED_ACCESS_TOKEN_CONTEXT_KEY, accessToken);
+    }
 
     return accessToken;
   };
 
   const logout = async (req: Request, res: Response) => {
-    const token = extractAccessTokenFromRequest(req);
+    const token = getAccessToken(req);
     if (token) {
       await tokenStorage.invalidate(sha256(token));
       setAccessTokenCookie(res, null);
@@ -228,7 +248,7 @@ export function createAuth<UserModel extends AnyUser>({
     }
     return async function authenticationMiddleware(req, res, next) {
       try {
-        const token = extractAccessTokenFromRequest(req);
+        const token = getAccessToken(req);
 
         if (!token) {
           if (!authenticate) {
@@ -268,7 +288,6 @@ export function createAuth<UserModel extends AnyUser>({
         const remainingMs = decoded.exp! * 1000 - Date.now();
         const shouldRefresh = remainingMs < tokenLifetimeMs * 0.25;
 
-        /* v8 ignore next -- @preserve */
         if (shouldRefresh) {
           await providerContext.login(req, res, user, true);
         }
@@ -282,7 +301,7 @@ export function createAuth<UserModel extends AnyUser>({
         if (error instanceof InvalidToken) {
           // Clear the rejected token, but never let a storage failure mask
           // the original authentication error.
-          const token = extractAccessTokenFromRequest(req);
+          const token = getAccessToken(req);
           if (token) {
             if (!parseAuthorizationHeader(req)) {
               setAccessTokenCookie(res, null);
