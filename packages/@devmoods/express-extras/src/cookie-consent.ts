@@ -24,6 +24,7 @@ export function cookieConsent({
         consents: string[];
       }>({
         type: 'object',
+        required: ['consents'],
         properties: {
           consents: {
             type: 'array',
