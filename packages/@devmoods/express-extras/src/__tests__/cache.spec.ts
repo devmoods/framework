@@ -95,6 +95,40 @@ test('cache redis clear() only removes keys under its literal prefix', async () 
   }
 });
 
+test('cache memory clear("") only removes the empty key', async () => {
+  const cache = createCache(createMemoryCacheAdapter());
+
+  await cache.set('', 0);
+  await cache.set('user:1', 'alice');
+  await cache.clear('');
+
+  expect(await cache.get('')).toEqual(null);
+  expect(await cache.get('user:1')).toEqual('alice');
+});
+
+test('cache redis clear("") only removes the empty key', async () => {
+  const redis = createRedis();
+  await redis.connect();
+
+  const cache = createCache(
+    createRedisCacheAdapter(redis, {
+      keyPrefix: `test-cache-${randomUUID()}:`,
+    }),
+  );
+
+  try {
+    await cache.set('', 0);
+    await cache.set('user:1', 'alice');
+    await cache.clear('');
+
+    expect(await cache.get('')).toEqual(null);
+    expect(await cache.get('user:1')).toEqual('alice');
+  } finally {
+    await cache.clear();
+    await redis.close();
+  }
+});
+
 test('cache.wrap', async () => {
   const fn = vi.fn();
   const cache = createCache(createMemoryCacheAdapter());

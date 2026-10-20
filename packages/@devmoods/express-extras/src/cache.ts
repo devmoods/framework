@@ -70,7 +70,7 @@ export class RedisCacheAdapter extends CacheAdapter {
   }
 
   async clear(key?: string) {
-    if (key) {
+    if (key !== undefined) {
       await this.redis.del(this.withKeyPrefix(key));
       return;
     }
@@ -142,7 +142,7 @@ export class MemoryCacheAdapter extends CacheAdapter {
   }
 
   async clear(key?: string) {
-    if (key) {
+    if (key !== undefined) {
       this.#cache.delete(key);
     } else {
       this.#cache.clear();
