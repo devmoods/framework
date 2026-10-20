@@ -31,5 +31,12 @@ test('cookieConsent', async () => {
 
   expect(response).toMatchResponse(200, { consents: [] });
 
+  response = await client.post('/', {
+    body: JSON.stringify({}),
+  });
+  expect(response).toMatchResponse(400);
+  expect(response.headers.get('set-cookie')).toBeNull();
+
+  expect(onConsent).toHaveBeenCalledTimes(2);
   expect(onConsent).toHaveBeenCalledWith(['analytics']);
 });
