@@ -300,3 +300,52 @@ test('cache.hashKey()', () => {
     '{"a":"","b":null,"c":3}',
   );
 });
+
+test.each([null, undefined])(
+  'cache memory caches %s results in wrap and decorate',
+  async (result) => {
+    const cache = createCache(createMemoryCacheAdapter());
+    const fn = vi.fn(async () => result);
+    const decorated = cache.decorate({ key: 'nullish' }, fn);
+
+    expect(await cache.wrap('nullish', null, fn)).toBe(result);
+    expect(await cache.wrap('nullish', null, fn)).toBe(result);
+    expect(await decorated(1)).toBe(result);
+    expect(await decorated(1)).toBe(result);
+
+    expect(fn).toHaveBeenCalledTimes(2);
+    expect(await cache.lookup('nullish')).toEqual({ value: result });
+    expect(await cache.lookup('missing')).toEqual(null);
+  },
+);
+
+test.each([null, undefined])(
+  'cache redis caches %s results in wrap and decorate',
+  async (result) => {
+    const redis = createRedis();
+    await redis.connect();
+
+    const cache = createCache(
+      createRedisCacheAdapter(redis, {
+        keyPrefix: `test-cache-${randomUUID()}:`,
+      }),
+    );
+    const fn = vi.fn(async () => result);
+    const decorated = cache.decorate({ key: 'nullish' }, fn);
+
+    try {
+      expect(await cache.wrap('nullish', 60_000, fn)).toBe(result);
+      expect(await cache.wrap('nullish', 60_000, fn)).toBe(result);
+      expect(await decorated(1)).toBe(result);
+      expect(await decorated(1)).toBe(result);
+
+      expect(fn).toHaveBeenCalledTimes(2);
+      expect(await cache.get('nullish')).toBe(result);
+      expect(await cache.lookup('nullish')).toEqual({ value: result });
+      expect(await cache.lookup('missing')).toEqual(null);
+    } finally {
+      await cache.clear();
+      await redis.close();
+    }
+  },
+);
