@@ -54,6 +54,14 @@ export class RedisTokenStorage extends TokenStorage {
     });
     return result === 1;
   }
+
+  async touch(token: string, expiresInSeconds: number): Promise<boolean> {
+    const result = await this.redis.expire(
+      `${this.keyPrefix}${token}`,
+      expiresInSeconds,
+    );
+    return result === 1;
+  }
 }
 
 export class MemoryTokenStorage extends TokenStorage {
@@ -100,6 +108,16 @@ export class MemoryTokenStorage extends TokenStorage {
     } else {
       this.#tokens.set(token, [value, entry[1]]);
     }
+    return true;
+  }
+
+  async touch(token: string, expiresInSeconds: number): Promise<boolean> {
+    const entry = this.#tokens.get(token);
+    if (entry == null || Date.now() >= entry[1]) {
+      this.#tokens.delete(token);
+      return false;
+    }
+    this.#tokens.set(token, [entry[0], Date.now() + expiresInSeconds * 1000]);
     return true;
   }
 }

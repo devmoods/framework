@@ -7,6 +7,7 @@ import {
   type Request,
   type Router,
 } from 'express';
+import { decodeJwt } from 'jose';
 
 import { prefersHtml } from './auth/contentNegotiation.js';
 import { InvalidToken, PermissionDenied } from './auth/errors.js';
@@ -64,13 +65,34 @@ export interface CreateAuth<UserModel extends AnyUser> {
     consume?: boolean,
   ): Promise<string>;
   logout: (req: Request, res: Response) => Promise<void>;
+  /**
+   * Start a new session for `user` and return its token. Unlike logging in
+   * through a provider, this does not set the cookie or call
+   * `onUserLoggedIn`.
+   */
+  createSession(user: UserModel): Promise<AccessToken & { sessionId: string }>;
   setSessionTokenVersion: (version: string) => void;
 }
 
 const sha256 = (value: string) =>
   crypto.createHash('sha256').update(value).digest('hex');
 
-const REFRESHED_ACCESS_TOKEN_CONTEXT_KEY = 'refreshedAccessToken';
+/**
+ * Id of the session `token` belongs to, which is also its storage key.
+ * Tokens issued before sessions got their own id belong to the session
+ * stored under the hash of the token, and keep it when they are rotated.
+ */
+const getSessionId = (token: string, payload: Record<string, unknown>) =>
+  typeof payload.sid === 'string' ? payload.sid : sha256(token);
+
+/** Like `getSessionId`, but without verifying the token. */
+const getUnverifiedSessionId = (token: string) => {
+  try {
+    return getSessionId(token, decodeJwt(token));
+  } catch {
+    return sha256(token);
+  }
+};
 
 const hashEquals = (left: string, right: string) => {
   const leftBuffer = Buffer.from(left, 'hex');
@@ -97,13 +119,19 @@ export function createAuth<UserModel extends AnyUser>({
   const setCurrentUser = (user: UserModel) =>
     setRequestContext('currentUser', user);
 
-  // A token rotated earlier in this request replaces the one the client sent,
-  // so later middleware, refreshes and logouts in the same request see it.
-  const getRefreshedAccessToken = () =>
-    // oxlint-disable-next-line eslint-plugin-react-hooks/rules-of-hooks
-    useRequestContext<AccessToken>(REFRESHED_ACCESS_TOKEN_CONTEXT_KEY);
-  const getAccessToken = (req: Request) =>
-    getRefreshedAccessToken()?.token ?? extractAccessTokenFromRequest(req);
+  const createSessionToken = (user: UserModel, sessionId: string) =>
+    createAccessToken({ uid: user.id, sid: sessionId }, sessionTokenVersion);
+
+  /**
+   * Start a new session for `user` and return its token. Unlike `login`,
+   * this does not set the cookie or call `onUserLoggedIn`.
+   */
+  const createSession = async (user: UserModel) => {
+    const sessionId = crypto.randomUUID();
+    const accessToken = await createSessionToken(user, sessionId);
+    await tokenStorage.set(sessionId, String(user.id), accessToken.expiresIn);
+    return { ...accessToken, sessionId };
+  };
 
   const login = async (
     req: Request,
@@ -111,25 +139,26 @@ export function createAuth<UserModel extends AnyUser>({
     user: UserModel,
     isRefresh: boolean = false,
   ) => {
-    const refreshedAccessToken = isRefresh ? getRefreshedAccessToken() : null;
-    if (refreshedAccessToken) {
-      setCurrentUser(user);
-      return refreshedAccessToken;
-    }
+    let accessToken: AccessToken;
+    if (isRefresh) {
+      // Rotate the token, but keep the session
+      const previousToken = extractAccessTokenFromRequest(req);
+      if (!previousToken) {
+        throw new InvalidToken('token missing');
+      }
+      const sessionId = getSessionId(
+        previousToken,
+        await decodeAccessToken(previousToken),
+      );
+      accessToken = await createSessionToken(user, sessionId);
+      if (!(await tokenStorage.touch(sessionId, accessToken.expiresIn))) {
+        throw new InvalidToken('session token expired');
+      }
+    } else {
+      const { sessionId, ...token } = await createSession(user);
+      accessToken = token;
 
-    const previousToken = isRefresh ? getAccessToken(req) : null;
-    const previousSessionId = previousToken ? sha256(previousToken) : null;
-
-    const accessToken = await createAccessToken(
-      { uid: user.id },
-      sessionTokenVersion,
-    );
-    const sessionId = sha256(accessToken.token);
-
-    await tokenStorage.set(sessionId, String(user.id), accessToken.expiresIn);
-
-    try {
-      if (!isRefresh) {
+      try {
         await onUserLoggedIn?.(user, {
           /* v8 ignore start -- @preserve */
           ip: req.ip ?? '',
@@ -137,29 +166,25 @@ export function createAuth<UserModel extends AnyUser>({
           /* v8 ignore end -- @preserve */
           sessionId,
         });
+      } catch (error) {
+        await tokenStorage.invalidate(sessionId);
+        throw error;
       }
-    } catch (error) {
-      await tokenStorage.invalidate(sessionId);
-      throw error;
-    }
-
-    if (previousSessionId && previousSessionId !== sessionId) {
-      await tokenStorage.invalidate(previousSessionId);
     }
 
     setAccessTokenCookie(res, accessToken.token);
     setCurrentUser(user);
-    if (isRefresh) {
-      setRequestContext(REFRESHED_ACCESS_TOKEN_CONTEXT_KEY, accessToken);
-    }
 
     return accessToken;
   };
 
   const logout = async (req: Request, res: Response) => {
-    const token = getAccessToken(req);
+    const token = extractAccessTokenFromRequest(req);
     if (token) {
-      await tokenStorage.invalidate(sha256(token));
+      const payload = await decodeAccessToken(token).catch(() => null);
+      await tokenStorage.invalidate(
+        payload ? getSessionId(token, payload) : sha256(token),
+      );
       setAccessTokenCookie(res, null);
     }
   };
@@ -226,7 +251,18 @@ export function createAuth<UserModel extends AnyUser>({
         setAccessTokenCookie(res, null);
         return { token: null, user: null };
       }
-      const { token } = await providerContext.login(req, res, user, true);
+      let token: string;
+      try {
+        ({ token } = await providerContext.login(req, res, user, true));
+      } catch (error) {
+        // The session ended after the middleware accepted the token
+        if (error instanceof InvalidToken) {
+          setAccessTokenCookie(res, null);
+          return { token: null, user: null };
+        }
+        /* v8 ignore next -- @preserve */
+        throw error;
+      }
       logger.info('refreshed token');
       return { token, user: filterUser(user) };
     });
@@ -247,8 +283,11 @@ export function createAuth<UserModel extends AnyUser>({
       options = {};
     }
     return async function authenticationMiddleware(req, res, next) {
+      // Only set once the token is verified, so a forged token can never
+      // end somebody else's session.
+      let verifiedSessionId: string | null = null;
       try {
-        const token = getAccessToken(req);
+        const token = extractAccessTokenFromRequest(req);
 
         if (!token) {
           if (!authenticate) {
@@ -257,8 +296,7 @@ export function createAuth<UserModel extends AnyUser>({
           throw new InvalidToken('token missing');
         }
 
-        const sessionId = sha256(token);
-        const value = await tokenStorage.get(sessionId);
+        const value = await tokenStorage.get(getUnverifiedSessionId(token));
 
         if (!value) {
           if (!authenticate) {
@@ -269,6 +307,7 @@ export function createAuth<UserModel extends AnyUser>({
         }
 
         const decoded = await decodeAccessToken(token);
+        verifiedSessionId = getSessionId(token, decoded);
 
         if (decoded.v !== sessionTokenVersion) {
           throw new InvalidToken('Invalid token version');
@@ -301,13 +340,13 @@ export function createAuth<UserModel extends AnyUser>({
         if (error instanceof InvalidToken) {
           // Clear the rejected token, but never let a storage failure mask
           // the original authentication error.
-          const token = getAccessToken(req);
+          const token = extractAccessTokenFromRequest(req);
           if (token) {
             if (!parseAuthorizationHeader(req)) {
               setAccessTokenCookie(res, null);
             }
             await tokenStorage
-              .invalidate(sha256(token))
+              .invalidate(verifiedSessionId ?? sha256(token))
               .catch((cleanupError) => {
                 logger.error(cleanupError, 'could not invalidate session');
               });
@@ -556,6 +595,7 @@ export function createAuth<UserModel extends AnyUser>({
     createOtp,
     verifyOtp,
     logout,
+    createSession,
     setSessionTokenVersion: (version: string) => {
       sessionTokenVersion = version;
     },
