@@ -183,6 +183,68 @@ test('failed onUserLoggedIn hook rolls back the session', async () => {
   await expect(client.get('/auth/me')).resolves.toMatchResponse(401);
 });
 
+test('refreshing without a token does not create a session', async () => {
+  const user = { id: '1' };
+  const tokenStorage = new MemoryTokenStorage();
+  const set = vi.spyOn(tokenStorage, 'set');
+  const auth = createAuth({
+    getUserById: async () => user,
+    filterUser: (value) => value,
+    tokenStorage,
+    providers: [
+      {
+        setupRoutes(router, context) {
+          router.post('/refresh', {}, (req, res) =>
+            context.login(req, res, user, true),
+          );
+        },
+      },
+    ],
+  });
+
+  const app = impress();
+  app.use(before({ auth }));
+  app.use('/auth', auth.createRouter());
+  app.use(after());
+  app.use(errorHandler());
+
+  const client = await createTestClient(app);
+  await expect(client.post('/auth/refresh')).resolves.toMatchResponse(401);
+  expect(set).not.toHaveBeenCalled();
+});
+
+test('createSession() returns a token for a new session', async () => {
+  const user = { id: '1' };
+  const tokenStorage = new MemoryTokenStorage();
+  const onUserLoggedIn = vi.fn();
+  const auth = createAuth({
+    getUserById: async () => user,
+    filterUser: (value) => value,
+    tokenStorage,
+    providers: [],
+    onUserLoggedIn,
+  });
+
+  const app = impress();
+  app.use(before({ auth }));
+  app.use('/auth', auth.createRouter());
+  app.use(after());
+  app.use(errorHandler());
+
+  const client = await createTestClient(app);
+  const { token, sessionId } = await auth.createSession(user);
+
+  await expect(decodeAccessToken(token)).resolves.toMatchObject({
+    uid: '1',
+    sid: sessionId,
+  });
+  await expect(tokenStorage.get(sessionId)).resolves.toBe('1');
+  await expect(
+    client.get('/auth/me', { headers: { Authorization: `Bearer ${token}` } }),
+  ).resolves.toMatchResponse(200, user);
+  expect(onUserLoggedIn).not.toHaveBeenCalled();
+});
+
 test.each([false, true])(
   'auth middleware clears a token signed with the wrong secret (cleanup fails: %s)',
   async (cleanupFails) => {
@@ -275,6 +337,218 @@ test('auth middleware keeps the cookie when a bearer token is rejected', async (
   await expect(tokenStorage.get(sha256(invalid.token))).resolves.toBeNull();
   await expect(tokenStorage.get(sha256(valid.token))).resolves.toBe('1');
   await expect(client.get('/protected')).resolves.toMatchResponse(200);
+});
+
+describe('sessions', () => {
+  const user = { id: '1' };
+  let tokenStorage: MemoryTokenStorage;
+  let storedKeys: Set<string>;
+  let client: Awaited<ReturnType<typeof createTestClient>>;
+  let token: string;
+
+  const sha256 = (value: string) =>
+    crypto.createHash('sha256').update(value).digest('hex');
+
+  const liveSessions = async () => {
+    const live = [];
+    for (const key of storedKeys) {
+      if (await tokenStorage.get(key)) {
+        live.push(key);
+      }
+    }
+    return live;
+  };
+
+  const sessionOf = async (value: string) =>
+    (await decodeAccessToken(value)).sid as string;
+
+  const bearer = (value: string) => ({
+    headers: { Authorization: `Bearer ${value}` },
+  });
+
+  const cookieToken = async () =>
+    (await client.cookieJar.getCookies('http://localhost')).find(
+      (cookie) => cookie.key === 'access_token',
+    )?.value;
+
+  // Less than 25% of the token lifetime is left
+  const nearExpiry = () => vi.setSystemTime(Date.now() + 50 * 60 * 1000);
+
+  beforeEach(async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+
+    tokenStorage = new MemoryTokenStorage();
+    storedKeys = new Set();
+    const set = tokenStorage.set.bind(tokenStorage);
+    vi.spyOn(tokenStorage, 'set').mockImplementation(async (key, ...rest) => {
+      storedKeys.add(key);
+      return set(key, ...rest);
+    });
+
+    const auth = createAuth({
+      getUserById: async () => user,
+      filterUser: (value) => value,
+      tokenStorage,
+      providers: [
+        {
+          setupRoutes(router, context) {
+            router.post('/login', {}, (req, res) =>
+              context.login(req, res, user),
+            );
+          },
+        },
+      ],
+    });
+
+    const app = impress();
+    app.use(before({ auth }));
+    app.use('/auth', auth.createRouter());
+    app.post(
+      '/logout',
+      route(async (req, res) => {
+        await auth.logout(req, res);
+        return 204;
+      }),
+    );
+    app.use(after());
+    app.use(errorHandler());
+
+    client = await createTestClient(app);
+    const response = await client.post<{ token: string }>('/auth/login');
+    token = response.jsonData!.token;
+    expect(await liveSessions()).toEqual([await sessionOf(token)]);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  test('explicit refresh near expiry keeps one session', async () => {
+    nearExpiry();
+    const response = await client.post<{ token: string }>(
+      '/auth/token/refresh',
+      bearer(token),
+    );
+
+    expect(response).toMatchResponse(200, {
+      token: expect.any(String),
+      user,
+    });
+    const refreshedToken = response.jsonData!.token;
+    expect(refreshedToken).not.toEqual(token);
+    expect(await sessionOf(refreshedToken)).toEqual(await sessionOf(token));
+    expect(await liveSessions()).toEqual([await sessionOf(token)]);
+    expect(await cookieToken()).toBe(refreshedToken);
+  });
+
+  test('refresh extends the session', async () => {
+    nearExpiry();
+    await client.post('/auth/token/refresh');
+
+    // Past the expiry of the original session
+    vi.setSystemTime(Date.now() + 30 * 60 * 1000);
+    await expect(client.get('/auth/me')).resolves.toMatchResponse(200, user);
+  });
+
+  test('bearer token still works after it was rotated', async () => {
+    nearExpiry();
+    await expect(
+      client.get('/auth/me', bearer(token)),
+    ).resolves.toMatchResponse(200, user);
+    await expect(
+      client.get('/auth/me', bearer(token)),
+    ).resolves.toMatchResponse(200, user);
+    expect(await liveSessions()).toHaveLength(1);
+  });
+
+  test('parallel requests near expiry keep one session', async () => {
+    nearExpiry();
+    await Promise.all(
+      Array.from({ length: 5 }, () => client.get('/auth/me', bearer(token))),
+    );
+    expect(await liveSessions()).toEqual([await sessionOf(token)]);
+  });
+
+  test('logout ends the session for every token of it', async () => {
+    nearExpiry();
+    const response = await client.post<{ token: string }>(
+      '/auth/token/refresh',
+      bearer(token),
+    );
+    const refreshedToken = response.jsonData!.token;
+
+    await expect(
+      client.post('/logout', bearer(refreshedToken)),
+    ).resolves.toMatchResponse(204);
+    expect(await liveSessions()).toEqual([]);
+    await expect(
+      client.get('/auth/me', bearer(token)),
+    ).resolves.toMatchResponse(401);
+  });
+
+  test('refresh after the session ended returns no token', async () => {
+    vi.spyOn(tokenStorage, 'touch').mockResolvedValue(false);
+
+    await expect(
+      client.post('/auth/token/refresh', bearer(token)),
+    ).resolves.toMatchResponse(200, { token: null, user: null });
+  });
+
+  test('token without a session id keeps its session when rotated', async () => {
+    const { token: legacyToken } = await createAccessToken({ uid: user.id });
+    await tokenStorage.set(sha256(legacyToken), user.id, 3600);
+    nearExpiry();
+
+    const response = await client.get('/auth/me', bearer(legacyToken));
+    expect(response).toMatchResponse(200, user);
+    const rotatedToken = (await cookieToken())!;
+    expect(await sessionOf(rotatedToken)).toEqual(sha256(legacyToken));
+
+    const refreshResponse = await client.post<{ token: string }>(
+      '/auth/token/refresh',
+      bearer(legacyToken),
+    );
+    expect(await sessionOf(refreshResponse.jsonData!.token)).toEqual(
+      sha256(legacyToken),
+    );
+    expect(await liveSessions()).toEqual([
+      await sessionOf(token),
+      sha256(legacyToken),
+    ]);
+
+    // Logging out with the new token ends the session of the old one
+    await expect(
+      client.post('/logout', bearer(rotatedToken)),
+    ).resolves.toMatchResponse(204);
+    expect(await liveSessions()).toEqual([await sessionOf(token)]);
+    await expect(
+      client.get('/auth/me', bearer(legacyToken)),
+    ).resolves.toMatchResponse(401);
+  });
+
+  test("a forged session id can not end somebody else's session", async () => {
+    const forge = async (sid: unknown) =>
+      (await createAccessToken({ uid: user.id, sid }, '1', 'wrong-secret'))
+        .token;
+
+    const forgedToken = await forge((await decodeAccessToken(token)).sid);
+    await expect(
+      client.get('/auth/me', bearer(forgedToken)),
+    ).resolves.toMatchResponse(401);
+    await expect(
+      client.post('/logout', bearer(forgedToken)),
+    ).resolves.toMatchResponse(401);
+
+    // Unknown session, so the middleware lets it through to logout
+    await expect(
+      client.post('/logout', bearer(await forge(crypto.randomUUID()))),
+    ).resolves.toMatchResponse(204);
+
+    expect(await liveSessions()).toEqual([await sessionOf(token)]);
+    await expect(
+      client.get('/auth/me', bearer(token)),
+    ).resolves.toMatchResponse(200, user);
+  });
 });
 
 test('createAccessToken()', async () => {

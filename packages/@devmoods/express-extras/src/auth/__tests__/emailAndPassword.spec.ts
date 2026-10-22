@@ -355,18 +355,14 @@ test.each(['application/json', 'text/html'])(
       expect.objectContaining({ loggedIn: true }),
     );
 
+    // The old token belongs to the same session, so it still works
     await expect(
       anotherClient.get('/auth/me', {
         headers: {
           Authorization: `Bearer ${token}`,
         },
       }),
-    ).resolves.toMatchResponse(
-      accept === 'application/json' ? 401 : 302,
-      accept === 'application/json'
-        ? expect.objectContaining({})
-        : expect.stringContaining('Found'),
-    );
+    ).resolves.toMatchResponse(200, expect.objectContaining({ id: '1' }));
 
     await expect(
       anotherClient.post('/auth/reset', {

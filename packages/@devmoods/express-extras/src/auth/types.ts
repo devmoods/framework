@@ -28,6 +28,11 @@ export abstract class TokenStorage {
     expected: string,
     value: string | null,
   ): Promise<boolean>;
+  /**
+   * Atomically reset the expiry of an existing token. Resolves to `false`
+   * if the token does not exist (or has expired), and then does nothing.
+   */
+  abstract touch(token: string, expiresInSeconds: number): Promise<boolean>;
 }
 
 export interface AuthLoginMetadata {

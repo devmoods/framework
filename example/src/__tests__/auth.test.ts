@@ -172,13 +172,14 @@ test(
     const refreshedToken = refreshResponseWithToken.jsonData!.token;
     expect(refreshedToken).not.toEqual(token);
 
+    // The old token belongs to the same session, so it still works
     await expect(
       client.get('/api/v1/auth/me', {
         headers: {
           Authorization: `Bearer ${token}`,
         },
       }),
-    ).resolves.toMatchResponse(401, expect.any(Object));
+    ).resolves.toMatchResponse(200, expect.any(Object));
 
     await expect(
       client.get('/api/v1/auth/me', {
