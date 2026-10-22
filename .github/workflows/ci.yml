@@ -58,23 +58,25 @@ jobs:
           node-version: ${{ matrix.node-version }}
           cache: 'pnpm'
 
-      - name: Configure DBs
-        run: |
-          createdb express_extras_example_app
-          createdb express_extras_example_app_test
+      - parallel:
+          - name: Configure DBs
+            run: |
+              createdb express_extras_example_app
+              createdb express_extras_example_app_test
 
-      - name: Install dependencies
-        run: pnpm install
+          - name: Install dependencies
+            run: pnpm install
 
       - name: Build
         run: pnpm run build
 
-      - name: Lint
-        run: pnpm run lint
+      - parallel:
+          - name: Lint
+            run: pnpm run lint
 
-      - name: Run tests
-        run: pnpm run test
+          - name: Run tests
+            run: pnpm run test
 
-      - name: Migrate example
-        run: pnpm run manage migrate up
-        working-directory: ./example
+          - name: Migrate example
+            run: pnpm run manage migrate up
+            working-directory: ./example
