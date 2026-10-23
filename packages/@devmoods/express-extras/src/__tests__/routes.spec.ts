@@ -358,3 +358,28 @@ test('toOpenAPISpec expands optional path parameters into valid paths', () => {
     }
   }
 });
+
+test('toOpenAPISpec uses params schema for path parameters', () => {
+  const app = express();
+
+  const router = createRouter();
+  router.get(
+    '/posts/:id/:slug',
+    { params: type({ id: 'string.uuid' }) },
+    /* v8 ignore next -- @preserve */
+    () => 200,
+  );
+
+  app.use('/api', router.getRouter());
+
+  const spec = toOpenAPISpec(app);
+  expect(spec.paths['/api/posts/{id}/{slug}'].get.parameters).toMatchObject([
+    {
+      name: 'id',
+      in: 'path',
+      required: true,
+      schema: { format: 'uuid' },
+    },
+    { name: 'slug', in: 'path', required: true, schema: { type: 'string' } },
+  ]);
+});

@@ -40,11 +40,15 @@ export type TypedRequestHandler<
   ResponseBodySchema extends StandardSchemaV1 | undefined,
   RequestBodySchema extends StandardSchemaV1 | undefined,
   RequestQuery extends StandardSchemaV1 | undefined,
-  // oxlint-disable-next-line @typescript-eslint/no-unused-vars
   RequestParamsSchema extends StandardSchemaV1 | undefined = undefined,
 > = (
   req: Request<
-    Params,
+    RequestParamsSchema extends StandardSchemaV1<any>
+      ? Prettify<
+          Omit<Params, keyof StandardSchemaV1.InferInput<RequestParamsSchema>> &
+            StandardSchemaV1.InferInput<RequestParamsSchema>
+        >
+      : Params,
     any,
     RequestBodySchema extends StandardSchemaV1<any>
       ? StandardSchemaV1.InferOutput<RequestBodySchema>
@@ -152,7 +156,8 @@ export class TypedRouter {
         ExtractParams<Path>,
         ResponseBodySchema,
         RequestBodySchema,
-        RequestQuerySchema
+        RequestQuerySchema,
+        RequestParamsSchema
       >,
     ]
   ) {
@@ -170,7 +175,8 @@ export class TypedRouter {
     validation: ValidationSpec<
       RequestBodySchema,
       ResponseBodySchema,
-      RequestQuerySchema
+      RequestQuerySchema,
+      RequestParamsSchema
     >,
     ...middleware: [
       ...RequestHandler[],
@@ -210,6 +216,7 @@ export class TypedRouter {
         {
           body: validation.request,
           query: validation.query,
+          params: validation.params,
           response: validation.response,
         },
         { successStatus: validation.successStatus },

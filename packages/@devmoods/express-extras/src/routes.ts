@@ -24,7 +24,14 @@ export function parseRoutes(app: Application) {
     return {
       method: method.toLocaleUpperCase(),
       path,
-      params: buildPathParamsSchema(pathParams),
+      params: buildPathParamsSchema(
+        pathParams,
+        metadata
+          ?.filter(
+            (m) => typeof m === 'object' && m != null && 'paramsSchema' in m,
+          )
+          .at(-1)?.paramsSchema ?? null,
+      ),
       query:
         metadata
           ?.filter(
@@ -53,7 +60,10 @@ export function parseRoutes(app: Application) {
   });
 }
 
-const buildPathParamsSchema = (pathParams: Parameter[]) => {
+const buildPathParamsSchema = (
+  pathParams: Parameter[],
+  paramsSchema: { properties?: Record<string, unknown> } | null,
+) => {
   const required: string[] = [];
   const params: string[] = [];
 
@@ -74,7 +84,12 @@ const buildPathParamsSchema = (pathParams: Parameter[]) => {
 
   return {
     type: 'object',
-    properties: Object.fromEntries(params.map((p) => [p, { type: 'string' }])),
+    properties: Object.fromEntries(
+      params.map((p) => [
+        p,
+        paramsSchema?.properties?.[p] ?? { type: 'string' },
+      ]),
+    ),
     required,
   };
 };
