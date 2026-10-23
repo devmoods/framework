@@ -45,8 +45,11 @@ export type TypedRequestHandler<
   req: Request<
     RequestParamsSchema extends StandardSchemaV1<any>
       ? Prettify<
-          Omit<Params, keyof StandardSchemaV1.InferInput<RequestParamsSchema>> &
-            StandardSchemaV1.InferInput<RequestParamsSchema>
+          Omit<
+            Params,
+            keyof StandardSchemaV1.InferOutput<RequestParamsSchema>
+          > &
+            StandardSchemaV1.InferOutput<RequestParamsSchema>
         >
       : Params,
     any,

@@ -176,8 +176,6 @@ test('router validates params for every method', async () => {
   }
 });
 
-// Validation does not write parsed values back to req.params, so params are
-// typed from the schema input.
 test('router types params from the params schema', () => {
   const router = createRouter();
 
@@ -186,8 +184,47 @@ test('router types params from the params schema', () => {
     { params: type({ id: "'a' | 'b'", 'n?': 'string.numeric.parse' }) },
     /* v8 ignore next 4 -- @preserve */
     ({ params }) => {
-      assertType<{ id: 'a' | 'b'; n?: string; slug: string }>(params);
+      assertType<{ id: 'a' | 'b'; n?: number; slug: string }>(params);
       return 200;
     },
   );
+});
+
+test('router passes parsed values to the handler', async () => {
+  const router = createRouter();
+  router.use(jsonParser());
+
+  router.post(
+    '/items/:id',
+    {
+      params: type({ id: 'string.numeric.parse' }),
+      query: type({ limit: 'string.numeric.parse' }),
+      request: type({ name: 'string.trim', count: 'number = 1' }),
+    },
+    ({ params, query, body }) => {
+      assertType<{ id: number }>(params);
+      assertType<{ limit: number }>(query);
+      assertType<{ name: string; count: number }>(body);
+
+      return { params, query, body };
+    },
+  );
+
+  const app = express();
+  app.use(before());
+  app.use(router.getRouter());
+  app.use(after());
+  app.use(errorHandler());
+
+  const client = await createTestClient(app);
+
+  await expect(
+    client.post('/items/42?limit=10', {
+      body: JSON.stringify({ name: '  test  ' }),
+    }),
+  ).resolves.toMatchResponse(200, {
+    params: { id: 42 },
+    query: { limit: 10 },
+    body: { name: 'test', count: 1 },
+  });
 });
