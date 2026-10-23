@@ -1,5 +1,7 @@
 import { EventEmitter } from 'node:events';
 
+import { ValidationError } from '@devmoods/fetch';
+import { type StandardSchemaV1 } from '@standard-schema/spec';
 import { type } from 'arktype';
 import express from 'express';
 
@@ -9,6 +11,7 @@ import {
   MemoryEventStreamBackend,
   RedisEventStreamBackend,
 } from '../channels.js';
+import { getLogger } from '../logger.js';
 import { createRedis } from '../redis.js';
 import { delay } from '../utils.js';
 import { createTestClient, type TestClient } from '../vitest/index.js';
@@ -28,8 +31,10 @@ test('createEventStream client close', async () => {
   const backend = new RedisEventStreamBackend(redis);
 
   const eventStream = createEventStream(backend, { schema });
-  // @ts-expect-error C is not a valid event
-  await eventStream.publish('test', { type: 'C' });
+  await expect(
+    // @ts-expect-error C is not a valid event
+    eventStream.publish('test', { type: 'C' }),
+  ).rejects.toThrow(ValidationError);
 
   const app = express();
   app.use('/', eventStream.sse({ channels: () => ['test'] }));
@@ -69,8 +74,10 @@ test('createEventStream server close', async () => {
   const backend = new RedisEventStreamBackend(redis);
 
   const eventStream = createEventStream(backend, { schema });
-  // @ts-expect-error C is not a valid event
-  await eventStream.publish('test', { type: 'C' });
+  await expect(
+    // @ts-expect-error C is not a valid event
+    eventStream.publish('test', { type: 'C' }),
+  ).rejects.toThrow(ValidationError);
 
   const app = express();
   app.use(
@@ -367,6 +374,123 @@ test('createEventStream drops complete events during backpressure', async () => 
     expect(JSON.parse(event.data).id).toBe(Number(event.id));
   }
 });
+
+test('createEventStream publish rejects messages outside the schema', async () => {
+  const backend: EventStreamBackend = {
+    publish: vi.fn(async () => 1),
+    createSubscriber: vi.fn(),
+  };
+  const eventStream = createEventStream(backend, { schema: type('number') });
+
+  await expect(
+    // @ts-expect-error not a number
+    eventStream.publish('test', { evil: '<img src=x onerror=alert(1)>' }),
+  ).rejects.toThrow(ValidationError);
+  expect(backend.publish).not.toHaveBeenCalled();
+
+  await expect(eventStream.publish('test', 1)).resolves.toBe(1);
+  expect(backend.publish).toHaveBeenCalledWith('test', '1');
+});
+
+test('createEventStream validates messages from the backend', async () => {
+  const backend = new MemoryEventStreamBackend();
+  const schema = type('number | boolean | string | null').pipe((value) =>
+    typeof value === 'number' ? value * 2 : value,
+  );
+  const eventStream = createEventStream(backend, { schema });
+  const handler = eventStream.sse({ channels: () => ['test'] });
+  const { request, response } = createMockStream();
+  const logger = getLogger();
+  const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+  const error = vi.spyOn(logger, 'error').mockImplementation(() => {});
+
+  await handler(request as any, response as any, vi.fn());
+  // Other publishers share the transport and bypass publish().
+  for (const message of [
+    '{"evil":"<img src=x onerror=alert(1)>"}',
+    'not json',
+    '0',
+    'false',
+    '""',
+    'null',
+    '21',
+  ]) {
+    await backend.publish('test', message);
+  }
+  await eventStream.close();
+
+  await vi.waitFor(() => {
+    expect(dataEvents(response)).toEqual(['0', 'false', '""', 'null', '42']);
+  });
+  expect(warn).toHaveBeenCalledExactlyOnceWith(
+    'event stream dropped invalid message',
+    { issues: expect.any(Array) },
+  );
+  expect(error).toHaveBeenCalledExactlyOnceWith(expect.any(SyntaxError));
+});
+
+test('createEventStream keeps message order with async schemas', async () => {
+  const backend = new MemoryEventStreamBackend();
+  const schema: StandardSchemaV1<number, number> = {
+    '~standard': {
+      version: 1,
+      vendor: 'test',
+      validate: async (value) => {
+        await delay(value === 1 ? 50 : 0);
+        return { value: value as number };
+      },
+    },
+  };
+  const eventStream = createEventStream(backend, { schema });
+  const handler = eventStream.sse({ channels: () => ['test'] });
+  const { request, response } = createMockStream();
+
+  await handler(request as any, response as any, vi.fn());
+  await eventStream.publish('test', 1);
+  await eventStream.publish('test', 2);
+
+  await vi.waitFor(() => {
+    expect(dataEvents(response)).toEqual(['1', '2']);
+  });
+  await eventStream.close();
+});
+
+test('createEventStream keeps streaming after a schema throws', async () => {
+  const backend = new MemoryEventStreamBackend();
+  const failure = new Error('schema failed');
+  const schema: StandardSchemaV1<number, number> = {
+    '~standard': {
+      version: 1,
+      vendor: 'test',
+      validate: (value) => {
+        if (value === 1) {
+          throw failure;
+        }
+        return { value: value as number };
+      },
+    },
+  };
+  const eventStream = createEventStream(backend, { schema });
+  const handler = eventStream.sse({ channels: () => ['test'] });
+  const { request, response } = createMockStream();
+  const error = vi.spyOn(getLogger(), 'error').mockImplementation(() => {});
+
+  await handler(request as any, response as any, vi.fn());
+  await backend.publish('test', '1');
+  await backend.publish('test', '2');
+
+  await vi.waitFor(() => {
+    expect(dataEvents(response)).toEqual(['2']);
+  });
+  expect(error).toHaveBeenCalledExactlyOnceWith(failure);
+  await eventStream.close();
+});
+
+const dataEvents = (response: { write: ReturnType<typeof vi.fn> }) =>
+  response.write.mock.calls
+    .map(([chunk]) => String(chunk))
+    .filter((chunk) => chunk.startsWith('event: data'))
+    .map((chunk) => chunk.match(/^data: (.*)$/m)![1]);
 
 const createMockStream = () => {
   const response = Object.assign(new EventEmitter(), {

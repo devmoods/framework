@@ -80,6 +80,12 @@ app.get('/events', eventStream.sse({ channels: () => ['reviews'] }));
 await eventStream.publish('reviews', { type: 'reviewsUpdated' });
 ```
 
+The schema is checked at runtime. `publish()` rejects with a `ValidationError` (from `@devmoods/fetch`)
+when the message does not match. Each subscriber validates incoming messages again
+before sending them to the client, because other processes can publish straight to
+the Redis or Postgres channel. Invalid messages are logged as a warning and dropped.
+Clients receive the schema output, so transforms are applied.
+
 `MemoryEventStreamBackend` requires no external service. Channels are local to each
 backend instance; reuse an instance to connect multiple event streams in the same
 process. Messages are delivered to current subscribers and are not retained.

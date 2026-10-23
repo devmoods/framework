@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 
 import { config } from '@devmoods/config';
+import { standardValidate, ValidationError } from '@devmoods/fetch';
 import { escapePostgresIdentifier, type Postgres } from '@devmoods/postgres';
 import { type StandardSchemaV1 } from '@standard-schema/spec';
 import { type Request } from 'express';
@@ -369,19 +370,30 @@ export function createEventStream<
           cleanup();
           return;
         }
+        // Validate in arrival order, so async schemas cannot reorder events.
+        let pending = Promise.resolve();
         await subscriber.subscribe(_channels, (message) => {
-          let parsedMessage: unknown | undefined;
-          try {
-            parsedMessage = JSON.parse(message);
-          } catch (error: any) {
-            /* v8 ignore next -- @preserve */
-            logger.error(error);
-          }
+          pending = pending.then(async () => {
+            let parsedMessage: unknown;
+            try {
+              parsedMessage = JSON.parse(message);
+            } catch (error: any) {
+              logger.error(error);
+              return;
+            }
 
-          /* v8 ignore next -- @preserve */
-          if (parsedMessage) {
-            listener(parsedMessage);
-          }
+            try {
+              listener(await standardValidate(options.schema, parsedMessage));
+            } catch (error: any) {
+              if (error instanceof ValidationError) {
+                logger.warn('event stream dropped invalid message', {
+                  issues: error.issues,
+                });
+              } else {
+                logger.error(error);
+              }
+            }
+          });
         });
         if (isDisconnected()) {
           cleanup();
@@ -410,10 +422,12 @@ export function createEventStream<
     };
   };
 
-  const publish = (
+  /** Rejects with a ValidationError when the message does not match the schema. */
+  const publish = async (
     channel: Channels,
-    message: StandardSchemaV1.InferOutput<Schema>,
+    message: StandardSchemaV1.InferInput<Schema>,
   ) => {
+    await standardValidate(options.schema, message);
     return backend.publish(channel, JSON.stringify(message));
   };
 
