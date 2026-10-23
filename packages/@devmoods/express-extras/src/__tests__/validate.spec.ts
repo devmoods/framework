@@ -76,6 +76,7 @@ test('validateSchema simple', async () => {
   ).resolves.toEqual({
     errors: null,
     isValid: true,
+    value: 1,
   });
 
   await expect(

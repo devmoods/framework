@@ -129,3 +129,102 @@ test('router', async () => {
     name: 'test',
   });
 });
+
+test('router validates params for every method', async () => {
+  const paramsSchema = type({ id: 'string >= 4' });
+
+  const router = createRouter();
+  router.use(jsonParser());
+
+  router.get('/items/:id', { params: paramsSchema }, ({ params }) => {
+    assertType<{ id: string }>(params);
+    return { method: 'get', id: params.id };
+  });
+  router.post('/items/:id', { params: paramsSchema }, ({ params }) => ({
+    method: 'post',
+    id: params.id,
+  }));
+  router.put('/items/:id', { params: paramsSchema }, ({ params }) => ({
+    method: 'put',
+    id: params.id,
+  }));
+  router.delete('/items/:id', { params: paramsSchema }, ({ params }) => ({
+    method: 'delete',
+    id: params.id,
+  }));
+
+  const app = express();
+  app.use(before());
+  app.use(router.getRouter());
+  app.use(after());
+  app.use(errorHandler());
+
+  const client = await createTestClient(app);
+
+  for (const method of ['get', 'post', 'put', 'delete'] as const) {
+    await expect(client[method]('/items/x')).resolves.toMatchResponse(400, {
+      detail: 'Invalid Params',
+      reason: { params: { id: ['id must be at least length 4 (was 1)'] } },
+      status: 400,
+      title: 'Bad Request',
+      type: '/api/problems/bad-request',
+    });
+    await expect(client[method]('/items/abcd')).resolves.toMatchResponse(200, {
+      method,
+      id: 'abcd',
+    });
+  }
+});
+
+test('router types params from the params schema', () => {
+  const router = createRouter();
+
+  router.get(
+    '/items/:id/:slug',
+    { params: type({ id: "'a' | 'b'", 'n?': 'string.numeric.parse' }) },
+    /* v8 ignore next 4 -- @preserve */
+    ({ params }) => {
+      assertType<{ id: 'a' | 'b'; n?: number; slug: string }>(params);
+      return 200;
+    },
+  );
+});
+
+test('router passes parsed values to the handler', async () => {
+  const router = createRouter();
+  router.use(jsonParser());
+
+  router.post(
+    '/items/:id',
+    {
+      params: type({ id: 'string.numeric.parse' }),
+      query: type({ limit: 'string.numeric.parse' }),
+      request: type({ name: 'string.trim', count: 'number = 1' }),
+    },
+    ({ params, query, body }) => {
+      assertType<{ id: number }>(params);
+      assertType<{ limit: number }>(query);
+      assertType<{ name: string; count: number }>(body);
+
+      return { params, query, body };
+    },
+  );
+
+  const app = express();
+  app.use(before());
+  app.use(router.getRouter());
+  app.use(after());
+  app.use(errorHandler());
+
+  const client = await createTestClient(app);
+
+  await expect(
+    client.post('/items/42?limit=10', {
+      body: JSON.stringify({ name: '  test  ' }),
+    }),
+  ).resolves.toMatchResponse(200, {
+    params: { id: 42 },
+    query: { limit: 10 },
+    body: { name: 'test', count: 1 },
+  });
+});

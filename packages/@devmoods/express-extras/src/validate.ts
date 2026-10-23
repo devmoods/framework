@@ -78,6 +78,10 @@ export type ValidationResult =
   | {
       isValid: true;
       errors: null;
+      /**
+       * The parsed value, with any defaults and transforms applied.
+       */
+      value: unknown;
     }
   | {
       isValid: false;
@@ -122,8 +126,9 @@ export async function validateSchema(
   data: unknown,
   schema: StandardSchemaV1,
 ): Promise<ValidationResult> {
+  let parsed: unknown;
   try {
-    await standardValidate(schema, data);
+    parsed = await standardValidate(schema, data);
   } catch (error) {
     if (!(error instanceof ValidationError)) {
       throw error;
@@ -147,7 +152,7 @@ export async function validateSchema(
     };
   }
 
-  return { isValid: true, errors: null };
+  return { isValid: true, errors: null, value: parsed };
 }
 
 export interface ValidateStandardSchemaMiddleware extends RequestHandler {
@@ -193,6 +198,9 @@ export function validateStandardSchema(
           if (!result.isValid) {
             return next(BadRequest({ [key]: result.errors }));
           }
+          // Pass the parsed value on, so handlers get what the schema output
+          // type says.
+          (req as any)[key] = result.value;
         }
       }
 
