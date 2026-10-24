@@ -282,29 +282,68 @@ export function extractTagsFromPath(path: string): string[] {
   return [primaryTag];
 }
 
-export function convertPathToOperationId(method: string, path: string) {
-  // Clean the path and split into segments
-  const segments = path
-    .replace(/[{}]/g, '') // Remove OpenAPI parameter braces
-    .replace(/[^a-zA-Z0-9/-]/g, '') // Keep hyphens, remove other non-alphanumeric chars
-    .replace(/^\/api(\/v\d+)?\//, '') // Remove /api, /api/v1, /api/v2, etc. prefixes
-    .split('/') // Split by slashes
-    .filter(Boolean) // Remove empty strings
-    .map((segment) => {
-      // Handle kebab-case segments by splitting on hyphens and camelizing
-      return segment
-        .split('-')
-        .map((word, index) =>
-          index === 0
-            ? word.charAt(0).toUpperCase() + word.slice(1).toLowerCase()
-            : word.charAt(0).toUpperCase() + word.slice(1).toLowerCase(),
-        )
-        .join('');
-    }); // Capitalize each segment
+const toPascalCase = (value: string, { keepCase = false } = {}) =>
+  value
+    .split(/[^a-zA-Z0-9]+/) // Split on /, -, _, . and other punctuation
+    .filter(Boolean)
+    .map(
+      (word) =>
+        word.charAt(0).toUpperCase() +
+        (keepCase ? word.slice(1) : word.slice(1).toLowerCase()),
+    )
+    .join('');
 
-  const camelizedPath = segments.join('');
+export function convertPathToOperationId(
+  method: string,
+  path: string,
+  { includeVersion = false }: { includeVersion?: boolean } = {},
+) {
+  const camelizedPath = path
+    .replace(includeVersion ? /^\/api\// : /^\/api(\/v\d+)?\//, '') // Remove /api, /api/v1, /api/v2, etc. prefixes
+    .split(/(\{[^}]*\})/) // Split into static parts and {param} parts
+    .map((part) =>
+      // Encode parameters as "By<Name>" so /users/{id} and /users/id differ
+      part.startsWith('{')
+        ? `By${toPascalCase(part.slice(1, -1), { keepCase: true })}`
+        : toPascalCase(part),
+    )
+    .join('');
+
   return `${method.toLowerCase()}${camelizedPath}`;
 }
+
+// OpenAPI requires unique operationIds. When two operations get the same id,
+// the first one keeps it and later ones fall back to an id that keeps the
+// version prefix (getV2Users), and then to a number suffix (getUsers2).
+const createOperationIdGenerator = () => {
+  const operationIds = new Map<string, string>();
+  const usedOperationIds = new Set<string>();
+
+  return (method: string, path: string) => {
+    const key = `${method.toLowerCase()} ${path}`;
+    const existing = operationIds.get(key);
+    if (existing) {
+      return existing;
+    }
+
+    const versioned = convertPathToOperationId(method, path, {
+      includeVersion: true,
+    });
+    let operationId = [convertPathToOperationId(method, path), versioned].find(
+      (candidate) => !usedOperationIds.has(candidate),
+    );
+    for (let suffix = 2; !operationId; suffix++) {
+      const candidate = `${versioned}${suffix}`;
+      if (!usedOperationIds.has(candidate)) {
+        operationId = candidate;
+      }
+    }
+
+    operationIds.set(key, operationId);
+    usedOperationIds.add(operationId);
+    return operationId;
+  };
+};
 
 interface OpenAPISchema {
   type?: string;
@@ -375,6 +414,7 @@ export function toOpenAPISpec(
   const paths: Record<string, any> = {};
 
   const allTags = new Set<string>();
+  const getOperationId = createOperationIdGenerator();
 
   for (const routeInfo of routes) {
     const { method, path, params, query, body, response, successStatus } =
@@ -429,7 +469,7 @@ export function toOpenAPISpec(
         : [];
 
       paths[pathVariant.path][method.toLowerCase()] = {
-        operationId: convertPathToOperationId(method, pathVariant.path),
+        operationId: getOperationId(method, pathVariant.path),
         tags,
         parameters: [...pathParameters, ...queryParameters],
         ...(body && {

@@ -256,6 +256,59 @@ test('convertPathToOperationId', () => {
   expect(convertPathToOperationId('GET', '/api/super-users')).toEqual(
     'getSuperUsers',
   );
+  expect(convertPathToOperationId('GET', '/api/user_settings')).toEqual(
+    'getUserSettings',
+  );
+  expect(convertPathToOperationId('GET', '/api/users/{id}')).toEqual(
+    'getUsersById',
+  );
+  expect(convertPathToOperationId('GET', '/api/users/id')).toEqual(
+    'getUsersId',
+  );
+  expect(
+    convertPathToOperationId('PUT', '/api/users/{userId}/posts/{post_id}'),
+  ).toEqual('putUsersByUserIdPostsByPostId');
+  expect(convertPathToOperationId('GET', '/api/files/{name}.{ext}')).toEqual(
+    'getFilesByNameByExt',
+  );
+  expect(
+    convertPathToOperationId('GET', '/api/v2/users', { includeVersion: true }),
+  ).toEqual('getV2Users');
+});
+
+test('toOpenAPISpec generates unique operationIds for colliding routes', () => {
+  const app = express();
+
+  app.get('/api/v1/users', () => {});
+  app.get('/api/v2/users', () => {});
+  app.get('/api/users', () => {});
+  app.get('/api/users/:id', () => {});
+  app.get('/api/users/id', () => {});
+  app.get('/api/user-settings', () => {});
+  app.get('/api/user_settings', () => {});
+  app.get('/api/user.settings', () => {});
+  app.post('/api/v1/users', () => {});
+  // Registering the same method and path again keeps its operationId
+  app.get('/api/v1/users', () => {});
+
+  const spec = toOpenAPISpec(app);
+  const operationIds = Object.entries(spec.paths).flatMap(([path, methods]) =>
+    Object.entries(methods as Record<string, { operationId: string }>).map(
+      ([method, operation]) => `${method} ${path}: ${operation.operationId}`,
+    ),
+  );
+
+  expect(operationIds).toEqual([
+    'get /api/v1/users: getUsers',
+    'post /api/v1/users: postUsers',
+    'get /api/v2/users: getV2Users',
+    'get /api/users: getUsers2',
+    'get /api/users/{id}: getUsersById',
+    'get /api/users/id: getUsersId',
+    'get /api/user-settings: getUserSettings',
+    'get /api/user_settings: getUserSettings2',
+    'get /api/user.settings: getUserSettings3',
+  ]);
 });
 
 test('toOpenAPISpec', () => {
