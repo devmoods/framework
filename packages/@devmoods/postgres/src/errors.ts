@@ -5,6 +5,13 @@ export class ConcurrentTransactionQueryError extends Error {
   }
 }
 
+export class TransactionFinishedError extends Error {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
+    this.name = 'TransactionFinishedError';
+  }
+}
+
 export class TransactionCleanupError extends Error {
   originalError: unknown;
   cleanupError: unknown;

@@ -187,33 +187,47 @@ test.each([true, false])('before(urlencoded=%s)', async (urlencoded) => {
   }
 });
 
-test('middleware withTransaction commits successful requests and rolls back failed ones', async () => {
-  const events: string[] = [];
+function createTransactionApp({
+  transaction,
+  handler = route(() => [201, { id: '1' }]),
+  onError,
+}: {
+  transaction: (fn: () => Promise<void>) => Promise<void>;
+  handler?: express.RequestHandler;
+  onError?: (error: Error) => void;
+}) {
   const app = express();
   app.use(before());
-  app.post(
-    '/',
-    withTransaction({
-      transaction: async (fn) => {
-        events.push('begin');
-        try {
-          await fn();
-          events.push('commit');
-        } catch (error) {
-          events.push('rollback');
-          throw error;
-        }
-      },
-    }),
-    route((req) => {
+  app.post('/', withTransaction({ transaction }), handler);
+  app.use(after());
+  app.use(errorHandler({ onError }));
+  return app;
+}
+
+function recordTransaction(events: string[]) {
+  return async (fn: () => Promise<void>) => {
+    events.push('begin');
+    try {
+      await fn();
+      events.push('commit');
+    } catch (error) {
+      events.push('rollback');
+      throw error;
+    }
+  };
+}
+
+test('middleware withTransaction commits successful requests and rolls back failed ones', async () => {
+  const events: string[] = [];
+  const app = createTransactionApp({
+    transaction: recordTransaction(events),
+    handler: route((req) => {
       if (req.body.error) {
         throw new Error('test');
       }
       return [201, { id: '1' }];
     }),
-  );
-  app.use(after());
-  app.use(errorHandler());
+  });
 
   const client = await createTestClient(app);
 
@@ -228,4 +242,182 @@ test('middleware withTransaction commits successful requests and rolls back fail
 
   expect(response).toMatchResponse(500, expect.any(Object));
   expect(events).toEqual(['begin', 'commit', 'begin', 'rollback']);
+});
+
+test('middleware withTransaction sends the response after the commit', async () => {
+  const events: string[] = [];
+  const app = createTransactionApp({
+    transaction: async (fn) => {
+      await fn();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      events.push('commit');
+    },
+  });
+
+  const client = await createTestClient(app);
+  const response = await client.post('/');
+
+  expect(response).toMatchResponse(201, { id: '1' });
+  expect(events).toEqual(['commit']);
+});
+
+test('middleware withTransaction keeps the first response when the response is ended twice', async () => {
+  const events: string[] = [];
+  const app = createTransactionApp({
+    transaction: recordTransaction(events),
+    handler: (req, res, next) => {
+      res.status(201).json({ id: '1' });
+      next(new Error('after response'));
+    },
+  });
+
+  const client = await createTestClient(app);
+  const response = await client.post('/');
+
+  expect(response).toMatchResponse(201, { id: '1' });
+  expect(response.headers.get('content-length')).toEqual('10');
+  expect(events).toEqual(['begin', 'commit']);
+});
+
+test('middleware withTransaction responds with an error when the commit fails', async () => {
+  const app = createTransactionApp({
+    transaction: async (fn) => {
+      await fn();
+      throw new Error('commit failed');
+    },
+    handler: (req, res) => {
+      res.cookie('session', 'abc');
+      res.status(201).send('<p>created</p>');
+    },
+  });
+
+  const client = await createTestClient(app);
+  const response = await client.post('/');
+
+  expect(response).toMatchResponse(500, expect.any(Object));
+  expect(response.headers.get('content-type')).toContain('application/json');
+  expect(response.headers.getSetCookie()).not.toContainEqual(
+    expect.stringContaining('session=abc'),
+  );
+});
+
+test('middleware withTransaction sends a streamed response after the commit', async () => {
+  const app = createTransactionApp({
+    transaction: async (fn) => {
+      await fn();
+    },
+    handler: (req, res) => {
+      res.write('partial ');
+      res.end('rest');
+    },
+  });
+
+  const client = await createTestClient(app);
+  const response = await client.post('/');
+
+  await expect(response.text()).resolves.toEqual('partial rest');
+});
+
+test('middleware withTransaction cuts off a streamed response when the commit fails', async () => {
+  const app = createTransactionApp({
+    transaction: async (fn) => {
+      await fn();
+      throw new Error('commit failed');
+    },
+    handler: (req, res) => {
+      res.write('partial');
+      res.end('rest');
+    },
+  });
+
+  const client = await createTestClient(app);
+  const response = await client.post('/');
+
+  await expect(response.text()).rejects.toThrow();
+});
+
+test('middleware withTransaction cuts off the response when ending it fails', async () => {
+  const app = createTransactionApp({
+    transaction: async (fn) => {
+      await fn();
+    },
+    handler: (req, res) => {
+      res.end(123 as unknown as string);
+    },
+  });
+
+  const client = await createTestClient(app);
+
+  await expect(client.post('/')).rejects.toThrow();
+});
+
+test('middleware withTransaction passes on errors from starting the transaction', async () => {
+  const handler = vi.fn();
+  const app = createTransactionApp({
+    transaction: async () => {
+      throw new Error('begin failed');
+    },
+    handler,
+  });
+
+  const client = await createTestClient(app);
+  const response = await client.post('/');
+
+  expect(response).toMatchResponse(500, expect.any(Object));
+  expect(handler).not.toHaveBeenCalled();
+});
+
+test('middleware withTransaction sends the error response when the rollback fails', async () => {
+  const app = createTransactionApp({
+    transaction: async (fn) => {
+      try {
+        await fn();
+      } catch (error) {
+        throw new Error('rollback failed', { cause: error });
+      }
+    },
+    handler: route(() => [400, { error: 'bad' }]),
+  });
+
+  const client = await createTestClient(app);
+  const response = await client.post('/');
+
+  expect(response).toMatchResponse(400, { error: 'bad' });
+});
+
+test('middleware withTransaction rolls back when the handler is done after the client went away', async () => {
+  const events: string[] = [];
+  const rolledBack = Promise.withResolvers<void>();
+  const handlerStarted = Promise.withResolvers<void>();
+  const onError = vi.fn();
+
+  const app = createTransactionApp({
+    transaction: async (fn) => {
+      try {
+        await fn();
+      } finally {
+        events.push('transaction done');
+        rolledBack.resolve();
+      }
+    },
+    handler: (req, res) => {
+      handlerStarted.resolve();
+      res.once('close', () => {
+        events.push('handler done');
+        res.json({ id: '1' });
+      });
+    },
+    onError,
+  });
+
+  const controller = new AbortController();
+  const client = await createTestClient(app);
+  const request = client.post('/', { signal: controller.signal });
+  await handlerStarted.promise;
+  controller.abort();
+
+  await expect(request).rejects.toThrow();
+  await rolledBack.promise;
+  expect(events).toEqual(['handler done', 'transaction done']);
+  expect(onError).not.toHaveBeenCalled();
 });

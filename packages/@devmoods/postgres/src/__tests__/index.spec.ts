@@ -28,6 +28,7 @@ test('exports', () => {
     'SqlStatement',
     'Transaction',
     'TransactionCleanupError',
+    'TransactionFinishedError',
     'transactionStorage',
     'UniqueViolationError',
   ]);

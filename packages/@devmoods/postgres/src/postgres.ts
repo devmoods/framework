@@ -17,6 +17,7 @@ import {
   mapPostgresError,
   MultipleRowsReturnedError,
   TransactionCleanupError,
+  TransactionFinishedError,
 } from './errors.js';
 import { formatSql, type SqlStatement } from './sql.js';
 
@@ -32,6 +33,7 @@ export {
   PostgresError,
   SerializationFailureError,
   TransactionCleanupError,
+  TransactionFinishedError,
   UniqueViolationError,
 } from './errors.js';
 
@@ -216,12 +218,18 @@ export class Transaction extends Connection {
   savepoints: string[] = [];
   isCommitted = false;
   isRolledBack = false;
+  isReleased = false;
   private activeQuery: Promise<unknown> | null = null;
 
   override async query<T extends QueryResultRow>(
     text: string | SqlStatement,
     values?: QueryValue[],
   ): Promise<QueryResult<T>> {
+    if (this.isReleased) {
+      throw new TransactionFinishedError(
+        'The transaction is already finished. Await all queries before the transaction callback returns.',
+      );
+    }
     if (this.activeQuery) {
       throw new ConcurrentTransactionQueryError(
         'Concurrent queries are not allowed inside a transaction. Await each query before starting the next one.',
@@ -422,6 +430,7 @@ export function createPostgres({
       throw error;
       /* c8 ignore next 2*/
     } finally {
+      txConnection.isReleased = true;
       client.release();
     }
   }
