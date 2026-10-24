@@ -54,13 +54,12 @@ test('writeChunk(): handles backpressure and drains queue', async () => {
   expect(state.queue.length).toBeGreaterThan(0);
 
   // Wait for drain events to process
-  await new Promise((resolve) => setTimeout(resolve, 100));
+  await vi.waitFor(() => expect(state.draining).toBe(false));
 
   // Eventually all chunks should be written
   expect(chunks).toContain('chunk1');
   expect(chunks).toContain('chunk2');
   expect(chunks).toContain('chunk3');
-  expect(state.draining).toBe(false);
   expect(state.queue).toEqual([]);
 });
 
