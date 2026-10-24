@@ -39,10 +39,13 @@ test('cache redis', async () => {
   await cache.clear('foo');
   expect(await cache.get('foo')).toEqual(null);
 
-  await cache.set('foo', 1, 100);
+  // Redis expires the key on its own clock, so leave room for a slow test run.
+  await cache.set('foo', 1, 1000);
   expect(await cache.get('foo')).toEqual(1);
-  await new Promise((resolve) => setTimeout(resolve, 200));
-  expect(await cache.get('foo')).toEqual(null);
+  await vi.waitFor(async () => expect(await cache.get('foo')).toEqual(null), {
+    timeout: 3000,
+    interval: 100,
+  });
 
   await cache.set('a', 1);
   await cache.set('b', 2);

@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import { type FaktoryControl } from 'faktory-worker';
 
 import { useJobId } from '../context.js';
@@ -71,12 +73,16 @@ test('faktory: job without name should fail', async () => {
   );
 });
 
-test('faktory worker', async () => {
+// stop() waits for the worker's blocking FETCH, which Faktory can hold open
+// for about 5 seconds when the queue is empty.
+test('faktory worker', { timeout: 15_000 }, async () => {
   vi.spyOn(console, 'error').mockImplementation(() => {});
 
   const fn = vi.fn();
   const contextFn = vi.fn();
-  const jobs = createJobs<'test', { foo: 'baz' }>({ queues: ['test'] });
+  // Own queue, so jobs left by other runs or checkouts on the same server are not picked up.
+  const queue = `test-${randomUUID()}`;
+  const jobs = createJobs<string, { foo: 'baz' }>({ queues: [queue] });
 
   let resolve: (value: unknown) => void;
   const promise = new Promise((_resolve) => {
@@ -92,7 +98,7 @@ test('faktory worker', async () => {
   });
 
   const worker = await createFaktoryWorker({
-    queues: ['test'],
+    queues: [queue],
     jobs: [ping],
     jobContext: { foo: 'bar' },
   });

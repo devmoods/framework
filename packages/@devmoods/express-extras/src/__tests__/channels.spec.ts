@@ -40,12 +40,12 @@ test('createEventStream client close', async () => {
   app.use('/', eventStream.sse({ channels: () => ['test'] }));
 
   const client = await createTestClient(app);
-  const responsePromise = startTestStream(client, 1000);
+  const stream = await openTestStream(client);
 
-  await delay(100);
   await eventStream.publish('test', { type: 'A' });
+  await stream.waitFor('data: {"type":"A"}\n\n');
 
-  const response = await responsePromise;
+  const response = await stream.cancel();
 
   expect(response).toMatchInlineSnapshot(`
     "retry: 10000
@@ -89,15 +89,14 @@ test('createEventStream server close', async () => {
   );
 
   const client = await createTestClient(app);
-  const responsePromise = startTestStream(client, 1000);
+  const stream = await openTestStream(client);
 
   vi.spyOn(console, 'error').mockImplementation(() => {});
-  await delay(100);
   await eventStream.publish('test', { type: 'A' });
-  await delay(100);
+  await stream.waitFor('data: {"type":"A"}\n\n');
   await eventStream.close();
 
-  const response = await responsePromise;
+  const response = await stream.done;
 
   expect(response).toMatchInlineSnapshot(`
     "retry: 10000
@@ -138,14 +137,14 @@ test('createEventStream heartbeat', async () => {
   app.use('/', eventStream.sse({ channels: () => ['test'] }));
 
   const client = await createTestClient(app);
+  const stream = await openTestStream(client);
 
-  const responsePromise = startTestStream(client, 1000);
-
-  // Publish an event after starting the connection
-  await new Promise((resolve) => setTimeout(resolve, 100));
   await eventStream.publish('test', { type: 'A' });
+  await stream.waitFor(
+    `data: {"type":"A"}\n\n${'event: heartbeat\ndata: ping\n\n'.repeat(3)}`,
+  );
 
-  const response = await responsePromise;
+  const response = await stream.cancel();
 
   expect(response).toMatchInlineSnapshot(`
     "retry: 10000
@@ -515,35 +514,31 @@ const expectStreamListenersRemoved = (
   expect(request.socket.listenerCount('error')).toBe(0);
 };
 
-const startTestStream = async (client: TestClient, timeout: number) => {
+// Resolves once the response headers arrive. The handler subscribes before it
+// writes them, so a message published after this is never missed.
+const openTestStream = async (client: TestClient) => {
   const response = await client.fetch('/', { json: false });
-
-  /* v8 ignore next 3 -- @preserve */
-  if (!response.body) {
-    return '';
-  }
-
-  const reader = response.body.getReader();
+  const reader = response.body!.getReader();
   const decoder = new TextDecoder();
-  let result = '';
+  let text = '';
 
-  const cancelTimer = setTimeout(() => {
-    reader.cancel().catch(() => {});
-  }, timeout);
-
-  try {
+  const finished = (async () => {
     while (true) {
       const { done, value } = await reader.read();
       if (done) {
-        break;
+        return text;
       }
-      result += decoder.decode(value);
+      text += decoder.decode(value, { stream: true });
     }
-  } catch {
-    // Expected when the reader is cancelled.
-  } finally {
-    clearTimeout(cancelTimer);
-  }
+  })();
 
-  return result;
+  return {
+    done: finished,
+    waitFor: (expected: string) =>
+      vi.waitFor(() => expect(text).toContain(expected), { timeout: 4000 }),
+    cancel: async () => {
+      await reader.cancel();
+      return finished;
+    },
+  };
 };
