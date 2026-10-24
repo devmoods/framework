@@ -1,5 +1,9 @@
 import * as crypto from 'node:crypto';
-import { type ServerResponse, type IncomingMessage } from 'node:http';
+import {
+  type IncomingMessage,
+  type OutgoingHttpHeaders,
+  type ServerResponse,
+} from 'node:http';
 
 import { config } from '@devmoods/config';
 import { metrics, startTimer } from '@devmoods/observability';
@@ -416,56 +420,134 @@ export function asyncMiddleware<
   return handler;
 }
 
+class RequestRollback extends Error {}
+
+interface HeldResponse {
+  endArgs: unknown[];
+  statusCode: number;
+  headers: OutgoingHttpHeaders;
+}
+
+function replaceHeaders(res: Response, headers: OutgoingHttpHeaders) {
+  for (const name of res.getHeaderNames()) {
+    res.removeHeader(name);
+  }
+  for (const [name, value] of Object.entries(headers)) {
+    res.setHeader(name, value!);
+  }
+}
+
+/**
+ * Run the rest of the request inside a transaction.
+ *
+ * The response is held back until the transaction has committed, so the
+ * client never sees a success for data that is not saved yet. Responses with
+ * status >= 400 roll back the transaction. If the commit fails, the client
+ * gets an error instead of the original response.
+ *
+ * The handler must end the response, also when the client goes away. The
+ * transaction is first rolled back when the handler is done, so the handler
+ * never runs queries on a connection that is back in the pool.
+ */
 export function withTransaction(wrapper: {
   transaction: (fn: () => Promise<void>) => Promise<void>;
 }): RequestHandler {
   return async function withTransactionMiddleware(req, res, next) {
+    const end = res.end;
+    const headersBeforeHandler = res.getHeaders();
+    let isHandled = false;
+    let isClosed = false;
+    let held = null as HeldResponse | null;
+
     try {
       await wrapper.transaction(async () => {
         await new Promise<void>((resolve, reject) => {
-          const cleanup = () => {
-            res.off('finish', onFinish);
-            res.off('close', onClose);
-            res.off('error', onError);
+          const onClose = () => {
+            isClosed = true;
           };
 
-          const onFinish = () => {
-            cleanup();
-            if (res.statusCode >= 400) {
+          res.end = function holdEnd(...args: unknown[]) {
+            if (held) {
+              logger.warn(
+                'Response ended more than once inside withTransaction; keeping the first response.',
+              );
+              return res;
+            }
+
+            res.off('close', onClose);
+            held = {
+              endArgs: args,
+              statusCode: res.statusCode,
+              headers: res.getHeaders(),
+            };
+
+            if (isClosed) {
               reject(
-                new Error(
+                new RequestRollback(
+                  'Request closed before the response finished; rolling back transaction.',
+                ),
+              );
+            } else if (res.statusCode >= 400) {
+              reject(
+                new RequestRollback(
                   `Request finished with status ${res.statusCode}; rolling back transaction.`,
                 ),
               );
-              return;
+            } else {
+              resolve();
             }
-            resolve();
-          };
+            return res;
+          } as Response['end'];
 
-          const onClose = () => {
-            cleanup();
-            if (!res.writableFinished) {
-              reject(new Error('Request closed before the response finished.'));
-            }
-          };
-
-          const onError = (error: Error) => {
-            cleanup();
-            reject(error);
-          };
-
-          res.once('finish', onFinish);
           res.once('close', onClose);
-          res.once('error', onError);
+          isHandled = true;
           next();
         });
       });
     } catch (error) {
-      /* v8 ignore next -- @preserve */
-      if (res.headersSent || res.writableEnded) {
+      res.end = end;
+
+      // The transaction failed before the request was handled
+      if (!isHandled) {
+        next(error);
         return;
       }
-      next(error);
+
+      // The commit failed, so the success response must not be sent
+      if (!isClosed && held!.statusCode < 400) {
+        if (!res.headersSent) {
+          replaceHeaders(res, headersBeforeHandler);
+          next(error);
+          return;
+        }
+        // Part of the response is already sent, cut it off
+        logger.error(error as Error);
+        res.destroy();
+        return;
+      }
+
+      // The rollback failed
+      if (!(error instanceof RequestRollback)) {
+        logger.error(error as Error);
+      }
+
+      // The client went away, there is nobody to respond to
+      if (isClosed) {
+        return;
+      }
+    }
+
+    res.end = end;
+    const { endArgs, statusCode, headers } = held!;
+    try {
+      if (!res.headersSent) {
+        res.statusCode = statusCode;
+        replaceHeaders(res, headers);
+      }
+      (end as (...args: unknown[]) => Response).apply(res, endArgs);
+    } catch (error) {
+      logger.error(error as Error);
+      res.destroy();
     }
   };
 }

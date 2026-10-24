@@ -14,6 +14,7 @@ import {
   PostgresError,
   SerializationFailureError,
   TransactionCleanupError,
+  TransactionFinishedError,
   UniqueViolationError,
 } from '../postgres.js';
 import { sql } from '../sql.js';
@@ -672,6 +673,21 @@ test('postgres.transaction rejects concurrent queries with a clear error', async
       ]);
     }),
   ).rejects.toThrow(ConcurrentTransactionQueryError);
+});
+
+test('postgres.transaction rejects queries after the transaction is finished', async () => {
+  await using handle = await createTestPostgres();
+  const { postgres } = handle;
+
+  const finished = deferred();
+  let strayQuery!: Promise<unknown>;
+
+  await postgres.transaction(async () => {
+    strayQuery = finished.promise.then(() => postgres.query('SELECT 1'));
+  });
+  finished.resolve();
+
+  await expect(strayQuery).rejects.toThrow(TransactionFinishedError);
 });
 
 test('postgres.printSql', async () => {
