@@ -119,7 +119,7 @@ exports[`toOpenAPISpec 1`] = `
     },
     "/api/v1/{id}": {
       "post": {
-        "operationId": "postId",
+        "operationId": "postById",
         "parameters": [
           {
             "in": "path",
