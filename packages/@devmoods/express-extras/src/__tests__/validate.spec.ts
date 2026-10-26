@@ -270,7 +270,11 @@ test('response schemas document the output side of morphs', () => {
   expect(
     validateStandardSchema({ response: type({ createdAt: 'Date' }) }).metadata
       .responseSchema,
-  ).toEqual({});
+  ).toMatchObject({
+    type: 'object',
+    properties: { createdAt: {} },
+    required: ['createdAt'],
+  });
 
   expect(
     validateStandardSchema({
