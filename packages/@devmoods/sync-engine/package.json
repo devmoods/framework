@@ -57,11 +57,11 @@
     "@devmoods/express-extras": "workspace:*",
     "@types/express": "^5.0.6",
     "@types/react": "^19.3.0",
-    "arktype": "^2.2.8",
+    "arktype": "^2.2.9",
     "express": "^4.21.2",
-    "happy-dom": "^20.14.6",
-    "react": "^19.3.0",
-    "react-dom": "^19.3.0"
+    "happy-dom": "^21.0.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "peerDependencies": {
     "@devmoods/express-extras": ">=0.77.0",

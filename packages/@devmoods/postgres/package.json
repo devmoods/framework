@@ -43,7 +43,7 @@
   ],
   "license": "ISC",
   "devDependencies": {
-    "dotenv": "^18.0.7",
+    "dotenv": "^18.0.9",
     "vitest-fail-on-console": "^0.10.1"
   },
   "dependencies": {
