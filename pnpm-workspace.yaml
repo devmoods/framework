@@ -28,3 +28,4 @@ updateConfig:
 
 minimumReleaseAgeExclude:
   - lerna@10.1.1
+  - '@devmoods/*'
