@@ -16,13 +16,13 @@
   "devDependencies": {
     "@devmoods/oxc": "workspace:*",
     "@types/node": "26.6.6",
-    "@vitest/coverage-v8": "^5.0.5",
-    "oxfmt": "^0.75.0",
-    "oxlint": "^1.90.0",
+    "@vitest/coverage-v8": "^5.1.0",
+    "oxfmt": "^0.76.0",
+    "oxlint": "^1.91.0",
     "oxlint-tsgolint": "^7.0.2005",
     "tsx": "^4.23.15",
     "typescript": "6.0.3",
-    "vitest": "^5.0.5"
+    "vitest": "^5.1.0"
   },
   "dependencies": {
     "lerna": "^10.1.1"
