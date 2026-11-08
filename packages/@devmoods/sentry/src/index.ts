@@ -84,6 +84,13 @@ export async function sentryOptions(
       }),
     ],
     ...options,
+    dataCollection: {
+      // Sentry sends request and response bodies by default. They hold
+      // passwords, tokens and personal data, so they stay on the server
+      // unless the app asks for them.
+      httpBodies: [],
+      ...options.dataCollection,
+    },
   };
 }
 
