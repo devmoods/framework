@@ -201,14 +201,22 @@ export function createExpressServer(
 
     try {
       logger.info(`app shutting down due to ${signal}`);
-      await delay(config.READINESS_PERIOD_MS + 1000);
-      await options.beforeShutdown?.();
-      const gracefully = await ctl.stop();
-      await options.onShutdown?.();
-      logger.info('app shut down', {
-        duration: timer.getDuration(),
-        gracefully,
-      });
+      // Never listened: there is nothing to drain, and onShutdown could hang on
+      // connections onStart is still waiting for.
+      if (server.listening) {
+        await delay(config.READINESS_PERIOD_MS + 1000);
+        await options.beforeShutdown?.();
+        const gracefully = await ctl.stop();
+        await options.onShutdown?.();
+        logger.info('app shut down', {
+          duration: timer.getDuration(),
+          gracefully,
+        });
+      } else {
+        logger.info('app shut down before it started listening', {
+          duration: timer.getDuration(),
+        });
+      }
       await options.afterShutdown?.();
       removeSignalHandlers();
       process.exit(0);

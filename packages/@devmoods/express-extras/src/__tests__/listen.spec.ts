@@ -150,6 +150,28 @@ test('createExpressServer preserves signal handlers during shutdown', async () =
   expect(process.listenerCount('SIGINT')).toEqual(sigintListeners);
 });
 
+test('createExpressServer exits cleanly on a signal before it listens', async () => {
+  vi.spyOn(process, 'exit').mockImplementation((code) => {
+    return code as never;
+  });
+
+  const beforeShutdown = vi.fn();
+  const onShutdown = vi.fn();
+  const afterShutdown = vi.fn();
+  const server = createExpressServer(express(), {
+    beforeShutdown,
+    onShutdown,
+    afterShutdown,
+  });
+
+  await server.terminate();
+
+  expect(beforeShutdown).not.toHaveBeenCalled();
+  expect(onShutdown).not.toHaveBeenCalled();
+  expect(afterShutdown).toHaveBeenCalledOnce();
+  expect(process.exit).toHaveBeenCalledWith(0);
+});
+
 test('stoppable.close', async () => {
   const server = http.createServer((req, res) =>
     res.setHeader('content-type', 'text/plain').end('hello'),

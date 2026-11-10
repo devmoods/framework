@@ -1,4 +1,5 @@
 import { config } from '@devmoods/config';
+import { withTimeout } from '@devmoods/fetch';
 import { createClient } from 'redis';
 
 export interface RedisOptions {
@@ -20,4 +21,25 @@ export function createRedis({
   });
 
   return client;
+}
+
+/**
+ * `client.connect()` retries forever and takes no signal. This gives up and
+ * closes the client after `timeoutMs`, so a bad Redis fails startup right away.
+ */
+export async function connectRedis(
+  client: RedisClient,
+  { timeoutMs = 5000 }: { timeoutMs?: number } = {},
+) {
+  await withTimeout(
+    (signal) =>
+      new Promise<void>((resolve, reject) => {
+        signal.addEventListener('abort', () => {
+          client.destroy();
+          reject(signal.reason);
+        });
+        client.connect().then(() => resolve(), reject);
+      }),
+    timeoutMs,
+  );
 }

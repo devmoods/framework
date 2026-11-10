@@ -1,10 +1,37 @@
-import { createRedis } from '../redis.js';
+import { TimeoutError } from '@devmoods/fetch';
+
+import { connectRedis, createRedis } from '../redis.js';
 
 test('redis', async () => {
   const redis = createRedis();
 
   await redis.connect();
   await redis.ping();
+  await redis.close();
+});
+
+test('connectRedis() connects', async () => {
+  const redis = createRedis();
+
+  await connectRedis(redis);
+  await redis.ping();
+  await redis.close();
+});
+
+test('connectRedis() gives up and closes the client when Redis is down', async () => {
+  const redis = createRedis({ url: 'redis://127.0.0.1:1' });
+
+  await expect(connectRedis(redis, { timeoutMs: 50 })).rejects.toBeInstanceOf(
+    TimeoutError,
+  );
+  expect(redis.isOpen).toBe(false);
+});
+
+test('connectRedis() rejects when connect fails', async () => {
+  const redis = createRedis();
+  await redis.connect();
+
+  await expect(connectRedis(redis)).rejects.toThrow('Socket already opened');
   await redis.close();
 });
 
