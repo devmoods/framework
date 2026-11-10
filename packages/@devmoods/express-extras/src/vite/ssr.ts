@@ -2,14 +2,19 @@ import * as fs from 'node:fs/promises';
 import { type Server } from 'node:http';
 import * as path from 'node:path';
 
+// Must be `import type`: inline type specifiers leave `import {} from 'vite'`
+// in the output, and then production needs vite installed.
+// oxlint-disable-next-line import/consistent-type-specifier-style
+import type { Manifest, ServerOptions, ViteDevServer } from 'vite';
+
 import { config } from '@devmoods/config';
 import express, { type RequestHandler } from 'express';
-import { type Manifest, type ServerOptions, type ViteDevServer } from 'vite';
 
 import { type EntryRenderFn, type SsrRenderOptions } from './types.js';
 
 import { type Middleware } from '../composeMiddleware.js';
 import { generateCsrfToken } from '../csrf.js';
+import { importOptional } from '../importOptional.js';
 import { composeMiddleware, route, useCspNonce } from '../middleware.js';
 import { createFetchRequest } from '../webapi.js';
 
@@ -71,7 +76,11 @@ export async function createSsrMiddleware<InitialData = unknown>({
   const middlewares: RequestHandler[] = [];
 
   if (useDevServer) {
-    vite = await import('vite').then((mod) =>
+    vite = await importOptional(
+      'vite',
+      () => import('vite'),
+      'The Vite dev server (VITE_USE_DEV_SERVER)',
+    ).then((mod) =>
       mod.createServer({
         root,
         server: {

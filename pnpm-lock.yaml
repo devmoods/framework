@@ -249,6 +249,18 @@ importers:
         specifier: ^6.0.3
         version: 6.0.3
     devDependencies:
+      '@hey-api/openapi-ts':
+        specifier: ^0.99.0
+        version: 0.99.0(magicast@0.5.5)(typescript@6.0.3)
+      '@rolldown/plugin-babel':
+        specifier: ^0.3.0
+        version: 0.3.0(@babel/core@8.1.0)(rolldown@1.2.16)(vite@8.3.5(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.107.1)(tsx@4.23.15)(yaml@2.9.0))
+      '@vitejs/plugin-react':
+        specifier: ^6.2.1
+        version: 6.2.1(@rolldown/plugin-babel@0.3.0(@babel/core@8.1.0)(rolldown@1.2.16)(vite@8.3.5(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.107.1)(tsx@4.23.15)(yaml@2.9.0)))(babel-plugin-react-compiler@1.0.0)(vite@8.3.5(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.107.1)(tsx@4.23.15)(yaml@2.9.0))
+      babel-plugin-react-compiler:
+        specifier: ^1.0.0
+        version: 1.0.0
       tsx:
         specifier: ^4.23.15
         version: 4.23.15
@@ -272,12 +284,6 @@ importers:
       '@devmoods/postgres':
         specifier: workspace:*
         version: link:../postgres
-      '@hey-api/openapi-ts':
-        specifier: ^0.99.0
-        version: 0.99.0(magicast@0.5.5)(typescript@6.0.3)
-      '@rolldown/plugin-babel':
-        specifier: ^0.3.0
-        version: 0.3.0(@babel/core@8.1.0)(rolldown@1.2.16)(vite@8.3.5(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.107.1)(tsx@4.23.15)(yaml@2.9.0))
       '@standard-schema/spec':
         specifier: ^1.1.0
         version: 1.1.0
@@ -305,9 +311,6 @@ importers:
       argon2:
         specifier: ^0.45.2
         version: 0.45.2
-      babel-plugin-react-compiler:
-        specifier: ^1.0.0
-        version: 1.0.0
       bcrypt:
         specifier: ^6.0.0
         version: 6.0.0
@@ -338,19 +341,25 @@ importers:
       redis:
         specifier: ^6.3.1
         version: 6.3.1(@opentelemetry/api@1.10.0)
-      sonda:
-        specifier: ^0.14.0
-        version: 0.14.0
       tough-cookie:
         specifier: ^6.0.2
         version: 6.0.2
     devDependencies:
+      '@hey-api/openapi-ts':
+        specifier: ^0.99.0
+        version: 0.99.0(magicast@0.5.5)(typescript@6.0.3)
+      '@rolldown/plugin-babel':
+        specifier: ^0.3.0
+        version: 0.3.0(@babel/core@8.1.0)(rolldown@1.2.16)(vite@8.3.5(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.107.1)(tsx@4.23.15)(yaml@2.9.0))
       '@vitejs/plugin-react':
         specifier: ^6.2.1
         version: 6.2.1(@rolldown/plugin-babel@0.3.0(@babel/core@8.1.0)(rolldown@1.2.16)(vite@8.3.5(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.107.1)(tsx@4.23.15)(yaml@2.9.0)))(babel-plugin-react-compiler@1.0.0)(vite@8.3.5(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.107.1)(tsx@4.23.15)(yaml@2.9.0))
       arktype:
         specifier: ^2.2.9
         version: 2.2.9
+      babel-plugin-react-compiler:
+        specifier: ^1.0.0
+        version: 1.0.0
       faktory-worker:
         specifier: ^4.7.1
         version: 4.7.1(supports-color@7.2.0)
@@ -360,6 +369,9 @@ importers:
       react-dom:
         specifier: ^19.3.1
         version: 19.3.1(react@19.3.1)
+      sonda:
+        specifier: ^0.14.0
+        version: 0.14.0
       vite:
         specifier: ^8.3.5
         version: 8.3.5(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.107.1)(tsx@4.23.15)(yaml@2.9.0)

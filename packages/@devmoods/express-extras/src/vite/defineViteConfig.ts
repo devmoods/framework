@@ -5,9 +5,9 @@ import * as path from 'node:path';
 
 import babel from '@rolldown/plugin-babel';
 import react, { reactCompilerPreset } from '@vitejs/plugin-react';
-import Sonda from 'sonda/vite';
 import { defineConfig, type UserConfig } from 'vite';
 
+import { importOptional } from '../importOptional.js';
 import { readEnv } from '../utils.js';
 
 export function defineViteConfig({
@@ -44,12 +44,15 @@ export function defineViteConfig({
       babel({
         presets: [reactCompilerPreset()],
       }),
-      Sonda({
-        enabled: analyze,
-        open: false,
-        deep: true,
-        sources: true,
-      }),
+      // Only loaded when analyzing, so apps do not need sonda otherwise
+      analyze &&
+        importOptional(
+          'sonda',
+          () => import('sonda/vite'),
+          'Bundle analysis (VITE_ANALYZE)',
+        ).then(({ default: Sonda }) =>
+          Sonda({ open: false, deep: true, sources: true }),
+        ),
     ],
     base,
     build: {

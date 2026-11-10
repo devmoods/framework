@@ -230,6 +230,23 @@ key format, so upgrading starts fresh allowances; old counters are not reused
 or removed by the new clearing methods. Drain old workers when switching over
 to avoid enforcing independent old and new quotas during a rolling deployment.
 
+## Build tools are optional
+
+The running server does not need Vite or the OpenAPI generator, so they are optional peer dependencies. `pnpm prune --prod` removes them. Add what you use to the `devDependencies` of your app:
+
+| You use                                          | Add to `devDependencies`                                                                             |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
+| `defineViteConfig()` (`vite build`, Vitest)      | `vite` (8 or newer), `@vitejs/plugin-react`, `@rolldown/plugin-babel`, `babel-plugin-react-compiler` |
+| The Vite dev server (`VITE_USE_DEV_SERVER=true`) | `vite`                                                                                               |
+| Bundle analysis (`VITE_ANALYZE=true`)            | `sonda`                                                                                              |
+| The `generate-api` management command            | `@hey-api/openapi-ts`, `typescript` (6, not 7)                                                       |
+
+```bash
+pnpm add -D vite @vitejs/plugin-react @rolldown/plugin-babel babel-plugin-react-compiler @hey-api/openapi-ts typescript@6
+```
+
+If one is missing, the error names the package. Before 0.78 these came with `@devmoods/express-extras`, so apps that upgrade must add them.
+
 ## Goals
 
 - Time-to-market and top-notch developer experience.
