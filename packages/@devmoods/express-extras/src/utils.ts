@@ -25,29 +25,3 @@ function readEnvBoolean(key: string, defaultValue: boolean): boolean {
     readEnv(key, `${defaultValue}`).toLowerCase(),
   );
 }
-
-/**
- * Loads a package that is an optional peer dependency. Throws an error that
- * says what to install when the package is missing.
- */
-export async function importOptional<T>(
-  name: string,
-  load: () => Promise<T>,
-  usedFor: string,
-): Promise<T> {
-  try {
-    return await load();
-  } catch (error: any) {
-    if (
-      error?.code === 'ERR_MODULE_NOT_FOUND' &&
-      String(error.message).includes(name)
-    ) {
-      throw new Error(
-        `${usedFor} needs the package "${name}", but it is not installed. ` +
-          `Add it to your app: pnpm add -D ${name}`,
-        { cause: error },
-      );
-    }
-    throw error;
-  }
-}

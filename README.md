@@ -234,18 +234,18 @@ to avoid enforcing independent old and new quotas during a rolling deployment.
 
 The running server does not need Vite or the OpenAPI generator, so they are optional peer dependencies. `pnpm prune --prod` removes them. Add what you use to the `devDependencies` of your app:
 
-| You use                                          | Add to `devDependencies`                                                                |
-| ------------------------------------------------ | --------------------------------------------------------------------------------------- |
-| `defineViteConfig()` (`vite build`, Vitest)      | `vite`, `@vitejs/plugin-react`, `@rolldown/plugin-babel`, `babel-plugin-react-compiler` |
-| The Vite dev server (`VITE_USE_DEV_SERVER=true`) | `vite`                                                                                  |
-| Bundle analysis (`VITE_ANALYZE=true`)            | `sonda`                                                                                 |
-| The `generate-api` management command            | `@hey-api/openapi-ts`, `typescript`                                                     |
+| You use                                          | Add to `devDependencies`                                                                             |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
+| `defineViteConfig()` (`vite build`, Vitest)      | `vite` (8 or newer), `@vitejs/plugin-react`, `@rolldown/plugin-babel`, `babel-plugin-react-compiler` |
+| The Vite dev server (`VITE_USE_DEV_SERVER=true`) | `vite`                                                                                               |
+| Bundle analysis (`VITE_ANALYZE=true`)            | `sonda`                                                                                              |
+| The `generate-api` management command            | `@hey-api/openapi-ts`, `typescript` (6, not 7)                                                       |
 
 ```bash
-pnpm add -D vite @vitejs/plugin-react @rolldown/plugin-babel babel-plugin-react-compiler @hey-api/openapi-ts
+pnpm add -D vite @vitejs/plugin-react @rolldown/plugin-babel babel-plugin-react-compiler @hey-api/openapi-ts typescript@6
 ```
 
-You get an error that names the package if one is missing. Before 0.78 these came with `@devmoods/express-extras`, so apps that upgrade must add them.
+If one is missing, the error names the package. Before 0.78 these came with `@devmoods/express-extras`, so apps that upgrade must add them.
 
 ## Goals
 

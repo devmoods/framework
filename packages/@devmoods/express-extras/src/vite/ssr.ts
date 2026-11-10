@@ -14,8 +14,8 @@ import { type EntryRenderFn, type SsrRenderOptions } from './types.js';
 
 import { type Middleware } from '../composeMiddleware.js';
 import { generateCsrfToken } from '../csrf.js';
+import { importOptional } from '../importOptional.js';
 import { composeMiddleware, route, useCspNonce } from '../middleware.js';
-import { importOptional } from '../utils.js';
 import { createFetchRequest } from '../webapi.js';
 
 export interface SsrMiddlewareOptions<InitialData = unknown> {

@@ -7,7 +7,8 @@ import babel from '@rolldown/plugin-babel';
 import react, { reactCompilerPreset } from '@vitejs/plugin-react';
 import { defineConfig, type UserConfig } from 'vite';
 
-import { importOptional, readEnv } from '../utils.js';
+import { importOptional } from '../importOptional.js';
+import { readEnv } from '../utils.js';
 
 export function defineViteConfig({
   base = '',

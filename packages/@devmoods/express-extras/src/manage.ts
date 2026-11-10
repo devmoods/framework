@@ -7,8 +7,8 @@ import { type Application } from 'express';
 
 import { hashPassword } from './auth.js';
 import { CLI } from './cli.js';
+import { importOptional } from './importOptional.js';
 import { parseRoutes, toOpenAPISpec } from './routes.js';
-import { importOptional } from './utils.js';
 
 const defaultProgram = new Command();
 
