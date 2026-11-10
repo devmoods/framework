@@ -2,13 +2,13 @@ import { resolve } from 'node:path';
 
 import { config } from '@devmoods/config';
 import { generateDatabaseTypes, asCli } from '@devmoods/postgres';
-import { createClient } from '@hey-api/openapi-ts';
 import { Command } from 'commander';
 import { type Application } from 'express';
 
 import { hashPassword } from './auth.js';
 import { CLI } from './cli.js';
 import { parseRoutes, toOpenAPISpec } from './routes.js';
+import { importOptional } from './utils.js';
 
 const defaultProgram = new Command();
 
@@ -100,6 +100,12 @@ export function registerDefaultCommands(
       .option('--output <string>', 'Output directory', 'src/types/api-gen')
       .action(
         cli.wrap(async (options: { output: string }) => {
+          // Loaded here so that a running server does not need it installed
+          const { createClient } = await importOptional(
+            '@hey-api/openapi-ts',
+            () => import('@hey-api/openapi-ts'),
+            'The generate-api command',
+          );
           const openApiFile = resolve('./openapi.json');
           await createClient({
             input: {
