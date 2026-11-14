@@ -151,6 +151,46 @@ test('createSsrMiddleware() skips HMR and dependency discovery under Vitest', as
   expect(config?.optimizeDeps).toEqual({ noDiscovery: true });
 });
 
+test.each([true, false])(
+  'createSsrMiddleware(useDevServer=%s) does not fill in placeholders in user text',
+  async (useDevServer) => {
+    const userText =
+      'X{{ ssr-fouc }}<meta http-equiv=refresh content=0;url=http://example.test/>{{ssr-js}}<script>{{ ssr-title }}';
+    const initialData = { userText };
+    const middleware = await createSsrMiddleware({
+      root: path.join(process.cwd(), 'src', 'vite', '__tests__', 'fixtures'),
+      getInitialData: async () => initialData,
+      useDevServer,
+    });
+
+    const app = express();
+    app.use(before());
+    app.use(middleware);
+    app.use(after());
+
+    const client = await createTestClient(app);
+    const response = await client.get('/');
+    const html = await response.text();
+
+    expect(response.status).toEqual(200);
+
+    // The real placeholders are filled in, once each.
+    expect(html.match(/<style id="fouc">/g)).toHaveLength(1);
+    expect(html.match(/<title>The title<\/title>/g)).toHaveLength(1);
+
+    // The user text in a text node and in an attribute is left as it was.
+    const escaped =
+      'X{{ ssr-fouc }}&lt;meta http-equiv=refresh content=0;url=http://example.test/&gt;{{ssr-js}}&lt;script&gt;{{ ssr-title }}';
+    expect(html).toContain(`<p>${escaped}</p>`);
+    expect(html).toContain(`value="${escaped}"`);
+
+    // The inline data script still holds the data as it was. A filled in
+    // placeholder or an added nonce would change it.
+    const store = html.match(/window\.store = (".*?[^\\]")<\/script>/)?.[1];
+    expect(JSON.parse(JSON.parse(store!))).toEqual(initialData);
+  },
+);
+
 test('createSsrMiddleware renders null context values as empty strings', async () => {
   const middleware = await createSsrMiddleware({
     root: path.join(process.cwd(), 'src', 'vite', '__tests__', 'fixtures'),
@@ -167,7 +207,11 @@ test('createSsrMiddleware renders null context values as empty strings', async (
   const response = await client.get('/');
 
   expect(response.status).toEqual(200);
-  expect(await response.text()).toContain('<title></title>');
+  const html = await response.text();
+  expect(html).toContain('<head>');
+  expect(html).toContain('<style id="fouc">');
+  expect(html).not.toContain('{{');
+  expect(html).not.toContain('null');
 });
 
 test('replaceSsrPlaceholders()', () => {
@@ -175,6 +219,7 @@ test('replaceSsrPlaceholders()', () => {
     <html>
       <body>
         <h1>{{ greeting}} {{ name }}!</h1>
+        <p>{{ unknown }}</p>
       </body>
     </html>
   `;
@@ -187,6 +232,7 @@ test('replaceSsrPlaceholders()', () => {
     <html>
       <body>
         <h1>Hello !</h1>
+        <p>{{ unknown }}</p>
       </body>
     </html>
   `);

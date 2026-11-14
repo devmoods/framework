@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import * as fs from 'node:fs/promises';
 import { type Server } from 'node:http';
 import * as path from 'node:path';
@@ -107,6 +108,9 @@ export async function createSsrMiddleware<InitialData = unknown>({
     route(async (req, res) => {
       try {
         const nonce = useCspNonce();
+        // Stands in for the head HTML. It is random, so user text in the
+        // page can't contain it, and only this spot gets filled in.
+        const placeholdersToken = `ssr-placeholders-${randomBytes(16).toString('hex')}`;
         let render: EntryRenderFn;
 
         if (useDevServer) {
@@ -120,14 +124,7 @@ export async function createSsrMiddleware<InitialData = unknown>({
         const rendered = await render(createFetchRequest(req, res), {
           useDevServer,
           getInitialData: getInitialData || (async () => ({})),
-          placeholders: `
-            {{ ssr-title }}
-            {{ ssr-meta }}
-            {{ ssr-fouc }}
-            {{ ssr-preload }}
-            {{ ssr-js }}
-            {{ ssr-css }}
-          `,
+          placeholders: placeholdersToken,
           nonce,
           preamble: `
             import RefreshRuntime from "/@react-refresh"
@@ -140,8 +137,7 @@ export async function createSsrMiddleware<InitialData = unknown>({
           csrfToken: generateCsrfToken(req, res),
         } satisfies SsrRenderOptions);
 
-        let html = rendered.html;
-        const context = Object.assign(
+        const context: Record<string, unknown> = Object.assign(
           {
             fouc: `
               <style id="fouc">body { visibility: hidden; opacity: 0.0 }</style>
@@ -153,14 +149,14 @@ export async function createSsrMiddleware<InitialData = unknown>({
           rendered.context,
           assetLinks,
         );
-        const ssrPlaceholders = Object.fromEntries(
-          Object.entries(context).map(([k, v]) => [`ssr-${k}`, v]),
+        const head = HEAD_PARTS.map((name) => String(context[name] ?? '')).join(
+          '\n',
         );
-
-        // Add nonce to all bare script tags
-        html = html.replace(/<script>/g, `<script nonce="${nonce}">`);
-        html = replaceSsrPlaceholders(html, ssrPlaceholders);
-        html = `<!DOCTYPE html>\n${html}`;
+        // A function, so `$` in the head HTML is not read as a pattern.
+        const html = `<!DOCTYPE html>\n${rendered.html.replaceAll(
+          placeholdersToken,
+          () => head,
+        )}`;
         return [200, html, { 'Content-type': 'text/html' }];
       } catch (error) {
         /* v8 ignore next -- @preserve */
@@ -188,6 +184,11 @@ export async function createSsrMiddleware<InitialData = unknown>({
 
   return composeMiddleware(middlewares as unknown as Middleware<any, any>[]);
 }
+
+/**
+ * The parts of the head HTML, in order, that replace `options.placeholders`.
+ */
+const HEAD_PARTS = ['title', 'meta', 'fouc', 'preload', 'js', 'css'];
 
 /**
  * Runs the HMR websocket on the given server. Vite 8 moved the option from
