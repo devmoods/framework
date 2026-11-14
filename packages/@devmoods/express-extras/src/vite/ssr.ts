@@ -188,7 +188,16 @@ export async function createSsrMiddleware<InitialData = unknown>({
 /**
  * The parts of the head HTML, in order, that replace `options.placeholders`.
  */
-const HEAD_PARTS = ['title', 'meta', 'fouc', 'preload', 'js', 'css'];
+const HEAD_PARTS = [
+  'title',
+  'meta',
+  'link',
+  'script',
+  'fouc',
+  'preload',
+  'js',
+  'css',
+];
 
 /**
  * Runs the HMR websocket on the given server. Vite 8 moved the option from
