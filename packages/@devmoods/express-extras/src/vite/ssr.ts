@@ -123,6 +123,8 @@ export async function createSsrMiddleware<InitialData = unknown>({
           placeholders: `
             {{ ssr-title }}
             {{ ssr-meta }}
+            {{ ssr-link }}
+            {{ ssr-script }}
             {{ ssr-fouc }}
             {{ ssr-preload }}
             {{ ssr-js }}

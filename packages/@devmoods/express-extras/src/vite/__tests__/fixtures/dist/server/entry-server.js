@@ -12,6 +12,24 @@ export async function render(req, options) {
     };
   }
 
+  if (initialData.helmetTags) {
+    return {
+      html: `<head>${options.placeholders}</head>`,
+      context: {
+        title: { toString: () => '<title>Product</title>' },
+        meta: { toString: () => '' },
+        link: {
+          toString: () =>
+            '<link rel="canonical" href="https://example.com/p/1"/>',
+        },
+        script: {
+          toString: () =>
+            '<script type="application/ld+json">{"@type":"Product"}</script>',
+        },
+      },
+    };
+  }
+
   return {
     html: 'Hello World',
   };
