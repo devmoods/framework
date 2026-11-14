@@ -227,6 +227,11 @@ function websocketServerOptions(
     : { hmr: { server } };
 }
 
+/**
+ * @deprecated `createSsrMiddleware` no longer uses this. Do not run it over a
+ * whole page: it also fills in `{{ ... }}` in user text. Render
+ * `options.placeholders` in `<head>` instead.
+ */
 export function replaceSsrPlaceholders(
   template: string,
   values: Record<string, unknown>,

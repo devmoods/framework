@@ -296,6 +296,7 @@ test('replaceSsrPlaceholders()', () => {
     greeting: 'Hello',
     name: null,
   };
+  // oxlint-disable-next-line typescript/no-deprecated -- still public API
   const result = replaceSsrPlaceholders(template, values);
   expect(result).toEqual(`
     <html>
