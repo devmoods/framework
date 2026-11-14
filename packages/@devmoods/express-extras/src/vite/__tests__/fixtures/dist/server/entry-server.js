@@ -5,6 +5,13 @@ export async function render(req, options) {
     throw new Response('redirect', { status: 302 });
   }
 
+  if (initialData.notFound) {
+    return {
+      html: 'Not Found',
+      status: 404,
+    };
+  }
+
   if (initialData.nullTitle) {
     return {
       html: '<title>{{ ssr-title }}</title>',

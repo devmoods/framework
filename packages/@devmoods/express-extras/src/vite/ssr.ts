@@ -161,7 +161,7 @@ export async function createSsrMiddleware<InitialData = unknown>({
         html = html.replace(/<script>/g, `<script nonce="${nonce}">`);
         html = replaceSsrPlaceholders(html, ssrPlaceholders);
         html = `<!DOCTYPE html>\n${html}`;
-        return [200, html, { 'Content-type': 'text/html' }];
+        return [rendered.status ?? 200, html, { 'Content-type': 'text/html' }];
       } catch (error) {
         /* v8 ignore next -- @preserve */
         if (
