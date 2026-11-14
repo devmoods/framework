@@ -5,6 +5,7 @@ import type * as Vite from 'vite';
 
 import express from 'express';
 
+import { getLogger } from '../../logger.js';
 import { after, before } from '../../middleware.js';
 import { createTestClient } from '../../vitest/index.js';
 import { createSsrMiddleware, replaceSsrPlaceholders } from '../ssr.js';
@@ -239,6 +240,47 @@ test('createSsrMiddleware puts Helmet link and script tags in the head', async (
     '<script type="application/ld+json">{"@type":"Product"}</script>',
   );
   expect(html).not.toContain('{{');
+});
+
+test('createSsrMiddleware warns once when the page has no placeholders', async () => {
+  const warn = vi.spyOn(getLogger(), 'warn').mockImplementation(() => {});
+  const middleware = await createSsrMiddleware({
+    root: path.join(process.cwd(), 'src', 'vite', '__tests__', 'fixtures'),
+    useDevServer: false,
+  });
+
+  const app = express();
+  app.use(before());
+  app.use(middleware);
+  app.use(after());
+
+  const client = await createTestClient(app);
+  await client.get('/');
+  await client.get('/');
+
+  expect(warn).toHaveBeenCalledTimes(1);
+  expect(warn).toHaveBeenCalledWith(
+    expect.stringContaining('did not render options.placeholders'),
+  );
+});
+
+test('createSsrMiddleware does not warn when the page has placeholders', async () => {
+  const warn = vi.spyOn(getLogger(), 'warn').mockImplementation(() => {});
+  const middleware = await createSsrMiddleware({
+    root: path.join(process.cwd(), 'src', 'vite', '__tests__', 'fixtures'),
+    getInitialData: async () => ({ helmetTags: true }),
+    useDevServer: false,
+  });
+
+  const app = express();
+  app.use(before());
+  app.use(middleware);
+  app.use(after());
+
+  const client = await createTestClient(app);
+  await client.get('/');
+
+  expect(warn).not.toHaveBeenCalled();
 });
 
 test('replaceSsrPlaceholders()', () => {

@@ -16,6 +16,7 @@ import { type EntryRenderFn, type SsrRenderOptions } from './types.js';
 import { type Middleware } from '../composeMiddleware.js';
 import { generateCsrfToken } from '../csrf.js';
 import { importOptional } from '../importOptional.js';
+import { getLogger } from '../logger.js';
 import { composeMiddleware, route, useCspNonce } from '../middleware.js';
 import { createFetchRequest } from '../webapi.js';
 
@@ -75,6 +76,7 @@ export async function createSsrMiddleware<InitialData = unknown>({
   let assetLinks: AssetLinks = { preload: '', css: '', js: '' };
 
   const middlewares: RequestHandler[] = [];
+  let warnedMissingPlaceholders = false;
 
   if (useDevServer) {
     vite = await importOptional(
@@ -152,6 +154,15 @@ export async function createSsrMiddleware<InitialData = unknown>({
         const head = HEAD_PARTS.map((name) => String(context[name] ?? '')).join(
           '\n',
         );
+        if (
+          !warnedMissingPlaceholders &&
+          !rendered.html.includes(placeholdersToken)
+        ) {
+          warnedMissingPlaceholders = true;
+          getLogger().warn(
+            'SSR: render() did not render options.placeholders, so the page has no head HTML (CSS, JS). Render {options.placeholders} in <head>. {{ ssr-* }} placeholders written by hand are not filled in.',
+          );
+        }
         // A function, so `$` in the head HTML is not read as a pattern.
         const html = `<!DOCTYPE html>\n${rendered.html.replaceAll(
           placeholdersToken,
