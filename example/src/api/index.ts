@@ -21,6 +21,11 @@ import { createStripeWebhookRouter } from './stripe.js';
 import { router as subscriptionsRouter } from './subscriptions.js';
 import { router as usersRouter, filterUser } from './users.js';
 
+/**
+ * How often a health check may add a ping job to the queue.
+ */
+const PING_JOB_INTERVAL_MS = 30_000;
+
 export async function createServer(enableVite: boolean = true) {
   const onStart = async () => {
     await withTimeout(() => redis.connect(), 10000);
@@ -41,11 +46,33 @@ export async function createServer(enableVite: boolean = true) {
     await closeSentry();
   };
 
+  let lastPing: { at: number; result: Promise<unknown> } | undefined;
+
+  /**
+   * Check that the job queue takes jobs.
+   *
+   * /health is public, so a ping job per request would let anyone fill the
+   * job queue. Requests inside the interval share the result of the last
+   * ping. A failed ping is tried again by the next request.
+   */
+  const pingJobQueue = () => {
+    if (lastPing == null || Date.now() - lastPing.at >= PING_JOB_INTERVAL_MS) {
+      const ping = { at: Date.now(), result: pingJob.delay() };
+      ping.result.catch(() => {
+        if (lastPing === ping) {
+          lastPing = undefined;
+        }
+      });
+      lastPing = ping;
+    }
+    return lastPing.result;
+  };
+
   const healthCheck = async () => {
     await Promise.all([
       withTimeout(() => redis.ping(), 1000),
       postgres.query('SELECT 1'),
-      pingJob.delay(),
+      pingJobQueue(),
     ]);
   };
 

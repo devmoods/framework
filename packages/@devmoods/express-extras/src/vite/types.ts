@@ -1,6 +1,14 @@
 export interface SsrRenderOptions<InitialData = unknown> {
   useDevServer: boolean;
+  /**
+   * Render this once, as a text child in `<head>`. It is a random token for
+   * this request, and the server swaps it for the head HTML (title, meta,
+   * assets). `{{ ssr-* }}` text in the page is not filled in.
+   */
   placeholders: string;
+  /**
+   * The CSP nonce. Add it to every inline `<script>` the app renders.
+   */
   nonce: string;
   csrfToken: string;
   preamble: string;
