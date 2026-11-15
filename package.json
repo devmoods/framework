@@ -2,7 +2,7 @@
   "name": "@devmoods/xxx",
   "private": true,
   "type": "module",
-  "packageManager": "pnpm@12.18.0",
+  "packageManager": "pnpm@12.21.0",
   "scripts": {
     "start": "pushd example; pnpm run start --watch; popd example;",
     "start:worker": "pushd example; pnpm run start:worker; popd example;",
@@ -20,7 +20,7 @@
     "@vitest/coverage-v8": "^5.1.0",
     "oxfmt": "^0.78.0",
     "oxlint": "^1.93.0",
-    "oxlint-tsgolint": "^7.0.2006",
+    "oxlint-tsgolint": "^7.0.2007",
     "tsx": "^4.23.15",
     "typescript": "6.0.3",
     "vitest": "^5.1.0"

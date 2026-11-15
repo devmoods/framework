@@ -28,7 +28,7 @@
     "@devmoods/postgres": "workspace:*",
     "@devmoods/postgres-admin": "workspace:*",
     "@devmoods/sentry": "workspace:*",
-    "@devmoods/ui": "^2.21.2",
+    "@devmoods/ui": "^2.22.0",
     "@zxcvbn-ts/core": "^4.2.0",
     "arktype": "^2.2.9",
     "dotenv": "^18.0.10",
@@ -45,6 +45,6 @@
     "@vitejs/plugin-react": "^6.3.0",
     "babel-plugin-react-compiler": "^1.0.0",
     "tsx": "^4.23.15",
-    "vite": "^8.3.7"
+    "vite": "^8.3.8"
   }
 }
