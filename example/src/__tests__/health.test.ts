@@ -20,10 +20,6 @@ beforeEach(() => {
   delay.mockImplementation(async () => crypto.randomUUID());
 });
 
-afterEach(() => {
-  vi.restoreAllMocks();
-});
-
 async function createHealthClient() {
   const server = await createServer();
   // No retries, so a 503 comes back as it is.
