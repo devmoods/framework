@@ -3,9 +3,12 @@ import { renderToString } from 'react-dom/server';
 import { type SsrRenderOptions } from '../../../types.js';
 
 export async function render(req: Request, options: SsrRenderOptions) {
-  const initialData = await options.getInitialData(req);
+  const initialData = (await options.getInitialData(req)) as {
+    shouldRedirect?: boolean;
+    userText?: string;
+  };
 
-  if ((initialData as any).shouldRedirect) {
+  if (initialData.shouldRedirect) {
     throw new Response('redirect', { status: 302 });
   }
 
@@ -35,6 +38,10 @@ export async function render(req: Request, options: SsrRenderOptions) {
       <body>
         <div id="root">
           <h1>Hello World!</h1>
+          {initialData.userText && <p>{initialData.userText}</p>}
+          {initialData.userText && (
+            <input defaultValue={initialData.userText} />
+          )}
         </div>
         {options.useDevServer && (
           <script type="module" src="/src/entry-client.tsx" />
@@ -44,15 +51,18 @@ export async function render(req: Request, options: SsrRenderOptions) {
           data-domain={options.publicUrl.hostname}
           src="/analytics.js"
         />
-        <script nonce={options.nonce}>
-          {`window.store = ${JSON.stringify(initialData)};`}
-        </script>
+        <script
+          nonce={options.nonce}
+          dangerouslySetInnerHTML={{
+            __html: `window.store = ${JSON.stringify(JSON.stringify(initialData))}`,
+          }}
+        />
       </body>
     </html>,
   );
 
   return {
     html,
-    context: undefined,
+    context: { title: '<title>The title</title>' },
   };
 }

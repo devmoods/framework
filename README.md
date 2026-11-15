@@ -230,6 +230,12 @@ key format, so upgrading starts fresh allowances; old counters are not reused
 or removed by the new clearing methods. Drain old workers when switching over
 to avoid enforcing independent old and new quotas during a rolling deployment.
 
+## Server-side rendering
+
+`createSsrMiddleware()` from `@devmoods/express-extras/vite/ssr` calls `render(req, options)` in your `src/entry-server.tsx`. Render `{options.placeholders}` once, as a text child in `<head>`. The server swaps it for the head HTML: title, meta, links, scripts, CSS and JS. Put `nonce={options.nonce}` on every inline `<script>`.
+
+**Migration:** `options.placeholders` is now a random token for each request, and only that token is filled in. `{{ ssr-title }}` and the other `{{ ssr-* }}` placeholders written by hand in the template are no longer filled in; render `{options.placeholders}` in `<head>` instead. Bare `<script>` tags no longer get the CSP nonce added; set `nonce={options.nonce}` on them. The server logs a warning when the rendered page has no `options.placeholders`.
+
 ## Build tools are optional
 
 The running server does not need Vite or the OpenAPI generator, so they are optional peer dependencies. `pnpm prune --prod` removes them. Add what you use to the `devDependencies` of your app:
