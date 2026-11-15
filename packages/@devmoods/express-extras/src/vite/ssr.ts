@@ -168,7 +168,7 @@ export async function createSsrMiddleware<InitialData = unknown>({
           placeholdersToken,
           () => head,
         )}`;
-        return [200, html, { 'Content-type': 'text/html' }];
+        return [rendered.status ?? 200, html, { 'Content-type': 'text/html' }];
       } catch (error) {
         /* v8 ignore next -- @preserve */
         if (

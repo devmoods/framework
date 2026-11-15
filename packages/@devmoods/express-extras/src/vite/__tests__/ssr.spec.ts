@@ -283,6 +283,28 @@ test('createSsrMiddleware does not warn when the page has placeholders', async (
   expect(warn).not.toHaveBeenCalled();
 });
 
+test('createSsrMiddleware uses the status returned by render()', async () => {
+  const middleware = await createSsrMiddleware({
+    root: path.join(process.cwd(), 'src', 'vite', '__tests__', 'fixtures'),
+    getInitialData: async () => ({ notFound: true }),
+    useDevServer: false,
+  });
+
+  const app = express();
+  app.use(before());
+  app.use(middleware);
+  app.use(after());
+
+  const client = await createTestClient(app);
+  const response = await client.get('/');
+
+  expect(response.status).toEqual(404);
+  expect(response.headers.get('content-type')).toEqual(
+    'text/html; charset=utf-8',
+  );
+  expect(await response.text()).toContain('Not Found');
+});
+
 test('replaceSsrPlaceholders()', () => {
   const template = `
     <html>
