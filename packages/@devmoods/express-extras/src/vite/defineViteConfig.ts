@@ -1,6 +1,7 @@
 /// <reference types="vitest" />
 
 import { existsSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import * as path from 'node:path';
 
 import babel from '@rolldown/plugin-babel';
@@ -9,6 +10,53 @@ import { defineConfig, type UserConfig } from 'vite';
 
 import { importOptional } from '../importOptional.js';
 import { readEnv } from '../utils.js';
+
+const require = createRequire(import.meta.url);
+
+/**
+ * The hosts the dev server answers on, besides localhost: the project
+ * folder as `<project>.local` and `<project>.test` (puma-dev), and all
+ * subdomains of them. In a git worktree under `<project>/.worktrees/<name>`
+ * the project folder is used, so `<name>.<project>.local` works too.
+ */
+export function getAllowedHosts(cwd = process.cwd()) {
+  const parts = cwd.split(path.sep);
+  const worktrees = parts.lastIndexOf('.worktrees');
+  const project =
+    worktrees > 0 && worktrees === parts.length - 2
+      ? parts[worktrees - 1]
+      : parts[parts.length - 1];
+
+  return [
+    'localhost',
+    '127.0.0.1',
+    // A leading dot allows the host itself and its subdomains
+    `.${project}.local`,
+    `.${project}.test`,
+  ];
+}
+
+/**
+ * `reactCompilerPreset()` from @vitejs/plugin-react 6.3 gives Babel a path
+ * to a preset file that calls `import.meta.resolve`. Babel loads it with
+ * `require()`. When the server runs under tsx (Vite in middleware mode),
+ * tsx compiles that file to CJS, where `import.meta.resolve` does not
+ * exist, and every client file fails to transform. An inline preset is
+ * never loaded from disk, so it works in both cases.
+ */
+export function getReactCompilerPreset() {
+  return {
+    ...reactCompilerPreset(),
+    preset: () => ({
+      plugins: [
+        [require.resolve('babel-plugin-react-compiler'), {}] as [
+          string,
+          object,
+        ],
+      ],
+    }),
+  };
+}
 
 export function defineViteConfig({
   base = '',
@@ -19,13 +67,7 @@ export function defineViteConfig({
   ssr?: boolean;
   analyze?: boolean;
 }): UserConfig {
-  const allowedHosts = [
-    'localhost',
-    '127.0.0.1',
-    // Support puma-dev by default
-    `${process.cwd().split('/').pop()}.local`,
-    `${process.cwd().split('/').pop()}.test`,
-  ];
+  const allowedHosts = getAllowedHosts();
 
   /* v8 ignore next -- @preserve */
   const globalSetup = existsSync(path.resolve('./src/setupTests.global.ts'))
@@ -42,7 +84,7 @@ export function defineViteConfig({
     plugins: [
       react(),
       babel({
-        presets: [reactCompilerPreset()],
+        presets: [getReactCompilerPreset()],
       }),
       // Only loaded when analyzing, so apps do not need sonda otherwise
       analyze &&
