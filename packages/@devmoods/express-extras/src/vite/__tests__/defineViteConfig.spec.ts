@@ -2,6 +2,7 @@ import {
   defineViteConfig,
   getAllowedHosts,
   getReactCompilerPreset,
+  getWatchIgnored,
 } from '../defineViteConfig.js';
 
 test.each([true, false])('defineViteConfig', (ssr) => {
@@ -39,6 +40,33 @@ test('getAllowedHosts uses the project folder in a git worktree', () => {
   expect(
     getAllowedHosts('/home/me/dev/myapp/.worktrees/my-task/example'),
   ).toContain('.example.local');
+});
+
+test('getWatchIgnored ignores the worktrees of the project only', () => {
+  const [ignored] = getWatchIgnored('/home/me/dev/my(app)');
+
+  expect(ignored('/home/me/dev/my(app)/.worktrees')).toBe(true);
+  expect(ignored('/home/me/dev/my(app)/.worktrees/my-task/tsconfig.json')).toBe(
+    true,
+  );
+  expect(ignored('/home/me/dev/my(app)/tsconfig.json')).toBe(false);
+  expect(ignored('/home/me/dev/my(app)/.worktrees-old/a.ts')).toBe(false);
+  expect(ignored('/home/me/dev/other/.worktrees/my-task/a.ts')).toBe(false);
+
+  for (const ssr of [true, false]) {
+    expect(defineViteConfig({ ssr }).server?.watch).toEqual({
+      ignored: [expect.any(Function)],
+    });
+  }
+});
+
+test('getWatchIgnored watches the files when run inside a worktree', () => {
+  const [ignored] = getWatchIgnored('/home/me/dev/myapp/.worktrees/my-task');
+
+  expect(ignored('/home/me/dev/myapp/.worktrees/my-task/src/a.ts')).toBe(false);
+  expect(ignored('/home/me/dev/myapp/.worktrees/my-task/tsconfig.json')).toBe(
+    false,
+  );
 });
 
 test('getReactCompilerPreset gives Babel an inline preset, not a file path', () => {

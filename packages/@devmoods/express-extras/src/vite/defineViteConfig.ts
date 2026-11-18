@@ -6,7 +6,7 @@ import * as path from 'node:path';
 
 import babel from '@rolldown/plugin-babel';
 import react, { reactCompilerPreset } from '@vitejs/plugin-react';
-import { defineConfig, type UserConfig } from 'vite';
+import { defineConfig, normalizePath, type UserConfig } from 'vite';
 
 import { importOptional } from '../importOptional.js';
 import { readEnv } from '../utils.js';
@@ -33,6 +33,26 @@ export function getAllowedHosts(cwd = process.cwd()) {
     // A leading dot allows the host itself and its subdomains
     `.${project}.local`,
     `.${project}.test`,
+  ];
+}
+
+/**
+ * What the dev server does not watch, on top of the Vite defaults: the git
+ * worktrees under `<project>/.worktrees`. Without it, a changed
+ * `tsconfig.json` in a worktree makes the main dev server do a full reload.
+ *
+ * Only the folder right under the project root is ignored. Chokidar matches
+ * absolute paths, so a plain `**\/.worktrees/**` would ignore every file when
+ * the dev server itself runs inside a worktree.
+ *
+ * It is a function and not a glob, because chokidar turns `\` into `/` in
+ * glob strings. An escaped root with glob characters, like `my(app)`, would
+ * then never match.
+ */
+export function getWatchIgnored(cwd = process.cwd()) {
+  const worktrees = `${normalizePath(cwd)}/.worktrees`;
+  return [
+    (file: string) => file === worktrees || file.startsWith(`${worktrees}/`),
   ];
 }
 
@@ -68,6 +88,7 @@ export function defineViteConfig({
   analyze?: boolean;
 }): UserConfig {
   const allowedHosts = getAllowedHosts();
+  const watch = { ignored: getWatchIgnored() };
 
   /* v8 ignore next -- @preserve */
   const globalSetup = existsSync(path.resolve('./src/setupTests.global.ts'))
@@ -126,8 +147,9 @@ export function defineViteConfig({
             '/analytics.js': `http://localhost:${readEnv.number('PORT', 4000)}`,
           },
           allowedHosts,
+          watch,
         }
-      : { allowedHosts },
+      : { allowedHosts, watch },
     ssr: ssr
       ? {
           noExternal: [],
