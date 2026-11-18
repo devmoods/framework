@@ -1,6 +1,6 @@
 {
   "name": "@devmoods/sync-engine",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Offline-first sync between Postgres and browser clients, built on express-extras",
   "type": "module",
   "sideEffects": false,
