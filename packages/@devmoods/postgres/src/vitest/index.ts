@@ -3,24 +3,46 @@ import * as crypto from 'node:crypto';
 import { inject, type TestFunction } from 'vitest';
 
 import { createPostgres } from '../postgres.js';
+import { sql, type SqlStatement } from '../sql.js';
+
+/**
+ * The same server and options as `baseUrl`, but another database.
+ */
+function withDatabase(baseUrl: string, dbName: string) {
+  const url = new URL(baseUrl);
+  url.pathname = `/${dbName}`;
+  return url.toString();
+}
+
+/**
+ * Run a statement that can not run inside the database it is about.
+ * The connection is closed again, so a test never leaves one behind.
+ */
+async function runOnServer(statement: SqlStatement) {
+  const setup = createPostgres({
+    url: withDatabase(inject('connectionString'), 'postgres'),
+  });
+  try {
+    await setup.query(statement);
+  } finally {
+    await setup.end();
+  }
+}
 
 export async function createTestPostgres() {
   const baseUrl = inject('connectionString');
 
-  const setup = createPostgres({
-    url: new URL(`/postgres`, baseUrl).toString(),
-  });
-
   const templateDbName = new URL(baseUrl).pathname.slice(1);
   const dbName = `test_${crypto.randomBytes(8).toString('hex')}`;
 
-  await setup.query(`CREATE DATABASE ${dbName} TEMPLATE ${templateDbName}`);
-  const connectionString = new URL(`/${dbName}`, baseUrl).toString();
+  await runOnServer(
+    sql`CREATE DATABASE ${sql.identifier(dbName)} TEMPLATE ${sql.identifier(templateDbName)}`,
+  );
 
   return {
-    connectionString,
+    connectionString: withDatabase(baseUrl, dbName),
     destroy: async () => {
-      await setup.query(`DROP DATABASE IF EXISTS ${dbName}`);
+      await runOnServer(sql`DROP DATABASE IF EXISTS ${sql.identifier(dbName)}`);
     },
   };
 }
