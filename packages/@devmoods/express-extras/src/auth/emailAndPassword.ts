@@ -28,11 +28,21 @@ export interface EmailAndPasswordOptions<UserModel = AnyUser> {
     user: UserModel,
     temporaryToken: string,
   ): void | Promise<void>;
+  /**
+   * Called on `POST /change-password` to save the new password. When it
+   * succeeds, all sessions of the user are ended, so a stolen session does
+   * not survive a password reset.
+   */
   onPasswordChanged?(
     user: UserModel,
     newPassword: string,
     metadata: AuthPasswordChangedMetadata,
   ): Promise<void>;
+  /**
+   * Set to `false` to keep the sessions of the user alive after a password
+   * change. Default `true`.
+   */
+  endSessionsOnPasswordChange?: boolean;
   onEmailVerificationRequest?(
     user: UserModel,
     temporaryToken: string,
@@ -123,6 +133,9 @@ export function EmailAndPasswordAuthProvider<UserModel extends AnyUser>(
               /* v8 ignore end -- @preserve */
             },
           );
+          if (options.endSessionsOnPasswordChange !== false) {
+            await context.endSessions(user.id);
+          }
           logger.info('user changed password');
           return 200;
         },

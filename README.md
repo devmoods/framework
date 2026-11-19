@@ -183,6 +183,42 @@ logger.info('hello world', { foo: 'bar', baz: 10 });
 - Uses [Sentry](https://sentry.io/) for external error monitoring
 - [The Twelve-Factor App](https://12factor.net/)
 
+## Auth sessions
+
+A login starts a session. It is stored in the `tokenStorage` and lives until
+logout or until it is not used for `AUTH_TOKEN_EXPIRES` seconds.
+
+`auth.endSessions(userId)` ends all sessions of one user. Use it when the
+credentials of a user change, or for "log out everywhere":
+
+```ts
+await updateUser(user.id, { email: newEmail });
+await auth.endSessions(user.id);
+```
+
+`EmailAndPasswordAuthProvider` does this by default: after
+`POST /change-password` has called `onPasswordChanged`, all sessions of the
+user are ended, so a stolen session does not survive a password reset. The
+user must log in again with the new password. Pass
+`endSessionsOnPasswordChange: false` to keep the sessions.
+
+Good to know:
+
+- Sessions started before the upgrade to this version end too.
+- With an ended session, a request gets `401` and `POST /token/refresh`
+  answers `{ token: null, user: null }`.
+- Temporary tokens and OTP challenges are not touched.
+- It works with any `TokenStorage`. There is no scan: `endSessions` stores a
+  new "session epoch" for the user under `session-epoch:<userId>`, and a
+  session is only valid in the epoch it was started in. The session keys of
+  ended sessions are removed when they are used the next time, or when they
+  expire.
+- The auth middleware reads the epoch on every request, so it does one more
+  `tokenStorage.get` than before.
+- A small race is left: a login that has checked the old password, but has
+  not started its session yet when the password changes, still gets a
+  session.
+
 ## Rate limiting
 
 ```typescript
