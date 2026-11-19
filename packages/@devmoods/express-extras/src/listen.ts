@@ -147,21 +147,13 @@ export function stoppable(server: Server, gracePeriodMs: number = Infinity) {
 
 export interface ExpressServerOptions {
   /**
-   * Express' `trust proxy`. The default, `'loopback, uniquelocal'`, trusts
-   * loopback and private addresses. `req.ip` is then the first public address
-   * in X-Forwarded-For, counted from the right. Behind Cloudflare and nginx on
-   * the same server, with or without a load balancer on a private network in
-   * between, that is the address Cloudflare added.
-   *
-   * This only holds when all traffic comes through Cloudflare. A load
-   * balancer with a public address that clients can reach directly lets them
-   * write X-Forwarded-For themselves, and no value here can fix that.
-   *
-   * `true` trusts all of X-Forwarded-For, so clients can pick their own
-   * `req.ip`. It was the default before. Behind a proxy with a public
-   * address, the default makes `req.ip` the proxy's address and `req.secure`
-   * false. Pass that proxy's address or CIDR, like
-   * `'loopback, 203.0.113.0/24'`.
+   * Express' `trust proxy`. The default, `DEFAULT_TRUST_PROXY`, trusts
+   * loopback and private addresses, so `req.ip` is the first public address
+   * in X-Forwarded-For, counted from the right (like the client address that
+   * Cloudflare appends). Works behind nginx on the same server, with or
+   * without a load balancer on a private network in front. If a proxy with a
+   * public address connects to the app, add its ranges here. `true` trusts
+   * all of X-Forwarded-For, so clients can pick their own `req.ip`.
    */
   trustProxy?: boolean | number | string;
   onStart?(): Promise<void> | void;
@@ -180,6 +172,10 @@ export interface EnhancedApplication extends Application {
   server: Server;
 }
 
+/**
+ * Default `trust proxy`: loopback and private addresses. Add the ranges of a
+ * public proxy to it, like `${DEFAULT_TRUST_PROXY}, 173.245.48.0/20`.
+ */
 export const DEFAULT_TRUST_PROXY = 'loopback, uniquelocal';
 
 export const impress = (options: ExpressServerOptions = {}) => {

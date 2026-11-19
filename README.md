@@ -230,6 +230,32 @@ key format, so upgrading starts fresh allowances; old counters are not reused
 or removed by the new clearing methods. Drain old workers when switching over
 to avoid enforcing independent old and new quotas during a rolling deployment.
 
+## Client IP
+
+`impress()` and `createExpressServer()` set Express' `trust proxy` from the
+`trustProxy` option. The default, `DEFAULT_TRUST_PROXY`, is
+`'loopback, uniquelocal'`: it trusts loopback and private addresses. `req.ip`
+is then the first public address in `X-Forwarded-For`, counted from the right,
+like the client address Cloudflare appends. This works behind nginx on the same
+server, with or without a load balancer on a private network in between.
+Clients that can reach a proxy without going through Cloudflare can still write
+`X-Forwarded-For` themselves.
+
+If a proxy with a public address connects to the app, add its ranges:
+
+```ts
+const app = impress({
+  trustProxy: `${DEFAULT_TRUST_PROXY}, 173.245.48.0/20`,
+});
+```
+
+**Migration:** the default was `true`. That trusts all of `X-Forwarded-For`, so
+clients could pick their own `req.ip` and get past the rate limiter. Apps where
+a proxy with a public address connects straight to the app now see that proxy's
+address in `req.ip`, and `req.secure` is false. Pass the proxy's ranges or a hop
+count in `trustProxy`. `trustProxy: true` gives the old behaviour back, but it
+can be spoofed.
+
 ## Server-side rendering
 
 `createSsrMiddleware()` from `@devmoods/express-extras/vite/ssr` calls `render(req, options)` in your `src/entry-server.tsx`. Render `{options.placeholders}` once, as a text child in `<head>`. The server swaps it for the head HTML: title, meta, links, scripts, CSS and JS. Put `nonce={options.nonce}` on every inline `<script>`.

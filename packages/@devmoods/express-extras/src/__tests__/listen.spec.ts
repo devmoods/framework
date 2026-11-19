@@ -4,7 +4,12 @@ import { type AddressInfo } from 'node:net';
 import { createFetch, delay } from '@devmoods/fetch';
 import express from 'express';
 
-import { createExpressServer, impress, stoppable } from '../listen.js';
+import {
+  createExpressServer,
+  DEFAULT_TRUST_PROXY,
+  impress,
+  stoppable,
+} from '../listen.js';
 import { createTestClient } from '../vitest/testClient.js';
 
 async function terminateAfterReadinessDelay(app: ReturnType<typeof impress>) {
@@ -24,7 +29,7 @@ test('impress()', async () => {
   await app.start();
   await app.stop();
 
-  expect(app.get('trust proxy')).toEqual('loopback, uniquelocal');
+  expect(app.get('trust proxy')).toEqual(DEFAULT_TRUST_PROXY);
 });
 
 describe('req.ip with the default trust proxy', () => {
