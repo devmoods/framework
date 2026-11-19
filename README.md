@@ -198,8 +198,8 @@ await auth.endSessions(user.id);
 
 `EmailAndPasswordAuthProvider` does this by default: after
 `POST /change-password` has called `onPasswordChanged` (also when it throws),
-all sessions of the user are ended, so a stolen session does not survive a password reset. The
-user must log in again with the new password. Pass
+all sessions of the user are ended, so a stolen session does not survive a
+password reset. The user must log in again with the new password. Pass
 `endSessionsOnPasswordChange: false` to keep the sessions.
 
 Good to know:
