@@ -19,6 +19,8 @@ Use `advisoryLock()` to serialize access to a callback across processes or worke
 
 Lock connections do not come from the pool that runs your queries. Many callers waiting for the same lock can therefore not take all the connections the callback needs. The lock pool has the same options as the main pool, so a process can open up to `max` extra connections while locks are in use.
 
+**Migration:** lock connections used to come from the main pool. Check that `max_connections` on the database has room for the extra ones.
+
 ## Transactions
 
 `postgres.transaction()` runs the callback between `BEGIN` and `COMMIT`. A nested call uses a savepoint.
@@ -43,6 +45,8 @@ await postgres.transaction(async () => {
 });
 ```
 
+**Migration:** `postgres.transaction()` used to resolve in this case, with nothing saved. It now throws. Wrap a query that is allowed to fail in a nested `postgres.transaction()`.
+
 ## Migrations
 
 A SQL migration has the `up` part first, then a `-- ROLLBACK --` line, then the `down` part. Add a `-- NO TRANSACTION --` line to run it outside a transaction. Both markers must be on a line of their own.
@@ -54,3 +58,11 @@ CREATE TABLE posts (id serial PRIMARY KEY, title text);
 
 DROP TABLE posts;
 ```
+
+**Migration:** the markers used to match anywhere in the file, also inside a comment or a statement. A marker that shares its line with other text is no longer read.
+
+## Database types
+
+`generateDatabaseTypes()` writes a TypeScript interface for each table, with the types `pg` returns for the columns.
+
+**Migration:** array columns are now arrays (`text[]` was `string`), enums are a union of their values, and `timestamp`, `time` and `char(n)` are no longer `any`. Generate the types again and fix the type errors that show up.
