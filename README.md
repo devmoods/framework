@@ -237,7 +237,10 @@ to avoid enforcing independent old and new quotas during a rolling deployment.
 `'loopback, uniquelocal'`: it trusts loopback and private addresses. `req.ip`
 is then the first public address in `X-Forwarded-For`, counted from the right,
 like the client address Cloudflare appends. This works behind nginx on the same
-server, with or without a load balancer on a private network in between.
+server, with or without a load balancer in TCP mode on a private network in
+between. If the load balancer adds an address of its own, like in HTTP mode, or
+when nginx sets `$remote_addr` from PROXY protocol, `req.ip` is the Cloudflare
+edge address instead.
 Clients that can reach a proxy without going through Cloudflare can still write
 `X-Forwarded-For` themselves.
 

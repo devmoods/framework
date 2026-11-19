@@ -151,9 +151,10 @@ export interface ExpressServerOptions {
    * loopback and private addresses, so `req.ip` is the first public address
    * in X-Forwarded-For, counted from the right (like the client address that
    * Cloudflare appends). Works behind nginx on the same server, with or
-   * without a load balancer on a private network in front. If a proxy with a
-   * public address connects to the app, add its ranges here. `true` trusts
-   * all of X-Forwarded-For, so clients can pick their own `req.ip`.
+   * without a load balancer in TCP mode on a private network in front. If a
+   * proxy with a public address connects to the app, add its ranges here.
+   * `true` trusts all of X-Forwarded-For, so clients can pick their own
+   * `req.ip`.
    */
   trustProxy?: boolean | number | string;
   onStart?(): Promise<void> | void;
