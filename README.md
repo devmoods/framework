@@ -247,8 +247,8 @@ but only when:
   in does this. Clients that reach nginx or a load balancer directly can write
   `X-Forwarded-For` themselves.
 - A load balancer on a private network in between runs in TCP mode. If it adds
-  an address of its own, like in HTTP mode, or when nginx sets `$remote_addr`
-  from PROXY protocol, `req.ip` is the Cloudflare edge.
+  the Cloudflare edge to `X-Forwarded-For`, like in HTTP mode, or when nginx
+  sets `$remote_addr` from PROXY protocol, `req.ip` is the Cloudflare edge.
 
 If a proxy with a public address shows up in the chain, add its ranges:
 
