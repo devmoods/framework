@@ -202,7 +202,7 @@ describe.each(['redis', 'memory'])('end sessions (%s storage)', (kind) => {
     ).resolves.toMatchResponse(401);
   });
 
-  test('sessions are kept when the app saves no password', async () => {
+  test('sessions are kept on a bad token, but end when the hook throws', async () => {
     const { login, changePassword } = await setup();
     const [user] = users;
     const session = await login(user);
@@ -220,6 +220,19 @@ describe.each(['redis', 'memory'])('end sessions (%s storage)', (kind) => {
     });
     await expect(changePassword(user, '87654321')).resolves.toMatchResponse(
       500,
+    );
+    // The hook may have saved the password before it failed
+    await expect(session.client.get('/auth/me')).resolves.toMatchResponse(401);
+  });
+
+  test('a storage that answers undefined for a missing key works', async () => {
+    const { login } = await setup();
+    const [user] = users;
+    const session = await login(user);
+
+    const get = tokenStorage.get.bind(tokenStorage);
+    vi.spyOn(tokenStorage, 'get').mockImplementation(
+      async (key) => ((await get(key)) ?? undefined) as unknown as null,
     );
     await expect(session.client.get('/auth/me')).resolves.toMatchResponse(200);
   });

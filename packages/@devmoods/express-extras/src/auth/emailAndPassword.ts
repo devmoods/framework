@@ -29,9 +29,10 @@ export interface EmailAndPasswordOptions<UserModel = AnyUser> {
     temporaryToken: string,
   ): void | Promise<void>;
   /**
-   * Called on `POST /change-password` to save the new password. When it
-   * succeeds, all sessions of the user are ended, so a stolen session does
-   * not survive a password reset.
+   * Called on `POST /change-password` to save the new password. After it,
+   * all sessions of the user are ended (also when it throws, since it may
+   * have saved the password first), so a stolen session does not survive a
+   * password reset.
    */
   onPasswordChanged?(
     user: UserModel,
@@ -123,18 +124,23 @@ export function EmailAndPasswordAuthProvider<UserModel extends AnyUser>(
 
           context.setCurrentUser(user);
 
-          await options.onPasswordChanged?.(
-            user,
-            await hashPassword(password),
-            {
-              /* v8 ignore start -- @preserve */
-              ip: req.ip ?? '',
-              userAgent: req.headers['user-agent'] ?? '',
-              /* v8 ignore end -- @preserve */
-            },
-          );
-          if (options.endSessionsOnPasswordChange !== false) {
-            await context.endSessions(user.id);
+          try {
+            await options.onPasswordChanged?.(
+              user,
+              await hashPassword(password),
+              {
+                /* v8 ignore start -- @preserve */
+                ip: req.ip ?? '',
+                userAgent: req.headers['user-agent'] ?? '',
+                /* v8 ignore end -- @preserve */
+              },
+            );
+          } finally {
+            // Also when the hook throws: it may have saved the password
+            // before it failed, and the token is already used up.
+            if (options.endSessionsOnPasswordChange !== false) {
+              await context.endSessions(user.id);
+            }
           }
           logger.info('user changed password');
           return 200;

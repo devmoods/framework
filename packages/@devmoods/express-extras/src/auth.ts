@@ -367,7 +367,9 @@ export function createAuth<UserModel extends AnyUser>({
           throw new InvalidToken('Invalid token version');
         }
 
-        if ((decoded.se ?? null) !== (await getSessionEpoch(decoded.uid))) {
+        // A storage may answer `undefined` for a missing key
+        const sessionEpoch = (await getSessionEpoch(decoded.uid)) ?? null;
+        if ((decoded.se ?? null) !== sessionEpoch) {
           // Ended by `endSessions`. Treat it like a session that is gone.
           await tokenStorage.invalidate(verifiedSessionId);
           if (!authenticate) {
