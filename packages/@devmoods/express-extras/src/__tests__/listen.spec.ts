@@ -28,23 +28,32 @@ test('impress()', async () => {
 });
 
 describe('req.ip with the default trust proxy', () => {
-  const app = impress();
-  app.get('/ip', (req, res) => {
-    res.json({ ip: req.ip });
+  let app: ReturnType<typeof impress>;
+  let sigtermListeners = 0;
+  let sigintListeners = 0;
+
+  beforeAll(async () => {
+    sigtermListeners = process.listenerCount('SIGTERM');
+    sigintListeners = process.listenerCount('SIGINT');
+    app = impress();
+    app.get('/ip', (req, res) => {
+      res.json({ ip: req.ip });
+    });
+    await app.start();
+  });
+
+  afterAll(async () => {
+    await app.stop();
+    expect(process.listenerCount('SIGTERM')).toEqual(sigtermListeners);
+    expect(process.listenerCount('SIGINT')).toEqual(sigintListeners);
   });
 
   async function ipFor(forwardedFor?: string) {
-    const server = http.createServer(app).listen(0);
-    try {
-      const { port } = server.address() as AddressInfo;
-      const response = await fetch(`http://127.0.0.1:${port}/ip`, {
-        headers: forwardedFor ? { 'x-forwarded-for': forwardedFor } : {},
-      });
-      const { ip } = (await response.json()) as { ip: string };
-      return ip;
-    } finally {
-      server.close();
-    }
+    const response = await fetch(`http://127.0.0.1:${app.port}/ip`, {
+      headers: forwardedFor ? { 'x-forwarded-for': forwardedFor } : {},
+    });
+    const { ip } = (await response.json()) as { ip: string };
+    return ip;
   }
 
   test('no proxy', async () => {
