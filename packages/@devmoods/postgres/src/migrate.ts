@@ -1,11 +1,12 @@
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 import chalk from 'chalk';
 import { type Command } from 'commander';
 
-import { createPostgres } from './postgres.js';
-import { formatSql, sql } from './sql.js';
+import { createPostgres, type QueryValue } from './postgres.js';
+import { formatSql, sql, type SqlStatement } from './sql.js';
 
 interface Migration {
   name: string;
@@ -13,11 +14,25 @@ interface Migration {
   version: number;
 }
 
+/**
+ * The function given to `up` and `down` in a TypeScript migration.
+ */
+export type MigrationQuery = (
+  statement: string | SqlStatement,
+  values?: QueryValue[],
+) => Promise<unknown>;
+
 interface MigrationFileAPI {
   useTransaction?: boolean;
-  up(fn: any): Promise<void> | Promise<void> | string | undefined;
-  down(fn: any): Promise<string> | Promise<void> | string | undefined;
+  // Either run the queries with `query`, or return the SQL to run.
+  up(query: MigrationQuery): unknown;
+  down(query: MigrationQuery): unknown;
 }
+
+// A marker is a line of its own, like `-- ROLLBACK --`. The words can also
+// be part of a comment or the SQL itself, and must not be read as a marker there.
+const rollbackMarker = /^[-\t ]*ROLLBACK[-\t ]*\r?$/im;
+const noTransactionMarker = /^[-\t ]*NO[\t ]*TRANSACTION[-\t ]*\r?$/im;
 
 export interface MigratorOptions {
   postgres?: ReturnType<typeof createPostgres>;
@@ -69,7 +84,7 @@ export class Migrator {
   async isInstalled() {
     try {
       await this.postgres.query(
-        sql`SELECT * FROM ${sql.identifier(this.migrationTableName)}`,
+        sql`SELECT 1 FROM ${sql.identifier(this.migrationTableName)} LIMIT 1`,
       );
       await fs.stat(this.pathToMigrations);
       return true;
@@ -160,17 +175,7 @@ export class Migrator {
 
         const migrator = await this.readMigrationFile(migration.filename);
 
-        if (migrator.useTransaction !== false) {
-          await this.postgres.transaction(async () => {
-            await this.migrate(migrator, direction);
-            await this.updateCurrentVersion(migration.version);
-          });
-        } else {
-          await this.postgres.withConnection(async () => {
-            await this.migrate(migrator, direction);
-            await this.updateCurrentVersion(migration.version);
-          });
-        }
+        await this.runMigration(migrator, direction, migration.version);
       }
 
       this.log(chalk.green('Done!'));
@@ -202,32 +207,43 @@ export class Migrator {
         migrationToRollback.filename,
       );
 
-      if (migrator.useTransaction !== false) {
-        await this.postgres.transaction(async () => {
-          await this.migrate(migrator, 'down');
-          await this.updateCurrentVersion(updatedVersion);
-        });
-      } else {
-        await this.postgres.withConnection(async () => {
-          await this.migrate(migrator, 'down');
-          await this.updateCurrentVersion(updatedVersion);
-        });
-      }
+      await this.runMigration(migrator, 'down', updatedVersion);
 
       return await this.getCurrentVersion();
     }
   }
 
+  /**
+   * Run one migration and store the version it leaves the database at.
+   */
+  async runMigration(
+    migrator: MigrationFileAPI,
+    direction: 'up' | 'down',
+    version: number,
+  ) {
+    const run = async () => {
+      await this.migrate(migrator, direction);
+      await this.updateCurrentVersion(version);
+    };
+
+    if (migrator.useTransaction !== false) {
+      await this.postgres.transaction(run);
+    } else {
+      await run();
+    }
+  }
+
   async readMigrationFile(filename: string): Promise<MigrationFileAPI> {
     if (!filename.endsWith('.sql')) {
-      return import(filename);
+      // A plain absolute path is not a valid import specifier on Windows.
+      return import(pathToFileURL(filename).href);
     }
 
     const content = await fs.readFile(filename, 'utf-8');
-    const [up, down] = content.split(/[-\s]+ROLLBACK[-\s]+/i);
+    const [up, down] = content.split(rollbackMarker);
 
     return {
-      useTransaction: !/[-\s]+NO[\s]*TRANSACTION[-\s]+/i.test(content),
+      useTransaction: !noTransactionMarker.test(content),
       up() {
         return up.trim();
       },
@@ -239,14 +255,12 @@ export class Migrator {
 
   async migrate(migrator: MigrationFileAPI, direction: 'up' | 'down') {
     try {
-      const queryWithLog = (statement: string) => {
+      const queryWithLog: MigrationQuery = (statement, values) => {
         this.log(chalk.yellow(formatSql(statement)));
-        return this.postgres.query(statement);
+        return this.postgres.query(statement, values);
       };
 
-      const returnValue = await migrator[direction](
-        queryWithLog.bind(this.postgres),
-      );
+      const returnValue = await migrator[direction](queryWithLog);
 
       if (typeof returnValue === 'string') {
         if (returnValue !== '') {
@@ -256,8 +270,7 @@ export class Migrator {
         await returnValue;
       }
     } catch (error: any) {
-      /* v8 ignore next -- @preserve */
-      throw new Error(`Migration failed: ${error.message}`);
+      throw new Error(`Migration failed: ${error.message}`, { cause: error });
     }
   }
 
@@ -268,8 +281,11 @@ export class Migrator {
   }
 
   async getCurrentVersion() {
+    // The newest row is the current version. `run_at` can not be used for
+    // this: it comes from the clock of the machine that ran the migration, and
+    // two migrations can finish within the same millisecond.
     const result = await this.postgres.first<Pick<Migration, 'version'>>(
-      sql`SELECT version FROM ${sql.identifier(this.migrationTableName)} ORDER BY run_at DESC LIMIT 1`,
+      sql`SELECT version FROM ${sql.identifier(this.migrationTableName)} ORDER BY id DESC LIMIT 1`,
     );
 
     return result ? result.version : 0;
@@ -289,10 +305,9 @@ export class Migrator {
   }
 
   getPreviousMigrations(migrations: Migration[], currentVersion: number) {
-    const reversedMigrations = migrations.reverse();
-    return reversedMigrations.filter(
-      (migration) => migration.version < currentVersion,
-    );
+    return migrations
+      .filter((migration) => migration.version < currentVersion)
+      .reverse();
   }
 
   getPendingMigrations(migrations: Migration[], currentVersion: number) {
