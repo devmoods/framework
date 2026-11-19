@@ -4,7 +4,12 @@ import { type AddressInfo } from 'node:net';
 import { createFetch, delay } from '@devmoods/fetch';
 import express from 'express';
 
-import { createExpressServer, impress, stoppable } from '../listen.js';
+import {
+  createExpressServer,
+  DEFAULT_TRUST_PROXY,
+  impress,
+  stoppable,
+} from '../listen.js';
 import { createTestClient } from '../vitest/testClient.js';
 
 async function terminateAfterReadinessDelay(app: ReturnType<typeof impress>) {
@@ -24,7 +29,123 @@ test('impress()', async () => {
   await app.start();
   await app.stop();
 
-  expect(app.get('trust proxy')).toEqual(true);
+  expect(app.get('trust proxy')).toEqual(DEFAULT_TRUST_PROXY);
+});
+
+describe('req.ip with the default trust proxy', () => {
+  // A public proxy, like a Cloudflare edge
+  const edge = '162.158.1.1';
+  let app: ReturnType<typeof impress>;
+  let trustsEdge: ReturnType<typeof impress>;
+  let sigtermListeners = 0;
+  let sigintListeners = 0;
+
+  beforeAll(async () => {
+    sigtermListeners = process.listenerCount('SIGTERM');
+    sigintListeners = process.listenerCount('SIGINT');
+    app = impress();
+    trustsEdge = impress({
+      trustProxy: `${DEFAULT_TRUST_PROXY}, 162.158.0.0/15`,
+    });
+    for (const a of [app, trustsEdge]) {
+      a.get('/ip', (req, res) => {
+        res.json({ ip: req.ip, secure: req.secure });
+      });
+    }
+    await app.start();
+  });
+
+  afterAll(async () => {
+    await app.stop();
+    // Never started, since only its handler is used. stop() still removes
+    // its signal handlers.
+    await expect(trustsEdge.stop()).rejects.toThrow('Server is not running');
+    expect(process.listenerCount('SIGTERM')).toEqual(sigtermListeners);
+    expect(process.listenerCount('SIGINT')).toEqual(sigintListeners);
+  });
+
+  /**
+   * Sends a request to `target`. `peer` is the address the app sees on the
+   * socket, as if that proxy connected to it.
+   */
+  async function request({
+    target = app,
+    peer,
+    headers = {},
+  }: {
+    target?: typeof app;
+    peer?: string;
+    headers?: Record<string, string>;
+  }) {
+    const server = http.createServer(target);
+    if (peer) {
+      server.on('connection', (socket) => {
+        Object.defineProperty(socket, 'remoteAddress', { value: peer });
+      });
+    }
+    await new Promise<void>((resolve) => server.listen(0, resolve));
+    try {
+      const { port } = server.address() as AddressInfo;
+      const response = await fetch(`http://127.0.0.1:${port}/ip`, {
+        headers,
+      });
+      return (await response.json()) as { ip: string; secure: boolean };
+    } finally {
+      server.close();
+    }
+  }
+
+  async function ipFor(forwardedFor?: string) {
+    const headers: Record<string, string> = forwardedFor
+      ? { 'x-forwarded-for': forwardedFor }
+      : {};
+    const { ip } = await request({ headers });
+    return ip;
+  }
+
+  test('no proxy', async () => {
+    expect(await ipFor()).toMatch(/127\.0\.0\.1|::1/);
+  });
+
+  // Cloudflare appends the client to X-Forwarded-For, and nginx appends
+  // $remote_addr, which the realip module sets from CF-Connecting-IP
+  test('Cloudflare -> nginx', async () => {
+    expect(await ipFor('6.6.6.6, 1.2.3.4, 1.2.3.4')).toEqual('1.2.3.4');
+  });
+
+  // Here nginx sees the load balancer's private address, not Cloudflare's
+  test('Cloudflare -> load balancer -> nginx', async () => {
+    expect(await ipFor('6.6.6.6, 1.2.3.4, 10.0.0.2')).toEqual('1.2.3.4');
+  });
+
+  test('a fake private address does not help', async () => {
+    expect(await ipFor('10.0.0.9, 1.2.3.4, 10.0.0.2')).toEqual('1.2.3.4');
+  });
+
+  // Without the realip module, nginx appends the Cloudflare edge
+  test('Cloudflare -> nginx without realip', async () => {
+    const headers = { 'x-forwarded-for': `6.6.6.6, 1.2.3.4, ${edge}` };
+    expect((await request({ headers })).ip).toEqual(edge);
+    expect((await request({ target: trustsEdge, headers })).ip).toEqual(
+      '1.2.3.4',
+    );
+  });
+
+  // A public proxy that ends TLS and connects straight to the app
+  test('public proxy -> app', async () => {
+    const headers = {
+      'x-forwarded-for': '6.6.6.6, 1.2.3.4',
+      'x-forwarded-proto': 'https',
+    };
+    expect(await request({ peer: edge, headers })).toEqual({
+      ip: edge,
+      secure: false,
+    });
+    expect(await request({ target: trustsEdge, peer: edge, headers })).toEqual({
+      ip: '1.2.3.4',
+      secure: true,
+    });
+  });
 });
 
 test.each([true, false])('impress() options', async (trustProxy) => {

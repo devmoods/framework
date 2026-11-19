@@ -230,6 +230,43 @@ key format, so upgrading starts fresh allowances; old counters are not reused
 or removed by the new clearing methods. Drain old workers when switching over
 to avoid enforcing independent old and new quotas during a rolling deployment.
 
+## Client IP
+
+`impress()` and `createExpressServer()` set Express' `trust proxy` from the
+`trustProxy` option. The default, `DEFAULT_TRUST_PROXY`, is
+`'loopback, uniquelocal'`: it trusts loopback and private addresses. `req.ip`
+is then the first public address in `X-Forwarded-For`, counted from the right.
+
+Behind Cloudflare and nginx on the same server, that is the client address,
+but only when:
+
+- nginx sets `$remote_addr` to the client, with `set_real_ip_from` for the
+  Cloudflare ranges and `real_ip_header CF-Connecting-IP`, when Cloudflare
+  connects to nginx directly. Without it, nginx appends the Cloudflare edge,
+  and `req.ip` is the edge.
+- All traffic comes through Cloudflare. A firewall that only lets Cloudflare
+  in does this. Clients that reach nginx or a load balancer directly can write
+  `X-Forwarded-For` themselves.
+- A load balancer on a private network in between runs in TCP mode. If it adds
+  the Cloudflare edge to `X-Forwarded-For`, like in HTTP mode, or when nginx
+  sets `$remote_addr` from PROXY protocol, `req.ip` is the Cloudflare edge.
+
+If a proxy with a public address shows up in the chain, add its ranges:
+
+```ts
+const app = impress({
+  trustProxy: `${DEFAULT_TRUST_PROXY}, 173.245.48.0/20`,
+});
+```
+
+**Migration:** the default was `true`. That trusts all of `X-Forwarded-For`, so
+clients could pick their own `req.ip` and get past the rate limiter. Apps where
+a proxy with a public address connects straight to the app now see that proxy's
+address in `req.ip`, and `req.secure` is false. Pass the proxy's ranges in
+`trustProxy`. A hop count works too, but only when no client can reach the app
+through fewer proxies than that; else clients can pick their own `req.ip`.
+`trustProxy: true` gives the old behaviour back, but it can be spoofed.
+
 ## Server-side rendering
 
 `createSsrMiddleware()` from `@devmoods/express-extras/vite/ssr` calls `render(req, options)` in your `src/entry-server.tsx`. Render `{options.placeholders}` once, as a text child in `<head>`. The server swaps it for the head HTML: title, meta, links, scripts, CSS and JS. Put `nonce={options.nonce}` on every inline `<script>`.

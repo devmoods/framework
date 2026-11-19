@@ -146,6 +146,16 @@ export function stoppable(server: Server, gracePeriodMs: number = Infinity) {
 }
 
 export interface ExpressServerOptions {
+  /**
+   * Express' `trust proxy`. The default, `DEFAULT_TRUST_PROXY`, trusts
+   * loopback and private addresses, so `req.ip` is the first public address
+   * in X-Forwarded-For, counted from the right. Behind Cloudflare, that is the
+   * client only when all traffic comes through Cloudflare, a load balancer
+   * in between runs in TCP mode, and without one, nginx sets the client from
+   * CF-Connecting-IP. See "Client IP" in the README. If a proxy with a
+   * public address is in the chain, add its ranges here. `true` trusts all of
+   * X-Forwarded-For, so clients can pick their own `req.ip`.
+   */
   trustProxy?: boolean | number | string;
   onStart?(): Promise<void> | void;
   onShutdown?(): Promise<void> | void;
@@ -163,6 +173,12 @@ export interface EnhancedApplication extends Application {
   server: Server;
 }
 
+/**
+ * Default `trust proxy`: loopback and private addresses. Add the ranges of a
+ * public proxy to it, like `${DEFAULT_TRUST_PROXY}, 173.245.48.0/20`.
+ */
+export const DEFAULT_TRUST_PROXY = 'loopback, uniquelocal';
+
 export const impress = (options: ExpressServerOptions = {}) => {
   return createExpressServer(express(), options);
 };
@@ -177,7 +193,7 @@ export function createExpressServer(
     options.gracePeriodMs ?? config.GRACE_PERIOD_MS,
   );
 
-  const trustProxy = options.trustProxy ?? true;
+  const trustProxy = options.trustProxy ?? DEFAULT_TRUST_PROXY;
   if (trustProxy) {
     app.set('trust proxy', trustProxy);
   }
