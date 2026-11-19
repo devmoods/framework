@@ -240,10 +240,10 @@ is then the first public address in `X-Forwarded-For`, counted from the right.
 Behind Cloudflare and nginx on the same server, that is the client address,
 but only when:
 
-- When Cloudflare connects to nginx directly, nginx sets `$remote_addr` to
-  the client, with `set_real_ip_from` for the Cloudflare ranges and
-  `real_ip_header CF-Connecting-IP`. Without it, nginx appends the Cloudflare
-  edge, and `req.ip` is the edge.
+- nginx sets `$remote_addr` to the client, with `set_real_ip_from` for the
+  Cloudflare ranges and `real_ip_header CF-Connecting-IP`, when Cloudflare
+  connects to nginx directly. Without it, nginx appends the Cloudflare edge,
+  and `req.ip` is the edge.
 - All traffic comes through Cloudflare. A firewall that only lets Cloudflare
   in does this. Clients that reach nginx or a load balancer directly can write
   `X-Forwarded-For` themselves.
