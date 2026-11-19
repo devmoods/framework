@@ -71,6 +71,13 @@ export interface CreateAuth<UserModel extends AnyUser> {
    * `onUserLoggedIn`.
    */
   createSession(user: UserModel): Promise<AccessToken & { sessionId: string }>;
+  /**
+   * End all sessions of the user, also the ones started before this was
+   * called for the first time. Use it when the credentials change (the
+   * email and password provider does it on a password change) or for
+   * "log out everywhere". Temporary tokens and OTP challenges are kept.
+   */
+  endSessions(userId: UserModel['id']): Promise<void>;
   setSessionTokenVersion: (version: string) => void;
 }
 
@@ -93,6 +100,18 @@ const getUnverifiedSessionId = (token: string) => {
     return sha256(token);
   }
 };
+
+/**
+ * Storage key of the session epoch of a user. It can not collide with a
+ * session id (UUID or hex), a temporary token (base64url) or an `otp:` key.
+ */
+const getSessionEpochKey = (userId: unknown) => `session-epoch:${userId}`;
+
+/**
+ * The epoch must outlive every session started before it was set. Sessions
+ * can be extended forever, so keep it "forever" too.
+ */
+const SESSION_EPOCH_EXPIRES = 10 * 365 * 24 * 60 * 60;
 
 const hashEquals = (left: string, right: string) => {
   const leftBuffer = Buffer.from(left, 'hex');
@@ -119,8 +138,36 @@ export function createAuth<UserModel extends AnyUser>({
   const setCurrentUser = (user: UserModel) =>
     setRequestContext('currentUser', user);
 
-  const createSessionToken = (user: UserModel, sessionId: string) =>
-    createAccessToken({ uid: user.id, sid: sessionId }, sessionTokenVersion);
+  /**
+   * A session belongs to the session epoch of its user at the time it was
+   * started, and the tokens carry it as `se`. `endSessions` starts a new
+   * epoch, which ends all sessions of the older ones (and the sessions from
+   * before there was an epoch) without having to find them in the storage.
+   */
+  const getSessionEpoch = (userId: unknown) =>
+    tokenStorage.get(getSessionEpochKey(userId));
+
+  const endSessions = async (userId: UserModel['id']) => {
+    await tokenStorage.set(
+      getSessionEpochKey(userId),
+      crypto.randomUUID(),
+      SESSION_EPOCH_EXPIRES,
+    );
+  };
+
+  const createSessionToken = (
+    user: UserModel,
+    sessionId: string,
+    sessionEpoch: unknown,
+  ) =>
+    createAccessToken(
+      {
+        uid: user.id,
+        sid: sessionId,
+        ...(typeof sessionEpoch === 'string' ? { se: sessionEpoch } : {}),
+      },
+      sessionTokenVersion,
+    );
 
   /**
    * Start a new session for `user` and return its token. Unlike `login`,
@@ -128,7 +175,13 @@ export function createAuth<UserModel extends AnyUser>({
    */
   const createSession = async (user: UserModel) => {
     const sessionId = crypto.randomUUID();
-    const accessToken = await createSessionToken(user, sessionId);
+    // Read the epoch before the session is stored: if the sessions are ended
+    // in between, this one has the old epoch and ends too.
+    const accessToken = await createSessionToken(
+      user,
+      sessionId,
+      await getSessionEpoch(user.id),
+    );
     await tokenStorage.set(sessionId, String(user.id), accessToken.expiresIn);
     return { ...accessToken, sessionId };
   };
@@ -146,11 +199,11 @@ export function createAuth<UserModel extends AnyUser>({
       if (!previousToken) {
         throw new InvalidToken('token missing');
       }
-      const sessionId = getSessionId(
-        previousToken,
-        await decodeAccessToken(previousToken),
-      );
-      accessToken = await createSessionToken(user, sessionId);
+      const previous = await decodeAccessToken(previousToken);
+      const sessionId = getSessionId(previousToken, previous);
+      // Keep the epoch of the session, so a rotation can never move an
+      // ended session into the current epoch.
+      accessToken = await createSessionToken(user, sessionId, previous.se);
       if (!(await tokenStorage.touch(sessionId, accessToken.expiresIn))) {
         throw new InvalidToken('session token expired');
       }
@@ -216,6 +269,7 @@ export function createAuth<UserModel extends AnyUser>({
     verifyOtp,
     middleware,
     login,
+    endSessions,
     getUserById,
     jitter,
   };
@@ -311,6 +365,18 @@ export function createAuth<UserModel extends AnyUser>({
 
         if (decoded.v !== sessionTokenVersion) {
           throw new InvalidToken('Invalid token version');
+        }
+
+        // A storage may answer `undefined` for a missing key
+        const sessionEpoch = (await getSessionEpoch(decoded.uid)) ?? null;
+        if ((decoded.se ?? null) !== sessionEpoch) {
+          // Ended by `endSessions`. Treat it like a session that is gone.
+          await tokenStorage.invalidate(verifiedSessionId);
+          if (!authenticate) {
+            logger.warn('request with access token of an ended session');
+            return next();
+          }
+          throw new InvalidToken('session ended');
         }
 
         let user: UserModel;
@@ -611,6 +677,7 @@ export function createAuth<UserModel extends AnyUser>({
     verifyOtp,
     logout,
     createSession,
+    endSessions,
     setSessionTokenVersion: (version: string) => {
       sessionTokenVersion = version;
     },

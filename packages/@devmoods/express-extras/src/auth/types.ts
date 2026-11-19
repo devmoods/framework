@@ -89,6 +89,8 @@ export interface AuthProviderContext<UserModel extends AnyUser> {
     user: UserModel,
     isRefresh?: boolean,
   ) => Promise<AccessToken>;
+  /** End all sessions of the user. */
+  endSessions(userId: UserModel['id']): Promise<void>;
   getUserById(id: string): Promise<UserModel>;
   jitter(duration?: number): Promise<void>;
 }

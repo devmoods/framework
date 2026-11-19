@@ -28,11 +28,22 @@ export interface EmailAndPasswordOptions<UserModel = AnyUser> {
     user: UserModel,
     temporaryToken: string,
   ): void | Promise<void>;
+  /**
+   * Called on `POST /change-password` to save the new password. After it,
+   * all sessions of the user are ended (also when it throws, since it may
+   * have saved the password first), so a stolen session does not survive a
+   * password reset.
+   */
   onPasswordChanged?(
     user: UserModel,
     newPassword: string,
     metadata: AuthPasswordChangedMetadata,
   ): Promise<void>;
+  /**
+   * Set to `false` to keep the sessions of the user alive after a password
+   * change. Default `true`.
+   */
+  endSessionsOnPasswordChange?: boolean;
   onEmailVerificationRequest?(
     user: UserModel,
     temporaryToken: string,
@@ -113,16 +124,24 @@ export function EmailAndPasswordAuthProvider<UserModel extends AnyUser>(
 
           context.setCurrentUser(user);
 
-          await options.onPasswordChanged?.(
-            user,
-            await hashPassword(password),
-            {
-              /* v8 ignore start -- @preserve */
-              ip: req.ip ?? '',
-              userAgent: req.headers['user-agent'] ?? '',
-              /* v8 ignore end -- @preserve */
-            },
-          );
+          try {
+            await options.onPasswordChanged?.(
+              user,
+              await hashPassword(password),
+              {
+                /* v8 ignore start -- @preserve */
+                ip: req.ip ?? '',
+                userAgent: req.headers['user-agent'] ?? '',
+                /* v8 ignore end -- @preserve */
+              },
+            );
+          } finally {
+            // Also when the hook throws: it may have saved the password
+            // before it failed, and the token is already used up.
+            if (options.endSessionsOnPasswordChange !== false) {
+              await context.endSessions(user.id);
+            }
+          }
           logger.info('user changed password');
           return 200;
         },
