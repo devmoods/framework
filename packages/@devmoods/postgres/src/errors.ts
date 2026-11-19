@@ -12,6 +12,17 @@ export class TransactionFinishedError extends Error {
   }
 }
 
+/**
+ * Thrown when COMMIT did not commit, because a query in the transaction
+ * failed and the error was caught. `cause` is the error from that query.
+ */
+export class TransactionAbortedError extends Error {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
+    this.name = 'TransactionAbortedError';
+  }
+}
+
 export class TransactionCleanupError extends Error {
   originalError: unknown;
   cleanupError: unknown;

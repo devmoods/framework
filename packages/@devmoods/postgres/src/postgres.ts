@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { inspect } from 'node:util';
 
 import { config } from '@devmoods/config';
 import { startTimer } from '@devmoods/observability';
@@ -16,6 +17,8 @@ import {
   DoesNotExistError,
   mapPostgresError,
   MultipleRowsReturnedError,
+  PostgresError,
+  TransactionAbortedError,
   TransactionCleanupError,
   TransactionFinishedError,
 } from './errors.js';
@@ -32,6 +35,7 @@ export {
   NotNullViolationError,
   PostgresError,
   SerializationFailureError,
+  TransactionAbortedError,
   TransactionCleanupError,
   TransactionFinishedError,
   UniqueViolationError,
@@ -43,7 +47,14 @@ export const escapePostgresLiteral = pg.escapeLiteral;
 export type Postgres = ReturnType<typeof createPostgres>;
 
 export interface PostgresOptions extends PoolConfig, ConnectionOptions {
+  /**
+   * Called when a connection fails outside of a query, both for idle
+   * connections and for connections that are in use.
+   */
   onError?: (error: Error, pool: Pool) => void;
+  /**
+   * The database to connect to. `connectionString` is an alias for this.
+   */
   url?: PoolConfig['connectionString'];
 }
 
@@ -72,6 +83,9 @@ export type QueryValue =
   | PostgresSerializable;
 
 export interface ConnectionOptions {
+  /**
+   * Called after every query. `duration` is in seconds.
+   */
   onLogStatement?: (
     statement: SqlStatement | string,
     values: QueryValue[] | undefined,
@@ -86,6 +100,8 @@ export interface TransactionContext {
   isCommitted: boolean;
   isRolledBack: boolean;
   postgresId?: symbol;
+  /** The pool from `newPool()` that the transaction runs in, if any. */
+  pool?: Pool;
   parent?: TransactionContext;
 }
 
@@ -112,7 +128,7 @@ export class Connection {
     if (this.options.printSql) {
       // oxlint-disable-next-line no-console
       console.log(
-        `\n${formatSql(text)}\n\nValues: ${JSON.stringify(values)}\nDuration: ${duration}ms\n`,
+        `\n${formatSql(text)}\n\nValues: ${inspect(values ?? (typeof text === 'string' ? undefined : text.values))}\nDuration: ${(duration * 1000).toFixed(2)}ms\n`,
       );
     }
   }
@@ -219,6 +235,11 @@ export class Transaction extends Connection {
   isCommitted = false;
   isRolledBack = false;
   isReleased = false;
+  /**
+   * The query error that made Postgres abort the transaction. It ignores all
+   * queries after it, until a rollback to a savepoint.
+   */
+  abortError: unknown = null;
   private activeQuery: Promise<unknown> | null = null;
 
   override async query<T extends QueryResultRow>(
@@ -240,6 +261,12 @@ export class Transaction extends Connection {
     this.activeQuery = query;
     try {
       return await query;
+    } catch (error) {
+      // 25P02 is the error for a query that was ignored after the abort.
+      if (!(error instanceof PostgresError && error.code === '25P02')) {
+        this.abortError = error;
+      }
+      throw error;
     } finally {
       this.activeQuery = null;
     }
@@ -261,12 +288,18 @@ export class Transaction extends Connection {
     return savepointName;
   }
 
+  /**
+   * Undo everything done after the savepoint. The savepoint itself is kept,
+   * like in Postgres, so release it when it is not needed anymore.
+   */
   async rollbackToSavepoint(savepointName: string): Promise<void> {
     await this.query(`ROLLBACK TO SAVEPOINT ${savepointName}`);
+    this.abortError = null;
     const index = this.savepoints.indexOf(savepointName);
     /* v8 ignore next -- @preserve */
     if (index !== -1) {
-      this.savepoints.splice(index);
+      // Postgres destroys the savepoints created after this one.
+      this.savepoints.splice(index + 1);
     }
   }
 
@@ -275,7 +308,8 @@ export class Transaction extends Connection {
     const index = this.savepoints.indexOf(savepointName);
     /* v8 ignore next -- @preserve */
     if (index !== -1) {
-      this.savepoints.splice(index, 1);
+      // Postgres also destroys the savepoints created after this one.
+      this.savepoints.splice(index);
     }
   }
 }
@@ -289,26 +323,42 @@ export class Transaction extends Connection {
  */
 export function createPostgres({
   onError,
-  url = config.POSTGRES_URL,
+  // Without this, a `connectionString` in the pool options would win over the
+  // connection string given to `newPool()`.
+  connectionString: connectionStringOption,
+  url = connectionStringOption ?? config.POSTGRES_URL,
   printSql = config.POSTGRES_PRINT_SQL,
   onLogStatement,
   ...postgresOptions
 }: PostgresOptions = {}) {
   const postgresId = Symbol('postgres');
   const pools = new Map<string, Pool>();
+  const lockPools = new Map<Pool, Pool>();
 
   // Storage for injecting different postgres instances (useful for tests)
   const poolStorage = new AsyncLocalStorage<Pool>();
+
+  function buildPool(
+    connectionString: string | undefined,
+    overrides: PoolConfig = {},
+  ) {
+    const pool = new pg.Pool({
+      ...postgresOptions,
+      connectionString,
+      ...overrides,
+    });
+    pool.on('error', (error) => {
+      onError?.(error, pool);
+    });
+    return pool;
+  }
 
   function createPool(connectionString: string) {
     let pool = pools.get(connectionString);
     if (pool) {
       return pool;
     }
-    pool = new pg.Pool({ connectionString, ...postgresOptions });
-    pool.on('error', (error) => {
-      onError?.(error, pool);
-    });
+    pool = buildPool(connectionString);
     pools.set(connectionString, pool);
     return pool;
   }
@@ -321,9 +371,61 @@ export function createPostgres({
     return contextPostgres || createPool(url);
   }
 
+  /**
+   * Advisory locks get their own pool. A lock keeps its connection while it
+   * waits and for the whole callback. In the main pool, the waiters could take
+   * every connection, so the callback holding the lock never gets one for its
+   * queries, and nothing would ever finish.
+   */
+  function getLockPool(): Pool {
+    const pool = getCurrentPool();
+    let lockPool = lockPools.get(pool);
+    if (!lockPool) {
+      lockPool = buildPool(pool.options.connectionString, { min: 0 });
+      lockPools.set(pool, lockPool);
+    }
+    return lockPool;
+  }
+
+  async function endPool(pool: Pool) {
+    const lockPool = lockPools.get(pool);
+    lockPools.delete(pool);
+    await Promise.all([lockPool?.end(), pool.end()]);
+  }
+
+  /**
+   * Check out a client from the pool.
+   *
+   * pg-pool only listens for errors on idle clients. Without a listener, a
+   * connection that is lost while it is checked out (server restart, failover,
+   * `idle_in_transaction_session_timeout`) is an unhandled 'error' event,
+   * which crashes the process. The next query on the client fails instead.
+   */
+  async function checkout(pool: Pool) {
+    const client = await pool.connect();
+    const onClientError = (error: Error) => {
+      onError?.(error, pool);
+    };
+    client.on('error', onClientError);
+
+    return {
+      client,
+      release(destroy = false) {
+        client.off('error', onClientError);
+        client.release(destroy);
+      },
+    };
+  }
+
   function getTransactionContext(): TransactionContext | undefined {
+    // A transaction belongs to one pool, so `newPool()` inside a transaction
+    // must not run its queries in that transaction.
+    const pool = poolStorage.getStore();
     let context = transactionStorage.getStore();
-    while (context && context.postgresId !== postgresId) {
+    while (
+      context &&
+      (context.postgresId !== postgresId || context.pool !== pool)
+    ) {
       context = context.parent;
     }
     return context;
@@ -338,7 +440,7 @@ export function createPostgres({
       return callback(txContext.connection);
     }
 
-    const client = await getCurrentPool().connect();
+    const { client, release } = await checkout(getCurrentPool());
     try {
       const result = await callback(
         new Connection(client, {
@@ -349,7 +451,7 @@ export function createPostgres({
       return result;
       /* c8 ignore next 2*/
     } finally {
-      client.release();
+      release();
     }
   }
 
@@ -376,6 +478,9 @@ export function createPostgres({
         try {
           await txConnection.waitForIdle();
           await txConnection.rollbackToSavepoint(savepointName);
+          // The savepoint is not used again. Without the release, every
+          // failed nested transaction leaves one more open subtransaction.
+          await txConnection.releaseSavepoint(savepointName);
         } catch (rollbackError) {
           throw createTransactionCleanupError(
             'Nested transaction failed and rollback to savepoint also failed.',
@@ -388,7 +493,7 @@ export function createPostgres({
     }
 
     // Start a new top-level transaction
-    const client = await getCurrentPool().connect();
+    const { client, release } = await checkout(getCurrentPool());
     const txConnection = new Transaction(client, {
       onLogStatement,
       printSql,
@@ -399,8 +504,15 @@ export function createPostgres({
       isCommitted: txConnection.isCommitted,
       isRolledBack: txConnection.isRolledBack,
       postgresId,
+      pool: poolStorage.getStore(),
       parent: transactionStorage.getStore(),
     };
+    const markRolledBack = () => {
+      txConnection.isRolledBack = true;
+      txContext.isRolledBack = true;
+    };
+    let isFinished = false;
+    let destroyClient = false;
     try {
       await txConnection.query('BEGIN');
 
@@ -410,17 +522,33 @@ export function createPostgres({
       });
 
       await txConnection.waitForIdle();
-      await txConnection.query('COMMIT');
+      const { command } = await txConnection.query('COMMIT');
+      if (command === 'ROLLBACK') {
+        // A query failed and the callback caught the error. Postgres then
+        // answers COMMIT with a rollback, without any error of its own.
+        isFinished = true;
+        markRolledBack();
+        throw new TransactionAbortedError(
+          'The transaction was rolled back instead of committed, because a query in it failed. ' +
+            'Wrap a query that is allowed to fail in a nested postgres.transaction().',
+          { cause: txConnection.abortError },
+        );
+      }
       txConnection.isCommitted = true;
       txContext.isCommitted = true;
       return result;
     } catch (error) {
+      if (isFinished) {
+        throw error;
+      }
       try {
         await txConnection.waitForIdle();
         await txConnection.query('ROLLBACK');
-        txConnection.isRolledBack = true;
-        txContext.isRolledBack = true;
+        markRolledBack();
       } catch (rollbackError) {
+        // The transaction may still be open, and the next user of the
+        // connection would then run inside of it.
+        destroyClient = true;
         throw createTransactionCleanupError(
           'Transaction failed and rollback also failed.',
           error,
@@ -431,7 +559,7 @@ export function createPostgres({
       /* c8 ignore next 2*/
     } finally {
       txConnection.isReleased = true;
-      client.release();
+      release(destroyClient);
     }
   }
 
@@ -478,15 +606,12 @@ export function createPostgres({
     connectionString: string,
     fn: () => Promise<T> | T,
   ): Promise<T> {
-    const pool = new pg.Pool({ connectionString, ...postgresOptions });
-    pool.on('error', (error) => {
-      onError?.(error, pool);
-    });
+    const pool = buildPool(connectionString);
 
     try {
       return await poolStorage.run(pool, fn);
     } finally {
-      await pool.end();
+      await endPool(pool);
     }
   }
 
@@ -509,7 +634,8 @@ export function createPostgres({
   /**
    * Run a callback within a PostgreSQL session-level advisory lock.
    * The lock is acquired on a dedicated connection and released when the callback
-   * completes, throws, or the lock connection is closed.
+   * completes, throws, or the lock connection is closed. Lock connections come
+   * from a separate pool, so they do not use up the pool that runs the queries.
    *
    * This helper is not transaction-scoped. If called inside `postgres.transaction()`,
    * the advisory lock is still acquired on a separate session and is released when
@@ -527,7 +653,8 @@ export function createPostgres({
   /**
    * Run a callback within a PostgreSQL session-level advisory lock.
    * The lock is acquired on a dedicated connection and released when the callback
-   * completes, throws, or the lock connection is closed.
+   * completes, throws, or the lock connection is closed. Lock connections come
+   * from a separate pool, so they do not use up the pool that runs the queries.
    *
    * This helper is not transaction-scoped. If called inside `postgres.transaction()`,
    * the advisory lock is still acquired on a separate session and is released when
@@ -582,41 +709,36 @@ export function createPostgres({
     }
 
     // Use a dedicated connection for advisory locks to ensure they work across the pool
-    const client = await getCurrentPool().connect();
-    let destroyClient = false;
+    const { client, release } = await checkout(getLockPool());
+    // Destroy the session unless we know that it does not hold the lock, so
+    // PostgreSQL releases a lock that may still be held.
+    let destroyClient = true;
     try {
       if (timeout && timeout > 0) {
         // Use polling with pg_try_advisory_lock for timeout scenarios
-        const startTime = Date.now();
-        let lockAcquired = false;
+        const deadline = Date.now() + timeout;
 
-        while (Date.now() - startTime < timeout) {
+        for (;;) {
           const result = await client.query('SELECT pg_try_advisory_lock($1)', [
             numericLockId,
           ]);
 
           if (result.rows[0].pg_try_advisory_lock) {
-            lockAcquired = true;
             break;
           }
 
-          // Wait before trying again
-          await new Promise((resolve) => setTimeout(resolve, retryInterval));
-        }
-
-        // Final attempt to acquire the lock
-        /* v8 ignore next -- @preserve */
-        if (!lockAcquired) {
-          const finalResult = await client.query(
-            'SELECT pg_try_advisory_lock($1)',
-            [numericLockId],
-          );
-
-          if (!finalResult.rows[0].pg_try_advisory_lock) {
+          const remaining = deadline - Date.now();
+          if (remaining <= 0) {
+            destroyClient = false;
             throw new Error(
               `Advisory lock timeout: failed to acquire lock ${numericLockId} within ${timeout}ms`,
             );
           }
+
+          // Wait before trying again, but not past the deadline
+          await new Promise((resolve) =>
+            setTimeout(resolve, Math.min(retryInterval, remaining)),
+          );
         }
       } else {
         // Use blocking lock for no-timeout scenarios
@@ -630,13 +752,13 @@ export function createPostgres({
         // Always release the lock, even if the callback throws an error
         try {
           await client.query('SELECT pg_advisory_unlock($1)', [numericLockId]);
+          destroyClient = false;
         } catch {
-          // Destroy the session so PostgreSQL releases any lock it may still hold.
-          destroyClient = true;
+          // Keep the result of the callback. The session is destroyed instead.
         }
       }
     } finally {
-      client.release(destroyClient);
+      release(destroyClient);
     }
   }
 
@@ -654,10 +776,9 @@ export function createPostgres({
     getCurrentTransaction,
     connectionString: url,
     async end() {
-      for (const pool of pools.values()) {
-        await pool.end();
-      }
+      const openPools = [...pools.values()];
       pools.clear();
+      await Promise.all(openPools.map(endPool));
     },
   };
 }
