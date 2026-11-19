@@ -1,7 +1,12 @@
 import { promises as fs } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 
-import { type Type, type Table } from 'pg-structure';
+import {
+  type Column,
+  type EnumType,
+  type Table,
+  type Type,
+} from 'pg-structure';
 import { pgStructure } from 'pg-structure/dist/main.js';
 
 export interface GenerateDatabaseTypesOptions {
@@ -12,86 +17,121 @@ export interface GenerateDatabaseTypesOptions {
   includeTables?: string[];
 }
 
-/**
- * Converts PostgreSQL data type to TypeScript type
- */
-function pgTypeToTsType(pgType: Type, isNullable: boolean): string {
-  const nullableSuffix = isNullable ? ' | null' : '';
+// What `pg` returns for each type with its default parsers.
+const TS_TYPES: Record<string, string> = {
+  uuid: 'string',
+  text: 'string',
+  varchar: 'string',
+  char: 'string',
+  bpchar: 'string',
+  character: 'string',
+  'character varying': 'string',
+  name: 'string',
+  citext: 'string',
+  xml: 'string',
+  integer: 'number',
+  int: 'number',
+  int2: 'number',
+  int4: 'number',
+  serial: 'number',
+  smallint: 'number',
+  oid: 'number',
+  // 64 bit integers and decimals do not fit in a JavaScript number
+  int8: 'string',
+  bigint: 'string',
+  bigserial: 'string',
+  decimal: 'string',
+  numeric: 'string',
+  money: 'string',
+  real: 'number',
+  'double precision': 'number',
+  float: 'number',
+  float4: 'number',
+  float8: 'number',
+  boolean: 'boolean',
+  bool: 'boolean',
+  timestamp: 'Date',
+  'timestamp without time zone': 'Date',
+  'timestamp with time zone': 'Date',
+  timestamptz: 'Date',
+  date: 'Date',
+  time: 'string',
+  'time without time zone': 'string',
+  'time with time zone': 'string',
+  timetz: 'string',
+  json: 'Record<string, any>',
+  jsonb: 'Record<string, any>',
+  bytea: 'Buffer',
+  inet: 'string',
+  cidr: 'string',
+  macaddr: 'string',
+  bit: 'string',
+  'bit varying': 'string',
+};
 
-  /* v8 ignore next -- @preserve */
-  switch (pgType.name.toLowerCase()) {
-    case 'uuid':
-      return `string${nullableSuffix}`;
-    case 'text':
-    case 'varchar':
-    case 'char':
-    case 'character varying':
-      return `string${nullableSuffix}`;
-    case 'integer':
-    case 'int':
-    case 'int2':
-    case 'int4':
-    case 'int8':
-    case 'serial':
-    case 'smallint':
-      return `number${nullableSuffix}`;
-    case 'bigint':
-    case 'bigserial':
-    case 'decimal':
-    case 'numeric':
-      return `string${nullableSuffix}`;
-    /* c8 ignore next 1 */
-    case 'real':
-    case 'double precision':
-    case 'float':
-    case 'float4':
-    case 'float8':
-      return `number${nullableSuffix}`;
-    case 'boolean':
-    case 'bool':
-      return `boolean${nullableSuffix}`;
-    /* c8 ignore next 1 */
-    case 'timestamp':
-    case 'timestamp with time zone':
-    case 'timestamptz':
-      return `Date${nullableSuffix}`;
-    case 'date':
-      return `Date${nullableSuffix}`;
-    /* c8 ignore next 1 */
-    case 'time':
-    case 'time with time zone':
-      return `string${nullableSuffix}`;
-    case 'json':
-    case 'jsonb':
-      return `Record<string, any>${nullableSuffix}`;
-    case 'bytea':
-      return `Buffer${nullableSuffix}`;
-    case 'inet':
-    case 'cidr':
-      return `string${nullableSuffix}`;
-    /* v8 ignore next -- @preserve */
-    case 'array':
-      /* v8 ignore next -- @preserve */
-      return `any[]${nullableSuffix}`;
-    /* v8 ignore next -- @preserve */
-    default:
-      /* v8 ignore next -- @preserve */
-      return `any${nullableSuffix}`;
+// Arrays that `pg` parses in another way than a single value. Decimals become
+// numbers, and a type without an array parser comes back as one string.
+const ARRAY_ELEMENT_TYPES: Record<string, string | undefined> = {
+  numeric: 'number',
+  decimal: 'number',
+  name: undefined,
+  citext: undefined,
+  xml: undefined,
+  bit: undefined,
+  'bit varying': undefined,
+};
+
+const isEnumType = (type: Type): type is EnumType =>
+  Array.isArray((type as EnumType).values);
+
+/**
+ * Converts the PostgreSQL type of a column to a TypeScript type
+ */
+function columnToTsType(column: Column): string {
+  const typeName = column.type.name.toLowerCase();
+  let tsType: string | undefined = TS_TYPES[typeName];
+
+  if (column.arrayDimension > 0) {
+    const elementType =
+      typeName in ARRAY_ELEMENT_TYPES ? ARRAY_ELEMENT_TYPES[typeName] : tsType;
+    tsType =
+      elementType && `${elementType}${'[]'.repeat(column.arrayDimension)}`;
+  } else if (isEnumType(column.type)) {
+    tsType = column.type.values
+      .map((value) => JSON.stringify(value))
+      .join(' | ');
   }
+
+  return `${tsType || 'any'}${column.notNull ? '' : ' | null'}`;
 }
+
+/**
+ * Table and column names can be any string in PostgreSQL.
+ */
+const toPropertyName = (name: string) =>
+  /^[A-Za-z_$][\w$]*$/.test(name) ? name : JSON.stringify(name);
+
+function toInterfaceName(tableName: string) {
+  const name = tableName.replace(/[^\w$]/g, '_');
+  const interfaceName = name.charAt(0).toUpperCase() + name.slice(1);
+  return /^\d/.test(interfaceName) ? `_${interfaceName}` : interfaceName;
+}
+
+const toComment = (text: string) => text.replaceAll('*/', '*\\/');
 
 /**
  * Generates TypeScript interface for a table
  */
-function generateTableInterface(table: Table, tableName: string): string {
-  const interfaceName = tableName.charAt(0).toUpperCase() + tableName.slice(1);
+function generateTableInterface(table: Table): string {
+  const interfaceName = toInterfaceName(table.name);
   let interfaceCode = `\n/**\n * ${interfaceName} table interface\n */\nexport interface ${interfaceName} {\n`;
 
   for (const column of table.columns) {
-    const tsType = pgTypeToTsType(column.type, !column.notNull);
-    /* v8 ignore next -- @preserve */
-    const comment = column.comment ? ` /** ${column.comment} */` : '';
-    interfaceCode += `  /** ${column.name} */\n  ${column.name}: ${tsType};${comment}\n`;
+    const tsType = columnToTsType(column);
+    const comment = column.comment
+      ? ` /** ${toComment(column.comment)} */`
+      : '';
+    interfaceCode += `  /** ${toComment(column.name)} */\n  ${toPropertyName(column.name)}: ${tsType};${comment}\n`;
   }
 
   interfaceCode += '}\n';
@@ -132,16 +172,14 @@ export async function generateDatabaseTypes(
 
   // Generate table interfaces
   for (const table of filteredTables) {
-    output += generateTableInterface(table, table.name);
+    output += generateTableInterface(table);
   }
 
   // Generate DB interface
   output +=
     '\n/**\n * Database schema interface\n * Maps table names to their respective interfaces\n */\nexport interface DB {\n';
   for (const table of filteredTables) {
-    const interfaceName =
-      table.name.charAt(0).toUpperCase() + table.name.slice(1);
-    output += `  ${table.name}: ${interfaceName};\n`;
+    output += `  ${toPropertyName(table.name)}: ${toInterfaceName(table.name)};\n`;
   }
   output += '}\n';
 

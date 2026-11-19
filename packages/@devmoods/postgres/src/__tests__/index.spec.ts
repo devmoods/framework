@@ -27,6 +27,7 @@ test('exports', () => {
     'sql',
     'SqlStatement',
     'Transaction',
+    'TransactionAbortedError',
     'TransactionCleanupError',
     'TransactionFinishedError',
     'transactionStorage',

@@ -1,6 +1,7 @@
 /* c8 ignore start */
 import * as crypto from 'node:crypto';
 
+import { config } from '@devmoods/config';
 import { type TestProject } from 'vitest/node';
 
 import { Migrator } from '../migrate.js';
@@ -29,16 +30,19 @@ export async function setupTestTemplate(
   await admin.query(`CREATE DATABASE ${dbName}`);
   await migrate(admin);
 
-  const testPostgres = createPostgres({
-    url: `postgresql://localhost:5432/${dbName}`,
-  });
+  // The template lives on the same server as the admin connection.
+  const url = new URL(config.POSTGRES_URL || 'postgresql://localhost:5432');
+  url.pathname = `/${dbName}`;
+  const connectionString = url.toString();
+
+  const testPostgres = createPostgres({ url: connectionString });
 
   if (migrateTestDb) {
     await migrate(testPostgres);
   }
   await testPostgres.end();
 
-  project.provide('connectionString', `postgresql://localhost:5432/${dbName}`);
+  project.provide('connectionString', connectionString);
 
   return async function teardown() {
     await admin.query(`DROP DATABASE IF EXISTS ${dbName}`);

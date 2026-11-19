@@ -6,6 +6,8 @@ import { Command } from 'commander';
 import { createTestPostgres } from './utils.js';
 
 import { asCli, Migrator } from '../migrate.js';
+import { PostgresError } from '../postgres.js';
+import { sql } from '../sql.js';
 
 const defaultPathToMigrations = path.resolve(
   process.cwd(),
@@ -126,6 +128,122 @@ test('migrate.run', async () => {
   // No-op when running two many downs
   version = await migrator.runMigrations('down');
   expect(version).toEqual(0);
+});
+
+test('migrate reads the current version from the newest row', async () => {
+  await using handle = await createTestPostgres();
+  const { postgres } = handle;
+
+  const migrator = new Migrator({
+    postgres,
+    pathToMigrations: defaultPathToMigrations,
+  });
+  await migrator.init();
+
+  // Fast migrations finish within the same millisecond, and the clocks of
+  // two machines are never the same, so `run_at` says nothing about the order.
+  const runAt = new Date();
+  const earlier = new Date(runAt.getTime() - 60_000);
+  await postgres.query(
+    sql`INSERT INTO migrations (version, run_at) VALUES (1, ${runAt}), (2, ${runAt}), (3, ${runAt}), (4, ${earlier})`,
+  );
+
+  expect(await migrator.getCurrentVersion()).toEqual(4);
+});
+
+test('migrate only reads markers that are on a line of their own', async () => {
+  await using directory = await fs.mkdtempDisposable('migrations');
+  const migrator = new Migrator({ pathToMigrations: directory.path });
+
+  const read = async (content: string) => {
+    const filename = path.join(directory.path, '1_test.sql');
+    await fs.writeFile(filename, content);
+    const migration = await migrator.readMigrationFile(filename);
+    return {
+      useTransaction: migration.useTransaction,
+      up: migration.up(vi.fn()),
+      down: migration.down(vi.fn()),
+    };
+  };
+
+  // The words are also used in comments and in SQL
+  const up = [
+    'CREATE TABLE a (id int);',
+    '-- We can rollback this later, and need no transaction tricks for it',
+    'SAVEPOINT before_b;',
+    'CREATE TABLE b (id int);',
+    'ROLLBACK TO SAVEPOINT before_b;',
+    "INSERT INTO a_log (message) VALUES ('no transaction -- rollback -- here');",
+  ].join('\n');
+
+  expect(await read(`${up}\n\n-- ROLLBACK --\n\nDROP TABLE a;\n`)).toEqual({
+    useTransaction: true,
+    up,
+    down: 'DROP TABLE a;',
+  });
+
+  expect(await read(`${up}\n`)).toEqual({
+    useTransaction: true,
+    up,
+    down: '',
+  });
+
+  for (const [noTransaction, rollback] of [
+    ['-- NO TRANSACTION --', '-- ROLLBACK --'],
+    ['--no transaction', '--rollback'],
+    ['  -- NOTRANSACTION --  ', '---- Rollback ----'],
+    ['NO TRANSACTION', 'ROLLBACK'],
+  ]) {
+    // Windows line endings
+    for (const newline of ['\n', '\r\n']) {
+      expect(
+        await read(
+          [noTransaction, 'SELECT 1;', rollback, 'SELECT 2;', ''].join(newline),
+        ),
+      ).toEqual({
+        useTransaction: false,
+        up: `${noTransaction.trimStart()}${newline}SELECT 1;`,
+        down: 'SELECT 2;',
+      });
+    }
+  }
+});
+
+test('migrate passes values to the query, and keeps the error of a failed migration', async () => {
+  await using handle = await createTestPostgres();
+  const { postgres } = handle;
+
+  const migrator = new Migrator({
+    postgres,
+    pathToMigrations: defaultPathToMigrations,
+    verbose: false,
+  });
+
+  const results: unknown[] = [];
+  await migrator.migrate(
+    {
+      async up(query) {
+        results.push(await query('SELECT $1::int AS n', [1]));
+        results.push(await query(sql`SELECT ${2}::int AS n`));
+      },
+      down() {},
+    },
+    'up',
+  );
+  expect(results).toEqual([
+    expect.objectContaining({ rows: [{ n: 1 }] }),
+    expect.objectContaining({ rows: [{ n: 2 }] }),
+  ]);
+
+  await expect(
+    migrator.migrate({ up() {}, down: () => 'DROP TABLE missing' }, 'down'),
+  ).rejects.toSatisfy((error) => {
+    expect(error).toMatchObject({
+      message: 'Migration failed: table "missing" does not exist',
+      cause: expect.any(PostgresError),
+    });
+    return true;
+  });
 });
 
 test('migrate.create', async () => {

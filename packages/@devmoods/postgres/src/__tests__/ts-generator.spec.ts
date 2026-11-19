@@ -84,3 +84,87 @@ test('generateDatabaseTypes limits output to includeTables', async () => {
   expect(output).not.toContain('Other_table');
   expect(output).not.toContain('other_table:');
 });
+
+test('generateDatabaseTypes maps arrays, enums and unusual names', async () => {
+  await using handle = await createTestPostgres();
+  const { postgres } = handle;
+
+  await postgres.query(`CREATE TYPE mood AS ENUM ('sad', 'it''s "ok"')`);
+  await postgres.query(
+    sql`CREATE TABLE "2 odd-names" (
+      tags text[] not null,
+      matrix integer[][],
+      big_ids bigint[],
+      prices numeric(10, 2)[],
+      documents xml[],
+      mood mood not null,
+      moods mood[],
+      code char(3),
+      plain_timestamp timestamp,
+      plain_time time,
+      duration interval,
+      "order-by" integer,
+      "select" integer
+    )`,
+  );
+  await postgres.query(
+    `COMMENT ON COLUMN "2 odd-names".code IS 'Ends the comment */ early'`,
+  );
+
+  await using outputDir = await fs.mkdtempDisposable('generated');
+  const outputPath = `${outputDir.path}/types.ts`;
+
+  await generateDatabaseTypes({
+    outputPath,
+    connectionString: postgres.connectionString,
+  });
+
+  expect(await fs.readFile(outputPath, 'utf-8')).toMatchInlineSnapshot(`
+    "/**
+     * TypeScript definitions for database tables
+     * Auto-generated from database schema
+     */
+
+
+    /**
+     * _2_odd_names table interface
+     */
+    export interface _2_odd_names {
+      /** tags */
+      tags: string[];
+      /** matrix */
+      matrix: number[][] | null;
+      /** big_ids */
+      big_ids: string[] | null;
+      /** prices */
+      prices: number[] | null;
+      /** documents */
+      documents: any | null;
+      /** mood */
+      mood: "sad" | "it's \\\\\\"ok\\\\\\"";
+      /** moods */
+      moods: any | null;
+      /** code */
+      code: string | null; /** Ends the comment *\\/ early */
+      /** plain_timestamp */
+      plain_timestamp: Date | null;
+      /** plain_time */
+      plain_time: string | null;
+      /** duration */
+      duration: any | null;
+      /** order-by */
+      "order-by": number | null;
+      /** select */
+      select: number | null;
+    }
+
+    /**
+     * Database schema interface
+     * Maps table names to their respective interfaces
+     */
+    export interface DB {
+      "2 odd-names": _2_odd_names;
+    }
+    "
+  `);
+});
