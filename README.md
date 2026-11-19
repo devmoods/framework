@@ -235,16 +235,22 @@ to avoid enforcing independent old and new quotas during a rolling deployment.
 `impress()` and `createExpressServer()` set Express' `trust proxy` from the
 `trustProxy` option. The default, `DEFAULT_TRUST_PROXY`, is
 `'loopback, uniquelocal'`: it trusts loopback and private addresses. `req.ip`
-is then the first public address in `X-Forwarded-For`, counted from the right,
-like the client address Cloudflare appends. This works behind nginx on the same
-server, with or without a load balancer in TCP mode on a private network in
-between. If the load balancer adds an address of its own, like in HTTP mode, or
-when nginx sets `$remote_addr` from PROXY protocol, `req.ip` is the Cloudflare
-edge address instead.
-Clients that can reach a proxy without going through Cloudflare can still write
-`X-Forwarded-For` themselves.
+is then the first public address in `X-Forwarded-For`, counted from the right.
 
-If a proxy with a public address connects to the app, add its ranges:
+Behind Cloudflare and nginx on the same server, that is the client address,
+but only when:
+
+- nginx sets `$remote_addr` to the client, with `set_real_ip_from` for the
+  Cloudflare ranges and `real_ip_header CF-Connecting-IP`. Without it, nginx
+  appends the Cloudflare edge, and `req.ip` is the edge.
+- All traffic comes through Cloudflare. A firewall that only lets Cloudflare
+  in does this. Clients that reach nginx or a load balancer directly can write
+  `X-Forwarded-For` themselves.
+- A load balancer on a private network in between runs in TCP mode. If it adds
+  an address of its own, like in HTTP mode, or when nginx sets `$remote_addr`
+  from PROXY protocol, `req.ip` is the Cloudflare edge.
+
+If a proxy with a public address shows up in the chain, add its ranges:
 
 ```ts
 const app = impress({
@@ -255,9 +261,10 @@ const app = impress({
 **Migration:** the default was `true`. That trusts all of `X-Forwarded-For`, so
 clients could pick their own `req.ip` and get past the rate limiter. Apps where
 a proxy with a public address connects straight to the app now see that proxy's
-address in `req.ip`, and `req.secure` is false. Pass the proxy's ranges or a hop
-count in `trustProxy`. `trustProxy: true` gives the old behaviour back, but it
-can be spoofed.
+address in `req.ip`, and `req.secure` is false. Pass the proxy's ranges in
+`trustProxy`. A hop count works too, but only when no client can reach the app
+through fewer proxies than that; else clients can pick their own `req.ip`.
+`trustProxy: true` gives the old behaviour back, but it can be spoofed.
 
 ## Server-side rendering
 
