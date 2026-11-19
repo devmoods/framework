@@ -150,9 +150,9 @@ export interface ExpressServerOptions {
    * Express' `trust proxy`. The default, `DEFAULT_TRUST_PROXY`, trusts
    * loopback and private addresses, so `req.ip` is the first public address
    * in X-Forwarded-For, counted from the right. Behind Cloudflare, that is the
-   * client only when all traffic comes through Cloudflare, nginx sets the
-   * client from CF-Connecting-IP, and a load balancer in between runs in TCP
-   * mode. See "Client IP" in the README. If a proxy with a public address is
+   * client only when all traffic comes through Cloudflare, a load balancer
+   * in between runs in TCP mode, and without one, nginx sets the client from
+   * CF-Connecting-IP. See "Client IP" in the README. If a proxy with a public address is
    * in the chain, add its ranges here. `true` trusts all of X-Forwarded-For,
    * so clients can pick their own `req.ip`.
    */
