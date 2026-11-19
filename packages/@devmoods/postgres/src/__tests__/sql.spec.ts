@@ -202,4 +202,47 @@ test('sql.raw("NULL")', () => {
 
 test('joinStatements', () => {
   expect(joinStatements([], ',').text).toEqual('');
+
+  const statements = [sql`a = ${1}`, sql`b = ${2}`];
+  const joined = joinStatements(statements, ' AND ');
+  expect(joined.text).toEqual('a = $1 AND b = $2');
+  expect(joined.values).toEqual([1, 2]);
+});
+
+test('joinStatements never returns one of the statements it was given', () => {
+  const statement = sql`a = ${1}`;
+  const joined = joinStatements([statement], ' AND ');
+
+  joined.append(sql` OR b = ${2}`);
+
+  expect(joined.text).toEqual('a = $1 OR b = $2');
+  expect(statement.text).toEqual('a = $1');
+  expect(statement.values).toEqual([1]);
+});
+
+test('sql.spreadInsert handles as many rows as postgres has parameters for', () => {
+  // Postgres allows 65535 parameters in a statement
+  const rows = Array.from({ length: 30_000 }, (_, i) => ({ a: i, b: `${i}` }));
+  const statement = sql`INSERT INTO items ${sql.spreadInsert(rows)} RETURNING *`;
+
+  expect(statement.values.length).toEqual(60_000);
+  expect(statement.values.slice(-2)).toEqual([29_999, '29999']);
+  expect(
+    statement.text.startsWith(
+      'INSERT INTO items ("a", "b") VALUES ($1, $2), ($3, $4)',
+    ),
+  ).toEqual(true);
+  expect(statement.text.endsWith(', ($59999, $60000) RETURNING *')).toEqual(
+    true,
+  );
+
+  // Appending a long statement must work as well
+  expect(sql`WITH new_items AS (`.append(statement).values.length).toEqual(
+    60_000,
+  );
+});
+
+test('formatSql returns the statement as it is when it can not be parsed', () => {
+  expect(formatSql('SELECT (1')).toEqual('SELECT (1');
+  expect(formatSql(sql`SELECT ${1})`)).toEqual('SELECT $1)');
 });

@@ -12,8 +12,20 @@ class RawSql {
 
 const isRaw = (value: unknown): value is RawSql => value instanceof RawSql;
 
+type StringAndValue = [string, unknown | undefined];
+
+/**
+ * `target.push(...source)` puts every element on the call stack, and throws
+ * a RangeError for the long statements a bulk insert makes.
+ */
+function pushAll(target: StringAndValue[], source: StringAndValue[]) {
+  for (let i = 0; i < source.length; i++) {
+    target.push(source[i]!);
+  }
+}
+
 export class SqlStatement {
-  stringsAndValues: [string, unknown | undefined][];
+  stringsAndValues: StringAndValue[];
   #valuesCache: unknown[] | null = null;
   #textCache: string | null = null;
 
@@ -31,8 +43,7 @@ export class SqlStatement {
         this.stringsAndValues.push([string + value.name, undefined]);
       } else if (value instanceof SqlStatement) {
         this.stringsAndValues.push([string, undefined]);
-        // Use spread operator - it's actually faster for small arrays
-        this.stringsAndValues.push(...value.stringsAndValues);
+        pushAll(this.stringsAndValues, value.stringsAndValues);
       } else {
         this.stringsAndValues.push([string, value]);
       }
@@ -41,7 +52,7 @@ export class SqlStatement {
 
   append(statement: SqlStatement | string) {
     if (statement instanceof SqlStatement) {
-      this.stringsAndValues.push(...statement.stringsAndValues);
+      pushAll(this.stringsAndValues, statement.stringsAndValues);
     } else {
       this.stringsAndValues.push([statement, undefined]);
     }
@@ -206,19 +217,13 @@ sql.spreadUpdate = spreadUpdate;
 sql.spreadInsert = spreadInsert;
 
 export function joinStatements(statements: SqlStatement[], separator: string) {
-  if (statements.length === 0) {
-    return sql``;
-  }
-
-  if (statements.length === 1) {
-    return statements[0];
-  }
-
+  // Always a new statement, so appending to the result never changes an input.
   const statement = sql``;
-  statement.append(statements[0]);
 
-  for (let i = 1; i < statements.length; i++) {
-    statement.append(separator);
+  for (let i = 0; i < statements.length; i++) {
+    if (i > 0) {
+      statement.append(separator);
+    }
     statement.append(statements[i]);
   }
 
@@ -227,13 +232,20 @@ export function joinStatements(statements: SqlStatement[], separator: string) {
 
 /**
  * Returns a pretty-printed SQL statement.
+ *
+ * The statement is returned as it is when the formatter can not parse it.
+ * It is used for logging, where a strange query must never be an error.
  */
 export const formatSql = (statement: SqlStatement | string) => {
   const value = statement instanceof SqlStatement ? statement.text : statement;
-  return format(value, {
-    language: 'postgresql',
-    keywordCase: 'upper',
-    tabWidth: 2,
-    useTabs: false,
-  });
+  try {
+    return format(value, {
+      language: 'postgresql',
+      keywordCase: 'upper',
+      tabWidth: 2,
+      useTabs: false,
+    });
+  } catch {
+    return value;
+  }
 };
