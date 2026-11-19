@@ -77,7 +77,6 @@ export async function createServer(enableVite: boolean = true) {
   };
 
   const app = impress({
-    trustProxy: true,
     onStart,
     beforeShutdown,
     onShutdown,

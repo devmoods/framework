@@ -24,7 +24,47 @@ test('impress()', async () => {
   await app.start();
   await app.stop();
 
-  expect(app.get('trust proxy')).toEqual(true);
+  expect(app.get('trust proxy')).toEqual('loopback, uniquelocal');
+});
+
+describe('req.ip with the default trust proxy', () => {
+  const app = impress();
+  app.get('/ip', (req, res) => {
+    res.json({ ip: req.ip });
+  });
+
+  async function ipFor(forwardedFor?: string) {
+    const server = http.createServer(app).listen(0);
+    try {
+      const { port } = server.address() as AddressInfo;
+      const response = await fetch(`http://127.0.0.1:${port}/ip`, {
+        headers: forwardedFor ? { 'x-forwarded-for': forwardedFor } : {},
+      });
+      const { ip } = (await response.json()) as { ip: string };
+      return ip;
+    } finally {
+      server.close();
+    }
+  }
+
+  test('no proxy', async () => {
+    expect(await ipFor()).toMatch(/127\.0\.0\.1|::1/);
+  });
+
+  // Cloudflare appends the client to X-Forwarded-For, and nginx appends
+  // $remote_addr, which the realip module sets from CF-Connecting-IP
+  test('Cloudflare -> nginx', async () => {
+    expect(await ipFor('6.6.6.6, 1.2.3.4, 1.2.3.4')).toEqual('1.2.3.4');
+  });
+
+  // Here nginx sees the load balancer's private address, not Cloudflare's
+  test('Cloudflare -> load balancer -> nginx', async () => {
+    expect(await ipFor('6.6.6.6, 1.2.3.4, 10.0.0.2')).toEqual('1.2.3.4');
+  });
+
+  test('a fake private address does not help', async () => {
+    expect(await ipFor('10.0.0.9, 1.2.3.4, 10.0.0.2')).toEqual('1.2.3.4');
+  });
 });
 
 test.each([true, false])('impress() options', async (trustProxy) => {

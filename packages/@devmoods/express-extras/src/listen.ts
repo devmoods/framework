@@ -146,6 +146,14 @@ export function stoppable(server: Server, gracePeriodMs: number = Infinity) {
 }
 
 export interface ExpressServerOptions {
+  /**
+   * Express' `trust proxy`. The default trusts loopback and private
+   * addresses, so `req.ip` is the first public address in X-Forwarded-For,
+   * counted from the right: the one Cloudflare added. Works behind nginx on
+   * the same server, with or without a load balancer on a private network in
+   * front. `true` trusts all of X-Forwarded-For, so clients can pick their
+   * own `req.ip`.
+   */
   trustProxy?: boolean | number | string;
   onStart?(): Promise<void> | void;
   onShutdown?(): Promise<void> | void;
@@ -163,6 +171,8 @@ export interface EnhancedApplication extends Application {
   server: Server;
 }
 
+export const DEFAULT_TRUST_PROXY = 'loopback, uniquelocal';
+
 export const impress = (options: ExpressServerOptions = {}) => {
   return createExpressServer(express(), options);
 };
@@ -177,7 +187,7 @@ export function createExpressServer(
     options.gracePeriodMs ?? config.GRACE_PERIOD_MS,
   );
 
-  const trustProxy = options.trustProxy ?? true;
+  const trustProxy = options.trustProxy ?? DEFAULT_TRUST_PROXY;
   if (trustProxy) {
     app.set('trust proxy', trustProxy);
   }
