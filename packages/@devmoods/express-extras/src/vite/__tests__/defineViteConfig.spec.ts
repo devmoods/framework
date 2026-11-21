@@ -28,18 +28,14 @@ test('getAllowedHosts allows the project folder and its subdomains', () => {
     '.myapp.test',
     '.ts.net',
   ]);
-  expect(defineViteConfig({ ssr: true }).server?.allowedHosts).toEqual(
-    getAllowedHosts(),
-  );
 });
 
-test('getAllowedHosts allows tailnet hosts in both ssr and non-ssr', () => {
-  expect(defineViteConfig({ ssr: true }).server?.allowedHosts).toContain(
-    '.ts.net',
-  );
-  expect(defineViteConfig({ ssr: false }).server?.allowedHosts).toContain(
-    '.ts.net',
-  );
+test('getAllowedHosts is used in both ssr and non-ssr', () => {
+  for (const ssr of [true, false]) {
+    expect(defineViteConfig({ ssr }).server?.allowedHosts).toEqual(
+      getAllowedHosts(),
+    );
+  }
 });
 
 test('getAllowedHosts uses the project folder in a git worktree', () => {
