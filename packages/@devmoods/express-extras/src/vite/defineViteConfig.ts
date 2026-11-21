@@ -18,6 +18,9 @@ const require = createRequire(import.meta.url);
  * folder as `<project>.local` and `<project>.test` (puma-dev), and all
  * subdomains of them. In a git worktree under `<project>/.worktrees/<name>`
  * the project folder is used, so `<name>.<project>.local` works too.
+ *
+ * Tailnet hosts (`<machine>.<tailnet>.ts.net`) are allowed as well, so an
+ * app shared with `tailscale serve` is not met with "Blocked request".
  */
 export function getAllowedHosts(cwd = process.cwd()) {
   const parts = cwd.split(path.sep);
@@ -33,6 +36,8 @@ export function getAllowedHosts(cwd = process.cwd()) {
     // A leading dot allows the host itself and its subdomains
     `.${project}.local`,
     `.${project}.test`,
+    // Tailscale, like https://machine.tailnet.ts.net:8444
+    '.ts.net',
   ];
 }
 

@@ -26,10 +26,16 @@ test('getAllowedHosts allows the project folder and its subdomains', () => {
     '127.0.0.1',
     '.myapp.local',
     '.myapp.test',
+    '.ts.net',
   ]);
-  expect(defineViteConfig({ ssr: true }).server?.allowedHosts).toEqual(
-    getAllowedHosts(),
-  );
+});
+
+test('getAllowedHosts is used in both ssr and non-ssr', () => {
+  for (const ssr of [true, false]) {
+    expect(defineViteConfig({ ssr }).server?.allowedHosts).toEqual(
+      getAllowedHosts(),
+    );
+  }
 });
 
 test('getAllowedHosts uses the project folder in a git worktree', () => {
