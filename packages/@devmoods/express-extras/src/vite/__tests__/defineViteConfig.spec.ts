@@ -26,9 +26,19 @@ test('getAllowedHosts allows the project folder and its subdomains', () => {
     '127.0.0.1',
     '.myapp.local',
     '.myapp.test',
+    '.ts.net',
   ]);
   expect(defineViteConfig({ ssr: true }).server?.allowedHosts).toEqual(
     getAllowedHosts(),
+  );
+});
+
+test('getAllowedHosts allows tailnet hosts in both ssr and non-ssr', () => {
+  expect(defineViteConfig({ ssr: true }).server?.allowedHosts).toContain(
+    '.ts.net',
+  );
+  expect(defineViteConfig({ ssr: false }).server?.allowedHosts).toContain(
+    '.ts.net',
   );
 });
 
