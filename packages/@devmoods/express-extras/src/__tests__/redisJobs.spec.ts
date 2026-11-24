@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto';
+import { type AddressInfo, createServer, type Socket } from 'node:net';
 
 import { config } from '@devmoods/config';
 
 import { useJobId } from '../context.js';
 import { createJobWorker, createJobs } from '../jobs.js';
+import { getLogger } from '../logger.js';
 import { RedisJobBackend } from '../redis-jobs.js';
 import { createRedis } from '../redis.js';
 
@@ -268,5 +270,182 @@ test('Redis worker stops cleanly when a pending claim fails', async () => {
     await stopped;
   } finally {
     evalSpy.mockRestore();
+  }
+});
+
+describe('when Redis does not answer', () => {
+  const leaseMs = 300;
+  const unresponsive = new RedisJobBackend(redis, {
+    keyPrefix: prefix,
+    leaseMs,
+    stopTimeoutMs: 50,
+  });
+
+  type Eval = typeof redis.eval;
+
+  /** Runs eval number `call` in Redis or not, but never passes on the answer. */
+  function loseAnswer(call: number, { runs }: { runs: boolean }) {
+    const original = redis.eval.bind(redis) as Eval;
+    const lost = Promise.withResolvers<void>();
+    let calls = 0;
+    const spy = vi.spyOn(redis, 'eval').mockImplementation(((...args) => {
+      if (++calls !== call) {
+        return original(...args);
+      }
+      const done = runs ? original(...args) : Promise.resolve();
+      void done.then(() => lost.resolve());
+      return new Promise(() => {});
+    }) as Eval);
+    return { lost: lost.promise, restore: () => spy.mockRestore() };
+  }
+
+  test('stop() gives up on a claim and survives a late error', async () => {
+    const logError = vi.spyOn(getLogger('redis-jobs'), 'error');
+    const claimStarted = Promise.withResolvers<void>();
+    const sockets: Socket[] = [];
+    // Answers the handshake, but never a claim.
+    const server = createServer((socket) => {
+      sockets.push(socket);
+      socket.on('data', (data) => {
+        const text = data.toString();
+        if (text.includes('EVAL')) {
+          claimStarted.resolve();
+          return;
+        }
+        const commands = text.match(/^\*\d+\r$/gm) ?? [];
+        socket.write('+OK\r\n'.repeat(commands.length));
+      });
+    });
+    await new Promise<void>((resolve) =>
+      server.listen(0, '127.0.0.1', resolve),
+    );
+    const { port } = server.address() as AddressInfo;
+    const client = createRedis({ url: `redis://127.0.0.1:${port}` });
+    try {
+      await client.connect();
+      const worker = new RedisJobBackend(client, {
+        stopTimeoutMs: 50,
+      }).createWorker({ queues: ['silent'], jobs: [] });
+      await worker.start();
+      await claimStarted.promise;
+      await worker.stop();
+      expect(logError).toHaveBeenCalledOnce();
+    } finally {
+      // Rejects the claim that never got an answer.
+      client.destroy();
+      sockets.forEach((socket) => socket.destroy());
+      server.close();
+    }
+  });
+
+  test('a claim without an answer is taken again when its lease ends', async () => {
+    const worked = vi.fn();
+    const jobs = createJobs({ queues: ['lost-claim'], backend: unresponsive });
+    const task = jobs.job(async function task() {
+      worked();
+    });
+    await task.delay();
+    const options = { queues: ['lost-claim'], jobs: [task] };
+    const claim = loseAnswer(1, { runs: true });
+    const worker = unresponsive.createWorker(options);
+    await worker.start();
+    await claim.lost;
+    await worker.stop();
+    claim.restore();
+    expect(worked).not.toHaveBeenCalled();
+    expect(await redis.zCard(`${prefix}lost-claim:processing`)).toBe(1);
+
+    const nextWorker = unresponsive.createWorker(options);
+    try {
+      await nextWorker.start();
+      await vi.waitFor(() => expect(worked).toHaveBeenCalledOnce());
+    } finally {
+      await nextWorker.stop();
+    }
+  });
+
+  test.each([
+    { name: 'done', queue: 'lost-done', runs: false, fails: false },
+    { name: 'failed', queue: 'lost-failed', runs: false, fails: true },
+    { name: 'done late', queue: 'lost-late', runs: true, fails: false },
+  ])(
+    'a $name job without an answer is not lost',
+    async ({ queue, runs, fails }) => {
+      const logError = vi.spyOn(getLogger('redis-jobs'), 'error');
+      const worked = vi.fn();
+      const jobs = createJobs({ queues: [queue], backend: unresponsive });
+      const task = jobs.job({ retry: 0 }, async function task() {
+        worked();
+        if (fails) {
+          throw new Error('failed');
+        }
+      });
+      await task.delay();
+      const [payload] = await redis.zRange(`${prefix}${queue}:ready`, 0, -1);
+      const finish = loseAnswer(2, { runs });
+      const worker = unresponsive.createWorker({
+        queues: [queue],
+        jobs: [task],
+      });
+      await worker.start();
+      await finish.lost;
+      await worker.stop();
+      finish.restore();
+
+      expect(logError.mock.calls.map(([, message]) => message)).toEqual([
+        ...(fails ? ['job failed'] : []),
+        'Redis did not confirm that the job ended, it can run again',
+      ]);
+      // Reserved as it was, so it runs again. Not failed or counted as a retry.
+      expect(await redis.zRange(`${prefix}${queue}:processing`, 0, -1)).toEqual(
+        runs ? [] : [payload],
+      );
+      expect(await redis.zCard(`${prefix}${queue}:scheduled`)).toBe(0);
+      expect(await redis.zCard(`${prefix}${queue}:failed`)).toBe(0);
+      expect(worked).toHaveBeenCalledOnce();
+    },
+  );
+
+  test('stop() waits for a job that runs longer than the limit', async () => {
+    const jobs = createJobs({ queues: ['slow'], backend: unresponsive });
+    const started = Promise.withResolvers<void>();
+    const finished = vi.fn();
+    const slow = jobs.job(async function slow() {
+      started.resolve();
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      finished();
+    });
+    await slow.delay();
+    const worker = unresponsive.createWorker({
+      queues: ['slow'],
+      jobs: [slow],
+    });
+    await worker.start();
+    await started.promise;
+    await worker.stop();
+    expect(finished).toHaveBeenCalledOnce();
+    expect(await redis.zCard(`${prefix}slow:processing`)).toBe(0);
+  });
+});
+
+test('Redis worker retries a job when finish fails', async () => {
+  const jobs = createJobs({ queues: ['finish-error'], backend });
+  const evalSpy = vi.spyOn(redis, 'eval');
+  const task = jobs.job({ retry: 0 }, async function task() {
+    evalSpy.mockRejectedValueOnce(new Error('transient'));
+  });
+  await task.delay();
+  const worker = await createJobWorker({
+    backend,
+    queues: ['finish-error'],
+    jobs: [task],
+  });
+  try {
+    await worker.start();
+    await vi.waitFor(async () => {
+      expect(await redis.zCard(`${prefix}finish-error:failed`)).toBe(1);
+    });
+  } finally {
+    await worker.stop();
   }
 });
