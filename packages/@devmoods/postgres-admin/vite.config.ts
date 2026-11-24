@@ -5,6 +5,8 @@ import { mergeConfig, defineConfig } from 'vite';
 
 export default mergeConfig(
   defineViteConfig({
+    // Served under any path the app chooses, so asset paths must be relative
+    base: '',
     ssr: false,
   }),
   defineConfig({
