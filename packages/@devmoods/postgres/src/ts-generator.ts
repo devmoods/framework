@@ -1,6 +1,7 @@
 import { promises as fs } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 
+import { type Client } from 'pg';
 import {
   type Column,
   type EnumType,
@@ -8,6 +9,8 @@ import {
   type Type,
 } from 'pg-structure';
 import { pgStructure } from 'pg-structure/dist/main.js';
+
+import { createPostgres } from './postgres.js';
 
 export interface GenerateDatabaseTypesOptions {
   outputPath: string;
@@ -120,6 +123,29 @@ function toInterfaceName(tableName: string) {
 const toComment = (text: string) => text.replaceAll('*/', '*\\/');
 
 /**
+ * pg-structure runs its queries in parallel on one client, which pg 9 removes.
+ * A pool with one connection runs them one at a time instead.
+ */
+async function readStructure(connectionString: string) {
+  const postgres = createPostgres({
+    url: connectionString,
+    max: 1,
+    printSql: false,
+  });
+  const client = {
+    connect: async () => {},
+    query: postgres.query,
+    // pg-structure does not wait for this, so the pool is ended below.
+    end: async () => {},
+  };
+  try {
+    return await pgStructure(client as unknown as Client);
+  } finally {
+    await postgres.end();
+  }
+}
+
+/**
  * Generates TypeScript interface for a table
  */
 function generateTableInterface(table: Table): string {
@@ -153,7 +179,7 @@ export async function generateDatabaseTypes(
   } = options;
 
   // Connect to database and get schema
-  const db = await pgStructure(connectionString);
+  const db = await readStructure(connectionString);
 
   let output = `/**
  * TypeScript definitions for database tables

@@ -1,7 +1,20 @@
 import { createPostgres, sql } from '@devmoods/express-extras';
-import { expect, test } from 'vitest';
+import { afterAll, expect, test } from 'vitest';
 
 import { getTable, readTables } from '../structure.js';
+
+// Node shows each deprecation once per process, so this covers the whole file.
+const warnings: string[] = [];
+const onWarning = (warning: Error) => warnings.push(warning.message);
+process.on('warning', onWarning);
+
+afterAll(async () => {
+  await new Promise(setImmediate);
+  process.off('warning', onWarning);
+  expect(warnings).not.toContainEqual(
+    expect.stringContaining('client.query()'),
+  );
+});
 
 test('readTables', async () => {
   const tables = await readTables();

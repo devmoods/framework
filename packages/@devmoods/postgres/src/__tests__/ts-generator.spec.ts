@@ -6,6 +6,19 @@ import { createTestPostgres } from './utils.js';
 import { sql } from '../sql.js';
 import { generateDatabaseTypes } from '../ts-generator.js';
 
+// Node shows each deprecation once per process, so this covers the whole file.
+const warnings: string[] = [];
+const onWarning = (warning: Error) => warnings.push(warning.message);
+process.on('warning', onWarning);
+
+afterAll(async () => {
+  await new Promise(setImmediate);
+  process.off('warning', onWarning);
+  expect(warnings).not.toContainEqual(
+    expect.stringContaining('client.query()'),
+  );
+});
+
 test('generateDatabaseTypes', async () => {
   await using handle = await createTestPostgres();
   const { postgres } = handle;
@@ -167,4 +180,17 @@ test('generateDatabaseTypes maps arrays, enums and unusual names', async () => {
     }
     "
   `);
+});
+
+test('generateDatabaseTypes fails when the database does not exist', async () => {
+  await using handle = await createTestPostgres();
+  const url = new URL(handle.postgres.connectionString);
+  url.pathname = '/does_not_exist';
+
+  await expect(
+    generateDatabaseTypes({
+      outputPath: 'unused.ts',
+      connectionString: url.toString(),
+    }),
+  ).rejects.toThrow('database "does_not_exist" does not exist');
 });
