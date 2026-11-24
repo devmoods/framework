@@ -105,6 +105,32 @@ export interface EntityConfig<Context = any> {
     | Promise<void | Record<string, QueryValue>>;
 }
 
+/**
+ * `EntityConfig` with methods, which TypeScript compares less strictly. It
+ * checks `entities` once before it knows what `authorize` returns. `Context`
+ * is `unknown` then, and hooks with a type on their parameter would fail.
+ */
+interface InferableEntityConfig<Context> extends Omit<
+  EntityConfig<Context>,
+  'defaults' | 'beforeWrite'
+> {
+  defaults?(context: Context): Record<string, QueryValue>;
+  beforeWrite?(
+    write: Write<Context>,
+  ):
+    | void
+    | Record<string, QueryValue>
+    | Promise<void | Record<string, QueryValue>>;
+}
+
+/**
+ * The strict check of `entities`, once `Context` is known. An `authorize` that
+ * returns `unknown` looks the same as not known yet, so it is not checked.
+ */
+type CheckEntities<Context> = unknown extends Context
+  ? unknown
+  : { entities: Record<string, EntityConfig<Context>> };
+
 export interface Write<Context = any> {
   spaceId: string;
   op: 'insert' | 'update' | 'delete';
@@ -130,7 +156,7 @@ export interface SpaceChange {
 
 export interface SyncEngineOptions<
   Context,
-  Entities extends Record<string, EntityConfig<Context>>,
+  Entities extends Record<string, InferableEntityConfig<Context>>,
 > {
   postgres: Postgres;
   /**
@@ -291,7 +317,7 @@ const eventSchema = jsonSchema<SyncEvent>({
 
 export function createSyncEngine<
   Context,
-  Entities extends Record<string, EntityConfig<Context>>,
+  Entities extends Record<string, InferableEntityConfig<Context>>,
 >({
   postgres,
   authorize,
@@ -302,7 +328,7 @@ export function createSyncEngine<
   spaceId: spaceIdSchema = stringOfLength('Space ID'),
   pageSize = 500,
   batchSize = 100,
-}: SyncEngineOptions<Context, Entities>) {
+}: SyncEngineOptions<Context, Entities> & CheckEntities<NoInfer<Context>>) {
   const space = sql.identifier(spaceColumn);
   const defaultId = stringOfLength('ID');
 

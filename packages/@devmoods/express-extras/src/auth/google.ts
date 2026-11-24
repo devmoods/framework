@@ -24,6 +24,12 @@ interface GoogleAuthProviderOptions<UserModel = AnyUser> {
   clientSecret?: string;
   redirectUri?: string;
   hostedDomain?: string;
+  /**
+   * Find or make the user to log in. Called before the session is made.
+   * Google has verified `profile.email`. If you connect an account with the
+   * same email that was not verified before, do the same as in `onEmailProved`
+   * of `PasswordlessAuthProvider` first.
+   */
   getOrCreateUserFromUserIdentifier(
     userIdentifier: string,
     profile: GoogleProfile,

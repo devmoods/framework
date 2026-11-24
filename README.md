@@ -232,6 +232,49 @@ Good to know:
   not started its session yet when the password changes, still gets a
   session.
 
+### Unverified accounts
+
+Somebody can sign up with the email of another person and a password, and wait
+for the real owner to log in. If your app has password signup, take the account
+back when the owner proves the address:
+
+```ts
+async function claimAccount(user: User): Promise<void> {
+  if (user.isEmailVerified) {
+    return;
+  }
+  // In this order: no new sessions with the old password, then end the ones
+  // that are there. Verified last, so a failure is done again next time.
+  await updateUser(user.id, { password: '' });
+  await auth.endSessions(user.id);
+  await markUserEmailAsVerified(user.id);
+}
+
+PasswordlessAuthProvider({
+  onEmailProved: claimAccount,
+  // ...
+});
+```
+
+- `PasswordlessAuthProvider` calls `onEmailProved` after the token or OTP is
+  checked and before the session is made, so `endSessions` does not end the
+  new one. The user is loaded again after it.
+- `GoogleAuthProvider` has no such hook. Call `claimAccount` in
+  `getOrCreateUserFromUserIdentifier` when you connect an account that has the
+  same email.
+- A password reset also proves the address. Mark the email as verified in
+  `onPasswordChanged`, after you have saved the password and called
+  `endSessions`, or the next login by email removes the new password.
+- The link for `POST /verify-email` keeps the password and the sessions, and
+  `claimAccount` does nothing after it. Ask the user to confirm that they made
+  the account before you send the request. This is also needed when your app
+  requires email verification.
+- Tokens and codes that are already sent still work when the email of a user
+  changes. Do not change it before the new address is proved, or an old token
+  proves the wrong address.
+
+See `examples/cabins/src/api/auth.ts`.
+
 ## Temporary tokens
 
 `auth.createTemporaryToken(user, { purpose })` makes a token for one thing. It
