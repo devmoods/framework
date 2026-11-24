@@ -165,8 +165,14 @@ Redis worker processes one job at a time, retries failures with exponential
 backoff, and recovers jobs when a worker's reservation expires. Delivery is at
 least once, so handlers should tolerate duplicate execution. Jobs that exhaust
 their retries remain in the queue's `failed` sorted set. The Redis backend
-accepts an optional `keyPrefix` and `leaseMs`; its default prefix is
-`REDIS_KEY_PREFIX` followed by `jobs:`.
+accepts an optional `keyPrefix`, `leaseMs` and `stopTimeoutMs`; its default
+prefix is `REDIS_KEY_PREFIX` followed by `jobs:`.
+
+`worker.stop()` lets the running job finish. If Redis does not answer, it gives
+up on each command after `stopTimeoutMs` (default 5 seconds). A job that was
+claimed or done at that time can run again when its lease ends. `redis.close()`
+also waits for Redis to answer, without a limit. Use `redis.destroy()` after
+`worker.stop()` if the process must exit, and nothing else uses the client.
 
 - Validation of HTTP requests using [Standard Schema](https://github.com/standard-schema/standard-schema), including [`jsonSchema()`](https://json-schema.org/) and [arktype](https://arktype.io/).
 - Logging helpers to write well-formatted contextual JSON logs to `stdout`

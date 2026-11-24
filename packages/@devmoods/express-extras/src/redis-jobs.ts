@@ -50,6 +50,17 @@ export interface RedisJobBackendOptions {
   keyPrefix?: string;
   /** Reservation lifetime in milliseconds. Defaults to 30 seconds. */
   leaseMs?: number;
+  /**
+   * How long a worker that stops waits for Redis to answer a command, in
+   * milliseconds. Does not limit the running job. Defaults to 5 seconds.
+   */
+  stopTimeoutMs?: number;
+}
+
+class NoAnswerError extends Error {
+  constructor() {
+    super('Redis did not answer before the worker stopped');
+  }
 }
 
 /** Persistent, at least once job processing using Redis sorted sets. */
@@ -68,6 +79,11 @@ export class RedisJobBackend implements JobBackend {
 
   private get leaseMs() {
     return this.options.leaseMs ?? 30_000;
+  }
+
+  private get stopTimeoutMs() {
+    // A longer timer than this fires at once.
+    return Math.min(this.options.stopTimeoutMs ?? 5000, 2 ** 31 - 1);
   }
 
   async enqueue(job: JobSubmission) {
@@ -126,7 +142,6 @@ export class RedisJobBackend implements JobBackend {
     queues,
     jobContext,
   }: JobWorkerOptions<GlobalContext>) {
-    const claim = (queue: string) => this.claim(queue);
     const availableJobs = new Map(
       jobs
         .filter(
@@ -139,6 +154,49 @@ export class RedisJobBackend implements JobBackend {
     let loop: Promise<void> | undefined;
     let wake: (() => void) | undefined;
     let queueIndex = 0;
+    const onStop = new Set<() => void>();
+
+    // Redis can be connected without answering, so a worker that stops gives up
+    // on the answer. The command can still happen in Redis. A claimed job is
+    // then taken again when its lease ends.
+    const answer = <T>(command: Promise<T>) =>
+      new Promise<T>((resolve, reject) => {
+        let timer: NodeJS.Timeout | undefined;
+        const giveUpLater = () => {
+          timer = setTimeout(
+            () => reject(new NoAnswerError()),
+            this.stopTimeoutMs,
+          );
+        };
+        if (running) {
+          onStop.add(giveUpLater);
+        } else {
+          giveUpLater();
+        }
+        void command.then(resolve, reject).finally(() => {
+          clearTimeout(timer);
+          onStop.delete(giveUpLater);
+        });
+      });
+
+    const claim = (queue: string) => answer(this.claim(queue));
+
+    const finish = async (job: RedisJob, next?: RedisJob, failed?: boolean) => {
+      try {
+        await answer(this.finish(job, next, failed));
+      } catch (error) {
+        if (!(error instanceof NoAnswerError)) {
+          throw error;
+        }
+        // Do not throw: a job that is done must not be retried as failed. It is
+        // still reserved, so without the finish it runs again after its lease.
+        logger.error(
+          error,
+          'Redis did not confirm that the job ended, it can run again',
+          { jobName: job.jobName, jobId: job.jid },
+        );
+      }
+    };
 
     const wait = () =>
       new Promise<void>((resolve) => {
@@ -173,7 +231,7 @@ export class RedisJobBackend implements JobBackend {
           setRequestContext(JOB_ID_CONTEXT_KEY, job.jid);
           await registered.execute(job.args, jobContext ?? {});
         });
-        await this.finish(job);
+        await finish(job);
         logger.info('job succeeded', {
           jobName: job.jobName,
           jobId: job.jid,
@@ -186,7 +244,7 @@ export class RedisJobBackend implements JobBackend {
         });
         const next = { ...job, attempt: job.attempt + 1 };
         const failed = next.attempt > (job.retry ?? 25) || !registered;
-        await this.finish(job, next, failed);
+        await finish(job, next, failed);
       } finally {
         clearInterval(heartbeat);
       }
@@ -227,6 +285,8 @@ export class RedisJobBackend implements JobBackend {
       async stop() {
         running = false;
         wake?.();
+        onStop.forEach((giveUpLater) => giveUpLater());
+        onStop.clear();
         await loop;
       },
     };
