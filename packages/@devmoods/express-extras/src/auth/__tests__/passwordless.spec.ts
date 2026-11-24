@@ -285,3 +285,100 @@ test('auth/passwordless concurrent logins with the same credential succeed once'
 
   await redis.close();
 });
+
+test.each(['token', 'otp'] as const)(
+  'auth/passwordless calls onEmailProved before the session is made, type:%s',
+  async (type) => {
+    const redis = createRedis();
+    await redis.connect();
+
+    // Made by somebody else with the email of the owner
+    let account = {
+      id: '1',
+      email: 'owner@example.com',
+      password: 'secret',
+      isEmailVerified: false,
+    };
+
+    const onLoginRequest = vi.fn();
+    const onUserLoggedIn = vi.fn();
+    const onEmailProved = vi.fn(async (user: typeof account) => {
+      account = { ...user, password: '', isEmailVerified: true };
+      await auth.endSessions(user.id);
+    });
+
+    const auth = createAuth<typeof account>({
+      getUserById: async () => account,
+      onUserLoggedIn,
+      providers: [
+        PasswordlessAuthProvider({
+          getUserByEmail: async () => account,
+          onLoginRequest,
+          onEmailProved,
+        }),
+      ],
+      tokenStorage: new RedisTokenStorage(redis, `test-${randomUUID()}:`),
+      filterUser: (user) => user,
+    });
+
+    const app = express();
+    const server = createExpressServer(app);
+    app.use(before({ csrf: false }));
+    app.use('/auth', auth.createRouter());
+    app.use(after());
+    app.use(errorHandler());
+
+    const client = await createTestClient(server, {
+      headers: { accept: 'application/json' },
+    });
+    const me = (token: string) =>
+      client.get('/auth/me', { headers: { authorization: `Bearer ${token}` } });
+
+    const requestLogin = async () => {
+      await client.post('/auth/passwordless/request-token', {
+        body: JSON.stringify({ email: account.email }),
+      });
+      const [, challengeId, token, otp] = onLoginRequest.mock.lastCall!;
+      return type === 'token' ? { type, token } : { type, challengeId, otp };
+    };
+    const logIn = (body: object) =>
+      client.post('/auth/passwordless/login', { body: JSON.stringify(body) });
+
+    const attacker = await auth.createSession(account);
+    await expect(me(attacker.token)).resolves.toMatchResponse(200);
+
+    // Not called for a login that is not valid
+    await expect(
+      logIn(
+        type === 'token'
+          ? { type, token: 'wrong' }
+          : { type, challengeId: randomUUID(), otp: '000000' },
+      ),
+    ).resolves.toMatchResponse(401);
+    expect(onEmailProved).not.toHaveBeenCalled();
+
+    // No login if it fails
+    onEmailProved.mockRejectedValueOnce(new Error('Database is down'));
+    await expect(logIn(await requestLogin())).resolves.toMatchResponse(500);
+    expect(onUserLoggedIn).not.toHaveBeenCalled();
+
+    const response = await logIn(await requestLogin());
+    await expect(response).toMatchResponse(201);
+    expect(onEmailProved).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: '1', isEmailVerified: false }),
+    );
+    expect(onUserLoggedIn).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ password: '', isEmailVerified: true }),
+      expect.anything(),
+    );
+
+    await expect(me(attacker.token)).resolves.toMatchResponse(401);
+    const { token } = response.jsonData as { token: string };
+    await expect(me(token)).resolves.toMatchResponse(
+      200,
+      expect.objectContaining({ isEmailVerified: true }),
+    );
+
+    await redis.close();
+  },
+);

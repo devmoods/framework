@@ -202,7 +202,7 @@ const ignoreMissing = (error: unknown) => {
 export async function getOrCreateUserByGoogleId(
   googleId: string,
   profile: { fullName: string; email: string },
-  claimAccount: (user: User) => Promise<User>,
+  claimAccount: (user: User) => Promise<void>,
 ) {
   const known = await findUserByAttribute('google_id', googleId).catch(
     ignoreMissing,
@@ -213,9 +213,9 @@ export async function getOrCreateUserByGoogleId(
 
   const sameEmail = await getUserByEmail(profile.email).catch(ignoreMissing);
   if (sameEmail) {
-    const { id } = await claimAccount(sameEmail);
-    await updateUser(id, { google_id: googleId });
-    return getUserById(id);
+    await claimAccount(sameEmail);
+    await updateUser(sameEmail.id, { google_id: googleId });
+    return getUserById(sameEmail.id);
   }
 
   return createUser({
