@@ -123,7 +123,10 @@ interface InferableEntityConfig<Context> extends Omit<
     | Promise<void | Record<string, QueryValue>>;
 }
 
-/** The strict check of `entities`, once `Context` is known. */
+/**
+ * The strict check of `entities`, once `Context` is known. An `authorize` that
+ * returns `unknown` looks the same as not known yet, so it is not checked.
+ */
 type CheckEntities<Context> = unknown extends Context
   ? unknown
   : { entities: Record<string, EntityConfig<Context>> };
