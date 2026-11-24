@@ -13,7 +13,7 @@ const ACCESS_TOKEN_COOKIE_NAME = 'access_token';
 export const tokenSchema: ValidationSchema = {
   type: 'string',
   minLength: 6,
-  maxLength: 256,
+  maxLength: 512,
 };
 
 export function createTokenResponse(accessToken: AccessToken) {

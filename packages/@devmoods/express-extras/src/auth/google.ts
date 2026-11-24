@@ -71,7 +71,9 @@ export function GoogleAuthProvider<UserModel extends AnyUser>({
   return {
     setupRoutes(router, context) {
       router.get('/google/login', {}, async (req, res) => {
-        const state = await context.createTemporaryToken(null);
+        const state = await context.createTemporaryToken(null, {
+          purpose: 'google-login',
+        });
         const params = new URLSearchParams();
         params.set('client_id', clientId);
         params.set('redirect_uri', redirectUri);
@@ -115,7 +117,9 @@ export function GoogleAuthProvider<UserModel extends AnyUser>({
           }
 
           try {
-            await context.verifyTemporaryToken(state, null, true);
+            await context.verifyTemporaryToken(state, null, {
+              purpose: 'google-login',
+            });
           } catch (e: any) {
             logger.error(e);
             throw Unauthorized('Invalid state', { cause: e });

@@ -133,7 +133,9 @@ test(
 
     await expect(
       await owner.post('/api/v1/auth/change-password', {
-        token: await auth.createTemporaryToken(account),
+        token: await auth.createTemporaryToken(account, {
+          purpose: 'password-reset',
+        }),
         password: 'a new password',
       }),
     ).toMatchResponse(200);
@@ -153,7 +155,9 @@ test(
     const owner = await app.visit();
     const reset = async () =>
       owner.post('/api/v1/auth/change-password', {
-        token: await auth.createTemporaryToken(account),
+        token: await auth.createTemporaryToken(account, {
+          purpose: 'password-reset',
+        }),
         password: 'a new password',
       });
 
@@ -180,7 +184,9 @@ test(
 
     await expect(
       await owner.post('/api/v1/auth/change-password', {
-        token: await auth.createTemporaryToken(account),
+        token: await auth.createTemporaryToken(account, {
+          purpose: 'password-reset',
+        }),
         password: 'a new password',
       }),
     ).toMatchResponse(200);

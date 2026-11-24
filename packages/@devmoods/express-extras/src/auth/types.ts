@@ -55,8 +55,37 @@ export interface AuthOptions<UserModel extends AnyUser> {
 }
 
 export interface DecodedTemporaryToken {
-  payload: { v: '1'; uid: string };
+  payload: { v: '1'; uid: string; purpose?: string };
   signature: string;
+}
+
+/**
+ * What a temporary token is for. The named ones are used by the built-in
+ * providers. Use your own for other things, like `'invite'`.
+ */
+export type TemporaryTokenPurpose =
+  | 'password-reset'
+  | 'verify-email'
+  | 'passwordless-login'
+  | 'google-login'
+  | (string & {});
+
+export interface CreateTemporaryTokenOptions {
+  /**
+   * The token only works where this purpose is asked for. A token without a
+   * purpose works for all of them.
+   */
+  purpose?: TemporaryTokenPurpose;
+}
+
+export interface VerifyTemporaryTokenOptions {
+  /**
+   * What the token must be for. Tokens without a purpose are also accepted.
+   * When not set, only tokens without a purpose are accepted.
+   */
+  purpose?: TemporaryTokenPurpose;
+  /** Use up the token, so it only works once. Default `true`. */
+  consume?: boolean;
 }
 
 export interface OtpChallenge {
@@ -68,11 +97,15 @@ export interface AuthProviderContext<UserModel extends AnyUser> {
   filterUser: AuthOptions<UserModel>['filterUser'];
   tokenStorage: AuthOptions<UserModel>['tokenStorage'];
   setCurrentUser: (user: UserModel) => void;
-  createTemporaryToken(user: UserModel | null): Promise<string>;
+  createTemporaryToken(
+    user: UserModel | null,
+    options?: CreateTemporaryTokenOptions,
+  ): Promise<string>;
   verifyTemporaryToken(
     token: string,
     user: UserModel | null,
-    consume?: boolean,
+    /** A boolean is the same as `{ consume }` */
+    options?: boolean | VerifyTemporaryTokenOptions,
   ): Promise<string>;
   decodeTemporaryToken(token: string): DecodedTemporaryToken;
   createOtp(user: UserModel): Promise<OtpChallenge>;

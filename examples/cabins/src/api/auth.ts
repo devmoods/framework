@@ -140,7 +140,9 @@ export async function sendEmailVerification(
   user: User,
   verificationToken?: string,
 ) {
-  const token = verificationToken ?? (await auth.createTemporaryToken(user));
+  const token =
+    verificationToken ??
+    (await auth.createTemporaryToken(user, { purpose: 'verify-email' }));
   await sendEmailJob.delay(
     verifyEmailEmail(user, btoa(`${token}:${user.email}`)),
   );

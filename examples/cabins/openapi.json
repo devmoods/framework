@@ -111,7 +111,7 @@
             "schema": {
               "type": "string",
               "minLength": 6,
-              "maxLength": 256
+              "maxLength": 512
             }
           }
         ],
@@ -476,7 +476,7 @@
                   "token": {
                     "type": "string",
                     "minLength": 6,
-                    "maxLength": 256
+                    "maxLength": 512
                   },
                   "password": {
                     "type": "string",
@@ -587,7 +587,7 @@
                   "token": {
                     "type": "string",
                     "minLength": 6,
-                    "maxLength": 256
+                    "maxLength": 512
                   },
                   "email": {
                     "type": "string",
