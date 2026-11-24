@@ -12,6 +12,11 @@ export interface EmailOptions {
   pass?: string;
   senderName?: string;
   senderAddress?: string;
+  /**
+   * Fail instead of sending without TLS. Defaults to `EMAIL_REQUIRE_TLS`,
+   * which is on in production.
+   */
+  requireTLS?: boolean;
   onEmailSent?: (payload: Record<string, any>) => void | Promise<void>;
 }
 
@@ -26,12 +31,15 @@ export function createEmail({
   pass = config.EMAIL_PASS,
   senderName = config.EMAIL_SENDER_NAME,
   senderAddress = config.EMAIL_SENDER_ADDRESS,
+  requireTLS = config.EMAIL_REQUIRE_TLS,
   onEmailSent,
 }: EmailOptions = {}) {
   const transporter = nodemailer.createTransport({
     host,
     port,
-    secure: false,
+    // Port 465 uses TLS from the start. Other ports upgrade with STARTTLS.
+    secure: port === 465,
+    requireTLS,
     auth: user && pass ? { user, pass } : undefined,
   });
 
