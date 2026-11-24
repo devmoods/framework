@@ -315,6 +315,12 @@ through fewer proxies than that; else clients can pick their own `req.ip`.
 
 **Migration:** `options.placeholders` is now a random token for each request, and only that token is filled in. `{{ ssr-title }}` and the other `{{ ssr-* }}` placeholders written by hand in the template are no longer filled in; render `{options.placeholders}` in `<head>` instead. Bare `<script>` tags no longer get the CSP nonce added; set `nonce={options.nonce}` on them. The server logs a warning when the rendered page has no `options.placeholders`.
 
+## Client builds
+
+`defineViteConfig()` from `@devmoods/express-extras/vite` uses `base: '/'`, like Vite itself. Asset paths are then absolute, so nested URLs like `/trips/1` work in a client-only app. For an app on a sub path, set `base: '/my-path/'`.
+
+**Migration:** the default was `''`, which gives relative asset paths. Pass `base: ''` to get it back.
+
 ## Build tools are optional
 
 The running server does not need Vite or the OpenAPI generator, so they are optional peer dependencies. `pnpm prune --prod` removes them. Add what you use to the `devDependencies` of your app:

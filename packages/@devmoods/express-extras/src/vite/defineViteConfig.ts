@@ -84,7 +84,7 @@ export function getReactCompilerPreset() {
 }
 
 export function defineViteConfig({
-  base = '',
+  base = '/',
   ssr = false,
   analyze = readEnv.boolean('VITE_ANALYZE', false),
 }: {
