@@ -75,17 +75,17 @@ test('rateLimit()', async () => {
   const client = await createTestClient(app);
 
   let response = await client.post('/');
-  expect(response).toMatchResponse(200, expect.objectContaining({}));
+  await expect(response).toMatchResponse(200, expect.objectContaining({}));
   expect(response.headers.get('x-ratelimit-limit')).toEqual('2');
   expect(response.headers.get('x-ratelimit-remaining')).toEqual('1');
 
   response = await client.post('/');
-  expect(response).toMatchResponse(200, expect.objectContaining({}));
+  await expect(response).toMatchResponse(200, expect.objectContaining({}));
   expect(response.headers.get('x-ratelimit-limit')).toEqual('2');
   expect(response.headers.get('x-ratelimit-remaining')).toEqual('0');
 
   response = await client.post('/');
-  expect(response).toMatchResponse(429, expect.objectContaining({}));
+  await expect(response).toMatchResponse(429, expect.objectContaining({}));
   expect(response.headers.get('x-ratelimit-limit')).toEqual('2');
   expect(response.headers.get('x-ratelimit-remaining')).toEqual('0');
   expect(Number(response.headers.get('retry-after'))).toBeGreaterThan(0);
@@ -93,7 +93,7 @@ test('rateLimit()', async () => {
   await middleware.clearAll();
 
   response = await client.post('/');
-  expect(response).toMatchResponse(200, expect.objectContaining({}));
+  await expect(response).toMatchResponse(200, expect.objectContaining({}));
   expect(response.headers.get('x-ratelimit-limit')).toEqual('2');
   expect(response.headers.get('x-ratelimit-remaining')).toEqual('1');
 });

@@ -263,6 +263,13 @@ export const oxlintConfig = defineOxlintConfig({
       plugins: ['import'],
     },
     {
+      files: ['**/*.{spec,test}.{js,jsx,mjs,ts,tsx,mts}'],
+      rules: {
+        // An async assertion without await can fail after the test has passed.
+        '@typescript-eslint/no-floating-promises': 'error',
+      },
+    },
+    {
       files: ['**/*.config.{js,ts,mjs,mts}', '**/*.stories.{js,jsx,ts,tsx}'],
       rules: {
         'import/no-default-export': 'off',

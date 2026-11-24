@@ -307,7 +307,7 @@ test('stoppable.close', async () => {
   const port = ctl.port;
 
   const response = await fetch(`http://localhost:${port}`);
-  expect(response).toMatchResponse(200, 'hello');
+  await expect(response).toMatchResponse(200, 'hello');
 
   // Make sure we can call .close() on the internal server although we most often shouldn't
   server.close();
@@ -373,7 +373,7 @@ test('stoppable.stop()', async () => {
   const response = await fetch(`http://localhost:${port}`);
 
   expect(ctl.inspect()).toEqual({ sockets: 1, requests: 0 });
-  expect(response).toMatchResponse(200, 'hello');
+  await expect(response).toMatchResponse(200, 'hello');
   expect(onRequestHeadersReceived).toHaveBeenCalledWith(
     expect.objectContaining({ connection: 'keep-alive' }),
   );

@@ -94,7 +94,7 @@ test('errorHandler uses ApiError status, not payload status', async () => {
   const client = await createTestClient(app);
   const response = await client.get('/');
 
-  expect(response).toMatchResponse(400, {
+  await expect(response).toMatchResponse(400, {
     detail: 'Bad',
     status: 400,
     title: 'Bad Request',
@@ -162,7 +162,7 @@ test.each([
   const client = await createTestClient(app);
   const response = await client.get('/');
 
-  expect(response).toMatchResponse(status, {
+  await expect(response).toMatchResponse(status, {
     detail,
     status,
     title,
@@ -184,7 +184,7 @@ test('errorHandler(onError=undefined)', async () => {
   const client = await createTestClient(app);
   const response = await client.get('/');
 
-  expect(response).toMatchResponse(500, {
+  await expect(response).toMatchResponse(500, {
     detail: '',
     status: 500,
     title: 'Internal Server Error',

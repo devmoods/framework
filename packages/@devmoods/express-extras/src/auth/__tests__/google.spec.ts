@@ -89,17 +89,17 @@ test.each(acceptTypes)('auth/google', async (accept) => {
   });
 
   let response = await client.get('/auth/google/login');
-  expect(response).toMatchResponse(302);
+  await expect(response).toMatchResponse(302);
   expect(response.headers.get('location')).toContain(
     'https://accounts.google.com/o/oauth2/v2/auth',
   );
 
   response = await client.get('/auth/google/callback?error=failed');
-  expect(response).toMatchResponse(302);
+  await expect(response).toMatchResponse(302);
   expect(response.headers.get('location')).toEqual(redirectUri);
 
   response = await client.get('/auth/google/callback?code=123');
-  expect(response).toMatchResponse(
+  await expect(response).toMatchResponse(
     400,
     expect.objectContaining({ reason: 'Missing code, scope or state' }),
   );
@@ -108,7 +108,7 @@ test.each(acceptTypes)('auth/google', async (accept) => {
     '/auth/google/callback?code=123&scope=foo&state=456',
   );
 
-  expect(response).toMatchResponse(
+  await expect(response).toMatchResponse(
     400,
     expect.objectContaining({
       reason: 'Missing required scopes: openid, email, profile',
@@ -119,7 +119,7 @@ test.each(acceptTypes)('auth/google', async (accept) => {
     '/auth/google/callback?code=123&scope=email openid profile&state=456',
   );
 
-  expect(response).toMatchResponse(
+  await expect(response).toMatchResponse(
     401,
     expect.objectContaining({
       detail: 'Invalid state',
@@ -133,7 +133,7 @@ test.each(acceptTypes)('auth/google', async (accept) => {
     `/auth/google/callback?code=123&scope=email openid profile&state=${state}`,
   );
 
-  expect(response).toMatchResponse(
+  await expect(response).toMatchResponse(
     401,
     expect.objectContaining({
       detail: 'Invalid authorization code',
@@ -149,7 +149,7 @@ test.each(acceptTypes)('auth/google', async (accept) => {
   response = await client.get(
     `/auth/google/callback?code=123&scope=email openid profile&state=${state}`,
   );
-  expect(response).toMatchResponse(
+  await expect(response).toMatchResponse(
     401,
     expect.objectContaining({
       detail: 'Token from Google contains invalid payload',
@@ -171,7 +171,7 @@ test.each(acceptTypes)('auth/google', async (accept) => {
     `/auth/google/callback?code=123&scope=email openid profile&state=${state}`,
   );
 
-  expect(response).toMatchResponse(
+  await expect(response).toMatchResponse(
     401,
     expect.objectContaining({
       detail: 'Invalid id token',
@@ -191,7 +191,7 @@ test.each(acceptTypes)('auth/google', async (accept) => {
   response = await client.get(
     `/auth/google/callback?code=123&scope=email openid profile&state=${state}`,
   );
-  expect(response).toMatchResponse(
+  await expect(response).toMatchResponse(
     401,
     expect.objectContaining({
       detail: 'Token from Google is missing subject',
@@ -209,7 +209,7 @@ test.each(acceptTypes)('auth/google', async (accept) => {
   response = await client.get(
     `/auth/google/callback?code=123&scope=email openid profile&state=${state}`,
   );
-  expect(response).toMatchResponse(
+  await expect(response).toMatchResponse(
     401,
     expect.objectContaining({
       detail: 'Token from Google contains unverified email',
@@ -229,9 +229,9 @@ test.each(acceptTypes)('auth/google', async (accept) => {
   );
 
   if (accept === 'text/html') {
-    expect(response).toMatchResponse(302);
+    await expect(response).toMatchResponse(302);
   } else {
-    expect(response).toMatchResponse(
+    await expect(response).toMatchResponse(
       201,
       expect.objectContaining({
         token: expect.any(String),
@@ -300,7 +300,7 @@ test('auth/google validates hosted domain when configured', async () => {
     `/auth/google/callback?code=123&scope=email openid profile&state=${state}`,
   );
 
-  expect(response).toMatchResponse(
+  await expect(response).toMatchResponse(
     401,
     expect.objectContaining({
       detail: 'Token from Google contains invalid hosted domain',
@@ -372,7 +372,7 @@ test('auth/google defaults missing name to empty string', async () => {
     `/auth/google/callback?code=123&scope=email openid profile&state=${state}`,
   );
 
-  expect(response).toMatchResponse(
+  await expect(response).toMatchResponse(
     201,
     expect.objectContaining({
       token: expect.any(String),

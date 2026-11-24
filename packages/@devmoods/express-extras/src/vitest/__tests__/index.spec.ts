@@ -17,12 +17,19 @@ test('toMatchResponse', async () => {
   const response = new Response(JSON.stringify({ foo: 'bar' }), {
     status: 200,
   });
-  expect({
+  await expect({
     status: response.status,
     body: await response.json(),
   }).toMatchResponse(200, {
     foo: 'bar',
   });
+});
+
+test('toMatchResponse returns a promise that rejects when it does not match', async () => {
+  const promise = expect({ status: 200 }).toMatchResponse(404);
+  await expect(promise).rejects.toThrow(
+    'Expected response to match status 404',
+  );
 });
 
 test(
