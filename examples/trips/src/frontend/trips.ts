@@ -81,11 +81,14 @@ export async function refreshTrips() {
 
 /**
  * The server does not let us sync the trip. Forget it, if it is also gone from
- * the list: an old server can answer 404 during a deploy. What is not sent can
- * not be sent any more.
+ * the list: an old server can answer 404 during a deploy.
  *
  * A trip that is made here and never sent is not in the list anyway, so it is
  * kept, and sent later.
+ *
+ * The sync client can not remove one space, so the rows and the edits that are
+ * not sent stay on the device until the user logs out. If they join the trip
+ * again before that, the old edits are sent.
  *
  * Resolves to the trip when it is forgotten.
  */
@@ -98,8 +101,6 @@ export async function forgetIfGone(tripId: string) {
   if (!lost || server.some((trip) => trip.id === tripId)) {
     return undefined;
   }
-  // The sync client can not remove one space, so its rows are on the device
-  // until the user logs out.
   trips.set(trips.get().filter((trip) => trip.id !== tripId));
   return lost;
 }

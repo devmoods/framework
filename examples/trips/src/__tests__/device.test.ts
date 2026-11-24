@@ -12,6 +12,7 @@ import {
 import { postgres } from '../api/setup.js';
 import { type User } from '../api/users.js';
 import { logOut } from '../frontend/account.js';
+import { getErrorMessage } from '../frontend/api.js';
 import { session } from '../frontend/session.js';
 import { onSyncProblem, sync } from '../frontend/sync.js';
 import {
@@ -221,7 +222,8 @@ test(
       path.endsWith('/logout')
         ? new Response(null, { status: 500 })
         : undefined;
-    await expect(logOut()).rejects.toThrow('500');
+    const error = await logOut().catch((reason: unknown) => reason);
+    expect(getErrorMessage(error)).toBe('Something went wrong');
     expect(session.get()).toEqual(user);
     expect(trips.get()).toHaveLength(1);
 

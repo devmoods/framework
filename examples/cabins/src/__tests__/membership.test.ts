@@ -90,12 +90,26 @@ test(
     // The same customer is used the next time
     await expect(await join('member_year')).toMatchResponse(201);
     expect(stripe.customers.create).toHaveBeenCalledTimes(1);
-    expect(stripe.customers.create).toHaveBeenCalledWith(expect.anything(), {
-      idempotencyKey: expect.stringContaining(user.id),
-    });
     expect((await getUserById(user.id)).stripeCustomerId).toBe('cus_1');
   }),
 );
+
+// Not isolated: two requests at a time can not share a transaction.
+test('two checkouts at the same time use one customer', async () => {
+  const stripe = fakeStripe();
+  stripe.customers.create.mockImplementation(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    return { id: `cus_${crypto.randomUUID()}` };
+  });
+  const visitor = await (await createApp()).visit(await createTestUser());
+  const join = () =>
+    visitor.post('/api/v1/membership', { priceKey: 'member_year' });
+
+  for (const response of await Promise.all([join(), join()])) {
+    await expect(response).toMatchResponse(201);
+  }
+  expect(stripe.customers.create).toHaveBeenCalledTimes(1);
+});
 
 test(
   'a webhook makes the user a member, and ends it',

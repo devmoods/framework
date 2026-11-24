@@ -1,3 +1,5 @@
+import { HttpError } from '@devmoods/fetch';
+
 import { api, csrfFetch, getStatus } from './api.js';
 import { expired, session } from './session.js';
 import { sync } from './sync.js';
@@ -74,7 +76,7 @@ export async function logOut() {
     redirect: 'manual',
   });
   if (!response.ok && response.type !== 'opaqueredirect') {
-    throw new Error(`Could not log out: ${response.status}`);
+    throw new HttpError(response);
   }
   clearDevice();
 }

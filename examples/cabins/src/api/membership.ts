@@ -1,11 +1,18 @@
 import { config } from '@devmoods/config';
-import { BadRequest, createRouter, getLogger } from '@devmoods/express-extras';
+import {
+  BadRequest,
+  createRouter,
+  getLogger,
+  sql,
+} from '@devmoods/express-extras';
 import { type } from 'arktype';
 
 import { auth } from './auth.js';
-import { redisCache } from './setup.js';
+import { postgres, redisCache } from './setup.js';
 import { getStripe, isStripeConfigured } from './stripe.js';
-import { getUserByStripeCustomerId, updateUser } from './users.js';
+import { getUserByStripeCustomerId, updateUser, type User } from './users.js';
+
+import { type DB } from '../types/db.gen.js';
 
 const logger = getLogger();
 
@@ -46,16 +53,7 @@ router.post(
     }
 
     const stripe = getStripe();
-    let customer = user.stripeCustomerId;
-
-    if (!customer) {
-      // With the key, two requests at the same time get the same customer.
-      ({ id: customer } = await stripe.customers.create(
-        { email: user.email, metadata: { userId: user.id } },
-        { idempotencyKey: `customer:${user.id}:${user.email}` },
-      ));
-      await updateUser(user.id, { stripe_customer_id: customer });
-    }
+    const customer = await getOrCreateCustomer(user);
 
     const checkout = await stripe.checkout.sessions.create({
       customer,
@@ -68,6 +66,30 @@ router.post(
     return [201, { url: checkout.url ?? '' }];
   },
 );
+
+/**
+ * The user is locked meanwhile, so two requests at the same time do not make
+ * two customers. The webhooks of the first one would belong to nobody.
+ */
+async function getOrCreateCustomer(user: User) {
+  return postgres.transaction(async () => {
+    const { stripe_customer_id: existing } = await postgres.get<
+      Pick<DB['users'], 'stripe_customer_id'>
+    >(sql`
+      SELECT stripe_customer_id FROM users WHERE id = ${user.id} FOR UPDATE
+    `);
+    if (existing) {
+      return existing;
+    }
+    const customer = await getStripe().customers.create(
+      { email: user.email, metadata: { userId: user.id } },
+      // Do not keep the lock for long
+      { timeout: 10_000, maxNetworkRetries: 0 },
+    );
+    await updateUser(user.id, { stripe_customer_id: customer.id });
+    return customer.id;
+  });
+}
 
 /**
  * The user is back from Stripe. The webhook may be slower than the redirect,
