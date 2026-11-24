@@ -40,7 +40,11 @@ function fakeStripe(subscriptions: unknown[] = []) {
       ),
     },
     checkout: {
-      sessions: { create: vi.fn(async () => ({ url: 'https://stripe/pay' })) },
+      sessions: {
+        create: vi.fn<
+          (options: { customer: string }) => Promise<{ url: string }>
+        >(async () => ({ url: 'https://stripe/pay' })),
+      },
     },
     subscriptions: { list: async () => ({ data: subscriptions }) },
   };
@@ -97,18 +101,33 @@ test(
 // Not isolated: two requests at a time can not share a transaction.
 test('two checkouts at the same time use one customer', async () => {
   const stripe = fakeStripe();
+  // Both are in Stripe before any of them gets an answer
+  const both = Promise.withResolvers<void>();
   stripe.customers.create.mockImplementation(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    if (stripe.customers.create.mock.calls.length === 2) {
+      both.resolve();
+    }
+    await both.promise;
     return { id: `cus_${crypto.randomUUID()}` };
   });
-  const visitor = await (await createApp()).visit(await createTestUser());
+  const user = await createTestUser();
+  const visitor = await (await createApp()).visit(user);
   const join = () =>
     visitor.post('/api/v1/membership', { priceKey: 'member_year' });
 
   for (const response of await Promise.all([join(), join()])) {
     await expect(response).toMatchResponse(201);
   }
-  expect(stripe.customers.create).toHaveBeenCalledTimes(1);
+
+  // Both started without one, and both use the one that was saved
+  expect(stripe.customers.create).toHaveBeenCalledTimes(2);
+  const customers = stripe.checkout.sessions.create.mock.calls.map(
+    ([options]) => options.customer,
+  );
+  expect(customers).toEqual([
+    (await getUserById(user.id)).stripeCustomerId,
+    (await getUserById(user.id)).stripeCustomerId,
+  ]);
 });
 
 test(

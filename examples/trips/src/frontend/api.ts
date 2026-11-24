@@ -10,7 +10,7 @@ function getCsrfToken() {
   csrfToken ??= fetch('/api/v1/csrf')
     .then(async (response) => {
       if (!response.ok) {
-        throw new Error(`No CSRF token: ${response.status}`);
+        throw new HttpError(response);
       }
       return ((await response.json()) as { token: string }).token;
     })

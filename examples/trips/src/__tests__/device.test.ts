@@ -224,6 +224,14 @@ test(
         : undefined;
     const error = await logOut().catch((reason: unknown) => reason);
     expect(getErrorMessage(error)).toBe('Something went wrong');
+    // The same when it can not even get a CSRF token
+    vi.resetModules();
+    const fresh = await import('../frontend/api.js');
+    respond = () => new Response(null, { status: 500 });
+    const csrfError = await fresh
+      .csrfFetch('/api/v1/auth/logout', { method: 'POST' })
+      .catch((reason: unknown) => reason);
+    expect(fresh.getErrorMessage(csrfError)).toBe('Something went wrong');
     expect(session.get()).toEqual(user);
     expect(trips.get()).toHaveLength(1);
 

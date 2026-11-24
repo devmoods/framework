@@ -68,27 +68,27 @@ router.post(
 );
 
 /**
- * The user is locked meanwhile, so two requests at the same time do not make
- * two customers. The webhooks of the first one would belong to nobody.
+ * Stripe is called outside of a transaction: if it is slow, it must not hold on
+ * to a connection. Two requests at the same time can then make two customers.
+ * The one that is saved first is used by both, so no webhook is for nobody.
  */
 async function getOrCreateCustomer(user: User) {
-  return postgres.transaction(async () => {
-    const { stripe_customer_id: existing } = await postgres.get<
-      Pick<DB['users'], 'stripe_customer_id'>
-    >(sql`
-      SELECT stripe_customer_id FROM users WHERE id = ${user.id} FOR UPDATE
-    `);
-    if (existing) {
-      return existing;
-    }
-    const customer = await getStripe().customers.create(
-      { email: user.email, metadata: { userId: user.id } },
-      // Do not keep the lock for long
-      { timeout: 10_000, maxNetworkRetries: 0 },
-    );
-    await updateUser(user.id, { stripe_customer_id: customer.id });
-    return customer.id;
+  if (user.stripeCustomerId) {
+    return user.stripeCustomerId;
+  }
+  const customer = await getStripe().customers.create({
+    email: user.email,
+    metadata: { userId: user.id },
   });
+  const { stripe_customer_id: saved } = await postgres.get<
+    Pick<DB['users'], 'stripe_customer_id'>
+  >(sql`
+    UPDATE users
+    SET stripe_customer_id = COALESCE(stripe_customer_id, ${customer.id})
+    WHERE id = ${user.id}
+    RETURNING stripe_customer_id
+  `);
+  return saved!;
 }
 
 /**
