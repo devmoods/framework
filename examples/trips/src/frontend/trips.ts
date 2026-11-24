@@ -1,3 +1,5 @@
+import { useCallback, useSyncExternalStore } from 'react';
+
 import { api } from './api.js';
 import { session } from './session.js';
 import { createStore, useStore } from './store.js';
@@ -14,8 +16,32 @@ export type Member = Trip['members'][0];
  */
 export const trips = createStore<Trip[]>('sekk:trips', []);
 
+/**
+ * Deleted on this device, or by somebody else. It stays in `trips` until the
+ * server agrees, so the delete is sent.
+ */
+function isDeleted(tripId: string) {
+  const { pulled, pending } = sync.status(tripId);
+  return (pulled || pending > 0) && !sync.get(tripId, 'trips', tripId);
+}
+
+/** The trips to show. */
 export function useTrips() {
-  return useStore(trips);
+  const all = useStore(trips);
+  const subscribe = useCallback(
+    (listener: () => void) => {
+      const stops = all.map((trip) => sync.subscribe(trip.id, listener));
+      return () => stops.forEach((stop) => stop());
+    },
+    [all],
+  );
+  const deleted = useSyncExternalStore(subscribe, () =>
+    all
+      .map((trip) => trip.id)
+      .filter(isDeleted)
+      .join(),
+  );
+  return all.filter((trip) => !deleted.includes(trip.id));
 }
 
 export function useTrip(tripId: string) {
@@ -51,6 +77,25 @@ export async function refreshTrips() {
         !before.has(tripId),
     ),
   );
+}
+
+/**
+ * The server does not let us sync the trip. Forget it, if it is also gone from
+ * the list: an old server can answer 404 during a deploy. What is not sent can
+ * not be sent any more.
+ *
+ * Resolves to the trip when it is forgotten.
+ */
+export async function forgetIfGone(tripId: string) {
+  const server = await api<Trip[]>('GET', '/trips');
+  const lost = trips.get().find((trip) => trip.id === tripId);
+  if (!lost || server.some((trip) => trip.id === tripId)) {
+    return undefined;
+  }
+  // The sync client can not remove one space, so its rows are on the device
+  // until the user logs out.
+  trips.set(trips.get().filter((trip) => trip.id !== tripId));
+  return lost;
 }
 
 /**
@@ -116,7 +161,7 @@ export async function createTrip({ items, ...data }: NewTrip) {
   return id;
 }
 
+/** Works offline. It is out of the list right away, see `isDeleted`. */
 export async function deleteTrip(tripId: string) {
   await sync.delete(tripId, 'trips', tripId);
-  trips.set(trips.get().filter((trip) => trip.id !== tripId));
 }

@@ -52,3 +52,14 @@ test.each(['ready', 'live'])('GET /health/%s', async (type) => {
   const { url } = await createApp();
   expect((await fetch(`${url}/health/${type}`)).status).toBe(200);
 });
+
+test('a CSRF cookie that is not valid any more is replaced', async () => {
+  const { url } = await createApp();
+
+  const response = await fetch(`${url}/api/v1/csrf`, {
+    headers: { Cookie: 'devmoods.x-csrf-token=old|cookie' },
+  });
+  expect(response.status).toBe(200);
+  const { token } = (await response.json()) as { token: string };
+  expect(response.headers.get('set-cookie')).toContain(token);
+});

@@ -49,10 +49,11 @@ router.post(
     let customer = user.stripeCustomerId;
 
     if (!customer) {
-      ({ id: customer } = await stripe.customers.create({
-        email: user.email,
-        metadata: { userId: user.id },
-      }));
+      // With the key, two requests at the same time get the same customer.
+      ({ id: customer } = await stripe.customers.create(
+        { email: user.email, metadata: { userId: user.id } },
+        { idempotencyKey: `customer:${user.id}:${user.email}` },
+      ));
       await updateUser(user.id, { stripe_customer_id: customer });
     }
 

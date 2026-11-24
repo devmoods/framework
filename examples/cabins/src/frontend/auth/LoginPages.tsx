@@ -1,4 +1,4 @@
-import { Alert, Button, Divider, Input, Stack, useQuery } from '@devmoods/ui';
+import { Alert, Button, Divider, Input, Stack } from '@devmoods/ui';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 
 import { useAuthLink, useNext } from './AuthContext.js';
@@ -252,38 +252,40 @@ export function NewPasswordPage() {
 
 export function VerifyEmailPage() {
   const [searchParams] = useSearchParams();
-  const token = searchParams.get('token') ?? '';
 
-  const result = useQuery(
-    async (signal) => {
-      const [verificationToken, email] = atob(token).split(':');
-      await fetch('/auth/verify-email', {
-        signal,
-        method: 'POST',
-        body: JSON.stringify({ token: verificationToken, email }),
-      });
-      return true;
-    },
-    [token],
-  );
+  // A button here too: else an email scanner could verify the address
+  const form = useForm(async () => {
+    const [token, email] = atob(searchParams.get('token') ?? '').split(':');
+    await fetch('/auth/verify-email', {
+      method: 'POST',
+      body: JSON.stringify({ token, email }),
+    });
+  });
 
-  if (result.error) {
+  if (form.state === 'success') {
     return (
-      <Alert intent="error" title="The link is used or too old">
-        Log in to get a new one.
-      </Alert>
+      <Stack>
+        <Alert intent="success" title="Your email is verified" />
+        <Button as="a" href="/cabins">
+          Find a cabin
+        </Button>
+      </Stack>
     );
   }
 
-  if (!result.data) {
-    return <p role="status">Checking the link…</p>;
-  }
-
   return (
-    <Stack>
-      <Alert intent="success" title="Your email is verified" />
-      <Button as="a" href="/cabins">
-        Find a cabin
+    <Stack as="form" action={form.action} className="narrow">
+      <h1>Is this your address?</h1>
+      <p className="dmk-text-muted">
+        Only verify it if you made the account yourself.
+      </p>
+      {form.state === 'error' && (
+        <Alert intent="error" title="The link is used or too old">
+          Log in to get a new one.
+        </Alert>
+      )}
+      <Button type="submit" isPending={form.isPending}>
+        Verify my email
       </Button>
     </Stack>
   );

@@ -4,7 +4,7 @@ import {
   runManagementCommands,
 } from '@devmoods/express-extras';
 
-import { takeDueReminders } from './api/bookings.js';
+import { sendReminders } from './api/bookings.js';
 import { bookingReminderEmail } from './api/emails.js';
 import { createServer } from './api/index.js';
 import { sendEmailJob } from './api/jobs.js';
@@ -30,14 +30,18 @@ registerManagementCommand((command, cli) => {
 
 registerManagementCommand((command, cli) => {
   command('send-reminders')
-    .description('Email the guests that arrive tomorrow. Run it once a day.')
+    .description(
+      'Email the guests that arrive tomorrow. Run it some times a day.',
+    )
     .action(
       cli.wrap(async () => {
-        const reminders = await takeDueReminders();
-        for (const reminder of reminders) {
-          await sendEmailJob.delay(bookingReminderEmail(reminder));
+        const { sent, failed } = await sendReminders((reminder) =>
+          sendEmailJob.delay(bookingReminderEmail(reminder)),
+        );
+        cli.writeLine(`Sent ${sent} reminders\n`);
+        if (failed > 0) {
+          throw new Error(`${failed} reminders failed. Run it again.`);
         }
-        cli.writeLine(`Sent ${reminders.length} reminders\n`);
       }),
     );
 });

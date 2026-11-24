@@ -26,10 +26,15 @@ test(
     const stranger = await app.open(await createUser());
     const tripId = randomUUID();
 
-    // Reading does not claim it
-    await expect(await stranger.get(`/api/v1/sync/${tripId}`)).toMatchResponse(
-      404,
-    );
+    // Only the trip itself claims it
+    for (const response of [
+      await stranger.get(`/api/v1/sync/${tripId}`),
+      await stranger.push(tripId),
+      await stranger.push(tripId, insertItem(randomUUID())),
+      await stranger.push(tripId, insertTrip(randomUUID())),
+    ]) {
+      await expect(response).toMatchResponse(404);
+    }
 
     await expect(
       await device.push(tripId, insertTrip(tripId, 'To the top')),
@@ -102,6 +107,12 @@ test(
       insertItem('not-a-uuid'),
       insertItem(randomUUID(), { quantity: 0 }),
       insertItem(randomUUID(), { name: '' }),
+      {
+        entity: 'plans',
+        id: randomUUID(),
+        op: 'insert',
+        data: { day: '2026-99-99', time: null, title: 'Never', note: '' },
+      },
       insertItem(randomUUID(), { assigneeId: randomUUID() }),
       {
         entity: 'expenses',
@@ -118,7 +129,7 @@ test(
       insertItem(randomUUID()),
     );
 
-    expect(response.jsonData!.rejected).toHaveLength(6);
+    expect(response.jsonData!.rejected).toHaveLength(7);
   }),
 );
 
@@ -209,6 +220,9 @@ test(
     const member = await app.open(kari);
     const other = await app.open(await createUser());
     const tripId = await createTrip(owner);
+    const { jsonData: oldInvite } = await owner.post<{ url: string }>(
+      `/api/v1/trips/${tripId}/invites`,
+    );
     await join(owner, tripId, member);
     await join(owner, tripId, other);
     const itemId = randomUUID();
@@ -229,6 +243,13 @@ test(
     );
     await expect(
       await member.push(tripId, insertItem(randomUUID())),
+    ).toMatchResponse(404);
+
+    // Nor with a link from before
+    await expect(
+      await member.post(
+        `/api/v1/invites/${oldInvite!.url.split('/').at(-1)}/accept`,
+      ),
     ).toMatchResponse(404);
 
     // The devices of the others are told
@@ -281,6 +302,14 @@ test(
     await expect(
       await owner.post(`/api/v1/trips/${tripId}/invites`),
     ).toMatchResponse(404);
+    await expect(
+      await stranger.push(tripId, insertTrip(tripId)),
+    ).toMatchResponse(404);
+
+    // Not even when nobody is on it
+    await postgres.query(
+      sql`DELETE FROM trip_members WHERE trip_id = ${tripId}`,
+    );
     await expect(
       await stranger.push(tripId, insertTrip(tripId)),
     ).toMatchResponse(404);

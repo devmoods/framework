@@ -20,6 +20,7 @@ import { router as bookingsRouter } from './bookings.js';
 import { getCabinBySlug, router as cabinsRouter } from './cabins.js';
 import { pingJob, processStripeWebhookJob } from './jobs.js';
 import { router as membershipRouter } from './membership.js';
+import { authEmailLimit, authIpLimit, loginLimit } from './rateLimits.js';
 import { eventStream, postgres, redis } from './setup.js';
 import { createStripeWebhookRouter } from './stripe.js';
 import { router as usersRouter, filterUser } from './users.js';
@@ -115,6 +116,14 @@ export async function createServer(enableVite: boolean = true) {
   const api = createRouter();
   app.use('/api/v1', api.getRouter());
 
+  api.use('/auth/login', authIpLimit, loginLimit);
+  for (const path of [
+    '/auth/passwordless/request-token',
+    '/auth/reset',
+    '/auth/verify-email-request',
+  ]) {
+    api.use(path, authIpLimit, authEmailLimit);
+  }
   api.use('/auth', auth.createRouter());
   api.use('/users', usersRouter.getRouter());
   // @ts-expect-error something is up

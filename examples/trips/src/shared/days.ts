@@ -2,6 +2,14 @@
 
 const toUtc = (day: string) => new Date(`${day}T00:00:00Z`);
 
+export function isDay(value: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return false;
+  }
+  const date = toUtc(value);
+  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value);
+}
+
 export function toDay(date: Date) {
   const month = String(date.getMonth() + 1).padStart(2, '0');
   const dayOfMonth = String(date.getDate()).padStart(2, '0');

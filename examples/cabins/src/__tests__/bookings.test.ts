@@ -13,7 +13,7 @@ import {
   inDays,
 } from './utils.js';
 
-import { takeDueReminders } from '../api/bookings.js';
+import { sendReminders } from '../api/bookings.js';
 import { sendEmailJob } from '../api/jobs.js';
 import { type Booking } from '../api/schemas.js';
 import { postgres } from '../api/setup.js';
@@ -212,9 +212,36 @@ test(
     await createBooking(cabin.id, user.id, inDays(1), inDays(2));
     await createBooking(cabin.id, user.id, inDays(2), inDays(3));
 
-    expect(await takeDueReminders()).toEqual([
+    const send = vi.fn(async () => {});
+    send.mockRejectedValueOnce(new Error('Faktory is down'));
+
+    // What fails is taken the next time
+    expect(await sendReminders(send)).toEqual({ sent: 0, failed: 1 });
+    expect(await sendReminders(send)).toEqual({ sent: 1, failed: 0 });
+    expect(await sendReminders(send)).toEqual({ sent: 0, failed: 0 });
+    expect(send).toHaveBeenLastCalledWith(
       expect.objectContaining({ email: user.email, checkIn: inDays(1) }),
-    ]);
-    expect(await takeDueReminders()).toEqual([]);
+    );
+  }),
+);
+
+test(
+  'a stay is booked and cancelled also when the job queue is down',
+  isolate.transaction(async () => {
+    const guest = await (await createApp()).visit(await createTestUser());
+    const { slug } = await createCabin();
+    vi.mocked(sendEmailJob.delay).mockRejectedValue(new Error('down'));
+
+    const response = await guest.post('/api/v1/bookings', {
+      slug,
+      checkIn: inDays(3),
+      checkOut: inDays(5),
+      guests: 1,
+    });
+    await expect(response).toMatchResponse(201);
+    const { id } = response.jsonData as Booking;
+    await expect(await guest.delete(`/api/v1/bookings/${id}`)).toMatchResponse(
+      200,
+    );
   }),
 );

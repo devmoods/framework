@@ -86,11 +86,10 @@ export function verifyEmailEmail(user: Recipient, token: string) {
     user,
     'Verify your email',
     `
-You recently created an account. Finish the registration by following this
-link:
+Somebody made an account with this address. If it was you, verify it here:
 ${config.PUBLIC_URL}/verify/email?token=${encodeURIComponent(token)}
 
-The link expires in 1 hour.
+The link expires in 1 hour. If it was not you, you can ignore this.
 `,
   );
 }

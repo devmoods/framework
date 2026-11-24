@@ -202,6 +202,7 @@ const ignoreMissing = (error: unknown) => {
 export async function getOrCreateUserByGoogleId(
   googleId: string,
   profile: { fullName: string; email: string },
+  claimAccount: (user: User) => Promise<User>,
 ) {
   return postgres.transaction(async () => {
     const known = await findUserByAttribute('google_id', googleId).catch(
@@ -212,14 +213,12 @@ export async function getOrCreateUserByGoogleId(
     }
 
     const sameEmail = await getUserByEmail(profile.email).catch(ignoreMissing);
-    if (sameEmail?.isEmailVerified) {
-      // Google and the user have both proved that they own the address.
-      await updateUser(sameEmail.id, { google_id: googleId });
-      return getUserById(sameEmail.id);
+    if (sameEmail) {
+      const { id } = await claimAccount(sameEmail);
+      await updateUser(id, { google_id: googleId });
+      return getUserById(id);
     }
 
-    // Conflicts when the address belongs to an unverified account, which
-    // anybody could have made to get into the real owner's account later.
     return createUser({
       name: profile.fullName,
       email: profile.email,

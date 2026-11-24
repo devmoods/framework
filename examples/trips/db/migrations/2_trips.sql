@@ -14,10 +14,11 @@ CREATE TABLE trips (
 );
 
 -- There is no foreign key to `trips`: the owner is added right before the
--- trip is, by the first write to the space.
+-- trip is, by the first write to the space. A user who is on a trip can not be
+-- deleted, so a trip is never without an owner.
 CREATE TABLE trip_members (
   trip_id uuid not null,
-  user_id uuid not null references users (id) on delete cascade,
+  user_id uuid not null references users (id),
   role text not null check (role in ('owner', 'member')),
   joined_at timestamptz not null default now(),
   primary key (trip_id, user_id)

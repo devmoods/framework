@@ -184,6 +184,10 @@ const reviews = [
  * coming ones. Log in as `ola@example.com` with the password `password`.
  */
 export async function seed() {
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('The demo users have a password that everybody knows');
+  }
+
   return postgres.transaction(async () => {
     const { count } = await postgres.get<{ count: number }>(
       sql`SELECT count(*)::int AS count FROM cabins`,

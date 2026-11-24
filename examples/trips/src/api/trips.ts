@@ -120,31 +120,35 @@ router.delete(
   async ({ params: { tripId, userId } }) => {
     const user = await requireMember(tripId);
 
+    const roles = await postgres.all<{ user_id: string; role: string }>(sql`
+      SELECT user_id, role FROM trip_members WHERE trip_id = ${tripId}
+    `);
+    const roleOf = (id: string) =>
+      roles.find((row) => row.user_id === id)?.role;
+
+    if (userId !== user.id && roleOf(user.id) !== 'owner') {
+      throw Forbidden('Only the owner can remove others');
+    }
+    if (roleOf(userId) === undefined) {
+      throw NotFound('There is no such member');
+    }
+    if (roleOf(userId) === 'owner') {
+      throw Conflict('The owner can not leave. Delete the trip instead.');
+    }
+
+    // First, so all of it can be tried again if something fails
+    await unassign(tripId, userId);
+
     await postgres.transaction(async () => {
-      const roles = await postgres.all<{ user_id: string; role: string }>(sql`
-        SELECT user_id, role FROM trip_members WHERE trip_id = ${tripId}
-        FOR UPDATE
-      `);
-      const roleOf = (id: string) =>
-        roles.find((row) => row.user_id === id)?.role;
-
-      if (userId !== user.id && roleOf(user.id) !== 'owner') {
-        throw Forbidden('Only the owner can remove others');
-      }
-      if (roleOf(userId) === undefined) {
-        throw NotFound('There is no such member');
-      }
-      if (roleOf(userId) === 'owner') {
-        throw Conflict('The owner can not leave. Delete the trip instead.');
-      }
-
       await postgres.query(sql`
         DELETE FROM trip_members
         WHERE trip_id = ${tripId} AND user_id = ${userId}
       `);
+      // They know the links that are out there, and could join again
+      await postgres.query(
+        sql`DELETE FROM trip_invites WHERE trip_id = ${tripId}`,
+      );
     });
-
-    await unassign(tripId, userId);
 
     logger.info('member removed', { tripId, userId, by: user.id });
 

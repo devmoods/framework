@@ -9,6 +9,7 @@ import {
 } from '@devmoods/express-extras';
 import { type } from 'arktype';
 
+import { afterSave } from './afterSave.js';
 import { auth } from './auth.js';
 import { findReviewableBooking } from './bookings.js';
 import {
@@ -241,10 +242,12 @@ router.post(
       }
     });
 
-    await eventStream.publish(`cabin:${cabin.slug}`, {
-      type: 'reviewsChanged',
-      slug: cabin.slug,
-    });
+    await afterSave(() =>
+      eventStream.publish(`cabin:${cabin.slug}`, {
+        type: 'reviewsChanged',
+        slug: cabin.slug,
+      }),
+    );
 
     return [201, created];
   },

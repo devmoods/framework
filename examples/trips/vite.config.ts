@@ -22,12 +22,15 @@ function serviceWorker(publicFiles: string[]): Plugin {
             .filter((file) => file.startsWith('assets/'))
             .map((file) => `/${file}`),
         ];
-        // A new name for every build, also when only index.html changes
-        const version = createHash('sha256')
-          .update(files.join())
-          .update(readFileSync('index.html'))
-          .digest('hex')
-          .slice(0, 12);
+        // A new name when a file changes. The ones in assets/ have a hash of
+        // their content in their name.
+        const hash = createHash('sha256').update(files.join());
+        for (const file of ['index.html', ...publicFiles]) {
+          hash.update(
+            readFileSync(file.startsWith('/') ? `public${file}` : file),
+          );
+        }
+        const version = hash.digest('hex').slice(0, 12);
         const source = readFileSync('service-worker.js', 'utf-8')
           .replace("'__VERSION__'", JSON.stringify(version))
           .replace("['__FILES__']", JSON.stringify(files));

@@ -9,6 +9,7 @@ import {
 } from '@devmoods/express-extras';
 import { type } from 'arktype';
 
+import { afterSave } from './afterSave.js';
 import { auth } from './auth.js';
 import { getCabinBySlug } from './cabins.js';
 import { bookingCancelledEmail, bookingConfirmedEmail } from './emails.js';
@@ -197,11 +198,14 @@ router.post(
 
     logger.info('cabin booked', { bookingId: created.id, slug });
 
-    await notify(slug);
-    await sendEmailJob.delay(bookingConfirmedEmail(user, created));
-    await postSlackMessageJob.delay({
-      message: `${cabin.name} booked ${formatDateRange(checkIn, checkOut)} for ${price.total} kr`,
-    });
+    await afterSave(
+      () => notify(slug),
+      () => sendEmailJob.delay(bookingConfirmedEmail(user, created)),
+      () =>
+        postSlackMessageJob.delay({
+          message: `${cabin.name} booked ${formatDateRange(checkIn, checkOut)} for ${price.total} kr`,
+        }),
+    );
 
     return [201, created];
   },
@@ -231,8 +235,10 @@ router.delete(
 
     logger.info('booking cancelled', { bookingId: cancelled.id });
 
-    await notify(cancelled.cabin.slug);
-    await sendEmailJob.delay(bookingCancelledEmail(user, cancelled));
+    await afterSave(
+      () => notify(cancelled.cabin.slug),
+      () => sendEmailJob.delay(bookingCancelledEmail(user, cancelled)),
+    );
 
     return cancelled;
   },
@@ -256,25 +262,51 @@ interface ReminderRow {
 }
 
 /**
- * Finds the stays that start tomorrow and marks them as reminded. Run from
- * cron with `bin/server manage send-reminders`.
+ * Sends a reminder for the stays that start tomorrow. Run from cron with
+ * `bin/server manage send-reminders`, some times a day: a stay is only marked
+ * when its reminder is in the queue, so the next run takes what failed.
  */
-export function takeDueReminders() {
-  return postgres.all<ReminderRow>(sql`
-    UPDATE bookings
-    SET reminder_sent_at = now()
-    FROM users, cabins
-    WHERE users.id = bookings.user_id
-      AND cabins.id = bookings.cabin_id
-      AND bookings.status = 'confirmed'
-      AND bookings.reminder_sent_at IS NULL
-      AND bookings.check_in = ${addDays(today(), 1)}::date
-    RETURNING
-      bookings.id,
-      users.email,
-      users.name AS "userName",
-      cabins.name AS "cabinName",
-      bookings.check_in::text AS "checkIn",
-      bookings.check_out::text AS "checkOut"
+export async function sendReminders(
+  send: (reminder: ReminderRow) => Promise<unknown>,
+) {
+  const due = await postgres.all<{ id: string }>(sql`
+    SELECT id FROM bookings
+    WHERE status = 'confirmed'
+      AND reminder_sent_at IS NULL
+      AND check_in = ${addDays(today(), 1)}::date
   `);
+
+  const result = { sent: 0, failed: 0 };
+  for (const { id } of due) {
+    try {
+      await postgres.transaction(async () => {
+        const reminder = await postgres.first<ReminderRow>(sql`
+          UPDATE bookings
+          SET reminder_sent_at = now()
+          FROM users, cabins
+          WHERE bookings.id = ${id}
+            AND users.id = bookings.user_id
+            AND cabins.id = bookings.cabin_id
+            AND bookings.status = 'confirmed'
+            AND bookings.reminder_sent_at IS NULL
+          RETURNING
+            bookings.id,
+            users.email,
+            users.name AS "userName",
+            cabins.name AS "cabinName",
+            bookings.check_in::text AS "checkIn",
+            bookings.check_out::text AS "checkOut"
+        `);
+        // Another run was faster, or it was cancelled just now
+        if (reminder) {
+          await send(reminder);
+          result.sent += 1;
+        }
+      });
+    } catch (error) {
+      logger.error(error as Error, 'could not send reminder', { id });
+      result.failed += 1;
+    }
+  }
+  return result;
 }

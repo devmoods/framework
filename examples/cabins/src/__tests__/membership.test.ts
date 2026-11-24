@@ -34,7 +34,11 @@ function fakeStripe(subscriptions: unknown[] = []) {
         autoPagingToArray: async () => [price, { ...price, lookup_key: null }],
       }),
     },
-    customers: { create: vi.fn(async () => ({ id: 'cus_1' })) },
+    customers: {
+      create: vi.fn<(...args: unknown[]) => Promise<{ id: string }>>(
+        async () => ({ id: 'cus_1' }),
+      ),
+    },
     checkout: {
       sessions: { create: vi.fn(async () => ({ url: 'https://stripe/pay' })) },
     },
@@ -86,6 +90,9 @@ test(
     // The same customer is used the next time
     await expect(await join('member_year')).toMatchResponse(201);
     expect(stripe.customers.create).toHaveBeenCalledTimes(1);
+    expect(stripe.customers.create).toHaveBeenCalledWith(expect.anything(), {
+      idempotencyKey: expect.stringContaining(user.id),
+    });
     expect((await getUserById(user.id)).stripeCustomerId).toBe('cus_1');
   }),
 );

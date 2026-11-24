@@ -3,7 +3,13 @@ import { randomUUID } from 'node:crypto';
 import { testIsolation } from '@devmoods/postgres/vitest';
 import { createSyncClient } from '@devmoods/sync-engine/client';
 
-import { createApp, createUser, join, type Device } from './utils.js';
+import {
+  createApp,
+  createUser,
+  join,
+  stubLocalStorage,
+  type Device,
+} from './utils.js';
 
 import { seed } from '../api/seed.js';
 import { postgres } from '../api/setup.js';
@@ -13,22 +19,7 @@ import { type Entities } from '../api/sync.js';
 
 const isolate = testIsolation(postgres);
 
-beforeEach(() => {
-  const storage = new Map<string, string>();
-  vi.stubGlobal('localStorage', {
-    getItem: (key: string) => storage.get(key) ?? null,
-    setItem: (key: string, value: string) => void storage.set(key, value),
-    removeItem: (key: string) => void storage.delete(key),
-    clear: () => storage.clear(),
-    key: (index: number) => [...storage.keys()][index] ?? null,
-    get length() {
-      return storage.size;
-    },
-  } satisfies Storage);
-  onTestFinished(() => {
-    vi.unstubAllGlobals();
-  });
-});
+beforeEach(stubLocalStorage);
 
 function createDevice(device: Device) {
   let isOnline = true;

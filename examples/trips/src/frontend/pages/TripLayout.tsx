@@ -14,7 +14,6 @@ import { Contours } from '../components/Contours.js';
 import { LoginBanner } from '../components/LoginBanner.js';
 import { SyncBadge } from '../components/SyncBadge.js';
 import { type TripContext } from '../hooks.js';
-import { useUser } from '../session.js';
 import { sync } from '../sync.js';
 import { useTrip } from '../trips.js';
 
@@ -27,13 +26,14 @@ const tabs = [
 
 export function TripLayout() {
   const { tripId = '' } = useParams<'tripId'>();
-  const user = useUser()!;
   const trip = useTrip(tripId);
   // While this is mounted, the trip is kept in sync
   const row = useRows(sync, tripId, 'trips').find(({ id }) => id === tripId);
   const { pulled } = useSyncStatus(sync, tripId);
 
-  if (!row) {
+  // Without `trip` the user is not on it any more, and then the rows on this
+  // device are nothing to go on.
+  if (!row || !trip) {
     return (
       <main className="page">
         {trip && !pulled ? (
@@ -59,8 +59,8 @@ export function TripLayout() {
   const context: TripContext = {
     tripId,
     row,
-    role: trip?.role ?? 'member',
-    members: trip?.members ?? [{ ...user, role: 'member' }],
+    role: trip.role,
+    members: trip.members,
   };
 
   return (

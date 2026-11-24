@@ -69,9 +69,12 @@ export async function changeName(name: string) {
 /** Needs the network: else the cookie would still be good on this device. */
 export async function logOut() {
   // It answers with a redirect. No need to follow it.
-  await csrfFetch('/api/v1/auth/logout', {
+  const response = await csrfFetch('/api/v1/auth/logout', {
     method: 'POST',
     redirect: 'manual',
   });
+  if (!response.ok && response.type !== 'opaqueredirect') {
+    throw new Error(`Could not log out: ${response.status}`);
+  }
   clearDevice();
 }

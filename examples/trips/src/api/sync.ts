@@ -2,18 +2,23 @@ import { NotFound, sql, Unauthorized } from '@devmoods/express-extras';
 import {
   createSyncEngine,
   type InferEntities,
+  type Operation,
 } from '@devmoods/sync-engine/server';
 import { type } from 'arktype';
 
 import { auth } from './auth.js';
 import { events, postgres } from './setup.js';
 
+import { isDay } from '../shared/days.js';
+
 interface Context {
   userId: string;
 }
 
 const uuid = type('string.uuid');
-const day = type.string.matching(/^\d{4}-\d{2}-\d{2}$/);
+const day = type.string.narrow(
+  (value, ctx) => isDay(value) || ctx.mustBe('a day like 2026-07-01'),
+);
 const time = type.string.matching(/^([01]\d|2[0-3]):[0-5]\d$/);
 
 export async function isMember(tripId: string, userId: string) {
@@ -26,10 +31,9 @@ export async function isMember(tripId: string, userId: string) {
 
 /**
  * Trips are made on the device, maybe offline, so the server first hears of
- * one when something is written to it. The writer becomes the owner.
+ * one when it is inserted. The one who does that becomes the owner.
  *
- * A trip that has members is never claimed again. The owner can not leave,
- * so that is every trip.
+ * A trip that has been there, or has members, is never claimed again.
  */
 async function claim(tripId: string, userId: string) {
   const result = await postgres.query(sql`
@@ -38,9 +42,18 @@ async function claim(tripId: string, userId: string) {
     WHERE NOT EXISTS (
       SELECT 1 FROM trip_members WHERE trip_id = ${tripId}::uuid
     )
+    AND NOT EXISTS (SELECT 1 FROM trips WHERE id = ${tripId}::uuid)
     ON CONFLICT DO NOTHING
   `);
   return result.rowCount === 1;
+}
+
+/** Whether the first that is sent is the trip itself. */
+function insertsTrip(tripId: string, operations: Operation[]) {
+  const first = operations[0];
+  return (
+    first?.op === 'insert' && first.entity === 'trips' && first.id === tripId
+  );
 }
 
 export const sync = createSyncEngine({
@@ -56,7 +69,9 @@ export const sync = createSyncEngine({
     }
     if (
       (await isMember(spaceId, userId)) ||
-      (access === 'write' && (await claim(spaceId, userId)))
+      (access === 'write' &&
+        insertsTrip(spaceId, req.body) &&
+        (await claim(spaceId, userId)))
     ) {
       return { userId };
     }

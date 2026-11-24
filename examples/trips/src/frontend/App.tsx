@@ -31,8 +31,8 @@ import { ProfilePage } from './pages/ProfilePage.js';
 import { TripLayout } from './pages/TripLayout.js';
 import { TripsPage } from './pages/TripsPage.js';
 import { expired, useUser } from './session.js';
-import { onSyncProblem } from './sync.js';
-import { refreshTrips, syncEverything } from './trips.js';
+import { onSyncProblem, sync } from './sync.js';
+import { forgetIfGone, syncEverything } from './trips.js';
 
 const theme = createTheme({
   fonts: {
@@ -80,9 +80,21 @@ function Background() {
         if (problem.type === 'loggedOut') {
           expired.set(true);
         } else if (problem.type === 'noAccess') {
-          refreshTrips().catch(() => {
-            // No coverage. It happens again on the next sync.
-          });
+          forgetIfGone(problem.tripId).then(
+            (trip) => {
+              // Nobody needs to hear that about what they deleted themselves
+              if (trip && sync.get(trip.id, 'trips', trip.id)) {
+                toast({
+                  title: `You are not on ${trip.name} any more`,
+                  description: 'It is deleted, or you are removed from it.',
+                  intent: 'warning',
+                });
+              }
+            },
+            () => {
+              // No coverage. It happens again on the next sync.
+            },
+          );
         } else {
           toast({
             title: 'A change could not be saved',

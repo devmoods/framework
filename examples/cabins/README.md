@@ -51,7 +51,7 @@ it, add your test keys and make a recurring price with a lookup key.
 ## Good to know
 
 ```bash
-# Email the guests that arrive tomorrow. Run it from cron.
+# Email the guests that arrive tomorrow. Run it from cron, some times a day.
 bin/server manage send-reminders
 
 bin/server manage make-superuser ola@example.com

@@ -5,7 +5,6 @@ import { testIsolation } from '@devmoods/postgres/vitest';
 
 import { createServer } from '../api/index.js';
 import { postgres } from '../api/setup.js';
-import { createUser, getOrCreateUserByGoogleId } from '../api/users.js';
 
 const isolate = testIsolation(postgres);
 
@@ -206,7 +205,7 @@ test(
         'X-CSRF-Token': csrfToken,
       },
       body: JSON.stringify({
-        email: 'invalid@example.com',
+        email: `${randomUUID()}@example.com`,
       }),
     });
 
@@ -339,7 +338,7 @@ test(
           'X-CSRF-Token': csrfToken,
         },
         body: JSON.stringify({
-          email: 'invalid@example.com',
+          email: `${randomUUID()}@example.com`,
         }),
       },
     );
@@ -348,52 +347,5 @@ test(
       202,
       expect.any(Object),
     );
-  }),
-);
-
-test(
-  'getOrCreateUserByGoogleId creates verified users',
-  isolate.transaction(async () => {
-    const googleId = randomUUID();
-    const email = `${randomUUID()}@example.com`;
-    const profile = { email, fullName: 'Google User' };
-
-    const user = await getOrCreateUserByGoogleId(googleId, profile);
-
-    expect(user).toMatchObject({
-      email,
-      googleId,
-      isEmailVerified: true,
-      name: 'Google User',
-    });
-    expect(await getOrCreateUserByGoogleId(googleId, profile)).toEqual(user);
-  }),
-);
-
-test(
-  'getOrCreateUserByGoogleId only joins accounts with a verified email',
-  isolate.transaction(async () => {
-    const create = (isEmailVerified: boolean) =>
-      createUser({
-        name: 'Test User',
-        email: `${randomUUID()}@example.com`,
-        password: 'password',
-        isEmailVerified,
-      });
-
-    const verified = await create(true);
-    const joined = await getOrCreateUserByGoogleId(randomUUID(), {
-      email: verified.email,
-      fullName: 'Google User',
-    });
-    expect(joined.id).toBe(verified.id);
-
-    const unverified = await create(false);
-    await expect(
-      getOrCreateUserByGoogleId(randomUUID(), {
-        email: unverified.email,
-        fullName: 'Google User',
-      }),
-    ).rejects.toMatchObject({ status: 409 });
   }),
 );

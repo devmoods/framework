@@ -20,6 +20,18 @@ export async function createUser(name = 'Test User') {
   return { ...user, name };
 }
 
+/**
+ * One request at a time: they share the transaction of the test. The sync
+ * client sends by itself too, a moment after an edit.
+ */
+let lastRequest: Promise<unknown> = Promise.resolve();
+
+function inTurn<T>(request: () => Promise<T>): Promise<T> {
+  const result = lastRequest.then(request);
+  lastRequest = result.catch(() => {});
+  return result;
+}
+
 export async function createApp() {
   const app = await createServer();
   await new Promise<void>((resolve) => app.server.listen(0, resolve));
@@ -46,10 +58,12 @@ export async function createApp() {
       const send =
         (method: 'get' | 'post' | 'put' | 'delete') =>
         <T>(path: string, body?: unknown, extra: Record<string, string> = {}) =>
-          client[method]<T>(path, {
-            headers: { ...headers, ...extra },
-            body: body === undefined ? undefined : JSON.stringify(body),
-          });
+          inTurn(() =>
+            client[method]<T>(path, {
+              headers: { ...headers, ...extra },
+              body: body === undefined ? undefined : JSON.stringify(body),
+            }),
+          );
       const post = send('post');
       return {
         get: send('get'),
@@ -67,13 +81,15 @@ export async function createApp() {
           ),
         /** For the sync client, with the cookies and headers of the device. */
         fetch: ((url, init) =>
-          client.fetch(String(url), {
-            ...init,
-            headers: {
-              ...Object.fromEntries(new Headers(init?.headers)),
-              ...headers,
-            },
-          })) satisfies typeof fetch,
+          inTurn(() =>
+            client.fetch(String(url), {
+              ...init,
+              headers: {
+                ...Object.fromEntries(new Headers(init?.headers)),
+                ...headers,
+              },
+            }),
+          )) satisfies typeof fetch,
       };
     },
   };
@@ -116,4 +132,21 @@ export async function join(owner: Device, tripId: string, device: Device) {
   );
   const token = jsonData!.url.split('/').at(-1)!;
   return device.post(`/api/v1/invites/${token}/accept`);
+}
+
+export function stubLocalStorage() {
+  const storage = new Map<string, string>();
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => storage.get(key) ?? null,
+    setItem: (key: string, value: string) => void storage.set(key, value),
+    removeItem: (key: string) => void storage.delete(key),
+    clear: () => storage.clear(),
+    key: (index: number) => [...storage.keys()][index] ?? null,
+    get length() {
+      return storage.size;
+    },
+  } satisfies Storage);
+  onTestFinished(() => {
+    vi.unstubAllGlobals();
+  });
 }
