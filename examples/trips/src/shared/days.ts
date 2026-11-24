@@ -1,0 +1,54 @@
+/** Days are `YYYY-MM-DD` strings: a trip starts on a day, not at a time. */
+
+const toUtc = (day: string) => new Date(`${day}T00:00:00Z`);
+
+export function isDay(value: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return false;
+  }
+  const date = toUtc(value);
+  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value);
+}
+
+export function toDay(date: Date) {
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const dayOfMonth = String(date.getDate()).padStart(2, '0');
+  return `${date.getFullYear()}-${month}-${dayOfMonth}`;
+}
+
+export function addDays(day: string, count: number) {
+  const date = toUtc(day);
+  date.setUTCDate(date.getUTCDate() + count);
+  return date.toISOString().slice(0, 10);
+}
+
+/** All the days from `from` to `to`. At most 60, so a typo does no harm. */
+export function listDays(from: string, to: string) {
+  const days: string[] = [];
+  for (let day = from; day <= to && days.length < 60; day = addDays(day, 1)) {
+    days.push(day);
+  }
+  return days;
+}
+
+const format = (day: string, options: Intl.DateTimeFormatOptions) =>
+  new Intl.DateTimeFormat('en-GB', { ...options, timeZone: 'UTC' }).format(
+    toUtc(day),
+  );
+
+export function formatDay(day: string) {
+  return format(day, { weekday: 'long', day: 'numeric', month: 'long' });
+}
+
+export function formatDays(from: string | null, to: string | null) {
+  if (!from) {
+    return 'No dates yet';
+  }
+  const start = format(from, { day: 'numeric', month: 'short' });
+  if (!to || to === from) {
+    return start;
+  }
+  return from.slice(0, 7) === to.slice(0, 7)
+    ? `${format(from, { day: 'numeric' })}–${format(to, { day: 'numeric', month: 'short' })}`
+    : `${start} – ${format(to, { day: 'numeric', month: 'short' })}`;
+}

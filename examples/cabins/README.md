@@ -1,0 +1,68 @@
+# Varde
+
+Book a cabin in the mountains. This is the **SSR** example app: a public site
+where search engines and slow phones should get complete pages.
+
+## What it shows
+
+| What                                                       | Where                                                       |
+| ---------------------------------------------------------- | ----------------------------------------------------------- |
+| SSR with hydration, CSP nonces, redirects and 404s         | `src/entry-server.tsx`, `src/entry-client.tsx`              |
+| Route loaders that run on the server and in the browser    | `src/frontend/fetch.ts`, `src/frontend/pages`               |
+| Titles and meta tags, `sitemap.xml`, `robots.txt`          | `src/frontend/components/Seo.tsx`, `src/api/index.ts`       |
+| Search, filters and pages in the URL, as a plain form      | `src/frontend/search.ts`, `src/api/cabins.ts`               |
+| No double bookings, with an exclusion constraint           | `db/migrations/2_cabins.sql`, `src/api/bookings.ts`         |
+| Live calendar with server-sent events                      | `src/frontend/pages/CabinPage.tsx`                          |
+| Login with password, magic link, code and Google           | `src/api/auth.ts`, `src/frontend/auth`                      |
+| Membership with Stripe Checkout and webhooks               | `src/api/membership.ts`, `src/api/stripe.ts`                |
+| Jobs (Faktory) for email and Slack                         | `src/api/jobs.ts`, `src/worker.ts`                          |
+| Rate limits, caching, health checks                        | `src/api/users.ts`, `src/api/cabins.ts`, `src/api/index.ts` |
+| Management commands                                        | `src/manage.ts`                                             |
+| Admin with `@devmoods/postgres-admin`                      | `/superadmin`                                               |
+| OpenAPI, and types generated from it and from the database | `openapi.json`, `src/types`                                 |
+
+## Run it
+
+You need PostgreSQL, Redis and [Faktory](https://contribsys.com/faktory/). To
+read the emails, run [Mailpit](https://mailpit.axllent.org) on port 1025.
+
+```bash
+pnpm install && pnpm run build # in the repo root, once
+cd examples/cabins
+
+createdb express_extras_cabins
+cp .env.example .env
+bin/server manage migrate up
+bin/server manage seed
+
+# The app, on http://localhost:4000
+bin/server index --watch
+
+# The job worker, in another terminal
+bin/server worker
+```
+
+Log in as `ola@example.com` or `admin@example.com` (the admin sees
+`/superadmin`), with the password `password`.
+
+Without Stripe keys in `.env` there are no plans on the membership page. To try
+it, add your test keys and make a recurring price with a lookup key.
+
+## Good to know
+
+```bash
+# Email the guests that arrive tomorrow. Run it from cron, some times a day.
+bin/server manage send-reminders
+
+bin/server manage make-superuser ola@example.com
+
+# Show all API routes
+bin/server manage routes
+
+# After changes in the API or the database
+pnpm run generate-types
+
+# The tests render the built pages, so build first
+createdb express_extras_cabins_test
+pnpm run build && pnpm run test --run
+```
