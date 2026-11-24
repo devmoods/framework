@@ -230,6 +230,8 @@ export function createSyncClient<E extends Entities<E>>({
   const running = new Map<string, Promise<void>>();
   const again = new Set<string>();
   const failed = new Set<string>();
+  /** Failed spaces where trying again by itself may help. */
+  const transient = new Set<string>();
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
   const connections = new Map<string, { count: number; close: () => void }>();
   const importing = new Set<string>();
@@ -686,11 +688,17 @@ export function createSyncClient<E extends Entities<E>>({
           } while (again.has(spaceId));
         });
         failed.delete(spaceId);
+        transient.delete(spaceId);
       } catch (error) {
         failed.add(spaceId);
+        if (isTransient(error)) {
+          transient.add(spaceId);
+        } else {
+          transient.delete(spaceId);
+        }
         onError(error, spaceId);
         if (
-          isTransient(error) &&
+          transient.has(spaceId) &&
           !connections.has(spaceId) &&
           hasUnsent(spaceId)
         ) {
@@ -747,7 +755,8 @@ export function createSyncClient<E extends Entities<E>>({
       setTimeout(() => {
         timers.delete(spaceId);
         // Offline, the push would only fail. Going online syncs instead.
-        if (!isOffline()) {
+        // The edits can be gone by now, e.g. cleared in another tab.
+        if (!isOffline() && hasUnsent(spaceId)) {
           void sync(spaceId);
         }
       }, delay),
@@ -869,8 +878,13 @@ export function createSyncClient<E extends Entities<E>>({
         if (shared.count === 0) {
           connections.delete(spaceId);
           shared.close();
-          if (failed.has(spaceId) && hasUnsent(spaceId)) {
-            // The connection's own retries stop here.
+          if (
+            transient.has(spaceId) &&
+            hasUnsent(spaceId) &&
+            !timers.has(spaceId)
+          ) {
+            // The connection's own retries stop here. A sync that is
+            // scheduled already is kept: it is sooner.
             schedule(spaceId, pollInterval);
           }
         }

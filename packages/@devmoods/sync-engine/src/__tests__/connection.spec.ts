@@ -21,7 +21,7 @@ afterEach(() => {
 /** A client whose server is a stub that counts pulls. */
 function setup({ events = false } = {}) {
   const browser = stubBrowser({ locks: false });
-  const server = { cursor: 5, pulls: 0, fail: false };
+  const server = { cursor: 5, pulls: 0, fail: false, failStatus: 503 };
   const client = createSyncClient<TestEntities>({
     name: 'connection',
     url: '/sync',
@@ -29,7 +29,7 @@ function setup({ events = false } = {}) {
     onError: () => {},
     fetch: async (_input, init) => {
       if (server.fail) {
-        return new Response(null, { status: 503 });
+        return new Response(null, { status: server.failStatus });
       }
       if (init?.method === 'POST') {
         return Response.json({ revision: server.cursor, rejected: [] });
@@ -120,21 +120,56 @@ test('edits that failed to sync are tried again after the space is closed', asyn
   await vi.advanceTimersByTimeAsync(30_000);
 
   await client.insert('home', 'projects', { name: 'Home' });
-  const disconnect = client.connect('home');
+  let disconnect = client.connect('home');
+  await vi.advanceTimersByTimeAsync(400);
   await settle();
   expect(client.status('home')).toMatchObject({ status: 'error', pending: 1 });
   disconnect();
 
   server.fail = false;
-  await vi.advanceTimersByTimeAsync(30_000);
+  await vi.advanceTimersByTimeAsync(29_999);
+  expect(server.pulls).toBe(0);
+  await vi.advanceTimersByTimeAsync(1);
   await settle();
   expect(client.status('home')).toMatchObject({ status: 'synced', pending: 0 });
+
+  // An edit about to be sent is not delayed by closing the space.
+  server.fail = true;
+  disconnect = client.connect('home');
+  await settle();
+  await client.insert('home', 'projects', { name: 'Cabin' });
+  disconnect();
+  server.fail = false;
+  await vi.advanceTimersByTimeAsync(400);
+  await settle();
+  expect(client.status('home')).toMatchObject({ status: 'synced', pending: 0 });
+
+  // The server said no: asking again by itself would not help.
+  server.fail = true;
+  server.failStatus = 403;
+  disconnect = client.connect('home');
+  await client.insert('home', 'projects', { name: 'Boat' });
+  await vi.advanceTimersByTimeAsync(400);
+  await settle();
+  disconnect();
+  server.fail = false;
+  await vi.advanceTimersByTimeAsync(60_000);
+  await settle();
+  expect(client.status('home').pending).toBe(1);
 });
 
 test('clear cancels scheduled syncs', async () => {
-  const { server, client } = setup();
+  const { browser, server, client } = setup();
   await client.insert('home', 'projects', { name: 'Home' });
   client.clear();
+  await vi.advanceTimersByTimeAsync(60_000);
+  await settle();
+  expect(server.pulls).toBe(0);
+
+  // Cleared in another tab: the sync scheduled here has nothing to send.
+  await client.insert('home', 'projects', { name: 'Home' });
+  browser.storage.removeItem('connection:sync:home');
+  browser.storageEvent('connection:sync:home');
   await vi.advanceTimersByTimeAsync(60_000);
   await settle();
   expect(server.pulls).toBe(0);
