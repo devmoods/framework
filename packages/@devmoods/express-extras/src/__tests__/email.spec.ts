@@ -1,3 +1,7 @@
+import { overrideConfig } from '@devmoods/config';
+import * as nodemailer from 'nodemailer';
+
+import { config as defs } from '../config.js';
 import { createEmail } from '../email.js';
 
 vi.mock('nodemailer', () => {
@@ -77,4 +81,54 @@ test('createEmail user and pass', () => {
     user: 'user',
     pass: 'pass',
   });
+});
+
+test('createEmail requires TLS in production', () => {
+  vi.stubEnv('NODE_ENV', 'production');
+  onTestFinished(() => void vi.unstubAllEnvs());
+  onTestFinished(
+    overrideConfig({
+      EMAIL_REQUIRE_TLS: defs.EMAIL_REQUIRE_TLS.parse(undefined),
+    }),
+  );
+
+  createEmail();
+  expect(nodemailer.createTransport).toHaveBeenLastCalledWith(
+    expect.objectContaining({ requireTLS: true }),
+  );
+
+  createEmail({ requireTLS: false });
+  expect(nodemailer.createTransport).toHaveBeenLastCalledWith(
+    expect.objectContaining({ requireTLS: false }),
+  );
+});
+
+test('createEmail does not require TLS outside production', () => {
+  createEmail();
+  expect(nodemailer.createTransport).toHaveBeenLastCalledWith(
+    expect.objectContaining({ requireTLS: false }),
+  );
+});
+
+test.each([
+  [465, true],
+  [587, false],
+  [1025, false],
+])('createEmail port %i uses secure: %s', (port, secure) => {
+  createEmail({ port });
+  expect(nodemailer.createTransport).toHaveBeenLastCalledWith(
+    expect.objectContaining({ port, secure }),
+  );
+});
+
+test.each([
+  ['production', undefined, true],
+  ['production', 'false', false],
+  ['development', undefined, false],
+  ['development', 'true', true],
+])('NODE_ENV=%s EMAIL_REQUIRE_TLS=%s is %s', (nodeEnv, raw, expected) => {
+  vi.stubEnv('NODE_ENV', nodeEnv);
+  onTestFinished(() => void vi.unstubAllEnvs());
+
+  expect(defs.EMAIL_REQUIRE_TLS.parse(raw)).toEqual(expected);
 });

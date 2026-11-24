@@ -232,6 +232,19 @@ Good to know:
   not started its session yet when the password changes, still gets a
   session.
 
+## Email
+
+In production (`NODE_ENV=production`), `createEmail()` only sends over TLS. It
+uses STARTTLS, or TLS from the start on port 465. When the SMTP server does not
+offer TLS, `send` throws, and no login or mail is sent.
+
+Set `EMAIL_REQUIRE_TLS` to `true` or `false` (or pass `requireTLS`) to choose it
+yourself, like `false` for Mailpit or a mail relay on localhost.
+
+**Migration:** production sent mail without TLS when the server did not offer
+it. Check that your SMTP server has STARTTLS before you upgrade, or set
+`EMAIL_REQUIRE_TLS=false`.
+
 ## Rate limiting
 
 ```typescript
