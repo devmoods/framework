@@ -33,6 +33,28 @@ test('use() accepts handlers from route()', () => {
   );
 });
 
+test('use() accepts handlers with different types in one call', () => {
+  type Params = Request['params'];
+  const bodyA = {} as RequestHandler<Params, any, { a: string }>;
+  const bodyB = {} as RequestHandler<Params, any, { b: string }>;
+  const responseA = {} as RequestHandler<Params, { a: string }>;
+  const responseB = {} as RequestHandler<Params, { b: string }>;
+
+  router.use(bodyA, bodyB);
+  router.use('/path', bodyA, bodyB);
+  router.use(responseA, responseB);
+  router.use('/path', responseA, responseB);
+  router.use(
+    route<{ a: string }>(() => 200),
+    route<{ b: string }>(() => 200),
+  );
+  router.use(
+    '/path',
+    route<{ a: string }, { page: string }, { a: string }, 'a'>(() => 200),
+    route<{ b: string }, { limit: string }, { b: string }, 'b'>(() => 200),
+  );
+});
+
 test('use() accepts plain middleware and routers', () => {
   router.use(middleware, middleware);
   router.use('/path', middleware, express.Router());
