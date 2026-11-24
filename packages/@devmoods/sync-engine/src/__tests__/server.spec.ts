@@ -12,6 +12,7 @@ import express from 'express';
 
 import {
   brokenBackend,
+  type Context,
   createTestEngine,
   entities,
   id,
@@ -20,7 +21,12 @@ import {
 } from './utils.js';
 
 import { type Operation } from '../index.js';
-import { createSyncEngine, type InferEntities } from '../server.js';
+import {
+  createSyncEngine,
+  type InferEntities,
+  Rejection,
+  type SpaceChange,
+} from '../server.js';
 
 afterAll(async () => {
   await postgres.end();
@@ -39,6 +45,9 @@ const remove = (entity: string, rowId: string) =>
   op({ entity, id: rowId, op: 'delete' as const });
 
 const alice = { userId: 'alice' };
+
+/** For engines with other entities than the usual ones. */
+const typed = { postgres, authorize: (): Context => alice };
 
 test('the row types are inferred from the fields', () => {
   const engine = createTestEngine();
@@ -508,6 +517,406 @@ test('clients are notified of changes, and a failed notification is not an error
   ).toEqual({ revision: 2, rejected: [] });
 });
 
+test('an exception raised by a trigger rejects the operation', async () => {
+  const engine = createTestEngine();
+  const space = id();
+  const task = id();
+  const result = await engine.apply(
+    space,
+    [
+      insert('tasks', task, { title: 'Paint', done: false }),
+      insert('subtasks', id(), { taskId: task, title: 'Forbidden' }),
+      insert('subtasks', id(), { taskId: task, title: 'Buy paint' }),
+    ],
+    alice,
+  );
+  expect(result.revision).toBe(2);
+  expect(result.rejected.map((item) => item.reason)).toEqual([
+    'That title is not allowed',
+  ]);
+});
+
+test('malformed operations are rejected one by one', async () => {
+  const engine = createTestEngine();
+  const space = id();
+  const result = await engine.apply(
+    space,
+    [
+      { ...insert('projects', id(), { name: 'A' }), op: 'increment' as never },
+      { ...insert('projects', id(), { name: 'B' }), data: ['B'] as never },
+      { ...insert('projects', id(), { name: 'C' }), data: 'C' as never },
+      {
+        ...insert('projects', id(), { name: 'F' }),
+        entity: ['projects'] as never,
+      },
+      {
+        ...insert('projects', id(), { name: 'G' }),
+        entity: { toString: 1 } as never,
+      },
+      {
+        ...insert('projects', id(), { name: 'H' }),
+        op: { toString: 1 } as never,
+      },
+      { ...insert('projects', id(), { name: 'D' }), operationId: '' },
+      {
+        ...insert('projects', id(), { name: 'E' }),
+        operationId: 'x'.repeat(129),
+      },
+      insert('projects', id(), { name: 'Home' }),
+    ],
+    alice,
+  );
+  expect(result.revision).toBe(1);
+  expect(result.rejected.map((item) => item.reason)).toEqual([
+    'Unknown operation "increment"',
+    'data must be an object',
+    'data must be an object',
+    'entity must be a string',
+    'entity must be a string',
+    'Unknown operation {"toString":1}',
+    'Operation ID must have 1–128 characters',
+    'Operation ID must have 1–128 characters',
+  ]);
+});
+
+test('read-only columns are pulled but cannot be written', async () => {
+  const engine = createSyncEngine({
+    ...typed,
+    entities: {
+      ...entities,
+      projects: {
+        ...entities.projects,
+        readonly: { createdBy: type('string | null') },
+      },
+    },
+  });
+  expectTypeOf<InferEntities<typeof engine>['projects']>().toEqualTypeOf<
+    { id: string } & { name: string } & { createdBy?: string | null }
+  >();
+  const space = id();
+  const project = id();
+
+  await engine.apply(
+    space,
+    [
+      insert('projects', project, { name: 'Home', createdBy: 'mallory' }),
+      update('projects', project, { createdBy: 'mallory' }),
+    ],
+    alice,
+  );
+  expect((await engine.pull(space, 0)).changes).toEqual([
+    {
+      entity: 'projects',
+      id: project,
+      op: 'upsert',
+      data: { id: project, name: 'Home', createdBy: 'alice' },
+    },
+  ]);
+
+  expect(() =>
+    createSyncEngine({
+      ...typed,
+      entities: {
+        ...entities,
+        projects: { ...entities.projects, readonly: { name: type('string') } },
+      },
+    }),
+  ).toThrow('name of projects is both a field and read-only');
+});
+
+test('beforeWrite can refuse a write and add columns to it', async () => {
+  const writes: string[] = [];
+  const engine = createSyncEngine({
+    ...typed,
+    entities: {
+      ...entities,
+      projects: {
+        ...entities.projects,
+        async beforeWrite(write) {
+          const { spaceId, op: kind, id: rowId, data, context } = write;
+          writes.push(`${kind} ${write.exists} ${JSON.stringify(data)}`);
+          // It runs in the transaction, and can read the row as it is.
+          const row = await postgres.first<{ created_by: string }>(sql`
+            select created_by from projects where id = ${rowId} and space_id = ${spaceId}
+          `);
+          if (row && row.created_by !== context.userId) {
+            throw new Rejection('Only the creator can change a project');
+          }
+          return kind === 'delete' ? undefined : { created_by: 'hook' };
+        },
+      },
+    },
+  });
+  const space = id();
+  const project = id();
+  const other = id();
+  const ghost = id();
+
+  expect(
+    await engine.apply(
+      space,
+      [
+        insert('projects', project, { name: 'Home', extra: true }),
+        insert('projects', other, { name: 'Cabin' }),
+      ],
+      alice,
+    ),
+  ).toEqual({ revision: 2, rejected: [] });
+  expect(
+    await postgres.get(
+      sql`select created_by from projects where id = ${project}`,
+    ),
+  ).toEqual({ created_by: 'hook' });
+  await postgres.query(sql`
+    update projects set created_by = 'alice' where id in (${project}, ${other})
+  `);
+
+  const result = await engine.apply(
+    space,
+    [
+      update('projects', project, { name: 'Bob was here' }),
+      // An insert of a row that exists is an update of it.
+      insert('projects', project, { name: 'Bob again' }),
+      remove('projects', project),
+    ],
+    { userId: 'bob' },
+  );
+  expect(result.rejected.map((item) => item.reason)).toEqual([
+    'Only the creator can change a project',
+    'Only the creator can change a project',
+    'Only the creator can change a project',
+  ]);
+  expect(
+    await engine.apply(
+      space,
+      [
+        update('projects', project, { name: 'House' }),
+        update('projects', ghost, { name: 'Ghost' }),
+        remove('projects', other),
+      ],
+      alice,
+    ),
+  ).toEqual({ revision: 4, rejected: [] });
+  expect(
+    await postgres.get(
+      sql`select name, created_by from projects where id = ${project}`,
+    ),
+  ).toEqual({ name: 'House', created_by: 'hook' });
+  expect(writes).toEqual([
+    'insert false {"name":"Home"}',
+    'insert false {"name":"Cabin"}',
+    'update true {"name":"Bob was here"}',
+    'insert true {"name":"Bob again"}',
+    'delete true {}',
+    'update true {"name":"House"}',
+    'update false {"name":"Ghost"}',
+    'delete true {}',
+  ]);
+});
+
+test('onChange gets the saved changes, and its errors do not fail the write', async () => {
+  const seen: SpaceChange[] = [];
+  const engine = createTestEngine({
+    onChange: (change) => {
+      seen.push(change);
+    },
+  });
+  const space = id();
+  const project = id();
+  const task = id();
+
+  await engine.apply(
+    space,
+    [
+      insert('projects', project, { name: 'Home' }),
+      // A rejected operation changes nothing, also not what it deleted first.
+      insert('projects', id(), { name: '' }),
+      insert('tasks', task, {
+        projectId: project,
+        title: 'Paint',
+        done: false,
+      }),
+    ],
+    alice,
+  );
+  await engine.apply(space, [], alice);
+  await engine.apply(space, [remove('projects', project)], alice);
+  expect(seen).toEqual([
+    {
+      spaceId: space,
+      revision: 2,
+      changes: [
+        { entity: 'projects', id: project, deleted: false },
+        { entity: 'tasks', id: task, deleted: false },
+      ],
+    },
+    {
+      spaceId: space,
+      revision: 4,
+      changes: [
+        { entity: 'projects', id: project, deleted: true },
+        { entity: 'tasks', id: task, deleted: true },
+      ],
+    },
+  ]);
+
+  const broken = createTestEngine({
+    onChange: () => Promise.reject(new Error('No push service')),
+  });
+  expect(
+    await broken.apply(
+      space,
+      [insert('projects', id(), { name: 'Cabin' })],
+      alice,
+    ),
+  ).toEqual({ revision: 5, rejected: [] });
+
+  // In the caller's transaction, a failed query in it doesn't lose the write.
+  const failing = createTestEngine({
+    onChange: async () => {
+      await postgres.query(sql`select 1 / 0`);
+    },
+  });
+  const kept = id();
+  await postgres.transaction(async () => {
+    await failing.apply(
+      space,
+      [insert('projects', kept, { name: 'Boat' })],
+      alice,
+    );
+  });
+  expect(
+    await postgres.first(sql`select name from projects where id = ${kept}`),
+  ).toEqual({ name: 'Boat' });
+});
+
+test('touch makes clients pull rows that were written without the engine', async () => {
+  const backend = new MemoryEventStreamBackend();
+  const seen: SpaceChange[] = [];
+  const engine = createTestEngine({
+    events: backend,
+    onChange: (change) => {
+      seen.push(change);
+    },
+  });
+  const space = id();
+  const [changed, softDeleted, hardDeleted, added, moved] = [
+    id(),
+    id(),
+    id(),
+    id(),
+    id(),
+  ];
+  const project = id();
+  await engine.apply(
+    space,
+    [
+      insert('projects', project, { name: 'Home' }),
+      ...[changed, softDeleted, hardDeleted, moved].map((task) =>
+        insert('tasks', task, { title: 'Before', done: false }),
+      ),
+    ],
+    alice,
+  );
+
+  await postgres.query(sql`
+    update tasks set title = 'After' where id = ${changed};
+  `);
+  await postgres.query(sql`
+    update tasks set deleted_at = now() where id = ${softDeleted}
+  `);
+  await postgres.query(sql`delete from tasks where id = ${hardDeleted}`);
+  await postgres.query(sql`
+    update tasks set space_id = 'elsewhere' where id = ${moved}
+  `);
+  await postgres.query(sql`
+    insert into tasks (id, space_id, title) values (${added}, ${space}, 'Added')
+  `);
+  expect((await engine.pull(space, 5)).changes).toEqual([]);
+
+  seen.length = 0;
+  const ids = [changed, softDeleted, hardDeleted, added, moved];
+  expect(
+    await engine.touch(
+      space,
+      // A row given twice is one change.
+      [...ids, changed].map((task) => ({ entity: 'tasks', id: task })),
+    ),
+  ).toEqual({ revision: 10 });
+  const pulled = await engine.pull(space, 5);
+  expect(pulled.cursor).toBe(10);
+  expect(
+    Object.fromEntries(
+      pulled.changes.map((change) => [
+        change.id,
+        change.op === 'upsert'
+          ? (change.data as { title?: string }).title
+          : change.op,
+      ]),
+    ),
+  ).toEqual({
+    [changed]: 'After',
+    [softDeleted]: 'delete',
+    [hardDeleted]: 'delete',
+    [added]: 'Added',
+    [moved]: 'delete',
+  });
+  expect(seen).toHaveLength(1);
+  expect(seen[0].changes).toHaveLength(5);
+  expect(seen[0].changes).toContainEqual({
+    entity: 'tasks',
+    id: hardDeleted,
+    deleted: true,
+  });
+
+  // Without rows, it is every row in the space, and the ones clients have
+  // that are gone from it.
+  await postgres.query(sql`delete from tasks where id = ${changed}`);
+  await postgres.query(sql`
+    update tasks set space_id = 'elsewhere' where id = ${added}
+  `);
+  expect(await engine.touch(space)).toEqual({ revision: 14 });
+  expect(
+    Object.fromEntries(
+      (await engine.pull(space, 10)).changes.map((change) => [
+        change.id,
+        change.op,
+      ]),
+    ),
+  ).toEqual({
+    [project]: 'upsert',
+    [softDeleted]: 'delete',
+    [changed]: 'delete',
+    [added]: 'delete',
+  });
+
+  expect(await engine.touch(space, [])).toEqual({ revision: 14 });
+  expect(await engine.touch(id())).toEqual({ revision: 0 });
+  await expect(
+    engine.touch(space, [{ entity: 'labels', id: 'x' }]),
+  ).rejects.toThrow('Unknown entity labels');
+});
+
+test('prune forgets old operation IDs', async () => {
+  const engine = createTestEngine();
+  const space = id();
+  const old = insert('projects', id(), { name: 'Old' });
+  const recent = insert('projects', id(), { name: 'Recent' });
+  await engine.apply(space, [old, recent], alice);
+  await postgres.query(sql`
+    update sync_engine_operations set created_at = now() - interval '100 days'
+    where operation_id = ${old.operationId}
+  `);
+
+  const before = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
+  expect((await engine.prune({ before })).operations).toBeGreaterThanOrEqual(1);
+  expect(
+    await postgres.all(sql`
+      select operation_id from sync_engine_operations where space_id = ${space}
+    `),
+  ).toEqual([{ operation_id: recent.operationId }]);
+});
+
 describe('the router', () => {
   test('pulls and pushes for authorized users', async () => {
     const accesses: string[] = [];
@@ -569,6 +978,19 @@ describe('the router', () => {
       body: JSON.stringify([{ op: 'insert', entity: 'projects' }]),
     });
     expect(malformed.status).toBe(400);
+    // A bad operation that can be told apart is rejected on its own.
+    const mixed = await fetch(`${server.url}/${space}`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify([
+        { operationId: 'bad', entity: 'projects', id: id(), op: 'merge' },
+        insert('projects', id(), { name: 'Cabin' }),
+      ]),
+    });
+    expect(await mixed.json()).toEqual({
+      revision: 3,
+      rejected: [{ operationId: 'bad', reason: 'Unknown operation "merge"' }],
+    });
     // There is no event stream without an event backend.
     expect(
       (await fetch(`${server.url}/${space}/events`, { headers })).status,

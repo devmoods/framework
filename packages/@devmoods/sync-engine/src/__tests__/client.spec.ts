@@ -321,13 +321,153 @@ test('offline, edits wait and the status says so', async () => {
   await vi.advanceTimersByTimeAsync(1_000);
   expect(alice.requests).toEqual([]);
 
+  // Back online, the edit is sent, also when the space isn't connected.
   browser.setOnline(true);
-  await vi.advanceTimersByTimeAsync(1_000);
+  await alice.sync(space);
+  expect(alice.requests[0].body).toHaveLength(1);
+  expect(alice.status(space)).toMatchObject({ status: 'synced', pending: 0 });
+
   await alice.insert(space, 'projects', { name: 'Cabin' });
+  await alice.insert(space, 'projects', { name: 'Boat' });
   // The scheduled sync runs after a short pause, once for both edits.
   await vi.advanceTimersByTimeAsync(400);
   await alice.sync(space);
-  expect(alice.requests[0].body).toHaveLength(2);
+  expect(
+    alice.requests.filter((request) => request.method === 'POST').at(-1)!.body,
+  ).toHaveLength(2);
+});
+
+test('edits to spaces that are not open are sent when another space is connected', async () => {
+  stubBrowser();
+  const alice = device('alice');
+  const [waiting, synced, open] = [id(), id(), id()];
+  await alice.insert(waiting, 'projects', { name: 'Home' });
+  await alice.insert(synced, 'projects', { name: 'Cabin' });
+  await alice.sync(synced);
+  localStorage.setItem('other', 'x');
+  alice.requests.length = 0;
+
+  const disconnect = alice.connect(open);
+  await alice.sync(waiting);
+  await alice.sync(open);
+  disconnect();
+  expect(alice.status(waiting)).toMatchObject({ status: 'synced', pending: 0 });
+  expect(
+    alice.requests.filter((request) => request.url.pathname.endsWith(synced)),
+  ).toEqual([]);
+
+  // Apps can also ask for it, e.g. at startup.
+  await alice.insert(waiting, 'projects', { name: 'Boat' });
+  await alice.syncPending();
+  expect(alice.status(waiting).pending).toBe(0);
+});
+
+test('a failed push to a space that is not open is tried again, unless the server refused it', async () => {
+  stubBrowser();
+  const alice = device('alice');
+  const space = id();
+  await alice.insert(space, 'projects', { name: 'Home' });
+
+  alice.test.intercept = () => new Response(null, { status: 503 });
+  await alice.sync(space);
+  alice.test.intercept = undefined;
+  await vi.advanceTimersByTimeAsync(30_000);
+  await alice.sync(space);
+  expect(alice.status(space)).toMatchObject({ status: 'synced', pending: 0 });
+
+  // Without edits to send, there is nothing to try again for.
+  alice.test.intercept = () => new Response(null, { status: 503 });
+  await alice.sync(space);
+
+  const retried = async (status: number) => {
+    alice.test.intercept = () => new Response(null, { status });
+    await alice.insert(space, 'projects', { name: `After ${status}` });
+    await vi.advanceTimersByTimeAsync(400);
+    await alice.sync(space);
+    alice.requests.length = 0;
+    await vi.advanceTimersByTimeAsync(30_000);
+    for (let index = 0; index < 5; index++) {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    const count = alice.requests.length;
+    await alice.sync(space);
+    return count > 0;
+  };
+  expect(await retried(408)).toBe(true);
+  expect(await retried(429)).toBe(true);
+  expect(await retried(503)).toBe(true);
+  // The server said no. Asking again by itself would not help.
+  expect(await retried(403)).toBe(false);
+});
+
+test('a push the server cannot take is sent in smaller parts', async () => {
+  stubBrowser();
+  const alice = device('alice');
+  const space = id();
+  await alice.mutate(space, (transaction) => {
+    for (let index = 0; index < 7; index++) {
+      transaction.insert('projects', { name: `Project ${index}` });
+    }
+  });
+  // A server with a lower batch size, or a smaller body limit.
+  alice.test.intercept = (request) =>
+    request.method === 'POST' && request.body.length > 2
+      ? new Response(null, { status: request.body.length > 4 ? 400 : 413 })
+      : undefined;
+  await alice.sync(space);
+  expect(
+    alice.requests
+      .filter((request) => request.method === 'POST')
+      .map((request) => request.body.length),
+  ).toEqual([7, 4, 2, 2, 2, 1]);
+  expect(alice.errors).toEqual([]);
+  expect(alice.status(space)).toMatchObject({ status: 'synced', pending: 0 });
+});
+
+test('an edit too large for the server is dropped and reported, and the rest sync', async () => {
+  stubBrowser();
+  const alice = device('alice');
+  const space = id();
+  await alice.insert(space, 'projects', { name: 'Huge' });
+  const project = await alice.insert(space, 'projects', { name: 'Home' });
+  alice.test.intercept = (request) =>
+    request.method === 'POST' &&
+    request.body.some(
+      (operation: Operation) =>
+        operation.op === 'insert' && operation.data.name === 'Huge',
+    )
+      ? new Response(null, { status: 413 })
+      : undefined;
+  await alice.sync(space);
+  expect(alice.rejections).toEqual(['The operation is too large']);
+  expect(alice.rows(space, 'projects')).toEqual([project]);
+  expect(alice.status(space)).toMatchObject({ status: 'synced', pending: 0 });
+
+  // Other refusals of a whole push keep the edits: they may be temporary.
+  await alice.insert(space, 'projects', { name: 'Cabin' });
+  alice.test.intercept = () => new Response(null, { status: 400 });
+  await alice.sync(space);
+  expect(alice.errors).toEqual([new SyncHttpError(400)]);
+  expect(alice.status(space)).toMatchObject({ status: 'error', pending: 1 });
+  alice.test.intercept = () => {
+    throw new TypeError('Failed to fetch');
+  };
+  await alice.sync(space);
+  expect(alice.errors[1]).toEqual(new TypeError('Failed to fetch'));
+  expect(alice.status(space).pending).toBe(1);
+});
+
+test('IDs are made without crypto.randomUUID, which needs a secure context', async () => {
+  stubBrowser();
+  const { webcrypto } = await import('node:crypto');
+  vi.stubGlobal('crypto', {
+    getRandomValues: webcrypto.getRandomValues.bind(webcrypto),
+  });
+  const alice = device('alice');
+  const project = await alice.insert('local', 'projects', { name: 'Home' });
+  expect(project.id).toMatch(
+    /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+  );
 });
 
 test('syncs requested together share a run, and requests during a run run again', async () => {

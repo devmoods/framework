@@ -137,6 +137,33 @@ const reconnectDelay = (failures: number) =>
 
 const noRows: never[] = [];
 
+/** `crypto.randomUUID` needs HTTPS or localhost. This works over plain HTTP too. */
+function randomId() {
+  if (crypto.randomUUID) {
+    return crypto.randomUUID();
+  }
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0'));
+  return [
+    hex.slice(0, 4),
+    hex.slice(4, 6),
+    hex.slice(6, 8),
+    hex.slice(8, 10),
+    hex.slice(10),
+  ]
+    .map((part) => part.join(''))
+    .join('-');
+}
+
+/** Worth trying again by itself: the network, or the server having trouble. */
+const isTransient = (error: unknown) =>
+  !(error instanceof SyncHttpError) ||
+  error.status >= 500 ||
+  error.status === 408 ||
+  error.status === 429;
+
 const isOffline = () =>
   typeof navigator !== 'undefined' && navigator.onLine === false;
 
@@ -203,6 +230,8 @@ export function createSyncClient<E extends Entities<E>>({
   const running = new Map<string, Promise<void>>();
   const again = new Set<string>();
   const failed = new Set<string>();
+  /** Failed spaces where trying again by itself may help. */
+  const transient = new Set<string>();
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
   const connections = new Map<string, { count: number; close: () => void }>();
   const importing = new Set<string>();
@@ -231,6 +260,9 @@ export function createSyncClient<E extends Entities<E>>({
         notify(spaceId);
       }
     });
+    // Connected spaces sync by themselves. This is for edits made offline to
+    // spaces that aren't open any more.
+    window.addEventListener('online', () => void syncPending());
   }
 
   function parse(raw: string | null): LocalState {
@@ -459,9 +491,9 @@ export function createSyncClient<E extends Entities<E>>({
                 data: { ...last.data, ...operation.data },
               };
       };
-      const operationId = () => crypto.randomUUID();
+      const operationId = randomId;
       const transaction: Transaction<E> = {
-        insert(entity, { id = crypto.randomUUID(), ...data }) {
+        insert(entity, { id = randomId(), ...data }) {
           add({ operationId: operationId(), entity, id, op: 'insert', data });
           return view.tables[entity][id] as E[typeof entity];
         },
@@ -515,6 +547,7 @@ export function createSyncClient<E extends Entities<E>>({
 
   async function push(spaceId: string) {
     const encoder = new TextEncoder();
+    let limit = pushBatchSize;
     const unsent = () => {
       const batch: Pending[] = [];
       let bytes = 0;
@@ -524,7 +557,7 @@ export function createSyncClient<E extends Entities<E>>({
         }
         bytes += encoder.encode(JSON.stringify(operation)).length + 1;
         if (
-          batch.length === pushBatchSize ||
+          batch.length === limit ||
           (batch.length > 0 && bytes > pushBatchBytes)
         ) {
           break;
@@ -534,10 +567,34 @@ export function createSyncClient<E extends Entities<E>>({
       return batch;
     };
     for (let batch = unsent(); batch.length; batch = unsent()) {
-      const response = await request<PushResponse>(spaceId, '', {
-        method: 'POST',
-        body: JSON.stringify(batch),
-      });
+      let response: PushResponse;
+      try {
+        response = await request<PushResponse>(spaceId, '', {
+          method: 'POST',
+          body: JSON.stringify(batch),
+        });
+      } catch (error) {
+        const code = error instanceof SyncHttpError ? error.status : 0;
+        if (batch.length > 1 && (code === 400 || code === 413)) {
+          // The server takes fewer operations or bytes than we sent, or one
+          // operation is bad. Smaller pushes get the others through.
+          limit = Math.ceil(batch.length / 2);
+          continue;
+        }
+        if (code !== 413) {
+          throw error;
+        }
+        // Too large on its own: it would block the outbox forever.
+        response = {
+          revision: 0,
+          rejected: [
+            {
+              operationId: batch[0].operationId,
+              reason: 'The operation is too large',
+            },
+          ],
+        };
+      }
       const sent = new Set(batch.map((operation) => operation.operationId));
       const rejected = new Map(
         response.rejected.map((item) => [item.operationId, item.reason]),
@@ -631,9 +688,23 @@ export function createSyncClient<E extends Entities<E>>({
           } while (again.has(spaceId));
         });
         failed.delete(spaceId);
+        transient.delete(spaceId);
       } catch (error) {
         failed.add(spaceId);
+        if (isTransient(error)) {
+          transient.add(spaceId);
+        } else {
+          transient.delete(spaceId);
+        }
         onError(error, spaceId);
+        if (
+          transient.has(spaceId) &&
+          !connections.has(spaceId) &&
+          hasUnsent(spaceId)
+        ) {
+          // Nothing else syncs a space that isn't connected.
+          schedule(spaceId, pollInterval);
+        }
       } finally {
         running.delete(spaceId);
         notify(spaceId);
@@ -648,17 +719,47 @@ export function createSyncClient<E extends Entities<E>>({
     return task;
   }
 
-  function schedule(spaceId: string) {
+  function hasUnsent(spaceId: string) {
+    return entry(spaceId).state.outbox.some(
+      (operation) => operation.revision === undefined,
+    );
+  }
+
+  /**
+   * Syncs every space on this device that has edits not yet sent and isn't
+   * connected. Runs by itself when the device comes online and when a space
+   * is connected. Call it to send what is left, e.g. at startup.
+   */
+  async function syncPending(): Promise<void> {
+    const spaceIds: string[] = [];
+    for (let index = 0; index < localStorage.length; index++) {
+      const storageKey = localStorage.key(index);
+      if (storageKey?.startsWith(prefix)) {
+        spaceIds.push(storageKey.slice(prefix.length));
+      }
+    }
+    await Promise.all(
+      spaceIds
+        .filter(
+          (spaceId) =>
+            !connections.has(spaceId) && !isOffline() && hasUnsent(spaceId),
+        )
+        .map(sync),
+    );
+  }
+
+  function schedule(spaceId: string, delay = scheduleDelay) {
     clearTimeout(timers.get(spaceId));
     timers.set(
       spaceId,
       setTimeout(() => {
         timers.delete(spaceId);
         // Offline, the push would only fail. Going online syncs instead.
-        if (!isOffline()) {
+        // The edits can be gone by now, e.g. cleared in another tab.
+        if (!isOffline() && hasUnsent(spaceId)) {
           void sync(spaceId);
         }
-      }, scheduleDelay),
+      }, delay),
     );
   }
 
@@ -764,6 +865,8 @@ export function createSyncClient<E extends Entities<E>>({
     if (!connection) {
       connection = { count: 0, close: start(spaceId) };
       connections.set(spaceId, connection);
+      // The app is in use: send what other spaces have waiting.
+      void syncPending();
     }
     const shared = connection;
     shared.count += 1;
@@ -775,6 +878,15 @@ export function createSyncClient<E extends Entities<E>>({
         if (shared.count === 0) {
           connections.delete(spaceId);
           shared.close();
+          if (
+            transient.has(spaceId) &&
+            hasUnsent(spaceId) &&
+            !timers.has(spaceId)
+          ) {
+            // The connection's own retries stop here. A sync that is
+            // scheduled already is kept: it is sooner.
+            schedule(spaceId, pollInterval);
+          }
         }
       }
     };
@@ -789,6 +901,9 @@ export function createSyncClient<E extends Entities<E>>({
       }
     }
     entries.clear();
+    // A sync scheduled before would pull the spaces again.
+    timers.forEach((timer) => clearTimeout(timer));
+    timers.clear();
     listeners.forEach((_, spaceId) => notify(spaceId));
   }
 
@@ -817,6 +932,7 @@ export function createSyncClient<E extends Entities<E>>({
     ) => mutate(spaceId, (transaction) => transaction.delete(entity, id)),
     connect,
     sync,
+    syncPending,
     clear,
   };
 }

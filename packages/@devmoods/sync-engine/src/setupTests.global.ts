@@ -44,6 +44,18 @@ create table subtasks (
   updated_at timestamptz not null default now(),
   deleted_at timestamptz
 );
+
+-- A business rule kept in the database.
+create function subtasks_refuse_title() returns trigger language plpgsql as $$
+begin
+  if new.title = 'Forbidden' then
+    raise exception 'That title is not allowed';
+  end if;
+  return new;
+end $$;
+
+create trigger subtasks_refuse_title before insert or update on subtasks
+for each row execute function subtasks_refuse_title();
 `;
 
 // oxlint-disable-next-line import/no-default-export

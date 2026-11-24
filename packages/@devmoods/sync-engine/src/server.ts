@@ -82,6 +82,50 @@ export interface EntityConfig<Context = any> {
   parent?: { entity: string; field: string };
   /** Extra columns for new rows, e.g. `{ created_by: context.userId }`. */
   defaults?: (context: Context) => Record<string, QueryValue>;
+  /**
+   * Columns clients can read but not write, like `createdBy` or `createdAt`.
+   * The validators only give the types. A row a client just made doesn't have
+   * them until it is pulled, so they are optional in the row type.
+   */
+  readonly?: Record<string, StandardSchemaV1>;
+  /**
+   * Runs before each insert, update and delete from a client or `apply`, in
+   * the same transaction. Throw a `Rejection` to refuse the write. Return
+   * columns to write along with it, e.g. `{ updated_by: context.userId }`.
+   * Not called for children deleted with their parent.
+   *
+   * An insert of a row that exists updates it, with the returned columns
+   * too. So decide by `exists`, not by `op`, what a client may do.
+   */
+  beforeWrite?: (
+    write: Write<Context>,
+  ) =>
+    | void
+    | Record<string, QueryValue>
+    | Promise<void | Record<string, QueryValue>>;
+}
+
+export interface Write<Context = any> {
+  spaceId: string;
+  op: 'insert' | 'update' | 'delete';
+  id: string;
+  /**
+   * The row is in the space and not deleted. It can be false for an update
+   * or a delete (nothing happens then), and true for an insert, which then
+   * updates the row.
+   */
+  exists: boolean;
+  /** The validated fields of an insert or update. Empty for a delete. */
+  data: Record<string, unknown>;
+  context: Context;
+}
+
+/** What changed in a space, in order. A row can be there more than once. */
+export interface SpaceChange {
+  spaceId: string;
+  /** The space's revision after the changes. */
+  revision: number;
+  changes: { entity: string; id: string; deleted: boolean }[];
 }
 
 export interface SyncEngineOptions<
@@ -101,6 +145,12 @@ export interface SyncEngineOptions<
   entities: Entities;
   /** Notifies clients of changes. Without it, clients poll. */
   events?: EventStreamBackend;
+  /**
+   * Called after changes are saved, e.g. to send push notifications. An
+   * error is logged and doesn't fail the write. The push is not answered
+   * until it is done, so keep it fast: clients give up after 15 seconds.
+   */
+  onChange?: (change: SpaceChange) => void | Promise<void>;
   /** The column in each entity table that holds the space ID. */
   spaceColumn?: string;
   /** Validates space IDs. Defaults to a string of 1–128 characters. */
@@ -123,7 +173,11 @@ export type InferEntities<Engine> = Engine extends {
 }
   ? {
       [Name in keyof Entities]: Entities[Name] extends { fields: infer Fields }
-        ? Row & InferFields<Fields>
+        ? Entities[Name] extends {
+            readonly: infer ReadOnly extends Record<string, StandardSchemaV1>;
+          }
+          ? Row & InferFields<Fields> & Partial<InferFields<ReadOnly>>
+          : Row & InferFields<Fields>
         : never;
     }
   : never;
@@ -150,16 +204,22 @@ function stringOfLength(name: string): StandardSchemaV1<unknown, string> {
   };
 }
 
-/** A refused operation: it will never succeed, so the client drops it. */
-class Rejection extends Error {}
+/**
+ * A refused operation: it will never succeed, so the client drops it. Throw
+ * it from `beforeWrite` with a reason for the client's `onReject`.
+ */
+export class Rejection extends Error {}
 
-/** Data (22) and integrity (23) errors mean the operation itself is bad. */
+/**
+ * Data (22) and integrity (23) errors mean the operation itself is bad, and
+ * so does `raise exception` in a trigger (P0001).
+ */
 function isRejection(error: unknown): error is Error {
   if (error instanceof Rejection) {
     return true;
   }
   const code = (error as { code?: unknown } | null)?.code;
-  return typeof code === 'string' && /^2[23][0-9A-Z]{3}$/.test(code);
+  return typeof code === 'string' && /^(2[23][0-9A-Z]{3}|P0001)$/.test(code);
 }
 
 async function validate<Output>(
@@ -237,6 +297,7 @@ export function createSyncEngine<
   authorize,
   entities,
   events,
+  onChange,
   spaceColumn = 'space_id',
   spaceId: spaceIdSchema = stringOfLength('Space ID'),
   pageSize = 500,
@@ -251,6 +312,11 @@ export function createSyncEngine<
   /** Child entities and the column that points at their parent, per parent. */
   const children = new Map<string, { entity: string; column: string }[]>();
   for (const [name, entity] of Object.entries(entities)) {
+    for (const field of Object.keys(entity.readonly ?? {})) {
+      if (Object.hasOwn(entity.fields, field)) {
+        throw new Error(`${field} of ${name} is both a field and read-only`);
+      }
+    }
     if (!entity.parent) {
       continue;
     }
@@ -277,6 +343,12 @@ export function createSyncEngine<
     deleted: boolean,
   ) => Promise<void>;
 
+  /** The changes made in a transaction, and the revision they got to. */
+  interface ChangeLog {
+    revision: number;
+    changes: SpaceChange['changes'];
+  }
+
   /** Same space and deleted, or in another space. Null if there's no row. */
   async function findRow(table: string, id: string, spaceId: string) {
     return postgres.first<{ same_space: boolean; deleted: boolean }>(sql`
@@ -287,6 +359,7 @@ export function createSyncEngine<
 
   async function toColumns(entity: EntityConfig<Context>, data: object) {
     const columns: { [column: string]: unknown } = {};
+    const fields: Record<string, unknown> = {};
     const issues: string[] = [];
     for (const [field, value] of Object.entries(data)) {
       if (!Object.hasOwn(entity.fields, field) || value === undefined) {
@@ -300,12 +373,13 @@ export function createSyncEngine<
         );
       } else {
         columns[toColumn(field)] = result.value;
+        fields[field] = result.value;
       }
     }
     if (issues.length) {
       throw new Rejection(issues.join('; '));
     }
-    return columns;
+    return { columns, fields };
   }
 
   /** False if the parent is deleted. Throws if it isn't in the space. */
@@ -357,6 +431,15 @@ export function createSyncEngine<
     context: Context,
     record: RecordChange,
   ) {
+    // Checked here and not by the router, so that one bad operation is
+    // rejected on its own instead of failing the whole push.
+    const { op } = operation;
+    if (op !== 'insert' && op !== 'update' && op !== 'delete') {
+      throw new Rejection(`Unknown operation ${JSON.stringify(op)}`);
+    }
+    if (typeof operation.entity !== 'string') {
+      throw new Rejection('entity must be a string');
+    }
     const entity = entityConfig(operation.entity);
     if (!entity) {
       throw new Rejection(`Unknown entity ${operation.entity}`);
@@ -367,8 +450,17 @@ export function createSyncEngine<
     }
     const id = checked.value;
     const table = sql.identifier(entity.table);
+    const beforeWrite = async (data: Record<string, unknown>) => {
+      if (!entity.beforeWrite) {
+        return undefined;
+      }
+      const row = await findRow(entity.table, id, spaceId);
+      const exists = row?.same_space === true && !row.deleted;
+      return entity.beforeWrite({ spaceId, op, id, exists, data, context });
+    };
 
     if (operation.op === 'delete') {
+      await beforeWrite({});
       const deleted = await postgres.first<{ id: string }>(sql`
         update ${table} set deleted_at = now(), updated_at = now()
         where id = ${id} and ${space} = ${spaceId} and deleted_at is null
@@ -390,11 +482,16 @@ export function createSyncEngine<
       return;
     }
 
-    const columns = await toColumns(entity, operation.data ?? {});
+    const data: unknown = operation.data ?? {};
+    if (typeof data !== 'object' || Array.isArray(data)) {
+      throw new Rejection('data must be an object');
+    }
+    const { columns, fields } = await toColumns(entity, data!);
     if (!(await checkParent(entity, columns, spaceId))) {
       // Deletion wins over writes from clients that missed it.
       return;
     }
+    Object.assign(columns, await beforeWrite(fields));
     const assignments = joinStatements(
       [
         ...Object.keys(columns).map(
@@ -438,6 +535,53 @@ export function createSyncEngine<
   }
 
   /**
+   * Runs `work` with the space locked, saves the revision it got to, and
+   * tells clients and `onChange` about the changes.
+   */
+  async function write(
+    spaceId: string,
+    work: (log: ChangeLog) => Promise<void>,
+  ): Promise<{ revision: number }> {
+    const { revision, changes } = await postgres.transaction(async () => {
+      // Writers to a space take turns, so revisions follow commit order.
+      await postgres.query(sql`
+        insert into sync_engine_spaces (space_id) values (${spaceId}) on conflict do nothing
+      `);
+      const row = await postgres.get<{ revision: string }>(sql`
+        select revision from sync_engine_spaces where space_id = ${spaceId} for update
+      `);
+      const start = Number(row.revision);
+      const log: ChangeLog = { revision: start, changes: [] };
+      await work(log);
+      if (log.revision !== start) {
+        await postgres.query(sql`
+          update sync_engine_spaces set revision = ${log.revision} where space_id = ${spaceId}
+        `);
+      }
+      return log;
+    });
+    if (changes.length) {
+      // The changes are saved. Clients still pick them up when they poll.
+      try {
+        await stream?.publish(`sync:${spaceId}`, { revision });
+      } catch (error) {
+        getLogger().error(error as Error);
+      }
+      try {
+        const change = { spaceId, revision, changes };
+        // In the caller's transaction, a failed query in it would otherwise
+        // abort that transaction, and the write with it.
+        await (postgres.getCurrentTransaction()
+          ? postgres.transaction(async () => onChange?.(change))
+          : onChange?.(change));
+      } catch (error) {
+        getLogger().error(error as Error);
+      }
+    }
+    return { revision };
+  }
+
+  /**
    * Applies operations in order, each on its own: a rejected operation does
    * not stop the others. Use it for server-side writes too (imports, jobs),
    * so clients pull the changes. Called inside another transaction, it
@@ -448,31 +592,26 @@ export function createSyncEngine<
     operations: ServerOperation[],
     context: Context,
   ): Promise<PushResponse> {
-    const result = await postgres.transaction(async () => {
-      // Writers to a space take turns, so revisions follow commit order.
-      await postgres.query(sql`
-        insert into sync_engine_spaces (space_id) values (${spaceId}) on conflict do nothing
-      `);
-      const row = await postgres.get<{ revision: string }>(sql`
-        select revision from sync_engine_spaces where space_id = ${spaceId} for update
-      `);
-      const start = Number(row.revision);
-      let revision = start;
+    const rejected: PushResponse['rejected'] = [];
+    const { revision } = await write(spaceId, async (log) => {
       const record: RecordChange = async (entity, id, deleted) => {
-        revision += 1;
+        log.revision += 1;
         await postgres.query(sql`
           insert into sync_engine_changes (space_id, entity, entity_id, revision, deleted)
-          values (${spaceId}, ${entity}, ${id}, ${revision}, ${deleted})
+          values (${spaceId}, ${entity}, ${id}, ${log.revision}, ${deleted})
           on conflict (space_id, entity, entity_id) do update
           set revision = excluded.revision, deleted = excluded.deleted
         `);
+        log.changes.push({ entity, id, deleted });
       };
-      const rejected: PushResponse['rejected'] = [];
       for (const operation of operations) {
         const operationId = operation.operationId ?? randomUUID();
-        const before = revision;
+        const before = { revision: log.revision, changes: log.changes.length };
         try {
           await postgres.transaction(async () => {
+            if (operationId.length === 0 || operationId.length > 128) {
+              throw new Rejection('Operation ID must have 1–128 characters');
+            }
             const fresh = await postgres.first(sql`
               insert into sync_engine_operations (space_id, operation_id)
               values (${spaceId}, ${operationId})
@@ -483,29 +622,95 @@ export function createSyncEngine<
             }
           });
         } catch (error) {
-          revision = before;
+          log.revision = before.revision;
+          log.changes.length = before.changes;
           if (!isRejection(error)) {
             throw error;
           }
           rejected.push({ operationId, reason: error.message });
         }
       }
-      if (revision !== start) {
-        await postgres.query(sql`
-          update sync_engine_spaces set revision = ${revision} where space_id = ${spaceId}
-        `);
-      }
-      return { revision, rejected, changed: revision !== start };
     });
-    if (result.changed && stream) {
-      try {
-        await stream.publish(`sync:${spaceId}`, { revision: result.revision });
-      } catch (error) {
-        // The changes are saved. Clients still pick them up when they poll.
-        getLogger().error(error as Error);
+    return { revision, rejected };
+  }
+
+  /**
+   * Marks rows as changed, so clients pull them: for rows written without
+   * the engine (SQL, an admin tool, a backfill). A row that isn't in the
+   * space any more is pulled as deleted. Without `rows`, it is every row of
+   * every entity in the space.
+   */
+  async function touch(
+    spaceId: string,
+    rows?: { entity: string; id: string }[],
+  ): Promise<{ revision: number }> {
+    const ids = new Map<string, string[] | undefined>();
+    for (const row of rows ?? []) {
+      if (!entityConfig(row.entity)) {
+        throw new Error(`Unknown entity ${row.entity}`);
       }
+      ids.set(row.entity, [...(ids.get(row.entity) ?? []), row.id]);
     }
-    return { revision: result.revision, rejected: result.rejected };
+    if (!rows) {
+      Object.keys(entities).forEach((name) => ids.set(name, undefined));
+    }
+    const { revision } = await write(spaceId, async (log) => {
+      for (const [name, list] of ids) {
+        const table = sql.identifier(entities[name].table);
+        const source = list
+          ? sql`
+              select wanted.id, found.id is null or found.deleted_at is not null as deleted
+              from (select distinct unnest(${list}::text[]) as id) wanted
+              left join ${table} found
+                on found.id::text = wanted.id and found.${space} = ${spaceId}
+            `
+          : sql`
+              select id::text as id, deleted_at is not null as deleted
+              from ${table} where ${space} = ${spaceId}
+              union all
+              -- Rows clients have that were deleted or moved away with SQL.
+              select logged.entity_id as id, true as deleted
+              from sync_engine_changes logged
+              where logged.space_id = ${spaceId} and logged.entity = ${name}
+                and not logged.deleted
+                and not exists (
+                  select 1 from ${table} found
+                  where found.id::text = logged.entity_id and found.${space} = ${spaceId}
+                )
+            `;
+        // One statement per entity, with the revisions numbered in it.
+        const logged = await postgres.all<{ id: string; deleted: boolean }>(sql`
+          insert into sync_engine_changes (space_id, entity, entity_id, revision, deleted)
+          select spaces.space_id, ${name}::text, source.id,
+            ${log.revision}::bigint + row_number() over (), source.deleted
+          from (${source}) source, sync_engine_spaces spaces
+          where spaces.space_id = ${spaceId}
+          on conflict (space_id, entity, entity_id) do update
+          set revision = excluded.revision, deleted = excluded.deleted
+          returning entity_id as id, deleted
+        `);
+        log.revision += logged.length;
+        for (const row of logged) {
+          log.changes.push({ entity: name, ...row });
+        }
+      }
+    });
+    return { revision };
+  }
+
+  /**
+   * Deletes the IDs of operations applied before `before`. Run it now and
+   * then, with a date older than any client could still retry a push from
+   * (e.g. 90 days ago): an operation retried after that is applied again.
+   */
+  async function prune({ before }: { before: Date }) {
+    const { count } = await postgres.get<{ count: string }>(sql`
+      with gone as (
+        delete from sync_engine_operations where created_at < ${before} returning 1
+      )
+      select count(*) from gone
+    `);
+    return { operations: Number(count) };
   }
 
   async function loadRows(
@@ -527,7 +732,7 @@ export function createSyncEngine<
       const columns = joinStatements(
         [
           sql`id`,
-          ...Object.keys(entity.fields).map(
+          ...Object.keys({ ...entity.fields, ...entity.readonly }).map(
             (field) =>
               sql`${sql.identifier(toColumn(field))} as ${sql.identifier(field)}`,
           ),
@@ -630,14 +835,10 @@ export function createSyncEngine<
     maxItems: batchSize,
     items: {
       type: 'object',
-      required: ['operationId', 'entity', 'id', 'op'],
-      properties: {
-        operationId: { type: 'string', minLength: 1, maxLength: 128 },
-        entity: { type: 'string' },
-        id: { type: 'string' },
-        op: { enum: ['insert', 'update', 'delete'] },
-        data: { type: 'object' },
-      },
+      // The rest is checked per operation, so a bad one is rejected on its
+      // own and the others in the push are applied.
+      required: ['operationId'],
+      properties: { operationId: { type: 'string' } },
     },
   });
 
@@ -699,6 +900,8 @@ export function createSyncEngine<
     router,
     apply,
     pull,
+    touch,
+    prune,
     eventStream,
     /** Ends open event streams, for graceful shutdown. */
     async close() {
