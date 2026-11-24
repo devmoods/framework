@@ -1,5 +1,4 @@
 import {
-  type AuthProvider,
   EmailAndPasswordAuthProvider,
   createAuth,
   PasswordlessAuthProvider,
@@ -42,16 +41,15 @@ export const auth = createAuth({
       getOrCreateUserFromUserIdentifier: (userIdentifier, profile) =>
         getOrCreateUserByGoogleId(userIdentifier, profile, claimAccount),
     }),
-    claimsAccount(
-      PasswordlessAuthProvider({
-        getUserByEmail,
-        async onLoginRequest(user, challengeId, temporaryToken, otp) {
-          await sendEmailJob.delay(
-            loginEmail(user, { challengeId, temporaryToken, otp }),
-          );
-        },
-      }),
-    ),
+    PasswordlessAuthProvider({
+      getUserByEmail,
+      async onLoginRequest(user, challengeId, temporaryToken, otp) {
+        await sendEmailJob.delay(
+          loginEmail(user, { challengeId, temporaryToken, otp }),
+        );
+      },
+      onEmailProved: claimAccount,
+    }),
     EmailAndPasswordAuthProvider({
       /**
        * Lookup a user in the db and verify that the passwords match
@@ -110,9 +108,9 @@ export const auth = createAuth({
  * made the account with it, to get in later. Their password and sessions must
  * not work any more. The user can get a new password by email.
  */
-async function claimAccount(user: User) {
+async function claimAccount(user: User): Promise<void> {
   if (user.isEmailVerified) {
-    return user;
+    return;
   }
   // In this order, and not in a transaction. The sessions end when the old
   // password can not start new ones. The account is verified when all is done,
@@ -120,20 +118,6 @@ async function claimAccount(user: User) {
   await updateUser(user.id, { password: '' });
   await auth.endSessions(user.id);
   await markUserEmailAsVerified(user.id);
-  return getUserById(user.id);
-}
-
-/** For a provider where a login proves that the user owns the address. */
-function claimsAccount(provider: AuthProvider<User>): AuthProvider<User> {
-  return {
-    setupRoutes(router, context) {
-      provider.setupRoutes(router, {
-        ...context,
-        login: async (req, res, user, isRefresh) =>
-          context.login(req, res, await claimAccount(user), isRefresh),
-      });
-    },
-  };
 }
 
 export async function sendEmailVerification(
