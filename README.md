@@ -305,6 +305,35 @@ tokens in `onPasswordResetRequest`, `onEmailVerificationRequest` and
 `auth.verifyTemporaryToken`, pass the purpose. The tokens are also longer, and
 the routes now take up to 512 characters instead of 256. Check your own limits.
 
+## CSRF protection
+
+`before({ csrf: true })` checks the token of all unsafe requests (not `GET`,
+`HEAD` or `OPTIONS`) to everything that is registered after it. That includes
+plain Express handlers and routers, and unknown URLs. Use `exempt` for requests
+that need no token:
+
+```ts
+app.use(
+  before({
+    csrf: { exempt: (req) => req.path === '/webhooks/deploy' },
+  }),
+);
+```
+
+`before()` still parses the JSON body of exempt requests. A webhook that checks
+a signature of the raw bytes (Stripe does) must be registered before it, with
+its own `before({ json: false })`.
+
+`csrf()` is the same check as a middleware, for a part of the app. It can not
+turn off the check of a `before()` that has run. `cookieName` and
+`sessionIdentifier` must be the same in both.
+
+**Migration:** only handlers with `route()` or `createRouter()` were checked
+before. Now other unsafe requests without a token get `403` too, and before
+other middleware (like `auth.protect()` or a rate limit) has run.
+`csrf({ exempt: true })` on a route came too late to work with this, so it
+throws. Move it to `exempt` in `before()`.
+
 ## Email
 
 In production (`NODE_ENV=production`), `createEmail()` only sends over TLS. It

@@ -1,10 +1,5 @@
 import { config } from '@devmoods/config';
-import {
-  BadRequest,
-  createRouter,
-  csrf,
-  getLogger,
-} from '@devmoods/express-extras';
+import { BadRequest, createRouter, getLogger } from '@devmoods/express-extras';
 import express from 'express';
 import Stripe from 'stripe';
 
@@ -44,7 +39,6 @@ export function createStripeWebhookRouter({
   router.post(
     '/',
     {},
-    csrf({ exempt: true }),
     // The signature is for the exact bytes, so do not parse the body.
     express.raw({ type: 'application/json' }),
     async (req) => {

@@ -80,6 +80,8 @@ export type TypedRequestHandler<
       >
     >;
 
+type AnyRequestHandler = RequestHandler<any, any, any, any, any>;
+
 export class TypedRouter {
   router = Router();
 
@@ -232,7 +234,10 @@ export class TypedRouter {
   }
 
   use(...middleware: RequestHandler[]): this;
-  use(...middleware: [string, ...RequestHandler[]]): this;
+  use(path: string, ...middleware: RequestHandler[]): this;
+  // Handlers with other params or query, like the ones from route().
+  use(...middleware: AnyRequestHandler[]): this;
+  use(path: string, ...middleware: AnyRequestHandler[]): this;
   use(...middleware: [string | RequestHandler, ...RequestHandler[]]): this {
     this.router.use(...(middleware as any));
     return this;

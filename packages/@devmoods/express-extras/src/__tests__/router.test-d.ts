@@ -1,0 +1,82 @@
+import express, { type Request, type RequestHandler } from 'express';
+
+import { route } from '../middleware.js';
+import { createRouter } from '../router.js';
+import { createDocsRouter } from '../routes.js';
+
+const router = createRouter();
+const middleware: RequestHandler = (req, res, next) => next();
+
+test('use() accepts createDocsRouter()', () => {
+  const docs = createDocsRouter(express());
+
+  router.use(docs);
+  router.use('/docs', docs);
+  router.use('/docs', middleware, docs);
+});
+
+test('use() accepts handlers from route()', () => {
+  router.use(route(() => 200));
+  router.use(
+    '/path',
+    route(() => 200),
+  );
+  router.use(
+    '/path',
+    middleware,
+    route(() => 200),
+  );
+  router.use(
+    '/path',
+    middleware,
+    route<{ name: string }, { page: string }, { ok: boolean }, 'id'>(() => 200),
+  );
+});
+
+test('use() accepts handlers with different types in one call', () => {
+  type Params = Request['params'];
+  const bodyA = {} as RequestHandler<Params, any, { a: string }>;
+  const bodyB = {} as RequestHandler<Params, any, { b: string }>;
+  const responseA = {} as RequestHandler<Params, { a: string }>;
+  const responseB = {} as RequestHandler<Params, { b: string }>;
+
+  router.use(bodyA, bodyB);
+  router.use('/path', bodyA, bodyB);
+  router.use(responseA, responseB);
+  router.use('/path', responseA, responseB);
+  router.use(
+    route<{ a: string }>(() => 200),
+    route<{ b: string }>(() => 200),
+  );
+  router.use(
+    '/path',
+    route<{ a: string }, { page: string }, { a: string }, 'a'>(() => 200),
+    route<{ b: string }, { limit: string }, { b: string }, 'b'>(() => 200),
+  );
+});
+
+test('use() accepts plain middleware and routers', () => {
+  router.use(middleware, middleware);
+  router.use('/path', middleware, express.Router());
+  router.use('/path', createRouter().getRouter());
+});
+
+test('use() infers the types of inline handlers', () => {
+  router.use((req, _res, next) => {
+    expectTypeOf(req.params).toEqualTypeOf<Request['params']>();
+    expectTypeOf(req.query).toEqualTypeOf<Request['query']>();
+    next();
+  });
+  router.use('/path', middleware, (req, _res, next) => {
+    expectTypeOf(req.params).toEqualTypeOf<Request['params']>();
+    expectTypeOf(req.query).toEqualTypeOf<Request['query']>();
+    next();
+  });
+});
+
+test('use() rejects what is not a handler', () => {
+  // @ts-expect-error not a handler
+  router.use('/path', 'not a handler');
+  // @ts-expect-error not a handler
+  router.use('/path', createRouter());
+});

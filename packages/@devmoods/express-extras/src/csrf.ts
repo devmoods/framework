@@ -24,7 +24,10 @@ export const getCsrfSecret = () => {
 };
 
 export interface CsrfMiddlewareOptions {
-  exempt?: boolean;
+  /**
+   * Requests that need no token, like webhooks from another server.
+   */
+  exempt?: (req: Request) => boolean;
   cookieName?: string;
   sessionIdentifier?: (req: Request) => string;
 }
@@ -35,20 +38,66 @@ interface CsrfOptions {
   sessionIdentifier: string;
 }
 
-export function csrf({
-  exempt = false,
+function createOptionsResolver({
+  exempt,
   sessionIdentifier,
   cookieName,
-}: CsrfMiddlewareOptions = {}): RequestHandler {
-  return (req, res, next) => {
+}: CsrfMiddlewareOptions) {
+  if (typeof exempt === 'boolean') {
+    throw new TypeError(
+      'csrf: `exempt` must be a function. Use before({ csrf: { exempt: (req) => ... } }) to exempt a route.',
+    );
+  }
+
+  return (req: Request): CsrfOptions => {
     const existingOptions = useCsrfOptions();
-    setCsrfOptions({
+    return {
       cookieName: cookieName ?? existingOptions.cookieName,
       sessionIdentifier: sessionIdentifier
         ? sessionIdentifier(req)
         : existingOptions.sessionIdentifier,
-      exempt,
-    });
+      // Not just truthy, a promise must not exempt the request.
+      exempt: exempt?.(req) === true,
+    };
+  };
+}
+
+/**
+ * Check the CSRF token of all unsafe requests that pass through.
+ *
+ * Usually set up with `before({ csrf: true })`.
+ */
+export function csrf(options: CsrfMiddlewareOptions = {}): RequestHandler {
+  const resolveOptions = createOptionsResolver(options);
+  return (req, res, next) => {
+    const resolvedOptions = resolveOptions(req);
+    setCsrfOptions(resolvedOptions);
+    checkRequest(req, resolvedOptions);
+    next();
+  };
+}
+
+/**
+ * The first half of `csrf()`: set the options, but do not check the token.
+ *
+ * @internal
+ */
+export function configureCsrf(options: CsrfMiddlewareOptions): RequestHandler {
+  const resolveOptions = createOptionsResolver(options);
+  return (req, res, next) => {
+    setCsrfOptions(resolveOptions(req));
+    next();
+  };
+}
+
+/**
+ * The second half of `csrf()`: check the token with the options that are set.
+ *
+ * @internal
+ */
+export function enforceCsrf(): RequestHandler {
+  return (req, res, next) => {
+    checkRequest(req, useCsrfOptions());
     next();
   };
 }
@@ -156,9 +205,14 @@ const validateTokenHash = ({
   return csrfTokenHash === expectedHash;
 };
 
-const validateRequest = (req: Request) => {
-  // oxlint-disable-next-line eslint-plugin-react-hooks/rules-of-hooks
-  const { cookieName, sessionIdentifier } = useCsrfOptions();
+const checkRequest = (
+  req: Request<any, any, any, any>,
+  { exempt, cookieName, sessionIdentifier }: CsrfOptions,
+) => {
+  if (exempt || ignoredMethods.has(req.method)) {
+    return;
+  }
+
   const csrfCookie = req.cookies[cookieName];
   if (typeof csrfCookie !== 'string') {
     throw Forbidden('Missing CSRF cookie');
@@ -195,16 +249,6 @@ const validateRequest = (req: Request) => {
 export function doubleCsrfProtection(req: Request<any, any, any, any>) {
   return async () => {
     // oxlint-disable-next-line eslint-plugin-react-hooks/rules-of-hooks
-    const { exempt } = useCsrfOptions();
-
-    if (exempt) {
-      return;
-    }
-
-    if (ignoredMethods.has(req.method)) {
-      return;
-    }
-
-    validateRequest(req);
+    checkRequest(req, useCsrfOptions());
   };
 }

@@ -127,7 +127,6 @@ export async function createServer(enableVite: boolean = true) {
   }
   api.use('/auth', auth.createRouter());
   api.use('/users', usersRouter.getRouter());
-  // @ts-expect-error something is up
   api.use('/docs', createDocsRouter(app, { version: 1 }));
   api.use('/cabins', cabinsRouter.getRouter());
   api.use('/bookings', bookingsRouter.getRouter());
