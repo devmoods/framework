@@ -35,17 +35,26 @@ export async function setupTestTemplate(
   const admin = createPostgres();
 
   async function teardown() {
-    // Also drop the copies of tests that did not finish, for example because
-    // of a timeout.
-    const databases = await admin.all<{ datname: string }>(
-      sql`SELECT datname FROM pg_database WHERE starts_with(datname, ${dbName})`,
-    );
-    for (const { datname } of databases) {
-      await admin.query(
-        sql`DROP DATABASE IF EXISTS ${sql.identifier(datname)} WITH (FORCE)`,
+    try {
+      // Also drop the copies of tests that did not finish, for example because
+      // of a timeout.
+      const databases = await admin.all<{ datname: string }>(
+        sql`SELECT datname FROM pg_database WHERE starts_with(datname, ${dbName})`,
       );
+      const results = await Promise.allSettled(
+        databases.map(({ datname }) =>
+          admin.query(
+            sql`DROP DATABASE IF EXISTS ${sql.identifier(datname)} WITH (FORCE)`,
+          ),
+        ),
+      );
+      const failed = results.find(({ status }) => status === 'rejected');
+      if (failed?.status === 'rejected') {
+        throw failed.reason;
+      }
+    } finally {
+      await admin.end();
     }
-    await admin.end();
   }
 
   try {
@@ -66,12 +75,14 @@ export async function setupTestTemplate(
     }
 
     await closeTemplate(admin, templateDbName);
-    await copyDatabase(admin, templateDbName, dbName);
+    // No test timeout here, so there is time to try again.
+    await copyDatabase(admin, templateDbName, dbName, 15_000);
 
     project.provide('connectionString', withDatabase(baseUrl, dbName));
     project.provide('templateConnectionString', templateUrl);
   } catch (error) {
-    await teardown();
+    // Keep the error that tells why the setup failed.
+    await teardown().catch(() => {});
     throw error;
   }
 

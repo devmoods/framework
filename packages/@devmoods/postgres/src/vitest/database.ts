@@ -33,10 +33,27 @@ export async function closeTemplate(postgres: Postgres, dbName: string) {
 }
 
 /**
+ * Find out who is connected to a database. Postgres ends autovacuum workers by
+ * itself before it copies. They are the sessions without a user. Only a
+ * superuser can see the `backend_type` of every session.
+ */
+async function getSessions(postgres: Pick<Postgres, 'all'>, dbName: string) {
+  return await postgres.all<{ pid: number; name: string }>(
+    sql`
+      SELECT pid, coalesce(nullif(application_name, ''), backend_type, 'unknown') AS name
+      FROM pg_stat_activity
+      WHERE datname = ${dbName} AND usesysid IS NOT NULL
+    `,
+  );
+}
+
+/**
  * Copy a database, and wait a while if someone is connected to it.
  *
  * Postgres itself waits 5 seconds, which is also how long a Vitest test can
- * take. So look for sessions first, to fail before the test times out.
+ * take. So look for sessions first, to fail before the test times out. If
+ * someone connects after that, Postgres waits anyway, so there is only time to
+ * try again when `timeout` is longer than 5 seconds.
  */
 export async function copyDatabase(
   postgres: Pick<Postgres, 'all' | 'query'>,
@@ -47,15 +64,7 @@ export async function copyDatabase(
   const deadline = Date.now() + timeout;
 
   for (;;) {
-    // Postgres ends autovacuum workers by itself.
-    const sessions = await postgres.all<{ pid: number; name: string }>(
-      sql`
-        SELECT pid, coalesce(nullif(application_name, ''), backend_type, 'unknown') AS name
-        FROM pg_stat_activity
-        WHERE datname = ${templateDbName}
-          AND backend_type IS DISTINCT FROM 'autovacuum worker'
-      `,
-    );
+    let sessions = await getSessions(postgres, templateDbName);
     let cause: unknown;
 
     if (sessions.length === 0) {
@@ -70,6 +79,7 @@ export async function copyDatabase(
           throw error;
         }
         cause = error;
+        sessions = await getSessions(postgres, templateDbName);
       }
     }
 

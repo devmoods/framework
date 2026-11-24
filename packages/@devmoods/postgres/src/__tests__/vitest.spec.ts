@@ -125,19 +125,31 @@ describe('copyDatabase', () => {
     expect(query).toHaveBeenCalledTimes(2);
   });
 
-  test('gives up when the template is still in use', async () => {
+  test('tells who connected after the check', async () => {
+    const all = vi
+      .fn()
+      .mockResolvedValueOnce([])
+      .mockResolvedValue([{ pid: 1, name: 'the blocker' }]);
+    const query = vi.fn().mockRejectedValue(inUse);
+
+    await expect(
+      copyDatabase({ all, query }, 'template', 'copy', 0),
+    ).rejects.toThrow(
+      expect.objectContaining({
+        message:
+          'Can not copy the database "template" because something is connected to it: the blocker (pid 1)',
+        cause: inUse,
+      }),
+    );
+  });
+
+  test('says unknown when the blocker is already gone', async () => {
     const all = vi.fn().mockResolvedValue([]);
     const query = vi.fn().mockRejectedValue(inUse);
 
     await expect(
-      copyDatabase({ all, query }, 'template', 'copy', 100),
-    ).rejects.toThrow(
-      expect.objectContaining({
-        message:
-          'Can not copy the database "template" because something is connected to it: unknown',
-        cause: inUse,
-      }),
-    );
+      copyDatabase({ all, query }, 'template', 'copy', 0),
+    ).rejects.toThrow('something is connected to it: unknown');
   });
 
   test('does not try again after other errors', async () => {
