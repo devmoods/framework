@@ -29,8 +29,9 @@ import {
   withRequestContext,
 } from './context.js';
 import {
-  csrf,
+  configureCsrf,
   doubleCsrfProtection,
+  enforceCsrf,
   type CsrfMiddlewareOptions,
 } from './csrf.js';
 import { NotFound } from './errors.js';
@@ -76,6 +77,9 @@ export interface BeforeMiddlewareOptions {
   urlencoded?: boolean;
   /**
    * Enable CSRF protection
+   *
+   * Covers everything that is registered after `before()`, also plain Express
+   * handlers and routers. Use `exempt` for requests that need no token.
    */
   csrf?: boolean | CsrfMiddlewareOptions;
   /**
@@ -122,11 +126,7 @@ export function before({
       startRequestTimer(),
       (cookies || useCsrf) && cookieParser(),
       cookies && setAnonymousCookie(),
-      typeof useCsrf === 'object' && useCsrf != null
-        ? csrf(useCsrf)
-        : useCsrf
-          ? csrf()
-          : undefined,
+      useCsrf && configureCsrf(useCsrf === true ? {} : useCsrf),
       auth && auth.middleware(false),
       logRequestDuration(),
       setCspNonce(),
@@ -161,6 +161,8 @@ export function before({
             }),
           },
         }),
+      // After the logging and the security headers, so a 403 gets them too.
+      useCsrf && enforceCsrf(),
       useJson && jsonParser(),
       useUrlencoded && urlencodedParser({ extended: true }),
       analyticsProxy(),
@@ -385,6 +387,8 @@ export function asyncMiddleware<
     RequestBody,
     RequestQuery
   > = (req, res, next) => {
+    // `before()` has checked it, but something in between can have changed the
+    // method or the CSRF options.
     return Promise.resolve()
       .then(doubleCsrfProtection(req))
       .then(() => fn(req, res, next))

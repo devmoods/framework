@@ -232,6 +232,31 @@ Good to know:
   not started its session yet when the password changes, still gets a
   session.
 
+## CSRF protection
+
+`before({ csrf: true })` checks the token of all unsafe requests (not `GET`,
+`HEAD` or `OPTIONS`) to everything that is registered after it. That includes
+plain Express handlers and routers, and unknown URLs. Use `exempt` for requests
+that need no token, or register those routes before `before()`:
+
+```ts
+app.use(
+  before({
+    csrf: { exempt: (req) => req.path === '/webhooks/stripe' },
+  }),
+);
+```
+
+`csrf()` is the same check as a middleware, for a part of the app. It can not
+turn off the check of a `before()` that has run. `cookieName` and
+`sessionIdentifier` must be the same in both.
+
+**Migration:** only handlers with `route()` or `createRouter()` were checked
+before. Now other unsafe requests without a token get `403` too, and before
+other middleware (like `auth.protect()` or a rate limit) has run.
+`csrf({ exempt: true })` on a route came too late to work with this, so it
+throws. Move it to `exempt` in `before()`.
+
 ## Email
 
 In production (`NODE_ENV=production`), `createEmail()` only sends over TLS. It
