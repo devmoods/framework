@@ -70,12 +70,21 @@ export function useCsrfOptions(): CsrfOptions {
 }
 
 interface TokenOptions {
+  /**
+   * Always make a new token, also when the cookie is valid.
+   */
   overwrite?: boolean;
+
+  /**
+   * Make a new token when the cookie is invalid, instead of throwing
+   * `Forbidden`. A valid cookie is kept.
+   */
+  replaceInvalid?: boolean;
 }
 
 const generateTokenAndHash = (
   req: Request,
-  { overwrite = false }: TokenOptions = {},
+  { overwrite = false, replaceInvalid = false }: TokenOptions = {},
 ) => {
   const secret = getCsrfSecret();
   // oxlint-disable-next-line eslint-plugin-react-hooks/rules-of-hooks
@@ -94,7 +103,9 @@ const generateTokenAndHash = (
       return { csrfToken, csrfTokenHash };
     }
 
-    throw Forbidden('Invalid CSRF token');
+    if (!replaceInvalid) {
+      throw Forbidden('Invalid CSRF token');
+    }
   }
 
   const csrfToken = randomBytes(64).toString('hex');

@@ -6,6 +6,7 @@ import {
   createPostgres,
   errorHandler,
   impress,
+  route,
 } from '@devmoods/express-extras';
 import { createTestClient } from '@devmoods/express-extras/vitest';
 
@@ -195,4 +196,38 @@ test('app integration', async () => {
   await expect(
     client.get('/admin/api/tables/public.users/999999'),
   ).resolves.toMatchResponse(404);
+});
+
+test('the page replaces an invalid CSRF cookie and keeps a valid one', async () => {
+  const app = impress();
+  app.use(before({ csrf: { cookieName: 'csrf-cookie' } }));
+  app.use('/admin', admin({ indexHtml: path.resolve('./_index.html') }));
+  app.post(
+    '/w',
+    route(() => [201, {}]),
+  );
+  app.use(after());
+  app.use(errorHandler());
+
+  const client = await createTestClient(app);
+  const getPage = async () => {
+    const response = await client.get('/admin');
+    expect(response.status).toEqual(200);
+    const html = await response.text();
+    const token = html.match(/name="csrf-token" content="(\w+)"/)![1];
+    return { token, url: response.url };
+  };
+  const post = (token: string) =>
+    client.post('/w', { headers: { 'X-CSRF-Token': token } });
+
+  const { token, url } = await getPage();
+  expect((await getPage()).token).toEqual(token);
+  await expect(post(token)).resolves.toMatchResponse(201);
+
+  await client.cookieJar.setCookie('csrf-cookie=old|cookie; Path=/', url);
+  await expect(post('old')).resolves.toMatchResponse(403);
+
+  const page = await getPage();
+  expect(page.token).not.toEqual(token);
+  await expect(post(page.token)).resolves.toMatchResponse(201);
 });

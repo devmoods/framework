@@ -5,8 +5,9 @@ import type * as Vite from 'vite';
 
 import express from 'express';
 
+import { errorHandler } from '../../errors.js';
 import { getLogger } from '../../logger.js';
-import { after, before } from '../../middleware.js';
+import { after, before, route } from '../../middleware.js';
 import { createTestClient } from '../../vitest/index.js';
 import { createSsrMiddleware, replaceSsrPlaceholders } from '../ssr.js';
 
@@ -303,6 +304,100 @@ test('createSsrMiddleware uses the status returned by render()', async () => {
     'text/html; charset=utf-8',
   );
   expect(await response.text()).toContain('Not Found');
+});
+
+describe('createSsrMiddleware with CSRF protection', () => {
+  const cookieName = 'csrf-cookie';
+
+  const createClient = async () => {
+    const app = express();
+    app.use(
+      before({
+        csrf: {
+          cookieName,
+          sessionIdentifier: (req) => req.headers['authorization'] ?? '',
+        },
+      }),
+    );
+    app.post(
+      '/w',
+      route(() => [201, {}]),
+    );
+    app.use(
+      await createSsrMiddleware({
+        root: path.join(process.cwd(), 'src', 'vite', '__tests__', 'fixtures'),
+        useDevServer: true,
+      }),
+    );
+    app.use(after());
+    app.use(errorHandler());
+
+    const client = await createTestClient(app);
+
+    const getPage = async (authorization = '') => {
+      const response = await client.get('/', {
+        headers: { Authorization: authorization },
+      });
+      expect(response.status).toEqual(200);
+      const html = await response.text();
+      const token = html.match(/name="csrf-token" content="(\w+)"/)![1];
+      const cookies = await client.cookieJar.getCookies(response.url);
+      const cookie = decodeURIComponent(
+        cookies.find((c) => c.key === cookieName)!.value,
+      );
+      expect(cookie.split('|')[0]).toEqual(token);
+      return { token, cookie, url: response.url };
+    };
+
+    const post = (token: string, authorization = '') =>
+      client.post('/w', {
+        headers: { Authorization: authorization, 'X-CSRF-Token': token },
+      });
+
+    return { client, getPage, post };
+  };
+
+  test.each(['old', 'old|cookie', '|', ''])(
+    'replaces an invalid cookie (%j)',
+    async (invalidCookie) => {
+      const { client, getPage, post } = await createClient();
+      const { token, url } = await getPage();
+
+      await client.cookieJar.setCookie(
+        `${cookieName}=${invalidCookie}; Path=/; HttpOnly`,
+        url,
+      );
+      // The check on unsafe methods does not accept the invalid cookie.
+      await expect(post(token)).resolves.toMatchResponse(403);
+      await expect(post('old')).resolves.toMatchResponse(403);
+      await expect(post('')).resolves.toMatchResponse(403);
+
+      const page = await getPage();
+      expect(page.token).toMatch(/^[0-9a-f]{128}$/);
+      expect(page.token).not.toEqual(token);
+      await expect(post(page.token)).resolves.toMatchResponse(201);
+      await expect(post(token)).resolves.toMatchResponse(403);
+    },
+  );
+
+  test('replaces the cookie when the session identifier changes', async () => {
+    const { getPage, post } = await createClient();
+    const { token } = await getPage('user-1');
+    await expect(post(token, 'user-1')).resolves.toMatchResponse(201);
+    await expect(post(token, 'user-2')).resolves.toMatchResponse(403);
+
+    const page = await getPage('user-2');
+    expect(page.token).not.toEqual(token);
+    await expect(post(page.token, 'user-2')).resolves.toMatchResponse(201);
+  });
+
+  test('keeps a valid cookie', async () => {
+    const { getPage, post } = await createClient();
+    const first = await getPage();
+    const second = await getPage();
+    expect(second.cookie).toEqual(first.cookie);
+    await expect(post(first.token)).resolves.toMatchResponse(201);
+  });
 });
 
 test('replaceSsrPlaceholders()', () => {

@@ -389,7 +389,10 @@ export function createAdminRouter({
     const content = await fs.readFile(indexHtml, 'utf-8');
     const title = escapeHtml(uiOptions.title ?? 'Posterboi');
     return content
-      .replace(/{{ csrf_token }}/g, generateCsrfToken(req as any, res))
+      .replace(
+        /{{ csrf_token }}/g,
+        generateCsrfToken(req as any, res, { replaceInvalid: true }),
+      )
       .replace(/{{ basename }}/g, escapeHtml(clientBasename))
       .replace(/{{ title }}/g, title);
   });
