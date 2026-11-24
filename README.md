@@ -275,6 +275,36 @@ PasswordlessAuthProvider({
 
 See `examples/cabins/src/api/auth.ts`.
 
+## Temporary tokens
+
+`auth.createTemporaryToken(user, { purpose })` makes a token for one thing. It
+only works where the same purpose is asked for:
+
+```ts
+const token = await auth.createTemporaryToken(user, { purpose: 'invite' });
+await auth.verifyTemporaryToken(token, user, { purpose: 'invite' });
+```
+
+The built-in providers use these purposes:
+
+- `password-reset`: `POST /change-password`
+- `verify-email`: `POST /verify-email`
+- `passwordless-login`: `POST /passwordless/login`
+- `google-login`: the `state` of the Google login
+
+A token without a purpose works for all of them, so a link with it can also
+change the password. Always set a purpose on tokens you create yourself.
+
+Without `purpose`, `verifyTemporaryToken` only accepts tokens without one.
+`verifyTemporaryToken(token, user, false)` still works, and is the same as
+`{ consume: false }`.
+
+**Migration:** tokens that are already sent work until they expire. But the
+tokens in `onPasswordResetRequest`, `onEmailVerificationRequest` and
+`onLoginRequest` now have a purpose. If you verify them yourself with
+`auth.verifyTemporaryToken`, pass the purpose. The tokens are also longer, and
+the routes now take up to 512 characters instead of 256. Check your own limits.
+
 ## CSRF protection
 
 `before({ csrf: true })` checks the token of all unsafe requests (not `GET`,

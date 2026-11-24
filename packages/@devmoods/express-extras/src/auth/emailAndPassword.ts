@@ -112,12 +112,17 @@ export function EmailAndPasswordAuthProvider<UserModel extends AnyUser>(
           try {
             // Verify signature and stored record before looking up the user,
             // so unverified token data never reaches getUserById.
-            const uid = await context.verifyTemporaryToken(token, null, false);
+            const uid = await context.verifyTemporaryToken(token, null, {
+              purpose: 'password-reset',
+              consume: false,
+            });
             if (uid === 'anonymous') {
               throw new Error('Anonymous token');
             }
             user = await context.getUserById(uid);
-            await context.verifyTemporaryToken(token, user);
+            await context.verifyTemporaryToken(token, user, {
+              purpose: 'password-reset',
+            });
           } catch (error: any) {
             throw Unauthorized('Invalid token', { cause: error });
           }
@@ -165,7 +170,9 @@ export function EmailAndPasswordAuthProvider<UserModel extends AnyUser>(
 
           try {
             const user = await options.login(email, skipPasswordCheck);
-            const temporaryToken = await context.createTemporaryToken(user);
+            const temporaryToken = await context.createTemporaryToken(user, {
+              purpose: 'verify-email',
+            });
             await options.onEmailVerificationRequest?.(user, temporaryToken);
 
             await context.jitter(timer.getDuration());
@@ -194,7 +201,9 @@ export function EmailAndPasswordAuthProvider<UserModel extends AnyUser>(
           const { token, email } = req.body;
           const user = await options.login(email, skipPasswordCheck);
           try {
-            await context.verifyTemporaryToken(token, user);
+            await context.verifyTemporaryToken(token, user, {
+              purpose: 'verify-email',
+            });
           } catch (error: any) {
             logger.warn('failed to verify token', {
               user: context.filterUser(user),
@@ -228,7 +237,9 @@ export function EmailAndPasswordAuthProvider<UserModel extends AnyUser>(
 
           try {
             const user = await options.login(email, skipPasswordCheck);
-            const temporaryToken = await context.createTemporaryToken(user);
+            const temporaryToken = await context.createTemporaryToken(user, {
+              purpose: 'password-reset',
+            });
             await context.jitter(timer.getDuration());
             await options.onPasswordResetRequest?.(user, temporaryToken);
             logger.info('password reset request', { email });

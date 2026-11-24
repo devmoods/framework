@@ -26,8 +26,10 @@ import {
   type AuthMiddlewareOptions,
   type AuthOptions,
   type AuthProviderContext,
+  type CreateTemporaryTokenOptions,
   type DecodedTemporaryToken,
   type OtpChallenge,
+  type VerifyTemporaryTokenOptions,
 } from './auth/types.js';
 import { setRequestContext, useRequestContext } from './context.js';
 import { Forbidden, Unauthorized } from './errors.js';
@@ -50,11 +52,19 @@ export interface CreateAuth<UserModel extends AnyUser> {
   middleware: (options?: AuthMiddlewareOptions<UserModel>) => RequestHandler;
   before: () => RequestHandler;
   protect: (fn?: AuthIsAllowedFn<UserModel>) => RequestHandler;
-  createTemporaryToken(user: UserModel | null): Promise<string>;
+  /**
+   * Create a short-lived token for `user`. Give it a `purpose`, or it also
+   * works for everything else, like changing the password.
+   */
+  createTemporaryToken(
+    user: UserModel | null,
+    options?: CreateTemporaryTokenOptions,
+  ): Promise<string>;
   verifyTemporaryToken(
     token: string,
     user: UserModel | null,
-    consume?: boolean,
+    /** A boolean is the same as `{ consume }` */
+    options?: boolean | VerifyTemporaryTokenOptions,
   ): Promise<string>;
   decodeTemporaryToken(token: string): DecodedTemporaryToken;
   createOtp(user: UserModel): Promise<OtpChallenge>;
@@ -564,7 +574,10 @@ export function createAuth<UserModel extends AnyUser>({
    * Create a short-lived token tied to a user that can be
    * used for different kinds of verification.
    */
-  async function createTemporaryToken(user: UserModel | null) {
+  async function createTemporaryToken(
+    user: UserModel | null,
+    { purpose }: CreateTemporaryTokenOptions = {},
+  ) {
     try {
       const uid = user === null ? 'anonymous' : String(user.id ?? '');
 
@@ -573,7 +586,12 @@ export function createAuth<UserModel extends AnyUser>({
       }
 
       const randomBytes = crypto.randomBytes(32).toString('hex');
-      const payload = { v: '1', uid, r: randomBytes };
+      const payload = {
+        v: '1',
+        uid,
+        r: randomBytes,
+        ...(purpose === undefined ? {} : { purpose }),
+      };
       const signature = crypto
         .createHmac('sha256', config.AUTH_JWT_SECRET)
         .update(JSON.stringify(payload))
@@ -614,7 +632,8 @@ export function createAuth<UserModel extends AnyUser>({
       typeof decoded.signature !== 'string' ||
       typeof decoded.payload !== 'object' ||
       decoded.payload === null ||
-      typeof decoded.payload.uid !== 'string'
+      typeof decoded.payload.uid !== 'string' ||
+      !['string', 'undefined'].includes(typeof decoded.payload.purpose)
     ) {
       throw new InvalidToken(
         `Invalid token not created by createTemporaryToken`,
@@ -627,8 +646,10 @@ export function createAuth<UserModel extends AnyUser>({
   async function verifyTemporaryToken(
     token: string,
     user: UserModel | null,
-    consume: boolean = true,
+    options: boolean | VerifyTemporaryTokenOptions = {},
   ) {
+    const { consume = true, purpose } =
+      typeof options === 'boolean' ? { consume: options } : options;
     const decoded = decodeTemporaryToken(token);
 
     const expectedSignature = crypto
@@ -639,6 +660,15 @@ export function createAuth<UserModel extends AnyUser>({
 
     if (expectedSignature !== decoded.signature) {
       throw new InvalidToken('Invalid signature');
+    }
+
+    // Tokens without a purpose work for everything: the ones from before
+    // there was a purpose, and the ones apps create without it.
+    if (
+      decoded.payload.purpose !== undefined &&
+      decoded.payload.purpose !== purpose
+    ) {
+      throw new InvalidToken('Invalid token purpose');
     }
 
     if (user !== null && decoded.payload.uid !== String(user.id)) {

@@ -855,6 +855,8 @@ test('auth.createTemporaryToken', async () => {
     { payload: null, signature: 'x' },
     { payload: { uid: 1 }, signature: 'x' },
     { payload: { uid: '1' } },
+    { payload: { uid: '1', purpose: 1 }, signature: 'x' },
+    { payload: { uid: '1', purpose: null }, signature: 'x' },
   ]) {
     expect(() => auth.decodeTemporaryToken(forge(value))).toThrow(
       'Invalid token not created by createTemporaryToken',

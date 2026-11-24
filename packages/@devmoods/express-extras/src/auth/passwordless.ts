@@ -94,13 +94,15 @@ export function PasswordlessAuthProvider<UserModel extends AnyUser>(
               : await context.verifyTemporaryToken(
                   String(temporaryToken),
                   null,
-                  false,
+                  { purpose: 'passwordless-login', consume: false },
                 );
           let user = await context.getUserById(uid);
           if (tokenType === 'otp') {
             await context.verifyOtp(String(challengeId), String(otp), user);
           } else {
-            await context.verifyTemporaryToken(String(temporaryToken), user);
+            await context.verifyTemporaryToken(String(temporaryToken), user, {
+              purpose: 'passwordless-login',
+            });
           }
 
           if (options.onEmailProved) {
@@ -145,7 +147,9 @@ export function PasswordlessAuthProvider<UserModel extends AnyUser>(
             return [202, { challengeId: crypto.randomUUID() }] as const;
           }
 
-          const token = await context.createTemporaryToken(user);
+          const token = await context.createTemporaryToken(user, {
+            purpose: 'passwordless-login',
+          });
           const { challengeId, otp } = await context.createOtp(user);
           await options.onLoginRequest(user, challengeId, token, otp);
           logger.info('passwordless login requested', { email });
