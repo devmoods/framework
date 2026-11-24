@@ -1,13 +1,13 @@
 import { config } from '@devmoods/config';
 import {
   before,
+  connectRedis,
   createDocsRouter,
   errorHandler,
   notFound,
   route,
   generateCsrfToken,
   createRouter,
-  withTimeout,
   impress,
   sql,
 } from '@devmoods/express-extras';
@@ -18,6 +18,7 @@ import { closeSentry } from '@devmoods/sentry';
 import { auth } from './auth.js';
 import { router as bookingsRouter } from './bookings.js';
 import { getCabinBySlug, router as cabinsRouter } from './cabins.js';
+import { withDeadline } from './deadline.js';
 import { pingJob, processStripeWebhookJob } from './jobs.js';
 import { router as membershipRouter } from './membership.js';
 import { authEmailLimit, authIpLimit, loginLimit } from './rateLimits.js';
@@ -32,7 +33,7 @@ const PING_JOB_INTERVAL_MS = 30_000;
 
 export async function createServer(enableVite: boolean = true) {
   const onStart = async () => {
-    await withTimeout(() => redis.connect(), 10000);
+    await connectRedis(redis, { timeoutMs: 10_000 });
   };
 
   const beforeShutdown = async () => {
@@ -41,7 +42,7 @@ export async function createServer(enableVite: boolean = true) {
 
   const onShutdown = async () => {
     await Promise.allSettled([
-      withTimeout(() => redis.close(), 5000).catch(() => redis.destroy()),
+      withDeadline(() => redis.close(), 5000).catch(() => redis.destroy()),
       postgres.end(),
     ]);
   };
@@ -74,7 +75,7 @@ export async function createServer(enableVite: boolean = true) {
 
   const healthCheck = async () => {
     await Promise.all([
-      withTimeout(() => redis.ping(), 1000),
+      withDeadline(() => redis.ping(), 1000),
       postgres.query('SELECT 1'),
       pingJobQueue(),
     ]);

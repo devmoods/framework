@@ -20,7 +20,14 @@ export const loginLimit: ReturnType<typeof rateLimit> = rateLimit(redis, {
   getKey: (req) => `${req.ip}:${getEmail(req)}`,
 });
 
-/** For what sends an email, so nobody can fill the inbox of others. */
+/**
+ * For what sends an email, so nobody can fill the inbox of others.
+ *
+ * It is by email only, so somebody can use up the limit of another person, who
+ * then has to wait up to 15 minutes to get an email from us. Who has a password
+ * or Google can still log in. With the address in the key, one could send as
+ * many emails as they have addresses.
+ */
 export const authEmailLimit: ReturnType<typeof rateLimit> = rateLimit(redis, {
   namespace: 'auth-email',
   max: 5,

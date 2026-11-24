@@ -73,10 +73,15 @@ export const auth = createAuth({
         await sendEmailJob.delay(resetPasswordEmail(user, temporaryToken));
       },
       /**
-       * Save the new password to the db
+       * Save the new password to the db. The token for it came by email, so the
+       * address is theirs. Without that, `claimAccount` would later remove the
+       * password they just made.
        */
       async onPasswordChanged(user, newPassword, metadata) {
-        await updateUser(user.id, { password: newPassword });
+        await updateUser(user.id, {
+          password: newPassword,
+          email_verified_at: user.isEmailVerified ? undefined : new Date(),
+        });
         await sendEmailJob.delay(passwordChangedEmail(user, metadata));
       },
       /**
@@ -105,8 +110,12 @@ async function claimAccount(user: User) {
   if (user.isEmailVerified) {
     return user;
   }
-  await updateUser(user.id, { password: '', email_verified_at: new Date() });
+  // In this order, and not in a transaction. The sessions end when the old
+  // password can not start new ones. The account is verified when all is done,
+  // so if something fails, the next login does it again.
+  await updateUser(user.id, { password: '' });
   await auth.endSessions(user.id);
+  await markUserEmailAsVerified(user.id);
   return getUserById(user.id);
 }
 

@@ -204,27 +204,25 @@ export async function getOrCreateUserByGoogleId(
   profile: { fullName: string; email: string },
   claimAccount: (user: User) => Promise<User>,
 ) {
-  return postgres.transaction(async () => {
-    const known = await findUserByAttribute('google_id', googleId).catch(
-      ignoreMissing,
-    );
-    if (known) {
-      return known;
-    }
+  const known = await findUserByAttribute('google_id', googleId).catch(
+    ignoreMissing,
+  );
+  if (known) {
+    return known;
+  }
 
-    const sameEmail = await getUserByEmail(profile.email).catch(ignoreMissing);
-    if (sameEmail) {
-      const { id } = await claimAccount(sameEmail);
-      await updateUser(id, { google_id: googleId });
-      return getUserById(id);
-    }
+  const sameEmail = await getUserByEmail(profile.email).catch(ignoreMissing);
+  if (sameEmail) {
+    const { id } = await claimAccount(sameEmail);
+    await updateUser(id, { google_id: googleId });
+    return getUserById(id);
+  }
 
-    return createUser({
-      name: profile.fullName,
-      email: profile.email,
-      password: null,
-      googleId,
-      isEmailVerified: true,
-    });
+  return createUser({
+    name: profile.fullName,
+    email: profile.email,
+    password: null,
+    googleId,
+    isEmailVerified: true,
   });
 }

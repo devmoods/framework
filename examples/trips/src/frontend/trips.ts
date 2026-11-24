@@ -84,9 +84,15 @@ export async function refreshTrips() {
  * the list: an old server can answer 404 during a deploy. What is not sent can
  * not be sent any more.
  *
+ * A trip that is made here and never sent is not in the list anyway, so it is
+ * kept, and sent later.
+ *
  * Resolves to the trip when it is forgotten.
  */
 export async function forgetIfGone(tripId: string) {
+  if (!sync.status(tripId).pulled && sync.get(tripId, 'trips', tripId)) {
+    return undefined;
+  }
   const server = await api<Trip[]>('GET', '/trips');
   const lost = trips.get().find((trip) => trip.id === tripId);
   if (!lost || server.some((trip) => trip.id === tripId)) {

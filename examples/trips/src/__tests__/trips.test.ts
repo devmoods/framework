@@ -315,3 +315,49 @@ test(
     ).toMatchResponse(404);
   }),
 );
+
+// Not isolated: the request must wait for the transaction of the test.
+test.each(['make', 'use'])(
+  'who is being removed can not %s an invitation meanwhile',
+  async (action) => {
+    const app = await createApp();
+    const owner = await app.open(await createUser());
+    const kari = await createUser('Kari');
+    const member = await app.open(kari);
+    const tripId = await createTrip(owner);
+    await join(owner, tripId, member);
+    const { jsonData } = await owner.post<{ url: string }>(
+      `/api/v1/trips/${tripId}/invites`,
+    );
+    const token = jsonData!.url.split('/').at(-1);
+
+    const request = await postgres.transaction(async () => {
+      await postgres.query(
+        sql`SELECT 1 FROM trips WHERE id = ${tripId} FOR UPDATE`,
+      );
+      const pending =
+        action === 'make'
+          ? member.post(`/api/v1/trips/${tripId}/invites`)
+          : member.post(`/api/v1/invites/${token}/accept`);
+      // Until it waits for the lock
+      await vi.waitFor(async () => {
+        const { count } = await postgres.get<{ count: number }>(sql`
+          SELECT count(*)::int FROM pg_locks
+          WHERE NOT granted AND pg_backend_pid() = ANY (pg_blocking_pids(pid))
+        `);
+        expect(count).toBeGreaterThan(0);
+      });
+      await postgres.query(sql`
+        DELETE FROM trip_members
+        WHERE trip_id = ${tripId} AND user_id = ${kari.id}
+      `);
+      await postgres.query(
+        sql`DELETE FROM trip_invites WHERE trip_id = ${tripId}`,
+      );
+      return { pending };
+    });
+
+    await expect(await request.pending).toMatchResponse(404);
+    await expect(await member.get('/api/v1/trips')).toMatchResponse(200, []);
+  },
+);

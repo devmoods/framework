@@ -2,6 +2,7 @@ import * as path from 'node:path';
 
 import {
   before,
+  connectRedis,
   createJobWorker,
   createRouter,
   errorHandler,
@@ -10,18 +11,24 @@ import {
   notFound,
   rateLimit,
   staticMiddleware,
-  withTimeout,
 } from '@devmoods/express-extras';
 import { type } from 'arktype';
 
 import { auth } from './auth.js';
+import { withDeadline } from './deadline.js';
 import * as appJobs from './jobs.js';
 import { router as profileRouter } from './profile.js';
 import { jobs, postgres, redis } from './setup.js';
 import { sync } from './sync.js';
 import { invitesRouter, router as tripsRouter } from './trips.js';
 
-/** Somebody could fill an inbox with codes, or try all of them. */
+/**
+ * Somebody could fill an inbox with codes, or try all of them.
+ *
+ * The one by email can be used up by somebody else, so the owner has to wait up
+ * to 15 minutes for a code. Those who are logged in do not notice. It is that,
+ * or no limit for who has many addresses.
+ */
 export const loginRateLimits: ReturnType<typeof rateLimit>[] = [
   rateLimit(redis, {
     namespace: 'login-ip',
@@ -46,7 +53,7 @@ export async function createServer() {
 
   const app = impress({
     async onStart() {
-      await withTimeout(() => redis.connect(), 10_000);
+      await connectRedis(redis, { timeoutMs: 10_000 });
       await worker.start();
     },
     async beforeShutdown() {
@@ -55,13 +62,13 @@ export async function createServer() {
     async onShutdown() {
       await worker.stop();
       await Promise.allSettled([
-        withTimeout(() => redis.close(), 5000).catch(() => redis.destroy()),
+        withDeadline(() => redis.close(), 5000).catch(() => redis.destroy()),
         postgres.end(),
       ]);
     },
     async healthCheck() {
       await Promise.all([
-        withTimeout(() => redis.ping(), 1000),
+        withDeadline(() => redis.ping(), 1000),
         postgres.query('SELECT 1'),
       ]);
     },

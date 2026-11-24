@@ -183,6 +183,33 @@ test(
 );
 
 test(
+  'a trip that is never sent is kept when the server answers 404',
+  isolate.transaction(async () => {
+    const app = await createApp();
+    const user = await createUser();
+    const device = await app.open(user);
+    use(app.url, device, user);
+    const lostTrips = collectLostTrips();
+
+    // A server from before, during a deploy
+    respond = (path) =>
+      path.includes('/sync/') ? new Response(null, { status: 404 }) : undefined;
+    const tripId = await createTrip(newTrip);
+    await syncEverything();
+    expect(lostTrips).toContain(tripId);
+    expect(await forgetIfGone(tripId)).toBeUndefined();
+    expect(countUnsent()).toBe(1);
+
+    respond = undefined;
+    await syncEverything();
+    expect(countUnsent()).toBe(0);
+    await expect(await device.get('/api/v1/trips')).toMatchResponse(200, [
+      expect.objectContaining({ id: tripId }),
+    ]);
+  }),
+);
+
+test(
   'the device is only cleared when the server has logged out',
   isolate.transaction(async () => {
     const app = await createApp();

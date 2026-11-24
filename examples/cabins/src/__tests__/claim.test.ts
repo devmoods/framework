@@ -8,6 +8,7 @@ import type * as JobsModule from '../api/jobs.js';
 
 import { createApp } from './utils.js';
 
+import { auth } from '../api/auth.js';
 import { sendEmailJob } from '../api/jobs.js';
 import { postgres } from '../api/setup.js';
 import { createUser, getUserById } from '../api/users.js';
@@ -97,6 +98,49 @@ test(
       password: 'password',
     });
     await expect(await attacker.get('/api/v1/auth/me')).toMatchResponse(401);
+  }),
+);
+
+test(
+  'a takeover that fails is done again by the next login',
+  isolate.transaction(async () => {
+    const app = await createApp();
+    const account = await createAccount(false);
+    const attacker = await app.visit(account);
+
+    vi.spyOn(auth, 'endSessions').mockRejectedValueOnce(
+      new Error('Redis is down'),
+    );
+    await expect(logInWithGoogle(account.email)).rejects.toThrow(
+      'Redis is down',
+    );
+    expect(await getUserById(account.id)).toMatchObject({
+      isEmailVerified: false,
+      googleId: null,
+    });
+
+    await logInWithGoogle(account.email);
+    await expect(await attacker.get('/api/v1/auth/me')).toMatchResponse(401);
+  }),
+);
+
+test(
+  'a new password from an email is kept',
+  isolate.transaction(async () => {
+    const app = await createApp();
+    const account = await createAccount(false);
+    const owner = await app.visit();
+
+    await expect(
+      await owner.post('/api/v1/auth/change-password', {
+        token: await auth.createTemporaryToken(account),
+        password: 'a new password',
+      }),
+    ).toMatchResponse(200);
+
+    const newPassword = await password(account.id);
+    await logInWithGoogle(account.email);
+    expect(await password(account.id)).toBe(newPassword);
   }),
 );
 

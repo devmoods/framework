@@ -71,6 +71,25 @@ const tripParams = type({ tripId: 'string.uuid' });
 const hash = (token: string) =>
   createHash('sha256').update(token).digest('hex');
 
+/**
+ * For changes in who is on the trip. One at a time, so nobody makes or uses an
+ * invitation while they are being removed.
+ *
+ * Do not write through the sync engine in here: it locks its own row first, and
+ * then the trip.
+ */
+function withTripLock<T>(tripId: string, change: () => Promise<T>) {
+  return postgres.transaction(async () => {
+    const locked = await postgres.first(sql`
+      SELECT 1 FROM trips WHERE id = ${tripId} AND deleted_at IS NULL FOR UPDATE
+    `);
+    if (!locked) {
+      throw NotFound('There is no such trip');
+    }
+    return change();
+  });
+}
+
 async function requireMember(tripId: string) {
   const user = auth.useCurrentUser()!;
   if (!(await isMember(tripId, user.id))) {
@@ -87,22 +106,24 @@ router.post(
     successStatus: 201,
   },
   async ({ params }) => {
-    const user = await requireMember(params.tripId);
     const token = randomBytes(24).toString('base64url');
 
-    const { expires_at: expiresAt } = await postgres.get<{
-      expires_at: Date;
-    }>(sql`
-      INSERT INTO trip_invites (token_hash, trip_id, created_by, expires_at)
-      SELECT
-        ${hash(token)},
-        trips.id,
-        ${user.id}::uuid,
-        now() + make_interval(days => ${INVITE_DAYS})
-      FROM trips
-      WHERE trips.id = ${params.tripId} AND trips.deleted_at IS NULL
-      RETURNING expires_at
-    `);
+    const { expires_at: expiresAt } = await withTripLock(
+      params.tripId,
+      async () => {
+        const user = await requireMember(params.tripId);
+        return postgres.get<{ expires_at: Date }>(sql`
+          INSERT INTO trip_invites (token_hash, trip_id, created_by, expires_at)
+          VALUES (
+            ${hash(token)},
+            ${params.tripId},
+            ${user.id},
+            now() + make_interval(days => ${INVITE_DAYS})
+          )
+          RETURNING expires_at
+        `);
+      },
+    );
 
     return [
       201,
@@ -136,10 +157,12 @@ router.delete(
       throw Conflict('The owner can not leave. Delete the trip instead.');
     }
 
-    // First, so all of it can be tried again if something fails
+    // First, so all of it can be tried again if something fails. An offline
+    // device can give them something later. Then nobody brings it, as far as
+    // the app shows, since they are not a member.
     await unassign(tripId, userId);
 
-    await postgres.transaction(async () => {
+    await withTripLock(tripId, async () => {
       await postgres.query(sql`
         DELETE FROM trip_members
         WHERE trip_id = ${tripId} AND user_id = ${userId}
@@ -225,13 +248,17 @@ invitesRouter.post(
   auth.protect(),
   async ({ params }) => {
     const user = auth.useCurrentUser()!;
-    const invite = await getInvite(params.token);
-    await postgres.query(sql`
-      INSERT INTO trip_members (trip_id, user_id, role)
-      VALUES (${invite.trip_id}, ${user.id}, 'member')
-      ON CONFLICT DO NOTHING
-    `);
-    logger.info('member joined', { tripId: invite.trip_id, userId: user.id });
-    return { tripId: invite.trip_id };
+    const { trip_id: tripId } = await getInvite(params.token);
+    await withTripLock(tripId, async () => {
+      // Again, now that nobody can take it away
+      await getInvite(params.token);
+      await postgres.query(sql`
+        INSERT INTO trip_members (trip_id, user_id, role)
+        VALUES (${tripId}, ${user.id}, 'member')
+        ON CONFLICT DO NOTHING
+      `);
+    });
+    logger.info('member joined', { tripId, userId: user.id });
+    return { tripId };
   },
 );
