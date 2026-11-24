@@ -58,6 +58,23 @@ it doesn't do.
   reconnects with a 5 to 15 s backoff, and one that has gone silent for 35 s
   is replaced. Connections are shared per space and counted.
 
+- **A bad operation never blocks the ones behind it.** The server checks the
+  shape of each operation by itself and rejects it, instead of answering 400
+  for the whole push. An exception raised by a trigger (P0001) is a rejection
+  too, like constraint errors. The client halves a push that gets a 400 or
+  413, and drops a single operation that gets a 413.
+- **Edits don't wait for their space to be opened.** Spaces with unsent
+  edits are synced when the device comes online and when any space is
+  connected, and retried every 30 s after a network or server error (not
+  after a 4xx: the server said no).
+- **Server rules are one hook.** `beforeWrite` runs in the transaction of
+  the write, so it can read the row, refuse (`Rejection`) or add columns.
+  `onChange` is for side effects after the save. `readonly` serves columns
+  clients can't write.
+- **`touch` is the way back in for writes that bypassed the engine.** It
+  logs the rows at new revisions in one statement per entity, and a row that
+  is gone becomes a delete.
+
 Added while porting existing apps:
 
 - `migrate` on the client brings in data stored some other way (an earlier
@@ -70,7 +87,7 @@ Added while porting existing apps:
 
 ## What works (verified)
 
-- **Package:** 51 tests at 100% coverage, against real Postgres over HTTP,
+- **Package:** 63 tests at 100% coverage, against real Postgres over HTTP,
   with Node 24 and 26. Lint, format and build pass, and the tarball contains
   only `dist`, the README and `package.json`.
 - **Ported apps:** both pass their own test suites, type-check, lint and
@@ -91,19 +108,19 @@ Added while porting existing apps:
 
 Of the engine:
 
-- **Writes that bypass the engine are invisible to clients.** That includes
-  SQL and admin tools such as `@devmoods/postgres-admin`. Clients don't see
-  such a change until the row changes through the engine. Bumping the epoch
-  only helps for rows that already have a log entry. Database triggers
-  maintaining the log would fix this.
+- **Writes that bypass the engine are invisible to clients until someone
+  calls `touch`.** That includes SQL and admin tools such as
+  `@devmoods/postgres-admin`. Bumping the epoch only helps for rows that
+  already have a log entry. Database triggers maintaining the log would make
+  it automatic.
 - **Storage is `localStorage`.** It holds a few MB, and every edit rewrites
   the whole space as JSON. There's no IndexedDB, so no large spaces and no
   React Native.
 - **Each connected space opens its own EventSource**, which hits the
   browser's 6-connection limit over HTTP/1.1.
-- **Server rules are per-field validators and database constraints only.**
-  There are no hooks for per-row permissions, invariants, derived fields or
-  side effects.
+- **`beforeWrite` is not called for cascaded deletes**, and there's no hook
+  that changes what a client may read: everyone with access to a space sees
+  every row.
 - **Relations are one cascading `parent` per entity.** There's no "set null"
   or "restrict" on delete, no many-to-many, and no references across spaces.
 - **Last writer wins, per field.** There are no counters or reordering
@@ -114,16 +131,19 @@ Of the engine:
   nullable ones as `null`.
 - **`engine.pull()` called in-process returns Postgres types** (`Date`),
   while HTTP returns JSON strings. `bigint` columns come back as strings.
-- **Nothing is ever pruned.** `sync_engine_operations` and the log entries
-  of deleted rows grow forever; a `prune()` is missing.
+- **Log entries of deleted rows are never pruned.** `prune()` only deletes
+  old operation IDs. Dropping old delete entries needs a way to tell clients
+  with an older cursor to start over (a column on `sync_engine_spaces`).
+- **A push that fails with a 5xx every time blocks the outbox.** The client
+  can't tell a server bug from an outage, so it keeps the edits and retries.
+- **Two tabs on different client `version`s reset each other's copy** for as
+  long as both are open, e.g. an old tab left open across a deploy that
+  bumps it. Nothing is lost, but both pull everything on each sync.
 - **Refused edits are dropped, and only logged to the console** unless the
   app tells the user through `onReject`.
-- **An edit to a space that isn't open is pushed once.** If the device is
-  offline at that moment, the edit waits until the space is opened again.
-- **`apply()` inside the caller's transaction notifies clients before the
-  transaction commits.**
-- **Row IDs come from `crypto.randomUUID()`**, which needs HTTPS or
-  localhost, so testing on a phone over plain `http://192.168…` fails.
+- **`apply()` and `touch()` inside the caller's transaction notify clients
+  and call `onChange` before the transaction commits.** An after-commit hook
+  in `@devmoods/postgres` would fix it.
 
 Found while porting (not caused by the engine):
 

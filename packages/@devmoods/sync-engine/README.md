@@ -149,12 +149,48 @@ Options:
 - `entities.*.parent`: `{ entity: 'projects', field: 'projectId' }`. Deleting a
   project deletes its rows here, and writes to a row of a deleted project are
   dropped. Writes that point at a project in another space are rejected.
+- `entities.*.readonly`: columns clients can read but not write, e.g.
+  `{ createdBy: type('string | null') }` for a `created_by` column. The
+  validators only give the types. They are optional in the row type, since a
+  row the client just made doesn't have them until it is pulled.
+- `entities.*.beforeWrite`: see [Rules for writes](#rules-for-writes).
+- `onChange`: called after changes are saved, with
+  `{ spaceId, revision, changes: [{ entity, id, deleted }] }`. Use it for side
+  effects such as push notifications. An error in it is logged and doesn't
+  fail the write.
 - `spaceId`: a validator for space IDs. Defaults to 1–128 characters.
 - `pageSize` (500) and `batchSize` (100).
 
 An operation that can never succeed (unknown entity, a field that fails its
-validator, a row in another space, or a database constraint error) is rejected
-on its own: the rest of the push is applied, and the client drops it.
+validator, a row in another space, a database constraint error or an exception
+raised by a trigger) is rejected on its own: the rest of the push is applied,
+and the client drops it.
+
+### Rules for writes
+
+`beforeWrite` runs before each insert, update and delete, in the same
+transaction. Throw a `Rejection` to refuse the write. Return columns to write
+along with it:
+
+```ts
+import { Rejection } from '@devmoods/sync-engine/server';
+
+items: {
+  table: 'items',
+  fields: { name: type('0 < string <= 200'), needed: type('boolean') },
+  readonly: { createdBy: type('string | null') },
+  async beforeWrite({ spaceId, op, id, data, context }) {
+    if (op === 'delete' && !(await isOwner(spaceId, context.userId))) {
+      throw new Rejection('Only the owner can delete items');
+    }
+    // Derived columns. `data` has the validated fields being written.
+    return op === 'delete' ? undefined : { updated_by: context.userId };
+  },
+},
+```
+
+The row may not exist (an update or delete of a row that is gone). It is not
+called for children deleted with their parent.
 
 ### Writing from the server
 
@@ -179,6 +215,27 @@ const { rejected } = await sync.apply(
 `apply` runs in a transaction (a savepoint inside yours) and notifies clients
 when it's done. Inside your own transaction, that is before you commit, so
 clients may sync too early; they catch up on their next sync.
+
+Rows written some other way (SQL, a backfill, an admin panel) are not seen by
+clients. `touch` marks them as changed, so clients pull them:
+
+```ts
+// These rows. One that is gone from the space is pulled as deleted.
+await sync.touch(listId, [{ entity: 'items', id }]);
+// Every row of every entity in the space.
+await sync.touch(listId);
+```
+
+### Housekeeping
+
+The engine remembers the ID of every operation it applied, so a retried push
+is not applied twice. Delete the old ones now and then, e.g. in a daily job:
+
+```ts
+await sync.prune({ before: new Date(Date.now() - 90 * 24 * 60 * 60 * 1000) });
+```
+
+Pick a date older than any client could still retry a push from.
 
 ## Client
 
@@ -247,6 +304,14 @@ it.
 `sync.clear()` removes all local data, including edits not yet sent (e.g. on
 logout).
 
+Edits to a space that isn't open are sent too: when the device comes online,
+when any space is connected, and again every 30 seconds after a network or
+server error. `sync.syncPending()` does it on demand.
+
+If the server can't take a push (400 or 413), the client sends it in smaller
+parts. An operation that is too large on its own (413) is dropped and
+reported through `onReject`, so it doesn't block the edits behind it.
+
 With React Query, don't wrap edits in mutations with the default
 `networkMode`: React Query holds mutations back while offline, so the edit
 wouldn't even reach the device. Use `networkMode: 'always'`, or call
@@ -302,6 +367,14 @@ changes need no coordination.
   update sync_engine_spaces set epoch = epoch + 1;
   ```
 
+  From code, `sync.touch(spaceId)` does it for one space, and also covers
+  rows the engine has never seen.
+
+- **Show a column clients can't write** (`created_by`, `created_at`). Add it
+  to `readonly`. Old clients store it without using it.
+- **Add a rule.** Put it in `beforeWrite`, or in a check constraint or
+  trigger. Edits in outboxes that break it are rejected and dropped.
+
 - **Change what the client stores**, e.g. it needs a new field on every row:
   bump `version` in `createSyncClient`. Each device drops its copy and pulls
   again, keeping edits not yet sent.
@@ -320,13 +393,12 @@ changes need no coordination.
   the server's JSON body limit (100 kB by default in Express). Limit long text
   fields with their validators.
 - Every row that was ever deleted keeps an entry in `sync_engine_changes`, and every
-  operation one in `sync_engine_operations`. Old `sync_engine_operations` rows can be
-  deleted when no client could still retry them (e.g. after 90 days).
-- Business rules beyond per-field validators and database constraints belong
-  in the database (check constraints, triggers) or in your own endpoints.
+  operation one in `sync_engine_operations`. `sync.prune` deletes old
+  operations. Entries of deleted rows are kept.
 - Writes that bypass the engine (SQL, an admin panel such as
   `@devmoods/postgres-admin`) aren't seen by clients until the row changes
-  through the engine. Write through `sync.apply`, or bump the epoch.
+  through the engine. Write through `sync.apply`, call `sync.touch`, or bump
+  the epoch.
 
 [DESIGN.md](./DESIGN.md) has the design decisions and the full list of known
 shortcomings.
