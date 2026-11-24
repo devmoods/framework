@@ -4,12 +4,18 @@ import * as crypto from 'node:crypto';
 import { config } from '@devmoods/config';
 import { type TestProject } from 'vitest/node';
 
+import { closeTemplate, copyDatabase, withDatabase } from './database.js';
+
 import { Migrator } from '../migrate.js';
 import { createPostgres } from '../postgres.js';
+import { sql } from '../sql.js';
 
 declare module 'vitest' {
   export interface ProvidedContext {
+    /** A migrated database shared by the tests. `isolate.transaction` uses it. */
     connectionString: string;
+    /** The database `isolate.db` copies. Nobody can connect to it. */
+    templateConnectionString: string;
   }
 }
 
@@ -23,30 +29,63 @@ export async function setupTestTemplate(
   project: TestProject,
   migrateTestDb = true,
 ) {
-  const dbName = `test_${crypto.randomBytes(8).toString('hex')}_template`;
+  const dbName = `test_${crypto.randomBytes(8).toString('hex')}`;
+  const templateDbName = `${dbName}_template`;
 
   const admin = createPostgres();
-  await admin.query(`DROP DATABASE IF EXISTS ${dbName}`);
-  await admin.query(`CREATE DATABASE ${dbName}`);
-  await migrate(admin);
 
-  // The template lives on the same server as the admin connection.
-  const url = new URL(config.POSTGRES_URL || 'postgresql://localhost:5432');
-  url.pathname = `/${dbName}`;
-  const connectionString = url.toString();
-
-  const testPostgres = createPostgres({ url: connectionString });
-
-  if (migrateTestDb) {
-    await migrate(testPostgres);
+  async function teardown() {
+    try {
+      // Also drop the copies of tests that did not finish, for example because
+      // of a timeout.
+      const databases = await admin.all<{ datname: string }>(
+        sql`SELECT datname FROM pg_database WHERE starts_with(datname, ${dbName})`,
+      );
+      const results = await Promise.allSettled(
+        databases.map(({ datname }) =>
+          admin.query(
+            sql`DROP DATABASE IF EXISTS ${sql.identifier(datname)} WITH (FORCE)`,
+          ),
+        ),
+      );
+      const failed = results.find(({ status }) => status === 'rejected');
+      if (failed?.status === 'rejected') {
+        throw failed.reason;
+      }
+    } finally {
+      await admin.end();
+    }
   }
-  await testPostgres.end();
 
-  project.provide('connectionString', connectionString);
+  try {
+    await admin.query(sql`CREATE DATABASE ${sql.identifier(templateDbName)}`);
+    await migrate(admin);
 
-  return async function teardown() {
-    await admin.query(`DROP DATABASE IF EXISTS ${dbName}`);
-    await admin.end();
-  };
+    // The databases live on the same server as the admin connection.
+    const baseUrl = config.POSTGRES_URL || 'postgresql://localhost:5432';
+    const templateUrl = withDatabase(baseUrl, templateDbName);
+
+    if (migrateTestDb) {
+      const template = createPostgres({ url: templateUrl });
+      try {
+        await migrate(template);
+      } finally {
+        await template.end();
+      }
+    }
+
+    await closeTemplate(admin, templateDbName);
+    // No test timeout here, so there is time to try again.
+    await copyDatabase(admin, templateDbName, dbName, 15_000);
+
+    project.provide('connectionString', withDatabase(baseUrl, dbName));
+    project.provide('templateConnectionString', templateUrl);
+  } catch (error) {
+    // Keep the error that tells why the setup failed.
+    await teardown().catch(() => {});
+    throw error;
+  }
+
+  return teardown;
 }
 /* c8 ignore stop */
