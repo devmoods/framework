@@ -6,6 +6,10 @@ export default defineConfig({
     globalSetup: ['./src/setupTests.global.ts'],
     globals: true,
     restoreMocks: true,
+    typecheck: {
+      enabled: true,
+      tsconfig: './tsconfig.typecheck.json',
+    },
     coverage: {
       thresholds: {
         100: true,

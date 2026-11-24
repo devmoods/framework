@@ -231,8 +231,26 @@ export class TypedRouter {
     return this;
   }
 
-  use(...middleware: RequestHandler[]): this;
-  use(...middleware: [string, ...RequestHandler[]]): this;
+  // Generic like in Express, so handlers from route() are accepted too.
+  use<
+    Params = Request['params'],
+    ResBody = any,
+    ReqBody = any,
+    ReqQuery = Request['query'],
+    Locals extends Record<string, any> = Record<string, any>,
+  >(
+    ...middleware: RequestHandler<Params, ResBody, ReqBody, ReqQuery, Locals>[]
+  ): this;
+  use<
+    Params = Request['params'],
+    ResBody = any,
+    ReqBody = any,
+    ReqQuery = Request['query'],
+    Locals extends Record<string, any> = Record<string, any>,
+  >(
+    path: string,
+    ...middleware: RequestHandler<Params, ResBody, ReqBody, ReqQuery, Locals>[]
+  ): this;
   use(...middleware: [string | RequestHandler, ...RequestHandler[]]): this {
     this.router.use(...(middleware as any));
     return this;
