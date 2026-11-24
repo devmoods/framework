@@ -9,6 +9,14 @@ test.each([true, false])('defineViteConfig', (ssr) => {
   expect(defineViteConfig({ ssr })).toBeDefined();
 });
 
+test('defineViteConfig uses absolute asset paths unless base is given', () => {
+  // Relative paths give a blank page on nested URLs like /trips/1
+  for (const ssr of [true, false]) {
+    expect(defineViteConfig({ ssr }).base).toBe('/');
+    expect(defineViteConfig({ ssr, base: '' }).base).toBe('');
+  }
+});
+
 test('defineViteConfig loads sonda only when analyzing', async () => {
   expect(defineViteConfig({}).plugins).toContain(false);
 

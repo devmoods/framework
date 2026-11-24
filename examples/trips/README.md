@@ -1,0 +1,81 @@
+# Sekk
+
+Plan trips together, also without coverage. This is the **offline-first**
+example app: the trip is on the device, all edits are local, and
+`@devmoods/sync-engine` gets them to the others.
+
+A trip has a packing list, a plan, shared expenses and the people who come
+along. Install it on your phone, turn on flight mode, and everything but
+logging in and inviting others works.
+
+## What it shows
+
+| What                                                         | Where                                                |
+| ------------------------------------------------------------ | ---------------------------------------------------- |
+| The sync engine: a trip is a space, with four entities       | `src/api/sync.ts`, `db/migrations`                   |
+| Access per trip, and trips that are made offline             | `authorize` in `src/api/sync.ts`                     |
+| Writing from the server, so devices hear of it               | `unassign` in `src/api/trips.ts`, `src/api/seed.ts`  |
+| What is **not** synced: members and invites                  | `src/api/trips.ts`                                   |
+| The sync client with CSRF, lost logins and refused edits     | `src/frontend/sync.ts`, `src/frontend/App.tsx`       |
+| `useRows` and `useSyncStatus`                                | `src/frontend/pages`                                 |
+| Sending only the changed fields, so edits are merged         | `src/shared/pickChanged.ts`                          |
+| Opening the app offline, with a small service worker         | `service-worker.js`, `vite.config.ts`                |
+| Staying logged in offline, and changing user on a device     | `src/frontend/session.ts`, `src/frontend/account.ts` |
+| Login with only an email                                     | `src/api/auth.ts`                                    |
+| Jobs in Redis, with the worker in the same process           | `src/api/setup.ts`, `src/api/index.ts`               |
+| A client-only app (no SSR) that the API serves in production | `src/api/index.ts`                                   |
+| Tests with the real sync client, offline and online          | `src/__tests__/offline.test.ts`                      |
+
+## Run it
+
+You need PostgreSQL and Redis. The login code comes by email, so also run
+[Mailpit](https://mailpit.axllent.org), with SMTP on port 1025.
+
+```bash
+pnpm install && pnpm run build # in the repo root, once
+cd examples/trips
+
+createdb express_extras_trips
+cp .env.example .env
+bin/server manage migrate up
+bin/server manage seed
+
+# The API and the client, on http://localhost:5174
+pnpm run start
+```
+
+Log in as `ola@example.com` or `kari@example.com` to see the demo trip. Any
+other email makes a new account. Open a second browser to see them sync.
+
+### Offline
+
+There is no service worker in development, so you can only lose the network
+after the page has loaded. To open the app offline, run the built one:
+
+```bash
+pnpm run build
+PUBLIC_URL=http://localhost:4001 bin/server index
+```
+
+Open http://localhost:4001, log in, and set the network to "Offline" in the
+developer tools.
+
+## Good to know
+
+- Everybody on a trip can edit all of it, also delete it. The engine checks
+  access per space, not per row.
+- The server decides who is on a trip, so that needs the network.
+- `crypto.randomUUID()` needs HTTPS or localhost. To try it on a phone, use
+  something like `tailscale serve`.
+
+```bash
+# Delete what the sync engine does not need any more. Run it from cron.
+bin/server manage prune
+
+# After changes in the database
+pnpm run generate-types
+
+# The tests check the built client too, so build first
+createdb express_extras_trips_test
+pnpm run build && pnpm run test --run
+```

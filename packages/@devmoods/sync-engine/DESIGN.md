@@ -67,6 +67,9 @@ it doesn't do.
   edits are synced when the device comes online and when any space is
   connected, and retried every 30 s after a network or server error (not
   after a 4xx: the server said no).
+- **A stored space has a random ID, its `copy`.** It is gone after `clear`, so
+  a sync that was running, in any tab, sees that its copy is gone before it
+  writes. A sync stores an empty space before its first request to have one.
 - **Server rules are one hook.** `beforeWrite` runs in the transaction of
   the write, so it can read the row, refuse (`Rejection`) or add columns.
   `onChange` is for side effects after the save. `readonly` serves columns

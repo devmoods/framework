@@ -60,8 +60,10 @@ jobs:
 
       - name: Configure DBs
         run: |
-          createdb express_extras_example_app
-          createdb express_extras_example_app_test
+          createdb express_extras_cabins
+          createdb express_extras_cabins_test
+          createdb express_extras_trips
+          createdb express_extras_trips_test
 
       - name: Install dependencies
         run: pnpm install
@@ -75,6 +77,10 @@ jobs:
       - name: Run tests
         run: pnpm run test
 
-      - name: Migrate example
-        run: pnpm run manage migrate up
-        working-directory: ./example
+      - name: Migrate and seed examples
+        run: |
+          for app in cabins trips; do
+            cp examples/$app/.env.example examples/$app/.env
+            pnpm --dir examples/$app run manage migrate up
+            pnpm --dir examples/$app run manage seed
+          done

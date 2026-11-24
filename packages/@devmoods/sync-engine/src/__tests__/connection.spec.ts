@@ -175,6 +175,17 @@ test('clear cancels scheduled syncs', async () => {
   expect(server.pulls).toBe(0);
 });
 
+test('clear of one space cancels only its scheduled sync', async () => {
+  const { browser, server, client } = setup();
+  await client.insert('left', 'projects', { name: 'Left' });
+  await client.insert('kept', 'projects', { name: 'Kept' });
+  client.clear('left');
+  await vi.advanceTimersByTimeAsync(60_000);
+  await settle();
+  expect(server.pulls).toBe(1);
+  expect([...browser.storage.values.keys()]).toEqual(['connection:sync:kept']);
+});
+
 test('connections to a space are shared', async () => {
   const { client } = setup({ events: true });
   const first = client.connect('home');

@@ -111,6 +111,11 @@ interface Tables {
 
 interface LocalState {
   version: number;
+  /**
+   * A random ID, new when the space is stored again after `clear`. Tells a
+   * sync in any tab that the copy it works on is gone.
+   */
+  copy?: string;
   epoch?: number;
   /** The last revision pulled. `rows` is the server's state at it. */
   cursor: number;
@@ -118,6 +123,18 @@ interface LocalState {
   rows: Tables;
   /** Local edits, applied on top of `rows`, until a pull includes them. */
   outbox: Pending[];
+}
+
+/** A sync of a space that is going on. */
+interface Run {
+  spaceId: string;
+  /** The copy of the space that it syncs. */
+  copy?: string;
+  /** Another sync was asked for meanwhile. */
+  again: boolean;
+  /** Aborted when the space is cleared. The run does nothing after that. */
+  controller: AbortController;
+  task: Promise<void>;
 }
 
 const pushBatchSize = 50;
@@ -227,8 +244,7 @@ export function createSyncClient<E extends Entities<E>>({
   const statuses = new Map<string, SpaceStatus>();
   const listeners = new Map<string, Set<() => void>>();
   const localLocks = new Map<string, Promise<void>>();
-  const running = new Map<string, Promise<void>>();
-  const again = new Set<string>();
+  const running = new Map<string, Run>();
   const failed = new Set<string>();
   /** Failed spaces where trying again by itself may help. */
   const transient = new Set<string>();
@@ -253,10 +269,15 @@ export function createSyncClient<E extends Entities<E>>({
     window.addEventListener('storage', (event) => {
       if (event.key === null) {
         entries.clear();
+        running.forEach((run) => stopIfCleared(run));
         listeners.forEach((_, spaceId) => notify(spaceId));
       } else if (event.key.startsWith(prefix)) {
         const spaceId = event.key.slice(prefix.length);
         entries.delete(spaceId);
+        const run = running.get(spaceId);
+        if (run) {
+          stopIfCleared(run);
+        }
         notify(spaceId);
       }
     });
@@ -297,6 +318,7 @@ export function createSyncClient<E extends Entities<E>>({
     const outbox = Array.isArray(state?.outbox) ? state.outbox : [];
     return {
       ...empty,
+      copy: state?.copy,
       outbox: outbox
         .filter(isOperation)
         .map(({ revision: _, ...operation }: Pending) => operation),
@@ -347,7 +369,8 @@ export function createSyncClient<E extends Entities<E>>({
 
   async function withLock<T>(lock: string, task: () => T): Promise<T> {
     if (navigator.locks) {
-      return navigator.locks.request(lock, task);
+      // Async, as Node keeps the lock forever if the callback itself throws.
+      return navigator.locks.request(lock, async () => task());
     }
     // Without Web Locks, at least serialize within this tab.
     const previous = localLocks.get(lock) ?? Promise.resolve();
@@ -374,6 +397,7 @@ export function createSyncClient<E extends Entities<E>>({
   ): Promise<T> {
     return withLock(key(spaceId), () => {
       const { state, imported } = load(spaceId);
+      state.copy ??= randomId();
       const result = change(state);
       localStorage.setItem(key(spaceId), JSON.stringify(state));
       if (imported) {
@@ -382,6 +406,30 @@ export function createSyncClient<E extends Entities<E>>({
       entries.set(spaceId, { state, arrays: new Map() });
       notify(spaceId);
       return result;
+    });
+  }
+
+  /** Ends a run, without an error. */
+  function stopRun(run: Run) {
+    run.controller.abort();
+    running.delete(run.spaceId);
+  }
+
+  /** Ends a run whose copy of the space is gone: another tab cleared it. */
+  function stopIfCleared(run: Run, state = load(run.spaceId).state) {
+    if (run.copy !== undefined && run.copy !== state.copy) {
+      stopRun(run);
+    }
+  }
+
+  /** Updates the state, but throws if the run's space was cleared meanwhile. */
+  function updateInRun<T>(run: Run, change: (state: LocalState) => T) {
+    return updateState(run.spaceId, (state) => {
+      run.controller.signal.throwIfAborted();
+      // Another tab's storage event may not have arrived yet.
+      stopIfCleared(run, state);
+      run.controller.signal.throwIfAborted();
+      return change(state);
     });
   }
 
@@ -524,10 +572,11 @@ export function createSyncClient<E extends Entities<E>>({
   }
 
   async function request<T>(
-    spaceId: string,
+    { spaceId, controller }: Run,
     path: string,
     init?: RequestInit,
   ): Promise<T> {
+    controller.signal.throwIfAborted();
     const response = await (customFetch ?? fetch)(
       `${url}/${encodeURIComponent(spaceId)}${path}`,
       {
@@ -545,7 +594,8 @@ export function createSyncClient<E extends Entities<E>>({
     return response.json();
   }
 
-  async function push(spaceId: string) {
+  async function push(run: Run) {
+    const { spaceId } = run;
     const encoder = new TextEncoder();
     let limit = pushBatchSize;
     const unsent = () => {
@@ -569,7 +619,7 @@ export function createSyncClient<E extends Entities<E>>({
     for (let batch = unsent(); batch.length; batch = unsent()) {
       let response: PushResponse;
       try {
-        response = await request<PushResponse>(spaceId, '', {
+        response = await request<PushResponse>(run, '', {
           method: 'POST',
           body: JSON.stringify(batch),
         });
@@ -599,7 +649,7 @@ export function createSyncClient<E extends Entities<E>>({
       const rejected = new Map(
         response.rejected.map((item) => [item.operationId, item.reason]),
       );
-      await updateState(spaceId, (state) => {
+      await updateInRun(run, (state) => {
         state.outbox = state.outbox.filter(
           (operation) => !rejected.has(operation.operationId),
         );
@@ -619,15 +669,16 @@ export function createSyncClient<E extends Entities<E>>({
     }
   }
 
-  async function pull(spaceId: string) {
+  async function pull(run: Run) {
+    const { spaceId } = run;
     let hasMore = true;
     while (hasMore) {
       const { cursor, epoch } = load(spaceId).state;
       const page = await request<PullResponse>(
-        spaceId,
+        run,
         `?since=${cursor}${epoch === undefined ? '' : `&epoch=${epoch}`}`,
       );
-      const applied = await updateState(spaceId, (state) => {
+      const applied = await updateInRun(run, (state) => {
         if (page.reset) {
           state.rows = {};
           state.pulled = false;
@@ -636,7 +687,7 @@ export function createSyncClient<E extends Entities<E>>({
             state.outbox = state.outbox.map(
               ({ revision: _, ...operation }) => operation,
             );
-            again.add(spaceId);
+            run.again = true;
           }
         } else if (state.cursor !== cursor) {
           // Someone else moved the cursor meanwhile. Pull from there.
@@ -675,21 +726,41 @@ export function createSyncClient<E extends Entities<E>>({
   function sync(spaceId: string): Promise<void> {
     const active = running.get(spaceId);
     if (active) {
-      again.add(spaceId);
-      return active;
+      active.again = true;
+      return active.task;
     }
-    const task = (async () => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    const stopped = new Promise<void>((resolve) => {
+      signal.addEventListener('abort', () => resolve());
+    });
+    const perform = async () => {
       try {
-        await withLock(`${name}:sync-run:${spaceId}`, async () => {
-          do {
-            again.delete(spaceId);
-            await push(spaceId);
-            await pull(spaceId);
-          } while (again.has(spaceId));
+        // Before waiting for the lock, to notice if the space is cleared then.
+        run.copy =
+          load(spaceId).state.copy ??
+          (await updateInRun(run, (state) => state.copy));
+        await withLock(`${name}:sync-run:${spaceId}`, () => {
+          const rounds = async () => {
+            do {
+              run.again = false;
+              await push(run);
+              await pull(run);
+            } while (run.again);
+          };
+          // A stopped run lets go of the lock at once, so the next one need
+          // not wait for its request.
+          return Promise.race([stopped, rounds()]);
         });
+        if (signal.aborted) {
+          return;
+        }
         failed.delete(spaceId);
         transient.delete(spaceId);
       } catch (error) {
+        if (signal.aborted) {
+          return;
+        }
         failed.add(spaceId);
         if (isTransient(error)) {
           transient.add(spaceId);
@@ -706,17 +777,27 @@ export function createSyncClient<E extends Entities<E>>({
           schedule(spaceId, pollInterval);
         }
       } finally {
-        running.delete(spaceId);
+        if (running.get(spaceId) === run) {
+          running.delete(spaceId);
+        }
+        // A trigger that came in as the run was finishing. Not if `onError`
+        // cleared the space. Before `notify`, so a listener that clears the
+        // space stops this one too.
+        if (run.again && !signal.aborted && !failed.has(spaceId)) {
+          void sync(spaceId);
+        }
         notify(spaceId);
       }
-      // A trigger that came in as the run was finishing.
-      if (again.has(spaceId) && !failed.has(spaceId)) {
-        void sync(spaceId);
-      }
-    })();
-    running.set(spaceId, task);
+    };
+    const run: Run = {
+      spaceId,
+      again: false,
+      controller,
+      task: Promise.resolve().then(perform),
+    };
+    running.set(spaceId, run);
     notify(spaceId);
-    return task;
+    return run.task;
   }
 
   function hasUnsent(spaceId: string) {
@@ -725,12 +806,8 @@ export function createSyncClient<E extends Entities<E>>({
     );
   }
 
-  /**
-   * Syncs every space on this device that has edits not yet sent and isn't
-   * connected. Runs by itself when the device comes online and when a space
-   * is connected. Call it to send what is left, e.g. at startup.
-   */
-  async function syncPending(): Promise<void> {
+  /** The spaces with something stored on this device. */
+  function storedSpaces() {
     const spaceIds: string[] = [];
     for (let index = 0; index < localStorage.length; index++) {
       const storageKey = localStorage.key(index);
@@ -738,8 +815,17 @@ export function createSyncClient<E extends Entities<E>>({
         spaceIds.push(storageKey.slice(prefix.length));
       }
     }
+    return spaceIds;
+  }
+
+  /**
+   * Syncs every space on this device that has edits not yet sent and isn't
+   * connected. Runs by itself when the device comes online and when a space
+   * is connected. Call it to send what is left, e.g. at startup.
+   */
+  async function syncPending(): Promise<void> {
     await Promise.all(
-      spaceIds
+      storedSpaces()
         .filter(
           (spaceId) =>
             !connections.has(spaceId) && !isOffline() && hasUnsent(spaceId),
@@ -892,19 +978,42 @@ export function createSyncClient<E extends Entities<E>>({
     };
   }
 
-  /** Removes all local data, including edits not yet sent, e.g. on logout. */
-  function clear() {
-    for (let index = localStorage.length - 1; index >= 0; index--) {
-      const storageKey = localStorage.key(index);
-      if (storageKey?.startsWith(prefix)) {
-        localStorage.removeItem(storageKey);
+  // Overloads, so an ID that may be undefined is a type error: it would clear
+  // all spaces.
+  /**
+   * Removes all local data, including edits not yet sent, e.g. on logout.
+   * Syncs that are running or scheduled stop.
+   */
+  function clear(): void;
+  /** Removes the local data of one space, e.g. when the user leaves it. */
+  function clear(spaceId: string): void;
+  function clear(spaceId?: string) {
+    // Anything else than an ID clears all: `clear` may be used as a callback.
+    const spaceIds =
+      typeof spaceId === 'string'
+        ? [spaceId]
+        : new Set([
+            ...storedSpaces(),
+            ...entries.keys(),
+            ...timers.keys(),
+            ...running.keys(),
+            ...listeners.keys(),
+          ]);
+    for (const id of spaceIds) {
+      localStorage.removeItem(key(id));
+      entries.delete(id);
+      // A sync scheduled before would pull the space again.
+      clearTimeout(timers.get(id));
+      timers.delete(id);
+      // The failure belongs to the data that is gone.
+      failed.delete(id);
+      transient.delete(id);
+      const run = running.get(id);
+      if (run) {
+        stopRun(run);
       }
     }
-    entries.clear();
-    // A sync scheduled before would pull the spaces again.
-    timers.forEach((timer) => clearTimeout(timer));
-    timers.clear();
-    listeners.forEach((_, spaceId) => notify(spaceId));
+    spaceIds.forEach((id) => notify(id));
   }
 
   return {
