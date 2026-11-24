@@ -20,6 +20,14 @@ export interface PasswordlessAuthProviderOptions<UserModel = AnyUser> {
     temporaryToken: string,
     otp: string,
   ): Promise<void>;
+  /**
+   * Called when the token or OTP is checked, before the session is made. The
+   * user got it by email, so the address is theirs. But somebody else may have
+   * made the account with it, to get in later. If the address was not proved
+   * before, remove the password, then call `auth.endSessions(user.id)`, then
+   * mark the email as verified. If it throws, the user is not logged in.
+   */
+  onEmailProved?(user: UserModel): Promise<void>;
 }
 
 export function PasswordlessAuthProvider<UserModel extends AnyUser>(
@@ -88,11 +96,17 @@ export function PasswordlessAuthProvider<UserModel extends AnyUser>(
                   null,
                   false,
                 );
-          const user = await context.getUserById(uid);
+          let user = await context.getUserById(uid);
           if (tokenType === 'otp') {
             await context.verifyOtp(String(challengeId), String(otp), user);
           } else {
             await context.verifyTemporaryToken(String(temporaryToken), user);
+          }
+
+          if (options.onEmailProved) {
+            await options.onEmailProved(user);
+            // The hook may have changed the user
+            user = await context.getUserById(uid);
           }
 
           const accessToken = await context.login(req, res, user);

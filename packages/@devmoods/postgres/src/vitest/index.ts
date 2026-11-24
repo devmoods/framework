@@ -2,47 +2,43 @@ import * as crypto from 'node:crypto';
 
 import { inject, type TestFunction } from 'vitest';
 
-import { createPostgres } from '../postgres.js';
-import { sql, type SqlStatement } from '../sql.js';
+import { copyDatabase, withDatabase } from './database.js';
+
+import { createPostgres, type Postgres } from '../postgres.js';
+import { sql } from '../sql.js';
 
 /**
- * The same server and options as `baseUrl`, but another database.
- */
-function withDatabase(baseUrl: string, dbName: string) {
-  const url = new URL(baseUrl);
-  url.pathname = `/${dbName}`;
-  return url.toString();
-}
-
-/**
- * Run a statement that can not run inside the database it is about.
+ * Run something that can not run inside the database it is about.
  * The connection is closed again, so a test never leaves one behind.
  */
-async function runOnServer(statement: SqlStatement) {
+async function runOnServer(run: (setup: Postgres) => Promise<unknown>) {
   const setup = createPostgres({
     url: withDatabase(inject('connectionString'), 'postgres'),
   });
   try {
-    await setup.query(statement);
+    await run(setup);
   } finally {
     await setup.end();
   }
 }
 
 export async function createTestPostgres() {
-  const baseUrl = inject('connectionString');
+  const templateUrl = inject('templateConnectionString');
 
-  const templateDbName = new URL(baseUrl).pathname.slice(1);
-  const dbName = `test_${crypto.randomBytes(8).toString('hex')}`;
+  const templateDbName = new URL(templateUrl).pathname.slice(1);
+  // The teardown of `setupTestTemplate()` uses the prefix to find databases
+  // left behind by tests that did not finish. Postgres allows 63 characters.
+  const prefix = templateDbName.replace(/_template$/, '').slice(0, 46);
+  const dbName = `${prefix}_${crypto.randomBytes(8).toString('hex')}`;
 
-  await runOnServer(
-    sql`CREATE DATABASE ${sql.identifier(dbName)} TEMPLATE ${sql.identifier(templateDbName)}`,
-  );
+  await runOnServer((setup) => copyDatabase(setup, templateDbName, dbName));
 
   return {
-    connectionString: withDatabase(baseUrl, dbName),
+    connectionString: withDatabase(templateUrl, dbName),
     destroy: async () => {
-      await runOnServer(sql`DROP DATABASE IF EXISTS ${sql.identifier(dbName)}`);
+      await runOnServer((setup) =>
+        setup.query(sql`DROP DATABASE IF EXISTS ${sql.identifier(dbName)}`),
+      );
     },
   };
 }

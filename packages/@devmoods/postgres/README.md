@@ -66,3 +66,33 @@ DROP TABLE posts;
 `generateDatabaseTypes()` writes a TypeScript interface for each table, with the types `pg` returns for the columns.
 
 **Migration:** array columns are now arrays (`text[]` was `string`), enums are a union of their values, and `timestamp`, `time` and `char(n)` are no longer `any`. Generate the types again and fix the type errors that show up.
+
+## Testing
+
+`setupTestTemplate()` in the Vitest global setup creates two databases with the migrations:
+
+- a template, which nobody can connect to. `isolate.db` copies it, so each test gets its own database
+- a shared database, which is a copy of the template. `isolate.transaction` runs each test in a transaction there, and rolls it back
+
+```ts
+import { testIsolation } from '@devmoods/postgres/vitest';
+
+const isolate = testIsolation(postgres);
+
+test(
+  'fast, for most tests',
+  isolate.transaction(async () => {}),
+);
+test(
+  'when the code needs real commits',
+  isolate.db(async () => {}),
+);
+```
+
+You can use both in the same project. The databases are dropped when the tests are done.
+
+Postgres can not copy a database that something is connected to. `isolate.db` waits up to 3 seconds for it to leave, and then fails with an error that tells what it is.
+
+**TimescaleDB:** it works, because its background workers can not connect to the template either. If your migrations create the extension, the test user must be a superuser, so `setupTestTemplate()` can stop the worker that already runs.
+
+**Migration:** `inject('connectionString')` used to be the template, and is now the shared database. A global setup that does not use `setupTestTemplate()` must also provide `templateConnectionString` for `isolate.db`. Settings from `ALTER DATABASE … SET` in a migration are not copied to the shared database.
