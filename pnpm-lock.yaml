@@ -207,26 +207,26 @@ importers:
         specifier: ^5.1.0
         version: 5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(@vitest/coverage-v8@5.1.0)(happy-dom@21.0.4)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.108.2)(tsx@4.23.15)(yaml@2.9.0))
 
-  example:
+  examples/cabins:
     dependencies:
       '@devmoods/config':
         specifier: workspace:*
-        version: link:../packages/@devmoods/config
+        version: link:../../packages/@devmoods/config
       '@devmoods/express-extras':
         specifier: workspace:*
-        version: link:../packages/@devmoods/express-extras
+        version: link:../../packages/@devmoods/express-extras
       '@devmoods/fetch':
         specifier: ^4.3.1
         version: 4.3.1
       '@devmoods/postgres':
         specifier: workspace:*
-        version: link:../packages/@devmoods/postgres
+        version: link:../../packages/@devmoods/postgres
       '@devmoods/postgres-admin':
         specifier: workspace:*
-        version: link:../packages/@devmoods/postgres-admin
+        version: link:../../packages/@devmoods/postgres-admin
       '@devmoods/sentry':
         specifier: workspace:*
-        version: link:../packages/@devmoods/sentry
+        version: link:../../packages/@devmoods/sentry
       '@devmoods/ui':
         specifier: ^2.22.1
         version: 2.22.1(react-dom@19.3.1(react@19.3.1))(react-icons@5.7.0(react@19.3.1))(react@19.3.1)
@@ -242,21 +242,24 @@ importers:
       express:
         specifier: ^4.21.2
         version: 4.21.2(supports-color@7.2.0)
+      faktory-worker:
+        specifier: ^4.7.2
+        version: 4.7.2(supports-color@7.2.0)
       react:
         specifier: ^19.3.1
         version: 19.3.1
       react-dom:
         specifier: ^19.3.1
         version: 19.3.1(react@19.3.1)
+      react-icons:
+        specifier: ^5.7.0
+        version: 5.7.0(react@19.3.1)
       react-router:
         specifier: ^8.5.1
         version: 8.5.1(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       stripe:
         specifier: ^23.1.0
         version: 23.1.0(@types/node@26.6.6)
-      typescript:
-        specifier: ^6.0.3
-        version: 6.0.3
     devDependencies:
       '@hey-api/openapi-ts':
         specifier: ^0.99.0
@@ -273,6 +276,9 @@ importers:
       tsx:
         specifier: ^4.23.15
         version: 4.23.15
+      typescript:
+        specifier: ^6.0.3
+        version: 6.0.3
       vite:
         specifier: ^8.3.8
         version: 8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.108.2)(tsx@4.23.15)(yaml@2.9.0)

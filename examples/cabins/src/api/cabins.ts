@@ -1,0 +1,251 @@
+import {
+  Conflict,
+  createRouter,
+  joinStatements,
+  rateLimit,
+  sql,
+  type SqlStatement,
+  UniqueViolationError,
+} from '@devmoods/express-extras';
+import { type } from 'arktype';
+
+import { auth } from './auth.js';
+import { findReviewableBooking } from './bookings.js';
+import {
+  bookedRange,
+  cabinDetails,
+  cabinSearchResult,
+  type CabinSummary,
+  type CabinDetails,
+  isoDate,
+  review,
+  type BookedRange,
+  type Review,
+} from './schemas.js';
+import { eventStream, memoryCache, postgres, redis } from './setup.js';
+
+import { today } from '../shared/dates.js';
+
+export const router = createRouter();
+
+const PAGE_SIZE = 9;
+
+const summaryColumns = sql`
+  cabins.id,
+  cabins.slug,
+  cabins.name,
+  cabins.region,
+  cabins.summary,
+  cabins.guests,
+  cabins.bedrooms,
+  cabins.altitude,
+  cabins.price_per_night AS "pricePerNight",
+  ratings.rating,
+  ratings.count AS "reviewCount"
+`;
+
+const ratingsJoin = sql`
+  CROSS JOIN LATERAL (
+    SELECT
+      round(avg(reviews.rating), 1)::float8 AS rating,
+      count(*)::int AS count
+    FROM reviews
+    WHERE reviews.cabin_id = cabins.id
+  ) ratings
+`;
+
+const sortOrders = {
+  recommended: sql`ratings.rating DESC NULLS LAST, ratings.count DESC, cabins.name`,
+  price: sql`cabins.price_per_night, cabins.name`,
+  altitude: sql`cabins.altitude DESC, cabins.name`,
+};
+
+const searchQuery = type({
+  'region?': 'string',
+  'guests?': '/^[1-9]\\d?$/',
+  'checkIn?': isoDate,
+  'checkOut?': isoDate,
+  'sort?': "'recommended' | 'price' | 'altitude'",
+  'page?': '/^[1-9]\\d{0,3}$/',
+}).narrow(
+  ({ checkIn, checkOut }, ctx) =>
+    !checkIn ||
+    !checkOut ||
+    checkIn < checkOut ||
+    ctx.reject({ path: ['checkOut'], expected: 'a date after checkIn' }),
+);
+
+router.get(
+  '/',
+  { query: searchQuery, response: cabinSearchResult },
+  async ({ query }) => {
+    const page = Number(query.page ?? 1);
+    const conditions: SqlStatement[] = [sql`cabins.is_published`];
+
+    if (query.region) {
+      conditions.push(sql`cabins.region = ${query.region}`);
+    }
+    if (query.guests) {
+      conditions.push(sql`cabins.guests >= ${Number(query.guests)}`);
+    }
+    if (query.checkIn && query.checkOut) {
+      conditions.push(sql`
+        NOT EXISTS (
+          SELECT 1 FROM bookings
+          WHERE bookings.cabin_id = cabins.id
+            AND bookings.status = 'confirmed'
+            AND daterange(bookings.check_in, bookings.check_out)
+              && daterange(${query.checkIn}::date, ${query.checkOut}::date)
+        )
+      `);
+    }
+
+    const where = joinStatements(conditions, ' AND ');
+
+    const { total } = await postgres.get<{ total: number }>(sql`
+      SELECT count(*)::int AS total FROM cabins WHERE ${where}
+    `);
+
+    const cabins = await postgres.all<CabinSummary>(sql`
+      SELECT ${summaryColumns}
+      FROM cabins ${ratingsJoin}
+      WHERE ${where}
+      ORDER BY ${sortOrders[query.sort ?? 'recommended']}
+      LIMIT ${PAGE_SIZE} OFFSET ${(page - 1) * PAGE_SIZE}
+    `);
+
+    return { cabins, total, page, pageSize: PAGE_SIZE };
+  },
+);
+
+router.get('/regions', { response: type('string[]') }, async () =>
+  memoryCache.wrap('cabins:regions', { expiresMs: 60_000 }, async () => {
+    const rows = await postgres.all<{ region: string }>(sql`
+      SELECT DISTINCT region FROM cabins WHERE is_published ORDER BY region
+    `);
+    return rows.map((row) => row.region);
+  }),
+);
+
+/** Throws `DoesNotExistError`, which becomes a 404. */
+export function getCabinBySlug(slug: string) {
+  return postgres.get<CabinDetails>(sql`
+    SELECT ${summaryColumns}, cabins.description, cabins.amenities
+    FROM cabins ${ratingsJoin}
+    WHERE cabins.slug = ${slug} AND cabins.is_published
+  `);
+}
+
+router.get('/:slug', { response: cabinDetails }, ({ params }) =>
+  getCabinBySlug(params.slug),
+);
+
+router.get(
+  '/:slug/bookings',
+  { response: bookedRange.array() },
+  async ({ params }) => {
+    const cabin = await getCabinBySlug(params.slug);
+    // Only the dates. Who booked is nobody else's business.
+    return postgres.all<BookedRange>(sql`
+      SELECT check_in::text AS "checkIn", check_out::text AS "checkOut"
+      FROM bookings
+      WHERE cabin_id = ${cabin.id}
+        AND status = 'confirmed'
+        AND check_out > ${today()}::date
+      ORDER BY check_in
+    `);
+  },
+);
+
+const reviewColumns = sql`
+  reviews.id,
+  reviews.rating,
+  reviews.title,
+  reviews.content,
+  split_part(users.name, ' ', 1) AS author,
+  to_char(reviews.created_at, 'YYYY-MM-DD') AS "createdAt"
+`;
+
+router.get(
+  '/:slug/reviews',
+  { response: review.array() },
+  async ({ params }) => {
+    const cabin = await getCabinBySlug(params.slug);
+    return postgres.all<Review>(sql`
+      SELECT ${reviewColumns}
+      FROM reviews JOIN users ON users.id = reviews.user_id
+      WHERE reviews.cabin_id = ${cabin.id}
+      ORDER BY reviews.created_at DESC, reviews.id
+      LIMIT 50
+    `);
+  },
+);
+
+export const reviewRateLimit: ReturnType<typeof rateLimit> = rateLimit(redis, {
+  namespace: 'reviews',
+  max: 10,
+  windowSizeInSeconds: 3600,
+  getKey: () => auth.useCurrentUser()!.id,
+});
+
+router.post(
+  '/:slug/reviews',
+  {
+    request: type({
+      bookingId: 'string.uuid',
+      rating: '1 <= number.integer <= 5',
+      title: '3 <= string <= 80',
+      content: '10 <= string <= 2000',
+    }),
+    response: review,
+    successStatus: 201,
+  },
+  auth.protect(),
+  reviewRateLimit,
+  async ({ params, body }) => {
+    const user = auth.useCurrentUser()!;
+    const cabin = await getCabinBySlug(params.slug);
+
+    const created = await postgres.transaction(async () => {
+      await findReviewableBooking({
+        bookingId: body.bookingId,
+        cabinId: cabin.id,
+        userId: user.id,
+      });
+
+      try {
+        const { id } = await postgres.get<{ id: string }>(sql`
+          INSERT INTO reviews ${sql.spreadInsert({
+            cabin_id: cabin.id,
+            booking_id: body.bookingId,
+            user_id: user.id,
+            rating: body.rating,
+            title: body.title,
+            content: body.content,
+          })}
+          RETURNING id
+        `);
+
+        return await postgres.get<Review>(sql`
+          SELECT ${reviewColumns}
+          FROM reviews JOIN users ON users.id = reviews.user_id
+          WHERE reviews.id = ${id}
+        `);
+      } catch (error) {
+        if (error instanceof UniqueViolationError) {
+          throw Conflict('You have already reviewed this stay', {
+            cause: error,
+          });
+        }
+        throw error;
+      }
+    });
+
+    await eventStream.publish(`cabin:${cabin.slug}`, {
+      type: 'reviewsChanged',
+      slug: cabin.slug,
+    });
+
+    return [201, created];
+  },
+);
