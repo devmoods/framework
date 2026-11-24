@@ -7,6 +7,7 @@ import {
   createRouter,
   errorHandler,
   generateCsrfToken,
+  getLogger,
   impress,
   notFound,
   rateLimit,
@@ -21,6 +22,8 @@ import { router as profileRouter } from './profile.js';
 import { jobs, postgres, redis } from './setup.js';
 import { sync } from './sync.js';
 import { invitesRouter, router as tripsRouter } from './trips.js';
+
+const logger = getLogger();
 
 /**
  * Somebody could fill an inbox with codes, or try all of them.
@@ -60,17 +63,21 @@ export async function createServer() {
       await sync.close();
     },
     async onShutdown() {
-      await worker.stop();
+      // The worker waits for its job, and for Redis if that does not answer. A
+      // job that is cut off runs again later, so an email can be sent twice.
+      await withDeadline(() => worker.stop(), 10_000).catch((error: Error) =>
+        logger.error(error),
+      );
       await Promise.allSettled([
         withDeadline(() => redis.close(), 5000).catch(() => redis.destroy()),
         postgres.end(),
       ]);
     },
     async healthCheck() {
-      await Promise.all([
-        withDeadline(() => redis.ping(), 1000),
-        postgres.query('SELECT 1'),
-      ]);
+      await withDeadline(
+        () => Promise.all([redis.ping(), postgres.query('SELECT 1')]),
+        2000,
+      );
     },
   });
 

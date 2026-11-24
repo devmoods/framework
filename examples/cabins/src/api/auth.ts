@@ -7,6 +7,7 @@ import {
   GoogleAuthProvider,
 } from '@devmoods/express-extras';
 
+import { afterSave } from './afterSave.js';
 import {
   loginEmail,
   passwordChangedEmail,
@@ -75,14 +76,17 @@ export const auth = createAuth({
       /**
        * Save the new password to the db. The token for it came by email, so the
        * address is theirs. Without that, `claimAccount` would later remove the
-       * password they just made.
+       * password they just made. The order is for the same reason as there.
        */
       async onPasswordChanged(user, newPassword, metadata) {
-        await updateUser(user.id, {
-          password: newPassword,
-          email_verified_at: user.isEmailVerified ? undefined : new Date(),
-        });
-        await sendEmailJob.delay(passwordChangedEmail(user, metadata));
+        await updateUser(user.id, { password: newPassword });
+        if (!user.isEmailVerified) {
+          await auth.endSessions(user.id);
+          await markUserEmailAsVerified(user.id);
+        }
+        await afterSave(() =>
+          sendEmailJob.delay(passwordChangedEmail(user, metadata)),
+        );
       },
       /**
        * Send an email to the user with a verification link

@@ -4,7 +4,7 @@ import { withDeadline } from './deadline.js';
 
 const logger = getLogger();
 
-/** Redis waits for the connection to come back, and does not fail. */
+/** See `withDeadline`: Redis can wait for good, and does not fail. */
 const TIMEOUT_MS = 3000;
 
 /**

@@ -74,11 +74,11 @@ export async function createServer(enableVite: boolean = true) {
   };
 
   const healthCheck = async () => {
-    await Promise.all([
-      withDeadline(() => redis.ping(), 1000),
-      postgres.query('SELECT 1'),
-      pingJobQueue(),
-    ]);
+    await withDeadline(
+      () =>
+        Promise.all([redis.ping(), postgres.query('SELECT 1'), pingJobQueue()]),
+      2000,
+    );
   };
 
   const app = impress({

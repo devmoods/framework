@@ -145,6 +145,49 @@ test(
 );
 
 test(
+  'a reset that fails halfway does not verify the account',
+  isolate.transaction(async () => {
+    const app = await createApp();
+    const account = await createAccount(false);
+    const attacker = await app.visit(account);
+    const owner = await app.visit();
+    const reset = async () =>
+      owner.post('/api/v1/auth/change-password', {
+        token: await auth.createTemporaryToken(account),
+        password: 'a new password',
+      });
+
+    vi.spyOn(auth, 'endSessions').mockRejectedValueOnce(
+      new Error('Redis is down'),
+    );
+    await expect(await reset()).toMatchResponse(500);
+    expect((await getUserById(account.id)).isEmailVerified).toBe(false);
+
+    await expect(await reset()).toMatchResponse(200);
+    expect((await getUserById(account.id)).isEmailVerified).toBe(true);
+    await expect(await attacker.get('/api/v1/auth/me')).toMatchResponse(401);
+  }),
+);
+
+test(
+  'a password is changed also when the email about it can not be sent',
+  isolate.transaction(async () => {
+    const account = await createAccount(true);
+    const owner = await (await createApp()).visit();
+    vi.mocked(sendEmailJob.delay).mockRejectedValueOnce(
+      new Error('Faktory is down'),
+    );
+
+    await expect(
+      await owner.post('/api/v1/auth/change-password', {
+        token: await auth.createTemporaryToken(account),
+        password: 'a new password',
+      }),
+    ).toMatchResponse(200);
+  }),
+);
+
+test(
   'a login by email takes over an account that is not verified',
   isolate.transaction(async () => {
     const app = await createApp();
