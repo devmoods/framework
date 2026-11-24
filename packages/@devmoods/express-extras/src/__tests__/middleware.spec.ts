@@ -73,19 +73,19 @@ test('middleware before()', async () => {
   response = await client.get(`/analytics.js`);
 
   expect(response.headers.get('content-type')).toEqual('text/javascript');
-  expect(response).toMatchResponse(200, '// no-op analytics proxy');
+  await expect(response).toMatchResponse(200, '// no-op analytics proxy');
 
   response = await client.get('/text-plain');
   expect(response.headers.get('content-type')).toEqual(
     'text/plain; charset=utf-8',
   );
-  expect(response).toMatchResponse(200, 'Hello World');
+  await expect(response).toMatchResponse(200, 'Hello World');
 
   response = await client.get('/not-found');
   expect(response.headers.get('content-type')).toEqual(
     'text/html; charset=utf-8',
   );
-  expect(response).toMatchResponse(404);
+  await expect(response).toMatchResponse(404);
 });
 
 test.each<BeforeMiddlewareOptions['csrf']>([true, false, {}])(
@@ -110,14 +110,14 @@ test.each<BeforeMiddlewareOptions['csrf']>([true, false, {}])(
     });
 
     if (csrf === true || typeof csrf === 'object') {
-      expect(response).toMatchResponse(
+      await expect(response).toMatchResponse(
         403,
         expect.objectContaining({
           detail: 'Missing CSRF cookie',
         }),
       );
     } else if (csrf === false) {
-      expect(response).toMatchResponse(201);
+      await expect(response).toMatchResponse(201);
     }
   },
 );
@@ -141,7 +141,7 @@ test('before() useCspNonce', async () => {
     }),
   });
 
-  expect(response).toMatchResponse(201, {
+  await expect(response).toMatchResponse(201, {
     nonce: expect.any(String),
   });
 
@@ -180,10 +180,10 @@ test.each([true, false])('before(urlencoded=%s)', async (urlencoded) => {
 
   if (urlencoded) {
     expect(onBody).toHaveBeenCalledWith(payload);
-    expect(response).toMatchResponse(201, payload);
+    await expect(response).toMatchResponse(201, payload);
   } else {
     expect(onBody).toHaveBeenCalledWith({});
-    expect(response).toMatchResponse(201, {});
+    await expect(response).toMatchResponse(201, {});
   }
 });
 
@@ -233,14 +233,14 @@ test('middleware withTransaction commits successful requests and rolls back fail
 
   let response = await client.post('/');
 
-  expect(response).toMatchResponse(201, { id: '1' });
+  await expect(response).toMatchResponse(201, { id: '1' });
   expect(events).toEqual(['begin', 'commit']);
 
   response = await client.post('/', {
     body: JSON.stringify({ error: true }),
   });
 
-  expect(response).toMatchResponse(500, expect.any(Object));
+  await expect(response).toMatchResponse(500, expect.any(Object));
   expect(events).toEqual(['begin', 'commit', 'begin', 'rollback']);
 });
 
@@ -257,7 +257,7 @@ test('middleware withTransaction sends the response after the commit', async () 
   const client = await createTestClient(app);
   const response = await client.post('/');
 
-  expect(response).toMatchResponse(201, { id: '1' });
+  await expect(response).toMatchResponse(201, { id: '1' });
   expect(events).toEqual(['commit']);
 });
 
@@ -274,7 +274,7 @@ test('middleware withTransaction keeps the first response when the response is e
   const client = await createTestClient(app);
   const response = await client.post('/');
 
-  expect(response).toMatchResponse(201, { id: '1' });
+  await expect(response).toMatchResponse(201, { id: '1' });
   expect(response.headers.get('content-length')).toEqual('10');
   expect(events).toEqual(['begin', 'commit']);
 });
@@ -294,7 +294,7 @@ test('middleware withTransaction responds with an error when the commit fails', 
   const client = await createTestClient(app);
   const response = await client.post('/');
 
-  expect(response).toMatchResponse(500, expect.any(Object));
+  await expect(response).toMatchResponse(500, expect.any(Object));
   expect(response.headers.get('content-type')).toContain('application/json');
   expect(response.headers.getSetCookie()).not.toContainEqual(
     expect.stringContaining('session=abc'),
@@ -363,7 +363,7 @@ test('middleware withTransaction passes on errors from starting the transaction'
   const client = await createTestClient(app);
   const response = await client.post('/');
 
-  expect(response).toMatchResponse(500, expect.any(Object));
+  await expect(response).toMatchResponse(500, expect.any(Object));
   expect(handler).not.toHaveBeenCalled();
 });
 
@@ -382,7 +382,7 @@ test('middleware withTransaction sends the error response when the rollback fail
   const client = await createTestClient(app);
   const response = await client.post('/');
 
-  expect(response).toMatchResponse(400, { error: 'bad' });
+  await expect(response).toMatchResponse(400, { error: 'bad' });
 });
 
 test('middleware withTransaction rolls back when the handler is done after the client went away', async () => {

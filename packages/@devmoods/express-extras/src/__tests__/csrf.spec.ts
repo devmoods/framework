@@ -65,7 +65,7 @@ test('csrf', async () => {
   expect(response.status).toEqual(201);
 
   response = await client.post('/w');
-  expect(response).toMatchResponse(403, {
+  await expect(response).toMatchResponse(403, {
     detail: 'Missing CSRF cookie',
     status: 403,
     title: 'Forbidden',
@@ -73,7 +73,7 @@ test('csrf', async () => {
   });
 
   response = await client.get('/resource');
-  expect(response).toMatchResponse(200);
+  await expect(response).toMatchResponse(200);
 
   response = await client.get('/');
   expect(response.status).toEqual(200);
@@ -84,7 +84,7 @@ test('csrf', async () => {
   expect(cookies.find((c) => c.key === testCookieName)?.path).toEqual('/');
 
   response = await client.post('/w');
-  expect(response).toMatchResponse(403, {
+  await expect(response).toMatchResponse(403, {
     detail: 'Missing CSRF token',
     status: 403,
     title: 'Forbidden',
@@ -96,7 +96,7 @@ test('csrf', async () => {
       'X-CSRF-Token': 'fuck',
     },
   });
-  expect(response).toMatchResponse(
+  await expect(response).toMatchResponse(
     403,
     expect.objectContaining({
       detail: 'CSRF token mismatch',
@@ -108,7 +108,7 @@ test('csrf', async () => {
       'X-CSRF-Token': csrfToken,
     },
   });
-  expect(response).toMatchResponse(201);
+  await expect(response).toMatchResponse(201);
 
   // await client.cookieJar.removeAllCookies();
   await client.cookieJar.setCookie(
@@ -201,7 +201,7 @@ test('csrf request identifier', async () => {
       Authorization: '123',
     },
   });
-  expect(response).toMatchResponse(
+  await expect(response).toMatchResponse(
     200,
     expect.objectContaining({ token: expect.any(String) }),
   );
@@ -213,7 +213,7 @@ test('csrf request identifier', async () => {
     },
   });
 
-  expect(response).toMatchResponse(
+  await expect(response).toMatchResponse(
     403,
     expect.objectContaining({
       detail: 'Invalid CSRF token',
@@ -226,7 +226,7 @@ test('csrf request identifier', async () => {
       'X-CSRF-Token': csrfToken,
     },
   });
-  expect(response).toMatchResponse(201);
+  await expect(response).toMatchResponse(201);
 });
 
 test.each(['production', 'development'])(

@@ -26,7 +26,7 @@ test.skipIf(() => process.env.CI)('POST /webhooks/stripe', async () => {
     },
   });
 
-  expect(response).toMatchResponse(200, {
+  await expect(response).toMatchResponse(200, {
     received: true,
   });
 });

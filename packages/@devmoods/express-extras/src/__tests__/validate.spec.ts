@@ -151,7 +151,7 @@ test('validate middlewares', async () => {
     body: JSON.stringify({ title: 'test' }),
   });
 
-  expect(response).toMatchResponse(
+  await expect(response).toMatchResponse(
     400,
     expect.objectContaining({
       detail: 'Invalid Params',
@@ -162,7 +162,7 @@ test('validate middlewares', async () => {
     body: JSON.stringify({ title: 'test' }),
   });
 
-  expect(response).toMatchResponse(
+  await expect(response).toMatchResponse(
     400,
     expect.objectContaining({
       detail: 'Invalid Params',
@@ -173,7 +173,7 @@ test('validate middlewares', async () => {
     body: JSON.stringify({ title: 'test' }),
   });
 
-  expect(response).toMatchResponse(200, {});
+  await expect(response).toMatchResponse(200, {});
 
   expect(queryCapture).toHaveBeenCalledWith({ limit: '5' });
   expect(paramsCapture).toHaveBeenCalledWith({ siteId: '1', id: '1234' });
@@ -241,7 +241,7 @@ test('morph schemas do not crash route registration', async () => {
   let response = await client.post('/posts/1?limit=12', {
     body: JSON.stringify({ date: '2026-01-01' }),
   });
-  expect(response).toMatchResponse(200, {});
+  await expect(response).toMatchResponse(200, {});
 
   response = await client.post('/posts/1?limit=abc', {
     body: JSON.stringify({ date: '2026-01-01' }),

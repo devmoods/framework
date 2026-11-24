@@ -44,7 +44,7 @@ test('app integration', async () => {
   expect(csrfToken).toEqual(expect.any(String));
 
   const tablesResponse = await client.get('/admin/api/tables');
-  expect(tablesResponse).toMatchResponse(
+  await expect(tablesResponse).toMatchResponse(
     200,
     expect.objectContaining({ databaseName: expect.any(String) }),
   );

@@ -91,7 +91,7 @@ test.each(['application/json', 'text/html', '*/*'])(
         email: 'u1@example.com',
       }),
     });
-    expect(response).toMatchResponse(202);
+    await expect(response).toMatchResponse(202);
 
     await client.post('/auth/passwordless/request-token', {
       body: JSON.stringify({
@@ -99,14 +99,14 @@ test.each(['application/json', 'text/html', '*/*'])(
       }),
     });
 
-    expect(response).toMatchResponse(202);
+    await expect(response).toMatchResponse(202);
 
     response = await client.post('/auth/passwordless/request-token', {
       body: JSON.stringify({
         email: 'u3@example.com',
       }),
     });
-    expect(response).toMatchResponse(202, {
+    await expect(response).toMatchResponse(202, {
       challengeId: expect.any(String),
     });
 
@@ -126,9 +126,11 @@ test.each(['application/json', 'text/html', '*/*'])(
     });
 
     if (accept === 'text/html') {
-      expect(response).toMatchResponse(302);
+      await expect(response).toMatchResponse(302);
     } else {
-      expect(response).toMatchResponse(201, { token: expect.any(String) });
+      await expect(response).toMatchResponse(201, {
+        token: expect.any(String),
+      });
     }
 
     // Try to re-use token, this should not be possible
@@ -139,7 +141,7 @@ test.each(['application/json', 'text/html', '*/*'])(
       }),
     });
 
-    expect(response).toMatchResponse(
+    await expect(response).toMatchResponse(
       401,
       expect.objectContaining({ detail: 'Invalid token not found' }),
     );
@@ -154,9 +156,9 @@ test.each(['application/json', 'text/html', '*/*'])(
     });
 
     if (accept === 'text/html') {
-      expect(response).toMatchResponse(302);
+      await expect(response).toMatchResponse(302);
     } else {
-      expect(response).toMatchResponse(201, expect.objectContaining({}));
+      await expect(response).toMatchResponse(201, expect.objectContaining({}));
     }
   },
 );

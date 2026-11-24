@@ -33,7 +33,7 @@ test(
       }),
     });
 
-    expect(postUsersResponse).toMatchResponse(
+    await expect(postUsersResponse).toMatchResponse(
       201,
       expect.objectContaining({
         email: `${username}@example.com`,
@@ -53,7 +53,7 @@ test(
       },
     );
 
-    expect(loginResponse).toMatchResponse(201, {
+    await expect(loginResponse).toMatchResponse(201, {
       token: expect.any(String),
     });
 
@@ -61,11 +61,11 @@ test(
 
     // Same cookie
     const meResponse = await client.get('/api/v1/auth/me');
-    expect(meResponse).toMatchResponse(200, expect.any(Object));
+    await expect(meResponse).toMatchResponse(200, expect.any(Object));
 
     // No cookie
     const meResponseNoCookie = await anotherClient.get('/api/v1/auth/me');
-    expect(meResponseNoCookie).toMatchResponse(401, expect.any(Object));
+    await expect(meResponseNoCookie).toMatchResponse(401, expect.any(Object));
 
     const meResponseWithToken = await client.get('/api/v1/auth/me', {
       headers: {
@@ -73,7 +73,7 @@ test(
       },
     });
 
-    expect(meResponseWithToken).toMatchResponse(200, {
+    await expect(meResponseWithToken).toMatchResponse(200, {
       id: expect.any(String),
       email: `${username}@example.com`,
       isEmailVerified: false,
@@ -108,7 +108,7 @@ test(
       }),
     });
 
-    expect(postUsersResponse).toMatchResponse(
+    await expect(postUsersResponse).toMatchResponse(
       201,
       expect.objectContaining({
         email: `${username}@example.com`,
@@ -128,7 +128,7 @@ test(
       },
     );
 
-    expect(loginResponse).toMatchResponse(201, {
+    await expect(loginResponse).toMatchResponse(201, {
       token: expect.any(String),
     });
 
@@ -149,7 +149,7 @@ test(
       },
     );
 
-    expect(refreshResponse).toMatchResponse(200, {
+    await expect(refreshResponse).toMatchResponse(200, {
       token: null,
       user: null,
     });
@@ -164,7 +164,7 @@ test(
       },
     );
 
-    expect(refreshResponseWithToken).toMatchResponse(200, {
+    await expect(refreshResponseWithToken).toMatchResponse(200, {
       token: expect.any(String),
       user: expect.any(Object),
     });
@@ -210,7 +210,7 @@ test(
       }),
     });
 
-    expect(resetResponse).toMatchResponse(202);
+    await expect(resetResponse).toMatchResponse(202);
   }),
 );
 
@@ -239,7 +239,7 @@ test(
       }),
     });
 
-    expect(signupResponse).toMatchResponse(
+    await expect(signupResponse).toMatchResponse(
       201,
       expect.objectContaining({
         email: normalizedEmail,
@@ -257,7 +257,10 @@ test(
       }),
     });
 
-    expect(duplicateSignupResponse).toMatchResponse(409, expect.any(Object));
+    await expect(duplicateSignupResponse).toMatchResponse(
+      409,
+      expect.any(Object),
+    );
 
     const loginResponse = await client.post<{ token: string }>(
       '/api/v1/auth/login',
@@ -272,7 +275,7 @@ test(
       },
     );
 
-    expect(loginResponse).toMatchResponse(201, {
+    await expect(loginResponse).toMatchResponse(201, {
       token: expect.any(String),
     });
 
@@ -308,7 +311,7 @@ test(
       }),
     });
 
-    expect(postUsersResponse).toMatchResponse(
+    await expect(postUsersResponse).toMatchResponse(
       201,
       expect.objectContaining({
         email: `${username}@example.com`,
@@ -327,7 +330,7 @@ test(
       },
     );
 
-    expect(verifyEmailRequestResponse).toMatchResponse(202);
+    await expect(verifyEmailRequestResponse).toMatchResponse(202);
 
     const verifyEmailRequestResponseInvalid = await client.post(
       '/api/v1/auth/verify-email-request',
@@ -341,7 +344,7 @@ test(
       },
     );
 
-    expect(verifyEmailRequestResponseInvalid).toMatchResponse(
+    await expect(verifyEmailRequestResponseInvalid).toMatchResponse(
       202,
       expect.any(Object),
     );

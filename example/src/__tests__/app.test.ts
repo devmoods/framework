@@ -8,7 +8,7 @@ test('GET /docs', async () => {
 
   const response = await client.get('/api/v1/docs');
 
-  expect(response).toMatchResponse(200, expect.any(Object));
+  await expect(response).toMatchResponse(200, expect.any(Object));
 });
 
 test('GET /analytics.js', async () => {
@@ -27,7 +27,7 @@ test.each(['ready', 'live'])('GET /health/%s', async (type) => {
 
   const response = await client.get(`/health/${type}`);
 
-  expect(response).toMatchResponse(200, {
+  await expect(response).toMatchResponse(200, {
     status: 'ok',
     timestamp: expect.any(String),
     type,
@@ -40,7 +40,7 @@ test('GET /admin', async () => {
 
   const response = await client.get('/admin');
 
-  expect(response).toMatchResponse(401);
+  await expect(response).toMatchResponse(401);
 });
 
 test('GET /csrf', async () => {
@@ -49,7 +49,7 @@ test('GET /csrf', async () => {
 
   const response = await client.get('/csrf');
 
-  expect(response).toMatchResponse(200, {
+  await expect(response).toMatchResponse(200, {
     token: expect.any(String),
   });
 

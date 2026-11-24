@@ -224,7 +224,7 @@ test.each(['application/json', 'text/html'])(
       }),
     });
 
-    expect(loginResponse).toMatchResponse(
+    await expect(loginResponse).toMatchResponse(
       201,
       expect.objectContaining({ token: expect.any(String) }),
     );
@@ -247,7 +247,7 @@ test.each(['application/json', 'text/html'])(
       },
     );
 
-    expect(refreshResponse).toMatchResponse(
+    await expect(refreshResponse).toMatchResponse(
       200,
       expect.objectContaining({
         token: expect.any(String),
@@ -511,7 +511,10 @@ test.each(['application/json', 'text/html'])(
       },
     });
 
-    expect(logoutResponse).toMatchResponse(302, expect.objectContaining({}));
+    await expect(logoutResponse).toMatchResponse(
+      302,
+      expect.objectContaining({}),
+    );
     expect(logoutResponse.headers.get('set-cookie')?.[0]).toEqual(
       expect.any(String),
     );

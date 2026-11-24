@@ -2,15 +2,16 @@ import { format } from 'node:util';
 
 import { afterEach, beforeEach, type ExpectStatic } from 'vitest';
 
-interface CustomMatchers<R = unknown> {
-  toMatchResponse: (statusCode: number, body?: unknown) => R;
+interface CustomMatchers {
+  // Not Vitest's R: the matcher is always async, so it must be awaited.
+  toMatchResponse: (statusCode: number, body?: unknown) => Promise<void>;
 }
 
 declare module 'vitest' {
   interface Matchers<
     R extends void | Promise<void> = void | Promise<void>,
     T = unknown,
-  > extends CustomMatchers<R> {}
+  > extends CustomMatchers {}
 
   interface AsymmetricMatchersContaining extends CustomMatchers {}
 }

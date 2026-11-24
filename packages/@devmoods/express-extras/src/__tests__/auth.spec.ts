@@ -430,7 +430,7 @@ describe('sessions', () => {
       bearer(token),
     );
 
-    expect(response).toMatchResponse(200, {
+    await expect(response).toMatchResponse(200, {
       token: expect.any(String),
       user,
     });
@@ -500,7 +500,7 @@ describe('sessions', () => {
     nearExpiry();
 
     const response = await client.get('/auth/me', bearer(legacyToken));
-    expect(response).toMatchResponse(200, user);
+    await expect(response).toMatchResponse(200, user);
     const rotatedToken = (await cookieToken())!;
     expect(await sessionOf(rotatedToken)).toEqual(sha256(legacyToken));
 
@@ -624,7 +624,7 @@ test('extractAccessTokenFromRequest()', async () => {
 
   let response = await client.get('/auth-header');
 
-  expect(response).toMatchResponse(200, { token: null });
+  await expect(response).toMatchResponse(200, { token: null });
 
   response = await client.get('/auth-header', {
     headers: {
@@ -632,7 +632,7 @@ test('extractAccessTokenFromRequest()', async () => {
     },
   });
 
-  expect(response).toMatchResponse(200, { token: 'RandomToken' });
+  await expect(response).toMatchResponse(200, { token: 'RandomToken' });
 
   response = await client.get('/auth-header', {
     headers: {
@@ -640,7 +640,7 @@ test('extractAccessTokenFromRequest()', async () => {
     },
   });
 
-  expect(response).toMatchResponse(200, { token: 'RandomToken' });
+  await expect(response).toMatchResponse(200, { token: 'RandomToken' });
 
   response = await client.get('/auth-header', {
     headers: {
@@ -648,7 +648,7 @@ test('extractAccessTokenFromRequest()', async () => {
     },
   });
 
-  expect(response).toMatchResponse(400);
+  await expect(response).toMatchResponse(400);
 });
 
 test('auth.createOtp', async () => {

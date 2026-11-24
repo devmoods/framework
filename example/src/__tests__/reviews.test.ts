@@ -25,7 +25,7 @@ test(
       }),
     });
 
-    expect(postReviewsResponse).toMatchResponse(201, {
+    await expect(postReviewsResponse).toMatchResponse(201, {
       id: expect.any(String),
       title: 'Hello World',
       content: 'This is great',
@@ -40,7 +40,7 @@ test(
       }),
     });
 
-    expect(postReviewsResponseInvalid).toMatchResponse(400, {
+    await expect(postReviewsResponseInvalid).toMatchResponse(400, {
       detail: 'Invalid Params',
       reason: {
         body: {
@@ -62,6 +62,6 @@ test(
 
     const response = await client.get('/api/v1/reviews');
 
-    expect(response).toMatchResponse(200, []);
+    await expect(response).toMatchResponse(200, []);
   }),
 );
