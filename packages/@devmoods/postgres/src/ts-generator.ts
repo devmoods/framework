@@ -140,6 +140,14 @@ async function readStructure(connectionString: string) {
   };
   try {
     return await pgStructure(client as unknown as Client);
+  } catch (error: any) {
+    // A failed connection to `localhost` is an AggregateError without a message,
+    // with one error for each address.
+    const errors: Error[] = error.errors ?? [error];
+    const reason = errors.map((e) => e.message).join(', ');
+    throw new Error(`Could not read the database structure: ${reason}`, {
+      cause: error,
+    });
   } finally {
     await postgres.end();
   }

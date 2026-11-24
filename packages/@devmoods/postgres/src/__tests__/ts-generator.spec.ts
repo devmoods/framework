@@ -1,6 +1,8 @@
 import * as crypto from 'node:crypto';
 import { promises as fs } from 'node:fs';
 
+import * as pg from 'pg';
+
 import { createTestPostgres } from './utils.js';
 
 import { sql } from '../sql.js';
@@ -192,5 +194,33 @@ test('generateDatabaseTypes fails when the database does not exist', async () =>
       outputPath: 'unused.ts',
       connectionString: url.toString(),
     }),
-  ).rejects.toThrow('database "does_not_exist" does not exist');
+  ).rejects.toThrow(
+    'Could not read the database structure: database "does_not_exist" does not exist',
+  );
+});
+
+test('generateDatabaseTypes says why it could not connect', async () => {
+  // What `localhost` gives when it is both an IPv6 and an IPv4 address.
+  const error = new AggregateError([
+    new Error('connect ECONNREFUSED ::1:1'),
+    new Error('connect ECONNREFUSED 127.0.0.1:1'),
+  ]);
+  const connect = vi
+    .spyOn(pg.Pool.prototype, 'connect')
+    .mockImplementation(() => Promise.reject(error));
+
+  try {
+    await expect(
+      generateDatabaseTypes({
+        outputPath: 'unused.ts',
+        connectionString: 'postgresql://localhost:1/x',
+      }),
+    ).rejects.toMatchObject({
+      message:
+        'Could not read the database structure: connect ECONNREFUSED ::1:1, connect ECONNREFUSED 127.0.0.1:1',
+      cause: error,
+    });
+  } finally {
+    connect.mockRestore();
+  }
 });
