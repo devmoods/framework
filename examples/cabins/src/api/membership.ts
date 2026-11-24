@@ -84,7 +84,9 @@ async function getOrCreateCustomer(user: User) {
     Pick<DB['users'], 'stripe_customer_id'>
   >(sql`
     UPDATE users
-    SET stripe_customer_id = COALESCE(stripe_customer_id, ${customer.id})
+    SET
+      stripe_customer_id = COALESCE(stripe_customer_id, ${customer.id}),
+      updated_at = now()
     WHERE id = ${user.id}
     RETURNING stripe_customer_id
   `);
