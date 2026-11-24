@@ -511,18 +511,24 @@ test.each(['application/json', 'text/html'])(
       },
     });
 
-    await expect(logoutResponse).toMatchResponse(
-      302,
-      expect.objectContaining({}),
-    );
+    // A form post is sent to the login page, other clients get no page
+    const [logoutStatus, logoutLocation] =
+      accept === 'text/html' ? [302, '/'] : [204, null];
+
+    await expect(logoutResponse).toMatchResponse(logoutStatus);
+    expect(logoutResponse.headers.get('location')).toEqual(logoutLocation);
     expect(logoutResponse.headers.get('set-cookie')?.[0]).toEqual(
       expect.any(String),
     );
 
     await expect(anotherClient.post('/auth/logout')).resolves.toMatchResponse(
-      302,
-      expect.objectContaining({}),
+      logoutStatus,
     );
+
+    // fetch() in browsers
+    await expect(
+      anotherClient.post('/auth/logout', { headers: { Accept: '*/*' } }),
+    ).resolves.toMatchResponse(204);
 
     await expect(
       anotherClient.get('/auth/me', {

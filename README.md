@@ -194,6 +194,12 @@ logger.info('hello world', { foo: 'bar', baz: 10 });
 A login starts a session. It is stored in the `tokenStorage` and lives until
 logout or until it is not used for `AUTH_TOKEN_EXPIRES` seconds.
 
+`POST /logout` redirects to `loginUrl` when the client asks for HTML, like a
+form post does. Other clients, like `fetch`, get `204`.
+
+**Migration:** it always redirected before. A client that reads the redirect
+must go to the login page itself, or send `Accept: text/html`.
+
 `auth.endSessions(userId)` ends all sessions of one user. Use it when the
 credentials of a user change, or for "log out everywhere":
 

@@ -87,6 +87,7 @@ export type {
   PostAuthLogoutData,
   PostAuthLogoutError,
   PostAuthLogoutErrors,
+  PostAuthLogoutResponse,
   PostAuthLogoutResponses,
   PostAuthPasswordlessLoginData,
   PostAuthPasswordlessLoginError,
