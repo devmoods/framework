@@ -782,8 +782,9 @@ export function createSyncClient<E extends Entities<E>>({
         }
         notify(spaceId);
       }
-      // A trigger that came in as the run was finishing.
-      if (run.again && !failed.has(spaceId)) {
+      // A trigger that came in as the run was finishing. Not if `onError` or a
+      // listener cleared the space.
+      if (run.again && !signal.aborted && !failed.has(spaceId)) {
         void sync(spaceId);
       }
     };
@@ -976,10 +977,15 @@ export function createSyncClient<E extends Entities<E>>({
     };
   }
 
+  // Overloads, so an ID that may be undefined is a type error: it would clear
+  // all spaces.
   /**
-   * Removes the local data of a space, or of all spaces, including edits not
-   * yet sent, e.g. on logout. Syncs that are running or scheduled stop.
+   * Removes all local data, including edits not yet sent, e.g. on logout.
+   * Syncs that are running or scheduled stop.
    */
+  function clear(): void;
+  /** Removes the local data of one space, e.g. when the user leaves it. */
+  function clear(spaceId: string): void;
   function clear(spaceId?: string) {
     // Anything else than an ID clears all: `clear` may be used as a callback.
     const spaceIds =
@@ -998,6 +1004,9 @@ export function createSyncClient<E extends Entities<E>>({
       // A sync scheduled before would pull the space again.
       clearTimeout(timers.get(id));
       timers.delete(id);
+      // The failure belongs to the data that is gone.
+      failed.delete(id);
+      transient.delete(id);
       const run = running.get(id);
       if (run) {
         stopRun(run);

@@ -1059,10 +1059,47 @@ test('clear can remove one space', async () => {
   expect([...browser.storage.values.keys()]).toEqual([`alice:sync:${kept}`]);
 
   // Used as a callback, it clears all, as it always did.
-  const callback: (...args: any[]) => void = alice.clear;
-  callback({ type: 'click' });
+  const callback: (event: Event) => void = alice.clear;
+  callback(new Event('click'));
   expect(browser.storage.values.size).toBe(0);
 });
+
+test('clear forgets that the last sync failed', async () => {
+  const browser = stubBrowser();
+  const alice = device('alice');
+  const space = id();
+  const release = hold(alice);
+  release(new Response(null, { status: 403 }));
+  await alice.sync(space);
+  expect(alice.status(space).status).toBe('error');
+  alice.clear(space);
+  expect(alice.status(space).status).toBe('synced');
+  expect(browser.storage.values.size).toBe(0);
+});
+
+test.each([401, 503])(
+  'a space cleared when its sync fails (%i) is not synced again',
+  async (status) => {
+    const browser = stubBrowser();
+    const alice: ReturnType<typeof device> = createTestClient({
+      name: 'alice',
+      url: server.url,
+      onError: () => alice.clear(),
+    });
+    const space = id();
+    await alice.insert(space, 'projects', { name: 'Home' });
+    const release = hold(alice);
+    const syncing = alice.sync(space);
+    await sent(alice, 1);
+    void alice.sync(space);
+    release(new Response(null, { status }));
+    await syncing;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(alice.requests).toHaveLength(1);
+    expect(browser.storage.values.size).toBe(0);
+    expect(alice.status(space).status).toBe('synced');
+  },
+);
 
 test('uses the global fetch and logs to the console by default', async () => {
   stubBrowser();
