@@ -780,12 +780,13 @@ export function createSyncClient<E extends Entities<E>>({
         if (running.get(spaceId) === run) {
           running.delete(spaceId);
         }
+        // A trigger that came in as the run was finishing. Not if `onError`
+        // cleared the space. Before `notify`, so a listener that clears the
+        // space stops this one too.
+        if (run.again && !signal.aborted && !failed.has(spaceId)) {
+          void sync(spaceId);
+        }
         notify(spaceId);
-      }
-      // A trigger that came in as the run was finishing. Not if `onError` or a
-      // listener cleared the space.
-      if (run.again && !signal.aborted && !failed.has(spaceId)) {
-        void sync(spaceId);
       }
     };
     const run: Run = {

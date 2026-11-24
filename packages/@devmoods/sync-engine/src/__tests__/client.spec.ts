@@ -1101,6 +1101,27 @@ test.each([401, 503])(
   },
 );
 
+test('a space that a listener clears when its sync fails is not synced again', async () => {
+  const browser = stubBrowser();
+  const alice = device('alice');
+  const space = id();
+  const release = hold(alice);
+  const syncing = alice.sync(space);
+  await sent(alice, 1);
+  void alice.sync(space);
+  alice.subscribe(space, () => {
+    if (alice.status(space).status === 'error') {
+      alice.clear(space);
+    }
+  });
+  release(new Response(null, { status: 401 }));
+  await syncing;
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(alice.requests).toHaveLength(1);
+  expect(browser.storage.values.size).toBe(0);
+  expect(alice.status(space).status).toBe('synced');
+});
+
 test('uses the global fetch and logs to the console by default', async () => {
   stubBrowser();
   const fetch = vi.fn<typeof globalThis.fetch>(
