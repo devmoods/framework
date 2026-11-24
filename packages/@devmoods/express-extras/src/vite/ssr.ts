@@ -136,7 +136,9 @@ export async function createSsrMiddleware<InitialData = unknown>({
             window.__vite_plugin_react_preamble_installed__ = true
           `,
           publicUrl: new URL(config.PUBLIC_URL),
-          csrfToken: generateCsrfToken(req, res),
+          // The cookie is httpOnly, so a visitor with an invalid one can't get
+          // rid of it unless the page renders.
+          csrfToken: generateCsrfToken(req, res, { replaceInvalid: true }),
         } satisfies SsrRenderOptions);
 
         const context: Record<string, unknown> = Object.assign(
