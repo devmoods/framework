@@ -9,7 +9,16 @@ export * from './channels.js';
 export * from './cli.js';
 export * from './config.js';
 export * from './context.js';
-export * from './csrf.js';
+// By name, since the two halves of `csrf()` are only for `before()`.
+export {
+  csrf,
+  doubleCsrfProtection,
+  generateCsrfToken,
+  getCsrfSecret,
+  setCsrfOptions,
+  useCsrfOptions,
+  type CsrfMiddlewareOptions,
+} from './csrf.js';
 export * from './email.js';
 export * from './errors.js';
 export * from './faktory.js';
