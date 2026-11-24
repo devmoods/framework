@@ -235,8 +235,8 @@ Good to know:
 ### Unverified accounts
 
 Somebody can sign up with the email of another person and a password, and wait
-for the real owner to log in. If your app has password signup without required
-email verification, take the account back when the owner proves the address:
+for the real owner to log in. If your app has password signup, take the account
+back when the owner proves the address:
 
 ```ts
 async function claimAccount(user: User): Promise<void> {
@@ -265,6 +265,10 @@ PasswordlessAuthProvider({
 - A password reset also proves the address. Mark the email as verified in
   `onPasswordChanged`, after you have saved the password and called
   `endSessions`, or the next login by email removes the new password.
+- The link for `POST /verify-email` keeps the password and the sessions, and
+  `claimAccount` does nothing after it. Ask the user to confirm that they made
+  the account before you send the request. This is also needed when your app
+  requires email verification.
 - Tokens and codes that are already sent still work when the email of a user
   changes. Do not change it before the new address is proved, or an old token
   proves the wrong address.
