@@ -1,3 +1,4 @@
+import { HttpError } from '@devmoods/fetch';
 import { Badge, Button, DropdownMenu, useToast } from '@devmoods/ui';
 import { NavLink, useLocation, useNavigate, useNavigation } from 'react-router';
 
@@ -43,14 +44,18 @@ function UserMenu() {
   const logOut = async () => {
     try {
       await fetch('/auth/logout', { method: 'POST' });
-      window.location.href = '/';
     } catch (error) {
-      toast({
-        title: 'Could not log out',
-        description: getErrorMessage(error),
-        intent: 'error',
-      });
+      // 401: the session is already gone
+      if (!(error instanceof HttpError && error.response.status === 401)) {
+        toast({
+          title: 'Could not log out',
+          description: getErrorMessage(error),
+          intent: 'error',
+        });
+        return;
+      }
     }
+    window.location.href = '/';
   };
 
   return (

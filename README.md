@@ -195,7 +195,8 @@ A login starts a session. It is stored in the `tokenStorage` and lives until
 logout or until it is not used for `AUTH_TOKEN_EXPIRES` seconds.
 
 `POST /logout` redirects to `loginUrl` when the client asks for HTML, like a
-form post does. Other clients, like `fetch`, get `204`.
+form post does. Other clients, like `fetch`, get `204`. With CSRF protection
+on, use `fetch`: a form can not send the `X-CSRF-Token` header.
 
 **Migration:** it always redirected before. A client that reads the redirect
 must go to the login page itself, or send `Accept: text/html`.
