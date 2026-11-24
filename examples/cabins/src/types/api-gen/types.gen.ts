@@ -58,8 +58,11 @@ export type PostAuthLogoutResponses = {
   /**
    * Successful response
    */
-  200: unknown;
+  204: void;
 };
+
+export type PostAuthLogoutResponse =
+  PostAuthLogoutResponses[keyof PostAuthLogoutResponses];
 
 export type GetAuthResetByTokenData = {
   body?: never;

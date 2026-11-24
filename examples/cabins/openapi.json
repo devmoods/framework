@@ -68,7 +68,7 @@
         "tags": ["Auth"],
         "parameters": [],
         "responses": {
-          "200": {
+          "204": {
             "description": "Successful response"
           },
           "400": {

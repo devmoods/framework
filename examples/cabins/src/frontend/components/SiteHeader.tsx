@@ -1,10 +1,11 @@
-import { Badge, Button, DropdownMenu } from '@devmoods/ui';
+import { HttpError } from '@devmoods/fetch';
+import { Badge, Button, DropdownMenu, useToast } from '@devmoods/ui';
 import { NavLink, useLocation, useNavigate, useNavigation } from 'react-router';
 
 import { Logo } from './Logo.js';
 
 import { useCurrentUser } from '../auth/AuthContext.js';
-import { fetch } from '../fetch.js';
+import { fetch, getErrorMessage } from '../fetch.js';
 
 export function SiteHeader() {
   const currentUser = useCurrentUser();
@@ -38,13 +39,21 @@ function LoginLink() {
 function UserMenu() {
   const currentUser = useCurrentUser()!;
   const navigate = useNavigate();
+  const toast = useToast();
 
   const logOut = async () => {
     try {
-      // It answers with a redirect. No need to follow it with fetch.
-      await fetch('/auth/logout', { method: 'POST', redirect: 'manual' });
-    } catch {
-      // A redirect that is not followed counts as an error
+      await fetch('/auth/logout', { method: 'POST' });
+    } catch (error) {
+      // 401: the session is already gone
+      if (!(error instanceof HttpError && error.response.status === 401)) {
+        toast({
+          title: 'Could not log out',
+          description: getErrorMessage(error),
+          intent: 'error',
+        });
+        return;
+      }
     }
     window.location.href = '/';
   };
