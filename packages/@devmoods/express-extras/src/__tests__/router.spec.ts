@@ -1,7 +1,6 @@
 import { type } from 'arktype';
 import express from 'express';
 
-import { csrf } from '../csrf.js';
 import { errorHandler } from '../errors.js';
 import { after, before, jsonParser } from '../middleware.js';
 import { createRouter } from '../router.js';
@@ -64,7 +63,6 @@ test('router', async () => {
       request: bodySchema,
       query: querySchema,
     },
-    csrf({ exempt: true }),
     ({ body, query }) => {
       assertType<typeof bodySchema.infer>(body);
       assertType<typeof querySchema.infer>(query);

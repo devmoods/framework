@@ -1,10 +1,16 @@
 import { overrideConfig } from '@devmoods/config';
-import express from 'express';
+import cookieParser from 'cookie-parser';
+import express, { type RequestHandler } from 'express';
 
 import { csrf, generateCsrfToken, useCsrfOptions } from '../csrf.js';
 import { errorHandler } from '../errors.js';
 import { impress } from '../listen.js';
-import { after, before, route } from '../middleware.js';
+import {
+  after,
+  before,
+  type BeforeMiddlewareOptions,
+  route,
+} from '../middleware.js';
 import { createTestClient } from '../vitest/index.js';
 
 const testCookieName = 'Test-cookie-name';
@@ -16,13 +22,13 @@ const createApp = (overwriteCsrf: boolean = false) => {
       csrf: {
         sessionIdentifier: (req) => req.headers['authorization'] ?? '',
         cookieName: testCookieName,
+        exempt: (req) => req.path === '/',
       },
     }),
   );
 
   app.get(
     '/',
-    csrf({ exempt: true }),
     route((req, res) => {
       const token = generateCsrfToken(req, res, { overwrite: overwriteCsrf });
       return { token };
@@ -38,7 +44,6 @@ const createApp = (overwriteCsrf: boolean = false) => {
 
   app.post(
     '/',
-    csrf({ exempt: true }),
     route(() => {
       return [201, {}];
     }),
@@ -248,7 +253,7 @@ test.each(['production', 'development'])(
     app.get(
       '/posts',
       csrf({
-        exempt: true,
+        exempt: () => true,
         cookieName: 'custom-cookie-name',
       }),
       route(async () => {
@@ -275,3 +280,125 @@ test.each(['production', 'development'])(
     resetConfig();
   },
 );
+
+describe('before({ csrf }) protects all handlers after it', () => {
+  const missingCookie = expect.objectContaining({
+    detail: 'Missing CSRF cookie',
+  });
+
+  const createPlainApp = (options: BeforeMiddlewareOptions) => {
+    const app = express();
+    const handled = vi.fn<RequestHandler>((req, res) => {
+      res.json({ handled: true });
+    });
+
+    app.use(before(options));
+    app.get('/csrf', (req, res) => {
+      res.json({ token: generateCsrfToken(req, res) });
+    });
+    app.all('/plain', handled);
+    const router = express.Router();
+    router.all('/nested', handled);
+    app.use('/router', router);
+    app.use('/middleware', handled);
+    app.use(after());
+    app.use(errorHandler());
+
+    return { app, handled };
+  };
+
+  test.each(['/plain', '/router/nested', '/middleware'])(
+    'POST %s',
+    async (path) => {
+      const { app, handled } = createPlainApp({ csrf: true });
+      const client = await createTestClient(app);
+
+      for (const send of [client.post, client.put, client.delete]) {
+        const response = await send(path);
+        await expect(response).toMatchResponse(403, missingCookie);
+        expect(response.headers.get('content-security-policy')).toBeTruthy();
+      }
+      expect(handled).not.toHaveBeenCalled();
+
+      await expect(client.get(path)).resolves.toMatchResponse(200);
+
+      const { jsonData } = await client.get<{ token: string }>('/csrf');
+      await expect(client.post(path)).resolves.toMatchResponse(403);
+      await expect(
+        client.post(path, { headers: { 'X-CSRF-Token': jsonData!.token } }),
+      ).resolves.toMatchResponse(200, { handled: true });
+      expect(handled).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  test('exempt', async () => {
+    const { app, handled } = createPlainApp({
+      csrf: { exempt: (req) => req.path === '/plain' },
+    });
+    const client = await createTestClient(app);
+
+    await expect(client.post('/plain')).resolves.toMatchResponse(200);
+    await expect(client.post('/router/nested')).resolves.toMatchResponse(
+      403,
+      missingCookie,
+    );
+    expect(handled).toHaveBeenCalledTimes(1);
+  });
+
+  test('exempt that is not true', async () => {
+    const { app, handled } = createPlainApp({
+      csrf: { exempt: (async () => false) as any },
+    });
+    const client = await createTestClient(app);
+
+    await expect(client.post('/plain')).resolves.toMatchResponse(403);
+    expect(handled).not.toHaveBeenCalled();
+  });
+
+  test('exempt: true throws, it would come too late on a route', () => {
+    expect(() => csrf({ exempt: true as any })).toThrow(TypeError);
+    expect(() => before({ csrf: { exempt: true as any } })).toThrow(
+      '`exempt` must be a function',
+    );
+  });
+
+  test('route() checks again when the method is changed', async () => {
+    const app = express();
+    app.use(before({ csrf: true }));
+    app.use((req, res, next) => {
+      req.method = 'POST';
+      next();
+    });
+    app.post(
+      '/',
+      route(() => 201),
+    );
+    app.use(errorHandler());
+    const client = await createTestClient(app);
+
+    await expect(client.get('/')).resolves.toMatchResponse(403, missingCookie);
+  });
+});
+
+test('csrf() protects the plain handlers after it', async () => {
+  const app = express();
+  app.use(before());
+  app.post('/open', (req, res) => void res.sendStatus(204));
+  app.use(csrf());
+  app.post('/protected', (req, res) => void res.sendStatus(204));
+  app.use(errorHandler());
+  const client = await createTestClient(app);
+
+  await expect(client.post('/open')).resolves.toMatchResponse(204);
+  await expect(client.post('/protected')).resolves.toMatchResponse(403);
+});
+
+test('csrf() without before()', async () => {
+  const app = express();
+  app.use(cookieParser(), csrf());
+  app.post('/', (req, res) => void res.sendStatus(204));
+  app.use(errorHandler());
+  const client = await createTestClient(app);
+
+  await expect(client.post('/')).resolves.toMatchResponse(403);
+});
