@@ -181,26 +181,44 @@ export async function getTable(
   return value;
 }
 
+/**
+ * pg-structure runs its queries in parallel on one client, which pg 9 removes.
+ * A pool with one connection runs them one at a time instead.
+ */
+async function readDatabase(connectionString: string | undefined) {
+  const postgres = createPostgres({
+    url: connectionString,
+    max: 1,
+    printSql: false,
+  });
+  const client = {
+    connect: async () => {},
+    query: postgres.query,
+    // pg-structure does not wait for this, so the pool is ended below.
+    end: async () => {},
+  };
+  try {
+    return {
+      structure: await pgStructure(
+        client as unknown as Parameters<typeof pgStructure>[0],
+      ),
+      identityRows: await postgres.all<{
+        table_schema: string;
+        table_name: string;
+        column_name: string;
+      }>(sql`
+        SELECT table_schema, table_name, column_name
+        FROM information_schema.columns
+        WHERE is_identity = 'YES'
+      `),
+    };
+  } finally {
+    await postgres.end();
+  }
+}
+
 export async function readTables(connectionString = readEnv('POSTGRES_URL')) {
-  const [structure, identityRows] = await Promise.all([
-    pgStructure({ connectionString }),
-    (async () => {
-      const postgres = createPostgres({ url: connectionString });
-      try {
-        return await postgres.all<{
-          table_schema: string;
-          table_name: string;
-          column_name: string;
-        }>(sql`
-          SELECT table_schema, table_name, column_name
-          FROM information_schema.columns
-          WHERE is_identity = 'YES'
-        `);
-      } finally {
-        await postgres.end();
-      }
-    })(),
-  ]);
+  const { structure, identityRows } = await readDatabase(connectionString);
 
   const identityColumns = new Set(
     identityRows.map(
