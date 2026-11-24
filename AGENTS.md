@@ -7,7 +7,7 @@ Tips and tricks for coding agents working in this monorepo.
 - Package manager: `pnpm`
 - Workspace file: `pnpm-workspace.yaml`
 - Monorepo packages live under `packages/@devmoods/*`
-- Runnable example app lives in `example/`
+- Runnable example apps live in `examples/`: `cabins` (SSR) and `trips` (offline-first, sync-engine)
 - Main library package: `packages/@devmoods/express-extras`
 
 Current workspace packages:
@@ -19,7 +19,8 @@ Current workspace packages:
 - `packages/@devmoods/postgres-admin`
 - `packages/@devmoods/sentry`
 - `packages/@devmoods/sync-engine`
-- `example`
+- `examples/cabins`
+- `examples/trips`
 
 ## High-signal commands
 
@@ -31,8 +32,9 @@ Run these from the repo root unless noted otherwise:
 - Test everything: `pnpm run test`
   - Make sure the test `--coverage` is always 100%. The CI will FAIL if not.
 - Format repo: `pnpm run format`
-- Start example app in watch mode: `pnpm run start`
-- Start example worker: `pnpm run start:worker`
+- Start the SSR example in watch mode: `pnpm run start`
+- Start its worker: `pnpm run start:worker`
+- Start the offline-first example: `pnpm run start:trips`
 
 Useful per-package patterns:
 
@@ -44,8 +46,8 @@ Examples:
 
 - `pnpm --dir packages/@devmoods/express-extras run test --run --coverage`
 - `pnpm --dir packages/@devmoods/postgres run test --run --coverage``
-- `pnpm --dir example run manage routes`
-- `pnpm --dir example run manage migrate up`
+- `pnpm --dir examples/cabins run manage routes`
+- `pnpm --dir examples/trips run manage migrate up`
 
 ## Runtime and language conventions
 
@@ -81,35 +83,47 @@ Common CI env vars:
 
 Databases created in CI:
 
-- `express_extras_example_app`
-- `express_extras_example_app_test`
+- `express_extras_cabins` and `express_extras_cabins_test`
+- `express_extras_trips` and `express_extras_trips_test`
 
 Practical advice:
 
-- If a test touches Postgres, Redis, jobs, auth, or the example app, expect environment/setup requirements.
+- If a test touches Postgres, Redis, jobs, auth, or the example apps, expect environment/setup requirements.
 - Package test scripts often load `.env.test` automatically via `DOTENV_CONFIG_PATH=.env.test`.
 - Prefer running the narrowest relevant test/package first before the full workspace test suite.
 
 ## Example app notes
 
-The example app is the best integration reference for how the packages fit together.
+The example apps are the best integration reference for how the packages fit
+together. Pick the one that uses what you change:
 
-Key commands:
+- `examples/cabins`: SSR, route loaders, auth with password/Google/magic link,
+  Stripe, Faktory jobs, event streams, `postgres-admin`, generated API types.
+- `examples/trips`: `sync-engine`, service worker, passwordless auth, Redis
+  jobs, a client-only Vite app.
 
-- `pnpm --dir example run start`
-- `pnpm --dir example run start:worker`
-- `pnpm --dir example run manage --help`
-- `pnpm --dir example run manage migrate up`
-- `pnpm --dir example run openapi`
+Key commands (the same in both, except `openapi` and `start:worker`):
+
+- `pnpm --dir examples/cabins run start`
+- `pnpm --dir examples/cabins run start:worker`
+- `pnpm --dir examples/cabins run manage --help`
+- `pnpm --dir examples/cabins run manage migrate up`
+- `pnpm --dir examples/cabins run manage seed`
+- `pnpm --dir examples/cabins run generate-types`
 
 Local setup usually starts with:
 
 ```bash
-cd example
+cd examples/cabins
+createdb express_extras_cabins
 cp .env.example .env
 bin/server manage migrate up
+bin/server manage seed
 bin/server index --watch
 ```
+
+Their tests use the built client, so run `build` before `test`. They have no
+coverage threshold, unlike the packages.
 
 ## Generated and build output
 
@@ -119,8 +133,9 @@ Usually generated/build folders:
 
 - `dist/`
 - `coverage/`
-- `example/dist/`
-- `example/coverage/`
+- `examples/*/dist/`
+- `examples/*/coverage/`
+- `examples/*/src/types/`
 - package-level `dist/` and `coverage/`
 
 Prefer editing `src/` files and then rebuilding if needed.
@@ -129,7 +144,6 @@ Prefer editing `src/` files and then rebuilding if needed.
 
 - Root formatting uses Oxfmt with single quotes.
 - Root format glob: `**/*.{js,css,md,ts,tsx}`
-- Example app has its own broader format glob including `mjs`, `mts`, `scss`, `html`, and `yml`.
 
 When making code changes:
 
@@ -144,10 +158,8 @@ When making code changes:
   - client: `vite build`
   - server: `tsup-node src/index.ts --format esm --dts`
 - Most other packages build with `tsc`.
-- `example` builds three pieces:
-  - `build:tsc`
-  - `build:client`
-  - `build:server`
+- `examples/cabins` builds three pieces: `build:tsc`, `build:client` and
+  `build:server`. `examples/trips` has no `build:server`.
 
 ## Where to look first
 
@@ -160,14 +172,14 @@ For library behavior:
 For tests and expected behavior:
 
 - `packages/*/src/__tests__`
-- `example/src/__tests__`
+- `examples/*/src/__tests__`
 
 For realistic usage patterns:
 
-- `example/src`
-- `example/db/migrations`
+- `examples/*/src`
+- `examples/*/db/migrations`
 - `README.md`
-- `example/README.md`
+- `examples/*/README.md`
 
 ## Safe agent workflow
 
@@ -175,7 +187,7 @@ For realistic usage patterns:
 - Check existing tests before inventing patterns.
 - Prefer minimal, source-level edits over broad rewrites.
 - Do not commit incidental edits to `dist`, `coverage`, or lockstep-generated files unless required.
-- If a change affects shared package APIs, inspect the example app for downstream breakage.
+- If a change affects shared package APIs, inspect the example apps for downstream breakage.
 - If a command is expensive, run the narrow package command first and report what you verified.
 
 ## Handy command snippets
@@ -191,7 +203,7 @@ pnpm --dir packages/@devmoods/express-extras run test --run --coverage
 pnpm --dir packages/@devmoods/postgres run lint
 
 # run example management command
-pnpm --dir example run manage routes
+pnpm --dir examples/cabins run manage routes
 
 # build just the main package
 pnpm --dir packages/@devmoods/express-extras run build

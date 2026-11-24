@@ -1,0 +1,119 @@
+import { randomUUID } from 'node:crypto';
+
+import { sql } from '@devmoods/express-extras';
+import { createTestClient } from '@devmoods/express-extras/vitest';
+import {
+  type PushResponse,
+  type ServerOperation,
+} from '@devmoods/sync-engine/server';
+
+import { auth } from '../api/auth.js';
+import { createServer } from '../api/index.js';
+import { postgres } from '../api/setup.js';
+import { getOrCreateUserByEmail, type User } from '../api/users.js';
+
+export async function createUser(name = 'Test User') {
+  const user = (await getOrCreateUserByEmail(`${randomUUID()}@example.com`))!;
+  await postgres.query(
+    sql`UPDATE users SET name = ${name} WHERE id = ${user.id}`,
+  );
+  return { ...user, name };
+}
+
+export async function createApp() {
+  const app = await createServer();
+  await new Promise<void>((resolve) => app.server.listen(0, resolve));
+  onTestFinished(async () => {
+    app.server.closeAllConnections();
+    await app.stop();
+  });
+
+  return {
+    url: `http://localhost:${app.port}`,
+    /** A new device, with or without somebody logged in. */
+    async open(user?: User) {
+      const client = await createTestClient(app.server, {
+        retryOn: () => () => false,
+      });
+      const { jsonData } = await client.get<{ token: string }>('/api/v1/csrf');
+      const headers: Record<string, string> = {
+        'X-CSRF-Token': jsonData!.token,
+      };
+      if (user) {
+        const { token } = await auth.createSession(user);
+        headers['Authorization'] = `Bearer ${token}`;
+      }
+      const send =
+        (method: 'get' | 'post' | 'put' | 'delete') =>
+        <T>(path: string, body?: unknown, extra: Record<string, string> = {}) =>
+          client[method]<T>(path, {
+            headers: { ...headers, ...extra },
+            body: body === undefined ? undefined : JSON.stringify(body),
+          });
+      const post = send('post');
+      return {
+        get: send('get'),
+        post,
+        put: send('put'),
+        delete: send('delete'),
+        /** Sends changes like the sync client does. */
+        push: (tripId: string, ...operations: ServerOperation[]) =>
+          post<PushResponse>(
+            `/api/v1/sync/${tripId}`,
+            operations.map((operation) => ({
+              operationId: randomUUID(),
+              ...operation,
+            })),
+          ),
+        /** For the sync client, with the cookies and headers of the device. */
+        fetch: ((url, init) =>
+          client.fetch(String(url), {
+            ...init,
+            headers: {
+              ...Object.fromEntries(new Headers(init?.headers)),
+              ...headers,
+            },
+          })) satisfies typeof fetch,
+      };
+    },
+  };
+}
+
+export type Device = Awaited<
+  ReturnType<Awaited<ReturnType<typeof createApp>>['open']>
+>;
+
+export const insertTrip = (id: string, name = 'Test trip') => ({
+  entity: 'trips',
+  id,
+  op: 'insert' as const,
+  data: { name, destination: '', startsOn: null, endsOn: null },
+});
+
+export const insertItem = (id: string, data: Record<string, unknown> = {}) => ({
+  entity: 'items',
+  id,
+  op: 'insert' as const,
+  data: {
+    name: 'Rope',
+    category: 'Safety',
+    quantity: 1,
+    assigneeId: null,
+    packed: false,
+    ...data,
+  },
+});
+
+export async function createTrip(device: Device) {
+  const tripId = randomUUID();
+  await device.push(tripId, insertTrip(tripId));
+  return tripId;
+}
+
+export async function join(owner: Device, tripId: string, device: Device) {
+  const { jsonData } = await owner.post<{ url: string }>(
+    `/api/v1/trips/${tripId}/invites`,
+  );
+  const token = jsonData!.url.split('/').at(-1)!;
+  return device.post(`/api/v1/invites/${token}/accept`);
+}

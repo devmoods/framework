@@ -1,0 +1,49 @@
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+
+import { defineViteConfig } from '@devmoods/express-extras/vite';
+import { type Plugin, type UserConfig } from 'vite';
+
+/**
+ * Makes the service worker: `service-worker.js` with the list of the files
+ * that the app needs offline.
+ */
+function serviceWorker(publicFiles: string[]): Plugin {
+  return {
+    name: 'service-worker',
+    apply: 'build',
+    generateBundle: {
+      order: 'post',
+      handler(_, bundle) {
+        const files = [
+          '/index.html',
+          ...publicFiles,
+          ...Object.keys(bundle)
+            .filter((file) => file.startsWith('assets/'))
+            .map((file) => `/${file}`),
+        ];
+        // A new name for every build, also when only index.html changes
+        const version = createHash('sha256')
+          .update(files.join())
+          .update(readFileSync('index.html'))
+          .digest('hex')
+          .slice(0, 12);
+        const source = readFileSync('service-worker.js', 'utf-8')
+          .replace("'__VERSION__'", JSON.stringify(version))
+          .replace("['__FILES__']", JSON.stringify(files));
+        this.emitFile({ type: 'asset', fileName: 'service-worker.js', source });
+      },
+    },
+  };
+}
+
+// Absolute URLs to the files, since all pages are the same file
+const config: UserConfig = defineViteConfig({ base: '/' });
+
+export default {
+  ...config,
+  plugins: [
+    ...(config.plugins ?? []),
+    serviceWorker(['/manifest.webmanifest', '/icon.svg', '/icon-192.png']),
+  ],
+} satisfies UserConfig;

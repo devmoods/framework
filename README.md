@@ -334,9 +334,12 @@ If one is missing, the error names the package. Before 0.78 these came with `@de
 
 - Support for multiple different database vendors and job processing systems.
 
-## Example
+## Examples
 
-> See the [example/](./example) folder for a complete example.
+There are two complete apps:
+
+- [examples/cabins](./examples/cabins): a site for booking cabins, with **server-side rendering**.
+- [examples/trips](./examples/trips): a trip planner that is **offline-first**, with `@devmoods/sync-engine`.
 
 ## Configure
 

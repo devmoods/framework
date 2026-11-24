@@ -1,0 +1,45 @@
+{
+  "name": "@devmoods/example-trips",
+  "private": true,
+  "version": "1.11.2",
+  "description": "Sekk: plan trips together, also without coverage. The offline-first example app.",
+  "type": "module",
+  "scripts": {
+    "start": "pnpm run \"/^dev:/\"",
+    "dev:api": "bin/server index --watch",
+    "dev:client": "vite",
+    "manage": "bin/server manage",
+    "clean": "rm -rf dist",
+    "build": "pnpm run clean && pnpm run build:tsc && pnpm run build:client",
+    "build:tsc": "tsc",
+    "build:client": "NODE_ENV=production vite build",
+    "lint": "oxlint .",
+    "format": "oxfmt .",
+    "test": "DOTENV_CONFIG_PATH=.env.test vitest",
+    "generate-types": "pnpm run manage generate-db && pnpm run format"
+  },
+  "license": "ISC",
+  "dependencies": {
+    "@devmoods/config": "workspace:*",
+    "@devmoods/express-extras": "workspace:*",
+    "@devmoods/fetch": "^4.3.1",
+    "@devmoods/postgres": "workspace:*",
+    "@devmoods/sync-engine": "workspace:*",
+    "@devmoods/ui": "^2.22.1",
+    "arktype": "^2.2.9",
+    "dotenv": "^18.0.10",
+    "express": "^4.21.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-icons": "^5.7.0",
+    "react-router": "^8.5.1"
+  },
+  "devDependencies": {
+    "@rolldown/plugin-babel": "^0.3.1",
+    "@vitejs/plugin-react": "^6.3.0",
+    "babel-plugin-react-compiler": "^1.0.0",
+    "tsx": "^4.23.15",
+    "typescript": "^6.0.3",
+    "vite": "^8.3.8"
+  }
+}

@@ -1,0 +1,233 @@
+import { createHash, randomBytes } from 'node:crypto';
+
+import { config } from '@devmoods/config';
+import {
+  Conflict,
+  createRouter,
+  Forbidden,
+  getLogger,
+  NotFound,
+  sql,
+} from '@devmoods/express-extras';
+import { type } from 'arktype';
+
+import { auth } from './auth.js';
+import { postgres } from './setup.js';
+import { isMember, sync } from './sync.js';
+
+/**
+ * Who is on a trip is not synced. It decides who may sync at all, so only
+ * the server writes it, and the client needs to be online to change it.
+ */
+
+const logger = getLogger();
+
+export const router = createRouter();
+
+const INVITE_DAYS = 14;
+
+const trip = type({
+  id: 'string',
+  name: 'string',
+  role: "'owner' | 'member'",
+  members: type({
+    id: 'string',
+    name: 'string',
+    role: "'owner' | 'member'",
+  }).array(),
+});
+
+export type Trip = typeof trip.infer;
+
+router.use(auth.protect());
+
+router.get('/', { response: trip.array() }, async () => {
+  const user = auth.useCurrentUser()!;
+  return postgres.all<Trip>(sql`
+    SELECT
+      trips.id,
+      trips.name,
+      mine.role,
+      json_agg(
+        json_build_object(
+          'id', users.id,
+          'name', users.name,
+          'role', members.role
+        )
+        ORDER BY members.role DESC, members.joined_at, users.id
+      ) AS members
+    FROM trip_members mine
+    JOIN trips ON trips.id = mine.trip_id AND trips.deleted_at IS NULL
+    JOIN trip_members members ON members.trip_id = mine.trip_id
+    JOIN users ON users.id = members.user_id
+    WHERE mine.user_id = ${user.id}
+    GROUP BY trips.id, mine.role
+    ORDER BY trips.created_at
+  `);
+});
+
+const tripParams = type({ tripId: 'string.uuid' });
+
+const hash = (token: string) =>
+  createHash('sha256').update(token).digest('hex');
+
+async function requireMember(tripId: string) {
+  const user = auth.useCurrentUser()!;
+  if (!(await isMember(tripId, user.id))) {
+    throw NotFound('There is no such trip');
+  }
+  return user;
+}
+
+router.post(
+  '/:tripId/invites',
+  {
+    params: tripParams,
+    response: type({ url: 'string', expiresAt: 'string' }),
+    successStatus: 201,
+  },
+  async ({ params }) => {
+    const user = await requireMember(params.tripId);
+    const token = randomBytes(24).toString('base64url');
+
+    const { expires_at: expiresAt } = await postgres.get<{
+      expires_at: Date;
+    }>(sql`
+      INSERT INTO trip_invites (token_hash, trip_id, created_by, expires_at)
+      SELECT
+        ${hash(token)},
+        trips.id,
+        ${user.id}::uuid,
+        now() + make_interval(days => ${INVITE_DAYS})
+      FROM trips
+      WHERE trips.id = ${params.tripId} AND trips.deleted_at IS NULL
+      RETURNING expires_at
+    `);
+
+    return [
+      201,
+      {
+        url: `${config.PUBLIC_URL}/join/${token}`,
+        expiresAt: expiresAt.toISOString(),
+      },
+    ];
+  },
+);
+
+router.delete(
+  '/:tripId/members/:userId',
+  { params: type({ tripId: 'string.uuid', userId: 'string.uuid' }) },
+  async ({ params: { tripId, userId } }) => {
+    const user = await requireMember(tripId);
+
+    await postgres.transaction(async () => {
+      const roles = await postgres.all<{ user_id: string; role: string }>(sql`
+        SELECT user_id, role FROM trip_members WHERE trip_id = ${tripId}
+        FOR UPDATE
+      `);
+      const roleOf = (id: string) =>
+        roles.find((row) => row.user_id === id)?.role;
+
+      if (userId !== user.id && roleOf(user.id) !== 'owner') {
+        throw Forbidden('Only the owner can remove others');
+      }
+      if (roleOf(userId) === undefined) {
+        throw NotFound('There is no such member');
+      }
+      if (roleOf(userId) === 'owner') {
+        throw Conflict('The owner can not leave. Delete the trip instead.');
+      }
+
+      await postgres.query(sql`
+        DELETE FROM trip_members
+        WHERE trip_id = ${tripId} AND user_id = ${userId}
+      `);
+    });
+
+    await unassign(tripId, userId);
+
+    logger.info('member removed', { tripId, userId, by: user.id });
+
+    return 204;
+  },
+);
+
+/**
+ * What they should bring is up for grabs again. Written through the engine,
+ * so it reaches the devices of the others.
+ */
+async function unassign(tripId: string, userId: string) {
+  const items = await postgres.all<{ id: string }>(sql`
+    SELECT id FROM items
+    WHERE trip_id = ${tripId}
+      AND assignee_id = ${userId}
+      AND deleted_at IS NULL
+  `);
+  if (items.length === 0) {
+    return;
+  }
+  await sync.apply(
+    tripId,
+    items.map(({ id }) => ({
+      entity: 'items',
+      id,
+      op: 'update' as const,
+      data: { assigneeId: null },
+    })),
+    { userId },
+  );
+}
+
+export const invitesRouter = createRouter();
+
+interface InviteRow {
+  trip_id: string;
+  trip_name: string;
+  invited_by: string;
+}
+
+/** The token is the secret, so there is nothing more to check. */
+async function getInvite(token: string) {
+  const invite = await postgres.first<InviteRow>(sql`
+    SELECT
+      trips.id AS trip_id,
+      trips.name AS trip_name,
+      users.name AS invited_by
+    FROM trip_invites
+    JOIN trips ON trips.id = trip_invites.trip_id
+    JOIN users ON users.id = trip_invites.created_by
+    WHERE trip_invites.token_hash = ${hash(token)}
+      AND trip_invites.expires_at > now()
+      AND trips.deleted_at IS NULL
+  `);
+  if (!invite) {
+    throw NotFound('The invitation is too old or does not exist');
+  }
+  return invite;
+}
+
+invitesRouter.get(
+  '/:token',
+  { response: type({ tripName: 'string', invitedBy: 'string' }) },
+  async ({ params }) => {
+    const invite = await getInvite(params.token);
+    return { tripName: invite.trip_name, invitedBy: invite.invited_by };
+  },
+);
+
+invitesRouter.post(
+  '/:token/accept',
+  { response: type({ tripId: 'string' }) },
+  auth.protect(),
+  async ({ params }) => {
+    const user = auth.useCurrentUser()!;
+    const invite = await getInvite(params.token);
+    await postgres.query(sql`
+      INSERT INTO trip_members (trip_id, user_id, role)
+      VALUES (${invite.trip_id}, ${user.id}, 'member')
+      ON CONFLICT DO NOTHING
+    `);
+    logger.info('member joined', { tripId: invite.trip_id, userId: user.id });
+    return { tripId: invite.trip_id };
+  },
+);
