@@ -111,6 +111,35 @@ test('edits sync after a short pause', async () => {
   expect(server.pulls).toBe(1);
 });
 
+test('edits that failed to sync are tried again after the space is closed', async () => {
+  const { server, client } = setup();
+  server.fail = true;
+  // Nothing to send: nothing to try again for.
+  client.connect('empty')();
+  await settle();
+  await vi.advanceTimersByTimeAsync(30_000);
+
+  await client.insert('home', 'projects', { name: 'Home' });
+  const disconnect = client.connect('home');
+  await settle();
+  expect(client.status('home')).toMatchObject({ status: 'error', pending: 1 });
+  disconnect();
+
+  server.fail = false;
+  await vi.advanceTimersByTimeAsync(30_000);
+  await settle();
+  expect(client.status('home')).toMatchObject({ status: 'synced', pending: 0 });
+});
+
+test('clear cancels scheduled syncs', async () => {
+  const { server, client } = setup();
+  await client.insert('home', 'projects', { name: 'Home' });
+  client.clear();
+  await vi.advanceTimersByTimeAsync(60_000);
+  await settle();
+  expect(server.pulls).toBe(0);
+});
+
 test('connections to a space are shared', async () => {
   const { client } = setup({ events: true });
   const first = client.connect('home');

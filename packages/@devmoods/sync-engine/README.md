@@ -157,7 +157,7 @@ Options:
 - `onChange`: called after changes are saved, with
   `{ spaceId, revision, changes: [{ entity, id, deleted }] }`. Use it for side
   effects such as push notifications. An error in it is logged and doesn't
-  fail the write.
+  fail the write. The push is answered after it is done, so keep it fast.
 - `spaceId`: a validator for space IDs. Defaults to 1–128 characters.
 - `pageSize` (500) and `batchSize` (100).
 
@@ -179,9 +179,10 @@ items: {
   table: 'items',
   fields: { name: type('0 < string <= 200'), needed: type('boolean') },
   readonly: { createdBy: type('string | null') },
-  async beforeWrite({ spaceId, op, id, data, context }) {
-    if (op === 'delete' && !(await isOwner(spaceId, context.userId))) {
-      throw new Rejection('Only the owner can delete items');
+  async beforeWrite({ spaceId, op, id, exists, data, context }) {
+    // `exists`: the row is in the space and not deleted.
+    if (exists && !(await isOwner(spaceId, context.userId))) {
+      throw new Rejection('Only the owner can change or delete items');
     }
     // Derived columns. `data` has the validated fields being written.
     return op === 'delete' ? undefined : { updated_by: context.userId };
@@ -189,8 +190,15 @@ items: {
 },
 ```
 
-The row may not exist (an update or delete of a row that is gone). It is not
-called for children deleted with their parent.
+Decide by `exists`, not by `op`. An insert of a row that exists updates it,
+with the returned columns too, and any client can send one. The client also
+does it by itself when an edit is merged into an insert that was already
+sent. So a rule for updates must cover inserts of existing rows, and a column
+like `created_by` should only be returned when `exists` is false (or set
+with `defaults`). An update or delete of a row that is gone has `exists`
+false and does nothing.
+
+It is not called for children deleted with their parent.
 
 ### Writing from the server
 
@@ -222,7 +230,8 @@ clients. `touch` marks them as changed, so clients pull them:
 ```ts
 // These rows. One that is gone from the space is pulled as deleted.
 await sync.touch(listId, [{ entity: 'items', id }]);
-// Every row of every entity in the space.
+// Every row of every entity in the space, and as deleted the ones clients
+// have that are gone.
 await sync.touch(listId);
 ```
 

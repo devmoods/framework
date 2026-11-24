@@ -93,6 +93,9 @@ export interface EntityConfig<Context = any> {
    * the same transaction. Throw a `Rejection` to refuse the write. Return
    * columns to write along with it, e.g. `{ updated_by: context.userId }`.
    * Not called for children deleted with their parent.
+   *
+   * An insert of a row that exists updates it, with the returned columns
+   * too. So decide by `exists`, not by `op`, what a client may do.
    */
   beforeWrite?: (
     write: Write<Context>,
@@ -105,8 +108,13 @@ export interface EntityConfig<Context = any> {
 export interface Write<Context = any> {
   spaceId: string;
   op: 'insert' | 'update' | 'delete';
-  /** The row may not exist, also for an update or a delete. */
   id: string;
+  /**
+   * The row is in the space and not deleted. It can be false for an update
+   * or a delete (nothing happens then), and true for an insert, which then
+   * updates the row.
+   */
+  exists: boolean;
   /** The validated fields of an insert or update. Empty for a delete. */
   data: Record<string, unknown>;
   context: Context;
@@ -139,7 +147,8 @@ export interface SyncEngineOptions<
   events?: EventStreamBackend;
   /**
    * Called after changes are saved, e.g. to send push notifications. An
-   * error is logged and doesn't fail the write.
+   * error is logged and doesn't fail the write. The push is not answered
+   * until it is done, so keep it fast: clients give up after 15 seconds.
    */
   onChange?: (change: SpaceChange) => void | Promise<void>;
   /** The column in each entity table that holds the space ID. */
@@ -426,7 +435,10 @@ export function createSyncEngine<
     // rejected on its own instead of failing the whole push.
     const { op } = operation;
     if (op !== 'insert' && op !== 'update' && op !== 'delete') {
-      throw new Rejection(`Unknown operation ${String(op)}`);
+      throw new Rejection(`Unknown operation ${JSON.stringify(op)}`);
+    }
+    if (typeof operation.entity !== 'string') {
+      throw new Rejection('entity must be a string');
     }
     const entity = entityConfig(operation.entity);
     if (!entity) {
@@ -438,9 +450,17 @@ export function createSyncEngine<
     }
     const id = checked.value;
     const table = sql.identifier(entity.table);
+    const beforeWrite = async (data: Record<string, unknown>) => {
+      if (!entity.beforeWrite) {
+        return undefined;
+      }
+      const row = await findRow(entity.table, id, spaceId);
+      const exists = row?.same_space === true && !row.deleted;
+      return entity.beforeWrite({ spaceId, op, id, exists, data, context });
+    };
 
     if (operation.op === 'delete') {
-      await entity.beforeWrite?.({ spaceId, op, id, data: {}, context });
+      await beforeWrite({});
       const deleted = await postgres.first<{ id: string }>(sql`
         update ${table} set deleted_at = now(), updated_at = now()
         where id = ${id} and ${space} = ${spaceId} and deleted_at is null
@@ -471,10 +491,7 @@ export function createSyncEngine<
       // Deletion wins over writes from clients that missed it.
       return;
     }
-    Object.assign(
-      columns,
-      await entity.beforeWrite?.({ spaceId, op, id, data: fields, context }),
-    );
+    Object.assign(columns, await beforeWrite(fields));
     const assignments = joinStatements(
       [
         ...Object.keys(columns).map(
@@ -551,7 +568,12 @@ export function createSyncEngine<
         getLogger().error(error as Error);
       }
       try {
-        await onChange?.({ spaceId, revision, changes });
+        const change = { spaceId, revision, changes };
+        // In the caller's transaction, a failed query in it would otherwise
+        // abort that transaction, and the write with it.
+        await (postgres.getCurrentTransaction()
+          ? postgres.transaction(async () => onChange?.(change))
+          : onChange?.(change));
       } catch (error) {
         getLogger().error(error as Error);
       }
@@ -645,6 +667,16 @@ export function createSyncEngine<
           : sql`
               select id::text as id, deleted_at is not null as deleted
               from ${table} where ${space} = ${spaceId}
+              union all
+              -- Rows clients have that were deleted or moved away with SQL.
+              select logged.entity_id as id, true as deleted
+              from sync_engine_changes logged
+              where logged.space_id = ${spaceId} and logged.entity = ${name}
+                and not logged.deleted
+                and not exists (
+                  select 1 from ${table} found
+                  where found.id::text = logged.entity_id and found.${space} = ${spaceId}
+                )
             `;
         // One statement per entity, with the revisions numbered in it.
         const logged = await postgres.all<{ id: string; deleted: boolean }>(sql`
@@ -658,7 +690,9 @@ export function createSyncEngine<
           returning entity_id as id, deleted
         `);
         log.revision += logged.length;
-        log.changes.push(...logged.map((row) => ({ entity: name, ...row })));
+        for (const row of logged) {
+          log.changes.push({ entity: name, ...row });
+        }
       }
     });
     return { revision };

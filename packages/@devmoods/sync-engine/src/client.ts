@@ -869,6 +869,10 @@ export function createSyncClient<E extends Entities<E>>({
         if (shared.count === 0) {
           connections.delete(spaceId);
           shared.close();
+          if (failed.has(spaceId) && hasUnsent(spaceId)) {
+            // The connection's own retries stop here.
+            schedule(spaceId, pollInterval);
+          }
         }
       }
     };
@@ -883,6 +887,9 @@ export function createSyncClient<E extends Entities<E>>({
       }
     }
     entries.clear();
+    // A sync scheduled before would pull the spaces again.
+    timers.forEach((timer) => clearTimeout(timer));
+    timers.clear();
     listeners.forEach((_, spaceId) => notify(spaceId));
   }
 

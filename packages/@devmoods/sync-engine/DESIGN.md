@@ -87,7 +87,7 @@ Added while porting existing apps:
 
 ## What works (verified)
 
-- **Package:** 63 tests at 100% coverage, against real Postgres over HTTP,
+- **Package:** 65 tests at 100% coverage, against real Postgres over HTTP,
   with Node 24 and 26. Lint, format and build pass, and the tarball contains
   only `dist`, the README and `package.json`.
 - **Ported apps:** both pass their own test suites, type-check, lint and
