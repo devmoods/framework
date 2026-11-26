@@ -69,8 +69,16 @@ export interface SyncClientOptions {
     read: (
       spaceId: string,
     ) => ImportedSpace | undefined | Promise<ImportedSpace | undefined>;
-    /** The space is saved in this client's store: remove the old copy. */
+    /**
+     * The space is saved in this client's store, or cleared: remove the old
+     * copy.
+     */
     remove: (spaceId: string) => void | Promise<void>;
+    /**
+     * The spaces stored elsewhere, so that `clear` removes them and
+     * `syncPending` sends their edits before they are brought in.
+     */
+    keys?: () => string[] | Promise<string[]>;
   };
 }
 
@@ -268,6 +276,7 @@ export function fromStore(
         };
       }),
     remove: (spaceId) => store.delete(spaceId),
+    keys: () => store.keys(),
   };
 }
 
@@ -935,8 +944,17 @@ export function createSyncClient<E extends Entities<E>>({
    * connected. Runs by itself when the device comes online and when a space
    * is connected. Call it to send what is left, e.g. at startup.
    */
+  /** The spaces on this device, also those `migrate` has not brought in. */
+  function storedSpaces() {
+    return then(store.keys(), (spaceIds) =>
+      then(migrate?.keys?.(), (old = []) => [
+        ...new Set([...spaceIds, ...old]),
+      ]),
+    );
+  }
+
   async function syncPending(): Promise<void> {
-    await then(store.keys(), (spaceIds) =>
+    await then(storedSpaces(), (spaceIds) =>
       all(
         spaceIds.map((spaceId) =>
           connections.has(spaceId) || isOffline()
@@ -1101,8 +1119,6 @@ export function createSyncClient<E extends Entities<E>>({
     };
   }
 
-  // Overloads, so an ID that may be undefined is a type error: it would clear
-  // all spaces.
   /** Stops what goes on in this tab for the spaces, and forgets them. */
   function stopSpaces(spaceIds: Iterable<string>) {
     for (const id of spaceIds) {
@@ -1120,6 +1136,8 @@ export function createSyncClient<E extends Entities<E>>({
     }
   }
 
+  // Overloads, so an ID that may be undefined is a type error: it would clear
+  // all spaces.
   /**
    * Removes all local data, including edits not yet sent, e.g. on logout.
    * Syncs that are running or scheduled stop. Resolves once the store is
@@ -1141,18 +1159,45 @@ export function createSyncClient<E extends Entities<E>>({
             ...running.keys(),
             ...listeners.keys(),
           ];
+    const remove = (id: string) =>
+      then(store.delete(id), () => migrate?.remove(id));
+    // A write that read a space before it was removed, here or in another
+    // tab, writes it back. Writes hold the space's lock, so it is removed
+    // again after them. The lock is asked for now, so writes asked for after
+    // `clear` come after it.
+    const locked = new Map<string, Promise<void>>();
+    const removeLocked = (id: string) => {
+      if (!locked.has(id)) {
+        locked.set(
+          id,
+          withLock(`${lockPrefix}${id}`, () =>
+            then(store.get(id), (stored) =>
+              stored === undefined
+                ? undefined
+                : then(remove(id), () => {
+                    forget(id);
+                    notify(id);
+                  }),
+            ),
+          ),
+        );
+      }
+    };
     // At once, as a store with promises takes a while.
     stopSpaces(known());
-    return Promise.resolve(
-      then(one ? [] : store.keys(), (stored) => {
-        const spaceIds = new Set([...known(), ...stored]);
-        return then(all([...spaceIds].map((id) => store.delete(id))), () => {
-          // Again, for what started meanwhile.
-          stopSpaces(spaceIds);
-          spaceIds.forEach((id) => notify(id));
-        });
-      }),
-    );
+    const done = then(one ? [] : storedSpaces(), (stored) => {
+      const spaceIds = new Set([...known(), ...stored]);
+      return then(all([...spaceIds].map(remove)), async () => {
+        // Again, for what started meanwhile.
+        stopSpaces(spaceIds);
+        spaceIds.forEach((id) => notify(id));
+        spaceIds.forEach(removeLocked);
+        await Promise.all(locked.values());
+      });
+    });
+    // After a store that answers at once has removed them.
+    known().forEach(removeLocked);
+    return Promise.resolve(done);
   }
 
   return {

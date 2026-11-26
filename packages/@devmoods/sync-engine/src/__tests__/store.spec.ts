@@ -219,6 +219,49 @@ test('a database that fails to open is reported, and tried again', async () => {
   await vi.waitFor(() => expect(alice.errors).toHaveLength(2));
 });
 
+test('a write that read the space before clear does not bring it back', async () => {
+  stubBrowser();
+  const values = new Map<string, unknown>();
+  let release!: () => void;
+  let held: Promise<void> | undefined;
+  const store: SyncStore = {
+    get: async (spaceId) => structuredClone(values.get(spaceId)),
+    async set(spaceId, value) {
+      await held;
+      values.set(spaceId, structuredClone(value));
+    },
+    delete: async (spaceId) => {
+      values.delete(spaceId);
+    },
+    keys: async () => [...values.keys()],
+  };
+  const alice = createTestClient({ name: 'alice', url: server.url, store });
+  const space = id();
+  await alice.insert(space, 'projects', { name: 'Home' });
+
+  // An edit that has read the space, and is writing it, when it is cleared.
+  held = new Promise((resolve) => {
+    release = resolve;
+  });
+  const writing = alice.insert(space, 'projects', { name: 'Cabin' });
+  await vi.waitFor(() => expect(values.size).toBe(1));
+  await new Promise((resolve) => setImmediate(resolve));
+  const clearing = alice.clear(space);
+  await new Promise((resolve) => setImmediate(resolve));
+  expect(values.size).toBe(0);
+  release();
+  await Promise.all([writing, clearing]);
+  expect(values.size).toBe(0);
+  expect(alice.rows(space, 'projects')).toEqual([]);
+
+  // The next user's edits, asked for after clear, are kept.
+  held = undefined;
+  const clearAgain = alice.clear(space);
+  const project = await alice.insert(space, 'projects', { name: 'Boat' });
+  await clearAgain;
+  expect(alice.rows(space, 'projects')).toEqual([project]);
+});
+
 test('a read that a write overtakes ends with the written copy', async () => {
   stubBrowser();
   const values = new Map<string, unknown>();
@@ -316,6 +359,18 @@ test('a space in another store is brought in with its unsent edits', async () =>
   ]);
   expect(moved.rows(space, 'projects')).toEqual([home, cabin]);
   expect(moved.status(space).pending).toBe(0);
+
+  // Spaces not brought in yet are sent and cleared too.
+  const other = id();
+  const boat = await old.insert(other, 'projects', { name: 'Boat' });
+  await moved.syncPending();
+  expect(moved.requests.at(-2)!.body).toEqual([
+    expect.objectContaining({ id: boat.id }),
+  ]);
+  await old.insert(other, 'projects', { name: 'Barn' });
+  await moved.clear();
+  expect(browser.storage.values.size).toBe(0);
+  expect(await indexedDBStore('alice').keys()).toEqual([]);
 
   // Broken copies bring in nothing.
   for (const value of ['null', '{}', '{"rows":{"projects":null}}']) {

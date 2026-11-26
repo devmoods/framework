@@ -369,10 +369,13 @@ it.
 
 `sync.clear()` removes all local data, including edits not yet sent (e.g. on
 logout). `sync.clear(spaceId)` removes one space (e.g. when the user leaves
-it). Both return a promise that resolves once the store is cleared. Syncs that are running or scheduled stop, and a running sync in another
-tab writes nothing more. A space that is still open, here or in another tab,
-syncs again later. If the server refuses it then, an empty entry with the
-space ID is stored, but no rows.
+it). Both return a promise that resolves once the store is cleared. Syncs
+that are running or scheduled stop, and what a running sync in another tab
+writes after that is removed too. A space that is still open, here or in
+another tab, syncs again later. If the server refuses it then, an empty
+entry with the space ID is stored, but no rows. With `migrate`, `clear` also
+calls `remove`, and with its optional `keys`, clears spaces not brought in
+yet too.
 
 Edits to a space that isn't open are sent too: when the device comes online,
 when any space is connected, and again every 30 seconds after a network or
