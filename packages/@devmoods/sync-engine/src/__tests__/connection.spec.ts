@@ -161,7 +161,7 @@ test('edits that failed to sync are tried again after the space is closed', asyn
 test('clear cancels scheduled syncs', async () => {
   const { browser, server, client } = setup();
   await client.insert('home', 'projects', { name: 'Home' });
-  client.clear();
+  void client.clear();
   await vi.advanceTimersByTimeAsync(60_000);
   await settle();
   expect(server.pulls).toBe(0);
@@ -179,7 +179,7 @@ test('clear of one space cancels only its scheduled sync', async () => {
   const { browser, server, client } = setup();
   await client.insert('left', 'projects', { name: 'Left' });
   await client.insert('kept', 'projects', { name: 'Kept' });
-  client.clear('left');
+  void client.clear('left');
   await vi.advanceTimersByTimeAsync(60_000);
   await settle();
   expect(server.pulls).toBe(1);

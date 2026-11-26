@@ -815,7 +815,7 @@ test('clear removes the local data of this app only', async () => {
   const listener = vi.fn();
   alice.subscribe(space, listener);
 
-  alice.clear();
+  void alice.clear();
   expect(alice.rows(space, 'projects')).toEqual([]);
   expect([...browser.storage.values.keys()]).toEqual(['other']);
   expect(listener).toHaveBeenCalled();
@@ -827,12 +827,12 @@ test('a sync that is running when its space is cleared writes nothing', async ()
   const space = id();
   await alice.insert(space, 'projects', { name: 'Home' });
   await alice.sync(space);
-  alice.clear();
+  void alice.clear();
   alice.requests.length = 0;
 
   // Before it has sent anything.
   let syncing = alice.sync(space);
-  alice.clear();
+  void alice.clear();
   await syncing;
   expect(browser.storage.values.size).toBe(0);
   expect(alice.requests).toEqual([]);
@@ -842,7 +842,7 @@ test('a sync that is running when its space is cleared writes nothing', async ()
   syncing = alice.sync(space);
   await sent(alice, 1);
   void alice.sync(space);
-  alice.clear();
+  void alice.clear();
   release();
   await syncing;
   expect(alice.status(space).status).toBe('synced');
@@ -856,7 +856,7 @@ test('a sync that is running when its space is cleared writes nothing', async ()
   release = hold(alice);
   syncing = alice.sync(space);
   await sent(alice, 2);
-  alice.clear();
+  void alice.clear();
   release();
   await syncing;
   await vi.advanceTimersByTimeAsync(60_000);
@@ -869,7 +869,7 @@ test('a sync that is running when its space is cleared writes nothing', async ()
   release = hold(alice);
   syncing = alice.sync(space);
   await sent(alice, 3);
-  alice.clear();
+  void alice.clear();
   release(new Response(null, { status: 503 }));
   await syncing;
   await vi.advanceTimersByTimeAsync(60_000);
@@ -888,7 +888,7 @@ test.each([true, false])(
     const release = hold(alice);
     const old = alice.sync(space);
     await sent(alice, 1);
-    alice.clear();
+    void alice.clear();
 
     // The next user.
     alice.test.intercept = undefined;
@@ -922,7 +922,7 @@ test('a sync does not send more after its space is cleared', async () => {
   const release = hold(alice);
   const old = alice.sync(space);
   await sent(alice, 1);
-  alice.clear();
+  void alice.clear();
   await alice.insert(space, 'projects', { name: 'C' });
   // Too large: the old sync would send the outbox in smaller parts.
   release(new Response(null, { status: 413 }));
@@ -941,7 +941,7 @@ test('a sync that waits for another tab stops when its space is cleared', async 
   await sent(other, 1);
   const waiting = tab.sync(space);
   await vi.waitFor(() => expect(tab.status(space).status).toBe('syncing'));
-  tab.clear();
+  void tab.clear();
   release();
   await Promise.all([syncing, waiting]);
   expect(tab.requests).toEqual([]);
@@ -958,7 +958,7 @@ test('a sync in another tab writes nothing after clear', async () => {
   let release = hold(other);
   let syncing = other.sync(space);
   await sent(other, 1);
-  tab.clear();
+  void tab.clear();
   release();
   await syncing;
   expect(browser.storage.values.size).toBe(0);
@@ -969,7 +969,7 @@ test('a sync in another tab writes nothing after clear', async () => {
   release = hold(other);
   syncing = other.sync(space);
   await sent(other, 2);
-  tab.clear();
+  void tab.clear();
   await tab.insert(space, 'projects', { name: 'Cabin' });
   release();
   await syncing;
@@ -996,7 +996,7 @@ test.each([(space: string) => `alice:sync:${space}`, () => null])(
     browser.storageEvent(storageKey(space));
     expect(other.status(space).status).toBe('syncing');
 
-    tab.clear();
+    void tab.clear();
     browser.storageEvent(storageKey(space));
     expect(other.status(space).status).toBe('synced');
     // Syncs can start again at once, in both tabs.
@@ -1036,7 +1036,7 @@ test('clear can remove one space', async () => {
   alice.subscribe(left, leftListener);
   alice.subscribe(kept, keptListener);
 
-  alice.clear(left);
+  void alice.clear(left);
   expect(leftListener).toHaveBeenCalledTimes(1);
   expect(keptListener).not.toHaveBeenCalled();
   expect(alice.rows(left, 'projects')).toEqual([]);
@@ -1047,7 +1047,7 @@ test('clear can remove one space', async () => {
   const release = hold(alice);
   const syncing = [alice.sync(left), alice.sync(kept)];
   await sent(alice, 2);
-  alice.clear(left);
+  void alice.clear(left);
   expect(alice.status(kept).status).toBe('syncing');
   release();
   await Promise.all(syncing);
@@ -1072,7 +1072,7 @@ test('clear forgets that the last sync failed', async () => {
   release(new Response(null, { status: 403 }));
   await alice.sync(space);
   expect(alice.status(space).status).toBe('error');
-  alice.clear(space);
+  void alice.clear(space);
   expect(alice.status(space).status).toBe('synced');
   expect(browser.storage.values.size).toBe(0);
 });
@@ -1111,7 +1111,7 @@ test('a space that a listener clears when its sync fails is not synced again', a
   void alice.sync(space);
   alice.subscribe(space, () => {
     if (alice.status(space).status === 'error') {
-      alice.clear(space);
+      void alice.clear(space);
     }
   });
   release(new Response(null, { status: 401 }));

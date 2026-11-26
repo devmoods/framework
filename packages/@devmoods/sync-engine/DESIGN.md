@@ -67,6 +67,13 @@ it doesn't do.
   edits are synced when the device comes online and when any space is
   connected, and retried every 30 s after a network or server error (not
   after a 4xx: the server said no).
+- **The store is a key-value interface: one value per space.** `get`, `set`,
+  `delete`, `keys`, and an optional `subscribe` for writes in other tabs.
+  Any method may return a promise. With a store that answers at once
+  (`localStorage`), the client stays synchronous, so rows are there on the
+  first render. With one that doesn't (IndexedDB), reads show an empty space
+  until it is read, and writes still take a Web Lock per space, so tabs
+  don't overwrite each other.
 - **A stored space has a random ID, its `copy`.** It is gone after `clear`, so
   a sync that was running, in any tab, sees that its copy is gone before it
   writes. A sync stores an empty space before its first request to have one.
@@ -116,9 +123,10 @@ Of the engine:
   `@devmoods/postgres-admin`. Bumping the epoch only helps for rows that
   already have a log entry. Database triggers maintaining the log would make
   it automatic.
-- **Storage is `localStorage`.** It holds a few MB, and every edit rewrites
-  the whole space as JSON. There's no IndexedDB, so no large spaces and no
-  React Native.
+- **Every edit writes the whole space to the store.** With `localStorage`
+  that is a few MB at most. IndexedDB holds more, but a space is still one
+  record, so large spaces are slow to write. React Native needs a store of
+  its own, and isn't tested.
 - **Each connected space opens its own EventSource**, which hits the
   browser's 6-connection limit over HTTP/1.1.
 - **`beforeWrite` is not called for cascaded deletes**, and there's no hook

@@ -7,7 +7,8 @@ are pulled when the server announces them over server-sent events.
 - **Server** (`@devmoods/sync-engine/server`): a router for `@devmoods/express-extras`
   that applies operations to your tables and serves changes.
 - **Client** (`@devmoods/sync-engine/client`): a local copy per space in
-  `localStorage`, an outbox, and the sync loop. No framework needed.
+  `localStorage`, IndexedDB or a store of your own, an outbox, and the sync
+  loop. No framework needed.
 - **React** (`@devmoods/sync-engine/react`): `useRows` and `useSyncStatus`.
 
 ## Concepts
@@ -282,6 +283,62 @@ await sync.mutate(listId, (tx) => {
 Pass only the fields you change to `update`. That is what lets two people edit
 different fields of a row at the same time.
 
+### Where the data is kept
+
+By default each space is kept in `localStorage`. It holds a few MB, and the
+rows are there on the first render. For more data, use IndexedDB:
+
+```ts
+import { createSyncClient, indexedDBStore } from '@devmoods/sync-engine/client';
+
+export const sync = createSyncClient<Entities>({
+  name: 'shopping',
+  url: '/api/v1/sync',
+  store: indexedDBStore('shopping'),
+});
+```
+
+IndexedDB answers with promises, so a space has no rows until it is read,
+right after the first render. `pulled` is false until then, as for a space
+that was never pulled. Other tabs hear of writes over a `BroadcastChannel`.
+
+Anything else, e.g. AsyncStorage or SQLite, can be a store. Each method may
+return a promise:
+
+```ts
+import { type SyncStore } from '@devmoods/sync-engine/client';
+
+const store: SyncStore = {
+  // A copy of what was stored, or undefined.
+  get: async (spaceId) => parse(await db.read(spaceId)),
+  // Plain objects, arrays, strings, numbers, booleans and null.
+  set: (spaceId, value) => db.write(spaceId, JSON.stringify(value)),
+  delete: (spaceId) => db.remove(spaceId),
+  keys: () => db.list(),
+  // Optional: tell the client when another tab or process wrote a space.
+  subscribe: (listener) => db.onChange((spaceId) => listener(spaceId)),
+};
+```
+
+To move an app that is in use from `localStorage` to IndexedDB, bring in
+what devices have with `fromStore`. The rows show at once and unsent edits
+are kept:
+
+```ts
+import {
+  fromStore,
+  indexedDBStore,
+  localStorageStore,
+} from '@devmoods/sync-engine/client';
+
+createSyncClient<Entities>({
+  name: 'shopping',
+  url: '/api/v1/sync',
+  store: indexedDBStore('shopping'),
+  migrate: fromStore(localStorageStore('shopping')),
+});
+```
+
 ### React
 
 ```tsx
@@ -312,7 +369,7 @@ it.
 
 `sync.clear()` removes all local data, including edits not yet sent (e.g. on
 logout). `sync.clear(spaceId)` removes one space (e.g. when the user leaves
-it). Syncs that are running or scheduled stop, and a running sync in another
+it). Both return a promise that resolves once the store is cleared. Syncs that are running or scheduled stop, and a running sync in another
 tab writes nothing more. A space that is still open, here or in another tab,
 syncs again later. If the server refuses it then, an empty entry with the
 space ID is stored, but no rows.
@@ -342,8 +399,9 @@ createSyncClient<Entities>({
   url: '/api/v1/sync',
   migrate: {
     // The space as stored before, or undefined. Must not change anything.
+    // May return a promise.
     read: (listId) => readOldCopy(listId), // { cursor?, pulled?, rows?, outbox? }
-    // Called once it is saved in the client's own storage.
+    // Called once it is saved in the client's own store.
     remove: (listId) => localStorage.removeItem(`old:${listId}`),
   },
 });
@@ -400,8 +458,10 @@ changes need no coordination.
 
 ## Limits
 
-- `localStorage` holds a few megabytes per origin, so this suits spaces with
-  thousands of rows, not millions.
+- Every edit writes the whole space to the store again. `localStorage` holds
+  a few megabytes per origin, so with it this suits spaces with thousands of
+  rows, not millions. IndexedDB holds much more, but large spaces are still
+  slow to write.
 - Pushes are batched to stay under 64 kB, but a single operation must fit in
   the server's JSON body limit (100 kB by default in Express). Limit long text
   fields with their validators.

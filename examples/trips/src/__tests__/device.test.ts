@@ -32,7 +32,7 @@ let respond: ((path: string) => Response | undefined) | undefined;
 
 beforeEach(() => {
   stubLocalStorage();
-  sync.clear();
+  void sync.clear();
   respond = undefined;
 });
 
@@ -155,7 +155,7 @@ test(
     await join(owner, tripId, member);
 
     trips.clear();
-    sync.clear();
+    await sync.clear();
     use(app.url, member, kari);
     await syncEverything();
     await owner.delete(`/api/v1/trips/${tripId}/members/${kari.id}`);

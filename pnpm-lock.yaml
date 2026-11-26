@@ -628,6 +628,9 @@ importers:
       express:
         specifier: ^4.21.2
         version: 4.21.2(supports-color@7.2.0)
+      fake-indexeddb:
+        specifier: ^6.2.8
+        version: 6.2.8
       happy-dom:
         specifier: ^21.0.4
         version: 21.0.4
@@ -3064,6 +3067,10 @@ packages:
 
   exsolve@1.2.0:
     resolution: {integrity: sha512-h1pQPR9XoeSMdntRNCjyTznaume4UpfXrULBnlkZ2CUM/G5eSa+pBByGldO5uR8dxbPC+OuJXsPPNf+JZ81ADg==}
+
+  fake-indexeddb@6.2.8:
+    resolution: {integrity: sha512-mpVW/HLUqwKXJ6F/s0hMgdK1eQfM4ncTHDioNGHWL0WKV3VcZCoZq1NKgboBbAge07aRCO7L48yziKssL59XEQ==}
+    engines: {node: '>=18'}
 
   faktory-worker@4.7.2:
     resolution: {integrity: sha512-DbGHerprASAsQ3jROb5aZbMZ575UY0uFyP55kdLoJGPELE8z4nD/bvNR+Z4MPkw4veH+fi1QR8r2ZfA1jTFK2g==}
@@ -6951,6 +6958,8 @@ snapshots:
       - supports-color
 
   exsolve@1.2.0: {}
+
+  fake-indexeddb@6.2.8: {}
 
   faktory-worker@4.7.2(supports-color@7.2.0):
     dependencies:
