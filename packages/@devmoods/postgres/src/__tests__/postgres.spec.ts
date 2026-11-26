@@ -810,7 +810,9 @@ test('postgres.transaction survives a lost connection', async () => {
       await vi.waitFor(() => expect(onError).toHaveBeenCalled());
       await postgres.query('SELECT 1');
     }),
-  ).rejects.toThrow(TransactionCleanupError);
+  ).rejects.toThrow(
+    'Client has encountered a connection error and is not queryable',
+  );
 
   expect(onError).toHaveBeenCalledWith(
     expect.objectContaining({ code: '57P01' }),
@@ -1371,4 +1373,412 @@ test('postgres.advisoryLock - string hash consistency', async () => {
     'lock2-start',
     'lock2-end',
   ]);
+});
+
+test('postgres error classification leaves system errors untouched and maps class 23 & metadata', async () => {
+  await using handle = await createTestPostgres();
+  const { postgres } = handle;
+
+  // Real Postgres DatabaseError preserves metadata (constraint, table, schema, detail)
+  await postgres.query(
+    'CREATE TABLE items (id int primary key, code text unique)',
+  );
+  await postgres.insert("INSERT INTO items (id, code) VALUES (1, 'abc')");
+  await expect(
+    postgres.insert("INSERT INTO items (id, code) VALUES (2, 'abc')"),
+  ).rejects.toMatchObject({
+    name: 'UniqueViolationError',
+    code: '23505',
+    table: 'items',
+    constraint: 'items_code_key',
+    schema: 'public',
+  });
+
+  // Class 23 errors without a specific subclass (e.g. 23P01 exclusion violation) map to IntegrityError
+  const exclusionConnection = new Connection(
+    {
+      query: async () => {
+        throw Object.assign(new Error('conflicting key value'), {
+          code: '23P01',
+        });
+      },
+    } as any,
+    {},
+  );
+  await expect(exclusionConnection.query('SELECT 1')).rejects.toBeInstanceOf(
+    IntegrityError,
+  );
+
+  // Already-mapped PostgresError is not double-wrapped
+  const existing = new UniqueViolationError('already mapped', {
+    code: '23505',
+    detail: 'key exists',
+  });
+  const passthroughConnection = new Connection(
+    {
+      query: async () => {
+        throw existing;
+      },
+    } as any,
+    {},
+  );
+  await expect(passthroughConnection.query('SELECT 1')).rejects.toBe(existing);
+
+  // Node.js system / network errors with string .code must NOT be wrapped as PostgresError
+  const systemErrors = [
+    Object.assign(new Error('connect ECONNREFUSED'), {
+      code: 'ECONNREFUSED',
+      errno: -61,
+      syscall: 'connect',
+    }),
+    Object.assign(new Error('write EPIPE'), {
+      code: 'EPIPE',
+      errno: -32,
+      syscall: 'write',
+    }),
+    Object.assign(new AggregateError([new Error('connect ECONNREFUSED')]), {
+      code: 'ECONNREFUSED',
+    }),
+    Object.assign(new Error('invalid code'), { code: 'ERR_TLS_CERT' }),
+  ];
+
+  for (const sysError of systemErrors) {
+    const conn = new Connection(
+      {
+        query: async () => {
+          throw sysError;
+        },
+      } as any,
+      {},
+    );
+    await expect(conn.query('SELECT 1')).rejects.toBe(sysError);
+  }
+
+  // Non-Error thrown values are left untouched
+  const nonErrorConn = new Connection(
+    {
+      query: async () => {
+        throw 'plain string';
+      },
+    } as any,
+    {},
+  );
+  await expect(nonErrorConn.query('SELECT 1')).rejects.toBe('plain string');
+});
+
+test('postgres.get throws DoesNotExistError when query returns no rows even if rowCount is non-zero or null', async () => {
+  await using handle = await createTestPostgres();
+  const { postgres } = handle;
+
+  await postgres.query(
+    'CREATE TABLE posts (id serial primary key, title text)',
+  );
+
+  // INSERT without RETURNING has rowCount === 1 and rows === []
+  await expect(
+    postgres.get("INSERT INTO posts (title) VALUES ('no returning')"),
+  ).rejects.toThrow('Row matching query not found');
+
+  // Utility statements have rowCount === null and rows === []
+  await expect(postgres.get("SET application_name = 'test'")).rejects.toThrow(
+    'Row matching query not found',
+  );
+});
+
+test('postgres destroys poisoned clients after query_timeout or leaked transaction', async () => {
+  await using handle = await createTestPostgres({ max: 1, query_timeout: 50 });
+  const { postgres } = handle;
+
+  // A client-side query_timeout leaves the query running on the server;
+  // destroying the client prevents poisoning subsequent queries on the pool.
+  await expect(postgres.query('SELECT pg_sleep(1)')).rejects.toThrow(
+    'Query read timeout',
+  );
+  await expect(postgres.get('SELECT 1 AS n')).resolves.toEqual({ n: 1 });
+
+  // A caller that starts a raw BEGIN in withConnection without committing must
+  // not leak that open transaction to the next user of the pool.
+  await postgres.withConnection(async (conn) => {
+    await conn.query('BEGIN');
+    await conn.query('CREATE TEMP TABLE leaked (id int)');
+  });
+
+  await expect(
+    postgres.get('SELECT pg_current_xact_id_if_assigned() AS xid'),
+  ).resolves.toEqual({ xid: null });
+});
+
+test('postgres.transaction refuses to commit after a caught query_timeout', async () => {
+  await using handle = await createTestPostgres({ max: 1, query_timeout: 50 });
+  const { postgres } = handle;
+
+  await postgres.query('CREATE TABLE posts (id int primary key)');
+
+  // Top-level: catching query_timeout must not queue COMMIT behind the timed-out
+  // statement; the transaction is aborted and the client is destroyed.
+  let tx = null as ReturnType<typeof postgres.getCurrentTransaction>;
+  await expect(
+    postgres.transaction(async () => {
+      tx = postgres.getCurrentTransaction();
+      await postgres.insert('INSERT INTO posts (id) VALUES (1)');
+      try {
+        await postgres.query('SELECT pg_sleep(0.2)');
+      } catch {}
+    }),
+  ).rejects.toSatisfy((error) => {
+    expect(error).toBeInstanceOf(TransactionAbortedError);
+    expect((error as Error).cause).toMatchObject({
+      message: 'Query read timeout',
+    });
+    return true;
+  });
+  expect(tx?.isCommitted).toEqual(false);
+  expect(tx?.isRolledBack).toEqual(true);
+  expect(await postgres.all('SELECT * FROM posts')).toEqual([]);
+
+  // Nested: catching query_timeout inside a nested transaction also aborts
+  // instead of releasing the savepoint or committing.
+  await expect(
+    postgres.transaction(async () => {
+      await postgres.insert('INSERT INTO posts (id) VALUES (2)');
+      try {
+        await postgres.transaction(async () => {
+          try {
+            await postgres.query('SELECT pg_sleep(0.2)');
+          } catch {}
+          // Second non-Postgres error must not overwrite the first brokenError
+          try {
+            await postgres.query('SELECT pg_sleep(0.2)');
+          } catch {}
+        });
+      } catch (error) {
+        expect(error).toBeInstanceOf(TransactionAbortedError);
+      }
+    }),
+  ).rejects.toBeInstanceOf(TransactionAbortedError);
+  expect(await postgres.all('SELECT * FROM posts')).toEqual([]);
+});
+
+test('postgres.transaction destroys the client without queueing ROLLBACK on uncaught query_timeout', async () => {
+  await using handle = await createTestPostgres({ max: 1, query_timeout: 50 });
+  const { postgres } = handle;
+
+  await postgres.query('CREATE TABLE posts (id int primary key)');
+
+  // Top-level uncaught query_timeout: rejects with the original timeout error
+  // (not TransactionCleanupError) without queueing ROLLBACK behind pg_sleep.
+  let tx = null as ReturnType<typeof postgres.getCurrentTransaction>;
+  await expect(
+    postgres.transaction(async () => {
+      tx = postgres.getCurrentTransaction();
+      await postgres.insert('INSERT INTO posts (id) VALUES (1)');
+      await postgres.query('SELECT pg_sleep(0.5)');
+    }),
+  ).rejects.toThrow('Query read timeout');
+  expect(tx?.isRolledBack).toEqual(true);
+  expect(await postgres.all('SELECT * FROM posts')).toEqual([]);
+
+  // Nested uncaught query_timeout: skips ROLLBACK TO SAVEPOINT / RELEASE and
+  // destroys the broken connection directly.
+  await expect(
+    postgres.transaction(async () => {
+      await postgres.insert('INSERT INTO posts (id) VALUES (2)');
+      await postgres.transaction(async () => {
+        await postgres.query('SELECT pg_sleep(0.5)');
+      });
+    }),
+  ).rejects.toThrow('Query read timeout');
+  expect(await postgres.all('SELECT * FROM posts')).toEqual([]);
+});
+
+test('postgres.transaction handles BEGIN failure, COMMIT failure, and aborted nested transaction', async () => {
+  await using handle = await createTestPostgres({ max: 1 });
+  const { postgres } = handle;
+
+  await postgres.query(
+    'CREATE TABLE items (id int primary key, val int unique deferrable initially deferred)',
+  );
+
+  // 1. Nested transaction catches a SQL error and returns cleanly -> TransactionAbortedError
+  await postgres.transaction(async () => {
+    await postgres.insert('INSERT INTO items (id, val) VALUES (1, 10)');
+
+    await expect(
+      postgres.transaction(async () => {
+        try {
+          await postgres.insert('INSERT INTO items (id, val) VALUES (1, 20)');
+        } catch {}
+      }),
+    ).rejects.toSatisfy((error) => {
+      expect(error).toBeInstanceOf(TransactionAbortedError);
+      expect((error as Error).cause).toBeInstanceOf(UniqueViolationError);
+      return true;
+    });
+
+    // Outer transaction is still healthy after the aborted nested transaction was rolled back
+    await postgres.insert('INSERT INTO items (id, val) VALUES (2, 20)');
+  });
+  expect(await postgres.all('SELECT id FROM items ORDER BY id')).toEqual([
+    { id: 1 },
+    { id: 2 },
+  ]);
+
+  // 2. Deferred constraint violation on COMMIT -> throws UniqueViolationError directly (no redundant ROLLBACK)
+  let deferredTx = null as ReturnType<typeof postgres.getCurrentTransaction>;
+  await expect(
+    postgres.transaction(async () => {
+      deferredTx = postgres.getCurrentTransaction();
+      await postgres.insert('INSERT INTO items (id, val) VALUES (3, 10)');
+    }),
+  ).rejects.toBeInstanceOf(UniqueViolationError);
+  expect(deferredTx?.isRolledBack).toEqual(true);
+  expect(deferredTx?.isCommitted).toEqual(false);
+  expect(await postgres.get('SELECT 1 AS n')).toEqual({ n: 1 });
+
+  // 3. Non-Postgres error on COMMIT -> destroys client and rethrows directly (not TransactionCleanupError)
+  const commitDropError = new Error('connection dropped on commit');
+  let commitRelease!: ReturnType<typeof vi.spyOn>;
+  await expect(
+    postgres.transaction(async () => {
+      const tx = postgres.getCurrentTransaction()!;
+      commitRelease = vi.spyOn(tx.client, 'release');
+      const originalQuery = tx.query.bind(tx);
+      vi.spyOn(tx, 'query').mockImplementation(async (...args) => {
+        if (args[0] === 'COMMIT') {
+          throw commitDropError;
+        }
+        return await originalQuery(...args);
+      });
+    }),
+  ).rejects.toBe(commitDropError);
+  expect(commitRelease).toHaveBeenCalledWith(true);
+
+  // 4. BEGIN failure -> destroys client and rethrows directly (not TransactionCleanupError)
+  const beginError = new Error('begin failed');
+  const pool = postgres.getCurrentPool();
+  const realConnect = pool.connect.bind(pool);
+  const connectSpy = vi
+    .spyOn(pool, 'connect')
+    .mockImplementationOnce(async () => {
+      const client = await realConnect();
+      const realQuery = client.query.bind(client);
+      vi.spyOn(client, 'query').mockImplementationOnce(async () => {
+        throw beginError;
+      });
+      vi.spyOn(client, 'release');
+      // Keep reference to realQuery to avoid unused warnings
+      void realQuery;
+      return client;
+    });
+  await expect(postgres.transaction(async () => {})).rejects.toBe(beginError);
+  connectSpy.mockRestore();
+  expect(await postgres.get('SELECT 1 AS n')).toEqual({ n: 1 });
+});
+
+test('postgres.transaction blocks stray queries during COMMIT and escapes unusual savepoint names', async () => {
+  await using handle = await createTestPostgres();
+  const { postgres } = handle;
+
+  // Unawaited query whose continuation fires while the transaction is
+  // finalizing (waiting for idle before COMMIT) gets TransactionFinishedError
+  // instead of racing with COMMIT.
+  let strayError!: Promise<unknown>;
+  await postgres.transaction(async () => {
+    const slow = postgres.query('SELECT pg_sleep(0.05)');
+    strayError = slow.then(() => postgres.query('SELECT 1')).catch((e) => e);
+  });
+  expect(await strayError).toBeInstanceOf(TransactionFinishedError);
+
+  // Savepoint names with special characters are safely escaped
+  await postgres.transaction(async () => {
+    const tx = postgres.getCurrentTransaction()!;
+    await tx.query('SAVEPOINT "sp-special"');
+    await tx.rollbackToSavepoint('sp-special');
+    await tx.releaseSavepoint('sp-special');
+  });
+});
+
+test('postgres.advisoryLock supports timeout: 0, validates options, and maps PG errors', async () => {
+  await using handle = await createTestPostgres();
+  const { postgres } = handle;
+
+  // timeout: 0 tries once and fails immediately when busy (never blocks)
+  await postgres.advisoryLock('try-once', async () => {
+    await expect(
+      postgres.advisoryLock('try-once', { timeout: 0 }, async () => 'nope'),
+    ).rejects.toThrow(
+      /Advisory lock timeout: failed to acquire lock \d+ within 0ms/,
+    );
+  });
+
+  // Invalid lockId (unsafe integer), timeout, retryInterval, and callback
+  await expect(
+    postgres.advisoryLock(Number.MAX_SAFE_INTEGER + 1, async () => {}),
+  ).rejects.toThrow(
+    'Advisory lock ID must be a positive integer or non-empty string',
+  );
+  await expect(
+    // @ts-expect-error testing missing callback
+    postgres.advisoryLock('x', {}),
+  ).rejects.toThrow(TypeError);
+  await expect(
+    postgres.advisoryLock('x', { timeout: -1 }, async () => {}),
+  ).rejects.toThrow(RangeError);
+  await expect(
+    postgres.advisoryLock('x', { retryInterval: 0 }, async () => {}),
+  ).rejects.toThrow(RangeError);
+
+  // Maps Postgres server errors during lock acquisition to PostgresError
+  const { connect } = mockLockClient(
+    vi
+      .fn()
+      .mockRejectedValueOnce(
+        Object.assign(new Error('statement timeout'), { code: '57014' }),
+      ),
+  );
+  try {
+    await expect(
+      postgres.advisoryLock(123, async () => {}),
+    ).rejects.toBeInstanceOf(PostgresError);
+  } finally {
+    connect.mockRestore();
+  }
+});
+
+test('postgres.end awaits concurrent shutdowns and reports pool end failures', async () => {
+  await using handle = await createTestPostgres();
+  const { postgres } = handle;
+
+  await postgres.query('SELECT 1');
+  const pool = postgres.getCurrentPool();
+  const releaseEnd = deferred();
+  const realEnd = pool.end.bind(pool);
+  vi.spyOn(pool, 'end').mockImplementationOnce(async () => {
+    await releaseEnd.promise;
+    return await realEnd();
+  });
+
+  let secondResolved = false;
+  const end1 = postgres.end();
+  const end2 = postgres.end().then(() => {
+    secondResolved = true;
+  });
+
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(secondResolved).toEqual(false);
+  releaseEnd.resolve();
+  await Promise.all([end1, end2]);
+  expect(secondResolved).toEqual(true);
+
+  // Error propagation from pool.end()
+  const failing = createPostgres({ url: postgres.connectionString });
+  await failing.query('SELECT 1');
+  const failingPool = failing.getCurrentPool();
+  const endErr = new Error('end failed');
+  const realFailingEnd = failingPool.end.bind(failingPool);
+  vi.spyOn(failingPool, 'end').mockImplementationOnce(async () => {
+    await realFailingEnd();
+    throw endErr;
+  });
+  await expect(failing.end()).rejects.toBe(endErr);
 });

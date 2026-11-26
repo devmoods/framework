@@ -19,7 +19,8 @@ type StringAndValue = [string, unknown | undefined];
  * a RangeError for the long statements a bulk insert makes.
  */
 function pushAll(target: StringAndValue[], source: StringAndValue[]) {
-  for (let i = 0; i < source.length; i++) {
+  const length = source.length;
+  for (let i = 0; i < length; i++) {
     target.push(source[i]!);
   }
 }
@@ -37,7 +38,17 @@ export class SqlStatement {
   _extract(strings: string[], values: unknown[]) {
     for (let i = 0; i < strings.length; i++) {
       const string = strings[i]!;
+      if (i >= values.length) {
+        this.stringsAndValues.push([string, undefined]);
+        continue;
+      }
+
       const value = values[i];
+      if (value === undefined) {
+        throw new TypeError(
+          'Cannot interpolate undefined into a SQL statement. Use null for SQL NULL or sql`` for an empty fragment.',
+        );
+      }
 
       if (isRaw(value)) {
         this.stringsAndValues.push([string + value.name, undefined]);
@@ -160,6 +171,7 @@ function spreadInsert<TData extends Record<string, any>>(
   );
   statement.append(sql`) VALUES `);
 
+  const firstRowKeySet = new Set(firstRowKeys);
   const toInsert = [];
   for (const row of rows) {
     const rowKeys = Object.keys(row);
@@ -168,14 +180,16 @@ function spreadInsert<TData extends Record<string, any>>(
       throw new Error('Invalid SQL, row has no values to insert');
     }
 
-    const unknownKeys = rowKeys.filter((key) => !firstRowKeys.includes(key));
+    const unknownKeys = rowKeys.filter((key) => !firstRowKeySet.has(key));
     if (unknownKeys.length > 0) {
       throw new Error(
         `Invalid SQL, row contains keys not present in first row: ${unknownKeys.join(', ')}`,
       );
     }
 
-    const values = firstRowKeys.map((key) => row[key]);
+    const values = firstRowKeys.map((key) =>
+      Object.hasOwn(row, key) ? row[key] : undefined,
+    );
     toInsert.push(
       sql`(${joinStatements(
         values.map((value) => sql`${value ?? sql.raw('NULL')}`),

@@ -8,7 +8,7 @@ import { sql } from '../sql.js';
  */
 export function withDatabase(baseUrl: string, dbName: string) {
   const url = new URL(baseUrl);
-  url.pathname = `/${dbName}`;
+  url.pathname = `/${encodeURIComponent(dbName)}`;
   return url.toString();
 }
 
@@ -61,7 +61,7 @@ export async function copyDatabase(
   dbName: string,
   timeout = 3000,
 ) {
-  const deadline = Date.now() + timeout;
+  const deadline = performance.now() + timeout;
 
   for (;;) {
     let sessions = await getSessions(postgres, templateDbName);
@@ -83,7 +83,8 @@ export async function copyDatabase(
       }
     }
 
-    if (Date.now() >= deadline) {
+    const remaining = deadline - performance.now();
+    if (remaining <= 0) {
       const names = sessions.map(({ name, pid }) => `${name} (pid ${pid})`);
       throw new Error(
         `Can not copy the database "${templateDbName}" because something is connected to it: ${names.join(', ') || 'unknown'}`,
@@ -91,6 +92,6 @@ export async function copyDatabase(
       );
     }
 
-    await sleep(50);
+    await sleep(Math.min(50, remaining));
   }
 }

@@ -246,3 +246,32 @@ test('formatSql returns the statement as it is when it can not be parsed', () =>
   expect(formatSql('SELECT (1')).toEqual('SELECT (1');
   expect(formatSql(sql`SELECT ${1})`)).toEqual('SELECT $1)');
 });
+
+test('SqlStatement rejects interpolated undefined values', () => {
+  expect(() => sql`SELECT * FROM users WHERE id = ${undefined}`).toThrow(
+    TypeError,
+  );
+  expect(() => sql`SELECT ${1}, ${undefined}`).toThrow(
+    /Cannot interpolate undefined/,
+  );
+});
+
+test('SqlStatement.append handles appending a statement to itself', () => {
+  const statement = sql`SELECT ${1} `;
+  statement.append(statement);
+
+  expect(statement.text).toEqual('SELECT $1 SELECT $2 ');
+  expect(statement.values).toEqual([1, 1]);
+});
+
+test('sql.spreadInsert ignores inherited prototype properties on rows', () => {
+  const statement = sql`INSERT INTO items ${sql.spreadInsert([
+    { name: 'a', constructor: 'custom' },
+    { name: 'b' },
+  ])}`;
+
+  expect(statement.text).toEqual(
+    'INSERT INTO items ("name", "constructor") VALUES ($1, $2), ($3, NULL)',
+  );
+  expect(statement.values).toEqual(['a', 'custom', 'b']);
+});

@@ -10,6 +10,7 @@ PostgreSQL utilities for Node.js applications.
 - it holds the lock for the duration of the callback
 - it releases the lock when the callback completes or throws
 - if releasing the lock fails, the connection is closed and PostgreSQL releases the session lock
+- pass `{ timeout: 0 }` to try once and fail immediately if the lock is already held
 
 This helper is **not transaction-scoped**.
 
@@ -19,7 +20,7 @@ Use `advisoryLock()` to serialize access to a callback across processes or worke
 
 Lock connections do not come from the pool that runs your queries. Many callers waiting for the same lock can therefore not take all the connections the callback needs. The lock pool has the same options as the main pool, so a process can open up to `max` extra connections while locks are in use.
 
-**Migration:** lock connections used to come from the main pool. Check that `max_connections` on the database has room for the extra ones.
+**Migration:** lock connections used to come from the main pool. Check that `max_connections` on the database has room for the extra ones. `{ timeout: 0 }` used to block indefinitely and now tries once; negative/non-finite `timeout` and non-positive `retryInterval` now throw a `RangeError`.
 
 ## Transactions
 
@@ -45,7 +46,13 @@ await postgres.transaction(async () => {
 });
 ```
 
-**Migration:** `postgres.transaction()` used to resolve in this case, with nothing saved. It now throws. Wrap a query that is allowed to fail in a nested `postgres.transaction()`.
+**Migration:** `postgres.transaction()` used to resolve in this case, with nothing saved. It now throws (including for nested transactions whose savepoint was aborted). Wrap a query that is allowed to fail in a nested `postgres.transaction()`. Note that savepoints only isolate PostgreSQL server errors; a client-side connection failure (such as `query_timeout` or a dropped socket) breaks the connection and aborts the entire transaction. When a connection is lost or times out mid-transaction and the error is not caught, `postgres.transaction()` now destroys the client and rejects with that error directly instead of sending `ROLLBACK` and wrapping it in `TransactionCleanupError`.
+
+## SQL templates
+
+`` sql`...` `` parameterizes interpolated values safely.
+
+**Migration:** interpolating `undefined` in `` sql`...` `` now throws a `TypeError`. It used to drop the value silently, which made invalid SQL. Pass `null` for SQL `NULL`, or ` sql`` ` for an empty fragment.
 
 ## Migrations
 
@@ -59,7 +66,7 @@ CREATE TABLE posts (id serial PRIMARY KEY, title text);
 DROP TABLE posts;
 ```
 
-**Migration:** the markers used to match anywhere in the file, also inside a comment or a statement. A marker that shares its line with other text is no longer read.
+**Migration:** the markers used to match anywhere in the file, also inside a comment or a statement. A marker that shares its line with other text is no longer read. Duplicate versions, version `0` or versions above `2147483647`, multiple `ROLLBACK` markers, and rolling back when the current version's file is missing now throw instead of silently skipping or misreporting.
 
 ## Database types
 

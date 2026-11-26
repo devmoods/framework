@@ -5,8 +5,12 @@ import { pathToFileURL } from 'node:url';
 import chalk from 'chalk';
 import { type Command } from 'commander';
 
-import { createPostgres, type QueryValue } from './postgres.js';
-import { formatSql, sql, type SqlStatement } from './sql.js';
+import {
+  createPostgres,
+  escapePostgresIdentifier,
+  type QueryValue,
+} from './postgres.js';
+import { formatSql, sql, SqlStatement } from './sql.js';
 
 interface Migration {
   name: string;
@@ -82,14 +86,24 @@ export class Migrator {
   }
 
   async isInstalled() {
+    // Use to_regclass so checking for a missing table does not raise 42P01
+    // (which would abort an active transaction), while still surfacing real DB
+    // errors like connection failures.
+    const { exists } = await this.postgres.get<{ exists: boolean }>(
+      sql`SELECT to_regclass(${escapePostgresIdentifier(this.migrationTableName)}) IS NOT NULL AS exists`,
+    );
+    if (!exists) {
+      return false;
+    }
+
     try {
-      await this.postgres.query(
-        sql`SELECT 1 FROM ${sql.identifier(this.migrationTableName)} LIMIT 1`,
-      );
       await fs.stat(this.pathToMigrations);
       return true;
-    } catch {
-      return false;
+    } catch (error: any) {
+      if (error?.code === 'ENOENT') {
+        return false;
+      }
+      throw error;
     }
   }
 
@@ -126,15 +140,14 @@ export class Migrator {
   }
 
   async runMigrations(direction: 'up' | 'down') {
+    if (direction !== 'up' && direction !== 'down') {
+      throw new Error('Only up and down are supported.');
+    }
+
     return this.postgres.advisoryLock(
       'migration-lock',
-      // 1 ms
-      { timeout: 1 },
+      { timeout: 0 },
       async () => {
-        if (direction !== 'up' && direction !== 'down') {
-          throw new Error('Only up and down are supported.');
-        }
-
         if (!(await this.isInstalled())) {
           await this.init();
         }
@@ -188,17 +201,23 @@ export class Migrator {
 
       const previousMigration = previousMigrations[0];
       const updatedVersion = previousMigration ? previousMigration.version : 0;
-      const migrationToRollback = migrations.find(
-        (migration) => migration.version === currentVersion,
-      );
-
-      if (!migrationToRollback) {
+      if (currentVersion === 0) {
         this.log(
           chalk.green(
             'No migrations have been run, so nothing to rollback to.',
           ),
         );
         return currentVersion;
+      }
+
+      const migrationToRollback = migrations.find(
+        (migration) => migration.version === currentVersion,
+      );
+
+      if (!migrationToRollback) {
+        throw new Error(
+          `Migration file for current version ${currentVersion} was not found`,
+        );
       }
 
       this.log('Rolling back migration', migrationToRollback.filename);
@@ -240,7 +259,13 @@ export class Migrator {
     }
 
     const content = await fs.readFile(filename, 'utf-8');
-    const [up, down] = content.split(rollbackMarker);
+    const parts = content.split(rollbackMarker);
+    if (parts.length > 2) {
+      throw new Error(
+        `Migration "${filename}" contains multiple ROLLBACK markers`,
+      );
+    }
+    const [up, down] = parts;
 
     return {
       useTransaction: !noTransactionMarker.test(content),
@@ -255,15 +280,24 @@ export class Migrator {
 
   async migrate(migrator: MigrationFileAPI, direction: 'up' | 'down') {
     try {
+      const fn = migrator[direction];
+      if (typeof fn !== 'function') {
+        throw new Error(`Migration does not export a "${direction}" function`);
+      }
+
       const queryWithLog: MigrationQuery = (statement, values) => {
         this.log(chalk.yellow(formatSql(statement)));
         return this.postgres.query(statement, values);
       };
 
-      const returnValue = await migrator[direction](queryWithLog);
+      const returnValue = await fn(queryWithLog);
 
       if (typeof returnValue === 'string') {
         if (returnValue !== '') {
+          await queryWithLog(returnValue);
+        }
+      } else if (returnValue instanceof SqlStatement) {
+        if (returnValue.text.trim() !== '') {
           await queryWithLog(returnValue);
         }
       } else {
@@ -293,15 +327,37 @@ export class Migrator {
 
   async getMigrations() {
     const files = await fs.readdir(this.pathToMigrations);
-    return files
+    const migrations = files
       .map((filename) => filename.match(this.filenameRegExp))
       .filter(notNullOrUndefined)
-      .map(([filename, version, name]) => ({
-        filename: path.join(this.pathToMigrations, filename),
-        version: parseInt(version, 10),
-        name,
-      }))
-      .sort((a, b) => a.version - b.version);
+      .map(([filename, versionStr, name]) => {
+        const version = parseInt(versionStr, 10);
+        if (version < 1 || version > 2147483647) {
+          throw new Error(
+            `Invalid migration version ${version} in "${filename}": version must be between 1 and 2147483647`,
+          );
+        }
+        return {
+          filename: path.join(this.pathToMigrations, filename),
+          version,
+          name,
+        };
+      })
+      .sort(
+        (a, b) => a.version - b.version || a.filename.localeCompare(b.filename),
+      );
+
+    for (let i = 1; i < migrations.length; i++) {
+      const previous = migrations[i - 1]!;
+      const current = migrations[i]!;
+      if (previous.version === current.version) {
+        throw new Error(
+          `Duplicate migration version ${current.version}: "${path.basename(previous.filename)}" and "${path.basename(current.filename)}"`,
+        );
+      }
+    }
+
+    return migrations;
   }
 
   getPreviousMigrations(migrations: Migration[], currentVersion: number) {
