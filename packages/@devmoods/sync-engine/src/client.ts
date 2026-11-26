@@ -1163,8 +1163,9 @@ export function createSyncClient<E extends Entities<E>>({
       then(store.delete(id), () => migrate?.remove(id));
     // A write that read a space before it was removed, here or in another
     // tab, writes it back. Writes hold the space's lock, so it is removed
-    // again after them. The lock is asked for now, so writes asked for after
-    // `clear` come after it.
+    // again after them. For the spaces this tab knows, the lock is asked for
+    // now, so writes asked for after `clear` come after it. Spaces only the
+    // store's keys show get it later: wait for `clear` before writing them.
     const locked = new Map<string, Promise<void>>();
     const removeLocked = (id: string) => {
       if (!locked.has(id)) {
