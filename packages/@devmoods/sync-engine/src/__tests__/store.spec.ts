@@ -71,6 +71,7 @@ test('with IndexedDB, edits sync and are kept across reloads', async () => {
     status: 'synced',
     pending: 0,
     pulled: true,
+    loaded: true,
   });
   const cabin = await alice.insert(space, 'projects', { name: 'Cabin' });
   expect(await tab('bob', 'bob').sync(space)).toBeUndefined();
@@ -78,10 +79,23 @@ test('with IndexedDB, edits sync and are kept across reloads', async () => {
   // After a reload, the space is empty until it is read.
   const reloaded = tab();
   expect(reloaded.rows(space, 'projects')).toEqual([]);
-  expect(reloaded.status(space)).toMatchObject({ pending: 0, pulled: false });
+  expect(reloaded.status(space)).toMatchObject({
+    pending: 0,
+    pulled: false,
+    loaded: false,
+  });
   await loaded(reloaded, space);
   expect(reloaded.rows(space, 'projects')).toEqual([project, cabin]);
-  expect(reloaded.status(space)).toMatchObject({ pending: 1, pulled: true });
+  expect(reloaded.status(space)).toMatchObject({
+    pending: 1,
+    pulled: true,
+    loaded: true,
+  });
+
+  // `load` waits for the read, so `pending` can be trusted.
+  const counted = tab();
+  await counted.load(space);
+  expect(counted.status(space)).toMatchObject({ pending: 1, loaded: true });
 
   // Unsent edits are sent from a reloaded tab too.
   const other = tab();

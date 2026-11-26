@@ -18,7 +18,12 @@ function createFakeClient() {
   const listeners = new Set<() => void>();
   const state = {
     rows: [{ id: '1', name: 'Home' }],
-    status: { status: 'synced', pending: 0, pulled: true } as SpaceStatus,
+    status: {
+      status: 'synced',
+      pending: 0,
+      pulled: true,
+      loaded: true,
+    } as SpaceStatus,
   };
   const disconnect = vi.fn();
   const client = {
@@ -67,7 +72,7 @@ test('hooks read a space and keep it in sync while mounted', async () => {
         { id: '1', name: 'Home' },
         { id: '2', name: 'Cabin' },
       ],
-      status: { status: 'pending', pending: 1, pulled: true },
+      status: { status: 'pending', pending: 1, pulled: true, loaded: true },
     }),
   );
   expect(container.textContent).toBe('Home, Cabin (pending)');

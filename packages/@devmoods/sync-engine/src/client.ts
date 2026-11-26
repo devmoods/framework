@@ -22,6 +22,11 @@ export interface SpaceStatus {
   pending: number;
   /** A pull has completed on this device, so an empty space really is empty. */
   pulled: boolean;
+  /**
+   * The space has been read from the store. Until then it is empty, and
+   * `pending` is 0. Always true with a store that answers at once.
+   */
+  loaded: boolean;
 }
 
 export class SyncHttpError extends Error {
@@ -608,7 +613,8 @@ export function createSyncClient<E extends Entities<E>>({
   }
 
   function status(spaceId: string): SpaceStatus {
-    const { state } = entry(spaceId);
+    const current = loaded(spaceId);
+    const { state } = isPromise(current) ? blank() : current;
     const pending = state.outbox.filter(
       (operation) => operation.revision === undefined,
     ).length;
@@ -625,12 +631,14 @@ export function createSyncClient<E extends Entities<E>>({
               : 'synced',
       pending,
       pulled: state.pulled,
+      loaded: !isPromise(current),
     };
     const previous = statuses.get(spaceId);
     if (
       previous?.status === next.status &&
       previous.pending === next.pending &&
-      previous.pulled === next.pulled
+      previous.pulled === next.pulled &&
+      previous.loaded === next.loaded
     ) {
       return previous;
     }
@@ -1206,6 +1214,13 @@ export function createSyncClient<E extends Entities<E>>({
     rows,
     get,
     status,
+    /**
+     * Reads the space from the store, if it is not read yet. Wait for it
+     * before you trust `status().pending` with a store that uses promises.
+     */
+    async load(spaceId: string) {
+      await loaded(spaceId);
+    },
     subscribe,
     mutate,
     insert: <K extends keyof E & string>(

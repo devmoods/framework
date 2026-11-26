@@ -68,6 +68,7 @@ test('edits show at once and reach other devices', async () => {
     status: 'pending',
     pending: 1,
     pulled: false,
+    loaded: true,
   });
 
   await alice.sync(space);
@@ -75,6 +76,7 @@ test('edits show at once and reach other devices', async () => {
     status: 'synced',
     pending: 0,
     pulled: true,
+    loaded: true,
   });
   expect(alice.status(space)).toBe(alice.status(space));
   expect(alice.requests.map((request) => request.method)).toEqual([
@@ -330,6 +332,7 @@ test('offline, edits wait and the status says so', async () => {
     status: 'offline',
     pending: 1,
     pulled: false,
+    loaded: true,
   });
   await vi.advanceTimersByTimeAsync(1_000);
   expect(alice.requests).toEqual([]);
@@ -899,6 +902,7 @@ test.each([true, false])(
       status: 'synced',
       pending: 0,
       pulled: true,
+      loaded: true,
     });
 
     // The old sync got an answer that makes it push again in smaller parts.
@@ -977,6 +981,7 @@ test('a sync in another tab writes nothing after clear', async () => {
     status: 'pending',
     pending: 1,
     pulled: false,
+    loaded: true,
   });
 });
 
@@ -1055,6 +1060,7 @@ test('clear can remove one space', async () => {
     status: 'synced',
     pending: 0,
     pulled: true,
+    loaded: true,
   });
   expect([...browser.storage.values.keys()]).toEqual([`alice:sync:${kept}`]);
 

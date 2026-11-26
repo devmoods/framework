@@ -1,4 +1,10 @@
-import { createSyncClient, SyncHttpError } from '@devmoods/sync-engine/client';
+import {
+  createSyncClient,
+  fromStore,
+  indexedDBStore,
+  localStorageStore,
+  SyncHttpError,
+} from '@devmoods/sync-engine/client';
 import { useCallback, useSyncExternalStore } from 'react';
 
 import { csrfFetch } from './api.js';
@@ -29,10 +35,16 @@ export function onSyncProblem(listener: (problem: SyncProblem) => void) {
 const report = (problem: SyncProblem) =>
   listeners.forEach((listener) => listener(problem));
 
-/** Every trip is a space. The edits are stored here until they are sent. */
+/**
+ * Every trip is a space. The edits are stored here until they are sent, in
+ * IndexedDB, which holds far more than localStorage. Devices that kept their
+ * trips in localStorage before get them moved over, also the unsent edits.
+ */
 export const sync = createSyncClient<Entities>({
   name: 'sekk',
   url: '/api/v1/sync',
+  store: indexedDBStore('sekk'),
+  migrate: fromStore(localStorageStore('sekk')),
   fetch(url, init) {
     // Whose changes these are. Somebody else can have logged in since they
     // were made, and then the server must not take them.

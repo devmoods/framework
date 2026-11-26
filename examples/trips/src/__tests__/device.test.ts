@@ -1,5 +1,11 @@
+import 'fake-indexeddb/auto';
 import { HttpError } from '@devmoods/fetch';
 import { testIsolation } from '@devmoods/postgres/vitest';
+import {
+  createSyncClient,
+  indexedDBStore,
+  localStorageStore,
+} from '@devmoods/sync-engine/client';
 
 import {
   createApp,
@@ -10,6 +16,7 @@ import {
 } from './utils.js';
 
 import { postgres } from '../api/setup.js';
+import { type Entities } from '../api/sync.js';
 import { type User } from '../api/users.js';
 import { logOut } from '../frontend/account.js';
 import { getErrorMessage } from '../frontend/api.js';
@@ -30,9 +37,9 @@ const isolate = testIsolation(postgres);
 
 let respond: ((path: string) => Response | undefined) | undefined;
 
-beforeEach(() => {
+beforeEach(async () => {
   stubLocalStorage();
-  void sync.clear();
+  await sync.clear();
   respond = undefined;
 });
 
@@ -104,13 +111,13 @@ test(
     const tripId = await createTrip(newTrip);
     await syncEverything();
     expect(trips.get()).toEqual([expect.objectContaining({ id: tripId })]);
-    expect(countUnsent()).toBe(0);
+    expect(await countUnsent()).toBe(0);
 
     setOnline(false);
     await deleteTrip(tripId);
     await syncEverything();
     // Logging out now warns
-    expect(countUnsent()).toBe(1);
+    expect(await countUnsent()).toBe(1);
 
     setOnline(true);
     await syncEverything();
@@ -199,14 +206,49 @@ test(
     await syncEverything();
     expect(lostTrips).toContain(tripId);
     expect(await forgetIfGone(tripId)).toBeUndefined();
-    expect(countUnsent()).toBe(1);
+    expect(await countUnsent()).toBe(1);
 
     respond = undefined;
     await syncEverything();
-    expect(countUnsent()).toBe(0);
+    expect(await countUnsent()).toBe(0);
     await expect(await device.get('/api/v1/trips')).toMatchResponse(200, [
       expect.objectContaining({ id: tripId }),
     ]);
+  }),
+);
+
+test(
+  'trips kept in localStorage by the app before are moved to IndexedDB',
+  isolate.transaction(async () => {
+    const app = await createApp();
+    const user = await createUser();
+    const device = await app.open(user);
+    use(app.url, device, user);
+
+    // Made offline, before the app kept trips in IndexedDB
+    setOnline(false);
+    const before = createSyncClient<Entities>({
+      name: 'sekk',
+      url: '/api/v1/sync',
+      events: false,
+    });
+    const tripId = crypto.randomUUID();
+    const { items: _, ...trip } = newTrip;
+    await before.insert(tripId, 'trips', { id: tripId, ...trip });
+    const old = localStorageStore('sekk');
+    expect(old.keys()).toEqual([tripId]);
+
+    await sync.load(tripId);
+    expect(sync.get(tripId, 'trips', tripId)).toMatchObject(trip);
+    expect(sync.status(tripId).pending).toBe(1);
+
+    setOnline(true);
+    await sync.sync(tripId);
+    await expect(await device.get('/api/v1/trips')).toMatchResponse(200, [
+      expect.objectContaining({ id: tripId }),
+    ]);
+    expect(await indexedDBStore('sekk').keys()).toEqual([tripId]);
+    expect(old.keys()).toEqual([]);
   }),
 );
 
@@ -242,5 +284,6 @@ test(
     await logOut();
     expect(session.get()).toBeNull();
     expect(localStorage.length).toBe(0);
+    expect(await indexedDBStore('sekk').keys()).toEqual([]);
   }),
 );

@@ -69,11 +69,13 @@ export function ProfilePage() {
             disabled={!isOnline}
             isPending={leave.isPending}
             onClick={() => {
-              if (countUnsent() > 0) {
-                confirm.open();
-              } else {
-                void leave.run();
-              }
+              void countUnsent().then((unsent) => {
+                if (unsent > 0) {
+                  confirm.open();
+                } else {
+                  void leave.run();
+                }
+              });
             }}
           >
             Log out

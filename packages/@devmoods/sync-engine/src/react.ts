@@ -9,11 +9,14 @@ const serverStatus: SpaceStatus = {
   status: 'pending',
   pending: 0,
   pulled: false,
+  loaded: false,
 };
 const noSpaceStatus: SpaceStatus = {
   status: 'synced',
   pending: 0,
   pulled: false,
+  // Nothing to read
+  loaded: true,
 };
 
 function useConnectedStore<E extends Entities<E>, T>(
