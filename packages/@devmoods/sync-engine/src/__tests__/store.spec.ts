@@ -380,6 +380,24 @@ test('a space in another store is brought in with its unsent edits', async () =>
   expect(browser.storage.values.size).toBe(0);
   expect(await indexedDBStore('alice').keys()).toEqual([]);
 
+  // A space read from the old store, but not written to the new one yet.
+  const unsaved = id();
+  await old.insert(unsaved, 'projects', { name: 'Shed' });
+  const offline = createTestClient({
+    name: 'alice',
+    url: server.url,
+    store: {
+      ...indexedDBStore('alice'),
+      // Nothing is written, e.g. because the device is offline.
+      set: () => Promise.reject(new Error('Not now')),
+    },
+    migrate: fromStore(localStorageStore('alice')),
+  });
+  await loaded(offline, unsaved);
+  expect(offline.rows(unsaved, 'projects')).toHaveLength(1);
+  await offline.clear();
+  expect(browser.storage.values.size).toBe(0);
+
   // Broken copies bring in nothing.
   for (const value of ['null', '{}', '{"rows":{"projects":null}}']) {
     browser.storage.setItem(`alice:sync:${space}`, value);

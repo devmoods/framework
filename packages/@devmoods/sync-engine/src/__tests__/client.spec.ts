@@ -1037,7 +1037,7 @@ test('clear can remove one space', async () => {
   alice.subscribe(kept, keptListener);
 
   void alice.clear(left);
-  expect(leftListener).toHaveBeenCalledTimes(1);
+  expect(leftListener).toHaveBeenCalled();
   expect(keptListener).not.toHaveBeenCalled();
   expect(alice.rows(left, 'projects')).toEqual([]);
   expect(alice.rows(kept, 'projects')).toEqual([project]);

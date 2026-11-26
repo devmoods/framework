@@ -1172,14 +1172,10 @@ export function createSyncClient<E extends Entities<E>>({
         locked.set(
           id,
           withLock(`${lockPrefix}${id}`, () =>
-            then(store.get(id), (stored) =>
-              stored === undefined
-                ? undefined
-                : then(remove(id), () => {
-                    forget(id);
-                    notify(id);
-                  }),
-            ),
+            then(remove(id), () => {
+              forget(id);
+              notify(id);
+            }),
           ),
         );
       }
