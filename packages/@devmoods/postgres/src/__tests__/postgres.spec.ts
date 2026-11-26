@@ -810,7 +810,9 @@ test('postgres.transaction survives a lost connection', async () => {
       await vi.waitFor(() => expect(onError).toHaveBeenCalled());
       await postgres.query('SELECT 1');
     }),
-  ).rejects.toThrow(TransactionCleanupError);
+  ).rejects.toThrow(
+    'Client has encountered a connection error and is not queryable',
+  );
 
   expect(onError).toHaveBeenCalledWith(
     expect.objectContaining({ code: '57P01' }),
@@ -1554,6 +1556,42 @@ test('postgres.transaction refuses to commit after a caught query_timeout', asyn
       }
     }),
   ).rejects.toBeInstanceOf(TransactionAbortedError);
+  expect(await postgres.all('SELECT * FROM posts')).toEqual([]);
+});
+
+test('postgres.transaction destroys the client without queueing ROLLBACK on uncaught query_timeout', async () => {
+  await using handle = await createTestPostgres({ max: 1, query_timeout: 50 });
+  const { postgres } = handle;
+
+  await postgres.query('CREATE TABLE posts (id int primary key)');
+
+  // Top-level uncaught query_timeout: rejects with the original timeout error
+  // (not TransactionCleanupError) without waiting for pg_sleep(0.5) or a second timeout.
+  let tx = null as ReturnType<typeof postgres.getCurrentTransaction>;
+  const topStart = performance.now();
+  await expect(
+    postgres.transaction(async () => {
+      tx = postgres.getCurrentTransaction();
+      await postgres.insert('INSERT INTO posts (id) VALUES (1)');
+      await postgres.query('SELECT pg_sleep(0.5)');
+    }),
+  ).rejects.toThrow('Query read timeout');
+  expect(performance.now() - topStart).toBeLessThan(300);
+  expect(tx?.isRolledBack).toEqual(true);
+  expect(await postgres.all('SELECT * FROM posts')).toEqual([]);
+
+  // Nested uncaught query_timeout: skips ROLLBACK TO SAVEPOINT / RELEASE and
+  // destroys the broken connection directly.
+  const nestedStart = performance.now();
+  await expect(
+    postgres.transaction(async () => {
+      await postgres.insert('INSERT INTO posts (id) VALUES (2)');
+      await postgres.transaction(async () => {
+        await postgres.query('SELECT pg_sleep(0.5)');
+      });
+    }),
+  ).rejects.toThrow('Query read timeout');
+  expect(performance.now() - nestedStart).toBeLessThan(300);
   expect(await postgres.all('SELECT * FROM posts')).toEqual([]);
 });
 

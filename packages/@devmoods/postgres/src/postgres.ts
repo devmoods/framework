@@ -562,7 +562,7 @@ export function createPostgres({
         await txConnection.releaseSavepoint(savepointName);
         return result;
       } catch (error) {
-        if (txConnection.isBroken && error instanceof TransactionAbortedError) {
+        if (txConnection.isBroken) {
           throw error;
         }
         const originalError =
@@ -671,6 +671,14 @@ export function createPostgres({
         } else {
           destroyClient = true;
         }
+        throw error;
+      }
+      if (txConnection.isBroken) {
+        // The connection failed or timed out, so sending ROLLBACK could queue
+        // behind a still-running statement. Destroying the client in finally
+        // closes the session and rolls the transaction back on the server.
+        destroyClient = true;
+        markRolledBack();
         throw error;
       }
       try {
