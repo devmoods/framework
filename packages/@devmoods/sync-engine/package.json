@@ -56,7 +56,7 @@
     "@devmoods/config": "workspace:*",
     "@devmoods/express-extras": "workspace:*",
     "@types/express": "^5.0.6",
-    "@types/react": "^19.3.2",
+    "@types/react": "^19.3.3",
     "arktype": "^2.2.10",
     "express": "^4.21.2",
     "fake-indexeddb": "^6.2.8",
