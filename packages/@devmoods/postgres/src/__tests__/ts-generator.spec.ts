@@ -224,3 +224,40 @@ test('generateDatabaseTypes says why it could not connect', async () => {
     connect.mockRestore();
   }
 });
+
+test('generateDatabaseTypes fails clearly when schema does not exist', async () => {
+  await using handle = await createTestPostgres();
+
+  await expect(
+    generateDatabaseTypes({
+      outputPath: 'unused.ts',
+      connectionString: handle.postgres.connectionString,
+      schema: 'missing_schema',
+    }),
+  ).rejects.toThrow('Schema "missing_schema" does not exist');
+});
+
+test('generateDatabaseTypes disambiguates colliding interface names', async () => {
+  await using handle = await createTestPostgres();
+  const { postgres } = handle;
+
+  await postgres.query('CREATE TABLE "DB" (id integer not null)');
+  await postgres.query('CREATE TABLE "foo-bar" (a integer not null)');
+  await postgres.query('CREATE TABLE "foo_bar" (b integer not null)');
+
+  await using outputDir = await fs.mkdtempDisposable('generated');
+  const outputPath = `${outputDir.path}/types.ts`;
+
+  await generateDatabaseTypes({
+    outputPath,
+    connectionString: postgres.connectionString,
+  });
+
+  const output = await fs.readFile(outputPath, 'utf-8');
+  expect(output).toContain('export interface DB_2');
+  expect(output).toContain('export interface Foo_bar');
+  expect(output).toContain('export interface Foo_bar_2');
+  expect(output).toContain('DB: DB_2;');
+  expect(output).toContain('"foo-bar": Foo_bar;');
+  expect(output).toContain('foo_bar: Foo_bar_2;');
+});

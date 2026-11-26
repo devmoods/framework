@@ -10,6 +10,7 @@ PostgreSQL utilities for Node.js applications.
 - it holds the lock for the duration of the callback
 - it releases the lock when the callback completes or throws
 - if releasing the lock fails, the connection is closed and PostgreSQL releases the session lock
+- pass `{ timeout: 0 }` to try once and fail immediately if the lock is already held
 
 This helper is **not transaction-scoped**.
 
@@ -45,7 +46,11 @@ await postgres.transaction(async () => {
 });
 ```
 
-**Migration:** `postgres.transaction()` used to resolve in this case, with nothing saved. It now throws. Wrap a query that is allowed to fail in a nested `postgres.transaction()`.
+**Migration:** `postgres.transaction()` used to resolve in this case, with nothing saved. It now throws (including for nested transactions whose savepoint was aborted). Wrap a query that is allowed to fail in a nested `postgres.transaction()`.
+
+## SQL templates
+
+`sql\`...\``parameterizes interpolated values safely. Interpolating`undefined`throws a`TypeError`instead of silently omitting the placeholder; pass`null`for SQL`NULL`or`sql\`\`` for an empty SQL fragment.
 
 ## Migrations
 

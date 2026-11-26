@@ -158,3 +158,21 @@ describe('copyDatabase', () => {
     ).rejects.toMatchObject({ code: '3D000' });
   });
 });
+
+test(
+  'isolate.db drops the database even when another connection is still open',
+  isolate.db(async () => {
+    const extra = createPostgres({
+      url: postgres.getCurrentPool().options.connectionString,
+    });
+    // Hold an open connection on the isolated database without closing it
+    // before the test returns; destroy() must still drop it cleanly.
+    await extra.query('SELECT 1');
+    // End the extra pool on next tick after teardown force-drops the DB,
+    // ignoring the expected termination error.
+    extra.getCurrentPool().on('error', () => {});
+    setTimeout(() => {
+      void extra.end();
+    }, 50);
+  }),
+);

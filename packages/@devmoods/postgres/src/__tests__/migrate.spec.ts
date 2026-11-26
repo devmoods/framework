@@ -1,6 +1,7 @@
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
 
+import { overrideConfig } from '@devmoods/config';
 import { Command } from 'commander';
 
 import { createTestPostgres } from './utils.js';
@@ -303,34 +304,176 @@ test('migrate empty', async () => {
 });
 
 test('asCli', async () => {
-  const oldFn = fs.writeFile;
-  fs.writeFile = vi.fn();
+  await using handle = await createTestPostgres();
+  const restoreConfig = overrideConfig({
+    POSTGRES_URL: handle.postgres.connectionString,
+  });
+  const writeFileSpy = vi.spyOn(fs, 'writeFile').mockResolvedValue(undefined);
 
-  const program = new Command();
-  asCli(program, {
-    wrap: (action) => {
-      return async (...args) => {
-        await action(...args);
-      };
-    },
+  try {
+    const program = new Command();
+    asCli(program, {
+      wrap: (action) => {
+        return async (...args) => {
+          await action(...args);
+        };
+      },
+    });
+
+    program.exitOverride();
+    expect(program.commands.length).toEqual(4);
+
+    await program.parseAsync(['node', 'migrate', 'init']);
+    await program.parseAsync(['node', 'migrate', 'init']);
+    await program.parseAsync(['node', 'migrate', 'up']);
+    await program.parseAsync(['node', 'migrate', 'down']);
+    await program.parseAsync(['node', 'migrate', 'create', 'foo']);
+    await program.parseAsync([
+      'node',
+      'migrate',
+      'create',
+      'bar',
+      '--typescript',
+    ]);
+  } finally {
+    restoreConfig();
+    writeFileSpy.mockRestore();
+    await fs.rm('db/migrations', { recursive: true, force: true });
+  }
+});
+
+test('migrate.isInstalled works inside a transaction and surfaces non-ENOENT errors', async () => {
+  await using handle = await createTestPostgres();
+  const { postgres } = handle;
+  await using directory = await fs.mkdtempDisposable('migrations');
+
+  const migrator = new Migrator({
+    postgres,
+    pathToMigrations: directory.path,
+    verbose: false,
   });
 
-  program.exitOverride();
-  expect(program.commands.length).toEqual(4);
+  // Checking before init inside a transaction must not abort the transaction.
+  await postgres.transaction(async () => {
+    expect(await migrator.isInstalled()).toEqual(false);
+    expect(await postgres.get('SELECT 1 AS n')).toEqual({ n: 1 });
+  });
 
-  await program.parseAsync(['node', 'migrate', 'init']);
-  await program.parseAsync(['node', 'migrate', 'init']);
-  await program.parseAsync(['node', 'migrate', 'up']);
-  await program.parseAsync(['node', 'migrate', 'down']);
-  await program.parseAsync(['node', 'migrate', 'create', 'foo']);
-  await program.parseAsync([
-    'node',
-    'migrate',
-    'create',
-    'bar',
-    '--typescript',
+  await migrator.init();
+  expect(await migrator.isInstalled()).toEqual(true);
+
+  const missingDirMigrator = new Migrator({
+    postgres,
+    pathToMigrations: path.join(directory.path, 'does-not-exist'),
+    verbose: false,
+  });
+  expect(await missingDirMigrator.isInstalled()).toEqual(false);
+
+  const permissionError = Object.assign(new Error('permission denied'), {
+    code: 'EACCES',
+  });
+  const statSpy = vi.spyOn(fs, 'stat').mockRejectedValueOnce(permissionError);
+  try {
+    await expect(migrator.isInstalled()).rejects.toBe(permissionError);
+  } finally {
+    statSpy.mockRestore();
+  }
+});
+
+test('migrate executes returned SqlStatement and rejects missing direction handlers', async () => {
+  await using handle = await createTestPostgres();
+  const { postgres } = handle;
+
+  const migrator = new Migrator({
+    postgres,
+    pathToMigrations: defaultPathToMigrations,
+    verbose: false,
+  });
+
+  await migrator.migrate(
+    {
+      up: () => sql`CREATE TABLE sql_stmt_test (id int primary key)`,
+      down: () => sql`   `,
+    },
+    'up',
+  );
+  await migrator.migrate(
+    {
+      up: () => sql`INSERT INTO sql_stmt_test (id) VALUES (${42})`,
+      down: () => sql`   `,
+    },
+    'up',
+  );
+  await migrator.migrate(
+    {
+      up: () => sql``,
+      down: () => sql`   `,
+    },
+    'down',
+  );
+
+  expect(await postgres.all('SELECT id FROM sql_stmt_test')).toEqual([
+    { id: 42 },
   ]);
-  await fs.rmdir('db/migrations');
 
-  fs.writeFile = oldFn;
+  await expect(
+    migrator.migrate({ up: () => {} } as any, 'down'),
+  ).rejects.toThrow(
+    'Migration failed: Migration does not export a "down" function',
+  );
+});
+
+test('migrate rejects duplicate, zero, and out-of-range migration versions', async () => {
+  await using directory = await fs.mkdtempDisposable('migrations');
+  const migrator = new Migrator({
+    pathToMigrations: directory.path,
+    verbose: false,
+  });
+
+  await fs.writeFile(path.join(directory.path, '0_zero.sql'), 'SELECT 1;');
+  await expect(migrator.getMigrations()).rejects.toThrow(
+    /Invalid migration version 0/,
+  );
+  await fs.unlink(path.join(directory.path, '0_zero.sql'));
+
+  await fs.writeFile(
+    path.join(directory.path, '2147483648_too_big.sql'),
+    'SELECT 1;',
+  );
+  await expect(migrator.getMigrations()).rejects.toThrow(
+    /Invalid migration version 2147483648/,
+  );
+  await fs.unlink(path.join(directory.path, '2147483648_too_big.sql'));
+
+  await fs.writeFile(path.join(directory.path, '0002_a.sql'), 'SELECT 1;');
+  await fs.writeFile(path.join(directory.path, '2_b.sql'), 'SELECT 1;');
+  await expect(migrator.getMigrations()).rejects.toThrow(
+    'Duplicate migration version 2: "0002_a.sql" and "2_b.sql"',
+  );
+});
+
+test('migrate rejects multiple ROLLBACK markers and missing down migration file', async () => {
+  await using handle = await createTestPostgres();
+  const { postgres } = handle;
+  await using directory = await fs.mkdtempDisposable('migrations');
+
+  const migrator = new Migrator({
+    postgres,
+    pathToMigrations: directory.path,
+    verbose: false,
+  });
+
+  const multiRollback = path.join(directory.path, '1_multi.sql');
+  await fs.writeFile(
+    multiRollback,
+    'SELECT 1;\n-- ROLLBACK --\nSELECT 2;\n-- ROLLBACK --\nSELECT 3;\n',
+  );
+  await expect(migrator.readMigrationFile(multiRollback)).rejects.toThrow(
+    /contains multiple ROLLBACK markers/,
+  );
+
+  await migrator.init();
+  await expect(migrator.executeMigration([], 5, 'down')).rejects.toThrow(
+    'Migration file for current version 5 was not found',
+  );
 });

@@ -25,7 +25,9 @@ async function runOnServer(run: (setup: Postgres) => Promise<unknown>) {
 export async function createTestPostgres() {
   const templateUrl = inject('templateConnectionString');
 
-  const templateDbName = new URL(templateUrl).pathname.slice(1);
+  const templateDbName = decodeURIComponent(
+    new URL(templateUrl).pathname.slice(1),
+  );
   // The teardown of `setupTestTemplate()` uses the prefix to find databases
   // left behind by tests that did not finish. Postgres allows 63 characters.
   const prefix = templateDbName.replace(/_template$/, '').slice(0, 46);
@@ -37,7 +39,9 @@ export async function createTestPostgres() {
     connectionString: withDatabase(templateUrl, dbName),
     destroy: async () => {
       await runOnServer((setup) =>
-        setup.query(sql`DROP DATABASE IF EXISTS ${sql.identifier(dbName)}`),
+        setup.query(
+          sql`DROP DATABASE IF EXISTS ${sql.identifier(dbName)} WITH (FORCE)`,
+        ),
       );
     },
   };

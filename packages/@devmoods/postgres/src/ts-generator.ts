@@ -156,8 +156,7 @@ async function readStructure(connectionString: string) {
 /**
  * Generates TypeScript interface for a table
  */
-function generateTableInterface(table: Table): string {
-  const interfaceName = toInterfaceName(table.name);
+function generateTableInterface(table: Table, interfaceName: string): string {
   let interfaceCode = `\n/**\n * ${interfaceName} table interface\n */\nexport interface ${interfaceName} {\n`;
 
   for (const column of table.columns) {
@@ -196,7 +195,12 @@ export async function generateDatabaseTypes(
 
 `;
 
-  const tables = db.schemas.get(schema)!.tables;
+  const dbSchema = db.schemas.find((item) => item.name === schema);
+  if (!dbSchema) {
+    throw new Error(`Schema "${schema}" does not exist`);
+  }
+
+  const tables = dbSchema.tables;
   const filteredTables = tables.filter((table) => {
     return (
       !excludeTables.includes(table.name) &&
@@ -204,16 +208,32 @@ export async function generateDatabaseTypes(
     );
   });
 
+  // Avoid interface merging when two table names normalize to the same
+  // identifier, or when a table would collide with the DB schema interface.
+  const usedInterfaceNames = new Set<string>(['DB']);
+  const interfaceNames = new Map<Table, string>();
+  for (const table of filteredTables) {
+    const baseName = toInterfaceName(table.name);
+    let candidate = baseName;
+    let suffix = 2;
+    while (usedInterfaceNames.has(candidate)) {
+      candidate = `${baseName}_${suffix}`;
+      suffix++;
+    }
+    usedInterfaceNames.add(candidate);
+    interfaceNames.set(table, candidate);
+  }
+
   // Generate table interfaces
   for (const table of filteredTables) {
-    output += generateTableInterface(table);
+    output += generateTableInterface(table, interfaceNames.get(table)!);
   }
 
   // Generate DB interface
   output +=
     '\n/**\n * Database schema interface\n * Maps table names to their respective interfaces\n */\nexport interface DB {\n';
   for (const table of filteredTables) {
-    output += `  ${toPropertyName(table.name)}: ${toInterfaceName(table.name)};\n`;
+    output += `  ${toPropertyName(table.name)}: ${interfaceNames.get(table)!};\n`;
   }
   output += '}\n';
 

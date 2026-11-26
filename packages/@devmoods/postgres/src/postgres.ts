@@ -34,6 +34,7 @@ export {
   MultipleRowsReturnedError,
   NotNullViolationError,
   PostgresError,
+  type PostgresErrorOptions,
   SerializationFailureError,
   TransactionAbortedError,
   TransactionCleanupError,
@@ -110,6 +111,12 @@ export const transactionStorage = new AsyncLocalStorage<TransactionContext>();
 export class Connection {
   client: PoolClient;
   options: ConnectionOptions;
+  /**
+   * True when a query failed with a non-Postgres error (e.g. client-side query
+   * timeout or socket loss), which can leave a query running on the server or
+   * the connection state out of sync.
+   */
+  isBroken = false;
 
   constructor(client: PoolClient, options: ConnectionOptions) {
     this.client = client;
@@ -146,7 +153,11 @@ export class Connection {
           : { text: text.text, values: text.values };
       return await this.client.query(query, values);
     } catch (error: any) {
-      throw mapPostgresError(error);
+      const mappedError = mapPostgresError(error);
+      if (!(mappedError instanceof PostgresError)) {
+        this.isBroken = true;
+      }
+      throw mappedError;
       /* c8 ignore next 2*/
     } finally {
       this.logStatement?.(text, values, timer.getDuration());
@@ -204,13 +215,14 @@ export class Connection {
     values?: QueryValue[],
   ): Promise<T> {
     const result = await this.query<T>(text, values);
-    if (result.rowCount === 0) {
+    const rowCount = result.rows.length;
+    if (rowCount === 0) {
       throw new DoesNotExistError('Row matching query not found');
     }
 
-    if (result.rowCount! > 1) {
+    if (rowCount > 1) {
       throw new MultipleRowsReturnedError(
-        `Call to postgres.get() returned ${result.rowCount} rows. Expected 1.`,
+        `Call to postgres.get() returned ${rowCount} rows. Expected 1.`,
       );
     }
 
@@ -230,6 +242,12 @@ function createTransactionCleanupError(
   });
 }
 
+function formatSavepointName(savepointName: string): string {
+  return /^[a-z_][a-z0-9_]*$/.test(savepointName)
+    ? savepointName
+    : escapePostgresIdentifier(savepointName);
+}
+
 export class Transaction extends Connection {
   savepoints: string[] = [];
   isCommitted = false;
@@ -241,12 +259,16 @@ export class Transaction extends Connection {
    */
   abortError: unknown = null;
   private activeQuery: Promise<unknown> | null = null;
+  private isFinishing = false;
+  private allowFinalQuery = false;
 
   override async query<T extends QueryResultRow>(
     text: string | SqlStatement,
     values?: QueryValue[],
   ): Promise<QueryResult<T>> {
-    if (this.isReleased) {
+    const isFinalQuery = this.allowFinalQuery;
+    this.allowFinalQuery = false;
+    if (this.isReleased || (this.isFinishing && !isFinalQuery)) {
       throw new TransactionFinishedError(
         'The transaction is already finished. Await all queries before the transaction callback returns.',
       );
@@ -262,8 +284,13 @@ export class Transaction extends Connection {
     try {
       return await query;
     } catch (error) {
-      // 25P02 is the error for a query that was ignored after the abort.
-      if (!(error instanceof PostgresError && error.code === '25P02')) {
+      // Only a Postgres server error aborts the transaction; 25P02 is the
+      // error for a query that was ignored after the abort.
+      if (
+        this.abortError === null &&
+        error instanceof PostgresError &&
+        error.code !== '25P02'
+      ) {
         this.abortError = error;
       }
       throw error;
@@ -273,11 +300,28 @@ export class Transaction extends Connection {
   }
 
   async waitForIdle(): Promise<void> {
+    while (this.activeQuery) {
+      try {
+        await this.activeQuery;
+        /* c8 ignore next 2 */
+      } catch {
+        // Ignore query errors while waiting for the connection to become idle.
+      }
+    }
+  }
+
+  /**
+   * Run COMMIT or ROLLBACK once the callback has exited, blocking any stray
+   * user queries from racing with transaction finalization.
+   */
+  async runFinalQuery(text: string): Promise<QueryResult<any>> {
+    this.isFinishing = true;
+    await this.waitForIdle();
+    this.allowFinalQuery = true;
     try {
-      await this.activeQuery;
-      /* c8 ignore next 2 */
-    } catch {
-      // Ignore query errors while waiting for the connection to become idle.
+      return await this.query(text);
+    } finally {
+      this.allowFinalQuery = false;
     }
   }
 
@@ -293,7 +337,9 @@ export class Transaction extends Connection {
    * like in Postgres, so release it when it is not needed anymore.
    */
   async rollbackToSavepoint(savepointName: string): Promise<void> {
-    await this.query(`ROLLBACK TO SAVEPOINT ${savepointName}`);
+    await this.query(
+      `ROLLBACK TO SAVEPOINT ${formatSavepointName(savepointName)}`,
+    );
     this.abortError = null;
     const index = this.savepoints.indexOf(savepointName);
     /* v8 ignore next -- @preserve */
@@ -304,7 +350,7 @@ export class Transaction extends Connection {
   }
 
   async releaseSavepoint(savepointName: string): Promise<void> {
-    await this.query(`RELEASE SAVEPOINT ${savepointName}`);
+    await this.query(`RELEASE SAVEPOINT ${formatSavepointName(savepointName)}`);
     const index = this.savepoints.indexOf(savepointName);
     /* v8 ignore next -- @preserve */
     if (index !== -1) {
@@ -334,6 +380,7 @@ export function createPostgres({
   const postgresId = Symbol('postgres');
   const pools = new Map<string, Pool>();
   const lockPools = new Map<Pool, Pool>();
+  const endingPools = new Set<Promise<void>>();
 
   // Storage for injecting different postgres instances (useful for tests)
   const poolStorage = new AsyncLocalStorage<Pool>();
@@ -390,7 +437,23 @@ export function createPostgres({
   async function endPool(pool: Pool) {
     const lockPool = lockPools.get(pool);
     lockPools.delete(pool);
-    await Promise.all([lockPool?.end(), pool.end()]);
+    const closing = Promise.allSettled([lockPool?.end(), pool.end()]).then(
+      (results) => {
+        const failed = results.find(
+          (result): result is PromiseRejectedResult =>
+            result.status === 'rejected',
+        );
+        if (failed) {
+          throw failed.reason;
+        }
+      },
+    );
+    endingPools.add(closing);
+    try {
+      await closing;
+    } finally {
+      endingPools.delete(closing);
+    }
   }
 
   /**
@@ -403,7 +466,10 @@ export function createPostgres({
    */
   async function checkout(pool: Pool) {
     const client = await pool.connect();
+    let hadError = false;
+    let released = false;
     const onClientError = (error: Error) => {
+      hadError = true;
       onError?.(error, pool);
     };
     client.on('error', onClientError);
@@ -411,8 +477,18 @@ export function createPostgres({
     return {
       client,
       release(destroy = false) {
+        /* v8 ignore if -- @preserve */
+        if (released) {
+          return;
+        }
+        released = true;
         client.off('error', onClientError);
-        client.release(destroy);
+        const txStatus =
+          typeof client.getTransactionStatus === 'function'
+            ? client.getTransactionStatus()
+            : null;
+        const inTransaction = txStatus === 'T' || txStatus === 'E';
+        client.release(destroy || hadError || inTransaction);
       },
     };
   }
@@ -441,17 +517,16 @@ export function createPostgres({
     }
 
     const { client, release } = await checkout(getCurrentPool());
+    const connection = new Connection(client, {
+      onLogStatement,
+      printSql,
+    });
     try {
-      const result = await callback(
-        new Connection(client, {
-          onLogStatement,
-          printSql,
-        }),
-      );
+      const result = await callback(connection);
       return result;
       /* c8 ignore next 2*/
     } finally {
-      release();
+      release(connection.isBroken);
     }
   }
 
@@ -468,13 +543,25 @@ export function createPostgres({
       // We're already in a transaction, create a savepoint for nested transaction
       const txConnection = existingTxContext.connection;
       const savepointName = await txConnection.createSavepoint();
+      let isReleasing = false;
 
       try {
         const result = await callback();
         await txConnection.waitForIdle();
+        isReleasing = true;
         await txConnection.releaseSavepoint(savepointName);
         return result;
       } catch (error) {
+        const originalError =
+          isReleasing &&
+          error instanceof PostgresError &&
+          error.code === '25P02'
+            ? new TransactionAbortedError(
+                'The transaction was rolled back instead of committed, because a query in it failed. ' +
+                  'Wrap a query that is allowed to fail in a nested postgres.transaction().',
+                { cause: txConnection.abortError },
+              )
+            : error;
         try {
           await txConnection.waitForIdle();
           await txConnection.rollbackToSavepoint(savepointName);
@@ -484,11 +571,11 @@ export function createPostgres({
         } catch (rollbackError) {
           throw createTransactionCleanupError(
             'Nested transaction failed and rollback to savepoint also failed.',
-            error,
+            originalError,
             rollbackError,
           );
         }
-        throw error;
+        throw originalError;
       }
     }
 
@@ -511,18 +598,21 @@ export function createPostgres({
       txConnection.isRolledBack = true;
       txContext.isRolledBack = true;
     };
+    let isBegun = false;
+    let isCommitting = false;
     let isFinished = false;
     let destroyClient = false;
     try {
       await txConnection.query('BEGIN');
+      isBegun = true;
 
       // Run the callback within the transaction context
       const result = await transactionStorage.run(txContext, async () => {
         return await callback();
       });
 
-      await txConnection.waitForIdle();
-      const { command } = await txConnection.query('COMMIT');
+      isCommitting = true;
+      const { command } = await txConnection.runFinalQuery('COMMIT');
       if (command === 'ROLLBACK') {
         // A query failed and the callback caught the error. Postgres then
         // answers COMMIT with a rollback, without any error of its own.
@@ -541,9 +631,24 @@ export function createPostgres({
       if (isFinished) {
         throw error;
       }
+      if (!isBegun) {
+        destroyClient = true;
+        throw error;
+      }
+      if (isCommitting) {
+        // Postgres already rolls back and ends the transaction when COMMIT
+        // returns a server error (e.g. deferred constraint or 40001). For any
+        // other failure (socket loss, timeout), the state is unknown so
+        // destroy the client instead of sending ROLLBACK.
+        if (error instanceof PostgresError) {
+          markRolledBack();
+        } else {
+          destroyClient = true;
+        }
+        throw error;
+      }
       try {
-        await txConnection.waitForIdle();
-        await txConnection.query('ROLLBACK');
+        await txConnection.runFinalQuery('ROLLBACK');
         markRolledBack();
       } catch (rollbackError) {
         // The transaction may still be open, and the next user of the
@@ -559,7 +664,7 @@ export function createPostgres({
       /* c8 ignore next 2*/
     } finally {
       txConnection.isReleased = true;
-      release(destroyClient);
+      release(destroyClient || txConnection.isBroken);
     }
   }
 
@@ -685,7 +790,7 @@ export function createPostgres({
       }
       numericLockId = stringToLockId(lockId);
     } else {
-      if (!Number.isInteger(lockId) || lockId <= 0) {
+      if (!Number.isSafeInteger(lockId) || lockId <= 0) {
         throw new Error(
           'Advisory lock ID must be a positive integer or non-empty string',
         );
@@ -708,26 +813,52 @@ export function createPostgres({
       actualCallback = callback!;
     }
 
+    if (typeof actualCallback !== 'function') {
+      throw new TypeError('Advisory lock callback must be a function');
+    }
+    if (
+      timeout !== undefined &&
+      (typeof timeout !== 'number' || !Number.isFinite(timeout) || timeout < 0)
+    ) {
+      throw new RangeError(
+        'Advisory lock timeout must be a non-negative finite number',
+      );
+    }
+    if (
+      typeof retryInterval !== 'number' ||
+      !Number.isFinite(retryInterval) ||
+      retryInterval <= 0
+    ) {
+      throw new RangeError(
+        'Advisory lock retryInterval must be a positive finite number',
+      );
+    }
+
     // Use a dedicated connection for advisory locks to ensure they work across the pool
     const { client, release } = await checkout(getLockPool());
     // Destroy the session unless we know that it does not hold the lock, so
     // PostgreSQL releases a lock that may still be held.
     let destroyClient = true;
+    const queryLock = async (text: string) => {
+      try {
+        return await client.query(text, [numericLockId]);
+      } catch (error) {
+        throw mapPostgresError(error);
+      }
+    };
     try {
-      if (timeout && timeout > 0) {
-        // Use polling with pg_try_advisory_lock for timeout scenarios
-        const deadline = Date.now() + timeout;
+      if (timeout !== undefined) {
+        // Use polling with pg_try_advisory_lock for timeout scenarios (0 = try once)
+        const deadline = performance.now() + timeout;
 
         for (;;) {
-          const result = await client.query('SELECT pg_try_advisory_lock($1)', [
-            numericLockId,
-          ]);
+          const result = await queryLock('SELECT pg_try_advisory_lock($1)');
 
           if (result.rows[0].pg_try_advisory_lock) {
             break;
           }
 
-          const remaining = deadline - Date.now();
+          const remaining = deadline - performance.now();
           if (remaining <= 0) {
             destroyClient = false;
             throw new Error(
@@ -742,7 +873,7 @@ export function createPostgres({
         }
       } else {
         // Use blocking lock for no-timeout scenarios
-        await client.query('SELECT pg_advisory_lock($1)', [numericLockId]);
+        await queryLock('SELECT pg_advisory_lock($1)');
       }
 
       try {
@@ -778,7 +909,17 @@ export function createPostgres({
     async end() {
       const openPools = [...pools.values()];
       pools.clear();
-      await Promise.all(openPools.map(endPool));
+      const results = await Promise.allSettled([
+        ...endingPools,
+        ...openPools.map(endPool),
+      ]);
+      const failed = results.find(
+        (result): result is PromiseRejectedResult =>
+          result.status === 'rejected',
+      );
+      if (failed) {
+        throw failed.reason;
+      }
     },
   };
 }

@@ -59,7 +59,6 @@ export async function setupTestTemplate(
 
   try {
     await admin.query(sql`CREATE DATABASE ${sql.identifier(templateDbName)}`);
-    await migrate(admin);
 
     // The databases live on the same server as the admin connection.
     const baseUrl = config.POSTGRES_URL || 'postgresql://localhost:5432';
