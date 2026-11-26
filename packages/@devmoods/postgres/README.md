@@ -46,7 +46,7 @@ await postgres.transaction(async () => {
 });
 ```
 
-**Migration:** `postgres.transaction()` used to resolve in this case, with nothing saved. It now throws (including for nested transactions whose savepoint was aborted). Wrap a query that is allowed to fail in a nested `postgres.transaction()`.
+**Migration:** `postgres.transaction()` used to resolve in this case, with nothing saved. It now throws (including for nested transactions whose savepoint was aborted). Wrap a query that is allowed to fail in a nested `postgres.transaction()`. Note that savepoints only isolate PostgreSQL server errors; a client-side connection failure (such as `query_timeout` or a dropped socket) breaks the connection and aborts the entire transaction.
 
 ## SQL templates
 
