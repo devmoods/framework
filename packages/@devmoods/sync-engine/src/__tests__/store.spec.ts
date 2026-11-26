@@ -233,7 +233,10 @@ test('a write that read the space before clear does not bring it back', async ()
     delete: async (spaceId) => {
       values.delete(spaceId);
     },
-    keys: async () => [...values.keys()],
+    async keys() {
+      await new Promise((resolve) => setImmediate(resolve));
+      return [...values.keys()];
+    },
   };
   const alice = createTestClient({ name: 'alice', url: server.url, store });
   const space = id();
@@ -254,12 +257,17 @@ test('a write that read the space before clear does not bring it back', async ()
   expect(values.size).toBe(0);
   expect(alice.rows(space, 'projects')).toEqual([]);
 
-  // The next user's edits, asked for after clear, are kept.
+  // The next user's edits, asked for after clear, are kept. Also when all
+  // spaces are cleared, and finding them takes a while.
   held = undefined;
-  const clearAgain = alice.clear(space);
-  const project = await alice.insert(space, 'projects', { name: 'Boat' });
-  await clearAgain;
-  expect(alice.rows(space, 'projects')).toEqual([project]);
+  for (const clear of [() => alice.clear(space), () => alice.clear()]) {
+    alice.rows(space, 'projects');
+    const cleared = clear();
+    const project = await alice.insert(space, 'projects', { name: 'Boat' });
+    await cleared;
+    expect(alice.rows(space, 'projects')).toEqual([project]);
+    expect(values.size).toBe(1);
+  }
 });
 
 test('a read that a write overtakes ends with the written copy', async () => {

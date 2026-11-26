@@ -375,7 +375,8 @@ writes after that is removed too. A space that is still open, here or in
 another tab, syncs again later. If the server refuses it then, an empty
 entry with the space ID is stored, but no rows. With `migrate`, `clear` also
 calls `remove`, and with its optional `keys`, clears spaces not brought in
-yet too.
+yet too. With a store that answers with promises, wait for `clear()` before
+writing to a space this tab hasn't read yet.
 
 Edits to a space that isn't open are sent too: when the device comes online,
 when any space is connected, and again every 30 seconds after a network or

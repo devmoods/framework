@@ -939,11 +939,6 @@ export function createSyncClient<E extends Entities<E>>({
     );
   }
 
-  /**
-   * Syncs every space on this device that has edits not yet sent and isn't
-   * connected. Runs by itself when the device comes online and when a space
-   * is connected. Call it to send what is left, e.g. at startup.
-   */
   /** The spaces on this device, also those `migrate` has not brought in. */
   function storedSpaces() {
     return then(store.keys(), (spaceIds) =>
@@ -953,6 +948,11 @@ export function createSyncClient<E extends Entities<E>>({
     );
   }
 
+  /**
+   * Syncs every space on this device that has edits not yet sent and isn't
+   * connected. Runs by itself when the device comes online and when a space
+   * is connected. Call it to send what is left, e.g. at startup.
+   */
   async function syncPending(): Promise<void> {
     await then(storedSpaces(), (spaceIds) =>
       all(
@@ -1183,20 +1183,25 @@ export function createSyncClient<E extends Entities<E>>({
         );
       }
     };
-    // At once, as a store with promises takes a while.
-    stopSpaces(known());
+    // At once, as a store with promises takes a while. Before `stopSpaces`
+    // forgets them.
+    const first = known();
+    stopSpaces(first);
     const done = then(one ? [] : storedSpaces(), (stored) => {
-      const spaceIds = new Set([...known(), ...stored]);
-      return then(all([...spaceIds].map(remove)), async () => {
+      const spaceIds = new Set([...first, ...known(), ...stored]);
+      // Spaces locked already are removed under the lock, so a write asked
+      // for after `clear` is kept.
+      const late = [...spaceIds].filter((id) => !locked.has(id));
+      return then(all(late.map(remove)), async () => {
         // Again, for what started meanwhile.
-        stopSpaces(spaceIds);
+        stopSpaces(late);
         spaceIds.forEach((id) => notify(id));
         spaceIds.forEach(removeLocked);
         await Promise.all(locked.values());
       });
     });
     // After a store that answers at once has removed them.
-    known().forEach(removeLocked);
+    first.forEach(removeLocked);
     return Promise.resolve(done);
   }
 
