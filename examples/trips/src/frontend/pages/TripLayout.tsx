@@ -29,7 +29,12 @@ export function TripLayout() {
   const trip = useTrip(tripId);
   // While this is mounted, the trip is kept in sync
   const row = useRows(sync, tripId, 'trips').find(({ id }) => id === tripId);
-  const { pulled } = useSyncStatus(sync, tripId);
+  const { pulled, loaded } = useSyncStatus(sync, tripId);
+
+  if (!loaded) {
+    // Read from IndexedDB right after the first render
+    return <main className="page" />;
+  }
 
   // Without `trip` the user is not on it any more, and then the rows on this
   // device are nothing to go on.

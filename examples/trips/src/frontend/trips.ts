@@ -64,8 +64,14 @@ export function mergeTrips(
   ];
 }
 
+/** Reads the trips from IndexedDB, so `pending` can be trusted. */
+async function loadTrips() {
+  await Promise.all(trips.get().map((trip) => sync.load(trip.id)));
+}
+
 export async function refreshTrips() {
   const before = new Set(trips.get().map((trip) => trip.id));
+  await loadTrips();
   const server = await api<Trip[]>('GET', '/trips');
   trips.set(
     mergeTrips(
@@ -93,6 +99,7 @@ export async function refreshTrips() {
  * Resolves to the trip when it is forgotten.
  */
 export async function forgetIfGone(tripId: string) {
+  await sync.load(tripId);
   if (!sync.status(tripId).pulled && sync.get(tripId, 'trips', tripId)) {
     return undefined;
   }
@@ -125,7 +132,8 @@ export async function syncEverything() {
   );
 }
 
-export function countUnsent() {
+export async function countUnsent() {
+  await loadTrips();
   return trips
     .get()
     .reduce((sum, trip) => sum + sync.status(trip.id).pending, 0);

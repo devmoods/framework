@@ -18,6 +18,7 @@ logging in and inviting others works.
 | What is **not** synced: members and invites                  | `src/api/trips.ts`                                   |
 | The sync client with CSRF, lost logins and refused edits     | `src/frontend/sync.ts`, `src/frontend/App.tsx`       |
 | `useRows` and `useSyncStatus`                                | `src/frontend/pages`                                 |
+| Keeping trips in IndexedDB, moved over from localStorage     | `src/frontend/sync.ts`                               |
 | Sending only the changed fields, so edits are merged         | `src/shared/pickChanged.ts`                          |
 | Opening the app offline, with a small service worker         | `service-worker.js`, `vite.config.ts`                |
 | Staying logged in offline, and changing user on a device     | `src/frontend/session.ts`, `src/frontend/account.ts` |

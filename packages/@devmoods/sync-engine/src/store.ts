@@ -1,0 +1,139 @@
+/**
+ * Where a sync client keeps its copy of each space. Any method may return a
+ * promise. A store whose `get` answers at once, like `localStorage`, has the
+ * rows ready on the first render.
+ */
+export interface SyncStore {
+  /**
+   * The value stored for a space, or undefined if there is none. Return a
+   * copy: the client changes it before it calls `set`.
+   */
+  get(spaceId: string): unknown;
+  /** Stores a value of plain objects, arrays, strings, numbers, booleans and null. */
+  set(spaceId: string, value: unknown): void | Promise<void>;
+  delete(spaceId: string): void | Promise<void>;
+  /** The IDs of the stored spaces. */
+  keys(): string[] | Promise<string[]>;
+  /**
+   * Calls `listener` when a space is changed somewhere else, e.g. in another
+   * tab: with its ID, or without one when any space may have changed.
+   */
+  subscribe?(listener: (spaceId?: string) => void): void;
+}
+
+/**
+ * Keeps each space as JSON under `<name>:sync:<spaceId>` in `localStorage`.
+ * It holds a few MB, and every edit writes the whole space again.
+ */
+export function localStorageStore(name: string): SyncStore {
+  const prefix = `${name}:sync:`;
+  return {
+    get(spaceId) {
+      const raw = localStorage.getItem(prefix + spaceId);
+      if (raw === null) {
+        return undefined;
+      }
+      try {
+        return JSON.parse(raw);
+      } catch {
+        // A broken copy. The client pulls it again.
+        return {};
+      }
+    },
+    set: (spaceId, value) =>
+      localStorage.setItem(prefix + spaceId, JSON.stringify(value)),
+    delete: (spaceId) => localStorage.removeItem(prefix + spaceId),
+    keys() {
+      const spaceIds: string[] = [];
+      for (let index = 0; index < localStorage.length; index++) {
+        const key = localStorage.key(index);
+        if (key?.startsWith(prefix)) {
+          spaceIds.push(key.slice(prefix.length));
+        }
+      }
+      return spaceIds;
+    },
+    subscribe(listener) {
+      // Another tab wrote, or cleared all of local storage (key is null).
+      if (typeof window !== 'undefined') {
+        window.addEventListener('storage', ({ key }: StorageEvent) => {
+          if (key === null) {
+            listener();
+          } else if (key.startsWith(prefix)) {
+            listener(key.slice(prefix.length));
+          }
+        });
+      }
+    },
+  };
+}
+
+/**
+ * Keeps each space in the IndexedDB database `<name>:sync`. It holds far more
+ * than `localStorage` and doesn't block the page while it reads and writes.
+ * Other tabs hear of writes over a `BroadcastChannel` of the same name.
+ */
+export function indexedDBStore(name: string): SyncStore {
+  const database = `${name}:sync`;
+  const table = 'spaces';
+  let opened: Promise<IDBDatabase> | undefined;
+  let channel: BroadcastChannel | undefined;
+
+  function open() {
+    opened ??= new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open(database, 1);
+      request.onupgradeneeded = () => request.result.createObjectStore(table);
+      request.onsuccess = () => {
+        const db = request.result;
+        // Another tab deletes the database, or the browser closes it, e.g.
+        // when site data is cleared: open it again on the next read.
+        db.onversionchange = db.onclose = () => {
+          db.close();
+          opened = undefined;
+        };
+        resolve(db);
+      };
+      request.onerror = () => reject(request.error);
+    }).catch((error: unknown) => {
+      opened = undefined;
+      throw error;
+    });
+    return opened;
+  }
+
+  async function run<T>(
+    mode: IDBTransactionMode,
+    action: (store: IDBObjectStore) => IDBRequest<T>,
+  ): Promise<T> {
+    const db = await open();
+    return new Promise((resolve, reject) => {
+      const transaction = db.transaction(table, mode);
+      const request = action(transaction.objectStore(table));
+      transaction.oncomplete = () => resolve(request.result);
+      transaction.onabort = () => reject(transaction.error);
+    });
+  }
+
+  const broadcast = () =>
+    (channel ??=
+      typeof BroadcastChannel === 'undefined'
+        ? undefined
+        : new BroadcastChannel(database));
+
+  return {
+    get: (spaceId) => run('readonly', (store) => store.get(spaceId)),
+    async set(spaceId, value) {
+      await run('readwrite', (store) => store.put(value, spaceId));
+      broadcast()?.postMessage(spaceId);
+    },
+    async delete(spaceId) {
+      await run('readwrite', (store) => store.delete(spaceId));
+      broadcast()?.postMessage(spaceId);
+    },
+    keys: () =>
+      run('readonly', (store) => store.getAllKeys()) as Promise<string[]>,
+    subscribe(listener) {
+      broadcast()?.addEventListener('message', (event) => listener(event.data));
+    },
+  };
+}

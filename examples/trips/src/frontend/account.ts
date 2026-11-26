@@ -8,11 +8,12 @@ import { trips } from './trips.js';
 import { type User } from '../api/users.js';
 
 /** Removes everything of the user from the device, also what is not sent. */
-function clearDevice() {
-  sync.clear();
+async function clearDevice() {
+  const cleared = sync.clear();
   trips.clear();
   session.clear();
   expired.clear();
+  await cleared;
 }
 
 /** Asks the server who is logged in. */
@@ -21,7 +22,7 @@ async function refreshUser() {
   const previous = session.get();
   if (previous && previous.id !== user.id) {
     // What is on the device belongs to somebody else
-    clearDevice();
+    await clearDevice();
   }
   expired.set(false);
   session.set(user);
@@ -74,5 +75,5 @@ export async function logOut() {
   if (!response.ok) {
     throw new HttpError(response);
   }
-  clearDevice();
+  await clearDevice();
 }
