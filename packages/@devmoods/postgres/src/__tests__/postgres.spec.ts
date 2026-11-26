@@ -1506,6 +1506,57 @@ test('postgres destroys poisoned clients after query_timeout or leaked transacti
   ).resolves.toEqual({ xid: null });
 });
 
+test('postgres.transaction refuses to commit after a caught query_timeout', async () => {
+  await using handle = await createTestPostgres({ max: 1, query_timeout: 50 });
+  const { postgres } = handle;
+
+  await postgres.query('CREATE TABLE posts (id int primary key)');
+
+  // Top-level: catching query_timeout must not queue COMMIT behind the timed-out
+  // statement; the transaction is aborted and the client is destroyed.
+  let tx = null as ReturnType<typeof postgres.getCurrentTransaction>;
+  await expect(
+    postgres.transaction(async () => {
+      tx = postgres.getCurrentTransaction();
+      await postgres.insert('INSERT INTO posts (id) VALUES (1)');
+      try {
+        await postgres.query('SELECT pg_sleep(0.2)');
+      } catch {}
+    }),
+  ).rejects.toSatisfy((error) => {
+    expect(error).toBeInstanceOf(TransactionAbortedError);
+    expect((error as Error).cause).toMatchObject({
+      message: 'Query read timeout',
+    });
+    return true;
+  });
+  expect(tx?.isCommitted).toEqual(false);
+  expect(tx?.isRolledBack).toEqual(true);
+  expect(await postgres.all('SELECT * FROM posts')).toEqual([]);
+
+  // Nested: catching query_timeout inside a nested transaction also aborts
+  // instead of releasing the savepoint or committing.
+  await expect(
+    postgres.transaction(async () => {
+      await postgres.insert('INSERT INTO posts (id) VALUES (2)');
+      try {
+        await postgres.transaction(async () => {
+          try {
+            await postgres.query('SELECT pg_sleep(0.2)');
+          } catch {}
+          // Second non-Postgres error must not overwrite the first brokenError
+          try {
+            await postgres.query('SELECT pg_sleep(0.2)');
+          } catch {}
+        });
+      } catch (error) {
+        expect(error).toBeInstanceOf(TransactionAbortedError);
+      }
+    }),
+  ).rejects.toBeInstanceOf(TransactionAbortedError);
+  expect(await postgres.all('SELECT * FROM posts')).toEqual([]);
+});
+
 test('postgres.transaction handles BEGIN failure, COMMIT failure, and aborted nested transaction', async () => {
   await using handle = await createTestPostgres({ max: 1 });
   const { postgres } = handle;

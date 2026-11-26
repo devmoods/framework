@@ -117,6 +117,7 @@ export class Connection {
    * the connection state out of sync.
    */
   isBroken = false;
+  brokenError: unknown = null;
 
   constructor(client: PoolClient, options: ConnectionOptions) {
     this.client = client;
@@ -155,6 +156,9 @@ export class Connection {
     } catch (error: any) {
       const mappedError = mapPostgresError(error);
       if (!(mappedError instanceof PostgresError)) {
+        if (!this.isBroken) {
+          this.brokenError = mappedError;
+        }
         this.isBroken = true;
       }
       throw mappedError;
@@ -548,10 +552,19 @@ export function createPostgres({
       try {
         const result = await callback();
         await txConnection.waitForIdle();
+        if (txConnection.isBroken) {
+          throw new TransactionAbortedError(
+            'The transaction was rolled back instead of committed, because its connection failed during a query.',
+            { cause: txConnection.brokenError },
+          );
+        }
         isReleasing = true;
         await txConnection.releaseSavepoint(savepointName);
         return result;
       } catch (error) {
+        if (txConnection.isBroken && error instanceof TransactionAbortedError) {
+          throw error;
+        }
         const originalError =
           isReleasing &&
           error instanceof PostgresError &&
@@ -610,6 +623,19 @@ export function createPostgres({
       const result = await transactionStorage.run(txContext, async () => {
         return await callback();
       });
+
+      if (txConnection.isBroken) {
+        // A client-side failure (e.g. query_timeout) may leave the failed
+        // statement still running on the server. Refuse to COMMIT so it can
+        // never be committed behind our back, and destroy the connection.
+        isFinished = true;
+        destroyClient = true;
+        markRolledBack();
+        throw new TransactionAbortedError(
+          'The transaction was rolled back instead of committed, because its connection failed during a query.',
+          { cause: txConnection.brokenError },
+        );
+      }
 
       isCommitting = true;
       const { command } = await txConnection.runFinalQuery('COMMIT');

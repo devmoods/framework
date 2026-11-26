@@ -59,6 +59,11 @@ export async function setupTestTemplate(
 
   try {
     await admin.query(sql`CREATE DATABASE ${sql.identifier(templateDbName)}`);
+    if (migrateTestDb) {
+      // Tests without isolation (e.g. SSR pages making parallel requests) use
+      // the database in POSTGRES_URL, so it needs the migrations too.
+      await migrate(admin);
+    }
 
     // The databases live on the same server as the admin connection.
     const baseUrl = config.POSTGRES_URL || 'postgresql://localhost:5432';
