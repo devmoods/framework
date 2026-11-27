@@ -104,6 +104,22 @@ export interface ErrorHandlerOptions {
   onError?: (error: Error) => void;
 }
 
+function isClientHttpError(
+  error: unknown,
+): error is Error & { status: number; expose: true } {
+  if (!(error instanceof Error)) {
+    return false;
+  }
+  const candidate = error as Error & { status?: unknown; expose?: unknown };
+  return (
+    candidate.expose === true &&
+    typeof candidate.status === 'number' &&
+    Number.isInteger(candidate.status) &&
+    candidate.status >= 400 &&
+    candidate.status < 500
+  );
+}
+
 function convertToAPIError(error: Error) {
   if (error instanceof IntegrityError) {
     return Conflict(error.message, { cause: error });
@@ -114,6 +130,9 @@ function convertToAPIError(error: Error) {
   if (error instanceof InvalidToken) {
     return Unauthorized(error.message, { cause: error });
   }
+  if (isClientHttpError(error)) {
+    return makeError(error.status, error.message, undefined, { cause: error });
+  }
   return error;
 }
 
@@ -122,9 +141,13 @@ function _errorHandler({ onError }: ErrorHandlerOptions) {
     err: Error | ApiError,
     req: Request,
     res: Response,
-    next: NextFunction, // oxlint-disable-line @typescript-eslint/no-unused-vars
+    next: NextFunction,
   ) => {
     onError?.(err);
+
+    if (res.headersSent) {
+      return next(err);
+    }
 
     const apiError = convertToAPIError(err);
     const problem = mapToProblem(apiError);
@@ -139,9 +162,10 @@ export function errorHandler({ onError }: ErrorHandlerOptions = {}) {
   const logger = getLogger();
 
   const _defaultErrorHandler = (error: Error) => {
-    if (error instanceof ApiError && getErrorStatus(error) < 500) {
-      logger.warn(`${error.status}: ${error.message}`, {
-        reason: error.payload,
+    const apiError = convertToAPIError(error);
+    if (apiError instanceof ApiError && getErrorStatus(apiError) < 500) {
+      logger.warn(`${apiError.status}: ${apiError.message}`, {
+        reason: apiError.payload,
       });
     } else {
       logger.error(error);

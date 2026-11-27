@@ -23,7 +23,7 @@ const require = createRequire(import.meta.url);
  * app shared with `tailscale serve` is not met with "Blocked request".
  */
 export function getAllowedHosts(cwd = process.cwd()) {
-  const parts = cwd.split(path.sep);
+  const parts = cwd.replace(/[\\/]+$/, '').split(path.sep);
   const worktrees = parts.lastIndexOf('.worktrees');
   const project =
     worktrees > 0 && worktrees === parts.length - 2

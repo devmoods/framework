@@ -99,3 +99,50 @@ test('writeChunk(): drops oldest chunks when queue exceeds maxQueue', () => {
   expect(state.queue).toEqual(['chunk3', 'chunk4', 'chunk5']);
   expect(state.queue.length).toBe(3);
 });
+
+test('writeChunk(): ignores closed streams, respects maxQueue <= 0, and cleans up on close', () => {
+  const writes: string[] = [];
+  const writable = new Writable({
+    write(chunk, _encoding, callback) {
+      writes.push(chunk.toString());
+      callback();
+    },
+  });
+  writable.write = () => false;
+
+  const zeroState: ClientState = { draining: false, queue: [], maxQueue: 0 };
+  writeChunk(writable, 'first', zeroState);
+  writeChunk(writable, 'dropped', zeroState);
+  expect(zeroState.draining).toBe(true);
+  expect(zeroState.queue).toEqual([]);
+
+  // Emitting close clears queued chunks and resets draining state
+  const state: ClientState = { draining: false, queue: [], maxQueue: 5 };
+  writeChunk(writable, 'a', state);
+  writeChunk(writable, 'b', state);
+  expect(state.queue).toEqual(['b']);
+  writable.emit('close');
+  expect(state.draining).toBe(false);
+  expect(state.queue).toEqual([]);
+
+  // Destroying mid-flush stops draining cleanly
+  const midFlushState: ClientState = {
+    draining: false,
+    queue: [],
+    maxQueue: 5,
+  };
+  writeChunk(writable, 'x', midFlushState);
+  writeChunk(writable, 'y', midFlushState);
+  Object.defineProperty(writable, 'destroyed', {
+    value: true,
+    configurable: true,
+  });
+  writable.emit('drain');
+  expect(midFlushState.draining).toBe(false);
+  expect(midFlushState.queue).toEqual([]);
+
+  // Already destroyed stream ignores writes
+  const writeSpy = vi.spyOn(writable, 'write');
+  writeChunk(writable, 'after-destroy', midFlushState);
+  expect(writeSpy).not.toHaveBeenCalled();
+});

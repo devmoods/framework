@@ -28,6 +28,10 @@ test('CLI.wrap', async () => {
       throw new Error('test');
     })();
 
+    await cli.wrap(() => {
+      throw 'string error';
+    })();
+
     expect(process.exitCode).toBe(1);
   } finally {
     process.exitCode = exitCode;

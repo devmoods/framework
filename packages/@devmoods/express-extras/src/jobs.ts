@@ -88,19 +88,29 @@ export function createJobs<
       options,
       async delay(args?: Arguments) {
         const jid = randomUUID();
+        const queue = options.queue ?? queues[0];
+        if (!queue) {
+          throw new Error(`Job "${jobName}" requires a queue`);
+        }
         try {
           await jobBackend.enqueue({
+            ...options,
             jid,
             jobName,
             args,
-            queue: options.queue ?? queues[0],
-            ...options,
+            queue,
           });
         } catch (error: any) {
+          let serializedArgs: string | undefined;
+          try {
+            serializedArgs = JSON.stringify(args);
+          } catch {
+            serializedArgs = '[unserializable]';
+          }
           logger.error(error, 'failed to create job', {
             jobId: jid,
             jobName,
-            args: JSON.stringify(args),
+            args: serializedArgs,
           });
           throw error;
         }

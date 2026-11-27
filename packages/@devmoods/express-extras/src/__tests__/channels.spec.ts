@@ -37,6 +37,8 @@ test('createEventStream client close', async () => {
   ).rejects.toThrow(ValidationError);
 
   const app = express();
+  const { withRequestContext } = await import('../context.js');
+  app.use(withRequestContext());
   app.use('/', eventStream.sse({ channels: () => ['test'] }));
 
   const client = await createTestClient(app);
@@ -134,6 +136,8 @@ test('createEventStream heartbeat', async () => {
   });
 
   const app = express();
+  const { withRequestContext } = await import('../context.js');
+  app.use(withRequestContext());
   app.use('/', eventStream.sse({ channels: () => ['test'] }));
 
   const client = await createTestClient(app);
@@ -483,6 +487,79 @@ test('createEventStream keeps streaming after a schema throws', async () => {
   });
   expect(error).toHaveBeenCalledExactlyOnceWith(failure);
   await eventStream.close();
+});
+
+test('createEventStream buffers messages arriving during subscribe until headers are written and strips newlines from id', async () => {
+  const order: string[] = [];
+  const backend: EventStreamBackend = {
+    publish: vi.fn(),
+    createSubscriber: async () => ({
+      subscribe: async (_channels, listener) => {
+        // Message arrives while subscribe() is still running, before writeHead()
+        listener(
+          JSON.stringify({ id: '1\nevent: forged\ndata: evil', type: 'A' }),
+        );
+      },
+      close: vi.fn(),
+    }),
+  };
+
+  const eventStream = createEventStream(backend, {
+    schema: type({ id: 'string', type: "'A'" }),
+  });
+  const handler = eventStream.sse({ channels: () => ['test'] });
+  const { request, response } = createMockStream();
+  response.writeHead.mockImplementation(() => {
+    order.push('writeHead');
+  });
+  response.write.mockImplementation((chunk: string) => {
+    order.push(chunk);
+    return true;
+  });
+
+  await handler(request as any, response as any, vi.fn());
+  await vi.waitFor(() => {
+    expect(order).toEqual([
+      'writeHead',
+      'retry: 10000\n',
+      'id: 1event: forgeddata: evil\nevent: data\ndata: {"id":"1\\nevent: forged\\ndata: evil","type":"A"}\n\n',
+    ]);
+  });
+
+  // Cleanup still works if req.socket became null before close
+  (request as any).socket = null;
+  await eventStream.close();
+});
+
+test('createEventStream drops queued messages if client disconnects before ready', async () => {
+  const finishSubscribe = Promise.withResolvers<void>();
+  let deliver!: (msg: string) => void;
+  const backend: EventStreamBackend = {
+    publish: vi.fn(),
+    createSubscriber: async () => ({
+      subscribe: async (_channels, listener) => {
+        deliver = listener;
+        await finishSubscribe.promise;
+      },
+      close: vi.fn(),
+    }),
+  };
+  const eventStream = createEventStream(backend, {
+    schema: type({ type: "'A'" }),
+  });
+  const handler = eventStream.sse({ channels: () => ['test'] });
+  const { request, response } = createMockStream();
+
+  const handling = handler(request as any, response as any, vi.fn());
+  await vi.waitFor(() => expect(deliver).toBeTypeOf('function'));
+  deliver(JSON.stringify({ type: 'A' }));
+  request.emit('aborted');
+  finishSubscribe.resolve();
+  await handling;
+  await delay(10);
+
+  expect(response.writeHead).not.toHaveBeenCalled();
+  expect(response.write).not.toHaveBeenCalled();
 });
 
 const dataEvents = (response: { write: ReturnType<typeof vi.fn> }) =>

@@ -29,7 +29,7 @@ for _, source in ipairs({KEYS[2], KEYS[3]}) do
   local due = redis.call('ZRANGEBYSCORE', source, '-inf', ARGV[1], 'LIMIT', 0, 100)
   for _, job in ipairs(due) do
     if redis.call('ZREM', source, job) == 1 then
-      redis.call('ZADD', KEYS[1], cjson.decode(job).priority or 0, job)
+      redis.call('ZADD', KEYS[1], tonumber(cjson.decode(job).priority) or 0, job)
     end
   end
 end
@@ -69,6 +69,20 @@ export class RedisJobBackend implements JobBackend {
   private options: RedisJobBackendOptions;
 
   constructor(redis: RedisClient, options: RedisJobBackendOptions = {}) {
+    if (
+      options.leaseMs !== undefined &&
+      (!Number.isFinite(options.leaseMs) || options.leaseMs <= 0)
+    ) {
+      throw new RangeError('leaseMs must be a positive finite number');
+    }
+    if (
+      options.stopTimeoutMs !== undefined &&
+      (!Number.isFinite(options.stopTimeoutMs) || options.stopTimeoutMs < 0)
+    ) {
+      throw new RangeError(
+        'stopTimeoutMs must be a non-negative finite number',
+      );
+    }
     this.redis = redis;
     this.options = options;
   }
@@ -108,7 +122,9 @@ export class RedisJobBackend implements JobBackend {
     );
   }
 
-  private async claim(queue: string): Promise<RedisJob | null> {
+  private async claim(
+    queue: string,
+  ): Promise<{ job: RedisJob; raw: string } | null> {
     const now = Date.now();
     const value = await this.redis.eval(claimScript, {
       keys: [
@@ -118,10 +134,19 @@ export class RedisJobBackend implements JobBackend {
       ],
       arguments: [String(now), String(now + this.leaseMs)],
     });
-    return value == null ? null : (JSON.parse(String(value)) as RedisJob);
+    if (value == null) {
+      return null;
+    }
+    const raw = String(value);
+    return { job: JSON.parse(raw) as RedisJob, raw };
   }
 
-  private async finish(job: RedisJob, next?: RedisJob, failed = false) {
+  private async finish(
+    raw: string,
+    queue: string,
+    next?: RedisJob,
+    failed = false,
+  ) {
     const nextValue = next ? JSON.stringify(next) : '';
     const score = next
       ? failed
@@ -130,10 +155,10 @@ export class RedisJobBackend implements JobBackend {
       : 0;
     await this.redis.eval(finishScript, {
       keys: [
-        this.key(job.queue, 'processing'),
-        this.key(job.queue, failed ? 'failed' : 'scheduled'),
+        this.key(queue, 'processing'),
+        this.key(queue, failed ? 'failed' : 'scheduled'),
       ],
-      arguments: [JSON.stringify(job), nextValue, String(score)],
+      arguments: [raw, nextValue, String(score)],
     });
   }
 
@@ -152,6 +177,7 @@ export class RedisJobBackend implements JobBackend {
     );
     let running = false;
     let loop: Promise<void> | undefined;
+    let loopId = 0;
     let wake: (() => void) | undefined;
     let queueIndex = 0;
     const onStop = new Set<() => void>();
@@ -181,9 +207,14 @@ export class RedisJobBackend implements JobBackend {
 
     const claim = (queue: string) => answer(this.claim(queue));
 
-    const finish = async (job: RedisJob, next?: RedisJob, failed?: boolean) => {
+    const finish = async (
+      raw: string,
+      job: RedisJob,
+      next?: RedisJob,
+      failed?: boolean,
+    ) => {
       try {
-        await answer(this.finish(job, next, failed));
+        await answer(this.finish(raw, job.queue, next, failed));
       } catch (error) {
         if (!(error instanceof NoAnswerError)) {
           throw error;
@@ -207,7 +238,7 @@ export class RedisJobBackend implements JobBackend {
         };
       });
 
-    const processJob = async (job: RedisJob) => {
+    const processJob = async ({ job, raw }: { job: RedisJob; raw: string }) => {
       const registered = availableJobs.get(job.jobName);
       const timer = startTimer();
       const heartbeat = setInterval(() => {
@@ -216,7 +247,7 @@ export class RedisJobBackend implements JobBackend {
             this.key(job.queue, 'processing'),
             {
               score: Date.now() + this.leaseMs,
-              value: JSON.stringify(job),
+              value: raw,
             },
             { condition: 'XX' },
           )
@@ -231,7 +262,7 @@ export class RedisJobBackend implements JobBackend {
           setRequestContext(JOB_ID_CONTEXT_KEY, job.jid);
           await registered.execute(job.args, jobContext ?? {});
         });
-        await finish(job);
+        await finish(raw, job);
         logger.info('job succeeded', {
           jobName: job.jobName,
           jobId: job.jid,
@@ -242,9 +273,12 @@ export class RedisJobBackend implements JobBackend {
           jobName: job.jobName,
           jobId: job.jid,
         });
-        const next = { ...job, attempt: job.attempt + 1 };
-        const failed = next.attempt > (job.retry ?? 25) || !registered;
-        await finish(job, next, failed);
+        // Re-parse from raw so mutations to `job.args` during a failed run do
+        // not corrupt the payload of subsequent retries.
+        const originalJob = JSON.parse(raw) as RedisJob;
+        const next = { ...originalJob, attempt: originalJob.attempt + 1 };
+        const failed = next.attempt > (originalJob.retry ?? 25) || !registered;
+        await finish(raw, originalJob, next, failed);
       } finally {
         clearInterval(heartbeat);
       }
@@ -255,29 +289,44 @@ export class RedisJobBackend implements JobBackend {
         if (running) {
           return;
         }
+        if (loop) {
+          await loop;
+          /* v8 ignore next 3 -- @preserve */
+          if (running) {
+            return;
+          }
+        }
         running = true;
         logger.info('redis job worker started', { queues });
+        const runId = ++loopId;
         loop = (async () => {
-          while (running) {
-            try {
-              let found = false;
-              for (let i = 0; i < queues.length && running; i++) {
-                const queue = queues[queueIndex++ % queues.length];
-                const job = await claim(queue);
-                if (job) {
-                  found = true;
-                  await processJob(job);
-                  break;
+          try {
+            while (running) {
+              try {
+                let found = false;
+                for (let i = 0; i < queues.length && running; i++) {
+                  const queue = queues[queueIndex++ % queues.length];
+                  const claimed = await claim(queue);
+                  if (claimed) {
+                    found = true;
+                    await processJob(claimed);
+                    break;
+                  }
+                }
+                if (!found && running) {
+                  await wait();
+                }
+              } catch (error) {
+                logger.error(error as Error, 'redis job worker error');
+                if (running) {
+                  await wait();
                 }
               }
-              if (!found && running) {
-                await wait();
-              }
-            } catch (error) {
-              logger.error(error as Error, 'redis job worker error');
-              if (running) {
-                await wait();
-              }
+            }
+          } finally {
+            /* v8 ignore next 3 -- @preserve */
+            if (loopId === runId) {
+              loop = undefined;
             }
           }
         })();

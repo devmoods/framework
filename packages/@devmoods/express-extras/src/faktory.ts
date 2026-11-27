@@ -48,9 +48,9 @@ export class FaktoryJobBackend implements JobBackend {
     try {
       client = await faktory.connect();
       const job = client.job(jobName, args);
+      Object.assign(job, options);
       job.jid = jid;
       job.queue = queue;
-      Object.assign(job, options);
       await job.push();
     } catch (error) {
       enqueueError = error;
@@ -94,7 +94,7 @@ export async function createFaktoryWorker<GlobalContext>({
 }: FaktoryWorkerOptions<GlobalContext>) {
   const faktory = createFactory();
   const filter = (j: unknown): j is Job =>
-    !!Object.prototype.hasOwnProperty.call(j, '$job');
+    j != null && Object.prototype.hasOwnProperty.call(j, '$job');
   const availableJobs = jobs.filter(filter);
 
   for (const job of availableJobs) {
@@ -107,9 +107,11 @@ export async function createFaktoryWorker<GlobalContext>({
   const onSignal = async (signal: string) => {
     logger.info('faktory worker received signal', { signal });
   };
-  for (const signal of ['SIGTERM', 'SIGINT']) {
+  const signals = ['SIGTERM', 'SIGINT'] as const;
+  for (const signal of signals) {
     process.once(signal, onSignal);
   }
+  let middlewareRegistered = false;
   /* c8 ignore end */
 
   return {
@@ -119,20 +121,23 @@ export async function createFaktoryWorker<GlobalContext>({
           queues,
           availableJobs: availableJobs.map((j) => j.jobName),
         });
-        faktory.use(async (ctx, next) => {
-          const jobId = ctx.job.jid;
-          const timer = startTimer();
-          logger.info('job started', { jobName: ctx.job.jobtype, jobId });
-          await requestContext.run(new Map(), async () => {
-            setRequestContext(JOB_ID_CONTEXT_KEY, jobId);
-            await next();
+        if (!middlewareRegistered) {
+          faktory.use(async (ctx, next) => {
+            const jobId = ctx.job.jid;
+            const timer = startTimer();
+            logger.info('job started', { jobName: ctx.job.jobtype, jobId });
+            await requestContext.run(new Map(), async () => {
+              setRequestContext(JOB_ID_CONTEXT_KEY, jobId);
+              await next();
+            });
+            logger.info('job succeeded', {
+              jobName: ctx.job.jobtype,
+              jobId,
+              duration: timer.getDuration(),
+            });
           });
-          logger.info('job succeeded', {
-            jobName: ctx.job.jobtype,
-            jobId,
-            duration: timer.getDuration(),
-          });
-        });
+          middlewareRegistered = true;
+        }
         await faktory.work({ queues, ...workerOptions });
       } catch (error: any) {
         logger.error(error);
@@ -140,6 +145,9 @@ export async function createFaktoryWorker<GlobalContext>({
       }
     },
     async stop() {
+      for (const signal of signals) {
+        process.off(signal, onSignal);
+      }
       return faktory.stop();
     },
   };

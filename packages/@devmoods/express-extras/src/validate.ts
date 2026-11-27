@@ -122,6 +122,24 @@ export interface ValidationSpec<
   successStatus?: number;
 }
 
+function formatIssuePath(
+  path: StandardSchemaV1.Issue['path'] | string,
+): string {
+  if (typeof path === 'string') {
+    return path || '/';
+  }
+  if (!Array.isArray(path) || path.length === 0) {
+    return '/';
+  }
+  return path
+    .map((segment) =>
+      typeof segment === 'object' && segment !== null && 'key' in segment
+        ? String(segment.key)
+        : String(segment),
+    )
+    .join('.');
+}
+
 export async function validateSchema(
   data: unknown,
   schema: StandardSchemaV1,
@@ -134,21 +152,24 @@ export async function validateSchema(
       throw error;
     }
 
+    const errors: ValidationErrors = {};
+    for (const issue of error.issues) {
+      const key = formatIssuePath(issue.path);
+      if (Object.hasOwn(errors, key)) {
+        errors[key].push(issue.message);
+      } else {
+        Object.defineProperty(errors, key, {
+          value: [issue.message],
+          enumerable: true,
+          writable: true,
+          configurable: true,
+        });
+      }
+    }
+
     return {
       isValid: false,
-      /* v8 ignore start -- @preserve */
-      errors: error.issues
-        .map((issue) => [String(issue.path ?? '/'), issue.message])
-        .reduce<{ [key: string]: any[] }>((result, item) => {
-          const [key, value] = item;
-          if (Array.isArray(result[key])) {
-            result[key].push(value);
-          } else {
-            result[key] = [value];
-          }
-          return result;
-        }, {}),
-      /* v8 ignore end -- @preserve */
+      errors,
     };
   }
 
@@ -186,15 +207,10 @@ export function validateStandardSchema(
         // @ts-expect-error custom value
         req.__successStatus = extraMetadata.successStatus;
       }
-      for (const [key, schema] of Object.entries(schemas)) {
-        if (key === 'response') {
-          continue;
-        }
+      for (const key of ['params', 'query', 'body'] as const) {
+        const schema = schemas[key];
         if (schema) {
-          const result = await validateSchema(
-            req[key as keyof typeof req],
-            schema,
-          );
+          const result = await validateSchema(req[key], schema);
           if (!result.isValid) {
             return next(BadRequest({ [key]: result.errors }));
           }
@@ -298,16 +314,18 @@ function toOutputJsonSchema<Input>(
   }
 }
 
-function transformAjvErrors(errors: ErrorObject[] | null | undefined) {
+function transformAjvErrors(
+  errors: ErrorObject[] | null | undefined,
+): StandardSchemaV1.Issue[] {
   /* v8 ignore next -- @preserve */
   if (errors == null) {
-    return {};
+    return [];
   }
 
   return errors.map((error) => {
     const { instancePath, keyword } = error;
     const property = instancePath || '/';
-    return { path: property, message: keyword } as const;
+    return { path: [property], message: keyword };
   });
 }
 

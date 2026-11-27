@@ -250,11 +250,25 @@ test('morph schemas do not crash route registration', async () => {
 });
 
 test('schemas that cannot be converted to JSON Schema get empty metadata', () => {
+  const brokenOutputSchema = {
+    '~standard': {
+      version: 1 as const,
+      vendor: 'broken',
+      validate: (value: unknown) => ({ value }),
+      jsonSchema: {
+        output: () => {
+          throw new Error('cannot serialize output');
+        },
+      },
+    },
+  };
   const middleware = validateStandardSchema({
     query: type({ limit: 'bigint' }),
+    response: brokenOutputSchema,
   });
 
   expect(middleware.metadata.querySchema).toEqual({});
+  expect(middleware.metadata.responseSchema).toEqual({});
 });
 
 test('response schemas document the output side of morphs', () => {
@@ -281,4 +295,42 @@ test('response schemas document the output side of morphs', () => {
       response: jsonSchema({ type: 'object', properties: {} }),
     }).metadata.responseSchema,
   ).toEqual({ type: 'object', properties: {} });
+});
+
+test('validateSchema formats Standard Schema PathSegment objects, empty paths, and __proto__ keys safely', async () => {
+  const customSchema = {
+    '~standard': {
+      version: 1 as const,
+      vendor: 'custom',
+      validate: () => ({
+        issues: [
+          {
+            path: [{ key: 'user' }, { key: 'email' }],
+            message: 'invalid email',
+          },
+          { path: [{ key: 'user' }, { key: 'email' }], message: 'too short' },
+          { path: ['items', 0], message: 'bad item' },
+          { path: [], message: 'root error' },
+          { path: undefined, message: 'missing path' },
+          { path: '' as any, message: 'empty string path' },
+          { path: [{ key: '__proto__' }], message: 'proto error' },
+        ],
+      }),
+    },
+  };
+
+  const result = await validateSchema({}, customSchema);
+  expect(result.isValid).toBe(false);
+  if (!result.isValid) {
+    expect(result.errors['user.email']).toEqual(['invalid email', 'too short']);
+    expect(result.errors['items.0']).toEqual(['bad item']);
+    expect(result.errors['/']).toEqual([
+      'root error',
+      'missing path',
+      'empty string path',
+    ]);
+    expect(Object.hasOwn(result.errors, '__proto__')).toBe(true);
+    expect(result.errors['__proto__']).toEqual(['proto error']);
+    expect(Object.getPrototypeOf(result.errors)).toBe(Object.prototype);
+  }
 });

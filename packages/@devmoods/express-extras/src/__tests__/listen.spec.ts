@@ -535,3 +535,48 @@ test('stoppable.inspect() with inflight request', async () => {
   await delay(0);
   expect(ctl.inspect()).toEqual({ sockets: 5, requests: 5 });
 });
+
+test('stoppable does not leak closed sockets when a handler finishes after disconnect', async () => {
+  let finishResponse!: () => void;
+  const server = http.createServer((_req, res) => {
+    finishResponse = () => res.end('late');
+  });
+  const ctl = stoppable(server, 50);
+  await ctl.start();
+
+  const controller = new AbortController();
+  const req = fetch(`http://localhost:${ctl.port}`, {
+    signal: controller.signal,
+  });
+  await vi.waitFor(() => expect(finishResponse).toBeTypeOf('function'));
+  controller.abort();
+  await expect(req).rejects.toThrow();
+  await vi.waitFor(() =>
+    expect(ctl.inspect()).toEqual({ sockets: 0, requests: 0 }),
+  );
+
+  // Finishing after socket close must not re-insert the dead socket
+  finishResponse();
+  await delay(10);
+  expect(ctl.inspect()).toEqual({ sockets: 0, requests: 0 });
+
+  // Stopping gracefully clears the destroy timer and allows clean restart
+  expect(await ctl.stop()).toBe(true);
+  await ctl.start();
+  await delay(80);
+  finishResponse = undefined as any;
+  const req2 = fetch(`http://localhost:${ctl.port}`, {
+    headers: { connection: 'close' },
+  });
+  await vi.waitFor(() => expect(finishResponse).toBeTypeOf('function'));
+  finishResponse();
+  await expect(req2).resolves.toMatchResponse(200);
+  expect(await ctl.stop()).toBe(true);
+});
+
+test('createExpressServer respects explicit trustProxy: false even if app had trust proxy enabled', () => {
+  const app = express();
+  app.set('trust proxy', true);
+  createExpressServer(app, { trustProxy: false });
+  expect(app.get('trust proxy')).toBe(false);
+});

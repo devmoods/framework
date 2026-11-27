@@ -115,6 +115,28 @@ test.each(acceptTypes)('auth/google', async (accept) => {
     }),
   );
 
+  // Substring match must not satisfy required scopes
+  response = await client.get(
+    '/auth/google/callback?code=123&scope=notemail notopenid notprofile&state=456',
+  );
+  await expect(response).toMatchResponse(
+    400,
+    expect.objectContaining({
+      reason: 'Missing required scopes: openid, email, profile',
+    }),
+  );
+
+  // Full Google OAuth scope URIs are accepted
+  response = await client.get(
+    '/auth/google/callback?code=123&scope=https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/userinfo.profile openid&state=456',
+  );
+  await expect(response).toMatchResponse(
+    401,
+    expect.objectContaining({
+      detail: 'Invalid state',
+    }),
+  );
+
   response = await client.get(
     '/auth/google/callback?code=123&scope=email openid profile&state=456',
   );

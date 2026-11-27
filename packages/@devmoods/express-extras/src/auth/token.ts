@@ -10,6 +10,13 @@ import { type ValidationSchema } from '../validate.js';
 
 const ACCESS_TOKEN_COOKIE_NAME = 'access_token';
 
+export function getJwtSecret(secret = config.AUTH_JWT_SECRET) {
+  if (!secret) {
+    throw new Error('AUTH_JWT_SECRET is not set');
+  }
+  return secret;
+}
+
 export const tokenSchema: ValidationSchema = {
   type: 'string',
   minLength: 6,
@@ -39,7 +46,7 @@ export async function createAccessToken(
   secret = config.AUTH_JWT_SECRET,
 ) {
   const expiresIn = config.AUTH_TOKEN_EXPIRES;
-  const secretKey = new TextEncoder().encode(secret);
+  const secretKey = new TextEncoder().encode(getJwtSecret(secret));
 
   const token = await new SignJWT({ jti: randomUUID(), v: version, ...payload })
     .setProtectedHeader({ alg: 'HS256' })
@@ -57,9 +64,12 @@ export async function decodeAccessToken(
   token: string,
   secret = config.AUTH_JWT_SECRET,
 ) {
+  const resolvedSecret = getJwtSecret(secret);
   try {
-    const secretKey = new TextEncoder().encode(secret);
-    const { payload } = await jwtVerify(token.trim(), secretKey);
+    const secretKey = new TextEncoder().encode(resolvedSecret);
+    const { payload } = await jwtVerify(token.trim(), secretKey, {
+      algorithms: ['HS256'],
+    });
     return { ...payload };
   } catch (error: any) {
     throw new InvalidToken(`Failed to decode auth token: ${error.message}`, {
@@ -73,29 +83,25 @@ export async function decodeAccessToken(
  * of `req`.
  */
 export function parseAuthorizationHeader(req: Request): string | null {
-  if (!req.headers.authorization) {
+  const header = req.headers.authorization?.trim();
+  if (!header) {
     return null;
   }
 
-  const [type, token] = req.headers.authorization
-    .split(' ')
-    .map((s) => s.trim());
+  const parts = header.split(/\s+/);
+  if (parts.length === 1) {
+    if (parts[0].toLowerCase() === 'bearer') {
+      return null;
+    }
+    return parts[0];
+  }
 
-  if (token && type !== 'Bearer') {
+  const [type, ...rest] = parts;
+  if (type !== 'Bearer') {
     throw new InvalidToken('Only Bearer type supported in jwt()');
   }
 
-  // No token given, this is not necessarilly an error case
-  if (!token) {
-    /* v8 ignore next -- @preserve */
-    if (type) {
-      return type;
-    }
-    /* v8 ignore next -- @preserve */
-    return null;
-  }
-
-  return token;
+  return rest.join(' ');
 }
 
 /**
@@ -115,8 +121,9 @@ export function extractAccessTokenFromRequest<T extends Request>(
     return authorizationHeader;
   }
 
-  if (req.cookies && ACCESS_TOKEN_COOKIE_NAME in req.cookies) {
-    return req.cookies[ACCESS_TOKEN_COOKIE_NAME];
+  const cookie = req.cookies?.[ACCESS_TOKEN_COOKIE_NAME];
+  if (typeof cookie === 'string' && cookie.length > 0) {
+    return cookie;
   }
 
   return null;
@@ -135,8 +142,9 @@ export function setAccessTokenCookie(
   const sameSite = config.AUTH_COOKIE_SAME_SITE as 'strict' | 'lax' | 'none';
 
   if (token == null) {
-    res.cookie(ACCESS_TOKEN_COOKIE_NAME, randomUUID(), {
-      expires: new Date(1970, 0, 1),
+    res.cookie(ACCESS_TOKEN_COOKIE_NAME, '', {
+      expires: new Date(0),
+      httpOnly: true,
       sameSite,
       secure: process.env.NODE_ENV === 'production',
     });

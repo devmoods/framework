@@ -63,3 +63,43 @@ test('close rejects server close errors', async () => {
 
   await expect(client.close()).rejects.toThrow('Server is not running');
 });
+
+test('preserves explicit Cookie headers and merges with cookieJar', async () => {
+  const server = createServer((req, res) => {
+    if (req.url === '/set') {
+      res.setHeader('set-cookie', ['jar=1; Path=/', 'jar=2; Path=/']);
+    }
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ cookie: req.headers.cookie ?? null }));
+  });
+
+  await using client = await createTestClient(server);
+
+  // Empty jar sends no Cookie header
+  await expect(client.get('/')).resolves.toMatchResponse(200, { cookie: null });
+
+  // Explicit Cookie header is preserved when jar is empty
+  await expect(
+    client.get('/', { headers: { Cookie: 'explicit=yes' } }),
+  ).resolves.toMatchResponse(200, { cookie: 'explicit=yes' });
+
+  // Multiple Set-Cookie headers apply in order, and explicit Cookie merges with jar
+  await client.get('/set');
+  await expect(client.get('/')).resolves.toMatchResponse(200, {
+    cookie: 'jar=2',
+  });
+  await expect(
+    client.get('/', { headers: { Cookie: 'extra=3' } }),
+  ).resolves.toMatchResponse(200, { cookie: 'jar=2; extra=3' });
+});
+
+test('createTestClient rejects when server.listen emits an error', async () => {
+  const listenError = new Error('listen failed');
+  const server = createServer();
+  vi.spyOn(server, 'listen').mockImplementation((() => {
+    queueMicrotask(() => server.emit('error', listenError));
+    return server;
+  }) as any);
+
+  await expect(createTestClient(server)).rejects.toBe(listenError);
+});

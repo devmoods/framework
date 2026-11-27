@@ -6,6 +6,26 @@ import { type LoggerAdapter } from '@devmoods/observability';
 
 export type LoggerContext = Record<string, any>;
 
+function safeJsonStringify(value: unknown): string {
+  const ancestors: object[] = [];
+  return JSON.stringify(value, function (_key, current) {
+    if (typeof current === 'bigint') {
+      return current.toString();
+    }
+    if (typeof current !== 'object' || current === null) {
+      return current;
+    }
+    while (ancestors.length > 0 && ancestors.at(-1) !== this) {
+      ancestors.pop();
+    }
+    if (ancestors.includes(current)) {
+      return '[Circular]';
+    }
+    ancestors.push(current);
+    return current;
+  });
+}
+
 export class JsonStreamAdapter implements LoggerAdapter {
   #stream: Writable;
   constructor(stream: Writable) {
@@ -14,7 +34,7 @@ export class JsonStreamAdapter implements LoggerAdapter {
   // oxlint-disable-next-line @typescript-eslint/no-unused-vars
   captureError(error: Error, attributes?: Record<string, any>) {}
   write(log: Record<string, any>) {
-    const chunk = `${JSON.stringify(log)}\n`;
+    const chunk = `${safeJsonStringify(log)}\n`;
     return this.#stream.write(chunk);
   }
 }
@@ -71,14 +91,13 @@ const nameArgIndex = process.argv.indexOf('--name');
 const app = nameArgIndex > -1 ? process.argv.at(nameArgIndex + 1) : undefined;
 const hostname = os.hostname();
 const pid = process.pid;
-const env = process.env.NODE_ENV;
 
 function baseContext() {
   const globalContext: Record<string, any> = {
     app,
     hostname,
     pid,
-    env,
+    env: process.env.NODE_ENV,
   };
 
   for (const fn of _getGlobalContextFns) {
@@ -115,7 +134,7 @@ export function createLogger({
     throw new Error(`A logger named ${name} already exists`);
   }
 
-  const logLevelName = level.toUpperCase();
+  const logLevelName = (level ?? '').toUpperCase();
   const logLevel =
     logLevelName in LEVELS
       ? LEVELS[logLevelName as keyof typeof LEVELS]
@@ -132,15 +151,16 @@ export function createLogger({
     }
 
     const attributes = {
+      ...context,
       level: LEVELS_TO_NAME[level],
       name,
-      ...context,
+      message,
       time: new Date().toISOString(),
       v: 1,
     };
 
     for (const output of outputs) {
-      output.write({ message, ...attributes });
+      output.write(attributes);
     }
   }
 

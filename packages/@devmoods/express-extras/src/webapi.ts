@@ -11,8 +11,10 @@ export function createFetchHeaders(
   const headers = new Headers();
 
   for (const [key, values] of Object.entries(requestHeaders)) {
+    if (key.startsWith(':')) {
+      continue;
+    }
     if (values) {
-      /* v8 ignore next -- @preserve */
       if (Array.isArray(values)) {
         for (const value of values) {
           headers.append(key, value);
@@ -40,9 +42,19 @@ export function createFetchRequest(
   req: ExpressRequest,
   res: ExpressResponse,
 ): Request {
-  const origin = `${req.protocol}://${req.get('host')}`;
-  /* v8 ignore next -- @preserve */
-  const url = new URL(req.originalUrl || req.url, origin);
+  const host = req.get('host') || 'localhost';
+  const origin = `${req.protocol}://${host}`;
+  const rawUrl = req.originalUrl || req.url;
+  // Set pathname and search on an origin-anchored URL so protocol-relative
+  // paths like `//evil.com/path` can never replace the host.
+  const url = new URL(origin);
+  const queryIndex = rawUrl.indexOf('?');
+  if (queryIndex === -1) {
+    url.pathname = rawUrl;
+  } else {
+    url.pathname = rawUrl.slice(0, queryIndex);
+    url.search = rawUrl.slice(queryIndex);
+  }
 
   let controller: AbortController | null = new AbortController();
 
@@ -58,17 +70,23 @@ export function createFetchRequest(
     signal: controller.signal,
   };
 
-  /* v8 ignore next -- @preserve */
-  res.on('finish', () => {
-    controller = null;
-  });
+  if (res.destroyed && !res.writableFinished) {
+    controller.abort();
+  } else {
+    const onFinish = () => {
+      res.off('close', onClose);
+      controller = null;
+    };
+    const onClose = () => {
+      res.off('finish', onFinish);
+      controller?.abort();
+    };
+    res.once('finish', onFinish);
+    res.once('close', onClose);
+  }
 
-  /* v8 ignore next -- @preserve */
-  res.on('close', () => {
-    controller?.abort();
-  });
-
-  if (req.method !== 'GET' && req.method !== 'HEAD') {
+  const method = req.method.toUpperCase();
+  if (method !== 'GET' && method !== 'HEAD') {
     if (req.readableDidRead) {
       // A body parser (e.g. express.json()) already consumed the stream, so
       // the raw body is gone. Send none rather than a lossy reconstruction.

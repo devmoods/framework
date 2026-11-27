@@ -304,6 +304,9 @@ tokens in `onPasswordResetRequest`, `onEmailVerificationRequest` and
 `onLoginRequest` now have a purpose. If you verify them yourself with
 `auth.verifyTemporaryToken`, pass the purpose. The tokens are also longer, and
 the routes now take up to 512 characters instead of 256. Check your own limits.
+`AUTH_JWT_SECRET` is now required: an empty secret throws an error when creating
+or verifying access or temporary tokens instead of signing temporary tokens with
+an empty key.
 
 ## CSRF protection
 
@@ -332,7 +335,10 @@ turn off the check of a `before()` that has run. `cookieName` and
 before. Now other unsafe requests without a token get `403` too, and before
 other middleware (like `auth.protect()` or a rate limit) has run.
 `csrf({ exempt: true })` on a route came too late to work with this, so it
-throws. Move it to `exempt` in `before()`.
+throws. Move it to `exempt` in `before()`. CSRF cookies are now signed with
+length-prefixed HMAC-SHA256, so cookies created by older versions are replaced
+on the next SSR render (or rejected on unsafe requests until refreshed), and
+cookies with a `__Host-` or `__Secure-` prefix always set `Secure`.
 
 ## Email
 
@@ -459,6 +465,17 @@ pnpm add -D vite @vitejs/plugin-react @rolldown/plugin-babel babel-plugin-react-
 ```
 
 If one is missing, the error names the package. Before 0.78 these came with `@devmoods/express-extras`, so apps that upgrade must add them.
+
+## Validation, errors, logging, and utilities
+
+**Migration:**
+
+- **Validation (`validateSchema` / `validateStandardSchema`):** nested Standard Schema / ArkType issue paths are now joined with `.` (`"a.b"`) instead of `,` (`"a,b"`), and root-level issues use `"/"` instead of `""`. Update clients reading `body.<key>` keys from `400` responses accordingly.
+- **Client HTTP errors (`errorHandler`):** exposed 4xx errors (`expose === true`, such as malformed JSON or oversized bodies from `body-parser`) now return their 4xx status as an `ApiError` and log at `warn`, instead of returning `500` and logging at `error`.
+- **Route status tuples (`route()`):** returning `[status, body, headers?]` is only treated as a status tuple when `status` is an integer in `100..599` (and `headers`, when present, is a plain non-array object). Plain numeric arrays like `[1, 2]` or `[200, 201, 202]` are sent as JSON arrays.
+- **Logging (`createLogger`):** extra fields in `context` can no longer overwrite the reserved envelope fields (`level`, `name`, `message`, `time`, `v`).
+- **Slack (`createSlack`):** throws an error eagerly when `dryRun` is `false` and `webhookUrl` is empty, matching `createEmail()`.
+- **Environment parsing (`readEnv.number`):** empty or whitespace-only values now return `defaultValue`, and non-numeric or non-finite values throw instead of returning `0` or `NaN`.
 
 ## Goals
 

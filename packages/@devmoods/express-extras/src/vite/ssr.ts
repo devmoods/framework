@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import * as fs from 'node:fs/promises';
 import { type Server } from 'node:http';
 import * as path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 // Must be `import type`: inline type specifiers leave `import {} from 'vite'`
 // in the output, and then production needs vite installed.
@@ -119,7 +120,9 @@ export async function createSsrMiddleware<InitialData = unknown>({
           render = (await vite.ssrLoadModule('/src/entry-server.tsx')).render;
         } else {
           render = (
-            await import(path.join(root, 'dist/server/entry-server.js'))
+            await import(
+              pathToFileURL(resolve('dist/server/entry-server.js')).href
+            )
           ).render;
         }
 
@@ -146,7 +149,7 @@ export async function createSsrMiddleware<InitialData = unknown>({
             fouc: `
               <style id="fouc">body { visibility: hidden; opacity: 0.0 }</style>
               <script nonce="${nonce}">
-                setTimeout(() => { document.getElementById('fouc').remove(); }, 2000);
+                setTimeout(() => { document.getElementById('fouc')?.remove(); }, 2000);
               </script>
             `,
           },
@@ -178,6 +181,9 @@ export async function createSsrMiddleware<InitialData = unknown>({
           error.status >= 300 &&
           error.status <= 399
         ) {
+          for (const cookie of error.headers.getSetCookie()) {
+            res.append('Set-Cookie', cookie);
+          }
           return res.redirect(
             error.status,
             error.headers.get('Location') || '',

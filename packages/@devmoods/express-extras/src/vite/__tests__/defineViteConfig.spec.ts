@@ -36,6 +36,13 @@ test('getAllowedHosts allows the project folder and its subdomains', () => {
     '.myapp.test',
     '.ts.net',
   ]);
+  expect(getAllowedHosts('/home/me/dev/myapp/')).toEqual([
+    'localhost',
+    '127.0.0.1',
+    '.myapp.local',
+    '.myapp.test',
+    '.ts.net',
+  ]);
 });
 
 test('getAllowedHosts is used in both ssr and non-ssr', () => {

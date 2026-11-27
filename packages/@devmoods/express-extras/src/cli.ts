@@ -48,11 +48,16 @@ export class CLI {
           `Command succeeded in ${timer.getDuration().toFixed(4)}s`,
           stderr,
         );
-      } catch (error: any) {
-        this.redLine(error.message);
+      } catch (error: unknown) {
+        const message = error instanceof Error ? error.message : String(error);
+        this.redLine(message);
         process.exitCode = 1;
         /* v8 ignore next -- @preserve */
-        if (this.options.printStackTraces) {
+        if (
+          this.options.printStackTraces &&
+          error instanceof Error &&
+          error.stack
+        ) {
           this.writeLine('\nStack trace:\n', stderr);
           this.redLine(error.stack);
         }

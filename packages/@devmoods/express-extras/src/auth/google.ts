@@ -72,7 +72,12 @@ export function GoogleAuthProvider<UserModel extends AnyUser>({
     }
   };
 
-  const requiredScopes = ['openid', 'email', 'profile'];
+  const requiredScopes = ['openid', 'email', 'profile'] as const;
+  const scopeAliases: Record<(typeof requiredScopes)[number], string[]> = {
+    openid: ['openid'],
+    email: ['email', 'https://www.googleapis.com/auth/userinfo.email'],
+    profile: ['profile', 'https://www.googleapis.com/auth/userinfo.profile'],
+  };
 
   return {
     setupRoutes(router, context) {
@@ -116,7 +121,12 @@ export function GoogleAuthProvider<UserModel extends AnyUser>({
             throw BadRequest('Missing code, scope or state');
           }
 
-          if (!requiredScopes.every((s) => scope.includes(s))) {
+          const grantedScopes = new Set(scope.trim().split(/\s+/));
+          if (
+            !requiredScopes.every((s) =>
+              scopeAliases[s].some((alias) => grantedScopes.has(alias)),
+            )
+          ) {
             throw BadRequest(
               `Missing required scopes: ${requiredScopes.join(', ')}`,
             );

@@ -16,6 +16,7 @@ import {
   createAccessToken,
   decodeAccessToken,
   extractAccessTokenFromRequest,
+  getJwtSecret,
   parseAuthorizationHeader,
   setAccessTokenCookie,
   tokenSchema,
@@ -126,6 +127,17 @@ const SESSION_EPOCH_EXPIRES = 10 * 365 * 24 * 60 * 60;
 const hashEquals = (left: string, right: string) => {
   const leftBuffer = Buffer.from(left, 'hex');
   const rightBuffer = Buffer.from(right, 'hex');
+
+  if (leftBuffer.length !== rightBuffer.length) {
+    return false;
+  }
+
+  return crypto.timingSafeEqual(leftBuffer, rightBuffer);
+};
+
+const signatureEquals = (left: string, right: string) => {
+  const leftBuffer = Buffer.from(left, 'utf8');
+  const rightBuffer = Buffer.from(right, 'utf8');
 
   if (leftBuffer.length !== rightBuffer.length) {
     return false;
@@ -483,7 +495,7 @@ export function createAuth<UserModel extends AnyUser>({
   }
 
   async function createOtp(user: UserModel) {
-    const otp = crypto.randomInt(100000, 999999).toString();
+    const otp = crypto.randomInt(100_000, 1_000_000).toString();
     const challengeId = crypto.randomUUID();
     const otpHash = sha256(otp);
 
@@ -593,7 +605,7 @@ export function createAuth<UserModel extends AnyUser>({
         ...(purpose === undefined ? {} : { purpose }),
       };
       const signature = crypto
-        .createHmac('sha256', config.AUTH_JWT_SECRET)
+        .createHmac('sha256', getJwtSecret())
         .update(JSON.stringify(payload))
         .digest('base64')
         .slice(0, 12);
@@ -653,12 +665,12 @@ export function createAuth<UserModel extends AnyUser>({
     const decoded = decodeTemporaryToken(token);
 
     const expectedSignature = crypto
-      .createHmac('sha256', config.AUTH_JWT_SECRET)
+      .createHmac('sha256', getJwtSecret())
       .update(JSON.stringify(decoded.payload))
       .digest('base64')
       .slice(0, 12);
 
-    if (expectedSignature !== decoded.signature) {
+    if (!signatureEquals(expectedSignature, decoded.signature)) {
       throw new InvalidToken('Invalid signature');
     }
 

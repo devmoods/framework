@@ -25,12 +25,76 @@ test('createDocsRouter', async () => {
     '/api/users/:id',
     route(() => 200),
   );
-  app.use('/docs', createDocsRouter(app));
+  app.use('/docs-default', createDocsRouter(app));
+  app.use(
+    '/docs',
+    createDocsRouter(app, {
+      title: 'Custom API',
+      version: '2.0.0',
+      description: 'API description',
+      servers: [{ url: 'https://example.com' }],
+    }),
+  );
 
   const client = await createTestClient(app);
 
+  const defaultSpec = (await client.get('/docs-default')).jsonData as any;
+  expect(defaultSpec.info).toEqual({
+    title: 'API Documentation',
+    version: '1.0.0',
+  });
+
   const response = await client.get('/docs');
-  expect(Object.keys((response.jsonData as any).paths).length).toEqual(1);
+  const spec = response.jsonData as any;
+  expect(Object.keys(spec.paths).length).toEqual(1);
+  expect(spec.info).toEqual({
+    title: 'Custom API',
+    version: '2.0.0',
+    description: 'API description',
+  });
+  expect(spec.servers).toEqual([{ url: 'https://example.com' }]);
+  expect(spec.title).toBeUndefined();
+  expect(spec.version).toBeUndefined();
+  expect(spec.description).toBeUndefined();
+});
+
+test('parseRoutes() and toOpenAPISpec() handle chained app.route() methods and route.all()', () => {
+  const app = express();
+  app
+    .route('/api/items')
+    .get(
+      validateQuery({ type: 'object', properties: { q: { type: 'string' } } }),
+      () => {},
+    )
+    .post(
+      validateBody({
+        type: 'object',
+        properties: { name: { type: 'string' } },
+      }),
+      () => {},
+    );
+  app.route('/api/catch-all').all(() => {});
+
+  const routes = parseRoutes(app);
+  expect(routes.map((r) => `${r.method} ${r.path}`)).toEqual([
+    'GET /api/items',
+    'POST /api/items',
+    'ALL /api/catch-all',
+  ]);
+  expect(routes[0]!.query).toEqual({
+    type: 'object',
+    properties: { q: { type: 'string' } },
+  });
+  expect(routes[0]!.body).toBeNull();
+  expect(routes[1]!.body).toEqual({
+    type: 'object',
+    properties: { name: { type: 'string' } },
+  });
+  expect(routes[1]!.query).toBeNull();
+
+  const spec = toOpenAPISpec(app);
+  expect(Object.keys(spec.paths['/api/items'])).toEqual(['get', 'post']);
+  expect(spec.paths['/api/catch-all']).toBeUndefined();
 });
 
 test('parseRoutes() complex app', () => {

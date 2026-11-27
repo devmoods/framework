@@ -72,6 +72,16 @@ export class RedisCacheAdapter extends CacheAdapter {
   }
 
   async set(key: string, value: unknown, expires?: number | null) {
+    if (expires != null) {
+      if (!Number.isFinite(expires)) {
+        throw new RangeError('Cache expiration must be a finite number');
+      }
+      if (expires <= 0) {
+        await this.clear(key);
+        return;
+      }
+    }
+
     // JSON.stringify returns undefined for undefined, functions and symbols.
     const serializedValue = JSON.stringify(value) ?? REDIS_UNDEFINED_VALUE;
 
@@ -81,7 +91,7 @@ export class RedisCacheAdapter extends CacheAdapter {
     }
 
     await this.redis.set(this.withKeyPrefix(key), serializedValue, {
-      expiration: { type: 'PX', value: expires },
+      expiration: { type: 'PX', value: Math.ceil(expires) },
     });
   }
 
@@ -148,7 +158,17 @@ export class MemoryCacheAdapter extends CacheAdapter {
     return { value };
   }
 
-  async set(key: string, value: unknown, expires?: number) {
+  async set(key: string, value: unknown, expires?: number | null) {
+    if (expires != null) {
+      if (!Number.isFinite(expires)) {
+        throw new RangeError('Cache expiration must be a finite number');
+      }
+      if (expires <= 0) {
+        this.#cache.delete(key);
+        return;
+      }
+    }
+
     this.#cache.delete(key);
     this.#cache.set(key, [
       value,
@@ -273,7 +293,7 @@ function hashKey(obj: unknown): string {
       .reduce<Record<string, unknown>>((result, key) => {
         result[key] = value[key];
         return result;
-      }, {});
+      }, Object.create(null));
   });
 }
 

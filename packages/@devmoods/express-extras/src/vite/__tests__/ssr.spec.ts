@@ -400,6 +400,35 @@ describe('createSsrMiddleware with CSRF protection', () => {
   });
 });
 
+test('createSsrMiddleware forwards Set-Cookie on redirect responses and uses optional chaining in fouc script', async () => {
+  const middleware = await createSsrMiddleware({
+    root: path.join('src', 'vite', '__tests__', 'fixtures'),
+    getInitialData: async (req) =>
+      new URL(req.url).pathname === '/redirect'
+        ? {
+            shouldRedirect: true,
+            redirectLocation: '/login',
+            redirectCookie: 'flash=1; Path=/',
+          }
+        : { helmetTags: true },
+    useDevServer: false,
+  });
+
+  const app = express();
+  app.use(before());
+  app.use(middleware);
+  app.use(after());
+
+  const client = await createTestClient(app);
+  const redirectRes = await client.get('/redirect');
+  expect(redirectRes.status).toBe(302);
+  expect(redirectRes.headers.get('location')).toBe('/login');
+  expect(redirectRes.headers.getSetCookie()).toContain('flash=1; Path=/');
+
+  const html = await (await client.get('/')).text();
+  expect(html).toContain("document.getElementById('fouc')?.remove()");
+});
+
 test('replaceSsrPlaceholders()', () => {
   const template = `
     <html>

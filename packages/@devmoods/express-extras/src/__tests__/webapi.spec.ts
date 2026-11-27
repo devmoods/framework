@@ -1,8 +1,10 @@
+import { EventEmitter } from 'node:events';
+
 import express from 'express';
 
 import { before, route } from '../middleware.js';
 import { createTestClient } from '../vitest/index.js';
-import { createFetchRequest } from '../webapi.js';
+import { createFetchHeaders, createFetchRequest } from '../webapi.js';
 
 test('createFetchRequest', async () => {
   const app = express();
@@ -168,4 +170,64 @@ describe('createFetchRequest body', () => {
     expect(captured!.headers.get('transfer-encoding')).toEqual(null);
     expect(captured!.headers.get('connection')).toEqual(null);
   });
+});
+
+test('createFetchHeaders skips HTTP/2 pseudo-headers and appends array values', () => {
+  const headers = createFetchHeaders({
+    ':method': 'GET',
+    ':path': '/',
+    'x-multi': ['a', 'b'],
+    'x-single': 'c',
+    'x-empty': undefined,
+  });
+
+  expect(headers.get('x-multi')).toBe('a, b');
+  expect(headers.get('x-single')).toBe('c');
+  expect([...headers.keys()]).toEqual(['x-multi', 'x-single']);
+});
+
+test('createFetchRequest anchors protocol-relative URLs, handles missing Host, and tracks response lifecycle', () => {
+  const makeRes = (props: Record<string, unknown> = {}) =>
+    Object.assign(new EventEmitter(), {
+      destroyed: false,
+      writableFinished: false,
+      ...props,
+    }) as unknown as express.Response;
+
+  // Protocol-relative URL must not hijack host
+  const req1 = {
+    protocol: 'https',
+    get: (name: string) => (name === 'host' ? 'example.com' : undefined),
+    originalUrl: '//evil.com/login?next=/',
+    url: '//evil.com/login?next=/',
+    method: 'GET',
+    headers: {},
+  } as unknown as express.Request;
+  const res1 = makeRes();
+  const fetchReq1 = createFetchRequest(req1, res1);
+  expect(fetchReq1.url).toBe('https://example.com//evil.com/login?next=/');
+  res1.emit('finish');
+  expect(fetchReq1.signal.aborted).toBe(false);
+  res1.emit('close');
+  expect(fetchReq1.signal.aborted).toBe(false);
+
+  // Missing Host falls back to localhost, and premature close aborts signal
+  const req2 = {
+    protocol: 'http',
+    get: () => undefined,
+    originalUrl: '',
+    url: '/fallback',
+    method: 'GET',
+    headers: {},
+  } as unknown as express.Request;
+  const res2 = makeRes();
+  const fetchReq2 = createFetchRequest(req2, res2);
+  expect(fetchReq2.url).toBe('http://localhost/fallback');
+  res2.emit('close');
+  expect(fetchReq2.signal.aborted).toBe(true);
+
+  // Already destroyed response aborts immediately
+  const res3 = makeRes({ destroyed: true, writableFinished: false });
+  const fetchReq3 = createFetchRequest(req2, res3);
+  expect(fetchReq3.signal.aborted).toBe(true);
 });

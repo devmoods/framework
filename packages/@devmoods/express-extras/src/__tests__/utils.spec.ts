@@ -18,4 +18,21 @@ test('readEnv', () => {
 
   process.env.FOO_LIMIT = '1';
   expect(readEnv.number('FOO_LIMIT', 2)).toEqual(1);
+
+  delete process.env.FOO_LIMIT;
+  expect(readEnv.number('FOO_LIMIT', 2)).toEqual(2);
+
+  process.env.FOO_LIMIT = '   ';
+  expect(readEnv.number('FOO_LIMIT', 2)).toEqual(2);
+
+  process.env.FOO_LIMIT = 'not-a-number';
+  expect(() => readEnv.number('FOO_LIMIT', 2)).toThrow(
+    'Expected finite number for env FOO_LIMIT',
+  );
+
+  process.env.FOO_LIMIT = 'Infinity';
+  expect(() => readEnv.number('FOO_LIMIT', 2)).toThrow(
+    'Expected finite number for env FOO_LIMIT',
+  );
+  delete process.env.FOO_LIMIT;
 });

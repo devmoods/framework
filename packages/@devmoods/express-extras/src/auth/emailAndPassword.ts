@@ -199,14 +199,24 @@ export function EmailAndPasswordAuthProvider<UserModel extends AnyUser>(
         },
         async (req) => {
           const { token, email } = req.body;
-          const user = await options.login(email, skipPasswordCheck);
+          let user;
           try {
+            // Verify signature and stored record before looking up the user,
+            // so unverified token data never reaches login/database lookup.
+            const uid = await context.verifyTemporaryToken(token, null, {
+              purpose: 'verify-email',
+              consume: false,
+            });
+            if (uid === 'anonymous') {
+              throw new Error('Anonymous token');
+            }
+            user = await options.login(email, skipPasswordCheck);
             await context.verifyTemporaryToken(token, user, {
               purpose: 'verify-email',
             });
           } catch (error: any) {
             logger.warn('failed to verify token', {
-              user: context.filterUser(user),
+              ...(user ? { user: context.filterUser(user) } : {}),
               error: error.message,
             });
             throw Unauthorized('Invalid token', { cause: error });
@@ -240,11 +250,12 @@ export function EmailAndPasswordAuthProvider<UserModel extends AnyUser>(
             const temporaryToken = await context.createTemporaryToken(user, {
               purpose: 'password-reset',
             });
-            await context.jitter(timer.getDuration());
             await options.onPasswordResetRequest?.(user, temporaryToken);
             logger.info('password reset request', { email });
           } catch (error: any) {
             logger.error(error, 'auth reset failed');
+          } finally {
+            await context.jitter(timer.getDuration());
           }
 
           return 202;

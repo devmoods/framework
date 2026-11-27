@@ -3,6 +3,7 @@ import * as crypto from 'node:crypto';
 import { DoesNotExistError } from '@devmoods/postgres';
 
 import { prefersHtml } from './contentNegotiation.js';
+import { InvalidToken } from './errors.js';
 import { createTokenResponse } from './token.js';
 import { type AnyUser, type AuthProvider } from './types.js';
 
@@ -96,7 +97,21 @@ export function PasswordlessAuthProvider<UserModel extends AnyUser>(
                   null,
                   { purpose: 'passwordless-login', consume: false },
                 );
-          let user = await context.getUserById(uid);
+          if (uid === 'anonymous') {
+            throw new InvalidToken('Anonymous token');
+          }
+          let user: UserModel;
+          try {
+            user = await context.getUserById(uid);
+          } catch (error) {
+            if (error instanceof DoesNotExistError) {
+              throw new InvalidToken('User not found', { cause: error });
+            }
+            throw error;
+          }
+          if (!user) {
+            throw new InvalidToken('User not found');
+          }
           if (tokenType === 'otp') {
             await context.verifyOtp(String(challengeId), String(otp), user);
           } else {

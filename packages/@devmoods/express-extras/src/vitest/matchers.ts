@@ -170,8 +170,6 @@ export function extendMatchers(expect: ExpectStatic) {
         return response.body;
       };
 
-      const body = await getBody();
-
       // Check status code
       const statusMatches = status === expectedStatusCode;
 
@@ -180,6 +178,7 @@ export function extendMatchers(expect: ExpectStatic) {
       let bodyMessage = '';
 
       if (expectedBody !== undefined) {
+        const body = await getBody();
         if (typeof expectedBody === 'object' && expectedBody !== null) {
           // For objects, do a deep equality check
           bodyMatches = this.equals(body, expectedBody);
