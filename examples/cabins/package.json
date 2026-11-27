@@ -27,7 +27,7 @@
     "@devmoods/postgres": "workspace:*",
     "@devmoods/postgres-admin": "workspace:*",
     "@devmoods/sentry": "workspace:*",
-    "@devmoods/ui": "^2.22.1",
+    "@devmoods/ui": "^2.23.0",
     "@zxcvbn-ts/core": "^4.3.0",
     "arktype": "^2.2.10",
     "dotenv": "^18.0.10",
