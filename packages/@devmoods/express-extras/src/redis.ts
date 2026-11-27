@@ -34,11 +34,21 @@ export async function connectRedis(
   await withTimeout(
     (signal) =>
       new Promise<void>((resolve, reject) => {
-        signal.addEventListener('abort', () => {
-          client.destroy();
+        const onAbort = () => {
+          try {
+            client.destroy();
+          } catch {
+            // Ensure the connect timeout rejection always fires even if destroy throws.
+          }
           reject(signal.reason);
-        });
-        client.connect().then(() => resolve(), reject);
+        };
+        signal.addEventListener('abort', onAbort, { once: true });
+        client
+          .connect()
+          .then(() => resolve(), reject)
+          .finally(() => {
+            signal.removeEventListener('abort', onAbort);
+          });
       }),
     timeoutMs,
   );

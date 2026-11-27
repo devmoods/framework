@@ -6,13 +6,14 @@ export function createDocsRouter(
   app: Application,
   extras: Record<string, any> = {},
 ) {
+  const { title, version, description, ...rest } = extras;
   return route(async () => {
     return {
-      ...extras,
+      ...rest,
       ...toOpenAPISpec(app, {
-        title: extras.title || 'API Documentation',
-        version: extras.version || '1.0.0',
-        description: extras.description,
+        title: title || 'API Documentation',
+        version: version || '1.0.0',
+        description,
       }),
     };
   });
@@ -174,36 +175,47 @@ class ExpressPathParser {
     if (!layer.route || !layer.route.stack.length) {
       return;
     }
-    this.#appPaths.push(this.parseRouteLayer(layer, keys, path));
+    this.#appPaths.push(...this.parseRouteLayer(layer, keys, path));
   };
 
   parseRouteLayer = (
     layer: Layer,
     keys: Key[],
     basePath: string,
-  ): RouteMetaData => {
-    const lastRequestHandler = layer.route.stack[layer.route.stack.length - 1];
-
+  ): RouteMetaData[] => {
     const pathParams: Parameter[] = keys.map((key) => {
       return { name: key.name, in: 'path', required: !key.optional };
     });
 
-    const filtered = layer.route.stack.filter(
-      (element) => (element?.handle as Route)?.metadata,
-    );
-
     const path = (basePath + layer.route.path).replace(/\/{2,}/gi, '/');
+    const stackByMethod = new Map<string, Layer[]>();
 
-    if (filtered.length === 0) {
-      return { path, pathParams, method: lastRequestHandler.method };
+    for (const element of layer.route.stack) {
+      const method = element.method ?? 'all';
+      let methodStack = stackByMethod.get(method);
+      if (!methodStack) {
+        methodStack = [];
+        stackByMethod.set(method, methodStack);
+      }
+      methodStack.push(element);
     }
 
-    return {
-      path,
-      pathParams,
-      method: lastRequestHandler.method,
-      metadata: filtered.map((f) => (f.handle as Route).metadata),
-    };
+    return Array.from(stackByMethod.entries()).map(([method, stack]) => {
+      const filtered = stack.filter(
+        (element) => (element?.handle as Route)?.metadata,
+      );
+
+      if (filtered.length === 0) {
+        return { path, pathParams, method };
+      }
+
+      return {
+        path,
+        pathParams,
+        method,
+        metadata: filtered.map((f) => (f.handle as Route).metadata),
+      };
+    });
   };
 }
 
@@ -399,6 +411,17 @@ const expandOpenAPIPaths = (path: string): OpenAPIPathVariant[] => {
   }));
 };
 
+const OPENAPI_METHODS = new Set([
+  'get',
+  'put',
+  'post',
+  'delete',
+  'options',
+  'head',
+  'patch',
+  'trace',
+]);
+
 export function toOpenAPISpec(
   app: Application,
   info: {
@@ -420,7 +443,10 @@ export function toOpenAPISpec(
     const { method, path, params, query, body, response, successStatus } =
       routeInfo as any;
 
-    if (!path.startsWith('/api/')) {
+    if (
+      !path.startsWith('/api/') ||
+      !OPENAPI_METHODS.has(method.toLowerCase())
+    ) {
       continue;
     }
 

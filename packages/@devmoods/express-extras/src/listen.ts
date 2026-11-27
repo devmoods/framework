@@ -27,31 +27,41 @@ export function stoppable(server: Server, gracePeriodMs: number = Infinity) {
   };
 
   const onRequest: RequestListener = (req, res) => {
+    const { socket } = req;
     requestsPerSocket.set(
-      req.socket,
+      socket,
       /* c8 ignore next 1 */
-      (requestsPerSocket.get(req.socket) ?? 0) + 1,
+      (requestsPerSocket.get(socket) ?? 0) + 1,
     );
-    res.once('finish', () => {
+    const onDone = () => {
+      res.off('finish', onDone);
+      res.off('close', onDone);
+      if (!requestsPerSocket.has(socket)) {
+        return;
+      }
       /* v8 ignore next -- @preserve */
-      const pending = Math.max(0, (requestsPerSocket.get(req.socket) ?? 0) - 1);
-      requestsPerSocket.set(req.socket, pending);
+      const pending = Math.max(0, (requestsPerSocket.get(socket) ?? 0) - 1);
+      requestsPerSocket.set(socket, pending);
 
       if (stopped && pending === 0) {
-        req.socket.end();
+        socket.end();
       }
-    });
+    };
+    res.once('finish', onDone);
+    res.once('close', onDone);
   };
 
   function stop(): Promise<boolean> {
     return new Promise((resolve, reject) => {
       setImmediate(() => {
         stopped = true;
-        if (gracePeriodMs < Infinity) {
-          setTimeout(destroyAll, gracePeriodMs).unref();
-        }
+        const destroyTimer =
+          gracePeriodMs < Infinity
+            ? setTimeout(destroyAll, gracePeriodMs).unref()
+            : undefined;
 
         server.close((e) => {
+          clearTimeout(destroyTimer);
           if (e) {
             return reject(e);
           }
@@ -117,6 +127,8 @@ export function stoppable(server: Server, gracePeriodMs: number = Infinity) {
       server.once('error', onError);
 
       try {
+        stopped = false;
+        gracefully = true;
         server.listen(port);
       } catch (error) {
         cleanup();
@@ -194,9 +206,7 @@ export function createExpressServer(
   );
 
   const trustProxy = options.trustProxy ?? DEFAULT_TRUST_PROXY;
-  if (trustProxy) {
-    app.set('trust proxy', trustProxy);
-  }
+  app.set('trust proxy', trustProxy);
 
   let stopping = false;
   const signals = ['SIGTERM', 'SIGINT'] as const;

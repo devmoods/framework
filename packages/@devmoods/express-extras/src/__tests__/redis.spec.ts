@@ -44,3 +44,16 @@ test('redis onError()', () => {
 
   expect(onError).toHaveBeenCalledWith(error);
 });
+
+test('connectRedis() rejects with TimeoutError even if destroy() throws', async () => {
+  const client = {
+    connect: () => new Promise<void>(() => {}),
+    destroy: () => {
+      throw new Error('destroy failed');
+    },
+  };
+
+  await expect(
+    connectRedis(client as any, { timeoutMs: 20 }),
+  ).rejects.toBeInstanceOf(TimeoutError);
+});

@@ -352,3 +352,46 @@ test.each([null, undefined])(
     }
   },
 );
+
+test('cache adapters validate expires and treat non-positive expires as immediate delete', async () => {
+  const redis = createRedis();
+  await redis.connect();
+
+  const memoryCache = createCache(createMemoryCacheAdapter());
+  const redisCache = createCache(
+    createRedisCacheAdapter(redis, {
+      keyPrefix: `test-cache-exp-${randomUUID()}:`,
+    }),
+  );
+
+  try {
+    for (const cache of [memoryCache, redisCache]) {
+      for (const invalid of [NaN, Infinity, -Infinity]) {
+        await expect(cache.set('k', 1, invalid)).rejects.toThrow(RangeError);
+      }
+
+      await cache.set('k', 'old');
+      expect(await cache.get('k')).toBe('old');
+
+      await cache.set('k', 'new', 0);
+      expect(await cache.get('k')).toBeNull();
+
+      await cache.set('k', 'old2');
+      await cache.set('k', 'new2', -50);
+      expect(await cache.get('k')).toBeNull();
+    }
+
+    // Fractional ms works in Redis (rounded up instead of failing PX)
+    await redisCache.set('frac', 'ok', 1000.5);
+    expect(await redisCache.get('frac')).toBe('ok');
+  } finally {
+    await redisCache.clear();
+    await redis.close();
+  }
+});
+
+test('cache.hashKey() handles __proto__ keys safely', () => {
+  const cache = createCache(createMemoryCacheAdapter());
+  const parsed = JSON.parse('{"__proto__":1,"a":2}');
+  expect(cache.hashKey(parsed)).toBe('{"__proto__":1,"a":2}');
+});

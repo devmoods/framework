@@ -48,7 +48,7 @@ export function errors<T, U, V = void>(
  * Generate a composed middleware function.
  */
 function generate<T, U, V = void>(handlers: Array<Handler<T, U, V>>) {
-  const stack = handlers.flat() as Middleware<T, U, V>[];
+  const stack = (handlers as unknown[]).flat(Infinity) as Middleware<T, U, V>[];
 
   return function middleware(
     err: Error | null,

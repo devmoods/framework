@@ -1,9 +1,13 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 
 import { config } from '@devmoods/config';
 import { type RequestHandler, type Request, type Response } from 'express';
 
-import { setRequestContext, useRequestContext } from './context.js';
+import {
+  requestContext,
+  setRequestContext,
+  useRequestContext,
+} from './context.js';
 import { Forbidden } from './errors.js';
 
 const ignoredMethods = new Set(['GET', 'HEAD', 'OPTIONS']);
@@ -70,10 +74,17 @@ function createOptionsResolver({
 export function csrf(options: CsrfMiddlewareOptions = {}): RequestHandler {
   const resolveOptions = createOptionsResolver(options);
   return (req, res, next) => {
-    const resolvedOptions = resolveOptions(req);
-    setCsrfOptions(resolvedOptions);
-    checkRequest(req, resolvedOptions);
-    next();
+    const run = () => {
+      const resolvedOptions = resolveOptions(req);
+      setCsrfOptions(resolvedOptions);
+      checkRequest(req, resolvedOptions);
+      next();
+    };
+    if (requestContext.getStore()) {
+      run();
+    } else {
+      requestContext.run(new Map(), run);
+    }
   };
 }
 
@@ -131,6 +142,36 @@ interface TokenOptions {
   replaceInvalid?: boolean;
 }
 
+const computeTokenHash = ({
+  csrfToken,
+  secret,
+  sessionIdentifier,
+}: {
+  csrfToken: string;
+  secret: string;
+  sessionIdentifier: string;
+}) =>
+  createHmac('sha256', secret)
+    .update(`${sessionIdentifier.length}:${sessionIdentifier}|${csrfToken}`)
+    .digest('hex');
+
+const constantTimeEqual = (left: string, right: string) => {
+  const leftBuffer = Buffer.from(left, 'utf8');
+  const rightBuffer = Buffer.from(right, 'utf8');
+  if (leftBuffer.length !== rightBuffer.length) {
+    return false;
+  }
+  return timingSafeEqual(leftBuffer, rightBuffer);
+};
+
+const parseCsrfCookie = (cookie: string) => {
+  const parts = cookie.split('|');
+  if (parts.length !== 2 || !parts[0] || !parts[1]) {
+    return null;
+  }
+  return { csrfToken: parts[0], csrfTokenHash: parts[1] };
+};
+
 const generateTokenAndHash = (
   req: Request,
   { overwrite = false, replaceInvalid = false }: TokenOptions = {},
@@ -138,18 +179,19 @@ const generateTokenAndHash = (
   const secret = getCsrfSecret();
   // oxlint-disable-next-line eslint-plugin-react-hooks/rules-of-hooks
   const { sessionIdentifier, cookieName } = useCsrfOptions();
-  const csrfCookie = req.cookies[cookieName];
+  const csrfCookie = req.cookies?.[cookieName];
   if (typeof csrfCookie === 'string' && !overwrite) {
-    const [csrfToken, csrfTokenHash] = csrfCookie.split('|');
+    const parsed = parseCsrfCookie(csrfCookie);
     if (
+      parsed &&
       validateTokenHash({
-        csrfToken,
-        csrfTokenHash,
+        csrfToken: parsed.csrfToken,
+        csrfTokenHash: parsed.csrfTokenHash,
         secret,
         sessionIdentifier,
       })
     ) {
-      return { csrfToken, csrfTokenHash };
+      return parsed;
     }
 
     if (!replaceInvalid) {
@@ -158,9 +200,11 @@ const generateTokenAndHash = (
   }
 
   const csrfToken = randomBytes(64).toString('hex');
-  const csrfTokenHash = createHash('sha256')
-    .update(`${sessionIdentifier}${csrfToken}${secret}`)
-    .digest('hex');
+  const csrfTokenHash = computeTokenHash({
+    csrfToken,
+    secret,
+    sessionIdentifier,
+  });
 
   return { csrfToken, csrfTokenHash };
 };
@@ -174,10 +218,14 @@ export const generateCsrfToken = (
   const cookieContent = `${csrfToken}|${csrfTokenHash}`;
   // oxlint-disable-next-line eslint-plugin-react-hooks/rules-of-hooks
   const { cookieName } = useCsrfOptions();
+  const secure =
+    cookieName.startsWith('__Host-') ||
+    cookieName.startsWith('__Secure-') ||
+    (config.NODE_ENV === 'production' && !config.CI);
   res.cookie(cookieName, cookieContent, {
     sameSite: 'lax',
     path: '/',
-    secure: process.env.NODE_ENV === 'production',
+    secure,
     httpOnly: true,
   });
   return csrfToken;
@@ -194,15 +242,13 @@ const validateTokenHash = ({
   secret: string;
   sessionIdentifier: string;
 }) => {
-  if (typeof csrfToken !== 'string' || typeof csrfTokenHash !== 'string') {
-    return false;
-  }
+  const expectedHash = computeTokenHash({
+    csrfToken,
+    secret,
+    sessionIdentifier,
+  });
 
-  const expectedHash = createHash('sha256')
-    .update(`${sessionIdentifier}${csrfToken}${secret}`)
-    .digest('hex');
-
-  return csrfTokenHash === expectedHash;
+  return constantTimeEqual(csrfTokenHash, expectedHash);
 };
 
 const checkRequest = (
@@ -213,24 +259,26 @@ const checkRequest = (
     return;
   }
 
-  const csrfCookie = req.cookies[cookieName];
+  const csrfCookie = req.cookies?.[cookieName];
   if (typeof csrfCookie !== 'string') {
     throw Forbidden('Missing CSRF cookie');
   }
 
-  const [csrfToken, csrfTokenHash] = csrfCookie.split('|');
+  const parsed = parseCsrfCookie(csrfCookie);
   const csrfTokenFromRequest = req.headers['x-csrf-token'];
   const secret = getCsrfSecret();
 
-  if (!csrfToken || !csrfTokenHash) {
+  if (!parsed) {
     throw Forbidden('Invalid CSRF token format');
   }
 
-  if (!csrfTokenFromRequest) {
+  const { csrfToken, csrfTokenHash } = parsed;
+
+  if (typeof csrfTokenFromRequest !== 'string' || !csrfTokenFromRequest) {
     throw Forbidden('Missing CSRF token');
   }
 
-  if (csrfToken !== csrfTokenFromRequest) {
+  if (!constantTimeEqual(csrfToken, csrfTokenFromRequest)) {
     throw Forbidden('CSRF token mismatch');
   }
 

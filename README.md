@@ -332,7 +332,11 @@ turn off the check of a `before()` that has run. `cookieName` and
 before. Now other unsafe requests without a token get `403` too, and before
 other middleware (like `auth.protect()` or a rate limit) has run.
 `csrf({ exempt: true })` on a route came too late to work with this, so it
-throws. Move it to `exempt` in `before()`.
+throws. Move it to `exempt` in `before()`. CSRF cookies are now signed with
+length-prefixed HMAC-SHA256, so cookies created by older versions are replaced
+on the next SSR render (or rejected on unsafe requests until refreshed), and
+their `Secure` attribute now follows `NODE_ENV=production && !CI` (or a
+`__Host-`/`__Secure-` cookie name).
 
 ## Email
 

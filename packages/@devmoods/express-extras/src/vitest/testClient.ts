@@ -30,8 +30,17 @@ export async function createTestClient(
 
   let started = false;
   if (address == null) {
-    await new Promise<void>((resolve) => {
-      server.once('listening', resolve);
+    await new Promise<void>((resolve, reject) => {
+      const onListening = () => {
+        server.off('error', onError);
+        resolve();
+      };
+      const onError = (error: Error) => {
+        server.off('listening', onListening);
+        reject(error);
+      };
+      server.once('listening', onListening);
+      server.once('error', onError);
       server.listen(0);
     });
     started = true;
@@ -48,18 +57,21 @@ export async function createTestClient(
 
   fetch.intercept({
     request: async (req) => {
-      req.headers.set('cookie', await cookieJar.getCookieString(req.url));
+      const jarCookies = await cookieJar.getCookieString(req.url);
+      const existing = req.headers.get('cookie');
+      if (jarCookies && existing) {
+        req.headers.set('cookie', `${jarCookies}; ${existing}`);
+      } else if (jarCookies) {
+        req.headers.set('cookie', jarCookies);
+      }
     },
     response: async (response) => {
       const cookies = response.headers.getSetCookie();
-      await Promise.all(
-        cookies.map(
-          async (cookie) =>
-            await cookieJar.setCookie(cookie, response.url, {
-              ignoreError: false,
-            }),
-        ),
-      );
+      for (const cookie of cookies) {
+        await cookieJar.setCookie(cookie, response.url, {
+          ignoreError: false,
+        });
+      }
     },
   });
 

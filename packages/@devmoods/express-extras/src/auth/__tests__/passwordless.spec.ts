@@ -382,3 +382,77 @@ test.each(['token', 'otp'] as const)(
     await redis.close();
   },
 );
+
+test('auth/passwordless rejects anonymous tokens and missing users as 401, propagates unexpected errors', async () => {
+  const { MemoryTokenStorage } = await import('../../auth.js');
+  const getUserById = vi.fn();
+  const auth = createAuth({
+    getUserById,
+    providers: [
+      PasswordlessAuthProvider({
+        getUserByEmail: async () => null,
+        onLoginRequest: vi.fn(),
+      }),
+    ],
+    tokenStorage: new MemoryTokenStorage(),
+    filterUser: (user) => user,
+  });
+
+  const app = express();
+  app.use(before({ csrf: false }));
+  app.use('/auth', auth.createRouter());
+  app.use(after());
+  app.use(errorHandler());
+
+  const client = await createTestClient(app, {
+    headers: { accept: 'application/json' },
+  });
+
+  // Anonymous token is rejected before hitting getUserById
+  const anonymousToken = await auth.createTemporaryToken(null);
+  await expect(
+    client.post('/auth/passwordless/login', {
+      body: JSON.stringify({ type: 'token', token: anonymousToken }),
+    }),
+  ).resolves.toMatchResponse(
+    401,
+    expect.objectContaining({ detail: 'Anonymous token' }),
+  );
+  expect(getUserById).not.toHaveBeenCalled();
+
+  // DoesNotExistError from getUserById maps to 401
+  const token1 = await auth.createTemporaryToken(
+    { id: 'deleted-1' },
+    { purpose: 'passwordless-login' },
+  );
+  getUserById.mockRejectedValueOnce(new DoesNotExistError('User not found'));
+  await expect(
+    client.post('/auth/passwordless/login', {
+      body: JSON.stringify({ type: 'token', token: token1 }),
+    }),
+  ).resolves.toMatchResponse(401);
+
+  // Null/undefined result from getUserById maps to 401
+  const token2 = await auth.createTemporaryToken(
+    { id: 'deleted-2' },
+    { purpose: 'passwordless-login' },
+  );
+  getUserById.mockResolvedValueOnce(null);
+  await expect(
+    client.post('/auth/passwordless/login', {
+      body: JSON.stringify({ type: 'token', token: token2 }),
+    }),
+  ).resolves.toMatchResponse(401);
+
+  // Unexpected DB errors still propagate as 500
+  const token3 = await auth.createTemporaryToken(
+    { id: 'db-down' },
+    { purpose: 'passwordless-login' },
+  );
+  getUserById.mockRejectedValueOnce(new Error('DB offline'));
+  await expect(
+    client.post('/auth/passwordless/login', {
+      body: JSON.stringify({ type: 'token', token: token3 }),
+    }),
+  ).resolves.toMatchResponse(500);
+});

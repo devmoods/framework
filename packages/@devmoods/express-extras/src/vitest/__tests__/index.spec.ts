@@ -32,6 +32,21 @@ test('toMatchResponse returns a promise that rejects when it does not match', as
   );
 });
 
+test('toMatchResponse skips body parsing when expectedBody is omitted', async () => {
+  const emptyJson = new Response(null, {
+    status: 204,
+    headers: { 'content-type': 'application/json' },
+  });
+  await expect(emptyJson).toMatchResponse(204);
+
+  const consumed = new Response('hello', {
+    status: 200,
+    headers: { 'content-type': 'text/plain' },
+  });
+  expect(await consumed.text()).toBe('hello');
+  await expect(consumed).toMatchResponse(200);
+});
+
 test(
   'createTransactionWrapper',
   wrapper(async () => {

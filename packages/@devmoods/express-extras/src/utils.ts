@@ -16,8 +16,15 @@ readEnv.number = readEnvNumber;
 readEnv.boolean = readEnvBoolean;
 
 function readEnvNumber(key: string, defaultValue: number): number {
-  const str = readEnv(key, `${defaultValue}`);
-  return parseFloat(str);
+  const str = readEnv(key);
+  if (str == null || str.trim() === '') {
+    return defaultValue;
+  }
+  const value = Number(str);
+  if (!Number.isFinite(value)) {
+    throw new Error(`Expected finite number for env ${key}, got "${str}"`);
+  }
+  return value;
 }
 
 function readEnvBoolean(key: string, defaultValue: boolean): boolean {

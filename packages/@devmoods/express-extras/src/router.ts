@@ -25,13 +25,15 @@ type Prettify<T> = {
   [K in keyof T]: T[K];
 } & {};
 
+type ParamEntry<Param extends string> = Param extends `${infer P}?`
+  ? { [K in P]?: string }
+  : { [K in Param]: string };
+
 export type ExtractParams<Path extends string> = Prettify<
   Path extends `${string}:${infer Param}/${infer Rest}`
-    ? {
-        [K in Param extends `${infer P}?` ? P : Param]: string;
-      } & ExtractParams<`/${Rest}`>
+    ? ParamEntry<Param> & ExtractParams<`/${Rest}`>
     : Path extends `${string}:${infer Param}`
-      ? { [K in Param extends `${infer P}?` ? P : Param]: string }
+      ? ParamEntry<Param>
       : {}
 >;
 

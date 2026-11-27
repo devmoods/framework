@@ -421,3 +421,82 @@ test('middleware withTransaction rolls back when the handler is done after the c
   expect(events).toEqual(['handler done', 'transaction done']);
   expect(onError).not.toHaveBeenCalled();
 });
+
+test('composeMiddleware flattens deeply nested middleware arrays', async () => {
+  const { composeMiddleware } = await import('../middleware.js');
+  const order: number[] = [];
+  const mw =
+    (n: number): express.RequestHandler =>
+    (_req, _res, next) => {
+      order.push(n);
+      next();
+    };
+
+  const app = express();
+  app.get(
+    '/',
+    composeMiddleware([[mw(1), [mw(2), [mw(3)]]], mw(4)]),
+    (_req, res) => void res.json({ order }),
+  );
+
+  const client = await createTestClient(app);
+  await expect(client.get('/')).resolves.toMatchResponse(200, {
+    order: [1, 2, 3, 4],
+  });
+});
+
+test('route() sends plain numeric arrays instead of treating them as status tuples', async () => {
+  const app = express();
+  app.use(before());
+  app.get(
+    '/ids',
+    route(() => [1, 2] as any),
+  );
+  app.get(
+    '/codes',
+    route(() => [200, 201, 202] as any),
+  );
+  app.use(errorHandler());
+
+  const client = await createTestClient(app);
+  await expect(client.get('/ids')).resolves.toMatchResponse(200, [1, 2]);
+  await expect(client.get('/codes')).resolves.toMatchResponse(
+    200,
+    [200, 201, 202],
+  );
+});
+
+test('withTransaction handles a synchronous error before any response is held', async () => {
+  const syncError = new Error('sync next failure');
+  const middleware = withTransaction({
+    transaction: async (fn) => {
+      await fn();
+    },
+  });
+
+  const headers = new Map<string, string | string[]>([
+    ['set-cookie', ['aid=1']],
+  ]);
+  const res = Object.assign(new (await import('node:events')).EventEmitter(), {
+    headersSent: false,
+    statusCode: 200,
+    end: vi.fn(),
+    getHeaders: () => Object.fromEntries(headers),
+    getHeaderNames: () => [...headers.keys()],
+    removeHeader: (name: string) => headers.delete(name),
+    setHeader: (name: string, value: string | string[]) =>
+      headers.set(name, value),
+  });
+  const next = vi
+    .fn()
+    .mockImplementationOnce(() => {
+      throw syncError;
+    })
+    .mockImplementationOnce(() => {});
+
+  await middleware({} as any, res as any, next);
+
+  expect(next).toHaveBeenCalledTimes(2);
+  expect(next).toHaveBeenLastCalledWith(syncError);
+  expect(res.listenerCount('close')).toBe(0);
+});

@@ -212,3 +212,60 @@ test('generic worker API accepts a Faktory backend', async () => {
   await worker.stop();
   expect(stop).toHaveBeenCalledOnce();
 });
+
+test('createJobs handles undefined queue option, missing queue, and circular args on error', async () => {
+  const enqueue = vi.fn().mockResolvedValue(undefined);
+  const backend = { enqueue, createWorker: vi.fn() };
+  const jobs = createJobs({ queues: ['default'], backend });
+
+  const task = jobs.job(
+    { queue: undefined, retry: 2 },
+    async function task() {},
+  );
+  await task.delay({ ok: true } as any);
+  expect(enqueue).toHaveBeenCalledWith(
+    expect.objectContaining({ queue: 'default', retry: 2 }),
+  );
+
+  const noQueueJobs = createJobs({ queues: [], backend });
+  const orphan = noQueueJobs.job(async function orphan() {});
+  await expect(orphan.delay()).rejects.toThrow('Job "orphan" requires a queue');
+
+  // Circular args must not mask the original enqueue failure
+  const enqueueError = new Error('backend unavailable');
+  enqueue.mockRejectedValueOnce(enqueueError);
+  const circular: Record<string, unknown> = {};
+  circular.self = circular;
+  await expect(task.delay(circular)).rejects.toBe(enqueueError);
+});
+
+test('createFaktoryWorker ignores null jobs, cleans up signals on stop, and registers middleware once', async () => {
+  const sigtermBefore = process.listenerCount('SIGTERM');
+  const sigintBefore = process.listenerCount('SIGINT');
+  const use = vi.fn();
+  const work = vi.fn().mockResolvedValue(undefined);
+  const stop = vi.fn().mockResolvedValue(undefined);
+
+  const worker = await createFaktoryWorker({
+    queues: ['test'],
+    jobs: [null, undefined],
+    faktory: () =>
+      ({
+        register: vi.fn(),
+        use,
+        work,
+        stop,
+      }) as unknown as FaktoryControl,
+  });
+
+  expect(process.listenerCount('SIGTERM')).toBe(sigtermBefore + 1);
+  expect(process.listenerCount('SIGINT')).toBe(sigintBefore + 1);
+
+  await worker.start();
+  await worker.start();
+  expect(use).toHaveBeenCalledTimes(1);
+
+  await worker.stop();
+  expect(process.listenerCount('SIGTERM')).toBe(sigtermBefore);
+  expect(process.listenerCount('SIGINT')).toBe(sigintBefore);
+});

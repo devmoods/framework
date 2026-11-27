@@ -118,17 +118,22 @@ export class RedisEventStreamBackend implements EventStreamBackend {
         if (closed) {
           throw new Error('Subscriber is closed');
         }
-        return subscriber.subscribe(
+        await subscriber.subscribe(
           channels.map((channel) => `${this.keyPrefix}${channel}`),
           listener,
         );
+        if (closed) {
+          throw new Error('Subscriber is closed');
+        }
       },
       close: () => {
         if (closed) {
           return;
         }
         closed = true;
-        subscriber.close();
+        void Promise.resolve(subscriber.close()).catch((error) => {
+          logger.error(error);
+        });
       },
     };
   }
@@ -273,6 +278,14 @@ export function createEventStream<
       };
 
       const store = requestContext.getStore();
+      const { socket } = req;
+      let headersWritten = false;
+      let resolveReady!: () => void;
+      const readyPromise = new Promise<void>((resolve) => {
+        resolveReady = resolve;
+      });
+      const withStore = (fn: () => void) =>
+        store ? requestContext.run(store, fn) : fn();
 
       const closeSubscriber = () => {
         if (!subscriber || subscriberClosed) {
@@ -288,7 +301,8 @@ export function createEventStream<
           return;
         }
         closed = true;
-        requestContext.run(store!, () => {
+        resolveReady();
+        withStore(() => {
           logger.info('event stream close');
           if (heartbeat) {
             clearInterval(heartbeat);
@@ -316,7 +330,7 @@ export function createEventStream<
         res.off('close', cleanup);
         res.off('finish', cleanup);
         req.off('aborted', cleanup);
-        req.socket.off('error', cleanup);
+        socket?.off('error', cleanup);
         subscribers.delete(gracefulClose);
         close();
       };
@@ -328,7 +342,7 @@ export function createEventStream<
       res.on('close', cleanup);
       res.on('finish', cleanup);
       req.on('aborted', cleanup);
-      req.socket.on('error', cleanup);
+      socket?.on('error', cleanup);
 
       try {
         subscriber = await backend.createSubscriber();
@@ -337,24 +351,13 @@ export function createEventStream<
           return;
         }
 
-        heartbeat = setInterval(() => {
-          try {
-            /* v8 ignore next -- @preserve */
-            if (!res.writableEnded) {
-              writeChunk(res, 'event: heartbeat\ndata: ping\n\n', state);
-            }
-          } catch (error: any) {
-            /* v8 ignore next -- @preserve */
-            logger.error(error);
-          }
-        }, options.heartbeatInterval ?? 15000);
-
         const listener = (value: unknown) => {
           try {
-            requestContext.run(store!, () => {
+            withStore(() => {
               /* v8 ignore next -- @preserve */
-              if (!res.writableEnded) {
-                const id = getIdFromMessage?.(value);
+              if (!res.writableEnded && !res.destroyed) {
+                const rawId = getIdFromMessage?.(value);
+                const id = rawId?.replace(/[\r\n]+/g, '');
                 const event = `${id ? `id: ${id}\n` : ''}event: data\ndata: ${JSON.stringify(value)}\n\n`;
                 writeChunk(res, event, state);
               }
@@ -370,10 +373,14 @@ export function createEventStream<
           cleanup();
           return;
         }
-        // Validate in arrival order, so async schemas cannot reorder events.
-        let pending = Promise.resolve();
+        // Validate in arrival order and wait until headers are written, so
+        // messages arriving during subscribe are never missed or written early.
+        let pending = readyPromise;
         await subscriber.subscribe(_channels, (message) => {
           pending = pending.then(async () => {
+            if (!headersWritten) {
+              return;
+            }
             let parsedMessage: unknown;
             try {
               parsedMessage = JSON.parse(message);
@@ -410,7 +417,21 @@ export function createEventStream<
         };
 
         res.writeHead(200, headers);
+        headersWritten = true;
         writeChunk(res, 'retry: 10000\n', state);
+        resolveReady();
+
+        heartbeat = setInterval(() => {
+          try {
+            /* v8 ignore next -- @preserve */
+            if (!isDisconnected()) {
+              writeChunk(res, 'event: heartbeat\ndata: ping\n\n', state);
+            }
+          } catch (error: any) {
+            /* v8 ignore next -- @preserve */
+            logger.error(error);
+          }
+        }, options.heartbeatInterval ?? 15000);
       } catch (error) {
         const disconnected = isDisconnected();
         cleanup();

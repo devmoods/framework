@@ -191,3 +191,78 @@ test('errorHandler(onError=undefined)', async () => {
     type: 'internal-error',
   });
 });
+
+test('errorHandler delegates to Express when headers are already sent', async () => {
+  const onError = vi.fn();
+  const app = express();
+  app.get('/stream', (_req, res, next) => {
+    res.write('partial');
+    next(new Error('stream failed'));
+  });
+  app.use(errorHandler({ onError }));
+
+  const client = await createTestClient(app);
+  const response = await client.get('/stream');
+  await expect(response.text()).rejects.toThrow();
+  expect(onError).toHaveBeenCalledOnce();
+});
+
+test('errorHandler converts malformed JSON body-parser errors to 400 and warns instead of erroring', async () => {
+  const logger = getLogger();
+  const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+  const logError = vi.spyOn(logger, 'error').mockImplementation(() => {});
+
+  const app = express();
+  app.use(express.json());
+  app.post('/items', (_req, res) => void res.json({ ok: true }));
+  app.use(errorHandler());
+
+  const client = await createTestClient(app);
+  const response = await client.post('/items', {
+    headers: { 'content-type': 'application/json' },
+    body: '{invalid json',
+  });
+
+  await expect(response).toMatchResponse(
+    400,
+    expect.objectContaining({
+      status: 400,
+      title: 'Bad Request',
+      type: '/api/problems/bad-request',
+    }),
+  );
+  expect(warn).toHaveBeenCalledOnce();
+  expect(logError).not.toHaveBeenCalled();
+
+  warn.mockRestore();
+  logError.mockRestore();
+});
+
+test('errorHandler default logger warns on converted 4xx errors and handles non-Error throws', async () => {
+  const logger = getLogger();
+  const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+  const logError = vi.spyOn(logger, 'error').mockImplementation(() => {});
+
+  const app = express();
+  app.get(
+    '/missing',
+    route(() => {
+      throw new DoesNotExistError('gone');
+    }),
+  );
+  app.get('/string-error', (_req, _res, next) => {
+    next('raw string error');
+  });
+  app.use(errorHandler());
+
+  const client = await createTestClient(app);
+  await expect(client.get('/missing')).resolves.toMatchResponse(404);
+  expect(warn).toHaveBeenCalledOnce();
+  expect(logError).not.toHaveBeenCalled();
+
+  await expect(client.get('/string-error')).resolves.toMatchResponse(500);
+  expect(logError).toHaveBeenCalledOnce();
+
+  warn.mockRestore();
+  logError.mockRestore();
+});

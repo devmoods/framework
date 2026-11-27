@@ -449,3 +449,117 @@ test('Redis worker retries a job when finish fails', async () => {
     await worker.stop();
   }
 });
+
+test('Redis worker finishes and retries cleanly when handler mutates args', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  const jobs = createJobs({ queues: ['mutate'], backend });
+  const receivedArgs: Array<{ count: number }> = [];
+  let attempts = 0;
+
+  const mutating = jobs.job(
+    { retry: 1 },
+    async function mutating(args: { count: number }) {
+      receivedArgs.push({ ...args });
+      // Mutate args in-place before failing on attempt 1 and succeeding on attempt 2
+      args.count += 100;
+      attempts++;
+      if (attempts === 1) {
+        throw new Error('fail after mutation');
+      }
+    },
+  );
+
+  await mutating.delay({ count: 1 });
+  const worker = await createJobWorker({
+    backend,
+    queues: ['mutate'],
+    jobs: [mutating],
+  });
+  try {
+    await worker.start();
+    await vi.waitFor(() => expect(attempts).toBe(2), { timeout: 3000 });
+    expect(await redis.zCard(`${prefix}mutate:processing`)).toBe(0);
+    // Retry must receive clean original args, not the mutated payload from attempt 1
+    expect(receivedArgs).toEqual([{ count: 1 }, { count: 1 }]);
+  } finally {
+    await worker.stop();
+  }
+});
+
+test('Redis backend claims scheduled jobs with null priority without losing them', async () => {
+  const queue = 'null-priority';
+  const payload = JSON.stringify({
+    jid: 'null-prio-1',
+    jobName: 'runNullPriority',
+    args: { ok: true },
+    queue,
+    priority: null,
+    attempt: 0,
+  });
+  await redis.zAdd(`${prefix}${queue}:scheduled`, {
+    score: Date.now() - 10,
+    value: payload,
+  });
+
+  const ran = vi.fn();
+  const jobs = createJobs({ queues: [queue], backend });
+  const task = jobs.job(async function runNullPriority(args: { ok: boolean }) {
+    ran(args);
+  });
+  const worker = await createJobWorker({
+    backend,
+    queues: [queue],
+    jobs: [task],
+  });
+  try {
+    await worker.start();
+    await vi.waitFor(() => expect(ran).toHaveBeenCalledWith({ ok: true }));
+  } finally {
+    await worker.stop();
+  }
+});
+
+test('Redis backend validates leaseMs and stopTimeoutMs', () => {
+  for (const leaseMs of [0, -1, NaN, Infinity]) {
+    expect(() => new RedisJobBackend(redis, { leaseMs })).toThrow(RangeError);
+  }
+  for (const stopTimeoutMs of [-1, NaN, Infinity]) {
+    expect(() => new RedisJobBackend(redis, { stopTimeoutMs })).toThrow(
+      RangeError,
+    );
+  }
+});
+
+test('Redis worker start() waits for an in-progress stop() before restarting', async () => {
+  const jobs = createJobs({ queues: ['restart'], backend });
+  const started = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  let calls = 0;
+
+  const task = jobs.job(async function restartTask() {
+    calls++;
+    if (calls === 1) {
+      started.resolve();
+      await release.promise;
+    }
+  });
+
+  await task.delay();
+  const worker = await createJobWorker({
+    backend,
+    queues: ['restart'],
+    jobs: [task],
+  });
+  await worker.start();
+  await started.promise;
+
+  const stopping = worker.stop();
+  const restarting = worker.start();
+  release.resolve();
+  await stopping;
+  await restarting;
+
+  await task.delay();
+  await vi.waitFor(() => expect(calls).toBe(2));
+  await worker.stop();
+});

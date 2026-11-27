@@ -11,9 +11,14 @@ export function cookieConsent({
 }) {
   const router = createRouter();
 
-  router.get('/', {}, async () => {
+  router.get('/', {}, async (req) => {
+    const cookie = req.cookies?.cookie_consent;
+    const consents =
+      typeof cookie === 'string' && cookie !== '' && cookie !== '1'
+        ? cookie.split(',').filter(Boolean)
+        : [];
     return {
-      consents: [],
+      consents,
     };
   });
 
@@ -35,12 +40,12 @@ export function cookieConsent({
     },
     async (req, res) => {
       const { consents } = req.body;
+      await onConsent?.(consents);
       res.cookie('cookie_consent', consents.join(',') || '1', {
         expires: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000),
         sameSite: 'strict',
         secure: process.env.NODE_ENV === 'production',
       });
-      await onConsent?.(consents);
       logger.info('cookie consent');
       return { consents };
     },

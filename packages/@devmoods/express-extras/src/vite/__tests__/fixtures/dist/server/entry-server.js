@@ -5,7 +5,14 @@ export async function render(req, options) {
   const initialData = await options.getInitialData(req);
 
   if (initialData.shouldRedirect) {
-    throw new Response('redirect', { status: 302 });
+    const headers = new Headers();
+    if (initialData.redirectLocation) {
+      headers.set('Location', initialData.redirectLocation);
+    }
+    if (initialData.redirectCookie) {
+      headers.append('Set-Cookie', initialData.redirectCookie);
+    }
+    throw new Response('redirect', { status: 302, headers });
   }
 
   if (initialData.notFound) {

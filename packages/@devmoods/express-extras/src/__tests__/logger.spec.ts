@@ -170,3 +170,42 @@ test('clearDefaultLoggerOutputs', () => {
   logger.info('Hello World');
   clearDefaultLoggerOutputs();
 });
+
+test('logger preserves envelope fields and serializes circular references, shared objects, and BigInt', async () => {
+  const { overrideConfig } = await import('@devmoods/config');
+  const output = createMockStdout();
+  const loggerName = `safe-${randomUUID()}`;
+  const reset = overrideConfig({ LOG_LEVEL: undefined as any });
+  let logger: ReturnType<typeof createLogger>;
+  try {
+    logger = createLogger({
+      name: loggerName,
+      outputs: [new JsonStreamAdapter(output)],
+    });
+  } finally {
+    reset();
+  }
+
+  const shared = { id: 42n };
+  const circular: Record<string, unknown> = { label: 'loop' };
+  circular.self = circular;
+
+  logger.info('kept message', {
+    name: 'user-name',
+    level: 'custom',
+    message: 'user-message',
+    first: shared,
+    second: shared,
+    circular,
+  });
+
+  const parsed = JSON.parse(output.getOutput());
+  expect(parsed).toMatchObject({
+    level: 'info',
+    name: loggerName,
+    message: 'kept message',
+    first: { id: '42' },
+    second: { id: '42' },
+    circular: { label: 'loop', self: '[Circular]' },
+  });
+});

@@ -402,3 +402,160 @@ test('csrf() without before()', async () => {
 
   await expect(client.post('/')).resolves.toMatchResponse(403);
 });
+
+test('csrf() without before() keeps custom options for generateCsrfToken()', async () => {
+  const app = express();
+  app.use(
+    cookieParser(),
+    csrf({
+      cookieName: 'standalone-csrf',
+      sessionIdentifier: (req) => req.headers['authorization'] ?? '',
+    }),
+  );
+  app.get(
+    '/token',
+    route((req, res) => ({ token: generateCsrfToken(req, res) })),
+  );
+  app.post(
+    '/write',
+    route(() => 204),
+  );
+  app.use(errorHandler());
+
+  const client = await createTestClient(app);
+  const res = await client.get<{ token: string }>('/token', {
+    headers: { Authorization: 'sess-1' },
+  });
+  await expect(res).toMatchResponse(200);
+  const cookies = await client.cookieJar.getCookies(res.url);
+  expect(cookies.find((c) => c.key === 'standalone-csrf')).toBeDefined();
+
+  await expect(
+    client.post('/write', {
+      headers: {
+        Authorization: 'sess-1',
+        'X-CSRF-Token': res.jsonData!.token,
+      },
+    }),
+  ).resolves.toMatchResponse(204);
+  await expect(
+    client.post('/write', {
+      headers: {
+        Authorization: 'sess-2',
+        'X-CSRF-Token': res.jsonData!.token,
+      },
+    }),
+  ).resolves.toMatchResponse(403);
+});
+
+test('csrf() without cookieParser() returns 403 instead of throwing TypeError', async () => {
+  const app = express();
+  app.use(csrf());
+  app.get('/token', (req, res) => {
+    res.json({ token: generateCsrfToken(req, res) });
+  });
+  app.post('/write', (_req, res) => void res.sendStatus(204));
+  app.use(errorHandler());
+
+  const client = await createTestClient(app);
+  await expect(client.post('/write')).resolves.toMatchResponse(
+    403,
+    expect.objectContaining({ detail: 'Missing CSRF cookie' }),
+  );
+  await expect(client.get('/token')).resolves.toMatchResponse(200, {
+    token: expect.any(String),
+  });
+});
+
+test('csrf rejects cross-session framing forgery and extra cookie segments', async () => {
+  const app = createApp();
+  const client = await createTestClient(app);
+
+  // Get a valid cookie for sessionIdentifier "12"
+  const res = await client.get<{ token: string }>('/', {
+    headers: { Authorization: '12' },
+  });
+  const token = res.jsonData!.token;
+  const cookies = await client.cookieJar.getCookies(res.url);
+  const rawCookie = decodeURIComponent(
+    cookies.find((c) => c.key === testCookieName)!.value,
+  );
+  const [, hash] = rawCookie.split('|');
+
+  // With unframed `${sessionIdentifier}${token}${secret}`, shifting "2"
+  // from sessionIdentifier "12" onto the token would collide with session "1".
+  await client.cookieJar.setCookie(
+    `${testCookieName}=2${token}|${hash}; Path=/; HttpOnly`,
+    res.url,
+  );
+  await expect(
+    client.post('/w', {
+      headers: { Authorization: '1', 'X-CSRF-Token': `2${token}` },
+    }),
+  ).resolves.toMatchResponse(
+    403,
+    expect.objectContaining({ detail: 'Invalid CSRF token' }),
+  );
+
+  // Extra `|` segments are rejected as invalid format
+  await client.cookieJar.setCookie(
+    `${testCookieName}=${token}|${hash}|extra; Path=/; HttpOnly`,
+    res.url,
+  );
+  await expect(
+    client.post('/w', {
+      headers: { Authorization: '12', 'X-CSRF-Token': token },
+    }),
+  ).resolves.toMatchResponse(
+    403,
+    expect.objectContaining({ detail: 'Invalid CSRF token format' }),
+  );
+  await expect(
+    client.get('/', { headers: { Authorization: '12' } }),
+  ).resolves.toMatchResponse(
+    403,
+    expect.objectContaining({ detail: 'Invalid CSRF token' }),
+  );
+
+  // Same-length wrong token exercises constant-time equality mismatch path
+  const wrongSameLength = `${token[0] === 'a' ? 'b' : 'a'}${token.slice(1)}`;
+  await client.cookieJar.setCookie(
+    `${testCookieName}=${token}|${hash}; Path=/; HttpOnly`,
+    res.url,
+  );
+  await expect(
+    client.post('/w', {
+      headers: { Authorization: '12', 'X-CSRF-Token': wrongSameLength },
+    }),
+  ).resolves.toMatchResponse(
+    403,
+    expect.objectContaining({ detail: 'CSRF token mismatch' }),
+  );
+});
+
+test('generateCsrfToken aligns Secure cookie attribute with NODE_ENV and CI', async () => {
+  for (const { nodeEnv, ci, expectSecure } of [
+    { nodeEnv: 'production', ci: false, expectSecure: true },
+    { nodeEnv: 'production', ci: true, expectSecure: false },
+    { nodeEnv: 'development', ci: false, expectSecure: false },
+  ]) {
+    const resetConfig = overrideConfig({ NODE_ENV: nodeEnv, CI: ci });
+    try {
+      const app = express();
+      app.use(before({ csrf: true }));
+      app.get(
+        '/csrf',
+        route((req, res) => ({ token: generateCsrfToken(req, res) })),
+      );
+
+      const client = await createTestClient(app);
+      const res = await client.get('/csrf');
+      const setCookie = res.headers
+        .getSetCookie()
+        .find((c) => c.includes('devmoods.x-csrf-token'))!;
+      expect(setCookie.includes('Secure')).toBe(expectSecure);
+    } finally {
+      resetConfig();
+    }
+  }
+});

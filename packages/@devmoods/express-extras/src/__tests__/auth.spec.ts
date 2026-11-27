@@ -1,5 +1,6 @@
 import * as crypto from 'node:crypto';
 
+import { overrideConfig } from '@devmoods/config';
 import express from 'express';
 
 import {
@@ -644,11 +645,123 @@ test('extractAccessTokenFromRequest()', async () => {
 
   response = await client.get('/auth-header', {
     headers: {
+      Authorization: 'Bearer   RandomToken',
+    },
+  });
+
+  await expect(response).toMatchResponse(200, { token: 'RandomToken' });
+
+  response = await client.get('/auth-header', {
+    headers: {
+      Authorization: 'Bearer',
+    },
+  });
+
+  await expect(response).toMatchResponse(200, { token: null });
+
+  response = await client.get('/auth-header', {
+    headers: {
+      Authorization: '   ',
+    },
+  });
+
+  await expect(response).toMatchResponse(200, { token: null });
+
+  response = await client.get('/auth-header', {
+    headers: {
       Authorization: 'Invalid RandomToken',
     },
   });
 
   await expect(response).toMatchResponse(400);
+
+  // Empty access_token cookie returns null
+  const cookieApp = express();
+  cookieApp.use(before());
+  cookieApp.get(
+    '/cookie',
+    route((req) => ({ token: extractAccessTokenFromRequest(req) })),
+  );
+  const cookieClient = await createTestClient(cookieApp);
+  await expect(
+    cookieClient.get('/cookie', { headers: { Cookie: 'access_token=' } }),
+  ).resolves.toMatchResponse(200, { token: null });
+});
+
+test('auth rejects empty AUTH_JWT_SECRET', async () => {
+  const auth = createAuth({
+    getUserById: async (id) => ({ id }),
+    filterUser: (u) => u,
+    tokenStorage: new MemoryTokenStorage(),
+    providers: [],
+  });
+  const token = await auth.createTemporaryToken({ id: '1' });
+
+  const resetConfig = overrideConfig({ AUTH_JWT_SECRET: '' });
+  try {
+    await expect(createAccessToken({ uid: '1' })).rejects.toThrow(
+      'AUTH_JWT_SECRET is not set',
+    );
+    await expect(decodeAccessToken('abc')).rejects.toThrow(
+      'AUTH_JWT_SECRET is not set',
+    );
+    await expect(auth.createTemporaryToken({ id: '1' })).rejects.toThrow(
+      'AUTH_JWT_SECRET is not set',
+    );
+    await expect(auth.verifyTemporaryToken(token, { id: '1' })).rejects.toThrow(
+      'AUTH_JWT_SECRET is not set',
+    );
+  } finally {
+    resetConfig();
+  }
+});
+
+test('verifyTemporaryToken rejects same-length wrong signature', async () => {
+  const auth = createAuth({
+    getUserById: async (id) => ({ id }),
+    filterUser: (u) => u,
+    tokenStorage: new MemoryTokenStorage(),
+    providers: [],
+  });
+  const token = await auth.createTemporaryToken({ id: '1' });
+  const decoded = auth.decodeTemporaryToken(token);
+  const badSig = `${decoded.signature[0] === 'A' ? 'B' : 'A'}${decoded.signature.slice(1)}`;
+  const forged = Buffer.from(
+    JSON.stringify({ payload: decoded.payload, signature: badSig }),
+  ).toString('base64url');
+
+  await expect(auth.verifyTemporaryToken(forged, { id: '1' })).rejects.toThrow(
+    'Invalid signature',
+  );
+});
+
+test('logout clears access_token cookie with HttpOnly and UTC epoch expiry', async () => {
+  const tokenStorage = new MemoryTokenStorage();
+  const user = { id: '1' };
+  const auth = createAuth({
+    getUserById: async () => user,
+    filterUser: (u) => u,
+    tokenStorage,
+    providers: [],
+  });
+  const { token } = await auth.createSession(user);
+
+  const app = express();
+  app.use(before({ auth }));
+  app.use('/auth', auth.createRouter());
+  app.use(after());
+  app.use(errorHandler());
+
+  const client = await createTestClient(app);
+  const res = await client.post('/auth/logout', {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  await expect(res).toMatchResponse(204);
+  const setCookie = res.headers
+    .getSetCookie()
+    .find((c) => c.startsWith('access_token='))!;
+  expect(setCookie).toContain('HttpOnly');
+  expect(setCookie).toContain('Expires=Thu, 01 Jan 1970 00:00:00 GMT');
 });
 
 test('auth.createOtp', async () => {

@@ -399,7 +399,14 @@ export function asyncMiddleware<
         if (
           Array.isArray(result) &&
           (result.length === 2 || result.length === 3) &&
-          typeof result[0] === 'number'
+          typeof result[0] === 'number' &&
+          Number.isInteger(result[0]) &&
+          result[0] >= 100 &&
+          result[0] <= 599 &&
+          (result.length === 2 ||
+            (typeof result[2] === 'object' &&
+              result[2] !== null &&
+              !Array.isArray(result[2])))
         ) {
           const [status, body, headers = {}] = result;
           for (const header of Object.keys(headers)) {
@@ -432,6 +439,14 @@ interface HeldResponse {
   headers: OutgoingHttpHeaders;
 }
 
+function snapshotHeaders(res: Response): OutgoingHttpHeaders {
+  const snapshot: OutgoingHttpHeaders = {};
+  for (const [name, value] of Object.entries(res.getHeaders())) {
+    snapshot[name] = Array.isArray(value) ? [...value] : value;
+  }
+  return snapshot;
+}
+
 function replaceHeaders(res: Response, headers: OutgoingHttpHeaders) {
   for (const name of res.getHeaderNames()) {
     res.removeHeader(name);
@@ -458,18 +473,17 @@ export function withTransaction(wrapper: {
 }): RequestHandler {
   return async function withTransactionMiddleware(req, res, next) {
     const end = res.end;
-    const headersBeforeHandler = res.getHeaders();
+    const headersBeforeHandler = snapshotHeaders(res);
     let isHandled = false;
     let isClosed = false;
     let held = null as HeldResponse | null;
+    const onClose = () => {
+      isClosed = true;
+    };
 
     try {
       await wrapper.transaction(async () => {
         await new Promise<void>((resolve, reject) => {
-          const onClose = () => {
-            isClosed = true;
-          };
-
           res.end = function holdEnd(...args: unknown[]) {
             if (held) {
               logger.warn(
@@ -482,7 +496,7 @@ export function withTransaction(wrapper: {
             held = {
               endArgs: args,
               statusCode: res.statusCode,
-              headers: res.getHeaders(),
+              headers: snapshotHeaders(res),
             };
 
             if (isClosed) {
@@ -509,16 +523,24 @@ export function withTransaction(wrapper: {
         });
       });
     } catch (error) {
+      res.off('close', onClose);
       res.end = end;
 
-      // The transaction failed before the request was handled
-      if (!isHandled) {
-        next(error);
+      // The transaction failed before the request was handled or before a response was held
+      if (!isHandled || !held) {
+        if (!res.headersSent) {
+          replaceHeaders(res, headersBeforeHandler);
+          next(error);
+          return;
+        }
+        /* v8 ignore next 3 -- @preserve */
+        logger.error(error as Error);
+        res.destroy();
         return;
       }
 
       // The commit failed, so the success response must not be sent
-      if (!isClosed && held!.statusCode < 400) {
+      if (!isClosed && held.statusCode < 400) {
         if (!res.headersSent) {
           replaceHeaders(res, headersBeforeHandler);
           next(error);

@@ -45,6 +45,10 @@ export function createSlack({
       return;
     }
 
+    if (!webhookUrl) {
+      throw new Error('Slack: missing webhook URL');
+    }
+
     try {
       const response = await fetch(webhookUrl, {
         method: 'POST',

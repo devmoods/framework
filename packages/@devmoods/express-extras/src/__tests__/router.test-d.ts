@@ -80,3 +80,14 @@ test('use() rejects what is not a handler', () => {
   // @ts-expect-error not a handler
   router.use('/path', createRouter());
 });
+
+test('ExtractParams marks optional path parameters as optional', () => {
+  router.get('/users/:id/posts/:postId?', {}, (req) => {
+    expectTypeOf(req.params).toEqualTypeOf<{ id: string; postId?: string }>();
+    return 200;
+  });
+  router.get('/optional/:version?/items', {}, (req) => {
+    expectTypeOf(req.params).toEqualTypeOf<{ version?: string }>();
+    return 200;
+  });
+});

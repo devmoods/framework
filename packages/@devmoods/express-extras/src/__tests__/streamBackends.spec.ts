@@ -358,3 +358,31 @@ test('Redis backend preserves the existing wire channel prefix', async () => {
   subscriber.close();
   expect(connection.close).toHaveBeenCalledOnce();
 });
+
+test('Redis subscriber catches close rejections and handles close during subscribe', async () => {
+  const { getLogger } = await import('../logger.js');
+  const logError = vi.spyOn(getLogger(), 'error').mockImplementation(() => {});
+  const closeError = new Error('close failed');
+  const finishSubscribe = Promise.withResolvers<void>();
+  const connection = {
+    on: vi.fn(),
+    connect: vi.fn().mockResolvedValue(undefined),
+    subscribe: vi.fn().mockReturnValue(finishSubscribe.promise),
+    close: vi.fn().mockRejectedValue(closeError),
+  };
+  const redis = {
+    publish: vi.fn(),
+    duplicate: vi.fn().mockReturnValue(connection),
+  };
+
+  const backend = new RedisEventStreamBackend(redis as unknown as RedisClient);
+  const subscriber = await backend.createSubscriber();
+  const subscribing = subscriber.subscribe(['one'], vi.fn());
+  subscriber.close();
+  finishSubscribe.resolve();
+
+  await expect(subscribing).rejects.toThrow('Subscriber is closed');
+  await vi.waitFor(() => {
+    expect(logError).toHaveBeenCalledWith(closeError);
+  });
+});

@@ -201,6 +201,35 @@ test.each(['application/json', 'text/html'])(
       expect.objectContaining({ detail: 'Invalid token' }),
     );
 
+    // Unknown email or anonymous token must return 401 without leaking user existence
+    const anonVerifyToken = await auth.createTemporaryToken(null);
+    await expect(
+      client.post('/auth/verify-email', {
+        body: JSON.stringify({
+          email: 'does-not-exist@example.com',
+          token: anonVerifyToken,
+        }),
+      }),
+    ).resolves.toMatchResponse(
+      401,
+      expect.objectContaining({ detail: 'Invalid token' }),
+    );
+    const validEmailToken = await auth.createTemporaryToken(
+      users.get('u1@example.com')!,
+      { purpose: 'verify-email' },
+    );
+    await expect(
+      client.post('/auth/verify-email', {
+        body: JSON.stringify({
+          email: 'does-not-exist@example.com',
+          token: validEmailToken,
+        }),
+      }),
+    ).resolves.toMatchResponse(
+      401,
+      expect.objectContaining({ detail: 'Invalid token' }),
+    );
+
     expect(onEmailVerified).toHaveBeenCalledWith(users.get('u1@example.com'));
 
     await expect(
@@ -540,3 +569,53 @@ test.each(['application/json', 'text/html'])(
     ).resolves.toMatchResponse(401, expect.objectContaining({}));
   },
 );
+
+test('POST /reset applies jitter on both existing and unknown emails', async () => {
+  const { createRouter } = await import('../../router.js');
+  const jitter = vi.fn().mockResolvedValue(undefined);
+  const provider = EmailAndPasswordAuthProvider({
+    async login(email) {
+      if (email === 'exists@example.com') {
+        return { id: '1', email };
+      }
+      throw new DoesNotExistError('not found');
+    },
+    onPasswordResetRequest: vi.fn(),
+  });
+
+  const router = createRouter();
+  provider.setupRoutes(router, {
+    filterUser: (u) => u,
+    tokenStorage: null as any,
+    setCurrentUser: vi.fn(),
+    createTemporaryToken: vi.fn().mockResolvedValue('tok'),
+    verifyTemporaryToken: vi.fn(),
+    decodeTemporaryToken: vi.fn(),
+    createOtp: vi.fn(),
+    verifyOtp: vi.fn(),
+    middleware: () => (_req, _res, next) => next(),
+    login: vi.fn(),
+    endSessions: vi.fn(),
+    getUserById: vi.fn(),
+    jitter,
+  });
+
+  const app = express();
+  app.use(before());
+  app.use('/auth', router.getRouter());
+  app.use(errorHandler());
+
+  const client = await createTestClient(app);
+  await expect(
+    client.post('/auth/reset', {
+      body: JSON.stringify({ email: 'exists@example.com' }),
+    }),
+  ).resolves.toMatchResponse(202);
+  await expect(
+    client.post('/auth/reset', {
+      body: JSON.stringify({ email: 'missing@example.com' }),
+    }),
+  ).resolves.toMatchResponse(202);
+
+  expect(jitter).toHaveBeenCalledTimes(2);
+});
