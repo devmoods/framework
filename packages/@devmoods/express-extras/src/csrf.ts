@@ -221,7 +221,7 @@ export const generateCsrfToken = (
   const secure =
     cookieName.startsWith('__Host-') ||
     cookieName.startsWith('__Secure-') ||
-    (config.NODE_ENV === 'production' && !config.CI);
+    process.env.NODE_ENV === 'production';
   res.cookie(cookieName, cookieContent, {
     sameSite: 'lax',
     path: '/',

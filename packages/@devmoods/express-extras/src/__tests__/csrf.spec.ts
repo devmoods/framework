@@ -533,16 +533,23 @@ test('csrf rejects cross-session framing forgery and extra cookie segments', asy
   );
 });
 
-test('generateCsrfToken aligns Secure cookie attribute with NODE_ENV and CI', async () => {
-  for (const { nodeEnv, ci, expectSecure } of [
+test('generateCsrfToken sets Secure in production and for __Host-/__Secure- cookies', async () => {
+  for (const { nodeEnv, ci, cookieName, expectSecure } of [
     { nodeEnv: 'production', ci: false, expectSecure: true },
-    { nodeEnv: 'production', ci: true, expectSecure: false },
+    { nodeEnv: 'production', ci: true, expectSecure: true },
     { nodeEnv: 'development', ci: false, expectSecure: false },
+    {
+      nodeEnv: 'development',
+      ci: false,
+      cookieName: '__Secure-custom.csrf',
+      expectSecure: true,
+    },
   ]) {
+    vi.stubEnv('NODE_ENV', nodeEnv);
     const resetConfig = overrideConfig({ NODE_ENV: nodeEnv, CI: ci });
     try {
       const app = express();
-      app.use(before({ csrf: true }));
+      app.use(before({ csrf: cookieName ? { cookieName } : true }));
       app.get(
         '/csrf',
         route((req, res) => ({ token: generateCsrfToken(req, res) })),
@@ -550,12 +557,14 @@ test('generateCsrfToken aligns Secure cookie attribute with NODE_ENV and CI', as
 
       const client = await createTestClient(app);
       const res = await client.get('/csrf');
+      const expectedName = cookieName ?? 'devmoods.x-csrf-token';
       const setCookie = res.headers
         .getSetCookie()
-        .find((c) => c.includes('devmoods.x-csrf-token'))!;
+        .find((c) => c.includes(expectedName))!;
       expect(setCookie.includes('Secure')).toBe(expectSecure);
     } finally {
       resetConfig();
+      vi.unstubAllEnvs();
     }
   }
 });

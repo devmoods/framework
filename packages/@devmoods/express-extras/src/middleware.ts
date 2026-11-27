@@ -474,7 +474,6 @@ export function withTransaction(wrapper: {
   return async function withTransactionMiddleware(req, res, next) {
     const end = res.end;
     const headersBeforeHandler = snapshotHeaders(res);
-    let isHandled = false;
     let isClosed = false;
     let held = null as HeldResponse | null;
     const onClose = () => {
@@ -518,7 +517,6 @@ export function withTransaction(wrapper: {
           } as Response['end'];
 
           res.once('close', onClose);
-          isHandled = true;
           next();
         });
       });
@@ -526,21 +524,9 @@ export function withTransaction(wrapper: {
       res.off('close', onClose);
       res.end = end;
 
-      // The transaction failed before the request was handled or before a response was held
-      if (!isHandled || !held) {
-        if (!res.headersSent) {
-          replaceHeaders(res, headersBeforeHandler);
-          next(error);
-          return;
-        }
-        /* v8 ignore next 3 -- @preserve */
-        logger.error(error as Error);
-        res.destroy();
-        return;
-      }
-
-      // The commit failed, so the success response must not be sent
-      if (!isClosed && held.statusCode < 400) {
+      // The transaction failed before a response was held, or the commit failed
+      // after a success response was held (so the success must not be sent).
+      if (!held || (!isClosed && held.statusCode < 400)) {
         if (!res.headersSent) {
           replaceHeaders(res, headersBeforeHandler);
           next(error);

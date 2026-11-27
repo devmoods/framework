@@ -500,3 +500,23 @@ test('withTransaction handles a synchronous error before any response is held', 
   expect(next).toHaveBeenLastCalledWith(syncError);
   expect(res.listenerCount('close')).toBe(0);
 });
+
+test('withTransaction destroys a streamed response if the transaction fails before res.end', async () => {
+  const streamed = Promise.withResolvers<void>();
+  const app = createTransactionApp({
+    transaction: async (fn) => {
+      void fn();
+      await streamed.promise;
+      throw new Error('transaction aborted mid-stream');
+    },
+    handler: (_req, res) => {
+      res.write('partial');
+      streamed.resolve();
+    },
+  });
+
+  const client = await createTestClient(app);
+  const response = await client.post('/');
+
+  await expect(response.text()).rejects.toThrow();
+});
