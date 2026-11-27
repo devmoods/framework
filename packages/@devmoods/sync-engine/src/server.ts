@@ -333,10 +333,10 @@ export function createSyncEngine<
   const defaultId = stringOfLength('ID');
 
   if (!Number.isInteger(pageSize) || pageSize < 1) {
-    throw new Error('pageSize must be a positive integer');
+    throw new RangeError('pageSize must be a positive integer');
   }
   if (!Number.isInteger(batchSize) || batchSize < 1) {
-    throw new Error('batchSize must be a positive integer');
+    throw new RangeError('batchSize must be a positive integer');
   }
 
   const entityConfig = (name: string): EntityConfig<Context> | undefined =>

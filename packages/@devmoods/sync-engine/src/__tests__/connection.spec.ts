@@ -381,6 +381,13 @@ test('coming back online or visible revives a closed stream and syncs', async ()
   await settle();
   expect(sources()).toHaveLength(4);
 
+  // Returning to a tab fires visibilitychange then focus; only one sync runs.
+  const beforeSwitch = server.pulls;
+  fakeDoc.dispatchEvent(new Event('visibilitychange'));
+  browser.window.dispatchEvent(new Event('focus'));
+  await settle();
+  expect(server.pulls).toBe(beforeSwitch + 1);
+
   disconnect();
 
   // Connecting while offline does not open an EventSource until back online.

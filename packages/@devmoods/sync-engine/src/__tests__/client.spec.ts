@@ -1439,6 +1439,37 @@ test('clear aborts in-flight fetch signal and stops another tab before it sends 
   releaseFetch();
   await run;
 
+  // Same when AbortSignal.any is unavailable (Safari < 17.4).
+  const originalAny = AbortSignal.any;
+  Object.defineProperty(AbortSignal, 'any', {
+    value: undefined,
+    configurable: true,
+    writable: true,
+  });
+  try {
+    capturedSignal = undefined;
+    const fallbackRun = aborting.sync(space);
+    await vi.waitFor(() => expect(capturedSignal).toBeDefined());
+    expect(capturedSignal!.aborted).toBe(false);
+    void aborting.clear(space);
+    expect(capturedSignal!.aborted).toBe(true);
+    releaseFetch();
+    await fallbackRun;
+
+    // Normal completion also cleans up listeners cleanly.
+    capturedSignal = undefined;
+    const cleanRun = aborting.sync(space);
+    await vi.waitFor(() => expect(capturedSignal).toBeDefined());
+    releaseFetch();
+    await cleanRun;
+  } finally {
+    Object.defineProperty(AbortSignal, 'any', {
+      value: originalAny,
+      configurable: true,
+      writable: true,
+    });
+  }
+
   // Another tab waiting on the sync-run lock aborts before sending HTTP when cleared without storage event.
   const tabA = device('shared');
   const tabB = device('shared');

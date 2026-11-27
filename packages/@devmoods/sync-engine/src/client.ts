@@ -223,6 +223,28 @@ const isTransient = (error: unknown) =>
   error.status === 408 ||
   error.status === 429;
 
+/** Combines two abort signals, falling back when `AbortSignal.any` is absent (Safari < 17.4). */
+function combineSignals(
+  a: AbortSignal,
+  b: AbortSignal,
+): { signal: AbortSignal; cleanup?: () => void } {
+  if (typeof AbortSignal.any === 'function') {
+    return { signal: AbortSignal.any([a, b]) };
+  }
+  const combined = new AbortController();
+  const abort = (event: Event) =>
+    combined.abort((event.target as AbortSignal).reason);
+  a.addEventListener('abort', abort, { once: true });
+  b.addEventListener('abort', abort, { once: true });
+  return {
+    signal: combined.signal,
+    cleanup() {
+      a.removeEventListener('abort', abort);
+      b.removeEventListener('abort', abort);
+    },
+  };
+}
+
 const isOffline = () =>
   typeof navigator !== 'undefined' && navigator.onLine === false;
 
@@ -847,24 +869,29 @@ export function createSyncClient<E extends Entities<E>>({
     init?: RequestInit,
   ): Promise<T> {
     controller.signal.throwIfAborted();
-    const response = await (customFetch ?? fetch)(
-      `${baseUrl}/${encodeURIComponent(spaceId)}${path}`,
-      {
-        ...init,
-        headers: {
-          accept: 'application/json',
-          ...(init?.body ? { 'content-type': 'application/json' } : {}),
-        },
-        signal: AbortSignal.any([
-          controller.signal,
-          AbortSignal.timeout(requestTimeout),
-        ]),
-      },
+    const { signal, cleanup } = combineSignals(
+      controller.signal,
+      AbortSignal.timeout(requestTimeout),
     );
-    if (!response.ok) {
-      throw new SyncHttpError(response.status);
+    try {
+      const response = await (customFetch ?? fetch)(
+        `${baseUrl}/${encodeURIComponent(spaceId)}${path}`,
+        {
+          ...init,
+          headers: {
+            accept: 'application/json',
+            ...(init?.body ? { 'content-type': 'application/json' } : {}),
+          },
+          signal,
+        },
+      );
+      if (!response.ok) {
+        throw new SyncHttpError(response.status);
+      }
+      return await response.json();
+    } finally {
+      cleanup?.();
     }
-    return response.json();
   }
 
   async function push(run: Run) {
@@ -1263,6 +1290,13 @@ export function createSyncClient<E extends Entities<E>>({
         void sync(spaceId);
       }
     };
+    // Returning to a tab often fires `visibilitychange` followed immediately
+    // by `focus`; avoid queuing a second round when one is already running.
+    const wake = () => {
+      if (!isOffline() && !running.has(spaceId)) {
+        void sync(spaceId);
+      }
+    };
     const stream =
       events && typeof EventSource !== 'undefined'
         ? listen(spaceId, trigger)
@@ -1277,12 +1311,12 @@ export function createSyncClient<E extends Entities<E>>({
     const visible = () => {
       if (document.visibilityState === 'visible' && !isOffline()) {
         stream?.revive(false);
-        void sync(spaceId);
+        wake();
       }
     };
     if (typeof window !== 'undefined') {
       window.addEventListener('online', online);
-      window.addEventListener('focus', trigger);
+      window.addEventListener('focus', wake);
     }
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', visible);
@@ -1292,7 +1326,7 @@ export function createSyncClient<E extends Entities<E>>({
     return () => {
       if (typeof window !== 'undefined') {
         window.removeEventListener('online', online);
-        window.removeEventListener('focus', trigger);
+        window.removeEventListener('focus', wake);
       }
       if (typeof document !== 'undefined') {
         document.removeEventListener('visibilitychange', visible);

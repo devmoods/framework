@@ -471,13 +471,13 @@ test('invalid configurations throw', () => {
     }),
   ).toThrow('listId is not a field of tasks');
   expect(() => createTestEngine({ pageSize: 0 })).toThrow(
-    'pageSize must be a positive integer',
+    new RangeError('pageSize must be a positive integer'),
   );
   expect(() => createTestEngine({ pageSize: 1.5 })).toThrow(
-    'pageSize must be a positive integer',
+    new RangeError('pageSize must be a positive integer'),
   );
   expect(() => createTestEngine({ batchSize: 0 })).toThrow(
-    'batchSize must be a positive integer',
+    new RangeError('batchSize must be a positive integer'),
   );
 });
 
