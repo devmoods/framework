@@ -144,6 +144,18 @@ export function createLogger({
     return Object.assign(baseContext(), getContext?.(), context);
   }
 
+  // Check the level first, so skipped lines do not build the context
+  function logWithContext(
+    lineLevel: number,
+    message: string,
+    context: LoggerContext,
+  ) {
+    if (lineLevel < logLevel) {
+      return;
+    }
+    return log(lineLevel, message, getFinalContext(context));
+  }
+
   // oxlint-disable-next-line @typescript-eslint/no-shadow
   function log(level: number, message: string, context: LoggerContext) {
     if (level < logLevel) {
@@ -166,13 +178,13 @@ export function createLogger({
 
   const api = {
     debug(message: string, context: LoggerContext = {}) {
-      return log(LEVELS.DEBUG, message, getFinalContext(context));
+      return logWithContext(LEVELS.DEBUG, message, context);
     },
     info(message: string, context: LoggerContext = {}) {
-      return log(LEVELS.INFO, message, getFinalContext(context));
+      return logWithContext(LEVELS.INFO, message, context);
     },
     warn(message: string, context: LoggerContext = {}) {
-      return log(LEVELS.WARN, message, getFinalContext(context));
+      return logWithContext(LEVELS.WARN, message, context);
     },
     error(error: Error | null, message?: string, context: LoggerContext = {}) {
       const finalContext = getFinalContext(context);
