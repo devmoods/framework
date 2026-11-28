@@ -56,13 +56,19 @@ export function localStorageStore(name: string): SyncStore {
     subscribe(listener) {
       // Another tab wrote, or cleared all of local storage (key is null).
       if (typeof window !== 'undefined') {
-        window.addEventListener('storage', ({ key }: StorageEvent) => {
-          if (key === null) {
-            listener();
-          } else if (key.startsWith(prefix)) {
-            listener(key.slice(prefix.length));
-          }
-        });
+        window.addEventListener(
+          'storage',
+          ({ key, storageArea }: StorageEvent) => {
+            if (storageArea && storageArea !== localStorage) {
+              return;
+            }
+            if (key === null) {
+              listener();
+            } else if (key.startsWith(prefix)) {
+              listener(key.slice(prefix.length));
+            }
+          },
+        );
       }
     },
   };
@@ -80,24 +86,29 @@ export function indexedDBStore(name: string): SyncStore {
   let channel: BroadcastChannel | undefined;
 
   function open() {
-    opened ??= new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open(database, 1);
-      request.onupgradeneeded = () => request.result.createObjectStore(table);
-      request.onsuccess = () => {
-        const db = request.result;
-        // Another tab deletes the database, or the browser closes it, e.g.
-        // when site data is cleared: open it again on the next read.
-        db.onversionchange = db.onclose = () => {
-          db.close();
-          opened = undefined;
+    if (!opened) {
+      const promise = new Promise<IDBDatabase>((resolve, reject) => {
+        const request = indexedDB.open(database, 1);
+        request.onupgradeneeded = () => request.result.createObjectStore(table);
+        request.onsuccess = () => {
+          const db = request.result;
+          // Another tab deletes the database, or the browser closes it, e.g.
+          // when site data is cleared: open it again on the next read.
+          db.onversionchange = db.onclose = () => {
+            db.close();
+            if (opened === promise) {
+              opened = undefined;
+            }
+          };
+          resolve(db);
         };
-        resolve(db);
-      };
-      request.onerror = () => reject(request.error);
-    }).catch((error: unknown) => {
-      opened = undefined;
-      throw error;
-    });
+        request.onerror = () => reject(request.error);
+      }).catch((error: unknown) => {
+        opened = undefined;
+        throw error;
+      });
+      opened = promise;
+    }
     return opened;
   }
 
@@ -105,13 +116,29 @@ export function indexedDBStore(name: string): SyncStore {
     mode: IDBTransactionMode,
     action: (store: IDBObjectStore) => IDBRequest<T>,
   ): Promise<T> {
-    const db = await open();
-    return new Promise((resolve, reject) => {
-      const transaction = db.transaction(table, mode);
-      const request = action(transaction.objectStore(table));
-      transaction.oncomplete = () => resolve(request.result);
-      transaction.onabort = () => reject(transaction.error);
-    });
+    const attempt = async () => {
+      const db = await open();
+      return new Promise<T>((resolve, reject) => {
+        const transaction = db.transaction(table, mode);
+        const request = action(transaction.objectStore(table));
+        transaction.oncomplete = () => resolve(request.result);
+        transaction.onabort = () =>
+          reject(
+            transaction.error ?? new Error('IndexedDB transaction aborted'),
+          );
+      });
+    };
+    try {
+      return await attempt();
+    } catch (error) {
+      // Safari/WebKit can close an idle connection before `onclose` fires,
+      // leaving `opened` pointing at a closing DB. Reopen and retry once.
+      if ((error as { name?: string } | null)?.name === 'InvalidStateError') {
+        opened = undefined;
+        return attempt();
+      }
+      throw error;
+    }
   }
 
   const broadcast = () =>

@@ -797,6 +797,17 @@ test('writes from other tabs show up', async () => {
   unsubscribe();
   browser.storageEvent(`alice:sync:${space}`);
   expect(listener).toHaveBeenCalledTimes(2);
+
+  // Unsubscribing one of two listeners keeps the other subscribed.
+  const a = vi.fn();
+  const b = vi.fn();
+  const stopA = tab.subscribe(space, a);
+  const stopB = tab.subscribe(space, b);
+  stopA();
+  browser.storageEvent(`alice:sync:${space}`);
+  expect(a).not.toHaveBeenCalled();
+  expect(b).toHaveBeenCalledTimes(1);
+  stopB();
 });
 
 test('without Web Locks, writes in a tab still take turns', async () => {
@@ -1185,4 +1196,293 @@ test('works without a window, e.g. in tests', () => {
     url: '/sync',
   });
   expect(client.rows('x', 'projects')).toEqual([]);
+});
+
+test('undefined fields do not clobber local values or earlier merged edits', async () => {
+  stubBrowser();
+  const alice = device('alice');
+  const space = id();
+  const task = await alice.insert(space, 'tasks', {
+    projectId: null,
+    title: 'Milk',
+    done: false,
+    dueAt: '2026-07-01T00:00:00.000Z',
+  });
+  await alice.sync(space);
+
+  await alice.update(space, 'tasks', task.id, {
+    title: 'Oat milk',
+    dueAt: '2026-08-01T00:00:00.000Z',
+  });
+  // Merging a patch with an undefined field must keep the earlier edit and value.
+  await alice.update(space, 'tasks', task.id, {
+    done: true,
+    dueAt: undefined,
+  });
+  expect(alice.get(space, 'tasks', task.id)).toEqual({
+    ...task,
+    title: 'Oat milk',
+    done: true,
+    dueAt: '2026-08-01T00:00:00.000Z',
+  });
+  await alice.sync(space);
+  expect(alice.get(space, 'tasks', task.id)).toMatchObject({
+    title: 'Oat milk',
+    done: true,
+    dueAt: '2026-08-01T00:00:00.000Z',
+  });
+});
+
+test('Object.prototype property names are handled safely in local tables and pulls', async () => {
+  stubBrowser();
+  const alice = device('alice');
+  const space = id();
+  await alice.insert(space, 'projects', { name: 'Home' });
+
+  expect(alice.get(space, 'projects', 'toString')).toBeUndefined();
+  expect(alice.get(space, 'toString' as 'projects', 'x')).toBeUndefined();
+  expect(
+    await alice.update(space, 'projects', 'constructor', { name: 'Nope' }),
+  ).toBeUndefined();
+
+  // Pulling an entity named after an Object.prototype property creates an own table.
+  alice.test.intercept = (request) =>
+    request.method === 'GET'
+      ? Response.json({
+          changes: [
+            {
+              entity: 'toString',
+              id: 'row1',
+              op: 'upsert',
+              data: { id: 'row1' },
+            },
+          ],
+          cursor: 1,
+          epoch: 0,
+          hasMore: false,
+        })
+      : undefined;
+  await alice.sync(space);
+  expect(alice.get(space, 'toString' as 'projects', 'row1')).toEqual({
+    id: 'row1',
+  });
+  expect(typeof Object.prototype.toString).toBe('function');
+});
+
+test('a no-op mutate or update does not write to storage or notify listeners', async () => {
+  const browser = stubBrowser();
+  const alice = device('alice');
+  const space = id();
+  const listener = vi.fn();
+  alice.subscribe(space, listener);
+
+  expect(
+    await alice.update(space, 'projects', 'missing', { name: 'Nope' }),
+  ).toBeUndefined();
+  expect(browser.storage.values.size).toBe(0);
+  expect(listener).not.toHaveBeenCalled();
+});
+
+test('trailing slash on url and missing navigator work cleanly', async () => {
+  stubBrowser();
+  vi.stubGlobal('navigator', undefined);
+  const alice = createTestClient({ name: 'alice', url: `${server.url}/` });
+  const space = id();
+  const project = await alice.insert(space, 'projects', { name: 'Home' });
+  await alice.sync(space);
+  expect(alice.rows(space, 'projects')).toEqual([project]);
+});
+
+test('push keeps edits visible if the server revision went backwards (backup restore)', async () => {
+  stubBrowser();
+  const alice = device('alice');
+  const space = id();
+  for (const name of ['A', 'B', 'C']) {
+    await alice.insert(space, 'projects', { name });
+  }
+  await alice.sync(space);
+  expect(alice.status(space)).toMatchObject({ pending: 0, pulled: true });
+
+  // Simulate a server restored to an earlier revision where push returns rev 2 < cursor 3,
+  // and the follow-up pull fails before resetting.
+  const kept = await alice.insert(space, 'projects', { name: 'Kept' });
+  alice.test.intercept = (request) =>
+    request.method === 'POST'
+      ? Response.json({ revision: 2, rejected: [] })
+      : new Response(null, { status: 503 });
+  await alice.sync(space);
+  // The edit must still be visible locally instead of vanishing before the reset pull.
+  expect(alice.get(space, 'projects', kept.id)).toEqual(kept);
+});
+
+test('pull handles multi-page migrated replacement, reset without advance, and corrupted state', async () => {
+  const browser = stubBrowser();
+  const alice = createTestClient({ name: 'alice', url: paged.url });
+  const space = id();
+  for (const name of ['A', 'B', 'C']) {
+    await alice.insert(space, 'projects', { name });
+  }
+  await alice.sync(space);
+
+  // Migrated space with pulled: true and no cursor; fail on page 2 -> pulled must become false.
+  let gets = 0;
+  const migrated = createTestClient({
+    name: 'migrated',
+    url: paged.url,
+    migrate: {
+      read: () => ({
+        pulled: true,
+        rows: {
+          projects: [{ id: 'stale', name: 'Old' }, null as unknown as Row],
+        },
+        outbox: [
+          {
+            operationId: 'dup',
+            entity: 'projects',
+            id: id(),
+            op: 'delete',
+          },
+          {
+            operationId: 'dup',
+            entity: 'projects',
+            id: id(),
+            op: 'delete',
+          },
+        ],
+      }),
+      remove: () => {},
+    },
+  });
+  migrated.test.intercept = (request) => {
+    if (request.method === 'GET' && ++gets === 2) {
+      return new Response(null, { status: 503 });
+    }
+    return undefined;
+  };
+  await migrated.sync(space);
+  expect(migrated.status(space)).toMatchObject({
+    status: 'error',
+    pulled: false,
+  });
+
+  // A reset response with hasMore: true and cursor 0 fails instead of looping forever.
+  const broken = device('broken');
+  broken.test.intercept = () =>
+    Response.json({
+      changes: [],
+      cursor: 0,
+      epoch: 1,
+      hasMore: true,
+      reset: true,
+    });
+  await broken.sync(id());
+  expect(broken.errors).toEqual([new Error('Sync page did not advance')]);
+
+  // Corrupted stored states (negative cursor, negative epoch, array rows, bad op data) recover cleanly.
+  const badSpace = id();
+  const key = `bad:sync:${badSpace}`;
+  for (const raw of [
+    { version: 1, cursor: -1, rows: {}, outbox: [] },
+    { version: 1, cursor: 0, epoch: -1, rows: {}, outbox: [] },
+    { version: 1, cursor: 0, rows: [], outbox: [] },
+    {
+      outbox: [
+        {
+          operationId: '1',
+          entity: 'projects',
+          id: 'a',
+          op: 'insert',
+          data: null,
+        },
+        {
+          operationId: '2',
+          entity: 'projects',
+          id: 'b',
+          op: 'update',
+          data: [],
+        },
+      ],
+    },
+  ]) {
+    browser.storage.setItem(key, JSON.stringify(raw));
+    const recovered = device('bad');
+    expect(recovered.rows(badSpace, 'projects')).toEqual([]);
+    expect(recovered.status(badSpace).pending).toBe(0);
+  }
+});
+
+test('clear aborts in-flight fetch signal and stops another tab before it sends requests', async () => {
+  stubBrowser();
+  const space = id();
+  let capturedSignal: AbortSignal | undefined;
+  let releaseFetch!: () => void;
+  const aborting = createSyncClient<TestEntities>({
+    name: 'aborting',
+    url: server.url,
+    events: false,
+    onError: () => {},
+    fetch: (_input, init) => {
+      capturedSignal = init?.signal ?? undefined;
+      return new Promise((resolve) => {
+        releaseFetch = () =>
+          resolve(
+            Response.json({ changes: [], cursor: 0, epoch: 0, hasMore: false }),
+          );
+      });
+    },
+  });
+  const run = aborting.sync(space);
+  await vi.waitFor(() => expect(capturedSignal).toBeDefined());
+  expect(capturedSignal!.aborted).toBe(false);
+  void aborting.clear(space);
+  expect(capturedSignal!.aborted).toBe(true);
+  releaseFetch();
+  await run;
+
+  // Same when AbortSignal.any is unavailable (Safari < 17.4).
+  const originalAny = AbortSignal.any;
+  Object.defineProperty(AbortSignal, 'any', {
+    value: undefined,
+    configurable: true,
+    writable: true,
+  });
+  try {
+    capturedSignal = undefined;
+    const fallbackRun = aborting.sync(space);
+    await vi.waitFor(() => expect(capturedSignal).toBeDefined());
+    expect(capturedSignal!.aborted).toBe(false);
+    void aborting.clear(space);
+    expect(capturedSignal!.aborted).toBe(true);
+    releaseFetch();
+    await fallbackRun;
+
+    // Normal completion also cleans up listeners cleanly.
+    capturedSignal = undefined;
+    const cleanRun = aborting.sync(space);
+    await vi.waitFor(() => expect(capturedSignal).toBeDefined());
+    releaseFetch();
+    await cleanRun;
+  } finally {
+    Object.defineProperty(AbortSignal, 'any', {
+      value: originalAny,
+      configurable: true,
+      writable: true,
+    });
+  }
+
+  // Another tab waiting on the sync-run lock aborts before sending HTTP when cleared without storage event.
+  const tabA = device('shared');
+  const tabB = device('shared');
+  await tabA.insert(space, 'projects', { name: 'Home' });
+  const releaseA = hold(tabA);
+  const syncA = tabA.sync(space);
+  await sent(tabA, 1);
+  const syncB = tabB.sync(space);
+  await vi.waitFor(() => expect(tabB.status(space).status).toBe('syncing'));
+  // Clear in tabA (no storage event dispatched to tabB) and release tabA.
+  void tabA.clear(space);
+  releaseA();
+  await Promise.all([syncA, syncB]);
+  expect(tabB.requests).toEqual([]);
+  expect(tabB.errors).toEqual([]);
 });

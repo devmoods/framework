@@ -39,7 +39,7 @@ function useConnectedStore<E extends Entities<E>, T>(
   return useSyncExternalStore(
     subscribe,
     () => (spaceId ? read(spaceId) : noSpaceValue),
-    () => serverValue,
+    () => (spaceId ? serverValue : noSpaceValue),
   );
 }
 

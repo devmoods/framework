@@ -199,6 +199,11 @@ like `created_by` should only be returned when `exists` is false (or set
 with `defaults`). An update or delete of a row that is gone has `exists`
 false and does nothing.
 
+Columns returned by `beforeWrite` are written on deletes too (e.g.
+`deleted_by`), and returning `deleted_at` or `updated_at` overrides the default
+`now()` timestamp. Return `undefined` (or omit a column) when you don't want to
+change it on a delete.
+
 It is not called for children deleted with their parent.
 
 ### Writing from the server

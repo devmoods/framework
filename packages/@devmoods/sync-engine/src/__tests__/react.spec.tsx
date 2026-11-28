@@ -86,6 +86,9 @@ test('on the server, a space is empty and loading', () => {
   const html = renderToString(<Projects client={fake.client} />);
   expect(html.replaceAll('<!-- -->', '')).toBe('<p> (pending, loading)</p>');
   expect(fake.connect).not.toHaveBeenCalled();
+
+  const noSpaceHtml = renderToString(<NoSpace client={fake.client} />);
+  expect(noSpaceHtml.replaceAll('<!-- -->', '')).toBe('<p>0 synced false</p>');
 });
 
 function NoSpace({ client }: { client: SyncClient<TestEntities> }) {

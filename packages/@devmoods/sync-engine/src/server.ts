@@ -332,6 +332,13 @@ export function createSyncEngine<
   const space = sql.identifier(spaceColumn);
   const defaultId = stringOfLength('ID');
 
+  if (!Number.isInteger(pageSize) || pageSize < 1) {
+    throw new RangeError('pageSize must be a positive integer');
+  }
+  if (!Number.isInteger(batchSize) || batchSize < 1) {
+    throw new RangeError('batchSize must be a positive integer');
+  }
+
   const entityConfig = (name: string): EntityConfig<Context> | undefined =>
     Object.hasOwn(entities, name) ? entities[name] : undefined;
 
@@ -383,8 +390,20 @@ export function createSyncEngine<
     `);
   }
 
+  function assignColumns(
+    target: { [column: string]: unknown },
+    source: Record<string, unknown> | void,
+  ) {
+    for (const [column, value] of Object.entries(source ?? {})) {
+      if (value !== undefined && column !== 'id' && column !== spaceColumn) {
+        target[column] = value;
+      }
+    }
+    return target;
+  }
+
   async function toColumns(entity: EntityConfig<Context>, data: object) {
-    const columns: { [column: string]: unknown } = {};
+    const raw: { [column: string]: unknown } = {};
     const fields: Record<string, unknown> = {};
     const issues: string[] = [];
     for (const [field, value] of Object.entries(data)) {
@@ -398,14 +417,14 @@ export function createSyncEngine<
           `${field} ${result.issues.map((issue) => issue.message).join(', ')}`,
         );
       } else {
-        columns[toColumn(field)] = result.value;
+        raw[toColumn(field)] = result.value;
         fields[field] = result.value;
       }
     }
     if (issues.length) {
       throw new Rejection(issues.join('; '));
     }
-    return { columns, fields };
+    return { columns: assignColumns({}, raw), fields };
   }
 
   /** False if the parent is deleted. Throws if it isn't in the space. */
@@ -481,14 +500,32 @@ export function createSyncEngine<
         return undefined;
       }
       const row = await findRow(entity.table, id, spaceId);
+      if (row?.same_space === false) {
+        throw new Rejection('The row belongs to another space');
+      }
       const exists = row?.same_space === true && !row.deleted;
       return entity.beforeWrite({ spaceId, op, id, exists, data, context });
     };
 
     if (operation.op === 'delete') {
-      await beforeWrite({});
+      const extra = assignColumns({}, await beforeWrite({}));
+      const deleteAssignments = joinStatements(
+        [
+          ...Object.entries(extra).map(
+            ([column, value]) =>
+              sql`${sql.identifier(column)} = ${value as QueryValue}`,
+          ),
+          ...(Object.hasOwn(extra, 'deleted_at')
+            ? []
+            : [sql`deleted_at = now()`]),
+          ...(Object.hasOwn(extra, 'updated_at')
+            ? []
+            : [sql`updated_at = now()`]),
+        ],
+        ', ',
+      );
       const deleted = await postgres.first<{ id: string }>(sql`
-        update ${table} set deleted_at = now(), updated_at = now()
+        update ${table} set ${deleteAssignments}
         where id = ${id} and ${space} = ${spaceId} and deleted_at is null
         returning id
       `);
@@ -517,7 +554,7 @@ export function createSyncEngine<
       // Deletion wins over writes from clients that missed it.
       return;
     }
-    Object.assign(columns, await beforeWrite(fields));
+    assignColumns(columns, await beforeWrite(fields));
     const assignments = joinStatements(
       [
         ...Object.keys(columns).map(
@@ -528,7 +565,9 @@ export function createSyncEngine<
                 : (columns[column] as QueryValue)
             }`,
         ),
-        sql`updated_at = now()`,
+        ...(Object.hasOwn(columns, 'updated_at')
+          ? []
+          : [sql`updated_at = now()`]),
       ],
       ', ',
     );
@@ -675,7 +714,12 @@ export function createSyncEngine<
       if (!entityConfig(row.entity)) {
         throw new Error(`Unknown entity ${row.entity}`);
       }
-      ids.set(row.entity, [...(ids.get(row.entity) ?? []), row.id]);
+      let list = ids.get(row.entity);
+      if (!list) {
+        list = [];
+        ids.set(row.entity, list);
+      }
+      list.push(row.id);
     }
     if (!rows) {
       Object.keys(entities).forEach((name) => ids.set(name, undefined));
@@ -746,10 +790,12 @@ export function createSyncEngine<
     const ids = new Map<string, string[]>();
     for (const entry of entries) {
       if (entityConfig(entry.entity)) {
-        ids.set(entry.entity, [
-          ...(ids.get(entry.entity) ?? []),
-          entry.entity_id,
-        ]);
+        let list = ids.get(entry.entity);
+        if (!list) {
+          list = [];
+          ids.set(entry.entity, list);
+        }
+        list.push(entry.entity_id);
       }
     }
     const rows = new Map<string, Map<string, Row>>();
@@ -788,62 +834,79 @@ export function createSyncEngine<
     since: number,
     epoch?: number,
   ): Promise<PullResponse> {
-    // Read before the changes: every change up to this revision is visible.
-    const state = await postgres.first<{ revision: string; epoch: number }>(sql`
-      select revision, epoch from sync_engine_spaces where space_id = ${spaceId}
-    `);
-    const current = {
-      revision: Number(state?.revision ?? 0),
-      epoch: state?.epoch ?? 0,
+    const read = async (): Promise<PullResponse> => {
+      const state = await postgres.first<{ revision: string; epoch: number }>(
+        sql`select revision, epoch from sync_engine_spaces where space_id = ${spaceId}`,
+      );
+      const current = {
+        revision: Number(state?.revision ?? 0),
+        epoch: state?.epoch ?? 0,
+      };
+      // A cursor from the future means the database was restored from a backup.
+      const reset =
+        since > current.revision ||
+        (epoch !== undefined && epoch !== current.epoch);
+      const from = reset ? 0 : since;
+      const entries = await postgres.all<{
+        entity: string;
+        entity_id: string;
+        revision: string;
+        deleted: boolean;
+      }>(sql`
+        select entity, entity_id, revision, deleted from sync_engine_changes
+        where space_id = ${spaceId} and revision > ${from}
+          ${from === 0 ? sql`and not deleted` : sql``}
+        order by revision limit ${pageSize + 1}
+      `);
+      const hasMore = entries.length > pageSize;
+      const page = entries.slice(0, pageSize);
+      const rows = await loadRows(
+        spaceId,
+        page.filter((entry) => !entry.deleted),
+      );
+      const changes: Change[] = [];
+      for (const entry of page) {
+        if (!entityConfig(entry.entity)) {
+          continue;
+        }
+        const data = entry.deleted
+          ? undefined
+          : rows.get(entry.entity)!.get(entry.entity_id);
+        if (data) {
+          changes.push({
+            entity: entry.entity,
+            id: entry.entity_id,
+            op: 'upsert',
+            data,
+          });
+        } else if (from > 0) {
+          // A client starting from scratch has nothing to delete.
+          changes.push({
+            entity: entry.entity,
+            id: entry.entity_id,
+            op: 'delete',
+          });
+        }
+      }
+      const last = Number(page.at(-1)?.revision ?? from);
+      return {
+        changes,
+        cursor: hasMore ? last : Math.max(last, current.revision),
+        epoch: current.epoch,
+        hasMore,
+        ...(reset ? { reset: true } : {}),
+      };
     };
-    // A cursor from the future means the database was restored from a backup.
-    const reset =
-      since > current.revision ||
-      (epoch !== undefined && epoch !== current.epoch);
-    const from = reset ? 0 : since;
-    const entries = await postgres.all<{
-      entity: string;
-      entity_id: string;
-      revision: string;
-    }>(sql`
-      select entity, entity_id, revision from sync_engine_changes
-      where space_id = ${spaceId} and revision > ${from}
-        ${from === 0 ? sql`and not deleted` : sql``}
-      order by revision limit ${pageSize + 1}
-    `);
-    const hasMore = entries.length > pageSize;
-    const page = entries.slice(0, pageSize);
-    const rows = await loadRows(spaceId, page);
-    const changes: Change[] = [];
-    for (const entry of page) {
-      if (!entityConfig(entry.entity)) {
-        continue;
-      }
-      const data = rows.get(entry.entity)!.get(entry.entity_id);
-      if (data) {
-        changes.push({
-          entity: entry.entity,
-          id: entry.entity_id,
-          op: 'upsert',
-          data,
-        });
-      } else if (from > 0) {
-        // A client starting from scratch has nothing to delete.
-        changes.push({
-          entity: entry.entity,
-          id: entry.entity_id,
-          op: 'delete',
-        });
-      }
+    if (postgres.getCurrentTransaction()) {
+      return read();
     }
-    const last = Number(page.at(-1)?.revision ?? from);
-    return {
-      changes,
-      cursor: hasMore ? last : Math.max(last, current.revision),
-      epoch: current.epoch,
-      hasMore,
-      ...(reset ? { reset: true } : {}),
-    };
+    // Read space state, change log and entity tables from one consistent snapshot.
+    return postgres.transaction(async () => {
+      await postgres.query(
+        'set transaction isolation level repeatable read read only',
+      );
+      return read();
+    });
   }
 
   async function parseSpaceId(value: unknown) {

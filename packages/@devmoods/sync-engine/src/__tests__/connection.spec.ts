@@ -286,3 +286,181 @@ test('a stream that has gone silent is replaced', async () => {
   await vi.advanceTimersByTimeAsync(60_000);
   expect(sources()).toHaveLength(2);
 });
+
+test('stale events on closed or replaced streams are ignored', async () => {
+  const { server, client } = setup({ events: true });
+  const disconnect = client.connect('home');
+  await settle();
+  expect(server.pulls).toBe(1);
+  const [first] = sources();
+
+  // Trigger a replacement via silence watchdog.
+  await vi.advanceTimersByTimeAsync(40_001);
+  await settle();
+  expect(sources()).toHaveLength(2);
+  const pullsBefore = server.pulls;
+
+  // Late events on the replaced source do nothing and don't close the new one.
+  first.emit('open');
+  first.emit('heartbeat');
+  first.emit('data', JSON.stringify({ revision: 99 }));
+  first.emit('error');
+  await settle();
+  expect(server.pulls).toBe(pullsBefore);
+  expect(sources()).toHaveLength(2);
+
+  // Late error after disconnect does not schedule a zombie reconnect.
+  const second = sources()[1];
+  disconnect();
+  second.readyState = FakeEventSource.CLOSED;
+  second.emit('error');
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(sources()).toHaveLength(2);
+});
+
+test('coming back online or visible revives a closed stream and syncs', async () => {
+  const { browser, server, client } = setup({ events: true });
+  const fakeDoc = Object.assign(new EventTarget(), {
+    visibilityState: 'hidden',
+  });
+  vi.stubGlobal('document', fakeDoc);
+
+  // Subscribed but unconnected space updates on offline/online too.
+  const subListener = vi.fn();
+  client.subscribe('unconnected', subListener);
+  browser.setOnline(false);
+  expect(subListener).toHaveBeenCalledTimes(1);
+  browser.setOnline(true);
+  expect(subListener).toHaveBeenCalledTimes(2);
+
+  const disconnect = client.connect('home');
+  await settle();
+  expect(server.pulls).toBe(1);
+
+  // Stream closes and waits on backoff; coming online revives it at once.
+  const first = sources()[0];
+  first.readyState = FakeEventSource.CLOSED;
+  first.emit('error');
+  browser.setOnline(false);
+  browser.setOnline(true);
+  await settle();
+  expect(sources()).toHaveLength(2);
+
+  // Hidden tab event does nothing; becoming visible syncs and revives a closed stream.
+  const second = sources()[1];
+  second.readyState = FakeEventSource.CLOSED;
+  second.emit('error');
+  await settle();
+  const pullsBefore = server.pulls;
+  fakeDoc.dispatchEvent(new Event('visibilitychange'));
+  await settle();
+  expect(server.pulls).toBe(pullsBefore);
+  expect(sources()).toHaveLength(2);
+
+  fakeDoc.visibilityState = 'visible';
+  fakeDoc.dispatchEvent(new Event('visibilitychange'));
+  await settle();
+  expect(server.pulls).toBe(pullsBefore + 1);
+  expect(sources()).toHaveLength(3);
+
+  // Visible while offline does nothing.
+  browser.setOnline(false);
+  fakeDoc.dispatchEvent(new Event('visibilitychange'));
+  await settle();
+  expect(sources()).toHaveLength(3);
+
+  // Coming online replaces the pre-offline socket even if it hadn't closed yet.
+  browser.setOnline(true);
+  await settle();
+  expect(sources()).toHaveLength(4);
+  sources()[3].emit('open');
+  await settle();
+
+  // Visible while stream is still open & fresh does not replace it.
+  fakeDoc.dispatchEvent(new Event('visibilitychange'));
+  await settle();
+  expect(sources()).toHaveLength(4);
+
+  // Returning to a tab fires visibilitychange then focus; only one sync runs.
+  const beforeSwitch = server.pulls;
+  fakeDoc.dispatchEvent(new Event('visibilitychange'));
+  browser.window.dispatchEvent(new Event('focus'));
+  await settle();
+  expect(server.pulls).toBe(beforeSwitch + 1);
+
+  disconnect();
+
+  // Connecting while offline does not open an EventSource until back online.
+  browser.setOnline(false);
+  const disconnectOffline = client.connect('offline-space');
+  await settle();
+  expect(sources()).toHaveLength(4);
+  browser.setOnline(true);
+  await settle();
+  expect(sources()).toHaveLength(5);
+  disconnectOffline();
+});
+
+test('an SSE echo during an in-flight sync does not cause a redundant pull', async () => {
+  const browser = stubBrowser({ locks: false });
+  void browser;
+  let serverCursor = 5;
+  let pulls = 0;
+  let releasePull: (() => void) | undefined;
+  const client = createSyncClient<TestEntities>({
+    name: 'echo',
+    url: '/sync',
+    events: true,
+    onError: () => {},
+    fetch: async () => {
+      pulls += 1;
+      const cursor = serverCursor;
+      if (pulls === 1 || pulls === 2) {
+        await new Promise<void>((resolve) => {
+          releasePull = resolve;
+        });
+      }
+      return Response.json({
+        changes: [],
+        cursor,
+        epoch: 0,
+        hasMore: false,
+      });
+    },
+  });
+
+  const disconnect = client.connect('home');
+  await vi.advanceTimersByTimeAsync(0);
+  expect(pulls).toBe(1);
+  const [source] = sources();
+
+  // Echo of revision 5 arrives while pull #1 (which returns cursor 5) is in flight.
+  source.emit('data', JSON.stringify({ revision: 5 }));
+  releasePull!();
+  await settle();
+  expect(pulls).toBe(1);
+
+  // A newer revision 6 arrives while pull #2 (which returns cursor 5) is in flight.
+  const syncing = client.sync('home');
+  await vi.advanceTimersByTimeAsync(0);
+  expect(pulls).toBe(2);
+  serverCursor = 6;
+  source.emit('data', JSON.stringify({ revision: 6 }));
+  releasePull!();
+  await syncing;
+  await settle();
+  expect(pulls).toBe(3);
+
+  disconnect();
+});
+
+test('connect works without window or EventSource', async () => {
+  const { server, client } = setup({ events: true });
+  vi.stubGlobal('window', undefined);
+  vi.stubGlobal('EventSource', undefined);
+  const disconnect = client.connect('home');
+  await settle();
+  expect(server.pulls).toBe(1);
+  expect(sources()).toEqual([]);
+  disconnect();
+});

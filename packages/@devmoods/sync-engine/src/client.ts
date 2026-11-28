@@ -155,6 +155,8 @@ interface Run {
   copy?: string;
   /** Another sync was asked for meanwhile. */
   again: boolean;
+  /** Highest revision announced over SSE during this round. */
+  wantRevision: number;
   /** Aborted when the space is cleared. The run does nothing after that. */
   controller: AbortController;
   task: Promise<void>;
@@ -221,17 +223,66 @@ const isTransient = (error: unknown) =>
   error.status === 408 ||
   error.status === 429;
 
+/** Combines two abort signals, falling back when `AbortSignal.any` is absent (Safari < 17.4). */
+function combineSignals(
+  a: AbortSignal,
+  b: AbortSignal,
+): { signal: AbortSignal; cleanup?: () => void } {
+  if (typeof AbortSignal.any === 'function') {
+    return { signal: AbortSignal.any([a, b]) };
+  }
+  const combined = new AbortController();
+  const abort = (event: Event) =>
+    combined.abort((event.target as AbortSignal).reason);
+  a.addEventListener('abort', abort, { once: true });
+  b.addEventListener('abort', abort, { once: true });
+  return {
+    signal: combined.signal,
+    cleanup() {
+      a.removeEventListener('abort', abort);
+      b.removeEventListener('abort', abort);
+    },
+  };
+}
+
 const isOffline = () =>
   typeof navigator !== 'undefined' && navigator.onLine === false;
 
 const isOperation = (value: unknown): value is Operation => {
   const op = value as Partial<Operation> | null;
-  return (
-    typeof op?.operationId === 'string' &&
-    typeof op.entity === 'string' &&
-    typeof op.id === 'string' &&
-    (op.op === 'insert' || op.op === 'update' || op.op === 'delete')
-  );
+  if (
+    typeof op?.operationId !== 'string' ||
+    typeof op.entity !== 'string' ||
+    typeof op.id !== 'string'
+  ) {
+    return false;
+  }
+  if (op.op === 'delete') {
+    return true;
+  }
+  if (op.op !== 'insert' && op.op !== 'update') {
+    return false;
+  }
+  const data = (op as { data?: unknown }).data;
+  return typeof data === 'object' && data !== null && !Array.isArray(data);
+};
+
+function stripUndefined(data: Record<string, unknown>) {
+  const clean: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(data)) {
+    if (value !== undefined) {
+      clean[key] = value;
+    }
+  }
+  return clean;
+}
+
+const getTable = (tables: Tables, entity: string) =>
+  Object.hasOwn(tables, entity) ? tables[entity] : undefined;
+
+const getRow = (tables: Tables, entity: string, id: string) => {
+  const table = getTable(tables, entity);
+  return table && Object.hasOwn(table, id) ? table[id] : undefined;
 };
 
 /** The rows with the outbox applied. Shares unchanged tables with `rows`. */
@@ -240,15 +291,21 @@ function createView(rows: Tables) {
   const copied = new Set<string>();
   const apply = (operation: Operation) => {
     if (!copied.has(operation.entity)) {
-      tables[operation.entity] = { ...tables[operation.entity] };
+      tables[operation.entity] = { ...getTable(tables, operation.entity) };
       copied.add(operation.entity);
     }
     const table = tables[operation.entity];
-    const current = table[operation.id];
+    const current = Object.hasOwn(table, operation.id)
+      ? table[operation.id]
+      : undefined;
     if (operation.op === 'delete') {
       delete table[operation.id];
     } else if (operation.op === 'insert' || current) {
-      table[operation.id] = { ...current, ...operation.data, id: operation.id };
+      table[operation.id] = {
+        ...current,
+        ...stripUndefined(operation.data),
+        id: operation.id,
+      };
     }
   };
   return { tables, apply };
@@ -304,6 +361,7 @@ export function createSyncClient<E extends Entities<E>>({
     // oxlint-disable-next-line no-console
     console.error('The server refused a change:', reason, operation),
 }: SyncClientOptions) {
+  const baseUrl = url.replace(/\/+$/, '');
   const lockPrefix = `${name}:sync:`;
 
   interface Entry {
@@ -335,8 +393,17 @@ export function createSyncClient<E extends Entities<E>>({
     listeners.set(spaceId, set.add(listener));
     return () => {
       set.delete(listener);
+      if (set.size === 0) {
+        listeners.delete(spaceId);
+      }
     };
   }
+
+  const isTracked = (spaceId: string) =>
+    entries.has(spaceId) ||
+    loads.has(spaceId) ||
+    running.has(spaceId) ||
+    listeners.has(spaceId);
 
   // Another tab wrote a space, or any space (no ID).
   store.subscribe?.((spaceId) => {
@@ -348,23 +415,39 @@ export function createSyncClient<E extends Entities<E>>({
             ...running.keys(),
             ...listeners.keys(),
           ])
-        : [spaceId];
+        : isTracked(spaceId)
+          ? [spaceId]
+          : [];
     for (const id of spaceIds) {
-      forget(id);
-      const run = running.get(id);
-      void then(loaded(id), ({ state }) => {
+      const result = reload(id, (state) => {
+        const run = running.get(id);
         if (run) {
           stopIfCleared(run, state);
         }
-        notify(id);
       });
+      if (!isPromise(result)) {
+        notify(id);
+      }
     }
   });
 
   if (typeof window !== 'undefined') {
     // Connected spaces sync by themselves. This is for edits made offline to
-    // spaces that aren't open any more.
-    window.addEventListener('online', sendPending);
+    // spaces that aren't open any more, and to refresh status for subscribed
+    // spaces that aren't connected.
+    window.addEventListener('online', () => {
+      for (const spaceId of listeners.keys()) {
+        if (!connections.has(spaceId)) {
+          notify(spaceId);
+        }
+      }
+      sendPending();
+    });
+    window.addEventListener('offline', () => {
+      for (const spaceId of listeners.keys()) {
+        notify(spaceId);
+      }
+    });
   }
 
   function parse(stored: unknown): LocalState {
@@ -379,8 +462,12 @@ export function createSyncClient<E extends Entities<E>>({
     if (
       state?.version === version &&
       Number.isSafeInteger(state.cursor) &&
+      state.cursor! >= 0 &&
+      (state.epoch === undefined ||
+        (Number.isSafeInteger(state.epoch) && state.epoch >= 0)) &&
       typeof state.rows === 'object' &&
       state.rows !== null &&
+      !Array.isArray(state.rows) &&
       Array.isArray(state.outbox)
     ) {
       return state as LocalState;
@@ -412,7 +499,9 @@ export function createSyncClient<E extends Entities<E>>({
           const known = new Set(state.outbox.map((item) => item.operationId));
           for (const operation of imported.outbox ?? []) {
             if (isOperation(operation) && !known.has(operation.operationId)) {
-              state.outbox.push(operation);
+              const { revision: _, ...unsent } = operation as Pending;
+              state.outbox.push(unsent);
+              known.add(unsent.operationId);
             }
           }
           if (stored === undefined) {
@@ -420,7 +509,14 @@ export function createSyncClient<E extends Entities<E>>({
             state.pulled = imported.pulled ?? false;
             for (const [entity, list] of Object.entries(imported.rows ?? {})) {
               state.rows[entity] = Object.fromEntries(
-                list.map((row) => [row.id, row]),
+                list
+                  .filter(
+                    (row): row is Row =>
+                      typeof row === 'object' &&
+                      row !== null &&
+                      typeof row.id === 'string',
+                  )
+                  .map((row) => [row.id, row]),
               );
             }
           }
@@ -452,7 +548,7 @@ export function createSyncClient<E extends Entities<E>>({
     if (imported && !importing.has(spaceId)) {
       // Save it in this client's store soon, so the old copy can go.
       importing.add(spaceId);
-      void updateState(spaceId, () => {})
+      void updateState(spaceId, () => ({ value: undefined, write: false }))
         .catch((error: unknown) => onError(error, spaceId))
         .finally(() => importing.delete(spaceId));
     }
@@ -462,41 +558,58 @@ export function createSyncClient<E extends Entities<E>>({
   const blank = (): Entry => ({ state: parse(undefined), arrays: new Map() });
 
   /**
-   * The space as stored, read once and then kept in memory. Never rejects: a
-   * failed read goes to `onError`, gives an empty space and is tried again on
-   * the next call.
+   * Reads the space from the store and updates the cache. Keeps the previous
+   * cached entry visible while an async reload is in flight so UI never
+   * flickers to an empty state on cross-tab writes.
    */
-  function loaded(spaceId: string): MaybePromise<Entry> {
-    const cached = entries.get(spaceId) ?? loads.get(spaceId);
-    if (cached) {
-      return cached;
-    }
+  function reload(
+    spaceId: string,
+    onLoaded?: (state: LocalState) => void,
+  ): MaybePromise<Entry> {
     const result = load(spaceId);
     if (!isPromise(result)) {
-      return found(spaceId, result);
+      const fresh = found(spaceId, result);
+      onLoaded?.(fresh.state);
+      return fresh;
     }
     const promise: Promise<Entry> = result.then(
       (value) => {
         if (loads.get(spaceId) !== promise) {
-          // Written or changed elsewhere meanwhile.
-          return loaded(spaceId);
+          // Written, cleared, or reloaded again meanwhile.
+          return entries.get(spaceId) ?? loads.get(spaceId) ?? blank();
         }
         const fresh = found(spaceId, value);
+        onLoaded?.(fresh.state);
         notify(spaceId);
         return fresh;
       },
       (error: unknown) => {
-        loads.delete(spaceId);
+        if (loads.get(spaceId) === promise) {
+          loads.delete(spaceId);
+        }
         onError(error, spaceId);
-        return blank();
+        return entries.get(spaceId) ?? blank();
       },
     );
     loads.set(spaceId, promise);
     return promise;
   }
 
+  /**
+   * The space as stored, read once and then kept in memory. Never rejects: a
+   * failed read goes to `onError`, gives an empty space and is tried again on
+   * the next call.
+   */
+  function loaded(spaceId: string): MaybePromise<Entry> {
+    return loads.get(spaceId) ?? entries.get(spaceId) ?? reload(spaceId);
+  }
+
   /** The space for reads. Empty until a store with promises has answered. */
   function entry(spaceId: string): Entry {
+    const existing = entries.get(spaceId);
+    if (existing) {
+      return existing;
+    }
     const result = loaded(spaceId);
     return isPromise(result) ? blank() : result;
   }
@@ -505,7 +618,7 @@ export function createSyncClient<E extends Entities<E>>({
     lock: string,
     task: () => MaybePromise<T>,
   ): Promise<T> {
-    if (navigator.locks) {
+    if (typeof navigator !== 'undefined' && navigator.locks) {
       // Async, as Node keeps the lock forever if the callback itself throws.
       return navigator.locks.request(lock, async () => task());
     }
@@ -530,19 +643,31 @@ export function createSyncClient<E extends Entities<E>>({
   /** Reads, changes and writes a space's state, one tab at a time. */
   async function updateState<T>(
     spaceId: string,
-    change: (state: LocalState) => T,
+    change: (state: LocalState) => { value: T; write?: boolean },
   ): Promise<T> {
     return withLock(`${lockPrefix}${spaceId}`, () =>
       then(load(spaceId), ({ state, imported }) => {
         state.copy ??= randomId();
-        const result = change(state);
-        return then(store.set(spaceId, state), () =>
-          then(imported ? migrate!.remove(spaceId) : undefined, () => {
-            remember(spaceId, state);
-            notify(spaceId);
-            return result;
-          }),
-        );
+        const { value, write = true } = change(state);
+        if (!write && !imported) {
+          return value;
+        }
+        return then(store.set(spaceId, state), () => {
+          remember(spaceId, state);
+          notify(spaceId);
+          if (!imported) {
+            return value;
+          }
+          return Promise.resolve()
+            .then(() => migrate!.remove(spaceId))
+            .then(
+              () => value,
+              (error: unknown) => {
+                onError(error, spaceId);
+                return value;
+              },
+            );
+        });
       }),
     );
   }
@@ -560,8 +685,20 @@ export function createSyncClient<E extends Entities<E>>({
     }
   }
 
+  /** Loads the state for a run, throwing if the run's space was cleared meanwhile. */
+  async function loadInRun(run: Run) {
+    run.controller.signal.throwIfAborted();
+    const { state } = await load(run.spaceId);
+    stopIfCleared(run, state);
+    run.controller.signal.throwIfAborted();
+    return state;
+  }
+
   /** Updates the state, but throws if the run's space was cleared meanwhile. */
-  function updateInRun<T>(run: Run, change: (state: LocalState) => T) {
+  function updateInRun<T>(
+    run: Run,
+    change: (state: LocalState) => { value: T; write?: boolean },
+  ) {
     return updateState(run.spaceId, (state) => {
       run.controller.signal.throwIfAborted();
       // Another tab's storage event may not have arrived yet.
@@ -597,7 +734,7 @@ export function createSyncClient<E extends Entities<E>>({
     const cached = entry(spaceId);
     let list = cached.arrays.get(entity);
     if (!list) {
-      const table = tables(spaceId)[entity];
+      const table = getTable(tables(spaceId), entity);
       list = table ? Object.values(table) : noRows;
       cached.arrays.set(entity, list);
     }
@@ -609,11 +746,11 @@ export function createSyncClient<E extends Entities<E>>({
     entity: K,
     id: string,
   ): E[K] | undefined {
-    return tables(spaceId)[entity]?.[id] as E[K] | undefined;
+    return getRow(tables(spaceId), entity, id) as E[K] | undefined;
   }
 
   function status(spaceId: string): SpaceStatus {
-    const current = loaded(spaceId);
+    const current = entries.get(spaceId) ?? loaded(spaceId);
     const { state } = isPromise(current) ? blank() : current;
     const pending = state.outbox.filter(
       (operation) => operation.revision === undefined,
@@ -683,28 +820,42 @@ export function createSyncClient<E extends Entities<E>>({
       const operationId = randomId;
       const transaction: Transaction<E> = {
         insert(entity, { id = randomId(), ...data }) {
-          add({ operationId: operationId(), entity, id, op: 'insert', data });
+          add({
+            operationId: operationId(),
+            entity,
+            id,
+            op: 'insert',
+            data: stripUndefined(data),
+          });
           return view.tables[entity][id] as E[typeof entity];
         },
         update(entity, id, patch) {
-          if (!view.tables[entity]?.[id]) {
+          if (!getRow(view.tables, entity, id)) {
             return undefined;
           }
           const { id: _, ...data } = patch as Patch<E[typeof entity]> & {
             id?: string;
           };
-          add({ operationId: operationId(), entity, id, op: 'update', data });
+          add({
+            operationId: operationId(),
+            entity,
+            id,
+            op: 'update',
+            data: stripUndefined(data),
+          });
           return view.tables[entity][id] as E[typeof entity];
         },
         delete(entity, id) {
           add({ operationId: operationId(), entity, id, op: 'delete' });
         },
         get: (entity, id) =>
-          view.tables[entity]?.[id] as E[typeof entity] | undefined,
+          getRow(view.tables, entity, id) as E[typeof entity] | undefined,
         rows: (entity) =>
-          Object.values(view.tables[entity] ?? {}) as E[typeof entity][],
+          Object.values(
+            getTable(view.tables, entity) ?? {},
+          ) as E[typeof entity][],
       };
-      return change(transaction);
+      return { value: change(transaction), write: changed };
     });
     if (changed) {
       schedule(spaceId);
@@ -718,21 +869,29 @@ export function createSyncClient<E extends Entities<E>>({
     init?: RequestInit,
   ): Promise<T> {
     controller.signal.throwIfAborted();
-    const response = await (customFetch ?? fetch)(
-      `${url}/${encodeURIComponent(spaceId)}${path}`,
-      {
-        ...init,
-        headers: {
-          accept: 'application/json',
-          ...(init?.body ? { 'content-type': 'application/json' } : {}),
-        },
-        signal: AbortSignal.timeout(requestTimeout),
-      },
+    const { signal, cleanup } = combineSignals(
+      controller.signal,
+      AbortSignal.timeout(requestTimeout),
     );
-    if (!response.ok) {
-      throw new SyncHttpError(response.status);
+    try {
+      const response = await (customFetch ?? fetch)(
+        `${baseUrl}/${encodeURIComponent(spaceId)}${path}`,
+        {
+          ...init,
+          headers: {
+            accept: 'application/json',
+            ...(init?.body ? { 'content-type': 'application/json' } : {}),
+          },
+          signal,
+        },
+      );
+      if (!response.ok) {
+        throw new SyncHttpError(response.status);
+      }
+      return await response.json();
+    } finally {
+      cleanup?.();
     }
-    return response.json();
   }
 
   async function push(run: Run) {
@@ -742,7 +901,7 @@ export function createSyncClient<E extends Entities<E>>({
     const unsent = async () => {
       const batch: Pending[] = [];
       let bytes = 0;
-      for (const operation of (await load(spaceId)).state.outbox) {
+      for (const operation of (await loadInRun(run)).outbox) {
         if (operation.revision !== undefined) {
           continue;
         }
@@ -799,7 +958,12 @@ export function createSyncClient<E extends Entities<E>>({
             operation.revision = response.revision;
           }
         }
-        settle(state);
+        // Only settle if the server hasn't gone backwards (e.g. backup restore);
+        // otherwise keep the edits visible until `pull` applies the reset.
+        if (response.revision >= state.cursor) {
+          settle(state);
+        }
+        return { value: undefined };
       });
       for (const operation of batch) {
         const reason = rejected.get(operation.operationId);
@@ -811,10 +975,10 @@ export function createSyncClient<E extends Entities<E>>({
   }
 
   async function pull(run: Run) {
-    const { spaceId } = run;
     let hasMore = true;
+    let pulledCursor = 0;
     while (hasMore) {
-      const { cursor, epoch } = (await load(spaceId)).state;
+      const { cursor, epoch } = await loadInRun(run);
       const page = await request<PullResponse>(
         run,
         `?since=${cursor}${epoch === undefined ? '' : `&epoch=${epoch}`}`,
@@ -832,14 +996,17 @@ export function createSyncClient<E extends Entities<E>>({
           }
         } else if (state.cursor !== cursor) {
           // Someone else moved the cursor meanwhile. Pull from there.
-          return false;
+          return { value: false, write: false };
         } else if (cursor === 0) {
           // A pull from scratch has no deletes, so it replaces the rows, e.g.
           // ones brought in by `migrate`.
           state.rows = {};
+          state.pulled = false;
         }
         for (const change of page.changes) {
-          const table = (state.rows[change.entity] ??= {});
+          const table =
+            getTable(state.rows, change.entity) ??
+            (state.rows[change.entity] = {});
           if (change.op === 'upsert') {
             table[change.id] = change.data;
           } else {
@@ -850,13 +1017,15 @@ export function createSyncClient<E extends Entities<E>>({
         state.epoch = page.epoch;
         state.pulled ||= !page.hasMore;
         settle(state);
-        return true;
+        pulledCursor = state.cursor;
+        return { value: true };
       });
-      if (applied && page.hasMore && !page.reset && page.cursor <= cursor) {
+      if (applied && page.hasMore && page.cursor <= (page.reset ? 0 : cursor)) {
         throw new Error('Sync page did not advance');
       }
       hasMore = page.hasMore || !applied;
     }
+    return pulledCursor;
   }
 
   /**
@@ -876,23 +1045,31 @@ export function createSyncClient<E extends Entities<E>>({
       signal.addEventListener('abort', () => resolve());
     });
     const perform = async () => {
+      let pulledCursor = 0;
       try {
         // Before waiting for the lock, to notice if the space is cleared then.
         run.copy =
           (await load(spaceId)).state.copy ??
-          (await updateInRun(run, (state) => state.copy));
-        await withLock(`${name}:sync-run:${spaceId}`, () => {
-          const rounds = async () => {
-            do {
-              run.again = false;
-              await push(run);
-              await pull(run);
-            } while (run.again);
-          };
-          // A stopped run lets go of the lock at once, so the next one need
-          // not wait for its request.
-          return Promise.race([stopped, rounds()]);
-        });
+          (await updateInRun(run, (state) => ({ value: state.copy })));
+        await Promise.race([
+          stopped,
+          withLock(`${name}:sync-run:${spaceId}`, () => {
+            if (signal.aborted) {
+              return;
+            }
+            const rounds = async () => {
+              do {
+                run.again = false;
+                run.wantRevision = 0;
+                await push(run);
+                pulledCursor = await pull(run);
+              } while (run.again || run.wantRevision > pulledCursor);
+            };
+            // A stopped run lets go of the lock at once, so the next one need
+            // not wait for its request.
+            return Promise.race([stopped, rounds()]);
+          }),
+        ]);
         if (signal.aborted) {
           return;
         }
@@ -912,7 +1089,7 @@ export function createSyncClient<E extends Entities<E>>({
         if (transient.has(spaceId) && !connections.has(spaceId)) {
           // Nothing else syncs a space that isn't connected.
           void then(hasUnsent(spaceId), (unsent) => {
-            if (unsent) {
+            if (unsent && !signal.aborted && !connections.has(spaceId)) {
               schedule(spaceId, pollInterval);
             }
           });
@@ -924,7 +1101,11 @@ export function createSyncClient<E extends Entities<E>>({
         // A trigger that came in as the run was finishing. Not if `onError`
         // cleared the space. Before `notify`, so a listener that clears the
         // space stops this one too.
-        if (run.again && !signal.aborted && !failed.has(spaceId)) {
+        if (
+          !signal.aborted &&
+          !failed.has(spaceId) &&
+          (run.again || run.wantRevision > pulledCursor)
+        ) {
           void sync(spaceId);
         }
         notify(spaceId);
@@ -933,6 +1114,7 @@ export function createSyncClient<E extends Entities<E>>({
     const run: Run = {
       spaceId,
       again: false,
+      wantRevision: 0,
       controller,
       task: Promise.resolve().then(perform),
     };
@@ -999,31 +1181,44 @@ export function createSyncClient<E extends Entities<E>>({
   }
 
   function listen(spaceId: string, trigger: () => void) {
-    let source: EventSource;
+    let source: EventSource | undefined;
     let lastSeen = 0;
     let failures = 0;
+    let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const reconnect = (delay: number) => {
-      source.close();
+      source?.close();
       timer ??= setTimeout(open, delay);
     };
     function open() {
       timer = undefined;
-      source = new EventSource(`${url}/${encodeURIComponent(spaceId)}/events`, {
-        withCredentials: true,
-      });
+      if (isOffline()) {
+        return;
+      }
+      source = new EventSource(
+        `${baseUrl}/${encodeURIComponent(spaceId)}/events`,
+        {
+          withCredentials: true,
+        },
+      );
       const current = source;
       lastSeen = Date.now();
-      current.addEventListener('open', () => {
+      const on = (type: string, listener: (event: Event) => void) =>
+        current.addEventListener(type, (event) => {
+          if (!stopped && current === source) {
+            listener(event);
+          }
+        });
+      on('open', () => {
         lastSeen = Date.now();
         failures = 0;
         // Catch up on what happened while disconnected.
         trigger();
       });
-      current.addEventListener('heartbeat', () => {
+      on('heartbeat', () => {
         lastSeen = Date.now();
       });
-      current.addEventListener('data', (event) => {
+      on('data', (event) => {
         lastSeen = Date.now();
         let revision = NaN;
         try {
@@ -1032,12 +1227,19 @@ export function createSyncClient<E extends Entities<E>>({
         } catch {
           // Sync anyway.
         }
-        // Skip the echo of our own push.
-        if (!(revision <= entry(spaceId).state.cursor)) {
+        if (Number.isFinite(revision)) {
+          const active = running.get(spaceId);
+          if (active) {
+            active.wantRevision = Math.max(active.wantRevision, revision);
+          } else if (!(revision <= entry(spaceId).state.cursor)) {
+            // Skip the echo of our own push.
+            trigger();
+          }
+        } else {
           trigger();
         }
       });
-      current.addEventListener('error', () => {
+      on('error', () => {
         // Usually the server is gone. Syncing fails fast and shows that.
         trigger();
         if (current.readyState === EventSource.CLOSED) {
@@ -1047,18 +1249,38 @@ export function createSyncClient<E extends Entities<E>>({
     }
     const watchdog = setInterval(() => {
       if (
-        source.readyState === EventSource.OPEN &&
+        !isOffline() &&
+        source &&
+        source.readyState !== EventSource.CLOSED &&
         Date.now() - lastSeen > silenceTimeout
       ) {
         trigger();
         reconnect(0);
       }
     }, 5_000);
+    const revive = (force: boolean) => {
+      if (
+        force ||
+        !source ||
+        source.readyState === EventSource.CLOSED ||
+        Date.now() - lastSeen > silenceTimeout
+      ) {
+        failures = 0;
+        clearTimeout(timer);
+        timer = undefined;
+        source?.close();
+        open();
+      }
+    };
     open();
-    return () => {
-      clearTimeout(timer);
-      clearInterval(watchdog);
-      source.close();
+    return {
+      revive,
+      close() {
+        stopped = true;
+        clearTimeout(timer);
+        clearInterval(watchdog);
+        source?.close();
+      },
     };
   }
 
@@ -1068,25 +1290,49 @@ export function createSyncClient<E extends Entities<E>>({
         void sync(spaceId);
       }
     };
+    // Returning to a tab often fires `visibilitychange` followed immediately
+    // by `focus`; avoid queuing a second round when one is already running.
+    const wake = () => {
+      if (!isOffline() && !running.has(spaceId)) {
+        void sync(spaceId);
+      }
+    };
+    const stream =
+      events && typeof EventSource !== 'undefined'
+        ? listen(spaceId, trigger)
+        : undefined;
     const online = () => {
       // A failure from before going offline is stale.
       failed.delete(spaceId);
       notify(spaceId);
+      stream?.revive(true);
       trigger();
     };
-    const offline = () => notify(spaceId);
-    window.addEventListener('online', online);
-    window.addEventListener('offline', offline);
-    window.addEventListener('focus', trigger);
+    const visible = () => {
+      if (document.visibilityState === 'visible' && !isOffline()) {
+        stream?.revive(false);
+        wake();
+      }
+    };
+    if (typeof window !== 'undefined') {
+      window.addEventListener('online', online);
+      window.addEventListener('focus', wake);
+    }
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', visible);
+    }
     const interval = setInterval(trigger, pollInterval);
-    const stop = events ? listen(spaceId, trigger) : undefined;
     trigger();
     return () => {
-      window.removeEventListener('online', online);
-      window.removeEventListener('offline', offline);
-      window.removeEventListener('focus', trigger);
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('online', online);
+        window.removeEventListener('focus', wake);
+      }
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', visible);
+      }
       clearInterval(interval);
-      stop?.();
+      stream?.close();
     };
   }
 
@@ -1115,7 +1361,7 @@ export function createSyncClient<E extends Entities<E>>({
           shared.close();
           if (transient.has(spaceId)) {
             void then(hasUnsent(spaceId), (unsent) => {
-              if (unsent && !timers.has(spaceId)) {
+              if (unsent && !timers.has(spaceId) && !connections.has(spaceId)) {
                 // The connection's own retries stop here. A sync that is
                 // scheduled already is kept: it is sooner.
                 schedule(spaceId, pollInterval);
@@ -1131,6 +1377,7 @@ export function createSyncClient<E extends Entities<E>>({
   function stopSpaces(spaceIds: Iterable<string>) {
     for (const id of spaceIds) {
       forget(id);
+      statuses.delete(id);
       // A sync scheduled before would pull the space again.
       clearTimeout(timers.get(id));
       timers.delete(id);
@@ -1166,9 +1413,26 @@ export function createSyncClient<E extends Entities<E>>({
             ...timers.keys(),
             ...running.keys(),
             ...listeners.keys(),
+            ...failed,
+            ...transient,
+            ...connections.keys(),
           ];
     const remove = (id: string) =>
       then(store.delete(id), () => migrate?.remove(id));
+    // Track any unlocked removal started for a space so the locked removal
+    // waits for it before releasing the lock. Otherwise a slow unlocked delete
+    // could finish after a subsequent write and wipe it out.
+    const pendingRemoves = new Map<string, Promise<unknown>>();
+    const removeNow = (id: string) => {
+      const result = remove(id);
+      if (isPromise(result)) {
+        pendingRemoves.set(
+          id,
+          result.catch(() => {}),
+        );
+      }
+      return result;
+    };
     // A write that read a space before it was removed, here or in another
     // tab, writes it back. Writes hold the space's lock, so it is removed
     // again after them. For the spaces this tab knows, the lock is asked for
@@ -1177,15 +1441,16 @@ export function createSyncClient<E extends Entities<E>>({
     const locked = new Map<string, Promise<void>>();
     const removeLocked = (id: string) => {
       if (!locked.has(id)) {
-        locked.set(
-          id,
-          withLock(`${lockPrefix}${id}`, () =>
+        const task = withLock(`${lockPrefix}${id}`, () =>
+          then(pendingRemoves.get(id), () =>
             then(remove(id), () => {
               forget(id);
               notify(id);
             }),
           ),
         );
+        task.catch(() => {});
+        locked.set(id, task);
       }
     };
     // At once, as a store with promises takes a while. Before `stopSpaces`
@@ -1197,7 +1462,7 @@ export function createSyncClient<E extends Entities<E>>({
       // Spaces locked already are removed under the lock, so a write asked
       // for after `clear` is kept.
       const late = [...spaceIds].filter((id) => !locked.has(id));
-      return then(all(late.map(remove)), async () => {
+      return then(all(late.map(removeNow)), async () => {
         // Again, for what started meanwhile.
         stopSpaces(late);
         spaceIds.forEach((id) => notify(id));

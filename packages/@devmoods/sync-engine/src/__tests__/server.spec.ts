@@ -470,6 +470,15 @@ test('invalid configurations throw', () => {
       },
     }),
   ).toThrow('listId is not a field of tasks');
+  expect(() => createTestEngine({ pageSize: 0 })).toThrow(
+    new RangeError('pageSize must be a positive integer'),
+  );
+  expect(() => createTestEngine({ pageSize: 1.5 })).toThrow(
+    new RangeError('pageSize must be a positive integer'),
+  );
+  expect(() => createTestEngine({ batchSize: 0 })).toThrow(
+    new RangeError('batchSize must be a positive integer'),
+  );
 });
 
 test('other errors fail the whole push', async () => {
@@ -712,6 +721,126 @@ test('beforeWrite can refuse a write and add columns to it', async () => {
     'update false {"name":"Ghost"}',
     'delete true {}',
   ]);
+});
+
+test('beforeWrite supports delete columns, custom timestamps, undefined/protected columns, and skips cross-space rows', async () => {
+  const customTime = new Date('2026-01-01T00:00:00.000Z');
+  const hook = vi.fn(({ op: kind }: { op: string }) =>
+    kind === 'delete'
+      ? {
+          created_by: 'deleter',
+          deleted_at: customTime,
+          updated_at: customTime,
+        }
+      : {
+          id: 'ignored',
+          space_id: 'ignored',
+          created_by: 'hook',
+          updated_at: customTime,
+          extra: undefined as unknown as string,
+        },
+  );
+  const engine = createSyncEngine({
+    ...typed,
+    entities: {
+      ...entities,
+      projects: {
+        ...entities.projects,
+        beforeWrite: hook,
+      },
+    },
+  });
+  const space = id();
+  const otherSpace = id();
+  const project = id();
+
+  expect(
+    await engine.apply(
+      space,
+      [insert('projects', project, { name: 'A' })],
+      alice,
+    ),
+  ).toEqual({ revision: 1, rejected: [] });
+  expect(
+    await engine.apply(
+      space,
+      [update('projects', project, { name: 'B' })],
+      alice,
+    ),
+  ).toEqual({ revision: 2, rejected: [] });
+
+  // Cross-space writes reject before invoking beforeWrite.
+  hook.mockClear();
+  const crossSpace = await engine.apply(
+    otherSpace,
+    [
+      update('projects', project, { name: 'Hacked' }),
+      remove('projects', project),
+    ],
+    alice,
+  );
+  expect(crossSpace.rejected.map((item) => item.reason)).toEqual([
+    'The row belongs to another space',
+    'The row belongs to another space',
+  ]);
+  expect(hook).not.toHaveBeenCalled();
+
+  // Delete applies columns returned by beforeWrite without duplicating timestamps.
+  expect(
+    await engine.apply(space, [remove('projects', project)], alice),
+  ).toEqual({ revision: 3, rejected: [] });
+  const row = await postgres.get<{
+    id: string;
+    space_id: string;
+    created_by: string;
+    updated_at: Date;
+    deleted_at: Date;
+  }>(
+    sql`select id, space_id, created_by, updated_at, deleted_at from projects where id = ${project}`,
+  );
+  expect(row).toEqual({
+    id: project,
+    space_id: space,
+    created_by: 'deleter',
+    updated_at: customTime,
+    deleted_at: customTime,
+  });
+});
+
+test('touch with a missing non-UUID id and pulling inside a transaction both work', async () => {
+  const engine = createTestEngine();
+  const space = id();
+  const project = id();
+  await engine.apply(
+    space,
+    [insert('projects', project, { name: 'Home' })],
+    alice,
+  );
+
+  // Touching a missing non-UUID ID on a UUID-keyed table must not break pull().
+  await engine.touch(space, [{ entity: 'projects', id: 'not-a-uuid' }]);
+  expect(await engine.pull(space, 1)).toEqual({
+    changes: [{ entity: 'projects', id: 'not-a-uuid', op: 'delete' }],
+    cursor: 2,
+    epoch: 0,
+    hasMore: false,
+  });
+
+  // Calling pull() inside an existing caller transaction reuses that transaction.
+  const pulled = await postgres.transaction(() => engine.pull(space, 0));
+  expect(pulled).toEqual({
+    changes: [
+      {
+        entity: 'projects',
+        id: project,
+        op: 'upsert',
+        data: { id: project, name: 'Home' },
+      },
+    ],
+    cursor: 2,
+    epoch: 0,
+    hasMore: false,
+  });
 });
 
 test('onChange gets the saved changes, and its errors do not fail the write', async () => {

@@ -422,3 +422,279 @@ test('a space in another store is brought in with its unsent edits', async () =>
     });
   }
 });
+
+test('localStorageStore ignores storage events from other storage areas', async () => {
+  const browser = stubBrowser();
+  const alice = createTestClient({ name: 'alice', url: server.url });
+  const space = id();
+  const listener = vi.fn();
+  alice.subscribe(space, listener);
+  alice.rows(space, 'projects');
+
+  browser.window.dispatchEvent(
+    Object.assign(new Event('storage'), {
+      key: `alice:sync:${space}`,
+      storageArea: {},
+    }),
+  );
+  expect(listener).not.toHaveBeenCalled();
+
+  browser.window.dispatchEvent(
+    Object.assign(new Event('storage'), {
+      key: `alice:sync:${space}`,
+      storageArea: browser.storage,
+    }),
+  );
+  expect(listener).toHaveBeenCalledTimes(1);
+});
+
+test('indexedDBStore recovers from InvalidStateError and handles null abort errors', async () => {
+  stubBrowser();
+  const factory = stubIndexedDB();
+  const open = vi.spyOn(factory, 'open');
+  const store = indexedDBStore('recover');
+
+  await store.set('s1', { v: 1 });
+  const db1: IDBDatabase = open.mock.results[0].value.result;
+  // Simulate Safari/WebKit closing a DB before onclose fires.
+  vi.spyOn(db1, 'transaction').mockImplementationOnce(() => {
+    throw new DOMException(
+      'The database connection is closing',
+      'InvalidStateError',
+    );
+  });
+  expect(await store.get('s1')).toEqual({ v: 1 });
+  expect(open).toHaveBeenCalledTimes(2);
+
+  // A late onclose on the old DB must not clear the newly opened connection.
+  forceCloseDatabase(db1);
+  expect(await store.get('s1')).toEqual({ v: 1 });
+  expect(open).toHaveBeenCalledTimes(2);
+
+  // Manual abort with transaction.error === null rejects with an Error.
+  const db2: IDBDatabase = open.mock.results[1].value.result;
+  const origTransaction = db2.transaction.bind(db2);
+  vi.spyOn(db2, 'transaction').mockImplementationOnce((...args) => {
+    const tx = origTransaction(...args);
+    queueMicrotask(() => {
+      Object.defineProperty(tx, 'error', { value: null, configurable: true });
+      tx.onabort?.(new Event('abort'));
+    });
+    return tx;
+  });
+  await expect(store.set('s1', { v: 2 })).rejects.toThrow(
+    'IndexedDB transaction aborted',
+  );
+});
+
+test('cross-tab async reloads do not flicker, ignore untracked spaces, and survive read errors', async () => {
+  stubBrowser();
+  let notifyTab!: (spaceId?: string) => void;
+  const values = new Map<string, unknown>();
+  let holdRead: Promise<void> | undefined;
+  let releaseRead!: () => void;
+  let failRead = false;
+  let getCount = 0;
+  const store: SyncStore = {
+    async get(spaceId) {
+      getCount += 1;
+      if (holdRead) {
+        await holdRead;
+      }
+      if (failRead) {
+        throw new Error('Transient read error');
+      }
+      return structuredClone(values.get(spaceId));
+    },
+    set: async (spaceId, value) => {
+      values.set(spaceId, structuredClone(value));
+    },
+    delete: async (spaceId) => {
+      values.delete(spaceId);
+    },
+    keys: async () => [...values.keys()],
+    subscribe(listener) {
+      notifyTab = listener;
+    },
+  };
+  const alice = createTestClient({ name: 'alice', url: server.url, store });
+  const space = id();
+  const untracked = id();
+  const project = await alice.insert(space, 'projects', { name: 'Home' });
+
+  // Events for spaces this tab isn't tracking are ignored without reading.
+  const beforeUntracked = getCount;
+  notifyTab(untracked);
+  await new Promise((resolve) => setImmediate(resolve));
+  expect(getCount).toBe(beforeUntracked);
+
+  // While reloading a tracked space, cached rows and loaded status do not flicker.
+  holdRead = new Promise((resolve) => {
+    releaseRead = resolve;
+  });
+  notifyTab(space);
+  expect(alice.rows(space, 'projects')).toEqual([project]);
+  expect(alice.status(space)).toMatchObject({ loaded: true, pending: 1 });
+  releaseRead();
+  holdRead = undefined;
+  await alice.load(space);
+
+  // A transient read error during cross-tab reload does not kill a running sync.
+  let releaseSync!: () => void;
+  alice.test.intercept = () =>
+    new Promise((resolve) => {
+      releaseSync = () => resolve(undefined);
+    });
+  const syncing = alice.sync(space);
+  await vi.waitFor(() => expect(alice.requests).toHaveLength(1));
+  failRead = true;
+  notifyTab(space);
+  await vi.waitFor(() => expect(alice.errors).toHaveLength(1));
+  expect(alice.status(space).status).toBe('syncing');
+  failRead = false;
+  alice.test.intercept = undefined;
+  releaseSync();
+  await syncing;
+  expect(alice.status(space)).toMatchObject({ status: 'synced', pending: 0 });
+});
+
+test('a slow unlocked clear delete cannot wipe out a subsequent insert, and clear handles store failures cleanly', async () => {
+  stubBrowser();
+  const values = new Map<string, unknown>();
+  let releaseFirstDelete!: () => void;
+  let deletes = 0;
+  const store: SyncStore = {
+    get: async (spaceId) => structuredClone(values.get(spaceId)),
+    set: async (spaceId, value) => {
+      values.set(spaceId, structuredClone(value));
+    },
+    async delete(spaceId) {
+      if (deletes++ === 0) {
+        await new Promise<void>((resolve) => {
+          releaseFirstDelete = resolve;
+        });
+      }
+      values.delete(spaceId);
+    },
+    keys: async () => [...values.keys()],
+  };
+  const alice = createTestClient({ name: 'alice', url: server.url, store });
+  const space = id();
+  await alice.insert(space, 'projects', { name: 'Old' });
+
+  const clearing = alice.clear(space);
+  const inserting = alice.insert(space, 'projects', { name: 'New' });
+  // Release the slow unlocked delete after insert is already queued.
+  await new Promise((resolve) => setImmediate(resolve));
+  releaseFirstDelete();
+  const project = await inserting;
+  await clearing;
+  expect(alice.rows(space, 'projects')).toEqual([project]);
+  expect(values.size).toBe(1);
+
+  // A failing read overtaken by a clear or write does not corrupt newer loads.
+  let rejectRead!: (error: Error) => void;
+  let reads = 0;
+  const failingReadStore: SyncStore = {
+    get: (spaceId) =>
+      reads++ === 0
+        ? new Promise((_, reject) => {
+            rejectRead = reject;
+          })
+        : Promise.resolve(structuredClone(values.get(spaceId))),
+    set: async (spaceId, value) => {
+      values.set(spaceId, structuredClone(value));
+    },
+    delete: async (spaceId) => {
+      values.delete(spaceId);
+    },
+    keys: async () => [...values.keys()],
+  };
+  const bob = createTestClient({
+    name: 'bob',
+    url: server.url,
+    store: failingReadStore,
+  });
+  const other = id();
+  const readPromise = bob.load(other);
+  await bob.clear(other);
+  rejectRead(new Error('Stale read failed'));
+  await readPromise;
+  expect(bob.errors).toEqual([new Error('Stale read failed')]);
+
+  // A read overtaken by clear returns empty without restarting load.
+  let resolveRead!: (value: unknown) => void;
+  reads = 0;
+  const clearedReadStore: SyncStore = {
+    ...failingReadStore,
+    get: () =>
+      new Promise((resolve) => {
+        resolveRead = resolve;
+      }),
+  };
+  const carol = createTestClient({
+    name: 'carol',
+    url: server.url,
+    store: clearedReadStore,
+  });
+  const pendingLoad = carol.load(other);
+  const clearDone = carol.clear(other);
+  resolveRead(undefined);
+  await Promise.all([pendingLoad, clearDone]);
+
+  // When keys() rejects while spaces are tracked, locked deletes don't leak unhandled rejections.
+  const brokenClearStore: SyncStore = {
+    get: () => Promise.resolve(undefined),
+    set: () => Promise.resolve(),
+    delete: () => Promise.reject(new Error('Delete failed')),
+    keys: () => Promise.reject(new Error('Keys failed')),
+  };
+  const dave = createTestClient({
+    name: 'dave',
+    url: server.url,
+    store: brokenClearStore,
+  });
+  dave.subscribe(other, () => {});
+  await expect(dave.clear()).rejects.toThrow('Keys failed');
+  await expect(dave.clear(other)).rejects.toThrow('Delete failed');
+});
+
+test('migrate.remove failures are reported without losing the saved write, and fromStore strips confirmed revisions', async () => {
+  const browser = stubBrowser();
+  stubIndexedDB();
+  const space = id();
+
+  // Simulate an old localStorage copy with a pushed-but-not-yet-pulled edit.
+  const old = createTestClient({ name: 'mig', url: server.url });
+  const home = await old.insert(space, 'projects', { name: 'Home' });
+  const raw = JSON.parse(browser.storage.getItem(`mig:sync:${space}`)!);
+  raw.outbox[0].revision = 99;
+  browser.storage.setItem(`mig:sync:${space}`, JSON.stringify(raw));
+
+  const moved = createTestClient({
+    name: 'mig',
+    url: server.url,
+    store: indexedDBStore('mig'),
+    migrate: fromStore(localStorageStore('mig')),
+  });
+  await moved.load(space);
+  expect(moved.status(space)).toMatchObject({ pending: 1 });
+  await moved.syncPending();
+  expect(moved.status(space)).toMatchObject({ pending: 0, pulled: true });
+  expect(moved.rows(space, 'projects')).toEqual([home]);
+
+  // If migrate.remove throws after store.set succeeds, the write is kept and error reported.
+  const space2 = id();
+  const removeErr = createTestClient({
+    name: 'mig2',
+    url: server.url,
+    store: indexedDBStore('mig2'),
+    migrate: {
+      read: () => ({ outbox: [] }),
+      remove: () => Promise.reject(new Error('Cannot remove legacy')),
+    },
+  });
+  const cabin = await removeErr.insert(space2, 'projects', { name: 'Cabin' });
+  expect(removeErr.rows(space2, 'projects')).toEqual([cabin]);
+  expect(removeErr.errors).toEqual([new Error('Cannot remove legacy')]);
+});
