@@ -472,11 +472,13 @@ test.each([
 
     const before = cache.wrap('k', null, () => gate.promise);
     await write(cache);
-    const after = cache.wrap('k', null, async () => 'new');
+    const after = await cache.wrap('k', null, async () => 'new');
 
+    // The old load ends last; its stale result must not be stored.
     gate.resolve('old');
     expect(await before).toBe('old');
-    expect(await after).not.toBe('old');
+    expect(after).not.toBe('old');
+    expect(await cache.get('k')).toBe(after);
   },
 );
 
@@ -489,9 +491,9 @@ test('cache.decorate().clear drops the flight for its key', async () => {
   const before = load();
   await load.clear();
   next = async () => 'new';
-  const after = load();
+  expect(await load()).toBe('new');
 
   gate.resolve('old');
   expect(await before).toBe('old');
-  expect(await after).toBe('new');
+  expect(await load()).toBe('new');
 });

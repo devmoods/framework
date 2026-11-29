@@ -224,9 +224,11 @@ export function createCache(adapter: CacheAdapter) {
       return pending as Promise<T>;
     }
 
-    const promise = load(key, options, fn).finally(() => {
-      // clear() or set() may have dropped this flight already.
-      if (inFlight.get(key) === promise) {
+    // clear() or set() may drop this flight; then its result is stale and
+    // must not be stored.
+    const isCurrent = () => inFlight.get(key) === promise;
+    const promise = load(key, options, fn, isCurrent).finally(() => {
+      if (isCurrent()) {
         inFlight.delete(key);
       }
     });
@@ -239,6 +241,7 @@ export function createCache(adapter: CacheAdapter) {
     key: string,
     options: CacheOptions | number | null,
     fn: () => T | Promise<T>,
+    isCurrent: () => boolean,
   ): Promise<T> {
     const entry = await adapter.lookup(key);
     if (entry != null) {
@@ -246,7 +249,9 @@ export function createCache(adapter: CacheAdapter) {
     }
 
     const result = await fn();
-    await adapter.set(key, result, getExpiresMs(options));
+    if (isCurrent()) {
+      await adapter.set(key, result, getExpiresMs(options));
+    }
     return result;
   }
 
