@@ -162,14 +162,23 @@ await sendEmail.delay('person@example.com');
 ```
 
 Both backends support queue, priority, schedule (`at`), and retry options. The
-Redis worker processes one job at a time, retries failures with exponential
-backoff, and recovers jobs when a worker's reservation expires. Delivery is at
-least once, so handlers should tolerate duplicate execution. Jobs that exhaust
-their retries remain in the queue's `failed` sorted set. The Redis backend
-accepts an optional `keyPrefix`, `leaseMs` and `stopTimeoutMs`; its default
-prefix is `REDIS_KEY_PREFIX` followed by `jobs:`.
+Redis worker processes one job at a time by default, retries failures with
+exponential backoff, and recovers jobs when a worker's reservation expires.
+Delivery is at least once, so handlers should tolerate duplicate execution. Jobs
+that exhaust their retries remain in the queue's `failed` sorted set. The Redis
+backend accepts an optional `keyPrefix`, `leaseMs`, `stopTimeoutMs` and
+`concurrency`; its default prefix is `REDIS_KEY_PREFIX` followed by `jobs:`.
 
-`worker.stop()` lets the running job finish. If Redis does not answer, it gives
+Set `concurrency` to run more jobs at the same time in one worker, for example
+jobs that wait on email or HTTP:
+
+```typescript
+const backend = new RedisJobBackend(redis, { concurrency: 5 });
+```
+
+Jobs can then end in another order than they started.
+
+`worker.stop()` lets the running jobs finish. If Redis does not answer, it gives
 up on each command after `stopTimeoutMs` (default 5 seconds). A job that was
 claimed or done at that time can run again when its lease ends. `redis.close()`
 also waits for Redis to answer, without a limit. Use `redis.destroy()` after

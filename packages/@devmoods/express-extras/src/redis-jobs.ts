@@ -51,6 +51,11 @@ export interface RedisJobBackendOptions {
   /** Reservation lifetime in milliseconds. Defaults to 30 seconds. */
   leaseMs?: number;
   /**
+   * How many jobs one worker runs at the same time. Jobs can then end in
+   * another order than they started. Defaults to 1.
+   */
+  concurrency?: number;
+  /**
    * How long a worker that stops waits for Redis to answer a command, in
    * milliseconds. Does not limit the running job. Defaults to 5 seconds.
    */
@@ -82,6 +87,12 @@ export class RedisJobBackend implements JobBackend {
       throw new RangeError(
         'stopTimeoutMs must be a non-negative finite number',
       );
+    }
+    if (
+      options.concurrency !== undefined &&
+      (!Number.isInteger(options.concurrency) || options.concurrency < 1)
+    ) {
+      throw new RangeError('concurrency must be a positive integer');
     }
     this.redis = redis;
     this.options = options;
@@ -181,6 +192,8 @@ export class RedisJobBackend implements JobBackend {
     let wake: (() => void) | undefined;
     let queueIndex = 0;
     const onStop = new Set<() => void>();
+    const concurrency = this.options.concurrency ?? 1;
+    const inFlight = new Set<Promise<void>>();
 
     // Redis can be connected without answering, so a worker that stops gives up
     // on the answer. The command can still happen in Redis. A claimed job is
@@ -229,14 +242,25 @@ export class RedisJobBackend implements JobBackend {
       }
     };
 
-    const wait = () =>
+    // Waits for the poll interval, or for `until` when it is given.
+    const wait = (until?: Promise<unknown>) =>
       new Promise<void>((resolve) => {
-        const timer = setTimeout(resolve, pollMs);
+        const timer = until ? undefined : setTimeout(resolve, pollMs);
         wake = () => {
           clearTimeout(timer);
           resolve();
         };
+        void until?.then(wake);
       });
+
+    const run = (claimed: { job: RedisJob; raw: string }) => {
+      const job = processJob(claimed)
+        .catch((error: unknown) => {
+          logger.error(error as Error, 'redis job worker error');
+        })
+        .finally(() => inFlight.delete(job));
+      inFlight.add(job);
+    };
 
     const processJob = async ({ job, raw }: { job: RedisJob; raw: string }) => {
       const registered = availableJobs.get(job.jobName);
@@ -302,6 +326,10 @@ export class RedisJobBackend implements JobBackend {
         loop = (async () => {
           try {
             while (running) {
+              if (inFlight.size >= concurrency) {
+                await wait(Promise.race(inFlight));
+                continue;
+              }
               try {
                 let found = false;
                 for (let i = 0; i < queues.length && running; i++) {
@@ -309,7 +337,7 @@ export class RedisJobBackend implements JobBackend {
                   const claimed = await claim(queue);
                   if (claimed) {
                     found = true;
-                    await processJob(claimed);
+                    run(claimed);
                     break;
                   }
                 }
@@ -323,6 +351,7 @@ export class RedisJobBackend implements JobBackend {
                 }
               }
             }
+            await Promise.all(inFlight);
           } finally {
             /* v8 ignore next 3 -- @preserve */
             if (loopId === runId) {
