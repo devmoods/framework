@@ -7,6 +7,7 @@ import {
 
 import { config } from '@devmoods/config';
 import { metrics, startTimer } from '@devmoods/observability';
+import { CommitHookError } from '@devmoods/postgres';
 import cookieParser from 'cookie-parser';
 import {
   type NextFunction,
@@ -462,7 +463,8 @@ function replaceHeaders(res: Response, headers: OutgoingHttpHeaders) {
  * The response is held back until the transaction has committed, so the
  * client never sees a success for data that is not saved yet. Responses with
  * status >= 400 roll back the transaction. If the commit fails, the client
- * gets an error instead of the original response.
+ * gets an error instead of the original response. If only `onCommit()` hooks
+ * fail, the data is saved, so the error is logged and the response is sent.
  *
  * The handler must end the response, also when the client goes away. The
  * transaction is first rolled back when the handler is done, so the handler
@@ -526,7 +528,13 @@ export function withTransaction(wrapper: {
 
       // The transaction failed before a response was held, or the commit failed
       // after a success response was held (so the success must not be sent).
-      if (!held || (!isClosed && held.statusCode < 400)) {
+      // Only onCommit() hooks failing means the commit worked.
+      if (
+        !held ||
+        (!isClosed &&
+          held.statusCode < 400 &&
+          !(error instanceof CommitHookError))
+      ) {
         if (!res.headersSent) {
           replaceHeaders(res, headersBeforeHandler);
           next(error);
@@ -538,7 +546,7 @@ export function withTransaction(wrapper: {
         return;
       }
 
-      // The rollback failed
+      // The rollback failed, or onCommit() hooks failed after the commit
       if (!(error instanceof RequestRollback)) {
         logger.error(error as Error);
       }

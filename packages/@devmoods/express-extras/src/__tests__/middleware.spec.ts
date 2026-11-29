@@ -1,7 +1,9 @@
+import { CommitHookError } from '@devmoods/postgres';
 import express from 'express';
 
 import { errorHandler } from '../errors.js';
 import { createExpressServer } from '../listen.js';
+import { getLogger } from '../logger.js';
 import {
   after,
   before,
@@ -299,6 +301,28 @@ test('middleware withTransaction responds with an error when the commit fails', 
   expect(response.headers.getSetCookie()).not.toContainEqual(
     expect.stringContaining('session=abc'),
   );
+});
+
+test('middleware withTransaction sends the response when only onCommit() hooks fail', async () => {
+  const error = vi
+    .spyOn(getLogger('http'), 'error')
+    .mockImplementation(() => {});
+  const hookError = new CommitHookError([new Error('No email')]);
+  const app = createTransactionApp({
+    transaction: async (fn) => {
+      await fn();
+      throw hookError;
+    },
+  });
+
+  const client = await createTestClient(app);
+  const response = await client.post('/');
+
+  // The data is saved, so the client must not retry.
+  await expect(response).toMatchResponse(201, { id: '1' });
+  expect(error).toHaveBeenCalledTimes(1);
+  expect(error).toHaveBeenCalledWith(hookError);
+  error.mockRestore();
 });
 
 test('middleware withTransaction sends a streamed response after the commit', async () => {

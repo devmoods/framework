@@ -48,6 +48,23 @@ await postgres.transaction(async () => {
 
 **Migration:** `postgres.transaction()` used to resolve in this case, with nothing saved. It now throws (including for nested transactions whose savepoint was aborted). Wrap a query that is allowed to fail in a nested `postgres.transaction()`. Note that savepoints only isolate PostgreSQL server errors; a client-side connection failure (such as `query_timeout` or a dropped socket) breaks the connection and aborts the entire transaction. When a connection is lost or times out mid-transaction and the error is not caught, `postgres.transaction()` now destroys the client and rejects with that error directly instead of sending `ROLLBACK` and wrapping it in `TransactionCleanupError`.
 
+### After the commit
+
+`postgres.onCommit(hook)` runs `hook` after the current transaction commits, and right away when there is no transaction. Use it for what must only happen when the data is saved: live updates, emails, jobs, cache invalidation.
+
+```ts
+await postgres.transaction(async () => {
+  await postgres.query(sql`INSERT INTO orders ${sql.spreadInsert(order)}`);
+  await postgres.onCommit(() => sendReceiptJob.delay(order.id));
+});
+```
+
+- a hook added in a nested transaction is dropped if that one is rolled back
+- the hooks run in order, after the connection is back in the pool
+- if a hook throws, the others still run, and `postgres.transaction()` throws a `CommitHookError` after the commit. It is an `AggregateError` with the errors of the hooks. The data is saved, so do not retry the transaction for it. `withTransaction()` in express-extras logs it and sends the response
+
+Tests with `isolate.transaction` roll back, so their hooks never run. Use `isolate.db` for tests that need them.
+
 ## SQL templates
 
 `` sql`...` `` parameterizes interpolated values safely.

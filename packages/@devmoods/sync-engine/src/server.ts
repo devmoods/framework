@@ -172,8 +172,9 @@ export interface SyncEngineOptions<
   /** Notifies clients of changes. Without it, clients poll. */
   events?: EventStreamBackend;
   /**
-   * Called after changes are saved, e.g. to send push notifications. An
-   * error is logged and doesn't fail the write. The push is not answered
+   * Called after changes are saved, e.g. to send push notifications. In
+   * your own transaction, that is after it commits. An error is logged and
+   * doesn't fail the write. The push is not answered
    * until it is done, so keep it fast: clients give up after 15 seconds.
    */
   onChange?: (change: SpaceChange) => void | Promise<void>;
@@ -626,22 +627,21 @@ export function createSyncEngine<
       return log;
     });
     if (changes.length) {
-      // The changes are saved. Clients still pick them up when they poll.
-      try {
-        await stream?.publish(`sync:${spaceId}`, { revision });
-      } catch (error) {
-        getLogger().error(error as Error);
-      }
-      try {
-        const change = { spaceId, revision, changes };
-        // In the caller's transaction, a failed query in it would otherwise
-        // abort that transaction, and the write with it.
-        await (postgres.getCurrentTransaction()
-          ? postgres.transaction(async () => onChange?.(change))
-          : onChange?.(change));
-      } catch (error) {
-        getLogger().error(error as Error);
-      }
+      // In the caller's transaction, wait for its commit, so clients do not
+      // pull before the changes are there, or changes that are rolled back.
+      await postgres.onCommit(async () => {
+        // The changes are saved. Clients still pick them up when they poll.
+        try {
+          await stream?.publish(`sync:${spaceId}`, { revision });
+        } catch (error) {
+          getLogger().error(error as Error);
+        }
+        try {
+          await onChange?.({ spaceId, revision, changes });
+        } catch (error) {
+          getLogger().error(error as Error);
+        }
+      });
     }
     return { revision };
   }
@@ -650,7 +650,7 @@ export function createSyncEngine<
    * Applies operations in order, each on its own: a rejected operation does
    * not stop the others. Use it for server-side writes too (imports, jobs),
    * so clients pull the changes. Called inside another transaction, it
-   * notifies clients before that transaction commits.
+   * notifies clients when that transaction commits.
    */
   async function apply(
     spaceId: string,

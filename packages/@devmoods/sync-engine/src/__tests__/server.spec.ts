@@ -919,6 +919,61 @@ test('onChange gets the saved changes, and its errors do not fail the write', as
   ).toEqual({ name: 'Boat' });
 });
 
+test("in the caller's transaction, clients and onChange hear of changes when it commits", async () => {
+  const backend = new MemoryEventStreamBackend();
+  const seen: { revision: number; cursor: number; inTransaction: boolean }[] =
+    [];
+  const engine = createTestEngine({
+    events: backend,
+    onChange: async ({ revision }) => {
+      // The changes are committed, so another connection sees them.
+      const { cursor } = await engine.pull(space, 0);
+      const inTransaction = postgres.getCurrentTransaction() !== null;
+      seen.push({ revision, cursor, inTransaction });
+    },
+  });
+  const space = id();
+  const subscriber = await backend.createSubscriber();
+  const messages: string[] = [];
+  await subscriber.subscribe([`sync:${space}`], (message) =>
+    messages.push(message),
+  );
+
+  await postgres.transaction(async () => {
+    await engine.apply(
+      space,
+      [insert('projects', id(), { name: 'Home' })],
+      alice,
+    );
+    await engine.touch(space);
+    expect(messages).toEqual([]);
+    expect(seen).toEqual([]);
+  });
+  expect(messages).toEqual([
+    JSON.stringify({ revision: 1 }),
+    JSON.stringify({ revision: 2 }),
+  ]);
+  expect(seen).toEqual([
+    { revision: 1, cursor: 2, inTransaction: false },
+    { revision: 2, cursor: 2, inTransaction: false },
+  ]);
+
+  // A rolled back write is not announced.
+  await expect(
+    postgres.transaction(async () => {
+      await engine.apply(
+        space,
+        [insert('projects', id(), { name: 'Cabin' })],
+        alice,
+      );
+      throw new Error('Changed my mind');
+    }),
+  ).rejects.toThrow('Changed my mind');
+  expect(messages).toHaveLength(2);
+  expect(seen).toHaveLength(2);
+  subscriber.close();
+});
+
 test('touch makes clients pull rows that were written without the engine', async () => {
   const backend = new MemoryEventStreamBackend();
   const seen: SpaceChange[] = [];
