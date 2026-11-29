@@ -31,6 +31,7 @@ export {
   DoesNotExistError,
   ForeignKeyViolationError,
   IntegrityError,
+  mapPostgresError,
   MultipleRowsReturnedError,
   NotNullViolationError,
   PostgresError,

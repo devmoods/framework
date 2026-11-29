@@ -18,6 +18,7 @@ test('exports', () => {
     'generateDatabaseTypes',
     'IntegrityError',
     'joinStatements',
+    'mapPostgresError',
     'Migrator',
     'MultipleRowsReturnedError',
     'NotNullViolationError',

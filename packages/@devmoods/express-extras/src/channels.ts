@@ -2,7 +2,12 @@ import { createHash } from 'node:crypto';
 
 import { config } from '@devmoods/config';
 import { standardValidate, ValidationError } from '@devmoods/fetch';
-import { escapePostgresIdentifier, type Postgres } from '@devmoods/postgres';
+import {
+  escapePostgresIdentifier,
+  mapPostgresError,
+  type Postgres,
+  PostgresError,
+} from '@devmoods/postgres';
 import { type StandardSchemaV1 } from '@standard-schema/spec';
 import { type Request } from 'express';
 
@@ -163,10 +168,16 @@ interface ListenClient {
 interface ListenSubscriber {
   subscriptions: Map<string, Set<Listener>>;
   closed: boolean;
+  /** Why the session closed this subscriber, if it did. */
+  error?: Error;
   onError?: (error: Error) => void;
 }
 
 const subscriberClosedError = () => new Error('Subscriber is closed');
+
+/** A server error (SQLSTATE) leaves the session usable; anything else, like a timeout, does not. */
+const isServerError = (error: unknown) =>
+  mapPostgresError(error) instanceof PostgresError;
 
 /** One LISTEN connection shared by all open subscribers of a backend. */
 class PostgresListenSession {
@@ -259,9 +270,7 @@ class PostgresListenSession {
 
         let listen = this.listens.get(channel);
         if (!listen) {
-          listen = this.client!.query(
-            `LISTEN ${escapePostgresIdentifier(channel)}`,
-          );
+          listen = this.query(`LISTEN ${escapePostgresIdentifier(channel)}`);
           this.listens.set(channel, listen);
         }
         await listen;
@@ -272,7 +281,20 @@ class PostgresListenSession {
     } catch (error) {
       const closed = subscriber.closed;
       this.removeSubscriber(subscriber);
-      throw closed ? subscriberClosedError() : error;
+      throw closed ? (subscriber.error ?? subscriberClosedError()) : error;
+    }
+  }
+
+  /** After a client-side failure the LISTEN state is unknown, so drop the session. */
+  private async query(text: string) {
+    try {
+      return await this.client!.query(text);
+    } catch (error) {
+      if (!this.closed && !isServerError(error)) {
+        logger.error(error as Error);
+        this.close(error as Error);
+      }
+      throw error;
     }
   }
 
@@ -291,16 +313,19 @@ class PostgresListenSession {
         this.listens.delete(channel);
         // The last subscriber destroys the connection, so skip UNLISTEN then.
         if (!this.closed && this.subscribers.size > 0) {
-          this.client!.query(
-            `UNLISTEN ${escapePostgresIdentifier(channel)}`,
-          ).catch((unlistenError: Error) => {
-            logger.error(unlistenError);
-          });
+          this.query(`UNLISTEN ${escapePostgresIdentifier(channel)}`).catch(
+            (unlistenError: Error) => {
+              if (isServerError(unlistenError)) {
+                logger.error(unlistenError);
+              }
+            },
+          );
         }
       }
     }
     subscriber.subscriptions.clear();
     if (error) {
+      subscriber.error = error;
       subscriber.onError?.(error);
     }
     if (this.subscribers.size === 0) {

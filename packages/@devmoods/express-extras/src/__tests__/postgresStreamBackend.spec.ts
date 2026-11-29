@@ -11,6 +11,10 @@ const createClient = () =>
     release: vi.fn(),
   });
 
+// Errors from the server carry a SQLSTATE and leave the session usable.
+const serverError = (message: string) =>
+  Object.assign(new Error(message), { code: '42501' });
+
 const setup = () => {
   const client = createClient();
   const connect = vi.fn().mockResolvedValue(client);
@@ -242,10 +246,10 @@ test('Postgres subscribers share one connection and UNLISTEN unused channels', a
   expectClosed(next);
 });
 
-test('Postgres subscriber logs UNLISTEN failures', async () => {
+test('Postgres subscriber logs UNLISTEN server errors and keeps the session', async () => {
   const { backend, client } = setup();
   const log = vi.spyOn(getLogger(), 'error').mockImplementation(() => {});
-  const error = new Error('UNLISTEN failed');
+  const error = serverError('UNLISTEN failed');
   const first = await backend.createSubscriber();
   const second = await backend.createSubscriber();
   await first.subscribe(['one'], vi.fn());
@@ -260,9 +264,9 @@ test('Postgres subscriber logs UNLISTEN failures', async () => {
   expectClosed(client);
 });
 
-test('a failed LISTEN closes only the waiting subscribers and is retried', async () => {
+test('a LISTEN server error closes only the waiting subscribers and is retried', async () => {
   const { backend, client } = setup();
-  const error = new Error('LISTEN failed');
+  const error = serverError('LISTEN failed');
   const open = await backend.createSubscriber();
   await open.subscribe(['other'], vi.fn());
   const failing = await backend.createSubscriber();
@@ -280,6 +284,47 @@ test('a failed LISTEN closes only the waiting subscribers and is retried', async
   expect(client.release).not.toHaveBeenCalled();
   open.close();
   retry.close();
+  expectClosed(client);
+});
+
+test.each(['LISTEN', 'UNLISTEN'])(
+  'a client-side %s failure closes the shared session',
+  async (command) => {
+    const { backend, client } = setup();
+    const log = vi.spyOn(getLogger(), 'error').mockImplementation(() => {});
+    const error = new Error('Query read timeout');
+    const onError = vi.fn();
+    const first = await backend.createSubscriber({ onError });
+    const second = await backend.createSubscriber({ onError });
+    await first.subscribe(['one'], vi.fn());
+    if (command === 'LISTEN') {
+      client.query.mockRejectedValueOnce(error);
+      await expect(second.subscribe(['two'], vi.fn())).rejects.toThrow(error);
+    } else {
+      await second.subscribe(['two'], vi.fn());
+      client.query.mockRejectedValueOnce(error);
+      second.close();
+    }
+    await vi.waitFor(() => expectClosed(client));
+    expect(log).toHaveBeenCalledExactlyOnceWith(error);
+    expect(onError).toHaveBeenCalledWith(error);
+    await expect(first.subscribe(['one'], vi.fn())).rejects.toThrow(
+      'Subscriber is closed',
+    );
+  },
+);
+
+test('a failed query after the session closed is not logged again', async () => {
+  const { backend, client } = setup();
+  const log = vi.spyOn(getLogger(), 'error').mockImplementation(() => {});
+  const listen = Promise.withResolvers<void>();
+  client.query.mockReturnValueOnce(listen.promise);
+  const subscriber = await backend.createSubscriber();
+  const subscribing = subscriber.subscribe(['one'], vi.fn());
+  subscriber.close();
+  listen.reject(new Error('Connection terminated'));
+  await expect(subscribing).rejects.toThrow('Subscriber is closed');
+  expect(log).not.toHaveBeenCalled();
   expectClosed(client);
 });
 
