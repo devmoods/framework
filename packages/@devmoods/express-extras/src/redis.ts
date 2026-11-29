@@ -26,7 +26,7 @@ export function createRedis({
     commandTimeoutMs !== undefined &&
     (!Number.isFinite(commandTimeoutMs) || commandTimeoutMs <= 0)
   ) {
-    throw new TypeError('commandTimeoutMs must be a positive finite number');
+    throw new RangeError('commandTimeoutMs must be a positive finite number');
   }
 
   const client = createClient({

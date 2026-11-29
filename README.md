@@ -380,6 +380,10 @@ from `redis.duplicate()`. A command that timed out may still have run in Redis.
 `redis.close()` and blocking commands like `BLPOP` do not time out. It is off by
 default.
 
+When the command that ends a Redis job times out, the job worker logs it and does
+not count the job as failed. The job is still reserved, so it runs again when its
+lease ends.
+
 ## Rate limiting
 
 ```typescript

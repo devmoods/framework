@@ -60,17 +60,37 @@ test('connectRedis() rejects with TimeoutError even if destroy() throws', async 
   ).rejects.toBeInstanceOf(TimeoutError);
 });
 
-/** Answers `+OK` to each command until `stall` is set. */
+/**
+ * Answers `GET key` with `value of key`, and `+OK` to other commands. While
+ * `stall` is set it holds the replies, and `resume()` sends them late.
+ */
 async function createFakeRedis() {
   const state = { stall: false };
+  const held: { socket: net.Socket; reply: string }[] = [];
   const sockets = new Set<net.Socket>();
   const server = net.createServer((socket) => {
     sockets.add(socket);
     socket.on('close', () => sockets.delete(socket));
     socket.on('data', (data) => {
-      const commands = data.toString().match(/^\*/gm)?.length ?? 0;
-      if (!state.stall) {
-        socket.write('+OK\r\n'.repeat(commands));
+      const lines = data.toString().split('\r\n');
+      for (let i = 0; i < lines.length; i++) {
+        if (!lines[i].startsWith('*')) {
+          continue;
+        }
+        const args = Array.from(
+          { length: Number(lines[i].slice(1)) },
+          (_, n) => lines[i + 2 + n * 2],
+        );
+        const value = `value of ${args[1]}`;
+        const reply =
+          args[0].toUpperCase() === 'GET'
+            ? `$${value.length}\r\n${value}\r\n`
+            : '+OK\r\n';
+        if (state.stall) {
+          held.push({ socket, reply });
+        } else {
+          socket.write(reply);
+        }
       }
     });
   });
@@ -79,6 +99,13 @@ async function createFakeRedis() {
   return {
     state,
     url: `redis://127.0.0.1:${port}`,
+    resume() {
+      state.stall = false;
+      for (const { socket, reply } of held) {
+        socket.write(reply);
+      }
+      held.length = 0;
+    },
     close() {
       for (const socket of sockets) {
         socket.destroy();
@@ -92,7 +119,7 @@ test('createRedis() rejects a command Redis does not answer after commandTimeout
   const fake = await createFakeRedis();
   const redis = createRedis({ url: fake.url, commandTimeoutMs: 50 });
   await redis.connect();
-  expect(await redis.set('key', 'value')).toBe('OK');
+  expect(await redis.get('key')).toBe('value of key');
   const duplicate = redis.duplicate();
   await duplicate.connect();
 
@@ -105,6 +132,22 @@ test('createRedis() rejects a command Redis does not answer after commandTimeout
 
   redis.destroy();
   duplicate.destroy();
+  fake.close();
+});
+
+test('createRedis() gives the late reply of a timed-out command to nobody', async () => {
+  const fake = await createFakeRedis();
+  const redis = createRedis({ url: fake.url, commandTimeoutMs: 50 });
+  await redis.connect();
+
+  fake.state.stall = true;
+  await expect(redis.get('first')).rejects.toThrow('timed out after 50ms');
+  fake.resume();
+
+  expect(await redis.get('second')).toBe('value of second');
+  expect(await redis.get('third')).toBe('value of third');
+
+  await redis.close();
   fake.close();
 });
 
