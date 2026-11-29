@@ -313,6 +313,25 @@ describe.each(backends)('%s event stream backend', (name) => {
     },
   );
 
+  test.runIf(name === 'redis')(
+    'unsubscribes a channel whose last subscriber closes during SUBSCRIBE',
+    async () => {
+      const wire = `${config.REDIS_KEY_PREFIX}events:one`;
+      const keep = await createSubscriber();
+      await keep.subscribe(['two'], vi.fn());
+      const closing = await createSubscriber();
+      const subscribing = closing.subscribe(['one'], vi.fn());
+      closing.close();
+      await expect(subscribing).rejects.toThrow('Subscriber is closed');
+      await vi.waitFor(async () =>
+        expect(await redis!.pubSubNumSub([wire])).toEqual({ [wire]: 0 }),
+      );
+      // Still 0 after more round trips on the shared connection.
+      await keep.subscribe(['three'], vi.fn());
+      expect(await redis!.pubSubNumSub([wire])).toEqual({ [wire]: 0 });
+    },
+  );
+
   test.runIf(name === 'postgres')(
     'publishes between backend instances on commit, but not rollback',
     async () => {
