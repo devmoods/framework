@@ -395,3 +395,105 @@ test('cache.hashKey() handles __proto__ keys safely', () => {
   const parsed = JSON.parse('{"__proto__":1,"a":2}');
   expect(cache.hashKey(parsed)).toBe('{"__proto__":1,"a":2}');
 });
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+test('cache.wrap runs fn once for concurrent misses on the same key', async () => {
+  const cache = createCache(createMemoryCacheAdapter());
+  const gate = deferred<string>();
+  const fn = vi.fn(() => gate.promise);
+
+  const calls = [
+    cache.wrap('hot', 60_000, fn),
+    cache.wrap('hot', 60_000, fn),
+    cache.wrap('hot', 60_000, fn),
+  ];
+  const other = cache.wrap('cold', 60_000, async () => 'other');
+
+  await vi.waitFor(() => expect(fn).toHaveBeenCalledTimes(1));
+  gate.resolve('value');
+
+  expect(await Promise.all(calls)).toEqual(['value', 'value', 'value']);
+  expect(await other).toBe('other');
+  expect(fn).toHaveBeenCalledTimes(1);
+  expect(await cache.get('hot')).toBe('value');
+});
+
+test('cache.decorate runs fn once for concurrent misses with the same arguments', async () => {
+  const cache = createCache(createMemoryCacheAdapter());
+  const fn = vi.fn(async (id: number) => ({ id }));
+  const load = cache.decorate({ key: 'load' }, fn);
+
+  const [a, b, c] = await Promise.all([load(1), load(1), load(2)]);
+
+  expect(a).toEqual({ id: 1 });
+  expect(b).toBe(a);
+  expect(c).toEqual({ id: 2 });
+  expect(fn).toHaveBeenCalledTimes(2);
+});
+
+test('cache.wrap shares errors with waiting callers, but does not cache them', async () => {
+  const cache = createCache(createMemoryCacheAdapter());
+  const gate = deferred<string>();
+  const fn = vi.fn(() => gate.promise);
+
+  const first = cache.wrap('flaky', null, fn);
+  const second = cache.wrap('flaky', null, fn);
+  await vi.waitFor(() => expect(fn).toHaveBeenCalledTimes(1));
+  gate.reject(new Error('boom'));
+
+  await expect(first).rejects.toThrow('boom');
+  await expect(second).rejects.toThrow('boom');
+
+  expect(await cache.wrap('flaky', null, async () => 'ok')).toBe('ok');
+  expect(fn).toHaveBeenCalledTimes(1);
+});
+
+test.each([
+  ['clear(key)', (cache: ReturnType<typeof createCache>) => cache.clear('k')],
+  ['clear()', (cache: ReturnType<typeof createCache>) => cache.clear()],
+  [
+    'set(key)',
+    (cache: ReturnType<typeof createCache>) => cache.set('k', 'set'),
+  ],
+])(
+  'cache.wrap does not join a flight that started before %s',
+  async (_, write) => {
+    const cache = createCache(createMemoryCacheAdapter());
+    const gate = deferred<string>();
+
+    const before = cache.wrap('k', null, () => gate.promise);
+    await write(cache);
+    const after = await cache.wrap('k', null, async () => 'new');
+
+    // The old load ends last; its stale result must not be stored.
+    gate.resolve('old');
+    expect(await before).toBe('old');
+    expect(after).not.toBe('old');
+    expect(await cache.get('k')).toBe(after);
+  },
+);
+
+test('cache.decorate().clear drops the flight for its key', async () => {
+  const cache = createCache(createMemoryCacheAdapter());
+  const gate = deferred<string>();
+  let next: () => Promise<string> = () => gate.promise;
+  const load = cache.decorate({ key: 'drop' }, () => next());
+
+  const before = load();
+  await load.clear();
+  next = async () => 'new';
+  expect(await load()).toBe('new');
+
+  gate.resolve('old');
+  expect(await before).toBe('old');
+  expect(await load()).toBe('new');
+});
