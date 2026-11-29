@@ -581,11 +581,12 @@ test('Redis worker stop() waits for all running jobs', async () => {
     concurrency: 3,
   });
   const jobs = createJobs({ queues: ['concurrent-stop'], backend: concurrent });
+  const release = Promise.withResolvers<void>();
   const started = vi.fn();
   const finished = vi.fn();
   const task = jobs.job(async function concurrentStop() {
     started();
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await release.promise;
     finished();
   });
   for (let i = 0; i < 3; i++) {
@@ -598,7 +599,15 @@ test('Redis worker stop() waits for all running jobs', async () => {
   });
   await worker.start();
   await vi.waitFor(() => expect(started).toHaveBeenCalledTimes(3));
-  await worker.stop();
+  let stopped = false;
+  const stopping = worker.stop().then(() => {
+    stopped = true;
+  });
+  await new Promise((resolve) => setImmediate(resolve));
+  expect(stopped).toBe(false);
+  expect(finished).not.toHaveBeenCalled();
+  release.resolve();
+  await stopping;
   expect(finished).toHaveBeenCalledTimes(3);
   expect(await redis.zCard(`${prefix}concurrent-stop:processing`)).toBe(0);
 });
