@@ -243,6 +243,32 @@ describe.each(backends)('%s event stream backend', (name) => {
   });
 
   test.runIf(name === 'postgres')(
+    'shares one pool connection between subscribers',
+    async () => {
+      const pool = postgres!.getCurrentPool();
+      const listeners = [vi.fn(), vi.fn(), vi.fn()];
+      for (const listener of listeners) {
+        const subscriber = await createSubscriber();
+        await subscriber.subscribe(['one'], listener);
+      }
+      expect(pool.totalCount).toBe(1);
+      expect(pool.idleCount).toBe(0);
+      await backend.publish('one', 'shared');
+      await vi.waitFor(() => {
+        for (const listener of listeners) {
+          expect(listener).toHaveBeenCalledExactlyOnceWith('shared');
+        }
+      });
+      for (const subscriber of subscribers) {
+        subscriber.close();
+      }
+      subscribers.clear();
+      // Only the idle connection used by publish() is left.
+      await vi.waitFor(() => expect(pool.totalCount).toBe(pool.idleCount));
+    },
+  );
+
+  test.runIf(name === 'postgres')(
     'publishes between backend instances on commit, but not rollback',
     async () => {
       const publisher = new PostgresEventStreamBackend(postgres!, {
@@ -287,6 +313,7 @@ describe.each(backends)('%s event stream backend', (name) => {
 const createMockStream = () => {
   const response = Object.assign(new EventEmitter(), {
     writableEnded: false,
+    destroyed: false,
     writeHead: vi.fn(),
     write: vi.fn(() => true),
     end: vi.fn(() => {
@@ -385,4 +412,45 @@ test('Redis subscriber catches close rejections and handles close during subscri
   await vi.waitFor(() => {
     expect(logError).toHaveBeenCalledWith(closeError);
   });
+});
+
+test('event stream ends when the backend loses the subscription', async () => {
+  const onErrors: ((error: Error) => void)[] = [];
+  const backend: EventStreamBackend = {
+    publish: vi.fn(),
+    createSubscriber: async ({ onError } = {}) => {
+      onErrors.push(onError!);
+      return { subscribe: vi.fn(), close: vi.fn() };
+    },
+  };
+  const stream = createEventStream(backend, { schema: type({ type: "'A'" }) });
+  const sse = stream.sse({ channels: () => ['one'] });
+  const error = new Error('connection lost');
+
+  // Before the headers are written, the backend rejects subscribe() instead.
+  const early = createMockStream();
+  const channels = Promise.withResolvers<string[]>();
+  const handling = stream.sse({ channels: () => channels.promise })(
+    early.request as any,
+    early.response as any,
+    vi.fn(),
+  );
+  await vi.waitFor(() => expect(onErrors).toHaveLength(1));
+  onErrors[0](error);
+  expect(early.response.end).not.toHaveBeenCalled();
+  channels.resolve(['one']);
+  await handling;
+
+  const { request, response } = createMockStream();
+  await sse(request as any, response as any, vi.fn());
+  onErrors[1](error);
+  expect(response.end).toHaveBeenCalledOnce();
+  expect(response.listenerCount('close')).toBe(0);
+
+  const disconnected = createMockStream();
+  await sse(disconnected.request as any, disconnected.response as any, vi.fn());
+  disconnected.response.destroyed = true;
+  onErrors[2](error);
+  expect(disconnected.response.end).not.toHaveBeenCalled();
+  await stream.close();
 });

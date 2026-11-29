@@ -2,7 +2,12 @@ import { createHash } from 'node:crypto';
 
 import { config } from '@devmoods/config';
 import { standardValidate, ValidationError } from '@devmoods/fetch';
-import { escapePostgresIdentifier, type Postgres } from '@devmoods/postgres';
+import {
+  escapePostgresIdentifier,
+  mapPostgresError,
+  type Postgres,
+  PostgresError,
+} from '@devmoods/postgres';
 import { type StandardSchemaV1 } from '@standard-schema/spec';
 import { type Request } from 'express';
 
@@ -39,10 +44,17 @@ export interface EventStreamSubscriber {
   close: () => void;
 }
 
+export interface EventStreamSubscriberOptions {
+  /** Called when the backend loses the subscription. The subscriber is closed by then. */
+  onError?: (error: Error) => void;
+}
+
 export interface EventStreamBackend {
   /** Publish to a logical channel, returning a subscriber count when the backend provides one. */
   publish: (channel: string, message: string) => Promise<number | void>;
-  createSubscriber: () => Promise<EventStreamSubscriber>;
+  createSubscriber: (
+    options?: EventStreamSubscriberOptions,
+  ) => Promise<EventStreamSubscriber>;
 }
 
 /** In-process Pub/Sub. Share an instance to share channels; messages are not retained. */
@@ -144,10 +156,211 @@ export interface PostgresEventStreamBackendOptions {
   namespace?: string;
 }
 
-/** LISTEN/NOTIFY Pub/Sub. Each subscriber holds a pool connection until closed. */
+type Listener = (message: string) => void;
+
+interface ListenClient {
+  query: (text: string) => Promise<unknown>;
+  release: (destroy: boolean) => void;
+  on: (event: string, listener: (...args: any[]) => void) => unknown;
+  off: (event: string, listener: (...args: any[]) => void) => unknown;
+}
+
+interface ListenSubscriber {
+  subscriptions: Map<string, Set<Listener>>;
+  closed: boolean;
+  /** Why the session closed this subscriber, if it did. */
+  error?: Error;
+  onError?: (error: Error) => void;
+}
+
+const subscriberClosedError = () => new Error('Subscriber is closed');
+
+/** A server error (SQLSTATE) leaves the session usable; anything else, like a timeout, does not. */
+const isServerError = (error: unknown) =>
+  mapPostgresError(error) instanceof PostgresError;
+
+/** One LISTEN connection shared by all open subscribers of a backend. */
+class PostgresListenSession {
+  readonly ready: Promise<void>;
+  private client?: ListenClient;
+  private subscribers = new Set<ListenSubscriber>();
+  /** Wire channel → subscribers listening to it. */
+  private channels = new Map<string, Set<ListenSubscriber>>();
+  /** Wire channel → its LISTEN query, so subscribers can share it. */
+  private listens = new Map<string, Promise<unknown>>();
+  private closed = false;
+  private onClose: () => void;
+
+  constructor(connect: () => Promise<ListenClient>, onClose: () => void) {
+    this.onClose = onClose;
+    this.ready = connect().then(
+      (client) => {
+        this.client = client;
+        client.on('notification', this.onNotification);
+        client.on('error', this.onError);
+        client.on('end', this.onEnd);
+      },
+      (error) => {
+        this.close();
+        throw error;
+      },
+    );
+  }
+
+  private onNotification = (notification: {
+    channel: string;
+    payload?: string;
+  }) => {
+    for (const subscriber of [
+      ...(this.channels.get(notification.channel) ?? []),
+    ]) {
+      for (const listener of [
+        ...subscriber.subscriptions.get(notification.channel)!,
+      ]) {
+        listener(notification.payload ?? '');
+      }
+    }
+  };
+
+  private onError = (error: Error) => {
+    logger.error(error);
+    this.close(error);
+  };
+
+  private onEnd = () => {
+    this.close(new Error('Postgres connection ended'));
+  };
+
+  addSubscriber(onError?: (error: Error) => void): EventStreamSubscriber {
+    const subscriber: ListenSubscriber = {
+      subscriptions: new Map(),
+      closed: false,
+      onError,
+    };
+    this.subscribers.add(subscriber);
+    return {
+      subscribe: (channels, listener) =>
+        this.subscribe(subscriber, channels, listener),
+      close: () => this.removeSubscriber(subscriber),
+    };
+  }
+
+  private async subscribe(
+    subscriber: ListenSubscriber,
+    channels: string[],
+    listener: Listener,
+  ) {
+    if (subscriber.closed) {
+      throw subscriberClosedError();
+    }
+    try {
+      for (const channel of new Set(channels)) {
+        let listeners = subscriber.subscriptions.get(channel);
+        if (!listeners) {
+          listeners = new Set();
+          subscriber.subscriptions.set(channel, listeners);
+        }
+        listeners.add(listener);
+        let channelSubscribers = this.channels.get(channel);
+        if (!channelSubscribers) {
+          channelSubscribers = new Set();
+          this.channels.set(channel, channelSubscribers);
+        }
+        channelSubscribers.add(subscriber);
+
+        let listen = this.listens.get(channel);
+        if (!listen) {
+          listen = this.query(`LISTEN ${escapePostgresIdentifier(channel)}`);
+          this.listens.set(channel, listen);
+        }
+        await listen;
+        if (subscriber.closed) {
+          throw subscriberClosedError();
+        }
+      }
+    } catch (error) {
+      const closed = subscriber.closed;
+      this.removeSubscriber(subscriber);
+      throw closed ? (subscriber.error ?? subscriberClosedError()) : error;
+    }
+  }
+
+  /** After a client-side failure the LISTEN state is unknown, so drop the session. */
+  private async query(text: string) {
+    try {
+      return await this.client!.query(text);
+    } catch (error) {
+      if (!this.closed && !isServerError(error)) {
+        logger.error(error as Error);
+        this.close(error as Error);
+      }
+      throw error;
+    }
+  }
+
+  private removeSubscriber(subscriber: ListenSubscriber, error?: Error) {
+    if (subscriber.closed) {
+      return;
+    }
+    subscriber.closed = true;
+    this.subscribers.delete(subscriber);
+    for (const channel of subscriber.subscriptions.keys()) {
+      const channelSubscribers = this.channels.get(channel)!;
+      channelSubscribers.delete(subscriber);
+      if (channelSubscribers.size === 0) {
+        this.channels.delete(channel);
+        // A failed LISTEN removes all its waiters, so the next one retries.
+        this.listens.delete(channel);
+        // The last subscriber destroys the connection, so skip UNLISTEN then.
+        if (!this.closed && this.subscribers.size > 0) {
+          this.query(`UNLISTEN ${escapePostgresIdentifier(channel)}`).catch(
+            (unlistenError: Error) => {
+              if (isServerError(unlistenError)) {
+                logger.error(unlistenError);
+              }
+            },
+          );
+        }
+      }
+    }
+    subscriber.subscriptions.clear();
+    if (error) {
+      subscriber.error = error;
+      subscriber.onError?.(error);
+    }
+    if (this.subscribers.size === 0) {
+      this.close();
+    }
+  }
+
+  private close(error?: Error) {
+    if (this.closed) {
+      return;
+    }
+    this.closed = true;
+    this.onClose();
+    for (const subscriber of [...this.subscribers]) {
+      this.removeSubscriber(subscriber, error);
+    }
+    if (this.client) {
+      this.client.off('notification', this.onNotification);
+      this.client.off('error', this.onError);
+      this.client.off('end', this.onEnd);
+      // Destroy the session so LISTEN state can never leak to another pool user.
+      this.client.release(true);
+    }
+  }
+}
+
+/**
+ * LISTEN/NOTIFY Pub/Sub. All subscribers share one pool connection, held
+ * while any of them is open. If that connection fails, every subscriber is
+ * closed and told through `onError`; the next subscriber opens a new one.
+ */
 export class PostgresEventStreamBackend implements EventStreamBackend {
   private postgres: Postgres;
   private namespace: string;
+  private session?: PostgresListenSession;
 
   constructor(
     postgres: Postgres,
@@ -178,68 +391,26 @@ export class PostgresEventStreamBackend implements EventStreamBackend {
     ]);
   }
 
-  async createSubscriber(): Promise<EventStreamSubscriber> {
+  async createSubscriber({
+    onError,
+  }: EventStreamSubscriberOptions = {}): Promise<EventStreamSubscriber> {
     // LISTEN needs its own session, independent of request transactions.
-    const client = await this.postgres.getCurrentPool().connect();
-    const subscriptions = new Map<string, Set<(message: string) => void>>();
-    let closed = false;
-
-    const onNotification = (notification: {
-      channel: string;
-      payload?: string;
-    }) => {
-      for (const listener of [
-        ...(subscriptions.get(notification.channel) ?? []),
-      ]) {
-        listener(notification.payload ?? '');
-      }
-    };
-    const close = () => {
-      if (closed) {
-        return;
-      }
-      closed = true;
-      subscriptions.clear();
-      client.off('notification', onNotification);
-      client.off('error', onError);
-      client.off('end', close);
-      // Destroy the session so LISTEN state can never leak to another pool user.
-      client.release(true);
-    };
-    const onError = (error: Error) => {
-      logger.error(error);
-      close();
-    };
-    client.on('notification', onNotification);
-    client.on('error', onError);
-    client.on('end', close);
-
-    return {
-      subscribe: async (channels, listener) => {
-        if (closed) {
-          throw new Error('Subscriber is closed');
-        }
-        try {
-          for (const channel of new Set(
-            channels.map((value) => this.channelName(value)),
-          )) {
-            let listeners = subscriptions.get(channel);
-            if (!listeners) {
-              listeners = new Set();
-              subscriptions.set(channel, listeners);
-            }
-            listeners.add(listener);
-            // Repeating LISTEN is harmless and also awaits concurrent subscriptions.
-            await client.query(`LISTEN ${escapePostgresIdentifier(channel)}`);
-            if (closed) {
-              throw new Error('Subscriber is closed');
-            }
-          }
-        } catch (error) {
-          close();
-          throw error;
-        }
+    this.session ??= new PostgresListenSession(
+      () => this.postgres.getCurrentPool().connect() as Promise<ListenClient>,
+      () => {
+        this.session = undefined;
       },
+    );
+    const session = this.session;
+    const subscriber = session.addSubscriber(onError);
+    await session.ready;
+    const { subscribe, close } = subscriber;
+    return {
+      subscribe: (channels, listener) =>
+        subscribe(
+          channels.map((channel) => this.channelName(channel)),
+          listener,
+        ),
       close,
     };
   }
@@ -345,7 +516,15 @@ export function createEventStream<
       socket?.on('error', cleanup);
 
       try {
-        subscriber = await backend.createSubscriber();
+        subscriber = await backend.createSubscriber({
+          onError: () => {
+            // End the stream so the client reconnects and catches up. Before
+            // the headers are written, subscribe() rejects instead.
+            if (headersWritten && !isDisconnected()) {
+              res.end();
+            }
+          },
+        });
         if (isDisconnected()) {
           cleanup();
           return;

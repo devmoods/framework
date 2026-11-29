@@ -96,12 +96,13 @@ with an instance from `createPostgres()`. An optional `{ namespace: 'my-app' }`
 second argument isolates applications sharing a database; the default is `events`.
 Logical channel names are hashed to fit PostgreSQL's identifier limit.
 
-Each Postgres subscriber holds one dedicated pool connection until closed, so size
-the pool for subscribers plus application queries, or use a separate Postgres
-instance for streams. Listening requires a direct or session-pooled connection;
+All subscribers of one backend share a single pool connection, held while at
+least one subscriber is open, so open streams take one connection from the pool,
+not one each. Listening requires a direct or session-pooled connection;
 transaction-pooling proxies cannot preserve `LISTEN` sessions. Close event streams
-before calling `postgres.end()`. A failed listening connection closes that
-subscriber; subscriptions must be recreated after a connection failure.
+before calling `postgres.end()`. If the listening connection fails, all its
+subscribers are closed and get `onError`; `createEventStream()` then ends the
+open streams, so clients reconnect and get a new connection.
 
 Postgres messages must be smaller than 8000 UTF-8 bytes. Notifications published
 inside `postgres.transaction()` are delivered only after commit, and discarded on
