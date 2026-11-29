@@ -793,6 +793,202 @@ test('postgres.transaction commits after a failed nested transaction', async () 
   ]);
 });
 
+test('postgres.onCommit runs hooks after the commit, in order', async () => {
+  await using handle = await createTestPostgres({ max: 1 });
+  const { postgres } = handle;
+
+  await postgres.query('CREATE TABLE posts (id int primary key)');
+
+  const calls: string[] = [];
+  // Without a transaction, the hook runs now.
+  await postgres.onCommit(() => {
+    calls.push('now');
+  });
+  expect(calls).toEqual(['now']);
+
+  const result = await postgres.transaction(async () => {
+    await postgres.insert('INSERT INTO posts (id) VALUES (1)');
+    await postgres.onCommit(async () => {
+      // The transaction is over, and its connection is back in the pool,
+      // which has room for only one.
+      expect(postgres.getCurrentTransaction()).toBeNull();
+      expect(await postgres.all('SELECT * FROM posts')).toEqual([{ id: 1 }]);
+      calls.push('first');
+      // A hook in a hook runs now.
+      await postgres.onCommit(() => {
+        calls.push('inner');
+      });
+    });
+    await postgres.onCommit(() => {
+      calls.push('second');
+    });
+    expect(calls).toEqual(['now']);
+    return 'done';
+  });
+
+  expect(result).toEqual('done');
+  expect(calls).toEqual(['now', 'first', 'inner', 'second']);
+});
+
+test('postgres.onCommit drops the hooks of what is rolled back', async () => {
+  await using handle = await createTestPostgres();
+  const { postgres } = handle;
+
+  await postgres.query('CREATE TABLE posts (id int primary key)');
+
+  const calls: string[] = [];
+  const hook = (name: string) => () => {
+    calls.push(name);
+  };
+
+  await expect(
+    postgres.transaction(async () => {
+      await postgres.onCommit(hook('rolled back'));
+      throw new Error('Nope');
+    }),
+  ).rejects.toThrow('Nope');
+
+  // Postgres answers COMMIT with ROLLBACK after a caught query error.
+  await expect(
+    postgres.transaction(async () => {
+      await postgres.onCommit(hook('aborted'));
+      await postgres.query('SELECT 1 / 0').catch(() => {});
+    }),
+  ).rejects.toThrow(TransactionAbortedError);
+
+  await postgres.transaction(async () => {
+    await postgres.onCommit(hook('outer'));
+    await postgres.transaction(async () => {
+      await postgres.onCommit(hook('nested'));
+      await postgres.transaction(() => postgres.onCommit(hook('deeper')));
+    });
+    await postgres
+      .transaction(async () => {
+        await postgres.onCommit(hook('failed nested'));
+        await postgres.transaction(() =>
+          postgres.onCommit(hook('in failed nested')),
+        );
+        await postgres.query('SELECT 1 / 0');
+      })
+      .catch(() => {});
+    await postgres.onCommit(hook('last'));
+    expect(calls).toEqual([]);
+  });
+
+  expect(calls).toEqual(['outer', 'nested', 'deeper', 'last']);
+});
+
+test('postgres.onCommit follows the manual savepoint methods', async () => {
+  await using handle = await createTestPostgres();
+  const { postgres } = handle;
+
+  const calls: string[] = [];
+  const hook = (name: string) => () => {
+    calls.push(name);
+  };
+
+  await postgres.transaction(async () => {
+    const tx = postgres.getCurrentTransaction()!;
+    await postgres.onCommit(hook('a'));
+    const savepoint1 = await tx.createSavepoint();
+    await postgres.onCommit(hook('b'));
+    const savepoint2 = await tx.createSavepoint();
+    await postgres.onCommit(hook('c'));
+    await tx.createSavepoint();
+    await postgres.onCommit(hook('d'));
+
+    // Postgres keeps the savepoint, so hooks added after it still count.
+    await tx.rollbackToSavepoint(savepoint2);
+    await postgres.onCommit(hook('e'));
+
+    // Releasing sp_1 also releases sp_2, and keeps their hooks.
+    await tx.releaseSavepoint(savepoint1);
+    await postgres.onCommit(hook('f'));
+  });
+
+  expect(calls).toEqual(['a', 'b', 'e', 'f']);
+});
+
+test('postgres.onCommit runs every hook when some fail', async () => {
+  await using handle = await createTestPostgres();
+  const { postgres } = handle;
+
+  await postgres.query('CREATE TABLE posts (id int primary key)');
+
+  const calls: string[] = [];
+  await expect(
+    postgres.transaction(async () => {
+      await postgres.insert('INSERT INTO posts (id) VALUES (1)');
+      await postgres.onCommit(() => {
+        throw new Error('No email');
+      });
+      await postgres.onCommit(() => {
+        calls.push('after');
+      });
+    }),
+  ).rejects.toThrow('No email');
+  expect(calls).toEqual(['after']);
+  // The data is saved anyway.
+  expect(await postgres.all('SELECT * FROM posts')).toEqual([{ id: 1 }]);
+
+  await expect(
+    postgres.transaction(async () => {
+      await postgres.onCommit(() => Promise.reject(new Error('First')));
+      await postgres.onCommit(() => Promise.reject(new Error('Second')));
+    }),
+  ).rejects.toSatisfy((error) => {
+    expect(error).toBeInstanceOf(AggregateError);
+    expect((error as AggregateError).message).toEqual(
+      '2 onCommit() hooks failed after the transaction was committed.',
+    );
+    expect(
+      (error as AggregateError).errors.map((cause: Error) => cause.message),
+    ).toEqual(['First', 'Second']);
+    return true;
+  });
+
+  // Without a transaction, the error goes to the caller.
+  await expect(
+    postgres.onCommit(() => Promise.reject(new Error('Now'))),
+  ).rejects.toThrow('Now');
+});
+
+test('postgres.onCommit refuses hooks after the transaction is finished', async () => {
+  await using handle = await createTestPostgres();
+  const { postgres } = handle;
+
+  const finished = deferred();
+  let strayHook!: Promise<unknown>;
+  const hook = vi.fn();
+
+  await postgres.transaction(async () => {
+    strayHook = finished.promise.then(() => postgres.onCommit(hook));
+  });
+  finished.resolve();
+
+  await expect(strayHook).rejects.toThrow(TransactionFinishedError);
+  expect(hook).not.toHaveBeenCalled();
+});
+
+test('postgres.onCommit belongs to the transaction of its own instance', async () => {
+  await using firstHandle = await createTestPostgres();
+  await using secondHandle = await createTestPostgres();
+  const first = firstHandle.postgres;
+  const second = secondHandle.postgres;
+
+  const calls: string[] = [];
+  await second.transaction(async () => {
+    await first.onCommit(() => {
+      calls.push('first');
+    });
+    await second.onCommit(() => {
+      calls.push('second');
+    });
+    expect(calls).toEqual(['first']);
+  });
+  expect(calls).toEqual(['first', 'second']);
+});
+
 test('postgres.transaction survives a lost connection', async () => {
   const onError = vi.fn();
   await using handle = await createTestPostgres({ onError });

@@ -152,9 +152,6 @@ Of the engine:
   bumps it. Nothing is lost, but both pull everything on each sync.
 - **Refused edits are dropped, and only logged to the console** unless the
   app tells the user through `onReject`.
-- **`apply()` and `touch()` inside the caller's transaction notify clients
-  and call `onChange` before the transaction commits.** An after-commit hook
-  in `@devmoods/postgres` would fix it.
 
 Found while porting (not caused by the engine):
 

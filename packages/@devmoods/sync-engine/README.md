@@ -227,8 +227,8 @@ const { rejected } = await sync.apply(
 ```
 
 `apply` runs in a transaction (a savepoint inside yours) and notifies clients
-when it's done. Inside your own transaction, that is before you commit, so
-clients may sync too early; they catch up on their next sync.
+when it's done. Inside your own transaction, that is when it commits, with
+`postgres.onCommit()`. If it is rolled back, clients are not told.
 
 Rows written some other way (SQL, a backfill, an admin panel) are not seen by
 clients. `touch` marks them as changed, so clients pull them:

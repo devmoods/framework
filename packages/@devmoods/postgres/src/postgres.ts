@@ -253,8 +253,15 @@ function formatSavepointName(savepointName: string): string {
     : escapePostgresIdentifier(savepointName);
 }
 
+export type CommitHook = () => unknown;
+
 export class Transaction extends Connection {
   savepoints: string[] = [];
+  /**
+   * The hooks from `onCommit()`. The first list belongs to the transaction,
+   * and each savepoint has the next one.
+   */
+  private commitHooks: CommitHook[][] = [[]];
   isCommitted = false;
   isRolledBack = false;
   isReleased = false;
@@ -330,10 +337,31 @@ export class Transaction extends Connection {
     }
   }
 
+  /**
+   * Run `hook` after the transaction commits. It is dropped if the
+   * transaction, or the savepoint it was added in, is rolled back.
+   */
+  onCommit(hook: CommitHook): void {
+    if (this.isReleased) {
+      throw new TransactionFinishedError(
+        'The transaction is already finished. Call onCommit() before the transaction callback returns.',
+      );
+    }
+    this.commitHooks.at(-1)!.push(hook);
+  }
+
+  /** Take the hooks to run after COMMIT. */
+  takeCommitHooks(): CommitHook[] {
+    const hooks = this.commitHooks.flat();
+    this.commitHooks = [[]];
+    return hooks;
+  }
+
   async createSavepoint(): Promise<string> {
     const savepointName = `sp_${this.savepoints.length + 1}`;
     await this.query(`SAVEPOINT ${savepointName}`);
     this.savepoints.push(savepointName);
+    this.commitHooks.push([]);
     return savepointName;
   }
 
@@ -351,6 +379,8 @@ export class Transaction extends Connection {
     if (index !== -1) {
       // Postgres destroys the savepoints created after this one.
       this.savepoints.splice(index + 1);
+      // The savepoint's hooks are at index + 1, as the transaction has 0.
+      this.commitHooks.splice(index + 1, Infinity, []);
     }
   }
 
@@ -361,6 +391,9 @@ export class Transaction extends Connection {
     if (index !== -1) {
       // Postgres also destroys the savepoints created after this one.
       this.savepoints.splice(index);
+      // Their hooks now commit with the savepoint or transaction around them.
+      const hooks = this.commitHooks.splice(index + 1).flat();
+      this.commitHooks[index].push(...hooks);
     }
   }
 }
@@ -616,12 +649,13 @@ export function createPostgres({
     let isCommitting = false;
     let isFinished = false;
     let destroyClient = false;
+    let result: T;
     try {
       await txConnection.query('BEGIN');
       isBegun = true;
 
       // Run the callback within the transaction context
-      const result = await transactionStorage.run(txContext, async () => {
+      result = await transactionStorage.run(txContext, async () => {
         return await callback();
       });
 
@@ -653,7 +687,6 @@ export function createPostgres({
       }
       txConnection.isCommitted = true;
       txContext.isCommitted = true;
-      return result;
     } catch (error) {
       if (isFinished) {
         throw error;
@@ -701,6 +734,53 @@ export function createPostgres({
       txConnection.isReleased = true;
       release(destroyClient || txConnection.isBroken);
     }
+
+    // After the release, so the hooks do not hold on to the connection.
+    await runCommitHooks(txConnection.takeCommitHooks());
+    return result;
+  }
+
+  /**
+   * Run the hooks one by one, also after one fails. The data is saved, so a
+   * hook should catch an error that must not reach the caller.
+   */
+  async function runCommitHooks(hooks: CommitHook[]) {
+    const errors: unknown[] = [];
+    for (const hook of hooks) {
+      try {
+        await hook();
+      } catch (error) {
+        errors.push(error);
+      }
+    }
+    if (errors.length === 1) {
+      throw errors[0];
+    }
+    if (errors.length > 1) {
+      throw new AggregateError(
+        errors,
+        `${errors.length} onCommit() hooks failed after the transaction was committed.`,
+      );
+    }
+  }
+
+  /**
+   * Run `hook` after the current transaction commits, or now when there is no
+   * transaction. It is dropped if the transaction, or the nested transaction
+   * it was called in, is rolled back.
+   *
+   * Use it for what must only happen when the data is saved: live updates,
+   * emails, jobs, cache invalidation. The hooks run in order once the
+   * connection is back in the pool. If a hook throws, the others still run,
+   * and `postgres.transaction()` throws after the commit.
+   */
+  async function onCommit(hook: CommitHook): Promise<void> {
+    const txContext = getTransactionContext();
+    if (txContext) {
+      txContext.connection.onCommit(hook);
+      return;
+    }
+    await hook();
   }
 
   const query: Connection['query'] = async (...args) => {
@@ -937,6 +1017,7 @@ export function createPostgres({
     withConnection,
     newPool,
     transaction,
+    onCommit,
     advisoryLock,
     getCurrentPool,
     getCurrentTransaction,
