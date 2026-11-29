@@ -6,6 +6,7 @@ test('exports', () => {
   expect(exportedNames).toEqual([
     'asCli',
     'CheckViolationError',
+    'CommitHookError',
     'ConcurrentTransactionQueryError',
     'Connection',
     'createPostgres',

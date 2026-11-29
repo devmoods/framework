@@ -25,6 +25,21 @@ export class TransactionAbortedError extends Error {
   }
 }
 
+/**
+ * Thrown by `postgres.transaction()` when `onCommit()` hooks failed. The
+ * transaction was committed, so the data is saved. `errors` has the errors
+ * of the hooks.
+ */
+export class CommitHookError extends AggregateError {
+  constructor(errors: unknown[]) {
+    super(
+      errors,
+      `${errors.length} onCommit() hook(s) failed after the transaction was committed.`,
+    );
+    this.name = 'CommitHookError';
+  }
+}
+
 export class TransactionCleanupError extends Error {
   originalError: unknown;
   cleanupError: unknown;

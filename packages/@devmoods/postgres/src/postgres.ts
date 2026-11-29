@@ -13,6 +13,7 @@ import {
 } from 'pg';
 
 import {
+  CommitHookError,
   ConcurrentTransactionQueryError,
   DoesNotExistError,
   mapPostgresError,
@@ -26,6 +27,7 @@ import { formatSql, type SqlStatement } from './sql.js';
 
 export {
   CheckViolationError,
+  CommitHookError,
   ConcurrentTransactionQueryError,
   DeadlockDetectedError,
   DoesNotExistError,
@@ -741,8 +743,9 @@ export function createPostgres({
   }
 
   /**
-   * Run the hooks one by one, also after one fails. The data is saved, so a
-   * hook should catch an error that must not reach the caller.
+   * Run the hooks one by one, also after one fails. The data is saved, so
+   * the errors are wrapped in a `CommitHookError`: a hook's own error (like a
+   * 40001) must not look like a failed transaction.
    */
   async function runCommitHooks(hooks: CommitHook[]) {
     const errors: unknown[] = [];
@@ -753,14 +756,8 @@ export function createPostgres({
         errors.push(error);
       }
     }
-    if (errors.length === 1) {
-      throw errors[0];
-    }
-    if (errors.length > 1) {
-      throw new AggregateError(
-        errors,
-        `${errors.length} onCommit() hooks failed after the transaction was committed.`,
-      );
+    if (errors.length > 0) {
+      throw new CommitHookError(errors);
     }
   }
 
@@ -772,7 +769,7 @@ export function createPostgres({
    * Use it for what must only happen when the data is saved: live updates,
    * emails, jobs, cache invalidation. The hooks run in order once the
    * connection is back in the pool. If a hook throws, the others still run,
-   * and `postgres.transaction()` throws after the commit.
+   * and `postgres.transaction()` throws a `CommitHookError` after the commit.
    */
   async function onCommit(hook: CommitHook): Promise<void> {
     const txContext = getTransactionContext();

@@ -61,7 +61,7 @@ await postgres.transaction(async () => {
 
 - a hook added in a nested transaction is dropped if that one is rolled back
 - the hooks run in order, after the connection is back in the pool
-- if a hook throws, the others still run, and `postgres.transaction()` throws after the commit (an `AggregateError` when several fail). The data is saved, so catch errors in the hook when the caller should not see them
+- if a hook throws, the others still run, and `postgres.transaction()` throws a `CommitHookError` after the commit. It is an `AggregateError` with the errors of the hooks. The data is saved, so do not retry the transaction for it. `withTransaction()` in express-extras logs it and sends the response
 
 Tests with `isolate.transaction` roll back, so their hooks never run. Use `isolate.db` for tests that need them.
 

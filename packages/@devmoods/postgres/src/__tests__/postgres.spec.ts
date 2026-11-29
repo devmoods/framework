@@ -4,6 +4,7 @@ import { createTestPostgres } from './utils.js';
 
 import {
   CheckViolationError,
+  CommitHookError,
   ConcurrentTransactionQueryError,
   Connection,
   createPostgres,
@@ -916,17 +917,30 @@ test('postgres.onCommit runs every hook when some fail', async () => {
   await postgres.query('CREATE TABLE posts (id int primary key)');
 
   const calls: string[] = [];
+  // A hook's own Postgres error must not look like a failed transaction.
+  const serializationFailure = new SerializationFailureError('In the hook', {
+    code: '40001',
+  });
   await expect(
     postgres.transaction(async () => {
       await postgres.insert('INSERT INTO posts (id) VALUES (1)');
       await postgres.onCommit(() => {
-        throw new Error('No email');
+        throw serializationFailure;
       });
       await postgres.onCommit(() => {
         calls.push('after');
       });
     }),
-  ).rejects.toThrow('No email');
+  ).rejects.toSatisfy((error) => {
+    expect(error).toBeInstanceOf(CommitHookError);
+    expect(error).not.toBeInstanceOf(PostgresError);
+    expect((error as CommitHookError).name).toEqual('CommitHookError');
+    expect((error as CommitHookError).message).toEqual(
+      '1 onCommit() hook(s) failed after the transaction was committed.',
+    );
+    expect((error as CommitHookError).errors).toEqual([serializationFailure]);
+    return true;
+  });
   expect(calls).toEqual(['after']);
   // The data is saved anyway.
   expect(await postgres.all('SELECT * FROM posts')).toEqual([{ id: 1 }]);
@@ -937,9 +951,10 @@ test('postgres.onCommit runs every hook when some fail', async () => {
       await postgres.onCommit(() => Promise.reject(new Error('Second')));
     }),
   ).rejects.toSatisfy((error) => {
+    expect(error).toBeInstanceOf(CommitHookError);
     expect(error).toBeInstanceOf(AggregateError);
     expect((error as AggregateError).message).toEqual(
-      '2 onCommit() hooks failed after the transaction was committed.',
+      '2 onCommit() hook(s) failed after the transaction was committed.',
     );
     expect(
       (error as AggregateError).errors.map((cause: Error) => cause.message),
