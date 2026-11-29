@@ -1,6 +1,7 @@
 import net from 'node:net';
 
 import { TimeoutError } from '@devmoods/fetch';
+import { TimeoutError as RedisTimeoutError, TimeoutReadError } from 'redis';
 
 import { connectRedis, createRedis } from '../redis.js';
 
@@ -123,16 +124,31 @@ test('createRedis() rejects a command Redis does not answer after commandTimeout
   const duplicate = redis.duplicate();
   await duplicate.connect();
 
+  // The job worker catches these classes, see `finish()` in redis-jobs.ts.
   fake.state.stall = true;
-  await expect(redis.get('key')).rejects.toThrow('timed out after 50ms');
+  await expect(redis.get('key')).rejects.toBeInstanceOf(TimeoutReadError);
   await expect(
     redis.eval('return 1', { keys: [], arguments: [] }),
-  ).rejects.toThrow('timed out after 50ms');
+  ).rejects.toBeInstanceOf(TimeoutReadError);
   await expect(duplicate.get('key')).rejects.toThrow('timed out after 50ms');
 
   redis.destroy();
   duplicate.destroy();
   fake.close();
+});
+
+test('createRedis() rejects a command that waits to be sent after commandTimeoutMs', async () => {
+  const fake = await createFakeRedis();
+  const redis = createRedis({ url: fake.url, commandTimeoutMs: 50 });
+  redis.on('error', () => {});
+  await redis.connect();
+
+  // Redis goes away, so the client queues commands while it reconnects.
+  fake.close();
+  await vi.waitFor(() => expect(redis.isReady).toBe(false));
+  await expect(redis.get('key')).rejects.toBeInstanceOf(RedisTimeoutError);
+
+  redis.destroy();
 });
 
 test('createRedis() gives the late reply of a timed-out command to nobody', async () => {
