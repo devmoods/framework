@@ -106,6 +106,32 @@ test('logger with global context', () => {
   expect(output.getOutput()).not.toContain('"foo":"bar"');
 });
 
+test('lines below the level do not build the context', () => {
+  const output = createMockStdout();
+  const getContext = vi.fn(() => ({ foo: 'bar' }));
+  const getGlobalContext = vi.fn(() => ({ app: 'test-app' }));
+  setGlobalLoggerContext(getGlobalContext);
+
+  const logger = createLogger({
+    name: randomUUID(),
+    outputs: [new JsonStreamAdapter(output)],
+    level: 'WARN',
+    getContext,
+  });
+
+  logger.debug('debug');
+  logger.info('info');
+  expect(getContext).not.toHaveBeenCalled();
+  expect(getGlobalContext).not.toHaveBeenCalled();
+  expect(output.getOutput()).toBe('');
+
+  logger.warn('warn');
+  expect(getContext).toHaveBeenCalledTimes(1);
+  expect(getGlobalContext).toHaveBeenCalledTimes(1);
+  expect(output.getOutput()).toContain('"foo":"bar"');
+  expect(output.getOutput()).toContain('"app":"test-app"');
+});
+
 test('logger with all context', () => {
   const output = createMockStdout();
 
