@@ -401,6 +401,26 @@ key format, so upgrading starts fresh allowances; old counters are not reused
 or removed by the new clearing methods. Drain old workers when switching over
 to avoid enforcing independent old and new quotas during a rolling deployment.
 
+## Cache
+
+`createCache(adapter)` takes a `createMemoryCacheAdapter()` or a
+`createRedisCacheAdapter(redis)`. `cache.wrap(key, options, fn)` and
+`cache.decorate(options, fn)` call `fn` on a miss and store the result.
+
+```ts
+const cache = createCache(createRedisCacheAdapter(redis));
+
+const regions = () =>
+  cache.wrap('cabins:regions', { expiresMs: 60_000 }, () => listRegions());
+```
+
+Misses on the same key share one call to `fn` while it runs, so a hot entry
+that expires under load runs `fn` once per process, not once per request. All
+waiting callers get the same value, or the same error. Errors are not cached.
+Treat the value as read-only, since callers share it. `cache.set(key)` and
+`cache.clear(key)` make later calls skip a running `fn`. Calls in other
+processes do not share it.
+
 ## Client IP
 
 `impress()` and `createExpressServer()` set Express' `trust proxy` from the

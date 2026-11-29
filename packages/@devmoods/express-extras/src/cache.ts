@@ -210,27 +210,53 @@ export function createMemoryCacheAdapter(
 export type Cache = ReturnType<typeof createCache>;
 
 export function createCache(adapter: CacheAdapter) {
+  // Misses on the same key share one call to fn while it runs (singleflight),
+  // so an entry that expires under load is computed once per process.
+  const inFlight = new Map<string, Promise<unknown>>();
+
+  function loadOnce<T>(
+    key: string,
+    options: CacheOptions | number | null,
+    fn: () => T | Promise<T>,
+  ): Promise<T> {
+    const pending = inFlight.get(key);
+    if (pending !== undefined) {
+      return pending as Promise<T>;
+    }
+
+    const promise = load(key, options, fn).finally(() => {
+      // clear() or set() may have dropped this flight already.
+      if (inFlight.get(key) === promise) {
+        inFlight.delete(key);
+      }
+    });
+
+    inFlight.set(key, promise);
+    return promise;
+  }
+
+  async function load<T>(
+    key: string,
+    options: CacheOptions | number | null,
+    fn: () => T | Promise<T>,
+  ): Promise<T> {
+    const entry = await adapter.lookup(key);
+    if (entry != null) {
+      return entry.value;
+    }
+
+    const result = await fn();
+    await adapter.set(key, result, getExpiresMs(options));
+    return result;
+  }
+
   async function cached<T>(
     key: string,
     options: CacheOptions | number | null,
     fn: () => Promise<T>,
   ): Promise<T> {
     assertCacheKeySize(key);
-
-    const entry = await adapter.lookup(key);
-
-    if (entry != null) {
-      return entry.value;
-    }
-
-    const expiresMs =
-      typeof options === 'number' || options == null
-        ? options
-        : options.expiresMs;
-    const result = await fn();
-    await adapter.set(key, result, expiresMs);
-
-    return result;
+    return loadOnce(key, options, fn);
   }
 
   function cachedFn<T, Arguments extends any[]>(
@@ -247,39 +273,44 @@ export function createCache(adapter: CacheAdapter) {
       return cacheKey;
     };
 
-    const wrapped = async (...args: Arguments): Promise<T> => {
-      const cacheKey = getCacheKey(...args);
-      const entry = await adapter.lookup(cacheKey);
+    const wrapped = async (...args: Arguments): Promise<T> =>
+      loadOnce(getCacheKey(...args), options, () => fn(...args));
 
-      if (entry != null) {
-        return entry.value;
-      }
-
-      const expiresMs =
-        typeof options === 'number' || options == null
-          ? options
-          : options.expiresMs;
-
-      const result = await fn(...args);
-      await adapter.set(cacheKey, result, expiresMs);
-
-      return result;
-    };
-
-    wrapped.clear = (...args: Arguments) => adapter.clear(getCacheKey(...args));
+    wrapped.clear = (...args: Arguments) => clear(getCacheKey(...args));
 
     return wrapped;
   }
 
+  // Calls after a write must not join a flight that started before it.
+  function set(key: string, value: any, expires?: number | null | undefined) {
+    inFlight.delete(key);
+    return adapter.set(key, value, expires);
+  }
+
+  function clear(key?: string) {
+    if (key === undefined) {
+      inFlight.clear();
+    } else {
+      inFlight.delete(key);
+    }
+    return adapter.clear(key);
+  }
+
   return {
-    set: adapter.set.bind(adapter),
+    set,
     get: adapter.get.bind(adapter),
     lookup: adapter.lookup.bind(adapter),
-    clear: adapter.clear.bind(adapter),
+    clear,
     wrap: cached,
     decorate: cachedFn,
     hashKey,
   };
+}
+
+function getExpiresMs(options: CacheOptions | number | null) {
+  return typeof options === 'number' || options == null
+    ? options
+    : options.expiresMs;
 }
 
 function hashKey(obj: unknown): string {
