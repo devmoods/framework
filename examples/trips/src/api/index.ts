@@ -63,7 +63,7 @@ export async function createServer() {
       await sync.close();
     },
     async onShutdown() {
-      // The worker waits for its job, and for Redis if that does not answer. A
+      // The worker waits for its jobs, and for Redis if that does not answer. A
       // job that is cut off runs again later, so an email can be sent twice.
       await withDeadline(() => worker.stop(), 10_000).catch((error: Error) =>
         logger.error(error),

@@ -519,7 +519,7 @@ test('Redis backend claims scheduled jobs with null priority without losing them
   }
 });
 
-test('Redis backend validates leaseMs and stopTimeoutMs', () => {
+test('Redis backend validates leaseMs, stopTimeoutMs and concurrency', () => {
   for (const leaseMs of [0, -1, NaN, Infinity]) {
     expect(() => new RedisJobBackend(redis, { leaseMs })).toThrow(RangeError);
   }
@@ -527,6 +527,117 @@ test('Redis backend validates leaseMs and stopTimeoutMs', () => {
     expect(() => new RedisJobBackend(redis, { stopTimeoutMs })).toThrow(
       RangeError,
     );
+  }
+  for (const concurrency of [0, -1, 1.5, NaN, Infinity]) {
+    expect(() => new RedisJobBackend(redis, { concurrency })).toThrow(
+      RangeError,
+    );
+  }
+});
+
+test('Redis worker runs up to `concurrency` jobs at the same time', async () => {
+  const concurrent = new RedisJobBackend(redis, {
+    keyPrefix: prefix,
+    concurrency: 2,
+  });
+  const jobs = createJobs({ queues: ['concurrent'], backend: concurrent });
+  const release = Promise.withResolvers<void>();
+  const started: number[] = [];
+  const finished: number[] = [];
+  let active = 0;
+  let mostActive = 0;
+  const task = jobs.job(async function concurrentTask(n: number) {
+    started.push(n);
+    mostActive = Math.max(mostActive, ++active);
+    await release.promise;
+    active--;
+    finished.push(n);
+  });
+  for (const n of [1, 2, 3]) {
+    await task.delay(n);
+  }
+  const worker = await createJobWorker({
+    backend: concurrent,
+    queues: ['concurrent'],
+    jobs: [task],
+  });
+  try {
+    await worker.start();
+    await vi.waitFor(() => expect(started).toHaveLength(2));
+    // A third job waits for a free slot.
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(started).toHaveLength(2);
+    release.resolve();
+    await vi.waitFor(() => expect(finished).toHaveLength(3));
+    expect(mostActive).toBe(2);
+  } finally {
+    await worker.stop();
+  }
+});
+
+test('Redis worker stop() waits for all running jobs', async () => {
+  const concurrent = new RedisJobBackend(redis, {
+    keyPrefix: prefix,
+    concurrency: 3,
+  });
+  const jobs = createJobs({ queues: ['concurrent-stop'], backend: concurrent });
+  const started = vi.fn();
+  const finished = vi.fn();
+  const task = jobs.job(async function concurrentStop() {
+    started();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    finished();
+  });
+  for (let i = 0; i < 3; i++) {
+    await task.delay();
+  }
+  const worker = await createJobWorker({
+    backend: concurrent,
+    queues: ['concurrent-stop'],
+    jobs: [task],
+  });
+  await worker.start();
+  await vi.waitFor(() => expect(started).toHaveBeenCalledTimes(3));
+  await worker.stop();
+  expect(finished).toHaveBeenCalledTimes(3);
+  expect(await redis.zCard(`${prefix}concurrent-stop:processing`)).toBe(0);
+});
+
+test('Redis worker logs a job it could not finish and goes on', async () => {
+  const logError = vi.spyOn(getLogger('redis-jobs'), 'error');
+  const jobs = createJobs({ queues: ['finish-fails-twice'], backend });
+  const evalSpy = vi.spyOn(redis, 'eval');
+  const calls: string[] = [];
+  const task = jobs.job(
+    { retry: 0 },
+    async function finishFailsTwice(name: string) {
+      calls.push(name);
+      if (name === 'first') {
+        evalSpy
+          .mockRejectedValueOnce(new Error('transient'))
+          .mockRejectedValueOnce(new Error('still down'));
+      }
+    },
+  );
+  await task.delay('first');
+  const worker = await createJobWorker({
+    backend,
+    queues: ['finish-fails-twice'],
+    jobs: [task],
+  });
+  try {
+    await worker.start();
+    await vi.waitFor(() =>
+      expect(logError).toHaveBeenCalledWith(
+        expect.objectContaining({ message: 'still down' }),
+        'redis job worker error',
+      ),
+    );
+    await task.delay('second');
+    await vi.waitFor(() => expect(calls).toEqual(['first', 'second']));
+  } finally {
+    await worker.stop();
+    evalSpy.mockRestore();
   }
 });
 
