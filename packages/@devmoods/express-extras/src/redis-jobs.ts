@@ -1,5 +1,6 @@
 import { config } from '@devmoods/config';
 import { startTimer } from '@devmoods/observability';
+import { TimeoutError, TimeoutReadError } from 'redis';
 
 import {
   JOB_ID_CONTEXT_KEY,
@@ -229,7 +230,14 @@ export class RedisJobBackend implements JobBackend {
       try {
         await answer(this.finish(raw, job.queue, next, failed));
       } catch (error) {
-        if (!(error instanceof NoAnswerError)) {
+        // Also a command timeout from `createRedis({ commandTimeoutMs })`.
+        if (
+          !(
+            error instanceof NoAnswerError ||
+            error instanceof TimeoutError ||
+            error instanceof TimeoutReadError
+          )
+        ) {
           throw error;
         }
         // Do not throw: a job that is done must not be retried as failed. It is

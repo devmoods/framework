@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { type AddressInfo, createServer, type Socket } from 'node:net';
 
 import { config } from '@devmoods/config';
+import { TimeoutError, TimeoutReadError } from 'redis';
 
 import { useJobId } from '../context.js';
 import { createJobWorker, createJobs } from '../jobs.js';
@@ -399,6 +400,56 @@ describe('when Redis does not answer', () => {
       // Reserved as it was, so it runs again. Not failed or counted as a retry.
       expect(await redis.zRange(`${prefix}${queue}:processing`, 0, -1)).toEqual(
         runs ? [] : [payload],
+      );
+      expect(await redis.zCard(`${prefix}${queue}:scheduled`)).toBe(0);
+      expect(await redis.zCard(`${prefix}${queue}:failed`)).toBe(0);
+      expect(worked).toHaveBeenCalledOnce();
+    },
+  );
+
+  test.each([
+    { name: 'TimeoutReadError', error: new TimeoutReadError(50) },
+    { name: 'TimeoutError', error: new TimeoutError('timed out') },
+  ])(
+    'a done job whose finish fails with $name is not retried',
+    async ({ error }) => {
+      const queue = `timeout-${randomUUID()}`;
+      const logError = vi.spyOn(getLogger('redis-jobs'), 'error');
+      const worked = vi.fn();
+      const jobs = createJobs({ queues: [queue], backend: unresponsive });
+      const task = jobs.job({ retry: 0 }, async function task() {
+        worked();
+      });
+      await task.delay();
+      const [payload] = await redis.zRange(`${prefix}${queue}:ready`, 0, -1);
+      const original = redis.eval.bind(redis) as Eval;
+      const lost = Promise.withResolvers<void>();
+      let calls = 0;
+      const spy = vi.spyOn(redis, 'eval').mockImplementation(((...args) => {
+        if (++calls !== 2) {
+          return original(...args);
+        }
+        lost.resolve();
+        return Promise.reject(error);
+      }) as Eval);
+      const worker = unresponsive.createWorker({
+        queues: [queue],
+        jobs: [task],
+      });
+      try {
+        await worker.start();
+        await lost.promise;
+        await vi.waitFor(() =>
+          expect(logError.mock.calls.map(([, message]) => message)).toEqual([
+            'Redis did not confirm that the job ended, it can run again',
+          ]),
+        );
+      } finally {
+        await worker.stop();
+        spy.mockRestore();
+      }
+      expect(await redis.zRange(`${prefix}${queue}:processing`, 0, -1)).toEqual(
+        [payload],
       );
       expect(await redis.zCard(`${prefix}${queue}:scheduled`)).toBe(0);
       expect(await redis.zCard(`${prefix}${queue}:failed`)).toBe(0);

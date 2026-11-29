@@ -1,4 +1,7 @@
+import net from 'node:net';
+
 import { TimeoutError } from '@devmoods/fetch';
+import { TimeoutError as RedisTimeoutError, TimeoutReadError } from 'redis';
 
 import { connectRedis, createRedis } from '../redis.js';
 
@@ -57,3 +60,141 @@ test('connectRedis() rejects with TimeoutError even if destroy() throws', async 
     connectRedis(client as any, { timeoutMs: 20 }),
   ).rejects.toBeInstanceOf(TimeoutError);
 });
+
+/**
+ * Answers `GET key` with `value of key`, and `+OK` to other commands. While
+ * `stall` is set it holds the replies, and `resume()` sends them late.
+ */
+async function createFakeRedis() {
+  const state = { stall: false };
+  const held: { socket: net.Socket; reply: string }[] = [];
+  const sockets = new Set<net.Socket>();
+  const server = net.createServer((socket) => {
+    sockets.add(socket);
+    socket.on('close', () => sockets.delete(socket));
+    socket.on('data', (data) => {
+      const lines = data.toString().split('\r\n');
+      for (let i = 0; i < lines.length; i++) {
+        if (!lines[i].startsWith('*')) {
+          continue;
+        }
+        const args = Array.from(
+          { length: Number(lines[i].slice(1)) },
+          (_, n) => lines[i + 2 + n * 2],
+        );
+        const value = `value of ${args[1]}`;
+        const reply =
+          args[0].toUpperCase() === 'GET'
+            ? `$${value.length}\r\n${value}\r\n`
+            : '+OK\r\n';
+        if (state.stall) {
+          held.push({ socket, reply });
+        } else {
+          socket.write(reply);
+        }
+      }
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address() as net.AddressInfo;
+  return {
+    state,
+    url: `redis://127.0.0.1:${port}`,
+    resume() {
+      state.stall = false;
+      for (const { socket, reply } of held) {
+        socket.write(reply);
+      }
+      held.length = 0;
+    },
+    close() {
+      for (const socket of sockets) {
+        socket.destroy();
+      }
+      server.close();
+    },
+  };
+}
+
+test('createRedis() rejects a command Redis does not answer after commandTimeoutMs', async () => {
+  const fake = await createFakeRedis();
+  const redis = createRedis({ url: fake.url, commandTimeoutMs: 50 });
+  await redis.connect();
+  expect(await redis.get('key')).toBe('value of key');
+  const duplicate = redis.duplicate();
+  await duplicate.connect();
+
+  // The job worker catches these classes, see `finish()` in redis-jobs.ts.
+  fake.state.stall = true;
+  await expect(redis.get('key')).rejects.toBeInstanceOf(TimeoutReadError);
+  await expect(
+    redis.eval('return 1', { keys: [], arguments: [] }),
+  ).rejects.toBeInstanceOf(TimeoutReadError);
+  await expect(duplicate.get('key')).rejects.toThrow('timed out after 50ms');
+
+  redis.destroy();
+  duplicate.destroy();
+  fake.close();
+});
+
+test('createRedis() rejects a command that waits to be sent after commandTimeoutMs', async () => {
+  const fake = await createFakeRedis();
+  const redis = createRedis({ url: fake.url, commandTimeoutMs: 50 });
+  redis.on('error', () => {});
+  await redis.connect();
+
+  // Redis goes away, so the client queues commands while it reconnects.
+  fake.close();
+  await vi.waitFor(() => expect(redis.isReady).toBe(false));
+  await expect(redis.get('key')).rejects.toBeInstanceOf(RedisTimeoutError);
+
+  redis.destroy();
+});
+
+test('createRedis() gives the late reply of a timed-out command to nobody', async () => {
+  const fake = await createFakeRedis();
+  const redis = createRedis({ url: fake.url, commandTimeoutMs: 50 });
+  await redis.connect();
+
+  fake.state.stall = true;
+  await expect(redis.get('first')).rejects.toThrow('timed out after 50ms');
+  fake.resume();
+
+  expect(await redis.get('second')).toBe('value of second');
+  expect(await redis.get('third')).toBe('value of third');
+
+  await redis.close();
+  fake.close();
+});
+
+test('createRedis() waits without commandTimeoutMs', async () => {
+  const fake = await createFakeRedis();
+  const redis = createRedis({ url: fake.url });
+  await redis.connect();
+
+  fake.state.stall = true;
+  const result = await Promise.race([
+    redis.get('key').catch(() => 'rejected'),
+    new Promise((resolve) => setTimeout(() => resolve('waiting'), 100)),
+  ]);
+  expect(result).toBe('waiting');
+
+  redis.destroy();
+  fake.close();
+});
+
+test('createRedis() works against Redis with commandTimeoutMs', async () => {
+  const redis = createRedis({ commandTimeoutMs: 1000 });
+  await redis.connect();
+  expect(await redis.ping()).toBe('PONG');
+  await redis.close();
+});
+
+test.each([0, -1, Number.NaN, Number.POSITIVE_INFINITY])(
+  'createRedis() rejects commandTimeoutMs %s',
+  (commandTimeoutMs) => {
+    expect(() => createRedis({ commandTimeoutMs })).toThrow(
+      'commandTimeoutMs must be a positive finite number',
+    );
+  },
+);
