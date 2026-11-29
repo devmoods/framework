@@ -363,6 +363,23 @@ yourself, like `false` for Mailpit or a mail relay on localhost.
 it. Check that your SMTP server has STARTTLS before you upgrade, or set
 `EMAIL_REQUIRE_TLS=false`.
 
+## Redis
+
+`createRedis()` makes a client for `REDIS_URL`. `connectRedis(redis)` connects
+it, and gives up after `timeoutMs` (default 5 seconds).
+
+When Redis is connected but does not answer, a command waits for good, and so
+does the request that sent it. Set `commandTimeoutMs` to reject it instead:
+
+```typescript
+const redis = createRedis({ commandTimeoutMs: 2000 });
+```
+
+It also covers commands that wait to be sent while Redis is down, and clients
+from `redis.duplicate()`. A command that timed out may still have run in Redis.
+`redis.close()` and blocking commands like `BLPOP` do not time out. It is off by
+default.
+
 ## Rate limiting
 
 ```typescript

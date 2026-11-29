@@ -11,7 +11,10 @@ export const email: ReturnType<typeof createEmail> = createEmail();
 
 export const postgres = createPostgres();
 
-export const redis: ReturnType<typeof createRedis> = createRedis();
+/** A request should fail, not hang, when Redis stalls. */
+export const redis: ReturnType<typeof createRedis> = createRedis({
+  commandTimeoutMs: 2000,
+});
 
 /**
  * Redis and not Faktory, so there is one service less to run. The jobs send

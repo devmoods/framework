@@ -1,9 +1,10 @@
 /**
  * Rejects when the task is not done in time. The task itself goes on.
  *
- * `withTimeout` from @devmoods/fetch only tells the task by a signal, and Redis
- * commands do not take one. They give up after 5 seconds when Redis is down, and
- * wait for good when it is connected but does not answer.
+ * `withTimeout` from @devmoods/fetch only tells the task by a signal, and
+ * `redis.close()` or `worker.stop()` do not take one. `redis.close()` waits for
+ * good when Redis is connected but does not answer (`commandTimeoutMs` does not
+ * cover it).
  */
 export async function withDeadline<T>(
   task: () => Promise<T>,
