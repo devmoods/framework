@@ -2,14 +2,16 @@
 
 > Express evolved: Type-safe routing, elegant transactions, and production-ready patterns for modern Node.js
 
-## Express 5
+## Express 5 only
 
-Needs Express 5.1 or newer. Express 4 is no longer supported. Moving from 4 (see also the [Express migration guide](https://expressjs.com/en/guide/migrating-5.html)):
+Needs Express 5.3 or newer. Express 4 is not supported. When you move from Express 4 (see also the [Express migration guide](https://expressjs.com/en/guide/migrating-5.html)):
 
-- Paths have a new syntax. `/:id?` is `{/:id}`, `/:id(\d+)` is gone, and `*` is a named wildcard like `/*path` (`/{*path}` also matches `/`). The types of `createRouter()` routes, the `routes` command and the OpenAPI spec read this syntax only.
+- Paths have a new syntax. `/:id?` is `{/:id}`, `/:id(\d+)` is gone, and `*` is a named wildcard like `/*path`, whose value is a list (`string[]`). Use `/{*path}` to also match `/`. The types of `createRouter()` routes, the `routes` command and the OpenAPI spec read this syntax only.
+- Params in `route()` handlers are `string | string[]`, like in Express 5. Type them with `route<Body, Query, Response, 'id'>()` (strings) or `route<Body, Query, Response, { path: string[] }>()`.
 - `req.query` can not be set. The validation of `createRouter()` routes, `validateQuery()` and the like still give the handler the parsed values.
-- Express 5 leaves `req.body` `undefined` when no body parser took the request. After `before()` it is `{}`, as in Express 4.
+- Express 5 leaves `req.body` `undefined` when no body parser took the request. After `before()` it is `{}`, as it was in Express 4.
 - `res.sendFile()` with a full path does not send files from a folder whose name starts with a dot. Pass the folder as `root`.
+- Mount typed routers with `mount(app, path, router)`. Express 5 has no `app._router.stack`, so the `routes` command and the OpenAPI spec only find routers mounted this way (see [Routes and OpenAPI](#routes-and-openapi)).
 
 ## Get ready
 

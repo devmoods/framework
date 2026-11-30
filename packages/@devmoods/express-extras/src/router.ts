@@ -30,38 +30,69 @@ type Prettify<T> = {
   [K in keyof T]: T[K];
 } & {};
 
-// :name or :"name"
-type ParamEntry<Param extends string> = Param extends `"${infer P}"`
-  ? { [K in P]: string }
-  : { [K in Param]: string };
+// A param name ends at the first character that can not be in a name, as
+// in Express: /:file.:ext has the params file and ext. Letters outside
+// ASCII are read as part of the name.
+type NameEnd =
+  | ' '
+  | '!'
+  | '"'
+  | '#'
+  | '%'
+  | '&'
+  | "'"
+  | '('
+  | ')'
+  | '*'
+  | '+'
+  | ','
+  | '-'
+  | '.'
+  | '/'
+  | ':'
+  | ';'
+  | '<'
+  | '='
+  | '>'
+  | '?'
+  | '@'
+  | '['
+  | '\\'
+  | ']'
+  | '^'
+  | '`'
+  | '{'
+  | '|'
+  | '}'
+  | '~';
 
-type ExtractNamedParams<Path extends string> =
-  Path extends `${string}:${infer Param}/${infer Rest}`
-    ? ParamEntry<Param> & ExtractNamedParams<`/${Rest}`>
-    : Path extends `${string}:${infer Param}`
-      ? ParamEntry<Param>
-      : {};
+type TakeName<
+  Rest extends string,
+  Name extends string = '',
+> = Rest extends `${infer Char}${infer After}`
+  ? Char extends NameEnd
+    ? [Name, Rest]
+    : TakeName<After, `${Name}${Char}`>
+  : [Name, Rest];
 
-// A wildcard is *"name", or *name up to a . or -, as in /*path.js.
-type WildcardName<Name extends string> = Name extends `"${infer N}"${string}`
-  ? N
-  : Name extends `${infer N}.${string}`
-    ? WildcardName<N>
-    : Name extends `${infer N}-${string}`
-      ? WildcardName<N>
-      : Name;
-
-// The value of a wildcard is the list of path segments. Express throws on a
-// * with no name, so it is no param here.
-type WildcardEntry<Name extends string> =
-  WildcardName<Name> extends '' ? {} : { [K in WildcardName<Name>]: string[] };
-
-type ExtractWildcards<Path extends string> =
-  Path extends `${string}*${infer Name}/${infer Rest}`
-    ? WildcardEntry<Name> & ExtractWildcards<`/${Rest}`>
-    : Path extends `${string}*${infer Name}`
-      ? WildcardEntry<Name>
-      : {};
+// The params after each : (or * for wildcards) in the path. A name is
+// "quoted" or read with TakeName. Express throws on a : or * with no name,
+// so it gives no param here.
+type ExtractNames<
+  Path extends string,
+  Marker extends ':' | '*',
+  Value,
+> = Path extends `${string}${Marker}${infer Rest}`
+  ? Rest extends `"${infer Name}"${infer After}`
+    ? { [K in Name]: Value } & ExtractNames<After, Marker, Value>
+    : TakeName<Rest> extends [
+          infer Name extends string,
+          infer After extends string,
+        ]
+      ? (Name extends '' ? {} : { [K in Name]: Value }) &
+          ExtractNames<After, Marker, Value>
+      : never
+  : {};
 
 type RemoveBraces<Path extends string> = Path extends `${infer A}{${infer B}`
   ? RemoveBraces<`${A}${B}`>
@@ -76,10 +107,13 @@ type RemoveEscapes<Path extends string> =
     ? `${A}${Escaped extends ':' | '*' | '{' | '}' ? '' : Escaped}${RemoveEscapes<B>}`
     : Path;
 
-type ExtractPlainParams<Path extends string> = ExtractNamedParams<
-  RemoveBraces<Path>
+// The value of a *name wildcard is the list of path segments.
+type ExtractPlainParams<Path extends string> = ExtractNames<
+  RemoveBraces<Path>,
+  ':',
+  string
 > &
-  ExtractWildcards<RemoveBraces<Path>>;
+  ExtractNames<RemoveBraces<Path>, '*', string[]>;
 
 /**
  * The params in the {optional} parts of a path are optional.

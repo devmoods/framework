@@ -518,6 +518,8 @@ test('parseRoutes() and toOpenAPISpec read the path syntax', () => {
   api.get('/q/:"user-id"', {}, () => 200);
   api.get('/x\\*y/:id', {}, () => 200);
   api.get('/w/*"my-path"', {}, () => 200);
+  api.get('/f/:file.:ext', {}, () => 200);
+  api.get('/r/:from-:to', {}, () => 200);
 
   const app = express();
   mount(app, '/api', api);
@@ -536,6 +538,8 @@ test('parseRoutes() and toOpenAPISpec read the path syntax', () => {
     ['/api/q/:"user-id"', ['user-id'], ['user-id']],
     ['/api/x\\*y/:id', ['id'], ['id']],
     ['/api/w/*"my-path"', ['my-path'], ['my-path']],
+    ['/api/f/:file.:ext', ['file', 'ext'], ['file', 'ext']],
+    ['/api/r/:from-:to', ['from', 'to'], ['from', 'to']],
   ]);
 
   const spec = toOpenAPISpec(app);
@@ -551,10 +555,27 @@ test('parseRoutes() and toOpenAPISpec read the path syntax', () => {
     '/api/q/{user-id}',
     '/api/x*y/{id}',
     '/api/w/{my-path}',
+    '/api/f/{file}.{ext}',
+    '/api/r/{from}-{to}',
   ]);
   expect(
     spec.paths['/api/a/{a}/{b}'].get.parameters.map((p: any) => p.name),
   ).toEqual(['a', 'b']);
+});
+
+test('Express ends a param name where parseRoutes() does', async () => {
+  const app = express();
+  const api = createRouter();
+  api.get('/f/:file.:ext', {}, (req) => [200, req.params]);
+  api.get('/w/*path', {}, (req) => [200, req.params]);
+  mount(app, '/', api);
+
+  const client = await createTestClient(app);
+  expect((await client.get('/f/notes.txt')).jsonData).toEqual({
+    file: 'notes',
+    ext: 'txt',
+  });
+  expect((await client.get('/w/a/b')).jsonData).toEqual({ path: ['a', 'b'] });
 });
 
 test('toOpenAPISpec uses params schema for path parameters', () => {

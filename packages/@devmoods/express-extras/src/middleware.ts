@@ -367,17 +367,31 @@ type ResponseWrapper<TResponseBody extends AnyResponseBody> =
   | [HttpResponseCode, TResponseBody, ResponseHeaders];
 
 /**
+ * The params of a route() handler. Keys like 'id' give string values, as
+ * for /:id. An object type gives the params as they are, for example
+ * { path: string[] } for /*path. With no type they are what Express gives
+ * any handler: string | string[], since a *name wildcard is a list.
+ */
+export type RouteParams<
+  Params extends string | Record<string, string | string[]>,
+> = Params extends string
+  ? string extends Params
+    ? Request['params']
+    : Record<Params, string>
+  : Params;
+
+/**
  * Alias of `route()`
  */
 export function asyncMiddleware<
   RequestBody,
   RequestQuery extends Record<string, any> = Record<string, any>,
   ResponseBody extends AnyResponseBody = Record<string, any>,
-  ParamKeys extends string = string,
+  Params extends string | Record<string, string | string[]> = string,
 >(
   fn: (
     req: Request<
-      Record<ParamKeys, string>,
+      RouteParams<Params>,
       ResponseBody,
       RequestBody,
       RequestQuery,
@@ -387,13 +401,13 @@ export function asyncMiddleware<
     next: NextFunction,
   ) => ResponseWrapper<ResponseBody> | Promise<ResponseWrapper<ResponseBody>>,
 ): RequestHandler<
-  Record<ParamKeys, string>,
+  RouteParams<Params>,
   ResponseBody,
   RequestBody,
   RequestQuery
 > {
   const handler: RequestHandler<
-    Record<ParamKeys, string>,
+    RouteParams<Params>,
     ResponseBody,
     RequestBody,
     RequestQuery

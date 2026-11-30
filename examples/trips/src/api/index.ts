@@ -123,12 +123,10 @@ export async function createServer() {
       },
     }),
   );
-  app.use((req, res, next) => {
-    if (
-      (req.method !== 'GET' && req.method !== 'HEAD') ||
-      !req.accepts('html') ||
-      path.extname(req.path) !== ''
-    ) {
+  // Every other page (GET or HEAD) gets index.html. '/{*splat}' also
+  // matches '/'.
+  app.get('/{*splat}', (req, res, next) => {
+    if (!req.accepts('html') || path.extname(req.path) !== '') {
       return next();
     }
     res.setHeader('Cache-Control', 'no-cache');

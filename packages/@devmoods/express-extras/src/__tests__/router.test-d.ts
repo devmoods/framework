@@ -133,6 +133,85 @@ test('ExtractParams reads wildcard names', () => {
   }>();
 });
 
+test('ExtractParams ends a name at a character that is not in a name', () => {
+  expectTypeOf<ExtractParams<'/:file.:ext'>>().toEqualTypeOf<{
+    file: string;
+    ext: string;
+  }>();
+  expectTypeOf<ExtractParams<'/:from-:to'>>().toEqualTypeOf<{
+    from: string;
+    to: string;
+  }>();
+  expectTypeOf<ExtractParams<'/:a:b'>>().toEqualTypeOf<{
+    a: string;
+    b: string;
+  }>();
+  expectTypeOf<ExtractParams<'/:id*rest'>>().toEqualTypeOf<{
+    id: string;
+    rest: string[];
+  }>();
+  expectTypeOf<ExtractParams<'/:user_id$/:n2'>>().toEqualTypeOf<{
+    user_id$: string;
+    n2: string;
+  }>();
+  expectTypeOf<ExtractParams<'/:"a.b".:c'>>().toEqualTypeOf<{
+    'a.b': string;
+    c: string;
+  }>();
+  expectTypeOf<ExtractParams<'/:sted'>>().toEqualTypeOf<{ sted: string }>();
+  expectTypeOf<ExtractParams<'/:fjør/x'>>().toEqualTypeOf<{ fjør: string }>();
+  // Express throws on a : with no name.
+  expectTypeOf<ExtractParams<'/:/x'>>().toEqualTypeOf<{}>();
+});
+
+test('route() params are string | string[] unless typed', () => {
+  route((req) => {
+    expectTypeOf(req.params).toEqualTypeOf<Request['params']>();
+    expectTypeOf(req.params.x).toEqualTypeOf<string | string[]>();
+    return 200;
+  });
+  route<unknown, {}, {}, 'id'>((req) => {
+    expectTypeOf(req.params).toEqualTypeOf<{ id: string }>();
+    return 200;
+  });
+  route<unknown, {}, {}, { id: string; path: string[] }>((req) => {
+    expectTypeOf(req.params).toEqualTypeOf<{ id: string; path: string[] }>();
+    return 200;
+  });
+  // @ts-expect-error a param is a string or a list of strings
+  route<unknown, {}, {}, { id: number }>(() => 200);
+
+  const app = express();
+  app.get(
+    '/files/*path',
+    route(() => 200),
+  );
+  app.get(
+    '/files/*path',
+    route<unknown, {}, {}, { path: string[] }>(() => 200),
+  );
+  express.Router().use(route(() => 200));
+});
+
+test('TypedRouter handler params match Express', () => {
+  router.get('/users/:id', {}, (req) => {
+    expectTypeOf(req.params.id).toEqualTypeOf<string>();
+    return 200;
+  });
+  router.get('/files/*path', {}, (req) => {
+    expectTypeOf(req.params.path).toEqualTypeOf<string[]>();
+    return 200;
+  });
+  router.get('/files/:file.:ext', {}, (req) => {
+    expectTypeOf(req.params).toEqualTypeOf<{ file: string; ext: string }>();
+    return 200;
+  });
+  router.use('/:id', (req, _res, next) => {
+    expectTypeOf(req.params).toEqualTypeOf<Request['params']>();
+    next();
+  });
+});
+
 test('ExtractParams skips escaped characters', () => {
   expectTypeOf<ExtractParams<'/x\\*y/:id'>>().toEqualTypeOf<{
     id: string;
