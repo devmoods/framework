@@ -90,6 +90,11 @@ Clients receive the schema output, so transforms are applied.
 backend instance; reuse an instance to connect multiple event streams in the same
 process. Messages are delivered to current subscribers and are not retained.
 Use `new RedisEventStreamBackend(redis)` to share events across processes.
+All subscribers of one backend share a single connection from `redis.duplicate()`,
+open while at least one subscriber is open, so open streams take one Redis
+connection, not one each. If that connection fails, all its subscribers are
+closed and get `onError`; `createEventStream()` then ends the open streams, so
+clients reconnect and do not miss messages sent while it was down.
 
 `new PostgresEventStreamBackend(postgres)` uses PostgreSQL `LISTEN`/`NOTIFY`
 with an instance from `createPostgres()`. An optional `{ namespace: 'my-app' }`
@@ -110,8 +115,9 @@ rollback; repeated identical notifications in one transaction may be combined.
 Messages are not retained for disconnected subscribers. See the
 [PostgreSQL NOTIFY documentation](https://www.postgresql.org/docs/current/sql-notify.html).
 
-`publish()` returns the subscriber count for Redis and memory, and `undefined` for
-Postgres, which does not provide a count. Consumers should not depend on a count
+`publish()` returns the subscriber count for memory, the number of backends
+(connections) that got it for Redis, and `undefined` for Postgres, which does
+not provide a count. Consumers should not depend on a count
 when using interchangeable backends.
 
 - Slack/Discord client for sending operational notifications

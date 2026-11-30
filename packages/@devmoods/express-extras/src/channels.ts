@@ -104,68 +104,9 @@ export class MemoryEventStreamBackend implements EventStreamBackend {
   }
 }
 
-export class RedisEventStreamBackend implements EventStreamBackend {
-  redis: RedisClient;
-  private keyPrefix: string;
-
-  constructor(redis: RedisClient) {
-    this.redis = redis;
-    this.keyPrefix = `${config.REDIS_KEY_PREFIX}events:`;
-  }
-
-  publish(channel: string, message: string) {
-    return this.redis.publish(`${this.keyPrefix}${channel}`, message);
-  }
-
-  async createSubscriber(): Promise<EventStreamSubscriber> {
-    const subscriber = this.redis.duplicate();
-    /* v8 ignore next -- @preserve */
-    subscriber.on('error', (error) => {
-      logger.error(error);
-    });
-    await subscriber.connect();
-    let closed = false;
-    return {
-      subscribe: async (channels, listener) => {
-        if (closed) {
-          throw new Error('Subscriber is closed');
-        }
-        await subscriber.subscribe(
-          channels.map((channel) => `${this.keyPrefix}${channel}`),
-          listener,
-        );
-        if (closed) {
-          throw new Error('Subscriber is closed');
-        }
-      },
-      close: () => {
-        if (closed) {
-          return;
-        }
-        closed = true;
-        void Promise.resolve(subscriber.close()).catch((error) => {
-          logger.error(error);
-        });
-      },
-    };
-  }
-}
-
-export interface PostgresEventStreamBackendOptions {
-  /** Isolate streams sharing a database. Defaults to "events". */
-  namespace?: string;
-}
-
 type Listener = (message: string) => void;
 
-interface ListenClient {
-  query: (text: string) => Promise<unknown>;
-  release: (destroy: boolean) => void;
-  on: (event: string, listener: (...args: any[]) => void) => unknown;
-  off: (event: string, listener: (...args: any[]) => void) => unknown;
-}
-
-interface ListenSubscriber {
+interface SharedSubscriber {
   subscriptions: Map<string, Set<Listener>>;
   closed: boolean;
   /** Why the session closed this subscriber, if it did. */
@@ -175,6 +116,221 @@ interface ListenSubscriber {
 
 const subscriberClosedError = () => new Error('Subscriber is closed');
 
+/** One Redis connection in subscriber mode, shared by all open subscribers of a backend. */
+class RedisSubscribeSession {
+  readonly ready: Promise<void>;
+  private connection: RedisClient;
+  private subscribers = new Set<SharedSubscriber>();
+  /** Wire channel → subscribers listening to it. */
+  private channels = new Map<string, Set<SharedSubscriber>>();
+  /** Wire channel → its SUBSCRIBE, so subscribers can share it. */
+  private subscribes = new Map<string, Promise<unknown>>();
+  private closed = false;
+  private error?: Error;
+  private onClose: () => void;
+
+  constructor(redis: RedisClient, onClose: () => void) {
+    this.onClose = onClose;
+    this.connection = redis.duplicate();
+    // Stays attached after close, so a late error is never unhandled.
+    this.connection.on('error', this.onError);
+    this.ready = this.connection.connect().then(
+      () => undefined,
+      (error: Error) => {
+        this.close(error);
+        throw this.error;
+      },
+    );
+  }
+
+  private onMessage = (message: string, channel: string) => {
+    for (const subscriber of [...(this.channels.get(channel) ?? [])]) {
+      for (const listener of [...subscriber.subscriptions.get(channel)!]) {
+        listener(message);
+      }
+    }
+  };
+
+  /**
+   * Redis would reconnect and subscribe again by itself, but messages sent in
+   * between are lost. Close everything instead, so streams end and clients
+   * reconnect and catch up, like with Postgres.
+   */
+  private onError = (error: Error) => {
+    if (this.closed) {
+      return;
+    }
+    logger.error(error);
+    this.close(error);
+  };
+
+  addSubscriber(onError?: (error: Error) => void): EventStreamSubscriber {
+    const subscriber: SharedSubscriber = {
+      subscriptions: new Map(),
+      closed: false,
+      onError,
+    };
+    this.subscribers.add(subscriber);
+    return {
+      subscribe: (channels, listener) =>
+        this.subscribe(subscriber, channels, listener),
+      close: () => this.removeSubscriber(subscriber),
+    };
+  }
+
+  private async subscribe(
+    subscriber: SharedSubscriber,
+    channels: string[],
+    listener: Listener,
+  ) {
+    if (subscriber.closed) {
+      throw subscriber.error ?? subscriberClosedError();
+    }
+    const pending: Promise<unknown>[] = [];
+    for (const channel of new Set(channels)) {
+      let listeners = subscriber.subscriptions.get(channel);
+      if (!listeners) {
+        listeners = new Set();
+        subscriber.subscriptions.set(channel, listeners);
+      }
+      listeners.add(listener);
+      let channelSubscribers = this.channels.get(channel);
+      if (!channelSubscribers) {
+        channelSubscribers = new Set();
+        this.channels.set(channel, channelSubscribers);
+      }
+      channelSubscribers.add(subscriber);
+
+      let subscribe = this.subscribes.get(channel);
+      if (!subscribe) {
+        subscribe = this.connection.subscribe(channel, this.onMessage);
+        this.subscribes.set(channel, subscribe);
+      }
+      pending.push(subscribe);
+    }
+    try {
+      await Promise.all(pending);
+    } catch (error) {
+      if (!subscriber.closed) {
+        this.removeSubscriber(subscriber);
+        throw error;
+      }
+    }
+    if (subscriber.closed) {
+      throw subscriber.error ?? subscriberClosedError();
+    }
+  }
+
+  private removeSubscriber(subscriber: SharedSubscriber, error?: Error) {
+    if (subscriber.closed) {
+      return;
+    }
+    subscriber.closed = true;
+    this.subscribers.delete(subscriber);
+    for (const channel of subscriber.subscriptions.keys()) {
+      const channelSubscribers = this.channels.get(channel)!;
+      channelSubscribers.delete(subscriber);
+      if (channelSubscribers.size === 0) {
+        this.channels.delete(channel);
+        // A failed SUBSCRIBE removes all its waiters, so the next one retries.
+        this.subscribes.delete(channel);
+        // The last subscriber closes the connection, so skip UNSUBSCRIBE then.
+        if (!this.closed && this.subscribers.size > 0) {
+          this.connection
+            .unsubscribe(channel, this.onMessage)
+            .catch((unsubscribeError: Error) => {
+              logger.error(unsubscribeError);
+            });
+        }
+      }
+    }
+    subscriber.subscriptions.clear();
+    if (error) {
+      subscriber.error = error;
+      subscriber.onError?.(error);
+    }
+    if (this.subscribers.size === 0) {
+      this.close();
+    }
+  }
+
+  private close(error?: Error) {
+    if (this.closed) {
+      return;
+    }
+    this.closed = true;
+    this.error = error;
+    this.onClose();
+    for (const subscriber of [...this.subscribers]) {
+      this.removeSubscriber(subscriber, error);
+    }
+    if (error) {
+      // Stop reconnecting; the next subscriber opens a new connection.
+      try {
+        this.connection.destroy();
+      } catch {
+        // Already closed.
+      }
+    } else {
+      void Promise.resolve(this.connection.close()).catch((closeError) => {
+        logger.error(closeError);
+      });
+    }
+  }
+}
+
+/**
+ * Redis Pub/Sub. All subscribers share one connection, open while any of them
+ * is open. If that connection fails, every subscriber is closed and told
+ * through `onError`; the next subscriber opens a new one.
+ */
+export class RedisEventStreamBackend implements EventStreamBackend {
+  redis: RedisClient;
+  private keyPrefix: string;
+  private session?: RedisSubscribeSession;
+
+  constructor(redis: RedisClient) {
+    this.redis = redis;
+    this.keyPrefix = `${config.REDIS_KEY_PREFIX}events:`;
+  }
+
+  /** Returns how many connections got the message: one per open backend. */
+  publish(channel: string, message: string) {
+    return this.redis.publish(`${this.keyPrefix}${channel}`, message);
+  }
+
+  async createSubscriber({
+    onError,
+  }: EventStreamSubscriberOptions = {}): Promise<EventStreamSubscriber> {
+    this.session ??= new RedisSubscribeSession(this.redis, () => {
+      this.session = undefined;
+    });
+    const session = this.session;
+    const { subscribe, close } = session.addSubscriber(onError);
+    await session.ready;
+    return {
+      subscribe: (channels, listener) =>
+        subscribe(
+          channels.map((channel) => `${this.keyPrefix}${channel}`),
+          listener,
+        ),
+      close,
+    };
+  }
+}
+
+export interface PostgresEventStreamBackendOptions {
+  /** Isolate streams sharing a database. Defaults to "events". */
+  namespace?: string;
+}
+
+interface ListenClient {
+  query: (text: string) => Promise<unknown>;
+  release: (destroy: boolean) => void;
+  on: (event: string, listener: (...args: any[]) => void) => unknown;
+  off: (event: string, listener: (...args: any[]) => void) => unknown;
+}
+
 /** A server error (SQLSTATE) leaves the session usable; anything else, like a timeout, does not. */
 const isServerError = (error: unknown) =>
   mapPostgresError(error) instanceof PostgresError;
@@ -183,9 +339,9 @@ const isServerError = (error: unknown) =>
 class PostgresListenSession {
   readonly ready: Promise<void>;
   private client?: ListenClient;
-  private subscribers = new Set<ListenSubscriber>();
+  private subscribers = new Set<SharedSubscriber>();
   /** Wire channel → subscribers listening to it. */
-  private channels = new Map<string, Set<ListenSubscriber>>();
+  private channels = new Map<string, Set<SharedSubscriber>>();
   /** Wire channel → its LISTEN query, so subscribers can share it. */
   private listens = new Map<string, Promise<unknown>>();
   private closed = false;
@@ -232,7 +388,7 @@ class PostgresListenSession {
   };
 
   addSubscriber(onError?: (error: Error) => void): EventStreamSubscriber {
-    const subscriber: ListenSubscriber = {
+    const subscriber: SharedSubscriber = {
       subscriptions: new Map(),
       closed: false,
       onError,
@@ -246,7 +402,7 @@ class PostgresListenSession {
   }
 
   private async subscribe(
-    subscriber: ListenSubscriber,
+    subscriber: SharedSubscriber,
     channels: string[],
     listener: Listener,
   ) {
@@ -298,7 +454,7 @@ class PostgresListenSession {
     }
   }
 
-  private removeSubscriber(subscriber: ListenSubscriber, error?: Error) {
+  private removeSubscriber(subscriber: SharedSubscriber, error?: Error) {
     if (subscriber.closed) {
       return;
     }
