@@ -185,7 +185,7 @@ export async function createSsrMiddleware<InitialData = unknown>({
             res.append('Set-Cookie', cookie);
           }
           const location = error.headers.get('Location');
-          // Express 5 does not take an empty url, so send just the status.
+          // Express does not take an empty url, so send just the status.
           return location ? res.redirect(error.status, location) : error.status;
         }
 

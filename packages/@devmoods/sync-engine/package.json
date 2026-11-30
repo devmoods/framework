@@ -58,7 +58,7 @@
     "@types/express": "^5.0.6",
     "@types/react": "^19.3.3",
     "arktype": "^2.2.10",
-    "express": "^4.21.2",
+    "express": "^5.3.0",
     "fake-indexeddb": "^6.2.8",
     "happy-dom": "^21.0.4",
     "react": "^19.3.1",
@@ -77,6 +77,6 @@
     }
   },
   "engines": {
-    "node": ">=20 <27"
+    "node": ">=26 <27"
   }
 }

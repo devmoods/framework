@@ -18,7 +18,7 @@ it doesn't do.
   nothing per space (`authorize` with read or write). Everyone with access
   sees every row.
 - **Three entry points.** The server is a router for express-extras (Postgres,
-  Express 4). The client has no framework dependency. The React hooks are thin
+  Express 5). The client has no framework dependency. The React hooks are thin
   wrappers around `useSyncExternalStore`. Row types are inferred from the
   server's field validators (`InferEntities`), so the client has no schema of
   its own.

@@ -1,5 +1,3 @@
-import { createRequire } from 'node:module';
-
 import { type } from 'arktype';
 import express, { type RequestHandler } from 'express';
 
@@ -17,11 +15,7 @@ import { createTestClient } from '../vitest/index.js';
 
 const passThrough: RequestHandler = (_req, _res, next) => next();
 
-// Express 5 throws on the :name? and :name(regex) paths of Express 4.
-const isExpress5 =
-  Number(createRequire(import.meta.url)('express/package.json').version[0]) >=
-  5;
-const optionalCommentId = isExpress5 ? '{/:commentId}' : '/:commentId?';
+const optionalCommentId = '{/:commentId}';
 
 test('createDocsRouter', async () => {
   const app = express();
@@ -178,9 +172,7 @@ test('parseRoutes() follows typed routers in the order they were added', () => {
 });
 
 test('a missing handler gives the Express error', () => {
-  // The message is not the same in Express 4 and 5.
-  const message =
-    /requires a middleware function|argument handler must be a function/;
+  const message = /argument handler must be a function/;
   expect(() => createRouter().use('/x', undefined as any)).toThrow(message);
   expect(() => mount(express(), '/x', undefined as any)).toThrow(message);
 });
@@ -248,13 +240,13 @@ test('parseRoutes()', () => {
   ]);
 });
 
-test.skipIf(isExpress5)('parseRoutes() with params', () => {
+test('parseRoutes() with params', () => {
   const api = createRouter();
-  api.get('/users/:id/files/:name(\\w+).:ext?', {}, () => 200);
+  api.get('/users/:id/files/:name{.:ext}', {}, () => 200);
 
   expect(parseRoutes(api)).toEqual([
     {
-      path: '/users/:id/files/:name(\\w+).:ext?',
+      path: '/users/:id/files/:name{.:ext}',
       method: 'GET',
       params: {
         type: 'object',
@@ -470,57 +462,54 @@ test('toOpenAPISpec uses successStatus when provided', () => {
   expect(spec.paths['/api/v1/create'].post.responses).toHaveProperty('201');
 });
 
-test.skipIf(isExpress5)(
-  'toOpenAPISpec expands optional path parameters into valid paths',
-  () => {
-    const api = createRouter();
+test('toOpenAPISpec expands optional path parameters into valid paths', () => {
+  const api = createRouter();
 
-    api.get('/users/:id?', {}, () => 200);
-    api.get('/posts/:category([a-z]+)/:id?', {}, () => 200);
-    api.post('/optional/:version?/data', {}, () => 200);
+  api.get('/users{/:id}', {}, () => 200);
+  api.get('/posts/:category{/:id}', {}, () => 200);
+  api.post('/optional{/:version}/data', {}, () => 200);
 
-    const app = express();
-    mount(app, '/api', api);
-    const spec = toOpenAPISpec(app);
+  const app = express();
+  mount(app, '/api', api);
+  const spec = toOpenAPISpec(app);
 
-    expect(Object.keys(spec.paths)).toEqual([
-      '/api/users',
-      '/api/users/{id}',
-      '/api/posts/{category}',
-      '/api/posts/{category}/{id}',
-      '/api/optional/data',
-      '/api/optional/{version}/data',
-    ]);
-    expect(spec.paths['/api/users'].get.parameters).toEqual([]);
-    expect(spec.paths['/api/users/{id}'].get.parameters).toEqual([
-      {
-        name: 'id',
-        in: 'path',
-        required: true,
-        schema: { type: 'string' },
-      },
-    ]);
+  expect(Object.keys(spec.paths)).toEqual([
+    '/api/users',
+    '/api/users/{id}',
+    '/api/posts/{category}',
+    '/api/posts/{category}/{id}',
+    '/api/optional/data',
+    '/api/optional/{version}/data',
+  ]);
+  expect(spec.paths['/api/users'].get.parameters).toEqual([]);
+  expect(spec.paths['/api/users/{id}'].get.parameters).toEqual([
+    {
+      name: 'id',
+      in: 'path',
+      required: true,
+      schema: { type: 'string' },
+    },
+  ]);
 
-    for (const [path, pathItem] of Object.entries(spec.paths)) {
-      expect(path).not.toMatch(/[?()]/);
-      for (const operation of Object.values(pathItem as Record<string, any>)) {
-        const pathParameters = operation.parameters.filter(
-          (parameter: any) => parameter.in === 'path',
-        );
-        expect(
-          pathParameters.every((parameter: any) => parameter.required),
-        ).toBe(true);
-        expect(
-          pathParameters.map((parameter: any) => parameter.name).sort(),
-        ).toEqual(
-          [...path.matchAll(/{([^}]+)}/g)].map((match) => match[1]).sort(),
-        );
-      }
+  for (const [path, pathItem] of Object.entries(spec.paths)) {
+    expect(path).not.toMatch(/[?()]/);
+    for (const operation of Object.values(pathItem as Record<string, any>)) {
+      const pathParameters = operation.parameters.filter(
+        (parameter: any) => parameter.in === 'path',
+      );
+      expect(pathParameters.every((parameter: any) => parameter.required)).toBe(
+        true,
+      );
+      expect(
+        pathParameters.map((parameter: any) => parameter.name).sort(),
+      ).toEqual(
+        [...path.matchAll(/{([^}]+)}/g)].map((match) => match[1]).sort(),
+      );
     }
-  },
-);
+  }
+});
 
-test('parseRoutes() and toOpenAPISpec read the Express 5 path syntax', () => {
+test('parseRoutes() and toOpenAPISpec read the path syntax', () => {
   const api = createRouter();
   api.get('/users{/:id}/delete', {}, () => 200);
   api.get('/files/:file{.:ext}', {}, () => 200);
@@ -528,6 +517,10 @@ test('parseRoutes() and toOpenAPISpec read the Express 5 path syntax', () => {
   api.get('/assets/*path', {}, () => 200);
   api.get('/q/:"user-id"', {}, () => 200);
   api.get('/x\\*y/:id', {}, () => 200);
+  api.get('/w/*"my-path"', {}, () => 200);
+  api.get('/f/:file.:ext', {}, () => 200);
+  api.get('/r/:from-:to', {}, () => 200);
+  api.get('/n/:fjør/x', {}, () => 200);
 
   const app = express();
   mount(app, '/api', api);
@@ -545,6 +538,10 @@ test('parseRoutes() and toOpenAPISpec read the Express 5 path syntax', () => {
     ['/api/assets/*path', ['path'], ['path']],
     ['/api/q/:"user-id"', ['user-id'], ['user-id']],
     ['/api/x\\*y/:id', ['id'], ['id']],
+    ['/api/w/*"my-path"', ['my-path'], ['my-path']],
+    ['/api/f/:file.:ext', ['file', 'ext'], ['file', 'ext']],
+    ['/api/r/:from-:to', ['from', 'to'], ['from', 'to']],
+    ['/api/n/:fjør/x', ['fjør'], ['fjør']],
   ]);
 
   const spec = toOpenAPISpec(app);
@@ -559,39 +556,32 @@ test('parseRoutes() and toOpenAPISpec read the Express 5 path syntax', () => {
     '/api/assets/{path}',
     '/api/q/{user-id}',
     '/api/x*y/{id}',
+    '/api/w/{my-path}',
+    '/api/f/{file}.{ext}',
+    '/api/r/{from}-{to}',
+    '/api/n/{fjør}/x',
   ]);
   expect(
     spec.paths['/api/a/{a}/{b}'].get.parameters.map((p: any) => p.name),
   ).toEqual(['a', 'b']);
 });
 
-test.skipIf(isExpress5)(
-  'parseRoutes() reads odd Express 4 paths like Express 4 does',
-  () => {
-    const api = createRouter();
-    api.get('/x-:id?', {}, () => 200);
-    api.get('/y/:a(\\d+)?', {}, () => 200);
-    api.get('/z{/:id', {}, () => 200);
-    api.get('/w}/:id', {}, () => 200);
-    api.get('/v/:/:id', {}, () => 200);
-    api.get('/u/*/:id\\', {}, () => 200);
+test('Express ends a param name where parseRoutes() does', async () => {
+  const app = express();
+  const api = createRouter();
+  api.get('/f/:file.:ext', {}, (req) => [200, req.params]);
+  api.get('/w/*path', {}, (req) => [200, req.params]);
+  api.get('/n/:fjør/x', {}, (req) => [200, req.params]);
+  mount(app, '/', api);
 
-    const app = express();
-    mount(app, '/api', api);
-
-    expect(Object.keys(toOpenAPISpec(app).paths)).toEqual([
-      '/api/x-',
-      '/api/x-{id}',
-      '/api/y',
-      '/api/y/{a}',
-      '/api/z',
-      '/api/z/{id}',
-      '/api/w}/{id}',
-      '/api/v/:/{id}',
-      '/api/u/*/{id}',
-    ]);
-  },
-);
+  const client = await createTestClient(app);
+  expect((await client.get('/f/notes.txt')).jsonData).toEqual({
+    file: 'notes',
+    ext: 'txt',
+  });
+  expect((await client.get('/w/a/b')).jsonData).toEqual({ path: ['a', 'b'] });
+  expect((await client.get('/n/fjell/x')).jsonData).toEqual({ fjør: 'fjell' });
+});
 
 test('toOpenAPISpec uses params schema for path parameters', () => {
   const app = express();
