@@ -162,6 +162,50 @@ test('postgres.newPool uses an isolated pool and closes it after errors', async 
   });
 });
 
+test('postgres.connectClient opens a connection outside the pools', async () => {
+  const onError = vi.fn();
+  await using handle = await createTestPostgres({ onError });
+  const { postgres } = handle;
+  const pool = postgres.getCurrentPool();
+
+  const client = await postgres.connectClient();
+  try {
+    const { rows } = await client.query<{ database: string }>(
+      'SELECT current_database() AS database',
+    );
+    expect(pool.options.connectionString).toContain(`/${rows[0].database}`);
+    expect(pool.totalCount).toBe(0);
+
+    const error = new Error('connection lost');
+    client.emit('error', error);
+    expect(onError).toHaveBeenCalledWith(error, pool);
+  } finally {
+    await client.end();
+  }
+
+  const other = await postgres.connectClient({
+    connectionString: 'postgresql://localhost:5432/postgres',
+  });
+  try {
+    expect(
+      (await other.query('SELECT current_database() AS database')).rows[0],
+    ).toEqual({ database: 'postgres' });
+  } finally {
+    await other.end();
+  }
+});
+
+test('postgres.connectClient maps connection errors', async () => {
+  await using handle = await createTestPostgres();
+  const { postgres } = handle;
+
+  await expect(
+    postgres.connectClient({
+      connectionString: 'postgresql://localhost:5432/does_not_exist_db',
+    }),
+  ).rejects.toBeInstanceOf(PostgresError);
+});
+
 test('postgres onError', async () => {
   const onError = vi.fn();
 

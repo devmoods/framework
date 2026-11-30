@@ -22,6 +22,10 @@ Lock connections do not come from the pool that runs your queries. Many callers 
 
 **Migration:** lock connections used to come from the main pool. Check that `max_connections` on the database has room for the extra ones. `{ timeout: 0 }` used to block indefinitely and now tries once; negative/non-finite `timeout` and non-positive `retryInterval` now throw a `RangeError`.
 
+## A connection of its own
+
+`postgres.connectClient()` opens a connection outside the pools, with the same options. Use it for a session that stays open, like `LISTEN`, so it does not hold a connection your queries need. Give `{ connectionString }` to connect somewhere else, for example straight to the database when queries go through PgBouncer in transaction mode. Errors go to `onError`. Call `client.end()` when done; `postgres.end()` does not close it.
+
 ## Transactions
 
 `postgres.transaction()` runs the callback between `BEGIN` and `COMMIT`. A nested call uses a savepoint.

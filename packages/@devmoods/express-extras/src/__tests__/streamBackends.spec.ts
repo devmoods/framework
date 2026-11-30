@@ -104,6 +104,35 @@ describe.each(backends)('%s event stream backend', (name) => {
     });
   });
 
+  test('close() closes open subscribers and rejects new ones', async () => {
+    // Nothing is open yet.
+    const empty = await createSubscriber();
+    empty.close();
+
+    const onError = vi.fn();
+    const listener = vi.fn();
+    const subscriber = await backend.createSubscriber({ onError });
+    subscribers.add(subscriber);
+    await subscriber.subscribe(['one'], listener);
+
+    await backend.close!();
+    expect(onError).toHaveBeenCalledExactlyOnceWith(
+      new Error('Event stream backend is closed'),
+    );
+    await expect(backend.createSubscriber()).rejects.toThrow(
+      'Event stream backend is closed',
+    );
+    await expect(subscriber.subscribe(['two'], listener)).rejects.toThrow();
+    // Closing again, or closing the subscriber, does nothing.
+    await backend.close!();
+    subscriber.close();
+    expect(onError).toHaveBeenCalledOnce();
+
+    await backend.publish('one', 'after close');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(listener).not.toHaveBeenCalled();
+  });
+
   test('does not replay messages published before subscription', async () => {
     expect(await backend.publish('one', 'before')).toBe(subscriberCount(0));
     const subscriber = await createSubscriber();
@@ -249,28 +278,32 @@ describe.each(backends)('%s event stream backend', (name) => {
   });
 
   test.runIf(name === 'postgres')(
-    'shares one pool connection between subscribers',
+    'shares one connection outside the pool between subscribers',
     async () => {
       const pool = postgres!.getCurrentPool();
+      const connectClient = vi.spyOn(postgres!, 'connectClient');
       const listeners = [vi.fn(), vi.fn(), vi.fn()];
       for (const listener of listeners) {
         const subscriber = await createSubscriber();
         await subscriber.subscribe(['one'], listener);
       }
-      expect(pool.totalCount).toBe(1);
-      expect(pool.idleCount).toBe(0);
+      expect(connectClient).toHaveBeenCalledOnce();
+      const client = await connectClient.mock.results[0]!.value;
+      expect(pool.totalCount).toBe(0);
       await backend.publish('one', 'shared');
       await vi.waitFor(() => {
         for (const listener of listeners) {
           expect(listener).toHaveBeenCalledExactlyOnceWith('shared');
         }
       });
+      // Only the connection used by publish() is in the pool.
+      expect(pool.totalCount).toBe(1);
+      const ended = new Promise((resolve) => client.once('end', resolve));
       for (const subscriber of subscribers) {
         subscriber.close();
       }
       subscribers.clear();
-      // Only the idle connection used by publish() is left.
-      await vi.waitFor(() => expect(pool.totalCount).toBe(pool.idleCount));
+      await ended;
     },
   );
 

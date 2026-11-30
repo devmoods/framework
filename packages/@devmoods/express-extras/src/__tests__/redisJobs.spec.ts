@@ -180,7 +180,7 @@ test('Redis worker handles missing jobs, repeated starts and transient Redis fai
   });
   await task.delay();
   const evalSpy = vi
-    .spyOn(redis, 'eval')
+    .spyOn(redis, 'evalSha')
     .mockRejectedValueOnce(new Error('transient'));
   const worker = await createJobWorker({
     backend,
@@ -251,12 +251,12 @@ test('Redis worker stops cleanly when a pending claim fails', async () => {
   vi.spyOn(console, 'error').mockImplementation(() => {});
   let rejectClaim: (error: Error) => void = () => {};
   const claimStarted = Promise.withResolvers<void>();
-  const evalSpy = vi.spyOn(redis, 'eval').mockImplementationOnce(
+  const evalSpy = vi.spyOn(redis, 'evalSha').mockImplementationOnce(
     () =>
       new Promise((_resolve, reject) => {
         rejectClaim = reject;
         claimStarted.resolve();
-      }) as ReturnType<typeof redis.eval>,
+      }) as ReturnType<typeof redis.evalSha>,
   );
   const worker = await createJobWorker({
     backend,
@@ -282,14 +282,14 @@ describe('when Redis does not answer', () => {
     stopTimeoutMs: 50,
   });
 
-  type Eval = typeof redis.eval;
+  type Eval = typeof redis.evalSha;
 
   /** Runs eval number `call` in Redis or not, but never passes on the answer. */
   function loseAnswer(call: number, { runs }: { runs: boolean }) {
-    const original = redis.eval.bind(redis) as Eval;
+    const original = redis.evalSha.bind(redis) as Eval;
     const lost = Promise.withResolvers<void>();
     let calls = 0;
-    const spy = vi.spyOn(redis, 'eval').mockImplementation(((...args) => {
+    const spy = vi.spyOn(redis, 'evalSha').mockImplementation(((...args) => {
       if (++calls !== call) {
         return original(...args);
       }
@@ -422,10 +422,10 @@ describe('when Redis does not answer', () => {
       });
       await task.delay();
       const [payload] = await redis.zRange(`${prefix}${queue}:ready`, 0, -1);
-      const original = redis.eval.bind(redis) as Eval;
+      const original = redis.evalSha.bind(redis) as Eval;
       const lost = Promise.withResolvers<void>();
       let calls = 0;
-      const spy = vi.spyOn(redis, 'eval').mockImplementation(((...args) => {
+      const spy = vi.spyOn(redis, 'evalSha').mockImplementation(((...args) => {
         if (++calls !== 2) {
           return original(...args);
         }
@@ -481,7 +481,7 @@ describe('when Redis does not answer', () => {
 
 test('Redis worker retries a job when finish fails', async () => {
   const jobs = createJobs({ queues: ['finish-error'], backend });
-  const evalSpy = vi.spyOn(redis, 'eval');
+  const evalSpy = vi.spyOn(redis, 'evalSha');
   const task = jobs.job({ retry: 0 }, async function task() {
     evalSpy.mockRejectedValueOnce(new Error('transient'));
   });
@@ -669,7 +669,7 @@ test('Redis worker stop() waits for all running jobs', async () => {
 test('Redis worker logs a job it could not finish and goes on', async () => {
   const logError = vi.spyOn(getLogger('redis-jobs'), 'error');
   const jobs = createJobs({ queues: ['finish-fails-twice'], backend });
-  const evalSpy = vi.spyOn(redis, 'eval');
+  const evalSpy = vi.spyOn(redis, 'evalSha');
   const calls: string[] = [];
   const task = jobs.job(
     { retry: 0 },
@@ -753,7 +753,7 @@ describe('an idle Redis worker', () => {
       worked();
     });
     const worker = idle.createWorker({ queues: [queue], jobs: [task] });
-    const evalSpy = vi.spyOn(redis, 'eval');
+    const evalSpy = vi.spyOn(redis, 'evalSha');
     // Remembers the id of the wakeup connection, before it subscribes.
     const duplicate = redis.duplicate.bind(redis);
     let wakeupId: number | undefined;

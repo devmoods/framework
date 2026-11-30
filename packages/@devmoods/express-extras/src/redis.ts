@@ -1,6 +1,8 @@
+import { createHash } from 'node:crypto';
+
 import { config } from '@devmoods/config';
 import { withTimeout } from '@devmoods/fetch';
-import { createClient } from 'redis';
+import { createClient, ErrorReply } from 'redis';
 
 export interface RedisOptions {
   url?: string;
@@ -74,4 +76,61 @@ export async function connectRedis(
       }),
     timeoutMs,
   );
+}
+
+/**
+ * `client.close()` waits for the commands that are sent, without a limit. This
+ * closes the client, or destroys it when Redis has not answered after
+ * `timeoutMs`. Resolves with `false` when it had to destroy the client. A client
+ * that is not open is left alone.
+ */
+export async function closeRedis(
+  client: RedisClient,
+  { timeoutMs = 5000 }: { timeoutMs?: number } = {},
+): Promise<boolean> {
+  if (!client.isOpen) {
+    return true;
+  }
+  let timer: NodeJS.Timeout | undefined;
+  const closed = await Promise.race([
+    client.close().then(() => true),
+    new Promise<false>((resolve) => {
+      timer = setTimeout(() => resolve(false), timeoutMs);
+    }),
+  ]);
+  clearTimeout(timer);
+  if (!closed) {
+    client.destroy();
+  }
+  return closed;
+}
+
+export interface LuaScript {
+  source: string;
+  sha1: string;
+}
+
+/** A Lua script with its SHA1, so `runLuaScript()` can send `EVALSHA`. */
+export function defineLuaScript(source: string): LuaScript {
+  return { source, sha1: createHash('sha1').update(source).digest('hex') };
+}
+
+/**
+ * Runs the script with `EVALSHA`, so Redis does not get the source each time.
+ * When Redis does not have it (`NOSCRIPT`, for example after a restart), it
+ * sends the source once with `EVAL`, and Redis keeps it.
+ */
+export async function runLuaScript(
+  redis: RedisClient,
+  script: LuaScript,
+  options: { keys?: string[]; arguments?: string[] },
+): Promise<unknown> {
+  try {
+    return await redis.evalSha(script.sha1, options);
+  } catch (error) {
+    if (error instanceof ErrorReply && error.message.startsWith('NOSCRIPT')) {
+      return redis.eval(script.source, options);
+    }
+    throw error;
+  }
 }

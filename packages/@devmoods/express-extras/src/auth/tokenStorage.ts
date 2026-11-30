@@ -2,9 +2,9 @@ import { config } from '@devmoods/config';
 
 import { TokenStorage } from './types.js';
 
-import { type RedisClient } from '../redis.js';
+import { defineLuaScript, runLuaScript, type RedisClient } from '../redis.js';
 
-const COMPARE_AND_SWAP_SCRIPT = `
+const COMPARE_AND_SWAP_SCRIPT = defineLuaScript(`
 if redis.call('GET', KEYS[1]) ~= ARGV[1] then
   return 0
 end
@@ -14,7 +14,7 @@ else
   redis.call('SET', KEYS[1], ARGV[2], 'KEEPTTL')
 end
 return 1
-`;
+`);
 
 export class RedisTokenStorage extends TokenStorage {
   redis: RedisClient;
@@ -48,7 +48,7 @@ export class RedisTokenStorage extends TokenStorage {
     expected: string,
     value: string | null,
   ): Promise<boolean> {
-    const result = await this.redis.eval(COMPARE_AND_SWAP_SCRIPT, {
+    const result = await runLuaScript(this.redis, COMPARE_AND_SWAP_SCRIPT, {
       keys: [`${this.keyPrefix}${token}`],
       arguments: value === null ? [expected] : [expected, value],
     });

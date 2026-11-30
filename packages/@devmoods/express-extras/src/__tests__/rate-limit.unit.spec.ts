@@ -6,7 +6,7 @@ import { type RedisClient } from '../redis.js';
 
 function setup(options: Partial<RateLimitOptions> = {}) {
   const redis = {
-    eval: vi.fn().mockResolvedValue([1, 1, 60_000]),
+    evalSha: vi.fn().mockResolvedValue([1, 1, 60_000]),
     del: vi.fn().mockResolvedValue(1),
     scan: vi.fn().mockResolvedValue({ cursor: '0', keys: [] }),
     unlink: vi.fn().mockResolvedValue(0),
@@ -55,7 +55,7 @@ test.each([
 test('uses default limits and the request IP', async () => {
   const { redis, request, setHeader, next } = setup();
   await request();
-  expect(redis.eval).toHaveBeenCalledWith(expect.any(String), {
+  expect(redis.evalSha).toHaveBeenCalledWith(expect.any(String), {
     keys: [`${config.REDIS_KEY_PREFIX}rate-limit:v2:test-policy:127.0.0.1`],
     arguments: ['100', '60000'],
   });
@@ -69,7 +69,7 @@ test('uses default limits and the request IP', async () => {
 test('uses the fallback key when the IP is absent', async () => {
   const { redis, request } = setup();
   await request({});
-  expect(redis.eval.mock.calls[0]![1].keys[0]).toBe(
+  expect(redis.evalSha.mock.calls[0]![1].keys[0]).toBe(
     `${config.REDIS_KEY_PREFIX}rate-limit:v2:test-policy:unknown`,
   );
 });
@@ -82,7 +82,7 @@ test('uses custom keys and isolates namespace delimiters', async () => {
     windowSizeInSeconds: 5,
   });
   await request();
-  expect(redis.eval.mock.calls[0]![1]).toEqual({
+  expect(redis.evalSha.mock.calls[0]![1]).toEqual({
     keys: [`${config.REDIS_KEY_PREFIX}rate-limit:v2:auth%3Alogin:user:123`],
     arguments: ['2', '5000'],
   });
@@ -93,7 +93,7 @@ test.each([
   [0, '1'],
 ])('sets Retry-After for denied requests (TTL %s)', async (ttl, retryAfter) => {
   const { redis, request, next, setHeader } = setup({ max: 2 });
-  redis.eval.mockResolvedValue([0, 3, ttl]);
+  redis.evalSha.mockResolvedValue([0, 3, ttl]);
   await request();
   expect(next).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({ status: 429 }),
@@ -105,7 +105,7 @@ test.each([
 test('forwards Redis errors without admitting the request', async () => {
   const { redis, request, next, setHeader } = setup();
   const error = new Error('Redis unavailable');
-  redis.eval.mockRejectedValue(error);
+  redis.evalSha.mockRejectedValue(error);
   await request();
   expect(next).toHaveBeenCalledExactlyOnceWith(error);
   expect(setHeader).not.toHaveBeenCalled();
@@ -120,7 +120,7 @@ test('forwards key generation errors without touching Redis', async () => {
   });
   await request();
   expect(next).toHaveBeenCalledExactlyOnceWith(error);
-  expect(redis.eval).not.toHaveBeenCalled();
+  expect(redis.evalSha).not.toHaveBeenCalled();
 });
 
 test('clear uses the same namespace and propagates storage failures', async () => {

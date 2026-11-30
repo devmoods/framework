@@ -14,7 +14,7 @@ import {
   type JobWorkerOptions,
 } from './jobs.js';
 import { getLogger } from './logger.js';
-import { type RedisClient } from './redis.js';
+import { defineLuaScript, runLuaScript, type RedisClient } from './redis.js';
 
 const logger = getLogger('redis-jobs');
 // How often a worker looks for jobs while it cannot hear about new ones.
@@ -27,7 +27,7 @@ interface RedisJob extends JobSubmission {
 // One atomic claim moves due or abandoned jobs to the ready set, then reserves
 // the highest priority job. A worker renews its reservation while it runs.
 // Without a job, it returns when the next scheduled job or lease is due.
-const claimScript = `
+const claimScript = defineLuaScript(`
 for _, source in ipairs({KEYS[2], KEYS[3]}) do
   local due = redis.call('ZRANGEBYSCORE', source, '-inf', ARGV[1], 'LIMIT', 0, 100)
   for _, job in ipairs(due) do
@@ -49,13 +49,13 @@ if #claimed == 0 then
 end
 redis.call('ZADD', KEYS[3], ARGV[2], claimed[1])
 return claimed[1]
-`;
+`);
 
-const finishScript = `
+const finishScript = defineLuaScript(`
 if redis.call('ZREM', KEYS[1], ARGV[1]) == 1 and ARGV[2] ~= '' then
   redis.call('ZADD', KEYS[2], ARGV[3], ARGV[2])
 end
-`;
+`);
 
 export interface RedisJobBackendOptions {
   /** Defaults to the configured Redis prefix followed by `jobs:`. */
@@ -177,7 +177,7 @@ export class RedisJobBackend implements JobBackend {
     queue: string,
   ): Promise<{ job: RedisJob; raw: string } | number | null> {
     const now = Date.now();
-    const value = await this.redis.eval(claimScript, {
+    const value = await runLuaScript(this.redis, claimScript, {
       keys: [
         this.key(queue, 'ready'),
         this.key(queue, 'scheduled'),
@@ -186,7 +186,7 @@ export class RedisJobBackend implements JobBackend {
       arguments: [String(now), String(now + this.leaseMs)],
     });
     if (value == null || typeof value === 'number') {
-      return value;
+      return value as number | null;
     }
     const raw = String(value);
     return { job: JSON.parse(raw) as RedisJob, raw };
@@ -204,7 +204,7 @@ export class RedisJobBackend implements JobBackend {
         ? Date.now()
         : Date.now() + Math.min(60_000, 1000 * 2 ** (next.attempt - 1))
       : 0;
-    await this.redis.eval(finishScript, {
+    await runLuaScript(this.redis, finishScript, {
       keys: [
         this.key(queue, 'processing'),
         this.key(queue, failed ? 'failed' : 'scheduled'),
