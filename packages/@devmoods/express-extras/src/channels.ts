@@ -716,6 +716,12 @@ export function createEventStream<
       req.on('aborted', cleanup);
       socket?.on('error', cleanup);
 
+      // The client may have left before this handler ran, so 'close' is gone.
+      if (isDisconnected()) {
+        cleanup();
+        return;
+      }
+
       try {
         subscriber = await backend.createSubscriber({
           onError: () => {
