@@ -140,6 +140,15 @@ test('ExtractParams skips a * that is not an Express 5 wildcard', () => {
   }>();
 });
 
+test('ExtractParams skips escaped characters', () => {
+  expectTypeOf<ExtractParams<'/x\\*y/:id'>>().toEqualTypeOf<{
+    id: string;
+  }>();
+  expectTypeOf<ExtractParams<'/a\\:b/:id/\\*'>>().toEqualTypeOf<{
+    id: string;
+  }>();
+});
+
 test('ExtractParams of a plain string has no params', () => {
   expectTypeOf<ExtractParams<string>>().toEqualTypeOf<{}>();
 });

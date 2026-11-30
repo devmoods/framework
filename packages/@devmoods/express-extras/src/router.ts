@@ -72,10 +72,19 @@ type RemoveBraces<Path extends string> = Path extends `${infer A}{${infer B}`
     ? RemoveBraces<`${A}${B}`>
     : Path;
 
+// An escaped character, like \* or \:, is just text. The special ones are
+// left out, so they are not read as params.
+type RemoveEscapes<Path extends string> =
+  Path extends `${infer A}\\${infer Escaped}${infer B}`
+    ? `${A}${Escaped extends ':' | '*' | '{' | '}' ? '' : Escaped}${RemoveEscapes<B>}`
+    : Path;
+
+type CleanPath<Path extends string> = RemoveBraces<RemoveEscapes<Path>>;
+
 type ExtractPlainParams<Path extends string> = ExtractNamedParams<
-  RemoveBraces<Path>
+  CleanPath<Path>
 > &
-  ExtractWildcards<RemoveBraces<Path>>;
+  ExtractWildcards<CleanPath<Path>>;
 
 /**
  * The params in the {optional} parts of Express 5 paths are optional.
