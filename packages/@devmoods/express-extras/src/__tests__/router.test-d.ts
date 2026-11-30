@@ -1,7 +1,7 @@
 import express, { type Request, type RequestHandler } from 'express';
 
 import { route } from '../middleware.js';
-import { createRouter } from '../router.js';
+import { createRouter, type ExtractParams } from '../router.js';
 import { createDocsRouter } from '../routes.js';
 
 const router = createRouter();
@@ -92,4 +92,40 @@ test('ExtractParams marks optional path parameters as optional', () => {
     expectTypeOf(req.params).toEqualTypeOf<{ version?: string }>();
     return 200;
   });
+});
+
+test('ExtractParams reads the Express 5 path syntax', () => {
+  router.get('/users{/:id}/delete', {}, (req) => {
+    expectTypeOf(req.params).toEqualTypeOf<{ id?: string }>();
+    return 200;
+  });
+  router.get('/files/:file{.:ext}', {}, (req) => {
+    expectTypeOf(req.params).toEqualTypeOf<{ file: string; ext?: string }>();
+    return 200;
+  });
+  router.get('/a/:a{/:b{/:c}}/:d', {}, (req) => {
+    expectTypeOf(req.params).toEqualTypeOf<{
+      a: string;
+      b?: string;
+      c?: string;
+      d: string;
+    }>();
+    return 200;
+  });
+  router.get('/assets/*path', {}, (req) => {
+    expectTypeOf(req.params).toEqualTypeOf<{ path: string[] }>();
+    return 200;
+  });
+  router.get('/u/:id/*rest/edit{/*more}', {}, (req) => {
+    expectTypeOf(req.params).toEqualTypeOf<{
+      id: string;
+      rest: string[];
+      more?: string[];
+    }>();
+    return 200;
+  });
+});
+
+test('ExtractParams of a plain string has no params', () => {
+  expectTypeOf<ExtractParams<string>>().toEqualTypeOf<{}>();
 });

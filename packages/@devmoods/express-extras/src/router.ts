@@ -34,12 +34,50 @@ type ParamEntry<Param extends string> = Param extends `${infer P}?`
   ? { [K in P]?: string }
   : { [K in Param]: string };
 
-export type ExtractParams<Path extends string> = Prettify<
+type ExtractNamedParams<Path extends string> =
   Path extends `${string}:${infer Param}/${infer Rest}`
-    ? ParamEntry<Param> & ExtractParams<`/${Rest}`>
+    ? ParamEntry<Param> & ExtractNamedParams<`/${Rest}`>
     : Path extends `${string}:${infer Param}`
       ? ParamEntry<Param>
-      : {}
+      : {};
+
+// *name of Express 5. Its value is the list of path segments.
+type WildcardEntry<Name extends string> = Name extends ''
+  ? {}
+  : { [K in Name]: string[] };
+
+type ExtractWildcards<Path extends string> =
+  Path extends `${string}*${infer Name}/${infer Rest}`
+    ? WildcardEntry<Name> & ExtractWildcards<`/${Rest}`>
+    : Path extends `${string}*${infer Name}`
+      ? WildcardEntry<Name>
+      : {};
+
+type RemoveBraces<Path extends string> = Path extends `${infer A}{${infer B}`
+  ? RemoveBraces<`${A}${B}`>
+  : Path extends `${infer A}}${infer B}`
+    ? RemoveBraces<`${A}${B}`>
+    : Path;
+
+type ExtractPlainParams<Path extends string> = ExtractNamedParams<
+  RemoveBraces<Path>
+> &
+  ExtractWildcards<RemoveBraces<Path>>;
+
+/**
+ * The params in the {optional} parts of Express 5 paths are optional.
+ * Exported, so TypeScript can name it in the types it writes for apps,
+ * instead of writing out the whole recursive type.
+ */
+export type ExtractGroupedParams<Path extends string> =
+  Path extends `${infer Before}{${infer Group}}${infer After}`
+    ? ExtractPlainParams<Before> &
+        Partial<ExtractPlainParams<Group>> &
+        ExtractGroupedParams<After>
+    : ExtractPlainParams<Path>;
+
+export type ExtractParams<Path extends string> = Prettify<
+  ExtractGroupedParams<Path>
 >;
 
 export type TypedRequestHandler<

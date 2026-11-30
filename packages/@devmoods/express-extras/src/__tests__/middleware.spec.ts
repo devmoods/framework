@@ -189,6 +189,26 @@ test.each([true, false])('before(urlencoded=%s)', async (urlencoded) => {
   }
 });
 
+test('before() without body parsers leaves req.body alone', async () => {
+  const onBody = vi.fn();
+
+  const app = express();
+  app.use(before({ json: false }));
+  app.post(
+    '/',
+    route((req) => {
+      onBody(req.body);
+      return 204;
+    }),
+  );
+
+  const client = await createTestClient(app);
+  await expect(
+    client.post('/', { body: JSON.stringify({ foo: 'bar' }) }),
+  ).resolves.toMatchResponse(204);
+  expect(onBody).toHaveBeenCalledWith(undefined);
+});
+
 function createTransactionApp({
   transaction,
   handler = route(() => [201, { id: '1' }]),

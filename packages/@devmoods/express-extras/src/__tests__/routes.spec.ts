@@ -1,3 +1,5 @@
+import { createRequire } from 'node:module';
+
 import { type } from 'arktype';
 import express, { type RequestHandler } from 'express';
 
@@ -14,6 +16,12 @@ import { validateBody, validateQuery } from '../validate.js';
 import { createTestClient } from '../vitest/index.js';
 
 const passThrough: RequestHandler = (_req, _res, next) => next();
+
+// Express 5 throws on the :name? and :name(regex) paths of Express 4.
+const isExpress5 =
+  Number(createRequire(import.meta.url)('express/package.json').version[0]) >=
+  5;
+const optionalCommentId = isExpress5 ? '{/:commentId}' : '/:commentId?';
 
 test('createDocsRouter', async () => {
   const app = express();
@@ -130,7 +138,7 @@ test('parseRoutes() follows typed routers in the order they were added', () => {
   users.post('/', {}, () => 201);
   posts.put('/:postId', {}, () => 200);
   posts.use('/:postId/comments', comments.getRouter());
-  comments.delete('/:commentId?', {}, () => 200);
+  comments.delete(optionalCommentId, {}, () => 200);
 
   api.get('/first', {}, () => 200);
   api.use('/users', users.getRouter());
@@ -145,7 +153,7 @@ test('parseRoutes() follows typed routers in the order they were added', () => {
     'GET /api/v1/users/',
     'POST /api/v1/users/',
     'PUT /api/v1/users/:userId/posts/:postId',
-    'DELETE /api/v1/users/:userId/posts/:postId/comments/:commentId?',
+    `DELETE /api/v1/users/:userId/posts/:postId/comments${optionalCommentId}`,
     'GET /api/v1/last',
     'GET /api/v2/',
     'POST /api/v2/',
@@ -154,7 +162,7 @@ test('parseRoutes() follows typed routers in the order they were added', () => {
   // Paths are relative to a typed router.
   expect(parseRoutes(posts).map((r) => `${r.method} ${r.path}`)).toEqual([
     'PUT /:postId',
-    'DELETE /:postId/comments/:commentId?',
+    `DELETE /:postId/comments${optionalCommentId}`,
   ]);
 
   // Path parameters of the mount paths are included.
@@ -170,12 +178,11 @@ test('parseRoutes() follows typed routers in the order they were added', () => {
 });
 
 test('a missing handler gives the Express error', () => {
-  expect(() => createRouter().use('/x', undefined as any)).toThrow(
-    /requires a middleware function/,
-  );
-  expect(() => mount(express(), '/x', undefined as any)).toThrow(
-    /requires a middleware function/,
-  );
+  // The message is not the same in Express 4 and 5.
+  const message =
+    /requires a middleware function|argument handler must be a function/;
+  expect(() => createRouter().use('/x', undefined as any)).toThrow(message);
+  expect(() => mount(express(), '/x', undefined as any)).toThrow(message);
 });
 
 test('parseRoutes() finds routers from another copy of the package', () => {
@@ -241,7 +248,7 @@ test('parseRoutes()', () => {
   ]);
 });
 
-test('parseRoutes() with params', () => {
+test.skipIf(isExpress5)('parseRoutes() with params', () => {
   const api = createRouter();
   api.get('/users/:id/files/:name(\\w+).:ext?', {}, () => 200);
 
@@ -463,52 +470,128 @@ test('toOpenAPISpec uses successStatus when provided', () => {
   expect(spec.paths['/api/v1/create'].post.responses).toHaveProperty('201');
 });
 
-test('toOpenAPISpec expands optional path parameters into valid paths', () => {
-  const api = createRouter();
+test.skipIf(isExpress5)(
+  'toOpenAPISpec expands optional path parameters into valid paths',
+  () => {
+    const api = createRouter();
 
-  api.get('/users/:id?', {}, () => 200);
-  api.get('/posts/:category([a-z]+)/:id?', {}, () => 200);
-  api.post('/optional/:version?/data', {}, () => 200);
+    api.get('/users/:id?', {}, () => 200);
+    api.get('/posts/:category([a-z]+)/:id?', {}, () => 200);
+    api.post('/optional/:version?/data', {}, () => 200);
+
+    const app = express();
+    mount(app, '/api', api);
+    const spec = toOpenAPISpec(app);
+
+    expect(Object.keys(spec.paths)).toEqual([
+      '/api/users',
+      '/api/users/{id}',
+      '/api/posts/{category}',
+      '/api/posts/{category}/{id}',
+      '/api/optional/data',
+      '/api/optional/{version}/data',
+    ]);
+    expect(spec.paths['/api/users'].get.parameters).toEqual([]);
+    expect(spec.paths['/api/users/{id}'].get.parameters).toEqual([
+      {
+        name: 'id',
+        in: 'path',
+        required: true,
+        schema: { type: 'string' },
+      },
+    ]);
+
+    for (const [path, pathItem] of Object.entries(spec.paths)) {
+      expect(path).not.toMatch(/[?()]/);
+      for (const operation of Object.values(pathItem as Record<string, any>)) {
+        const pathParameters = operation.parameters.filter(
+          (parameter: any) => parameter.in === 'path',
+        );
+        expect(
+          pathParameters.every((parameter: any) => parameter.required),
+        ).toBe(true);
+        expect(
+          pathParameters.map((parameter: any) => parameter.name).sort(),
+        ).toEqual(
+          [...path.matchAll(/{([^}]+)}/g)].map((match) => match[1]).sort(),
+        );
+      }
+    }
+  },
+);
+
+test('parseRoutes() and toOpenAPISpec read the Express 5 path syntax', () => {
+  const api = createRouter();
+  api.get('/users{/:id}/delete', {}, () => 200);
+  api.get('/files/:file{.:ext}', {}, () => 200);
+  api.get('/a/:a{/:b{/:c}}', {}, () => 200);
+  api.get('/assets/*path', {}, () => 200);
+  api.get('/q/:"user-id"', {}, () => 200);
+  api.get('/x\\*y/:id', {}, () => 200);
 
   const app = express();
   mount(app, '/api', api);
+
+  expect(
+    parseRoutes(app).map(({ path, params }) => [
+      path,
+      Object.keys(params!.properties),
+      params!.required,
+    ]),
+  ).toEqual([
+    ['/api/users{/:id}/delete', ['id'], []],
+    ['/api/files/:file{.:ext}', ['file', 'ext'], ['file']],
+    ['/api/a/:a{/:b{/:c}}', ['a', 'b', 'c'], ['a']],
+    ['/api/assets/*path', ['path'], ['path']],
+    ['/api/q/:"user-id"', ['user-id'], ['user-id']],
+    ['/api/x\\*y/:id', ['id'], ['id']],
+  ]);
+
   const spec = toOpenAPISpec(app);
-
   expect(Object.keys(spec.paths)).toEqual([
-    '/api/users',
-    '/api/users/{id}',
-    '/api/posts/{category}',
-    '/api/posts/{category}/{id}',
-    '/api/optional/data',
-    '/api/optional/{version}/data',
+    '/api/users/delete',
+    '/api/users/{id}/delete',
+    '/api/files/{file}',
+    '/api/files/{file}.{ext}',
+    '/api/a/{a}',
+    '/api/a/{a}/{b}',
+    '/api/a/{a}/{b}/{c}',
+    '/api/assets/{path}',
+    '/api/q/{user-id}',
+    '/api/x*y/{id}',
   ]);
-  expect(spec.paths['/api/users'].get.parameters).toEqual([]);
-  expect(spec.paths['/api/users/{id}'].get.parameters).toEqual([
-    {
-      name: 'id',
-      in: 'path',
-      required: true,
-      schema: { type: 'string' },
-    },
-  ]);
-
-  for (const [path, pathItem] of Object.entries(spec.paths)) {
-    expect(path).not.toMatch(/[?()]/);
-    for (const operation of Object.values(pathItem as Record<string, any>)) {
-      const pathParameters = operation.parameters.filter(
-        (parameter: any) => parameter.in === 'path',
-      );
-      expect(pathParameters.every((parameter: any) => parameter.required)).toBe(
-        true,
-      );
-      expect(
-        pathParameters.map((parameter: any) => parameter.name).sort(),
-      ).toEqual(
-        [...path.matchAll(/{([^}]+)}/g)].map((match) => match[1]).sort(),
-      );
-    }
-  }
+  expect(
+    spec.paths['/api/a/{a}/{b}'].get.parameters.map((p: any) => p.name),
+  ).toEqual(['a', 'b']);
 });
+
+test.skipIf(isExpress5)(
+  'parseRoutes() reads odd Express 4 paths like Express 4 does',
+  () => {
+    const api = createRouter();
+    api.get('/x-:id?', {}, () => 200);
+    api.get('/y/:a(\\d+)?', {}, () => 200);
+    api.get('/z{/:id', {}, () => 200);
+    api.get('/w}/:id', {}, () => 200);
+    api.get('/v/:/:id', {}, () => 200);
+    api.get('/u/*/:id\\', {}, () => 200);
+
+    const app = express();
+    mount(app, '/api', api);
+
+    expect(Object.keys(toOpenAPISpec(app).paths)).toEqual([
+      '/api/x-',
+      '/api/x-{id}',
+      '/api/y',
+      '/api/y/{a}',
+      '/api/z',
+      '/api/z/{id}',
+      '/api/w}/{id}',
+      '/api/v/:/{id}',
+      '/api/u/*/{id}',
+    ]);
+  },
+);
 
 test('toOpenAPISpec uses params schema for path parameters', () => {
   const app = express();

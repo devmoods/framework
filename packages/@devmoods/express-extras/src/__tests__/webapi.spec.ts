@@ -72,7 +72,7 @@ describe('createFetchRequest body', () => {
   ) {
     const app = express();
     app.use(...parsers);
-    app.all('*', async (req, res) => {
+    app.use(async (req, res) => {
       const fetchRequest = createFetchRequest(req, res);
       captured = { body: null, form: null, headers: fetchRequest.headers };
       if (read === 'formData') {
