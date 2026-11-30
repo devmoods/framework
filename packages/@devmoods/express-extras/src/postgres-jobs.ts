@@ -66,6 +66,99 @@ create index ${index('running')} on ${name} (queue, locked_until) where locked_b
 `;
 }
 
+/**
+ * A whole migration file for the table: `postgresJobsTableSql()`, then
+ * `-- ROLLBACK --` and the SQL that drops the table. `manage jobs-migration`
+ * prints it.
+ */
+export function postgresJobsMigrationSql({
+  table = defaultTable,
+}: { table?: string } = {}) {
+  return `-- postgresJobsTableSql() from @devmoods/express-extras
+
+${postgresJobsTableSql({ table })}
+-- ROLLBACK --
+
+drop table ${escapePostgresIdentifier(table)};
+`;
+}
+
+class Rollback extends Error {}
+
+/** Columns and indexes of a table, by name, with the schema left out. */
+async function describeTable(postgres: Postgres, table: string) {
+  const rows = await postgres.all<{ name: string; definition: string }>(
+    `SELECT 'column ' || column_name AS name,
+        concat_ws(' ', data_type,
+          CASE WHEN is_nullable = 'NO' THEN 'not null' END,
+          'default ' || column_default) AS definition
+      FROM information_schema.columns
+      WHERE table_schema = current_schema() AND table_name = $1
+    UNION ALL
+    SELECT 'index ' || indexname, indexdef
+      FROM pg_indexes
+      WHERE schemaname = current_schema() AND tablename = $1`,
+    [table],
+  );
+  return new Map(
+    rows.map(({ name, definition }) => [
+      name,
+      // `ON public.jobs` and `ON check_123.jobs` are the same.
+      definition.replace(/ ON \S+?\.(?=\S+ USING )/, ' ON '),
+    ]),
+  );
+}
+
+/**
+ * How the jobs table in the database differs from `postgresJobsTableSql()`:
+ * one line per missing, extra or changed column or index, and none when they
+ * match. Run it in a test after the migrations, so an upgrade that changes the
+ * table fails the test until a new migration changes yours too. It makes the
+ * table from `postgresJobsTableSql()` in a schema of its own, in a transaction
+ * that it rolls back, so the user needs the CREATE privilege on the database.
+ */
+export async function postgresJobsTableDiff(
+  postgres: Postgres,
+  { table = defaultTable }: { table?: string } = {},
+): Promise<string[]> {
+  const actual = await describeTable(postgres, table);
+  let expected = new Map<string, string>();
+  const schema = escapePostgresIdentifier(
+    `jobs_check_${randomUUID().replaceAll('-', '')}`,
+  );
+  try {
+    await postgres.transaction(async () => {
+      await postgres.query(`CREATE SCHEMA ${schema}`);
+      await postgres.query(`SET LOCAL search_path TO ${schema}`);
+      await postgres.query(postgresJobsTableSql({ table }));
+      expected = await describeTable(postgres, table);
+      throw new Rollback();
+    });
+  } catch (error) {
+    if (!(error instanceof Rollback)) {
+      throw error;
+    }
+  }
+  if (actual.size === 0) {
+    return [`table ${table} is missing`];
+  }
+  const diff: string[] = [];
+  for (const [name, definition] of expected) {
+    const found = actual.get(name);
+    if (found === undefined) {
+      diff.push(`${name} is missing: ${definition}`);
+    } else if (found !== definition) {
+      diff.push(`${name} is ${found}, should be ${definition}`);
+    }
+  }
+  for (const [name, definition] of actual) {
+    if (!expected.has(name)) {
+      diff.push(`${name} is extra: ${definition}`);
+    }
+  }
+  return diff;
+}
+
 export interface PostgresJobBackendOptions {
   /** The table from `postgresJobsTableSql()`. Defaults to `express_extras_jobs`. */
   table?: string;

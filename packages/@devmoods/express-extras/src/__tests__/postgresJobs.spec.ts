@@ -9,6 +9,8 @@ import { getLogger } from '../logger.js';
 import {
   PostgresJobBackend,
   type PostgresJobBackendOptions,
+  postgresJobsMigrationSql,
+  postgresJobsTableDiff,
   postgresJobsTableSql,
 } from '../postgres-jobs.js';
 
@@ -564,5 +566,52 @@ test('stop() lets running Postgres jobs finish, and start() waits for that', asy
 test('postgresJobsTableSql() escapes the table name', () => {
   expect(postgresJobsTableSql({ table: 'my "jobs"' })).toContain(
     'create table "my ""jobs""" (',
+  );
+});
+
+test('postgresJobsMigrationSql() makes the table, and drops it on rollback', async () => {
+  const migration = postgresJobsMigrationSql({ table: 'migrated_jobs' });
+  const [up, down] = migration.split('-- ROLLBACK --');
+  expect(up).toContain(postgresJobsTableSql({ table: 'migrated_jobs' }));
+
+  await postgres.query(up);
+  expect(
+    await postgresJobsTableDiff(postgres, { table: 'migrated_jobs' }),
+  ).toEqual([]);
+  await postgres.query(down);
+  expect(
+    await postgresJobsTableDiff(postgres, { table: 'migrated_jobs' }),
+  ).toEqual(['table migrated_jobs is missing']);
+});
+
+test('postgresJobsTableDiff() finds what differs from postgresJobsTableSql()', async () => {
+  expect(await postgresJobsTableDiff(postgres)).toEqual([]);
+  expect(await postgresJobsTableDiff(postgres, { table })).toEqual([]);
+
+  await postgres.query(postgresJobsTableSql({ table: 'old_jobs' }));
+  await postgres.query(`
+    DROP INDEX old_jobs_waiting;
+    ALTER TABLE old_jobs ALTER COLUMN priority TYPE integer;
+    ALTER TABLE old_jobs ADD COLUMN note text;
+  `);
+  expect(await postgresJobsTableDiff(postgres, { table: 'old_jobs' })).toEqual([
+    'column priority is integer not null default 0, should be double precision not null default 0',
+    'index old_jobs_waiting is missing: CREATE INDEX old_jobs_waiting ON old_jobs USING btree (queue, run_at) WHERE ((failed_at IS NULL) AND (locked_by IS NULL))',
+    'column note is extra: text',
+  ]);
+  // The check leaves nothing behind.
+  expect(
+    await postgres.all(
+      "SELECT nspname FROM pg_namespace WHERE nspname LIKE 'jobs_check_%'",
+    ),
+  ).toEqual([]);
+});
+
+test('postgresJobsTableDiff() passes on database errors', async () => {
+  vi.spyOn(postgres, 'query').mockRejectedValueOnce(
+    new Error('permission denied for database'),
+  );
+  await expect(postgresJobsTableDiff(postgres)).rejects.toThrow(
+    'permission denied for database',
   );
 });

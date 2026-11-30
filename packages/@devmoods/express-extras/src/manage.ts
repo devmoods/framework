@@ -7,6 +7,7 @@ import { Command } from 'commander';
 import { hashPassword } from './auth.js';
 import { CLI } from './cli.js';
 import { importOptional } from './importOptional.js';
+import { postgresJobsMigrationSql } from './postgres-jobs.js';
 import { parseRoutes, toOpenAPISpec, type RouteSource } from './routes.js';
 
 const defaultProgram = new Command();
@@ -132,6 +133,17 @@ export function registerDefaultCommands(
               },
             ],
           });
+        }),
+      );
+  }, program);
+
+  registerManagementCommand((command, cli) => {
+    command('jobs-migration')
+      .description('Print a migration for the table of PostgresJobBackend')
+      .option('--table <string>', 'Table name', 'express_extras_jobs')
+      .action(
+        cli.wrap(async (options: { table: string }) => {
+          cli.writeLine(postgresJobsMigrationSql({ table: options.table }));
         }),
       );
   }, program);

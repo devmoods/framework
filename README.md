@@ -221,13 +221,28 @@ also waits for Redis to answer, without a limit. Use `closeRedis(redis)` after
 `worker.stop()`, which destroys the client when Redis does not answer in time.
 
 `PostgresJobBackend` keeps the jobs in a PostgreSQL table, so an app with jobs
-needs only PostgreSQL. Put the table in a migration:
+needs only PostgreSQL. Write the table to a new migration:
+
+```bash
+bin/server manage jobs-migration > db/migrations/4_jobs.sql
+```
+
+Keep the SQL in the file, and do not import `postgresJobsTableSql()` in a
+migration: a migration must do the same thing after you upgrade. When an upgrade
+changes the table, a test finds it, and you add a migration for the change:
 
 ```typescript
-import { postgresJobsTableSql } from '@devmoods/express-extras';
+import { postgresJobsTableDiff } from '@devmoods/express-extras';
 
-console.log(postgresJobsTableSql()); // copy into a migration
+test('the jobs table is what this version of express-extras needs', async () => {
+  // One line per column or index that differs.
+  expect(await postgresJobsTableDiff(postgres)).toEqual([]);
+});
 ```
+
+`--table` and `{ table }` choose another table name. The check makes the table
+in a schema of its own and rolls it back, so it needs the CREATE privilege on
+the database. See `examples/trips` for both.
 
 ```typescript
 const backend = new PostgresJobBackend(postgres, { concurrency: 5 });

@@ -99,8 +99,8 @@ together. Pick the one that uses what you change:
 
 - `examples/cabins`: SSR, route loaders, auth with password/Google/magic link,
   Stripe, Faktory jobs, event streams, `postgres-admin`, generated API types.
-- `examples/trips`: `sync-engine`, service worker, passwordless auth, Redis
-  jobs, a client-only Vite app.
+- `examples/trips`: `sync-engine`, service worker, passwordless auth,
+  PostgreSQL jobs, a client-only Vite app.
 
 Key commands (the same in both, except `openapi` and `start:worker`):
 

@@ -3,8 +3,8 @@ import {
   createJobs,
   createPostgres,
   createRedis,
+  PostgresJobBackend,
   RedisEventStreamBackend,
-  RedisJobBackend,
 } from '@devmoods/express-extras';
 
 export const email: ReturnType<typeof createEmail> = createEmail();
@@ -17,12 +17,14 @@ export const redis: ReturnType<typeof createRedis> = createRedis({
 });
 
 /**
- * Redis and not Faktory, so there is one service less to run. The jobs send
- * emails and mostly wait on SMTP, so a few run at the same time.
+ * In PostgreSQL and not Faktory, so there is one service less to run, and a
+ * job added in a transaction is saved with it. The table is in
+ * `db/migrations/4_jobs.sql`. The jobs send emails and mostly wait on SMTP, so
+ * a few run at the same time.
  */
 export const jobs = createJobs({
   queues: ['default'],
-  backend: new RedisJobBackend(redis, { concurrency: 5 }),
+  backend: new PostgresJobBackend(postgres, { concurrency: 5 }),
 });
 
 export const events = new RedisEventStreamBackend(redis);
