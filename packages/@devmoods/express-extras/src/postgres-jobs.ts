@@ -428,7 +428,10 @@ export class PostgresJobBackend implements JobBackend {
           }
         } catch (error) {
           logger.error(error as Error, 'postgres job worker error');
+          // Wait also when jobs changed, so a database that is down is not
+          // asked again at once.
           ms = pollMs;
+          jobsChanged = false;
         }
         if (running && !jobsChanged) {
           await wait(ms);
