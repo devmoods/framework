@@ -704,6 +704,7 @@ test('before() logs the http response when the client goes away first', async ()
   expect(context).toEqual(
     expect.objectContaining({ path: '/hang', aborted: true }),
   );
+  expect(context.status).toBeUndefined();
   expect(requestId).toEqual('request-1');
   expect(distribution).not.toHaveBeenCalledWith(
     'http_request_duration_seconds',

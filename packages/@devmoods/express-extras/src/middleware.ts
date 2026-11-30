@@ -265,7 +265,8 @@ function logResponse(): RequestHandler {
           path: req.path,
           route,
           duration,
-          status: res.statusCode,
+          // Node's default 200 is not a response the client got
+          status: res.headersSent ? res.statusCode : undefined,
           ...(finished ? {} : { aborted: true }),
         });
 
