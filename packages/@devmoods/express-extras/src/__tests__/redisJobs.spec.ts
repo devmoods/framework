@@ -570,7 +570,7 @@ test('Redis backend claims scheduled jobs with null priority without losing them
   }
 });
 
-test('Redis backend validates leaseMs, stopTimeoutMs and concurrency', () => {
+test('Redis backend validates leaseMs, stopTimeoutMs, concurrency and idleMs', () => {
   for (const leaseMs of [0, -1, NaN, Infinity]) {
     expect(() => new RedisJobBackend(redis, { leaseMs })).toThrow(RangeError);
   }
@@ -583,6 +583,9 @@ test('Redis backend validates leaseMs, stopTimeoutMs and concurrency', () => {
     expect(() => new RedisJobBackend(redis, { concurrency })).toThrow(
       RangeError,
     );
+  }
+  for (const idleMs of [0, -1, NaN, Infinity]) {
+    expect(() => new RedisJobBackend(redis, { idleMs })).toThrow(RangeError);
   }
 });
 
@@ -733,4 +736,258 @@ test('Redis worker start() waits for an in-progress stop() before restarting', a
   await task.delay();
   await vi.waitFor(() => expect(calls).toBe(2));
   await worker.stop();
+});
+
+describe('an idle Redis worker', () => {
+  const idle = new RedisJobBackend(redis, {
+    keyPrefix: prefix,
+    idleMs: 60_000,
+  });
+  const sleep = (ms: number) =>
+    new Promise((resolve) => setTimeout(resolve, ms));
+
+  async function startIdleWorker(queue: string) {
+    const worked = vi.fn();
+    const jobs = createJobs({ queues: [queue], backend: idle });
+    const task = jobs.job(async function task() {
+      worked();
+    });
+    const worker = idle.createWorker({ queues: [queue], jobs: [task] });
+    const evalSpy = vi.spyOn(redis, 'eval');
+    // Remembers the id of the wakeup connection, before it subscribes.
+    const duplicate = redis.duplicate.bind(redis);
+    let wakeupId: number | undefined;
+    const duplicateSpy = vi
+      .spyOn(redis, 'duplicate')
+      .mockImplementationOnce(() => {
+        const connection = duplicate();
+        const connect = connection.connect.bind(connection);
+        vi.spyOn(connection, 'connect').mockImplementationOnce(async () => {
+          await connect();
+          wakeupId = await connection.clientId();
+          return connection;
+        });
+        return connection;
+      });
+    await worker.start();
+    duplicateSpy.mockRestore();
+    const channel = `${prefix}${queue}:wakeup`;
+    await vi.waitFor(async () =>
+      expect((await redis.pubSubNumSub(channel))[channel]).toBe(1),
+    );
+    const killWakeups = () => redis.clientKill({ filter: 'ID', id: wakeupId! });
+    return { task, worked, worker, evalSpy, killWakeups };
+  }
+
+  test('does not poll, and wakes up when a job is added', async () => {
+    const { task, worked, worker, evalSpy } = await startIdleWorker(
+      `wakeup-${randomUUID()}`,
+    );
+    try {
+      await sleep(50);
+      const claims = evalSpy.mock.calls.length;
+      await sleep(500);
+      // Polling would claim about every 100 ms.
+      expect(evalSpy.mock.calls.length).toBe(claims);
+
+      await task.delay();
+      await vi.waitFor(() => expect(worked).toHaveBeenCalledOnce(), {
+        timeout: 1000,
+      });
+    } finally {
+      await worker.stop();
+      evalSpy.mockRestore();
+    }
+  });
+
+  test('waits for a scheduled job, and for a lease that ends', async () => {
+    const queue = `wakeup-${randomUUID()}`;
+    const { worked, worker, evalSpy } = await startIdleWorker(queue);
+    try {
+      const jobs = createJobs({ queues: [queue], backend: idle });
+      const later = jobs.job(
+        { at: new Date(Date.now() + 300) },
+        async function task() {},
+      );
+      await later.delay();
+      await sleep(150);
+      expect(worked).not.toHaveBeenCalled();
+      await vi.waitFor(() => expect(worked).toHaveBeenCalledOnce(), {
+        timeout: 1000,
+      });
+
+      // A job claimed by a worker that died: wait for its lease to end.
+      const payload = JSON.stringify({
+        jid: 'abandoned',
+        jobName: 'task',
+        args: [],
+        queue,
+        attempt: 0,
+      });
+      await redis.zAdd(`${prefix}${queue}:processing`, {
+        score: Date.now() + 300,
+        value: payload,
+      });
+      // Wake the worker up, so it sees the lease.
+      await redis.publish(`${prefix}${queue}:wakeup`, '');
+      await vi.waitFor(() => expect(worked).toHaveBeenCalledTimes(2), {
+        timeout: 1000,
+      });
+    } finally {
+      await worker.stop();
+      evalSpy.mockRestore();
+    }
+  });
+
+  test('looks for jobs it did not hear about while it reconnected', async () => {
+    const queue = `wakeup-${randomUUID()}`;
+    const { task, worked, worker, evalSpy, killWakeups } =
+      await startIdleWorker(queue);
+    const channel = `${prefix}${queue}:wakeup`;
+    try {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      const logError = vi.spyOn(getLogger('redis-jobs'), 'error');
+      // Added without a wakeup, so the worker does not hear about it.
+      await redis.zAdd(`${prefix}${queue}:ready`, {
+        score: 0,
+        value: JSON.stringify({
+          jid: 'silent',
+          jobName: 'task',
+          args: [],
+          queue,
+          attempt: 0,
+        }),
+      });
+      await sleep(200);
+      expect(worked).not.toHaveBeenCalled();
+
+      await killWakeups();
+      await vi.waitFor(() => expect(worked).toHaveBeenCalledOnce(), {
+        timeout: 2000,
+      });
+      expect(logError).toHaveBeenCalledWith(
+        expect.any(Error),
+        'redis job wakeup connection error',
+      );
+
+      // Subscribed again after the reconnect.
+      expect((await redis.pubSubNumSub(channel))[channel]).toBe(1);
+      await task.delay();
+      await vi.waitFor(() => expect(worked).toHaveBeenCalledTimes(2), {
+        timeout: 1000,
+      });
+    } finally {
+      await worker.stop();
+      evalSpy.mockRestore();
+    }
+  });
+
+  test('waits for the retry of a job that failed while it was idle', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const queue = `wakeup-${randomUUID()}`;
+    const concurrent = new RedisJobBackend(redis, {
+      keyPrefix: prefix,
+      idleMs: 60_000,
+      concurrency: 2,
+    });
+    const jobs = createJobs({ queues: [queue], backend: concurrent });
+    let calls = 0;
+    const flaky = jobs.job({ retry: 1 }, async function flaky() {
+      calls++;
+      if (calls === 1) {
+        await sleep(100);
+        throw new Error('try again');
+      }
+    });
+    await flaky.delay();
+    const worker = concurrent.createWorker({ queues: [queue], jobs: [flaky] });
+    try {
+      await worker.start();
+      // The retry is due after 1 second, long before the lease ends.
+      await vi.waitFor(() => expect(calls).toBe(2), { timeout: 2500 });
+    } finally {
+      await worker.stop();
+    }
+  });
+
+  test('polls when it cannot subscribe', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const logError = vi.spyOn(getLogger('redis-jobs'), 'error');
+    const duplicate = redis.duplicate.bind(redis);
+    const connections: ReturnType<typeof redis.duplicate>[] = [];
+    const duplicateSpy = vi.spyOn(redis, 'duplicate').mockImplementation(() => {
+      const connection = duplicate();
+      vi.spyOn(connection, 'connect').mockRejectedValue(
+        new Error('no connection'),
+      );
+      connections.push(connection);
+      return connection;
+    });
+    const queue = `wakeup-${randomUUID()}`;
+    const worked = vi.fn();
+    const jobs = createJobs({ queues: [queue], backend: idle });
+    const task = jobs.job(async function task() {
+      worked();
+    });
+    const worker = idle.createWorker({ queues: [queue], jobs: [task] });
+    try {
+      await worker.start();
+      await vi.waitFor(() =>
+        expect(logError).toHaveBeenCalledWith(
+          expect.any(Error),
+          'redis job worker polls, no wakeups',
+        ),
+      );
+      await redis.zAdd(`${prefix}${queue}:ready`, {
+        score: 0,
+        value: JSON.stringify({
+          jid: 'polled',
+          jobName: 'task',
+          args: [],
+          queue,
+          attempt: 0,
+        }),
+      });
+      await vi.waitFor(() => expect(worked).toHaveBeenCalledOnce(), {
+        timeout: 1000,
+      });
+    } finally {
+      await worker.stop();
+      duplicateSpy.mockRestore();
+    }
+    // Errors after stop() are not logged.
+    logError.mockClear();
+    connections[0].emit('error', new Error('late'));
+    expect(logError).not.toHaveBeenCalled();
+  });
+
+  test('ignores a connection that fails after stop()', async () => {
+    const logError = vi.spyOn(getLogger('redis-jobs'), 'error');
+    const duplicate = redis.duplicate.bind(redis);
+    const connectStarted = Promise.withResolvers<void>();
+    const failConnect = Promise.withResolvers<void>();
+    const duplicateSpy = vi.spyOn(redis, 'duplicate').mockImplementation(() => {
+      const connection = duplicate();
+      vi.spyOn(connection, 'connect').mockImplementation(async () => {
+        connectStarted.resolve();
+        await failConnect.promise;
+        throw new Error('too late');
+      });
+      return connection;
+    });
+    const worker = idle.createWorker({
+      queues: [`wakeup-${randomUUID()}`],
+      jobs: [],
+    });
+    try {
+      await worker.start();
+      await connectStarted.promise;
+      await worker.stop();
+      failConnect.resolve();
+      await sleep(10);
+      expect(logError).not.toHaveBeenCalled();
+    } finally {
+      duplicateSpy.mockRestore();
+    }
+  });
 });

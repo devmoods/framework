@@ -172,8 +172,16 @@ Redis worker processes one job at a time by default, retries failures with
 exponential backoff, and recovers jobs when a worker's reservation expires.
 Delivery is at least once, so handlers should tolerate duplicate execution. Jobs
 that exhaust their retries remain in the queue's `failed` sorted set. The Redis
-backend accepts an optional `keyPrefix`, `leaseMs`, `stopTimeoutMs` and
-`concurrency`; its default prefix is `REDIS_KEY_PREFIX` followed by `jobs:`.
+backend accepts an optional `keyPrefix`, `leaseMs`, `stopTimeoutMs`,
+`concurrency` and `idleMs`; its default prefix is `REDIS_KEY_PREFIX` followed by
+`jobs:`.
+
+An idle Redis worker does not poll. `enqueue()` publishes a wakeup on
+`<prefix><queue>:wakeup`, and the worker listens on its own connection
+(`redis.duplicate()`). Between wakeups it waits for the next scheduled job or
+lease, but at most `idleMs` (default 5 seconds), so jobs added without a wakeup
+are still found. While the wakeup connection is down, the worker polls every
+100 ms.
 
 Set `concurrency` to run more jobs at the same time in one worker, for example
 jobs that wait on email or HTTP:
