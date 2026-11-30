@@ -86,18 +86,32 @@ export function loadConfig<T extends Config>(
   source: Record<string, any> = process.env,
 ) {
   const out: any = {};
+  const errors: string[] = [];
+  const causes: unknown[] = [];
   for (const key of Object.keys(defs) as (keyof T)[]) {
     const d = defs[key];
     const envName = d.env ?? (key as string);
     const raw = source[envName];
 
-    let val: any;
     try {
-      val = d.parse(raw);
-    } catch (e: any) {
-      throw new Error(`Config ${String(key)} (${envName}): ${e.message}`);
+      out[key] = d.parse(raw);
+    } catch (e) {
+      // Don't add the raw value here (it may be a secret). Parsers decide
+      // what their own message contains.
+      const message = e instanceof Error ? e.message : String(e);
+      errors.push(`Config ${String(key)} (${envName}): ${message}`);
+      causes.push(e);
     }
-    out[key] = val;
+  }
+
+  if (errors.length === 1) {
+    throw new Error(errors[0], { cause: causes[0] });
+  }
+  if (errors.length > 1) {
+    throw new AggregateError(
+      causes,
+      `${errors.length} config variables are invalid:\n${errors.join('\n')}`,
+    );
   }
 
   _config = Object.freeze(out);
