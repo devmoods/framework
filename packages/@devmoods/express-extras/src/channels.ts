@@ -610,7 +610,8 @@ export function createEventStream<
   };
 
   // A backend gives a message to all its listeners in one go, so the streams
-  // share one parse, validate and stringify per message.
+  // share one parse, validate and stringify per message. Equal payloads in the
+  // same tick also share one result.
   let batch: Map<string, Promise<Decoded>> | undefined;
   const decode = (message: string) => {
     if (!batch) {
