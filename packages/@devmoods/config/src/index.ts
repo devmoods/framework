@@ -87,6 +87,7 @@ export function loadConfig<T extends Config>(
 ) {
   const out: any = {};
   const errors: string[] = [];
+  const causes: unknown[] = [];
   for (const key of Object.keys(defs) as (keyof T)[]) {
     const d = defs[key];
     const envName = d.env ?? (key as string);
@@ -95,17 +96,20 @@ export function loadConfig<T extends Config>(
     try {
       out[key] = d.parse(raw);
     } catch (e) {
-      // The raw value is left out on purpose: it may be a secret.
+      // Don't add the raw value here (it may be a secret). Parsers decide
+      // what their own message contains.
       const message = e instanceof Error ? e.message : String(e);
       errors.push(`Config ${String(key)} (${envName}): ${message}`);
+      causes.push(e);
     }
   }
 
   if (errors.length === 1) {
-    throw new Error(errors[0]);
+    throw new Error(errors[0], { cause: causes[0] });
   }
   if (errors.length > 1) {
-    throw new Error(
+    throw new AggregateError(
+      causes,
       `${errors.length} config variables are invalid:\n${errors.join('\n')}`,
     );
   }

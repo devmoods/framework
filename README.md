@@ -606,4 +606,4 @@ There are two complete apps:
 
 Put environment variables in `.env` at the application will automatically read those on startup. For test configuration in unit and integrations tests, use `.env.test`.
 
-`loadConfig()` checks every variable before it throws. When more than one is invalid, the error lists all of them, one per line (`Config KEY (ENV_NAME): message`). It does not add the raw value to the message.
+`loadConfig()` checks every variable before it throws. When more than one is invalid, it throws an `AggregateError` that lists all of them, one per line (`Config KEY (ENV_NAME): message`). `loadConfig()` does not add the raw value itself, but the message comes from the parser: the built-in `t.number`, `t.boolean` and `t.enum` include the bad value, so custom parsers for secrets should not.

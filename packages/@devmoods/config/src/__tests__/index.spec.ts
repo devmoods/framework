@@ -106,7 +106,12 @@ test('loadConfig reports all invalid variables in one error', () => {
     error = e;
   }
 
-  expect(error).toBeInstanceOf(Error);
+  expect(error).toBeInstanceOf(AggregateError);
+  expect((error as AggregateError).errors.map((e) => e.message)).toEqual([
+    'Expected number, got "invalid"',
+    'Expected boolean, got "maybe"',
+    'Expected one of strict, lax, none, got "invalid"',
+  ]);
   expect((error as Error).message).toEqual(
     [
       '3 config variables are invalid:',
@@ -116,6 +121,21 @@ test('loadConfig reports all invalid variables in one error', () => {
     ].join('\n'),
   );
   expect(() => config.PORT).toThrow('access before init');
+});
+
+test('loadConfig keeps the parser error as cause for one bad variable', () => {
+  let error: any;
+  try {
+    loadConfig(cfg, { PORT: 'invalid' });
+  } catch (e) {
+    error = e;
+  }
+  expect(error).not.toBeInstanceOf(AggregateError);
+  expect(error.message).toEqual(
+    'Config PORT (PORT): Expected number, got "invalid"',
+  );
+  expect(error.cause).toBeInstanceOf(Error);
+  expect(error.cause.message).toEqual('Expected number, got "invalid"');
 });
 
 test('loadConfig keeps the old config when it fails', () => {
