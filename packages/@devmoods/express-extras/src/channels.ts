@@ -572,6 +572,9 @@ export class PostgresEventStreamBackend implements EventStreamBackend {
   }
 }
 
+/** A message after parse and validate, or undefined if it was dropped. */
+type Decoded = { value: unknown; data: string } | undefined;
+
 export interface EventStreamOptions<Schema extends StandardSchemaV1> {
   schema: Schema;
   heartbeatInterval?: number;
@@ -582,6 +585,47 @@ export function createEventStream<
   Schema extends StandardSchemaV1,
 >(backend: EventStreamBackend, options: EventStreamOptions<Schema>) {
   const subscribers = new Set<() => void>();
+
+  const decodeMessage = async (message: string): Promise<Decoded> => {
+    let parsedMessage: unknown;
+    try {
+      parsedMessage = JSON.parse(message);
+    } catch (error: any) {
+      logger.error(error);
+      return undefined;
+    }
+    try {
+      const value = await standardValidate(options.schema, parsedMessage);
+      return { value, data: JSON.stringify(value) };
+    } catch (error: any) {
+      if (error instanceof ValidationError) {
+        logger.warn('event stream dropped invalid message', {
+          issues: error.issues,
+        });
+      } else {
+        logger.error(error);
+      }
+      return undefined;
+    }
+  };
+
+  // A backend gives a message to all its listeners in one go, so the streams
+  // share one parse, validate and stringify per message.
+  let batch: Map<string, Promise<Decoded>> | undefined;
+  const decode = (message: string) => {
+    if (!batch) {
+      batch = new Map();
+      queueMicrotask(() => {
+        batch = undefined;
+      });
+    }
+    let decoded = batch.get(message);
+    if (!decoded) {
+      decoded = decodeMessage(message);
+      batch.set(message, decoded);
+    }
+    return decoded;
+  };
 
   const sse = <const Path extends string>({
     channels,
@@ -686,14 +730,14 @@ export function createEventStream<
           return;
         }
 
-        const listener = (value: unknown) => {
+        const listener = ({ value, data }: NonNullable<Decoded>) => {
           try {
             withStore(() => {
               /* v8 ignore next -- @preserve */
               if (!res.writableEnded && !res.destroyed) {
                 const rawId = getIdFromMessage?.(value);
                 const id = rawId?.replace(/[\r\n]+/g, '');
-                const event = `${id ? `id: ${id}\n` : ''}event: data\ndata: ${JSON.stringify(value)}\n\n`;
+                const event = `${id ? `id: ${id}\n` : ''}event: data\ndata: ${data}\n\n`;
                 writeChunk(res, event, state);
               }
             });
@@ -712,28 +756,11 @@ export function createEventStream<
         // messages arriving during subscribe are never missed or written early.
         let pending = readyPromise;
         await subscriber.subscribe(_channels, (message) => {
+          const decoded = decode(message);
           pending = pending.then(async () => {
-            if (!headersWritten) {
-              return;
-            }
-            let parsedMessage: unknown;
-            try {
-              parsedMessage = JSON.parse(message);
-            } catch (error: any) {
-              logger.error(error);
-              return;
-            }
-
-            try {
-              listener(await standardValidate(options.schema, parsedMessage));
-            } catch (error: any) {
-              if (error instanceof ValidationError) {
-                logger.warn('event stream dropped invalid message', {
-                  issues: error.issues,
-                });
-              } else {
-                logger.error(error);
-              }
+            const result = await decoded;
+            if (headersWritten && result) {
+              listener(result);
             }
           });
         });
