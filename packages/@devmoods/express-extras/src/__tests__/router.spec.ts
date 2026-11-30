@@ -81,6 +81,21 @@ test('router', async () => {
     },
   );
 
+  router.patch(
+    '/products/:id',
+    {
+      response: productOutput,
+      request: productInput.partial(),
+    },
+    ({ params, body }) => {
+      assertType<Partial<typeof productInput.infer>>(body);
+
+      const product = { ...PRODUCTS.get(+params.id)!, ...body };
+      PRODUCTS.set(product.id, product);
+      return product;
+    },
+  );
+
   router.delete('/products/:id', {}, ({ params }) => {
     assertType<{ id: string }>(params);
 
@@ -117,6 +132,24 @@ test('router', async () => {
   ]);
 
   await expect(
+    client.patch('/products/1', { body: JSON.stringify({}) }),
+  ).resolves.toMatchResponse(200, { id: 1, name: 'test' });
+
+  await expect(
+    client.patch('/products/1', { body: JSON.stringify({ name: 'new' }) }),
+  ).resolves.toMatchResponse(200, { id: 1, name: 'new' });
+
+  await expect(
+    client.patch('/products/1', { body: JSON.stringify({ name: 1 }) }),
+  ).resolves.toMatchResponse(400, {
+    detail: 'Invalid Params',
+    reason: { body: { name: ['name must be a string (was a number)'] } },
+    status: 400,
+    title: 'Bad Request',
+    type: '/api/problems/bad-request',
+  });
+
+  await expect(
     client.put('/products/1/inspect?limit=10', {
       body: JSON.stringify({
         name: 'test',
@@ -146,6 +179,10 @@ test('router validates params for every method', async () => {
     method: 'put',
     id: params.id,
   }));
+  router.patch('/items/:id', { params: paramsSchema }, ({ params }) => ({
+    method: 'patch',
+    id: params.id,
+  }));
   router.delete('/items/:id', { params: paramsSchema }, ({ params }) => ({
     method: 'delete',
     id: params.id,
@@ -159,7 +196,7 @@ test('router validates params for every method', async () => {
 
   const client = await createTestClient(app);
 
-  for (const method of ['get', 'post', 'put', 'delete'] as const) {
+  for (const method of ['get', 'post', 'put', 'patch', 'delete'] as const) {
     await expect(client[method]('/items/x')).resolves.toMatchResponse(400, {
       detail: 'Invalid Params',
       reason: { params: { id: ['id must be at least length 4 (was 1)'] } },

@@ -105,6 +105,16 @@ export async function createTestClient(
   };
   put.intercept = fetch.intercept;
 
+  const patch: typeof fetch = async (url, opt) => {
+    return fetch(url, { method: 'PATCH', ...opt }).catch((e) => {
+      if (e instanceof HttpError) {
+        return e.response;
+      }
+      throw e;
+    });
+  };
+  patch.intercept = fetch.intercept;
+
   const delete_: typeof fetch = async (url, opt) => {
     return fetch(url, { method: 'DELETE', ...opt }).catch((e) => {
       if (e instanceof HttpError) {
@@ -142,6 +152,7 @@ export async function createTestClient(
     post,
     get,
     put,
+    patch,
     delete: delete_,
     close,
     [Symbol.asyncDispose]: async () => {
