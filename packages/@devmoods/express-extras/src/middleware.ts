@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import * as crypto from 'node:crypto';
 import {
   type IncomingMessage,
@@ -63,6 +64,21 @@ export interface BeforeMiddlewareOptions {
    */
   cookies?: boolean;
   /**
+   * Set an `aid` cookie with a random id on requests that have none, and put
+   * the id in the request context (`useAnonymousSession()`).
+   *
+   * Defaults to `cookies`.
+   */
+  anonymousCookie?: boolean;
+  /**
+   * Log an `http request` line at info level when a request starts. When
+   * false, the line is logged at debug level. The `http response` line is
+   * always logged.
+   *
+   * Defaults to `true`.
+   */
+  logRequestStart?: boolean;
+  /**
    * Enable helmet security headers
    *
    * https://github.com/helmetjs/helmet
@@ -113,6 +129,8 @@ export interface BeforeMiddleware extends RequestHandler {}
  */
 export function before({
   cookies = true,
+  anonymousCookie = cookies,
+  logRequestStart = true,
   helmet: useHelmet = true,
   json: useJson = true,
   csrf: useCsrf = false,
@@ -124,12 +142,12 @@ export function before({
   const middleware: BeforeMiddleware = compose(
     [
       withRequestContext(),
-      startRequestTimer(),
-      (cookies || useCsrf) && cookieParser(),
-      cookies && setAnonymousCookie(),
+      logResponse(),
+      (cookies || anonymousCookie || useCsrf) && cookieParser(),
+      anonymousCookie && setAnonymousCookie(),
       useCsrf && configureCsrf(useCsrf === true ? {} : useCsrf),
       auth && auth.middleware(false),
-      logRequestDuration(),
+      logRequest(logRequestStart ? 'info' : 'debug'),
       setCspNonce(),
       useHelmet &&
         helmet({
@@ -218,30 +236,64 @@ function getRouteLabel(req: Request): string {
 }
 
 /**
- * Start a timer as early as possible in the middleware chain so the
- * duration reported by `logRequestDuration` includes time spent in
- * upstream middlewares (cookie parsing, CSRF, auth, etc.).
+ * Start a timer as early as possible in the middleware chain, so the
+ * duration includes the time spent in the middlewares before the routes
+ * (cookie parsing, CSRF, auth, etc.).
+ *
+ * The `http response` line is logged on `close`, so it is also logged when
+ * a middleware after this one fails, or the client goes away first.
  */
-function startRequestTimer(): RequestHandler {
-  return function startRequestTimerMiddleware(req, res, next) {
+function logResponse(): RequestHandler {
+  return function logResponseMiddleware(req, res, next) {
     if (isLogFilteredPath(req)) {
       return next();
     }
-    setRequestContext(REQUEST_TIMER_KEY, startTimer());
+    const timer = startTimer();
+    setRequestContext(REQUEST_TIMER_KEY, timer);
+
+    // 'close' can come from the socket, so keep the request context for the
+    // log line.
+    res.once(
+      'close',
+      AsyncLocalStorage.bind(() => {
+        const duration = timer.getDuration();
+        const route = getRouteLabel(req);
+        const finished = res.writableFinished;
+        logger.info('http response', {
+          method: req.method,
+          url: req.originalUrl,
+          path: req.path,
+          route,
+          duration,
+          // Node's default 200 is not a response the client got
+          status: res.headersSent ? res.statusCode : undefined,
+          ...(finished ? {} : { aborted: true }),
+        });
+
+        // Not for responses cut off before the end, like event streams
+        if (finished) {
+          metrics.distribution('http_request_duration_seconds', duration, {
+            method: req.method,
+            route,
+            status: res.statusCode >= 400 ? 'error' : 'success',
+          });
+        }
+      }),
+    );
     next();
   };
 }
 
-function logRequestDuration(): RequestHandler {
-  return function logRequestDurationMiddleware(req, res, next) {
-    const timer = requestContext.getStore()?.get(REQUEST_TIMER_KEY) as
-      | ReturnType<typeof startTimer>
-      | undefined;
-    if (!timer) {
+/**
+ * Log the `http request` line. After auth, so the log context has the user.
+ */
+function logRequest(level: 'info' | 'debug'): RequestHandler {
+  return function logRequestMiddleware(req, res, next) {
+    if (!requestContext.getStore()?.has(REQUEST_TIMER_KEY)) {
       return next();
     }
 
-    logger.info('http request', {
+    logger[level]('http request', {
       method: req.method,
       url: req.originalUrl,
       path: req.path,
@@ -254,25 +306,6 @@ function logRequestDuration(): RequestHandler {
       referer: req.headers['referer'] ?? 'unknown',
       origin: req.headers['origin'] ?? 'unknown',
       /* v8 ignore end -- @preserve */
-    });
-
-    res.on('finish', () => {
-      const duration = timer.getDuration();
-      const route = getRouteLabel(req);
-      logger.info('http response', {
-        method: req.method,
-        url: req.originalUrl,
-        path: req.path,
-        route,
-        duration,
-        status: res.statusCode,
-      });
-
-      metrics.distribution('http_request_duration_seconds', duration, {
-        method: req.method,
-        route,
-        status: res.statusCode >= 400 ? 'error' : 'success',
-      });
     });
 
     next();
