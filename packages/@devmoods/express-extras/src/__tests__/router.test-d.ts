@@ -174,6 +174,10 @@ test('route() params are string | string[] unless typed', () => {
     expectTypeOf(req.params).toEqualTypeOf<{ id: string }>();
     return 200;
   });
+  route<unknown, {}, {}, 'userId' | 'id'>((req) => {
+    expectTypeOf(req.params).toEqualTypeOf<{ userId: string; id: string }>();
+    return 200;
+  });
   route<unknown, {}, {}, { id: string; path: string[] }>((req) => {
     expectTypeOf(req.params).toEqualTypeOf<{ id: string; path: string[] }>();
     return 200;

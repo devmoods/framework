@@ -374,7 +374,8 @@ type ResponseWrapper<TResponseBody extends AnyResponseBody> =
  */
 export type RouteParams<
   Params extends string | Record<string, string | string[]>,
-> = Params extends string
+  // [Params] so a union of keys ('a' | 'b') gives one record with both.
+> = [Params] extends [string]
   ? string extends Params
     ? Request['params']
     : Record<Params, string>
