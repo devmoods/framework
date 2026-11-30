@@ -279,3 +279,23 @@ test('runLuaScript() passes on other errors', async () => {
   expect(evalSpy).toHaveBeenCalledTimes(1);
   await redis.close();
 });
+
+test('closeRedis() stops its timer when close() rejects', async () => {
+  const redis = createRedis();
+  await redis.connect();
+  const clearTimeoutSpy = vi.spyOn(globalThis, 'clearTimeout');
+  vi.spyOn(redis, 'close').mockRejectedValueOnce(new Error('already closed'));
+
+  await expect(closeRedis(redis)).rejects.toThrow('already closed');
+  expect(clearTimeoutSpy).toHaveBeenCalled();
+  await redis.close();
+});
+
+test.each([-1, Number.NaN, Number.POSITIVE_INFINITY])(
+  'closeRedis() rejects timeoutMs %s',
+  async (timeoutMs) => {
+    await expect(closeRedis(createRedis(), { timeoutMs })).rejects.toThrow(
+      'timeoutMs must be a non-negative finite number',
+    );
+  },
+);

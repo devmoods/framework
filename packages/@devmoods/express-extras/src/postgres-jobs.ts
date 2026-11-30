@@ -58,10 +58,11 @@ export function postgresJobsTableSql({
   created_at timestamptz not null default now()
 );
 
--- Jobs to take, highest priority first.
-create index ${index('due')} on ${name} (queue, priority desc, run_at) where failed_at is null;
--- When an idle worker must look again: the next job that waits, or lease that ends.
+-- Jobs that wait. The first finds the next ones by priority when many are
+-- due, the second the due ones when many are scheduled for later.
+create index ${index('due')} on ${name} (queue, priority desc, run_at) where failed_at is null and locked_by is null;
 create index ${index('waiting')} on ${name} (queue, run_at) where failed_at is null and locked_by is null;
+-- Jobs that run, to find leases that ended.
 create index ${index('running')} on ${name} (queue, locked_until) where locked_by is not null;
 `;
 }
@@ -282,20 +283,43 @@ export class PostgresJobBackend implements JobBackend {
     return Number(result.rowCount);
   }
 
+  /**
+   * Takes up to `limit` due jobs, highest priority first. Jobs that wait and
+   * jobs whose lease ended are found apart, each with a bounded index scan,
+   * so many jobs scheduled for later do not make it slow. That also holds
+   * before PostgreSQL 18, which has no skip scan.
+   */
   private async claim(queues: string[], limit: number, lockId: string) {
     const result = await this.postgres.query<JobRow>(
-      `UPDATE ${this.table} AS job
-      SET locked_by = $3, locked_until = now() + $4::double precision * interval '1 millisecond'
-      FROM (
-        SELECT id FROM ${this.table}
-        WHERE queue = ANY($1::text[])
-          AND failed_at IS NULL
-          AND run_at <= now()
-          AND (locked_until IS NULL OR locked_until <= now())
-        ORDER BY priority DESC, run_at, id
+      `WITH candidates AS (
+        -- One queue at a time, so each can read its index in order.
+        (SELECT waiting.* FROM unnest($1::text[]) AS q (queue),
+          LATERAL (
+            SELECT id, priority, run_at FROM ${this.table}
+            WHERE queue = q.queue AND failed_at IS NULL
+              AND locked_by IS NULL AND run_at <= now()
+            ORDER BY priority DESC, run_at, id
+            LIMIT $2
+          ) AS waiting)
+        UNION ALL
+        (SELECT id, priority, run_at FROM ${this.table}
+          WHERE queue = ANY($1::text[]) AND locked_by IS NOT NULL
+            AND locked_until <= now()
+          ORDER BY priority DESC, run_at, id
+          LIMIT $2)
+      ), due AS (
+        -- Checked again on the newest row: another worker may have taken it.
+        SELECT job.id FROM ${this.table} AS job
+        JOIN candidates USING (id)
+        WHERE job.failed_at IS NULL AND job.run_at <= now()
+          AND (job.locked_until IS NULL OR job.locked_until <= now())
+        ORDER BY candidates.priority DESC, candidates.run_at, job.id
         LIMIT $2
-        FOR UPDATE SKIP LOCKED
-      ) AS due
+        FOR UPDATE OF job SKIP LOCKED
+      )
+      UPDATE ${this.table} AS job
+      SET locked_by = $3, locked_until = now() + $4::double precision * interval '1 millisecond'
+      FROM due
       WHERE job.id = due.id
       RETURNING job.id, job.queue, job.job_name, job.args,
         job.args IS NULL AS no_args, job.attempts, job.max_retries`,

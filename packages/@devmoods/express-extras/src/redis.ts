@@ -88,17 +88,28 @@ export async function closeRedis(
   client: RedisClient,
   { timeoutMs = 5000 }: { timeoutMs?: number } = {},
 ): Promise<boolean> {
+  if (!Number.isFinite(timeoutMs) || timeoutMs < 0) {
+    throw new RangeError('timeoutMs must be a non-negative finite number');
+  }
   if (!client.isOpen) {
     return true;
   }
   let timer: NodeJS.Timeout | undefined;
-  const closed = await Promise.race([
-    client.close().then(() => true),
-    new Promise<false>((resolve) => {
-      timer = setTimeout(() => resolve(false), timeoutMs);
-    }),
-  ]);
-  clearTimeout(timer);
+  let closed: boolean;
+  try {
+    closed = await Promise.race([
+      client.close().then(() => true),
+      new Promise<false>((resolve) => {
+        // A longer timer than this fires at once.
+        timer = setTimeout(
+          () => resolve(false),
+          Math.min(timeoutMs, 2 ** 31 - 1),
+        );
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
   if (!closed) {
     client.destroy();
   }

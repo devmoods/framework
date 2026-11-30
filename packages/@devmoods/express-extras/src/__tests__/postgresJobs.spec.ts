@@ -183,6 +183,23 @@ test('Postgres jobs run by priority, and a scheduled job when it is due', async 
   });
 });
 
+test('a Postgres worker takes the highest priority first, from all its queues', async () => {
+  const [first, second] = [newQueue(), newQueue()];
+  const backend = newBackend();
+  const jobs = createJobs({ queues: [first, second], backend });
+  const received: string[] = [];
+  const low = jobs.job(async function low() {
+    received.push('low');
+  });
+  const high = jobs.job({ queue: second, priority: 5 }, async function high() {
+    received.push('high');
+  });
+  await low.delay();
+  await high.delay();
+  await startWorker(backend, { queues: [first, second], jobs: [low, high] });
+  await vi.waitFor(() => expect(received).toEqual(['high', 'low']));
+});
+
 test('Postgres backend rejects a bad schedule, priority or retry count', async () => {
   const backend = newBackend();
   const job = { jid: randomUUID(), jobName: 'task', args: {}, queue: 'q' };
