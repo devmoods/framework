@@ -57,8 +57,8 @@ describe('req.ip with the default trust proxy', () => {
 
   afterAll(async () => {
     await app.stop();
-    // Never started, since only its handler is used. stop() still removes
-    // its signal handlers.
+    // Never started, since only its handler is used, so it added no signal
+    // handlers.
     await expect(trustsEdge.stop()).rejects.toThrow('Server is not running');
     expect(process.listenerCount('SIGTERM')).toEqual(sigtermListeners);
     expect(process.listenerCount('SIGINT')).toEqual(sigintListeners);
@@ -236,19 +236,103 @@ test('createExpressServer', async () => {
   await server.stop();
 });
 
-test('createExpressServer releases signal handlers when stopped', async () => {
-  const sigtermListeners = process.listenerCount('SIGTERM');
-  const sigintListeners = process.listenerCount('SIGINT');
-  const server = createExpressServer(express());
+describe('signal handlers', () => {
+  let sigtermListeners = 0;
+  let sigintListeners = 0;
 
-  expect(process.listenerCount('SIGTERM')).toEqual(sigtermListeners + 1);
-  expect(process.listenerCount('SIGINT')).toEqual(sigintListeners + 1);
+  beforeEach(() => {
+    sigtermListeners = process.listenerCount('SIGTERM');
+    sigintListeners = process.listenerCount('SIGINT');
+  });
 
-  await server.start();
-  await server.stop();
+  function expectAdded(count: number) {
+    expect(process.listenerCount('SIGTERM')).toEqual(sigtermListeners + count);
+    expect(process.listenerCount('SIGINT')).toEqual(sigintListeners + count);
+  }
 
-  expect(process.listenerCount('SIGTERM')).toEqual(sigtermListeners);
-  expect(process.listenerCount('SIGINT')).toEqual(sigintListeners);
+  test('are not added when the app is only created', () => {
+    impress();
+    createExpressServer(express());
+
+    expectAdded(0);
+  });
+
+  test('are added by start() and removed by stop()', async () => {
+    const server = createExpressServer(express());
+
+    await server.start();
+    expectAdded(1);
+
+    await server.stop();
+    expectAdded(0);
+
+    // A restart adds them again
+    await server.start();
+    expectAdded(1);
+
+    await server.stop();
+    expectAdded(0);
+  });
+
+  test('are added once when start() is called twice', async () => {
+    const onStart = vi.fn();
+    const server = createExpressServer(express(), { onStart });
+
+    await server.start();
+    // The server already listens, so this start() fails. It must not remove
+    // the handlers of the first one.
+    await expect(server.start()).rejects.toMatchObject({
+      code: 'ERR_SERVER_ALREADY_LISTEN',
+    });
+    expect(onStart).toHaveBeenCalledTimes(2);
+    expectAdded(1);
+
+    await server.stop();
+    expectAdded(0);
+  });
+
+  test('are added before onStart()', async () => {
+    const onStart = vi.fn(() => expectAdded(1));
+    const server = createExpressServer(express(), { onStart });
+
+    await server.start();
+    expect(onStart).toHaveBeenCalledOnce();
+
+    await server.stop();
+    expectAdded(0);
+  });
+
+  test('are removed when start() fails', async () => {
+    const server = createExpressServer(express(), {
+      onStart() {
+        throw new Error('onStart failed');
+      },
+    });
+
+    await expect(server.start()).rejects.toThrow('onStart failed');
+    expectAdded(0);
+  });
+
+  test('a signal during onStart() shuts down', async () => {
+    vi.spyOn(process, 'exit').mockImplementation((code) => {
+      return code as never;
+    });
+
+    const afterShutdown = vi.fn();
+    const server = createExpressServer(express(), {
+      afterShutdown,
+      async onStart() {
+        const onSignal = process.listeners('SIGTERM').at(-1)!;
+        await onSignal('SIGTERM');
+        throw new Error('onStart failed');
+      },
+    });
+
+    await expect(server.start()).rejects.toThrow('onStart failed');
+    expect(afterShutdown).toHaveBeenCalledOnce();
+    expect(process.exit).toHaveBeenCalledWith(0);
+    expectAdded(0);
+  });
 });
 
 test('createExpressServer preserves signal handlers during shutdown', async () => {
