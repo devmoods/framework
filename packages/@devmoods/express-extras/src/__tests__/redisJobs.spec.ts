@@ -910,34 +910,44 @@ describe('an idle Redis worker', () => {
     }
   });
 
-  test('polls when it cannot subscribe', async () => {
+  test('polls when it cannot subscribe, and tries again later', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const logError = vi.spyOn(getLogger('redis-jobs'), 'error');
+    const retrying = new RedisJobBackend(redis, {
+      keyPrefix: prefix,
+      idleMs: 300,
+    });
     const duplicate = redis.duplicate.bind(redis);
     const connections: ReturnType<typeof redis.duplicate>[] = [];
     const duplicateSpy = vi.spyOn(redis, 'duplicate').mockImplementation(() => {
       const connection = duplicate();
-      vi.spyOn(connection, 'connect').mockRejectedValue(
-        new Error('no connection'),
-      );
+      if (!connections.length) {
+        // For example an ACL without pub/sub.
+        vi.spyOn(connection, 'subscribe').mockRejectedValue(
+          new Error('NOPERM'),
+        );
+      }
       connections.push(connection);
       return connection;
     });
     const queue = `wakeup-${randomUUID()}`;
+    const channel = `${prefix}${queue}:wakeup`;
     const worked = vi.fn();
-    const jobs = createJobs({ queues: [queue], backend: idle });
+    const jobs = createJobs({ queues: [queue], backend: retrying });
     const task = jobs.job(async function task() {
       worked();
     });
-    const worker = idle.createWorker({ queues: [queue], jobs: [task] });
+    const worker = retrying.createWorker({ queues: [queue], jobs: [task] });
     try {
       await worker.start();
       await vi.waitFor(() =>
         expect(logError).toHaveBeenCalledWith(
           expect.any(Error),
-          'redis job worker polls, no wakeups',
+          'redis job worker polls, listens again later',
         ),
       );
+      // The connection that could not subscribe is closed.
+      expect(connections[0].isOpen).toBe(false);
       await redis.zAdd(`${prefix}${queue}:ready`, {
         score: 0,
         value: JSON.stringify({
@@ -951,6 +961,14 @@ describe('an idle Redis worker', () => {
       await vi.waitFor(() => expect(worked).toHaveBeenCalledOnce(), {
         timeout: 1000,
       });
+
+      // Listens again after `idleMs`.
+      await vi.waitFor(async () =>
+        expect((await redis.pubSubNumSub(channel))[channel]).toBe(1),
+      );
+      expect(connections).toHaveLength(2);
+      await task.delay();
+      await vi.waitFor(() => expect(worked).toHaveBeenCalledTimes(2));
     } finally {
       await worker.stop();
       duplicateSpy.mockRestore();
@@ -959,6 +977,63 @@ describe('an idle Redis worker', () => {
     logError.mockClear();
     connections[0].emit('error', new Error('late'));
     expect(logError).not.toHaveBeenCalled();
+  });
+
+  test('stop() cancels listening again later', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const logError = vi.spyOn(getLogger('redis-jobs'), 'error');
+    const retrying = new RedisJobBackend(redis, {
+      keyPrefix: prefix,
+      idleMs: 100,
+    });
+    const duplicate = redis.duplicate.bind(redis);
+    const duplicateSpy = vi.spyOn(redis, 'duplicate').mockImplementation(() => {
+      const connection = duplicate();
+      vi.spyOn(connection, 'subscribe').mockRejectedValue(new Error('NOPERM'));
+      return connection;
+    });
+    const worker = retrying.createWorker({
+      queues: [`wakeup-${randomUUID()}`],
+      jobs: [],
+    });
+    try {
+      await worker.start();
+      await vi.waitFor(() =>
+        expect(logError).toHaveBeenCalledWith(
+          expect.any(Error),
+          'redis job worker polls, listens again later',
+        ),
+      );
+      await worker.stop();
+      await sleep(200);
+      expect(duplicateSpy).toHaveBeenCalledOnce();
+    } finally {
+      duplicateSpy.mockRestore();
+    }
+  });
+
+  test('enqueue() stores the job when the wakeup fails', async () => {
+    const logError = vi.spyOn(getLogger('redis-jobs'), 'error');
+    const queue = `wakeup-${randomUUID()}`;
+    const publishSpy = vi
+      .spyOn(redis, 'publish')
+      .mockRejectedValueOnce(new Error('no wakeup'));
+    try {
+      await backend.enqueue({
+        jid: 'unheard',
+        jobName: 'task',
+        args: null,
+        queue,
+      });
+    } finally {
+      publishSpy.mockRestore();
+    }
+    expect(await redis.zCard(`${prefix}${queue}:ready`)).toBe(1);
+    expect(logError).toHaveBeenCalledWith(
+      expect.any(Error),
+      'could not wake up redis job workers',
+      { jobName: 'task', jobId: 'unheard' },
+    );
   });
 
   test('ignores a connection that fails after stop()', async () => {

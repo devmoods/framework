@@ -153,15 +153,23 @@ export class RedisJobBackend implements JobBackend {
     }
     const payload = JSON.stringify({ ...job, attempt: 0 });
     const scheduled = at > Date.now();
-    // Wakes idle workers, also for a scheduled job, so they wait for it.
-    await this.redis
-      .multi()
-      .zAdd(this.key(job.queue, scheduled ? 'scheduled' : 'ready'), {
+    // Wakes idle workers, also for a scheduled job, so they wait for it. Sent
+    // in the same tick, so it reaches Redis after the ZADD. Without the wakeup,
+    // a worker still finds the job within `idleMs`, so it does not fail here.
+    await Promise.all([
+      this.redis.zAdd(this.key(job.queue, scheduled ? 'scheduled' : 'ready'), {
         score: scheduled ? at : (job.priority ?? 0),
         value: payload,
-      })
-      .publish(this.key(job.queue, 'wakeup'), '')
-      .exec();
+      }),
+      this.redis
+        .publish(this.key(job.queue, 'wakeup'), '')
+        .catch((error: Error) =>
+          logger.error(error, 'could not wake up redis job workers', {
+            jobName: job.jobName,
+            jobId: job.jid,
+          }),
+        ),
+    ]);
   }
 
   /** Returns the claimed job, or when the next job is due (null: no jobs). */
@@ -230,6 +238,7 @@ export class RedisJobBackend implements JobBackend {
     // Hears about new jobs. While it does not listen, the worker polls.
     let wakeups: RedisClient | undefined;
     let listening = false;
+    let listenLater: NodeJS.Timeout | undefined;
     // Jobs were added or ended while the worker looked, so look again.
     let jobsChanged = false;
     const onJobsChanged = () => {
@@ -322,14 +331,19 @@ export class RedisJobBackend implements JobBackend {
             onReady();
           },
           (error: Error) => {
-            if (wakeups === connection) {
-              logger.error(error, 'redis job worker polls, no wakeups');
+            if (wakeups !== connection) {
+              return;
             }
+            // For example an ACL without pub/sub, or a command timeout.
+            logger.error(error, 'redis job worker polls, listens again later');
+            unlisten();
+            listenLater = setTimeout(listen, idleMs);
           },
         );
     };
 
     const unlisten = () => {
+      clearTimeout(listenLater);
       const connection = wakeups;
       wakeups = undefined;
       listening = false;
