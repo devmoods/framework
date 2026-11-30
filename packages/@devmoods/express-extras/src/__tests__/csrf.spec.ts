@@ -313,7 +313,12 @@ describe('before({ csrf }) protects all handlers after it', () => {
       const { app, handled } = createPlainApp({ csrf: true });
       const client = await createTestClient(app);
 
-      for (const send of [client.post, client.put, client.delete]) {
+      for (const send of [
+        client.post,
+        client.put,
+        client.patch,
+        client.delete,
+      ]) {
         const response = await send(path);
         await expect(response).toMatchResponse(403, missingCookie);
         expect(response.headers.get('content-security-policy')).toBeTruthy();
