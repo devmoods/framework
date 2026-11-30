@@ -17,6 +17,7 @@ import { getLogger } from './logger.js';
 import { type RedisClient } from './redis.js';
 
 const logger = getLogger('redis-jobs');
+// How often a worker looks for jobs while it cannot hear about new ones.
 const pollMs = 100;
 
 interface RedisJob extends JobSubmission {
@@ -25,6 +26,7 @@ interface RedisJob extends JobSubmission {
 
 // One atomic claim moves due or abandoned jobs to the ready set, then reserves
 // the highest priority job. A worker renews its reservation while it runs.
+// Without a job, it returns when the next scheduled job or lease is due.
 const claimScript = `
 for _, source in ipairs({KEYS[2], KEYS[3]}) do
   local due = redis.call('ZRANGEBYSCORE', source, '-inf', ARGV[1], 'LIMIT', 0, 100)
@@ -35,7 +37,16 @@ for _, source in ipairs({KEYS[2], KEYS[3]}) do
   end
 end
 local claimed = redis.call('ZPOPMAX', KEYS[1], 1)
-if #claimed == 0 then return nil end
+if #claimed == 0 then
+  local nextAt = nil
+  for _, source in ipairs({KEYS[2], KEYS[3]}) do
+    local first = redis.call('ZRANGE', source, 0, 0, 'WITHSCORES')
+    if #first > 0 and (nextAt == nil or tonumber(first[2]) < nextAt) then
+      nextAt = tonumber(first[2])
+    end
+  end
+  return nextAt
+end
 redis.call('ZADD', KEYS[3], ARGV[2], claimed[1])
 return claimed[1]
 `;
@@ -61,6 +72,13 @@ export interface RedisJobBackendOptions {
    * milliseconds. Does not limit the running job. Defaults to 5 seconds.
    */
   stopTimeoutMs?: number;
+  /**
+   * An idle worker waits for a new job, or for the next scheduled job or
+   * lease, but at most this long, in milliseconds. It covers jobs that were
+   * added without a wakeup, for example by an older version. Defaults to 5
+   * seconds.
+   */
+  idleMs?: number;
 }
 
 class NoAnswerError extends Error {
@@ -95,6 +113,12 @@ export class RedisJobBackend implements JobBackend {
     ) {
       throw new RangeError('concurrency must be a positive integer');
     }
+    if (
+      options.idleMs !== undefined &&
+      (!Number.isFinite(options.idleMs) || options.idleMs <= 0)
+    ) {
+      throw new RangeError('idleMs must be a positive finite number');
+    }
     this.redis = redis;
     this.options = options;
   }
@@ -112,6 +136,10 @@ export class RedisJobBackend implements JobBackend {
     return Math.min(this.options.stopTimeoutMs ?? 5000, 2 ** 31 - 1);
   }
 
+  private get idleMs() {
+    return Math.min(this.options.idleMs ?? 5000, 2 ** 31 - 1);
+  }
+
   async enqueue(job: JobSubmission) {
     const at = job.at == null ? Date.now() : new Date(job.at).getTime();
     if (!Number.isFinite(at)) {
@@ -125,18 +153,29 @@ export class RedisJobBackend implements JobBackend {
     }
     const payload = JSON.stringify({ ...job, attempt: 0 });
     const scheduled = at > Date.now();
-    await this.redis.zAdd(
-      this.key(job.queue, scheduled ? 'scheduled' : 'ready'),
-      {
+    // Wakes idle workers, also for a scheduled job, so they wait for it. Sent
+    // in the same tick, so it reaches Redis after the ZADD. Without the wakeup,
+    // a worker still finds the job within `idleMs`, so it does not fail here.
+    await Promise.all([
+      this.redis.zAdd(this.key(job.queue, scheduled ? 'scheduled' : 'ready'), {
         score: scheduled ? at : (job.priority ?? 0),
         value: payload,
-      },
-    );
+      }),
+      this.redis
+        .publish(this.key(job.queue, 'wakeup'), '')
+        .catch((error: Error) =>
+          logger.error(error, 'could not wake up redis job workers', {
+            jobName: job.jobName,
+            jobId: job.jid,
+          }),
+        ),
+    ]);
   }
 
+  /** Returns the claimed job, or when the next job is due (null: no jobs). */
   private async claim(
     queue: string,
-  ): Promise<{ job: RedisJob; raw: string } | null> {
+  ): Promise<{ job: RedisJob; raw: string } | number | null> {
     const now = Date.now();
     const value = await this.redis.eval(claimScript, {
       keys: [
@@ -146,8 +185,8 @@ export class RedisJobBackend implements JobBackend {
       ],
       arguments: [String(now), String(now + this.leaseMs)],
     });
-    if (value == null) {
-      return null;
+    if (value == null || typeof value === 'number') {
+      return value;
     }
     const raw = String(value);
     return { job: JSON.parse(raw) as RedisJob, raw };
@@ -194,7 +233,21 @@ export class RedisJobBackend implements JobBackend {
     let queueIndex = 0;
     const onStop = new Set<() => void>();
     const concurrency = this.options.concurrency ?? 1;
+    const idleMs = this.idleMs;
     const inFlight = new Set<Promise<void>>();
+    // Hears about new jobs. While it does not listen, the worker polls.
+    let wakeups: RedisClient | undefined;
+    let listening = false;
+    let listenLater: NodeJS.Timeout | undefined;
+    // Doubles on each failed SUBSCRIBE, so a lasting failure does not log often.
+    let listenDelay = idleMs;
+    const maxListenDelay = Math.max(idleMs, 60_000);
+    // Jobs were added or ended while the worker looked, so look again.
+    let jobsChanged = false;
+    const onJobsChanged = () => {
+      jobsChanged = true;
+      wake?.();
+    };
 
     // Redis can be connected without answering, so a worker that stops gives up
     // on the answer. The command can still happen in Redis. A claimed job is
@@ -250,10 +303,62 @@ export class RedisJobBackend implements JobBackend {
       }
     };
 
-    // Waits for the poll interval, or for `until` when it is given.
-    const wait = (until?: Promise<unknown>) =>
+    const listen = () => {
+      const connection = this.redis.duplicate();
+      wakeups = connection;
+      // Stays attached after stop(), so a late error is never unhandled.
+      connection.on('error', (error: Error) => {
+        if (wakeups === connection) {
+          listening = false;
+          logger.error(error, 'redis job wakeup connection error');
+        }
+      });
+      // Ready again after a reconnect, also subscribed again. Jobs added in
+      // between were not heard, so look for them.
+      const onReady = () => {
+        listening = wakeups === connection;
+        onJobsChanged();
+      };
+      connection
+        .connect()
+        .then(() =>
+          connection.subscribe(
+            queues.map((queue) => this.key(queue, 'wakeup')),
+            onJobsChanged,
+          ),
+        )
+        .then(
+          () => {
+            listenDelay = idleMs;
+            connection.on('ready', onReady);
+            // Jobs added before SUBSCRIBE were not heard either.
+            onReady();
+          },
+          (error: Error) => {
+            if (wakeups !== connection) {
+              return;
+            }
+            // For example an ACL without pub/sub, or a command timeout.
+            logger.error(error, 'redis job worker polls, listens again later');
+            unlisten();
+            listenLater = setTimeout(listen, listenDelay);
+            listenDelay = Math.min(listenDelay * 2, maxListenDelay);
+          },
+        );
+    };
+
+    const unlisten = () => {
+      clearTimeout(listenLater);
+      const connection = wakeups;
+      wakeups = undefined;
+      listening = false;
+      connection?.destroy();
+    };
+
+    // Waits for `ms` or until a job is added, or for `until` when it is given.
+    const wait = (ms: number, until?: Promise<unknown>) =>
       new Promise<void>((resolve) => {
-        const timer = until ? undefined : setTimeout(resolve, pollMs);
+        const timer = until ? undefined : setTimeout(resolve, ms);
         wake = () => {
           clearTimeout(timer);
           resolve();
@@ -266,7 +371,11 @@ export class RedisJobBackend implements JobBackend {
         .catch((error: unknown) => {
           logger.error(error as Error, 'redis job worker error');
         })
-        .finally(() => inFlight.delete(job));
+        .finally(() => {
+          inFlight.delete(job);
+          // A failed job is scheduled again, maybe before the next wakeup.
+          onJobsChanged();
+        });
       inFlight.add(job);
     };
 
@@ -330,32 +439,41 @@ export class RedisJobBackend implements JobBackend {
         }
         running = true;
         logger.info('redis job worker started', { queues });
+        listen();
         const runId = ++loopId;
         loop = (async () => {
           try {
             while (running) {
               if (inFlight.size >= concurrency) {
-                await wait(Promise.race(inFlight));
+                await wait(0, Promise.race(inFlight));
                 continue;
               }
               try {
+                jobsChanged = false;
                 let found = false;
+                let nextAt = Infinity;
                 for (let i = 0; i < queues.length && running; i++) {
                   const queue = queues[queueIndex++ % queues.length];
                   const claimed = await claim(queue);
-                  if (claimed) {
+                  if (typeof claimed === 'number') {
+                    nextAt = Math.min(nextAt, claimed);
+                  } else if (claimed) {
                     found = true;
                     run(claimed);
                     break;
                   }
                 }
-                if (!found && running) {
-                  await wait();
+                if (!found && running && !jobsChanged) {
+                  // +1: the job is due when its score is at most now.
+                  const dueMs = nextAt - Date.now() + 1;
+                  await wait(
+                    Math.max(0, Math.min(listening ? idleMs : pollMs, dueMs)),
+                  );
                 }
               } catch (error) {
                 logger.error(error as Error, 'redis job worker error');
                 if (running) {
-                  await wait();
+                  await wait(pollMs);
                 }
               }
             }
@@ -370,6 +488,7 @@ export class RedisJobBackend implements JobBackend {
       },
       async stop() {
         running = false;
+        unlisten();
         wake?.();
         onStop.forEach((giveUpLater) => giveUpLater());
         onStop.clear();
