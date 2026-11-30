@@ -605,3 +605,5 @@ There are two complete apps:
 ## Configure
 
 Put environment variables in `.env` at the application will automatically read those on startup. For test configuration in unit and integrations tests, use `.env.test`.
+
+`loadConfig()` checks every variable before it throws. When more than one is invalid, the error lists all of them, one per line (`Config KEY (ENV_NAME): message`). It does not add the raw value to the message.

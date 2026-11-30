@@ -94,6 +94,67 @@ test('resetConfig', () => {
   expect(config.AUTH_COOKIE_SAME_SITE).toEqual('lax');
 });
 
+test('loadConfig reports all invalid variables in one error', () => {
+  let error: unknown;
+  try {
+    loadConfig(cfg, {
+      PORT: 'invalid',
+      HAS_FEATURE_A: 'maybe',
+      AUTH_COOKIE_SAME_SITE: 'invalid',
+    });
+  } catch (e) {
+    error = e;
+  }
+
+  expect(error).toBeInstanceOf(Error);
+  expect((error as Error).message).toEqual(
+    [
+      '3 config variables are invalid:',
+      'Config PORT (PORT): Expected number, got "invalid"',
+      'Config HAS_FEATURE_A (HAS_FEATURE_A): Expected boolean, got "maybe"',
+      'Config AUTH_COOKIE_SAME_SITE (AUTH_COOKIE_SAME_SITE): Expected one of strict, lax, none, got "invalid"',
+    ].join('\n'),
+  );
+  expect(() => config.PORT).toThrow('access before init');
+});
+
+test('loadConfig keeps the old config when it fails', () => {
+  loadConfig(cfg, { PORT: '4000' });
+  expect(() => loadConfig(cfg, { PORT: 'invalid', NUMBER: 'x' })).toThrow(
+    '2 config variables are invalid',
+  );
+  expect(config.PORT).toEqual(4000);
+});
+
+test('loadConfig uses env names and leaves out the raw value', () => {
+  const defs = define<{ SECRET: string; OTHER: string }>({
+    SECRET: {
+      env: 'MY_SECRET',
+      parse: () => {
+        throw new Error('Too short');
+      },
+    },
+    OTHER: {
+      parse: () => {
+        throw 'not an Error';
+      },
+    },
+  });
+
+  expect(() =>
+    loadConfig(defs as any, { MY_SECRET: 'hunter2', OTHER: 'x' }),
+  ).toThrow(
+    [
+      '2 config variables are invalid:',
+      'Config SECRET (MY_SECRET): Too short',
+      'Config OTHER (OTHER): not an Error',
+    ].join('\n'),
+  );
+  expect(() =>
+    loadConfig(defs as any, { MY_SECRET: 'hunter2', OTHER: 'x' }),
+  ).not.toThrow('hunter2');
+});
+
 test('proxy behaviour', () => {
   expect('NODE_ENV' in config).toEqual(false);
   expect(Object.getOwnPropertyDescriptor(config, 'NODE_ENV')).toEqual(
