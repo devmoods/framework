@@ -177,6 +177,26 @@ test('a missing handler gives the Express error', () => {
   );
 });
 
+test('parseRoutes() finds routers from another copy of the package', () => {
+  // Another copy has its own TypedRouter class, but the same Symbol.for() key.
+  const key = Symbol.for('@devmoods/express-extras/routes');
+  const other = createRouter();
+  other.get('/other', {}, () => 200);
+  const otherRouter = express.Router();
+  Object.defineProperty(otherRouter, key, { value: (other as any)[key] });
+
+  const app = express();
+  const api = createRouter();
+  api.use('/x', otherRouter);
+  mount(app, '/api', api);
+  mount(app, '/y', otherRouter);
+
+  expect(parseRoutes(app).map((r) => r.path)).toEqual([
+    '/api/x/other',
+    '/y/other',
+  ]);
+});
+
 test('parseRoutes() mounted without a path', () => {
   const app = express();
   const api = createRouter();
