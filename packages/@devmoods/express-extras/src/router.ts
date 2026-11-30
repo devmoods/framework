@@ -32,14 +32,73 @@ type Prettify<T> = {
 
 type ParamEntry<Param extends string> = Param extends `${infer P}?`
   ? { [K in P]?: string }
-  : { [K in Param]: string };
+  : Param extends `"${infer P}"`
+    ? { [K in P]: string }
+    : { [K in Param]: string };
 
-export type ExtractParams<Path extends string> = Prettify<
+type ExtractNamedParams<Path extends string> =
   Path extends `${string}:${infer Param}/${infer Rest}`
-    ? ParamEntry<Param> & ExtractParams<`/${Rest}`>
+    ? ParamEntry<Param> & ExtractNamedParams<`/${Rest}`>
     : Path extends `${string}:${infer Param}`
       ? ParamEntry<Param>
-      : {}
+      : {};
+
+// The name of a wildcard ends at a . or -, as in /*path.js.
+type WildcardName<Name extends string> = Name extends `${infer N}.${string}`
+  ? WildcardName<N>
+  : Name extends `${infer N}-${string}`
+    ? WildcardName<N>
+    : Name;
+
+// *name of Express 5. Its value is the list of path segments. A * with no
+// name after it, like /*.js or :name(.*) in Express 4, is no param.
+type WildcardEntry<Name extends string> =
+  WildcardName<Name> extends
+    | ''
+    | `${'(' | ')' | '*' | '?' | ':' | '"'}${string}`
+    ? {}
+    : { [K in WildcardName<Name>]: string[] };
+
+type ExtractWildcards<Path extends string> =
+  Path extends `${string}*${infer Name}/${infer Rest}`
+    ? WildcardEntry<Name> & ExtractWildcards<`/${Rest}`>
+    : Path extends `${string}*${infer Name}`
+      ? WildcardEntry<Name>
+      : {};
+
+type RemoveBraces<Path extends string> = Path extends `${infer A}{${infer B}`
+  ? RemoveBraces<`${A}${B}`>
+  : Path extends `${infer A}}${infer B}`
+    ? RemoveBraces<`${A}${B}`>
+    : Path;
+
+// An escaped character, like \* or \:, is just text. The special ones are
+// left out, so they are not read as params.
+type RemoveEscapes<Path extends string> =
+  Path extends `${infer A}\\${infer Escaped}${infer B}`
+    ? `${A}${Escaped extends ':' | '*' | '{' | '}' ? '' : Escaped}${RemoveEscapes<B>}`
+    : Path;
+
+type ExtractPlainParams<Path extends string> = ExtractNamedParams<
+  RemoveBraces<Path>
+> &
+  ExtractWildcards<RemoveBraces<Path>>;
+
+/**
+ * The params in the {optional} parts of Express 5 paths are optional.
+ * Exported, so TypeScript can name it in the types it writes for apps,
+ * instead of writing out the whole recursive type.
+ */
+export type ExtractGroupedParams<Path extends string> =
+  Path extends `${infer Before}{${infer Group}}${infer After}`
+    ? ExtractPlainParams<Before> &
+        Partial<ExtractPlainParams<Group>> &
+        ExtractGroupedParams<After>
+    : ExtractPlainParams<Path>;
+
+export type ExtractParams<Path extends string> = Prettify<
+  // Escapes first, so an escaped brace is not read as a group
+  ExtractGroupedParams<RemoveEscapes<Path>>
 >;
 
 export type TypedRequestHandler<

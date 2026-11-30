@@ -10,6 +10,7 @@ import {
   type SqlStatement,
   staticMiddleware,
   createRouter,
+  route,
 } from '@devmoods/express-extras';
 import { type } from 'arktype';
 
@@ -385,17 +386,23 @@ export function createAdminRouter({
     ),
   );
 
-  router.get('*', {}, async (req, res) => {
-    const content = await fs.readFile(indexHtml, 'utf-8');
-    const title = escapeHtml(uiOptions.title ?? 'Posterboi');
-    return content
-      .replace(
-        /{{ csrf_token }}/g,
-        generateCsrfToken(req as any, res, { replaceInvalid: true }),
-      )
-      .replace(/{{ basename }}/g, escapeHtml(clientBasename))
-      .replace(/{{ title }}/g, title);
-  });
+  // Every other GET gets the client. Not router.get('*'): Express 5 needs a
+  // named wildcard there, and Express 4 does not know that syntax.
+  router.use(
+    (req, res, next) =>
+      req.method === 'GET' || req.method === 'HEAD' ? next() : next('router'),
+    route(async (req, res) => {
+      const content = await fs.readFile(indexHtml, 'utf-8');
+      const title = escapeHtml(uiOptions.title ?? 'Posterboi');
+      return content
+        .replace(
+          /{{ csrf_token }}/g,
+          generateCsrfToken(req as any, res, { replaceInvalid: true }),
+        )
+        .replace(/{{ basename }}/g, escapeHtml(clientBasename))
+        .replace(/{{ title }}/g, title);
+    }),
+  );
 
   return router.getRouter();
 }

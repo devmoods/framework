@@ -30,7 +30,10 @@ export function parseRoutes(source: RouteSource) {
   return getRoutes(source).map(({ method, path, metadata }) => ({
     method: method.toUpperCase(),
     path,
-    params: buildPathParamsSchema(getPathParams(path), metadata.paramsSchema),
+    params: buildPathParamsSchema(
+      getPathParams(parsePath(path)),
+      metadata.paramsSchema,
+    ),
     query: metadata.querySchema ?? null,
     body: metadata.bodySchema ?? null,
     response: metadata.responseSchema ?? null,
@@ -43,14 +46,96 @@ interface PathParam {
   required: boolean;
 }
 
-// :name, :name(regex) and :name? in an Express path.
-const pathParamPattern = /:(\w+)(?:\((?:\\.|[^)])*\))?(\?)?/g;
+type PathToken =
+  | { type: 'text'; value: string }
+  | { type: 'param'; name: string }
+  | { type: 'group'; tokens: PathToken[] };
 
-const getPathParams = (path: string): PathParam[] =>
-  [...path.matchAll(pathParamPattern)].map(([, name, optional]) => ({
-    name,
-    required: !optional,
-  }));
+// :name, :"name" and the *name wildcard of Express 5.
+const paramNamePattern = /[:*](?:"([^"]*)"|([\w$]+))/y;
+
+/**
+ * Reads the params and optional parts of a path, in the syntax of both
+ * Express 4 (:name? and :name(regex)) and Express 5 ({/:name}, *name and
+ * :"name"). Optional parts are groups.
+ */
+function parsePath(path: string): PathToken[] {
+  let index = 0;
+
+  const parse = (inGroup: boolean): PathToken[] => {
+    const tokens: PathToken[] = [];
+    let text = '';
+    const flush = () => {
+      if (text) {
+        tokens.push({ type: 'text', value: text });
+        text = '';
+      }
+    };
+
+    while (index < path.length) {
+      const char = path[index];
+      if (char === '\\') {
+        text += path.slice(index + 1, index + 2);
+        index += 2;
+        continue;
+      }
+      if (char === '{') {
+        index++;
+        flush();
+        tokens.push({ type: 'group', tokens: parse(true) });
+        continue;
+      }
+      if (char === '}' && inGroup) {
+        index++;
+        break;
+      }
+      paramNamePattern.lastIndex = index;
+      const match = paramNamePattern.exec(path);
+      if (!match) {
+        text += char;
+        index++;
+        continue;
+      }
+      index = paramNamePattern.lastIndex;
+      const param: PathToken = { type: 'param', name: match[1] ?? match[2] };
+      if (char === ':' && path[index] === '(') {
+        // The (regex) of Express 4, up to the first ) that is not escaped.
+        const end = /(?:\\.|[^)])*\)?/y;
+        end.lastIndex = index + 1;
+        end.exec(path);
+        index = end.lastIndex;
+      }
+      if (char === ':' && path[index] === '?') {
+        // :name? of Express 4. The / or . in front is optional too.
+        index++;
+        const prefix = /[/.]$/.test(text) ? text.slice(-1) : '';
+        text = text.slice(0, text.length - prefix.length);
+        flush();
+        tokens.push({
+          type: 'group',
+          tokens: prefix ? [{ type: 'text', value: prefix }, param] : [param],
+        });
+        continue;
+      }
+      flush();
+      tokens.push(param);
+    }
+
+    flush();
+    return tokens;
+  };
+
+  return parse(false);
+}
+
+const getPathParams = (tokens: PathToken[], required = true): PathParam[] =>
+  tokens.flatMap((token) =>
+    token.type === 'param'
+      ? [{ name: token.name, required }]
+      : token.type === 'group'
+        ? getPathParams(token.tokens, false)
+        : [],
+  );
 
 const buildPathParamsSchema = (
   pathParams: PathParam[],
@@ -165,47 +250,34 @@ interface OpenAPIPathVariant {
   parameterNames: Set<string>;
 }
 
-const expressPathParameterPattern =
-  /([/.])?:([A-Za-z0-9_]+)(?:\((?:\\.|[^)])*\))?(\?)?/g;
-
-const expandOpenAPIPaths = (path: string): OpenAPIPathVariant[] => {
-  let variants: OpenAPIPathVariant[] = [
-    { path: '', parameterNames: new Set() },
-  ];
-  let previousIndex = 0;
-
-  for (const match of path.matchAll(expressPathParameterPattern)) {
-    const [token, prefix = '', name, optional] = match;
-    const literal = path.slice(previousIndex, match.index);
-
-    variants = variants.flatMap((variant) => {
-      const basePath = variant.path + literal;
-      if (optional) {
-        return [
-          { path: basePath, parameterNames: new Set(variant.parameterNames) },
-          {
-            path: `${basePath}${prefix}{${name}}`,
-            parameterNames: new Set([...variant.parameterNames, name]),
-          },
-        ];
+// One path for each way the optional parts can be left out or not.
+const expandOpenAPIPaths = (tokens: PathToken[]): OpenAPIPathVariant[] =>
+  tokens.reduce<OpenAPIPathVariant[]>(
+    (variants, token) => {
+      if (token.type === 'group') {
+        const parts = expandOpenAPIPaths(token.tokens);
+        return variants.flatMap((variant) => [
+          variant,
+          ...parts.map((part) => ({
+            path: variant.path + part.path,
+            parameterNames: new Set([
+              ...variant.parameterNames,
+              ...part.parameterNames,
+            ]),
+          })),
+        ]);
       }
-
-      return [
-        {
-          path: `${basePath}${prefix}{${name}}`,
-          parameterNames: new Set([...variant.parameterNames, name]),
-        },
-      ];
-    });
-    previousIndex = match.index + token.length;
-  }
-
-  const suffix = path.slice(previousIndex);
-  return variants.map((variant) => ({
-    ...variant,
-    path: variant.path + suffix,
-  }));
-};
+      return variants.map((variant) =>
+        token.type === 'param'
+          ? {
+              path: `${variant.path}{${token.name}}`,
+              parameterNames: new Set([...variant.parameterNames, token.name]),
+            }
+          : { ...variant, path: variant.path + token.value },
+      );
+    },
+    [{ path: '', parameterNames: new Set() }],
+  );
 
 const OPENAPI_METHODS = new Set([
   'get',
@@ -251,7 +323,7 @@ export function toOpenAPISpec(
       allTags.add(tag);
     }
 
-    const pathVariants = expandOpenAPIPaths(path);
+    const pathVariants = expandOpenAPIPaths(parsePath(path));
 
     const queryParameters: any[] = [];
 

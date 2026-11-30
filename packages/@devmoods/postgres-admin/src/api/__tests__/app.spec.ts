@@ -231,3 +231,24 @@ test('the page replaces an invalid CSRF cookie and keeps a valid one', async () 
   expect(page.token).not.toEqual(token);
   await expect(post(page.token)).resolves.toMatchResponse(201);
 });
+
+test('every other GET gets the page, other methods do not', async () => {
+  const app = impress();
+  app.use(before());
+  app.use('/admin', admin({ indexHtml: path.resolve('./_index.html') }));
+  app.post(
+    '/admin/tables/users',
+    route(() => [201, {}]),
+  );
+  app.use(after());
+  app.use(errorHandler());
+
+  const client = await createTestClient(app);
+  const response = await client.get('/admin/tables/users');
+  expect(response.status).toEqual(200);
+  expect(await response.text()).toContain('name="csrf-token"');
+  // Not taken by the page, so the next handler gets it
+  await expect(client.post('/admin/tables/users')).resolves.toMatchResponse(
+    201,
+  );
+});

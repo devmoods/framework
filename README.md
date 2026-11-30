@@ -2,9 +2,14 @@
 
 > Express evolved: Type-safe routing, elegant transactions, and production-ready patterns for modern Node.js
 
-## ⚠️ Express v5 ⚠️
+## Express 4 and 5
 
-This library does not support Express v5 yet. The `routes` management command and the OpenAPI spec no longer read the internals of the Express router (see [Routes and OpenAPI](#routes-and-openapi)), so they are ready for it, but other parts are not yet.
+Works with both Express 4 and Express 5. Some things to know when you move to 5:
+
+- Paths have a new syntax. `/:id?` is `{/:id}`, and `*` is a named wildcard like `/*path`. Use paths that work on both while you move, for example `['/health', '/health/:type']`, or a middleware in place of `app.get('*')`. The types of `createRouter()` routes, the `routes` command and the OpenAPI spec read both syntaxes.
+- `req.query` can not be set in Express 5. The validation of `createRouter()` routes, `validateQuery()` and the like still give the handler the parsed values.
+- Express 5 leaves `req.body` `undefined` when no body parser took the request. After `before()` it is `{}`, as in Express 4.
+- `res.sendFile()` with a full path does not send files from a folder whose name starts with a dot in Express 5. Pass the folder as `root`.
 
 ## Get ready
 
@@ -226,7 +231,7 @@ api.use('/users', usersRouter.getRouter());
 api.use('/docs', createDocsRouter(app, { version: 1 }));
 ```
 
-The OpenAPI spec has the routes with paths under `/api/`. You can also pass a single `TypedRouter` in place of the app; the paths are then relative to it.
+The OpenAPI spec has the routes with paths under `/api/`. Optional parts of a path (`/:id?` in Express 4, `{/:id}` in Express 5) give one OpenAPI path with and one without them. You can also pass a single `TypedRouter` in place of the app; the paths are then relative to it.
 
 **Migration:** the routes were read from `app._router.stack`, which Express 5 does not have. Replace `app.use(path, router.getRouter())` with `mount(app, path, router)`. If `mount()` is never called on the app, the functions above throw. Routers mounted with `app.use(path, router.getRouter())` are not found, even when other routers use `mount()`. Routes added straight on the app (`app.get()`), and routes of plain `express.Router()`s, are no longer listed by the `routes` command, and they leave the OpenAPI spec and the types generated from it. Move API routes with `validateBody()` and the like to a `createRouter()` router to keep them in the spec.
 

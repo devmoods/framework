@@ -166,6 +166,7 @@ export function before({
       useCsrf && enforceCsrf(),
       useJson && jsonParser(),
       useUrlencoded && urlencodedParser({ extended: true }),
+      (useJson || useUrlencoded) && defaultBody(),
       analyticsProxy(),
     ].filter(Boolean) as Middleware<any, any>[],
   );
@@ -175,6 +176,15 @@ export function before({
   });
 
   return middleware;
+}
+
+// Express 4 sets req.body to {} when no body parser matched the request,
+// Express 5 leaves it undefined. Keep {} on both, so handlers can read it.
+function defaultBody(): RequestHandler {
+  return (req, res, next) => {
+    req.body ??= {};
+    next();
+  };
 }
 
 const REQUEST_TIMER_KEY = 'request-timer';

@@ -70,6 +70,8 @@ test.each([true, false])('createSsrMiddleware(%s)', async (shouldRedirect) => {
 
   if (shouldRedirect) {
     expect(response.status).toEqual(302);
+    // The app gave no Location
+    expect(response.headers.get('location')).toBeNull();
   } else {
     expect(response.status).toEqual(200);
     expect(response.headers.get('content-type')).toEqual(
