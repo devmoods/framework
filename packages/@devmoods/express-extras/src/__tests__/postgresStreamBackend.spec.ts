@@ -8,7 +8,7 @@ import { getLogger } from '../logger.js';
 const createClient = () =>
   Object.assign(new EventEmitter(), {
     query: vi.fn().mockResolvedValue({ rows: [] }),
-    release: vi.fn(),
+    end: vi.fn().mockResolvedValue(undefined),
   });
 
 // Errors from the server carry a SQLSTATE and leave the session usable.
@@ -21,7 +21,7 @@ const setup = () => {
   const query = vi.fn().mockResolvedValue({ rows: [] });
   const postgres = {
     query,
-    getCurrentPool: () => ({ connect }),
+    connectClient: connect,
   } as unknown as Postgres;
   return {
     client,
@@ -33,11 +33,52 @@ const setup = () => {
 };
 
 const expectClosed = (client: ReturnType<typeof setup>['client']) => {
-  expect(client.release).toHaveBeenCalledExactlyOnceWith(true);
+  expect(client.end).toHaveBeenCalledOnce();
   expect(client.listenerCount('notification')).toBe(0);
   expect(client.listenerCount('error')).toBe(0);
   expect(client.listenerCount('end')).toBe(0);
 };
+
+test('Postgres backend listens on its own connection, also somewhere else', async () => {
+  const { connect, postgres } = setup();
+  const backend = new PostgresEventStreamBackend(postgres, {
+    listenConnectionString: 'postgresql://direct:5432/db',
+  });
+  const subscriber = await backend.createSubscriber();
+  expect(connect).toHaveBeenCalledExactlyOnceWith({
+    connectionString: 'postgresql://direct:5432/db',
+  });
+  subscriber.close();
+
+  const defaults = setup();
+  (await defaults.backend.createSubscriber()).close();
+  expect(defaults.connect).toHaveBeenCalledExactlyOnceWith({
+    connectionString: undefined,
+  });
+});
+
+test('Postgres backend ends a connection that connects after close()', async () => {
+  const { backend, client, connect } = setup();
+  const connecting = Promise.withResolvers<typeof client>();
+  connect.mockReturnValueOnce(connecting.promise);
+  client.end.mockRejectedValueOnce(new Error('already ended'));
+
+  const subscriber = backend.createSubscriber();
+  await backend.close();
+  connecting.resolve(client);
+  await expect(subscriber).rejects.toThrow('Event stream backend is closed');
+  expect(client.end).toHaveBeenCalledOnce();
+  expect(client.listenerCount('notification')).toBe(0);
+});
+
+test('Postgres backend ignores a failed end of its connection', async () => {
+  const { backend, client } = setup();
+  client.end.mockRejectedValueOnce(new Error('already ended'));
+  const subscriber = await backend.createSubscriber();
+  subscriber.close();
+  expectClosed(client);
+  await new Promise((resolve) => setImmediate(resolve));
+});
 
 test('Postgres backend maps arbitrary channels consistently and parameterizes payloads', async () => {
   const { backend, postgres, client, query } = setup();
@@ -91,7 +132,7 @@ test('Postgres backend propagates publishing and connection failures', async () 
   connect.mockRejectedValue(error);
   await expect(backend.publish('one', 'message')).rejects.toThrow(error);
   await expect(backend.createSubscriber()).rejects.toThrow(error);
-  expect(client.release).not.toHaveBeenCalled();
+  expect(client.end).not.toHaveBeenCalled();
 });
 
 test('Postgres subscribers filter channels, deduplicate listeners and handle empty payloads', async () => {
@@ -226,7 +267,7 @@ test('Postgres subscribers share one connection and UNLISTEN unused channels', a
   first.close();
   expect(client.query).toHaveBeenLastCalledWith(`UNLISTEN "${own}"`);
   expect(client.query).toHaveBeenCalledTimes(3);
-  expect(client.release).not.toHaveBeenCalled();
+  expect(client.end).not.toHaveBeenCalled();
   client.emit('notification', { channel: shared, payload: 'second only' });
   expect(firstListener).toHaveBeenCalledTimes(2);
   expect(secondListener.mock.calls).toEqual([['both'], ['second only']]);
@@ -259,7 +300,7 @@ test('Postgres subscriber logs UNLISTEN server errors and keeps the session', as
   await vi.waitFor(() => {
     expect(log).toHaveBeenCalledExactlyOnceWith(error);
   });
-  expect(client.release).not.toHaveBeenCalled();
+  expect(client.end).not.toHaveBeenCalled();
   second.close();
   expectClosed(client);
 });
@@ -281,7 +322,7 @@ test('a LISTEN server error closes only the waiting subscribers and is retried',
   expect(
     client.query.mock.calls.filter(([text]) => text.startsWith('LISTEN')),
   ).toHaveLength(3);
-  expect(client.release).not.toHaveBeenCalled();
+  expect(client.end).not.toHaveBeenCalled();
   open.close();
   retry.close();
   expectClosed(client);

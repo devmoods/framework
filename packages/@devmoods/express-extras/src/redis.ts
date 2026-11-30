@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 import { config } from '@devmoods/config';
 import { withTimeout } from '@devmoods/fetch';
 import { createClient } from 'redis';
@@ -74,4 +76,74 @@ export async function connectRedis(
       }),
     timeoutMs,
   );
+}
+
+/**
+ * `client.close()` waits for the commands that are sent, without a limit. This
+ * closes the client, or destroys it when Redis has not answered after
+ * `timeoutMs`. Resolves with `false` when it had to destroy the client. A client
+ * that is not open is left alone.
+ */
+export async function closeRedis(
+  client: RedisClient,
+  { timeoutMs = 5000 }: { timeoutMs?: number } = {},
+): Promise<boolean> {
+  if (!Number.isFinite(timeoutMs) || timeoutMs < 0) {
+    throw new RangeError('timeoutMs must be a non-negative finite number');
+  }
+  if (!client.isOpen) {
+    return true;
+  }
+  let timer: NodeJS.Timeout | undefined;
+  let closed: boolean;
+  try {
+    closed = await Promise.race([
+      client.close().then(() => true),
+      new Promise<false>((resolve) => {
+        // A longer timer than this fires at once.
+        timer = setTimeout(
+          () => resolve(false),
+          Math.min(timeoutMs, 2 ** 31 - 1),
+        );
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+  if (!closed) {
+    client.destroy();
+  }
+  return closed;
+}
+
+export interface LuaScript {
+  source: string;
+  sha1: string;
+}
+
+/** A Lua script with its SHA1, so `runLuaScript()` can send `EVALSHA`. */
+export function defineLuaScript(source: string): LuaScript {
+  return { source, sha1: createHash('sha1').update(source).digest('hex') };
+}
+
+/**
+ * Runs the script with `EVALSHA`, so Redis does not get the source each time.
+ * When Redis does not have it (`NOSCRIPT`, for example after a restart), it
+ * sends the source once with `EVAL`, and Redis keeps it.
+ */
+export async function runLuaScript(
+  redis: RedisClient,
+  script: LuaScript,
+  options: { keys?: string[]; arguments?: string[] },
+): Promise<unknown> {
+  try {
+    return await redis.evalSha(script.sha1, options);
+  } catch (error) {
+    // Not `instanceof ErrorReply`: the client can come from another copy of
+    // the redis package.
+    if (error instanceof Error && error.message.startsWith('NOSCRIPT')) {
+      return redis.eval(script.source, options);
+    }
+    throw error;
+  }
 }

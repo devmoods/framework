@@ -6,6 +6,7 @@ import {
   registerManagementCommand,
   runManagementCommands,
 } from '../manage.js';
+import { postgresJobsMigrationSql } from '../postgres-jobs.js';
 import { createRouter, mount } from '../router.js';
 
 vi.mock('@devmoods/postgres', async () => {
@@ -50,6 +51,7 @@ test('registerDefaultCommands', () => {
     'password-hash',
     'show-config',
     'generate-api',
+    'jobs-migration',
     'generate-db',
   ]);
 });
@@ -123,4 +125,23 @@ test('runManagementCommands: password-hash', async () => {
 
   process.argv = ['node', 'manage', 'password-hash'];
   await runManagementCommands(program);
+});
+
+test('runManagementCommands: jobs-migration', async () => {
+  const program = new Command();
+  program.exitOverride();
+  registerDefaultCommands(null, program);
+  const write = vi
+    .spyOn(process.stdout, 'write')
+    .mockImplementation(() => true);
+
+  process.argv = ['node', 'manage', 'jobs-migration'];
+  await runManagementCommands(program);
+  process.argv = ['node', 'manage', 'jobs-migration', '--table', 'my_jobs'];
+  await runManagementCommands(program);
+
+  expect(write.mock.calls.map(([text]) => text)).toEqual([
+    postgresJobsMigrationSql(),
+    postgresJobsMigrationSql({ table: 'my_jobs' }),
+  ]);
 });

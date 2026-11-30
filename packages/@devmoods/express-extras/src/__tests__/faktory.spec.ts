@@ -9,6 +9,7 @@ import {
   createJobs,
   FaktoryJobBackend,
 } from '../faktory.js';
+import { getLogger } from '../logger.js';
 
 test('faktory', async () => {
   const jobs = createJobs({ queues: ['test'] });
@@ -160,48 +161,116 @@ test('faktory fail to submit job', async () => {
   expect(fn).not.toHaveBeenCalled();
 });
 
-test('faktory closes the client when job submission fails', async () => {
+function fakeFaktory({
+  push = vi.fn().mockResolvedValue(undefined),
+  close = vi.fn().mockResolvedValue(undefined),
+}: { push?: () => Promise<unknown>; close?: () => Promise<unknown> } = {}) {
+  const connect = vi.fn().mockResolvedValue({
+    job: vi.fn().mockReturnValue({ push }),
+    close,
+  });
+  const faktory = () => ({ connect }) as unknown as FaktoryControl;
+  return { faktory, connect, push, close };
+}
+
+const job = (jid: string) => ({
+  jid,
+  jobName: 'ping',
+  args: {},
+  queue: 'test',
+});
+
+test('faktory backend adds jobs with one client, and closes it when idle', async () => {
+  const { faktory, connect, close, push } = fakeFaktory();
+  const backend = new FaktoryJobBackend({ faktory, keepAliveMs: 20 });
+
+  await Promise.all([backend.enqueue(job('a')), backend.enqueue(job('b'))]);
+  await backend.enqueue(job('c'));
+  expect(connect).toHaveBeenCalledOnce();
+  expect(push).toHaveBeenCalledTimes(3);
+  expect(close).not.toHaveBeenCalled();
+
+  await vi.waitFor(() => expect(close).toHaveBeenCalledOnce());
+  await backend.enqueue(job('d'));
+  expect(connect).toHaveBeenCalledTimes(2);
+  await backend.close();
+  expect(close).toHaveBeenCalledTimes(2);
+  // Nothing open now.
+  await backend.close();
+  expect(close).toHaveBeenCalledTimes(2);
+});
+
+test('faktory backend keeps the client when a push fails', async () => {
   const pushError = new Error('Failed to push');
-  const close = vi.fn().mockRejectedValue(new Error('Failed to close'));
-  const push = vi.fn().mockRejectedValue(pushError);
-  const jobs = createJobs({
-    queues: ['test'],
-    // oxlint-disable-next-line typescript/no-deprecated -- covers the deprecated `faktory` option, still supported until it is removed
-    faktory: () =>
-      ({
-        connect: vi.fn().mockResolvedValue({
-          job: vi.fn().mockReturnValue({ push }),
-          close,
-        }),
-      }) as unknown as FaktoryControl,
+  const { faktory, connect, close } = fakeFaktory({
+    push: vi.fn().mockRejectedValueOnce(pushError).mockResolvedValue(undefined),
   });
+  const backend = new FaktoryJobBackend({ faktory });
 
-  const ping = jobs.job(function ping() {});
-
-  await expect(ping.delay({})).rejects.toBe(pushError);
+  await expect(backend.enqueue(job('a'))).rejects.toBe(pushError);
+  await backend.enqueue(job('b'));
+  expect(connect).toHaveBeenCalledOnce();
+  await backend.close();
   expect(close).toHaveBeenCalledOnce();
 });
 
-test('faktory reports a client close failure after job submission', async () => {
+test('faktory backend connects again after a failed connect', async () => {
+  const { faktory, connect, push } = fakeFaktory();
+  connect.mockRejectedValueOnce(new Error('Failed to connect'));
+  const backend = new FaktoryJobBackend({ faktory, keepAliveMs: 0 });
+
+  await expect(
+    Promise.all([backend.enqueue(job('a')), backend.enqueue(job('b'))]),
+  ).rejects.toThrow('Failed to connect');
+  await backend.close();
+  await backend.enqueue(job('c'));
+  expect(connect).toHaveBeenCalledTimes(2);
+  expect(push).toHaveBeenCalledOnce();
+  await backend.close();
+});
+
+test('faktory backend can close while it connects', async () => {
+  const { faktory, connect } = fakeFaktory();
+  const connecting = Promise.withResolvers<never>();
+  connect.mockReturnValueOnce(connecting.promise);
+  const backend = new FaktoryJobBackend({ faktory });
+
+  const enqueue = backend.enqueue(job('a'));
+  const closed = backend.close();
+  connecting.reject(new Error('Failed to connect'));
+  await expect(enqueue).rejects.toThrow('Failed to connect');
+  await closed;
+
+  await backend.enqueue(job('b'));
+  expect(connect).toHaveBeenCalledTimes(2);
+  await backend.close();
+});
+
+test('faktory backend logs a client close failure', async () => {
   const closeError = new Error('Failed to close');
-  const close = vi.fn().mockRejectedValue(closeError);
-  const jobs = createJobs({
-    queues: ['test'],
-    // oxlint-disable-next-line typescript/no-deprecated -- covers the deprecated `faktory` option, still supported until it is removed
-    faktory: () =>
-      ({
-        connect: vi.fn().mockResolvedValue({
-          job: vi.fn().mockReturnValue({ push: vi.fn() }),
-          close,
-        }),
-      }) as unknown as FaktoryControl,
+  const logError = vi.spyOn(getLogger('faktory'), 'error');
+  const { faktory } = fakeFaktory({
+    close: vi.fn().mockRejectedValue(closeError),
   });
+  const backend = new FaktoryJobBackend({ faktory, keepAliveMs: 0 });
 
-  const ping = jobs.job(function ping() {});
-
-  await expect(ping.delay({})).rejects.toBe(closeError);
-  expect(close).toHaveBeenCalledOnce();
+  await backend.enqueue(job('a'));
+  await vi.waitFor(() =>
+    expect(logError).toHaveBeenCalledWith(
+      closeError,
+      'failed to close faktory client',
+    ),
+  );
 });
+
+test.each([-1, Number.NaN, Number.POSITIVE_INFINITY])(
+  'faktory backend rejects keepAliveMs %s',
+  (keepAliveMs) => {
+    expect(() => new FaktoryJobBackend({ keepAliveMs })).toThrow(
+      'keepAliveMs must be a non-negative finite number',
+    );
+  },
+);
 
 test('generic worker API accepts a Faktory backend', async () => {
   const stop = vi.fn();

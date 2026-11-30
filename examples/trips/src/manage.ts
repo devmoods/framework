@@ -7,7 +7,7 @@ import {
 
 import { createServer } from './api/index.js';
 import { seed } from './api/seed.js';
-import { postgres, redis } from './api/setup.js';
+import { jobBackend, postgres, redis } from './api/setup.js';
 
 const server = await createServer();
 registerDefaultCommands(server);
@@ -39,7 +39,14 @@ registerManagementCommand((command, cli) => {
         await postgres.query(
           sql`DELETE FROM trip_invites WHERE expires_at < now()`,
         );
-        cli.writeLine(`Deleted ${rowCount} operations\n`);
+        // Emails that failed all their retries. Their login codes stopped
+        // working long ago; a day is left to see why they failed.
+        const failedJobs = await jobBackend.deleteFailedJobs({
+          before: new Date(Date.now() - 24 * 60 * 60 * 1000),
+        });
+        cli.writeLine(
+          `Deleted ${rowCount} operations and ${failedJobs} failed jobs\n`,
+        );
       }),
     );
 });

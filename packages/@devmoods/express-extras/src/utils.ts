@@ -40,13 +40,14 @@ const MAX_TIMEOUT_MS = 2_147_483_647;
  * Rejects with a `TimeoutError` when `task` is not done in `ms` milliseconds.
  * The task itself goes on, since there is no way to stop it.
  *
- * Use it for work that takes no `AbortSignal`, like `redis.close()` or
- * `worker.stop()`. `redis.close()` waits for good when Redis is connected but
- * does not answer (`commandTimeoutMs` does not cover it). When the task takes a
- * signal, use `withTimeout` instead, so it can stop.
+ * Use it for work that takes no `AbortSignal`, like `worker.stop()`. To close
+ * Redis, use `closeRedis()`, which also destroys the client when the time is
+ * up. When the task takes a signal, use `withTimeout` instead, so it can stop.
  *
  * @example
- * await withDeadline(() => redis.close(), 5000).catch(() => redis.destroy());
+ * await withDeadline(() => worker.stop(), 10_000).catch((error) =>
+ *   logger.error(error),
+ * );
  */
 export async function withDeadline<T>(
   task: () => Promise<T>,

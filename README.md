@@ -15,7 +15,7 @@ Needs Express 5.3 or newer. Express 4 is not supported. When you move from Expre
 
 ## Get ready
 
-_Extremely opinionated_ set of utilities for cranking out production-ready Node.js apps in a timely manner. We assume you are using PostgreSQL as the main database and Redis for data you don't want in Postgres. Background jobs can use [Faktory](https://contribsys.com/faktory/) or Redis.
+_Extremely opinionated_ set of utilities for cranking out production-ready Node.js apps in a timely manner. We assume you are using PostgreSQL as the main database and Redis for data you don't want in Postgres. Background jobs can use [Faktory](https://contribsys.com/faktory/), Redis or PostgreSQL.
 
 - Only works with [ECMAScript Modules (ESM)](https://nodejs.org/api/esm.html)
 - Thin layer on top of [Express](https://expressjs.com) with better support for `async`/`await` and type safety.
@@ -108,13 +108,19 @@ with an instance from `createPostgres()`. An optional `{ namespace: 'my-app' }`
 second argument isolates applications sharing a database; the default is `events`.
 Logical channel names are hashed to fit PostgreSQL's identifier limit.
 
-All subscribers of one backend share a single pool connection, held while at
-least one subscriber is open, so open streams take one connection from the pool,
-not one each. Listening requires a direct or session-pooled connection;
-transaction-pooling proxies cannot preserve `LISTEN` sessions. Close event streams
-before calling `postgres.end()`. If the listening connection fails, all its
-subscribers are closed and get `onError`; `createEventStream()` then ends the
-open streams, so clients reconnect and get a new connection.
+All subscribers of one backend share a single connection of its own, from
+`postgres.connectClient()`, open while at least one subscriber is open. It is
+outside the pool, so open streams never take connections that queries need.
+Listening requires a direct or session-pooled connection; transaction-pooling
+proxies cannot preserve `LISTEN` sessions. Give `listenConnectionString` to
+listen somewhere else than `postgres` connects, for example straight to the
+database when queries go through PgBouncer. If the listening connection fails,
+all its subscribers are closed and get `onError`; `createEventStream()` then
+ends the open streams, so clients reconnect and get a new connection.
+
+On shutdown, `await eventStream.close()` ends the open streams. The shared
+connection closes with the last subscriber. `await backend.close()` closes it
+at once, and rejects new subscribers after that.
 
 Postgres messages must be smaller than 8000 UTF-8 bytes. Notifications published
 inside `postgres.transaction()` are delivered only after commit, and discarded on
@@ -142,7 +148,7 @@ registerManagementCommand((command, cli) => {
 });
 ```
 
-- Delayed/async jobs with interchangeable Faktory and Redis backends
+- Delayed/async jobs with interchangeable Faktory, Redis and PostgreSQL backends
 
 `createJobs({ queues })` continues to use Faktory by default. Pass the same backend
 to `createJobs` and `createJobWorker` to use Redis:
@@ -174,7 +180,7 @@ await sendEmail.delay('person@example.com');
 // On shutdown: await worker.stop(); await redis.close();
 ```
 
-Both backends support queue, priority, schedule (`at`), and retry options. The
+All backends support queue, priority, schedule (`at`), and retry options. The
 Redis worker processes one job at a time by default, retries failures with
 exponential backoff, and recovers jobs when a worker's reservation expires.
 Delivery is at least once, so handlers should tolerate duplicate execution. Jobs
@@ -182,6 +188,14 @@ that exhaust their retries remain in the queue's `failed` sorted set. The Redis
 backend accepts an optional `keyPrefix`, `leaseMs`, `stopTimeoutMs`,
 `concurrency` and `idleMs`; its default prefix is `REDIS_KEY_PREFIX` followed by
 `jobs:`.
+
+Jobs added at the same time, or soon after each other, share one Faktory client.
+It closes when no job was added for `keepAliveMs` (default 1 second), so a
+script that adds a job still exits. `await backend.close()` closes it at once:
+
+```typescript
+const backend = new FaktoryJobBackend({ keepAliveMs: 5000 });
+```
 
 An idle Redis worker does not poll. `enqueue()` publishes a wakeup on
 `<prefix><queue>:wakeup`, and the worker listens on its own connection
@@ -203,8 +217,66 @@ Jobs can then end in another order than they started.
 `worker.stop()` lets the running jobs finish. If Redis does not answer, it gives
 up on each command after `stopTimeoutMs` (default 5 seconds). A job that was
 claimed or done at that time can run again when its lease ends. `redis.close()`
-also waits for Redis to answer, without a limit. Use `redis.destroy()` after
-`worker.stop()` if the process must exit, and nothing else uses the client.
+also waits for Redis to answer, without a limit. Use `closeRedis(redis)` after
+`worker.stop()`, which destroys the client when Redis does not answer in time.
+
+`PostgresJobBackend` keeps the jobs in a PostgreSQL table, so an app with jobs
+needs only PostgreSQL. Write the table to a new migration:
+
+```bash
+bin/server manage jobs-migration > db/migrations/4_jobs.sql
+```
+
+Keep the SQL in the file, and do not import `postgresJobsTableSql()` in a
+migration: a migration must do the same thing after you upgrade. When an upgrade
+changes the table, a test finds it, and you add a migration for the change:
+
+```typescript
+import { postgresJobsTableDiff } from '@devmoods/express-extras';
+
+test('the jobs table is what this version of express-extras needs', async () => {
+  // One line per column, index or constraint that differs.
+  expect(await postgresJobsTableDiff(postgres)).toEqual([]);
+});
+```
+
+`--table` and `{ table }` choose another table name. The check makes the table
+in a schema of its own and rolls it back, so it needs the CREATE privilege on
+the database. See `examples/trips` for both.
+
+```typescript
+const backend = new PostgresJobBackend(postgres, { concurrency: 5 });
+const jobs = createJobs({ queues: ['default'], backend });
+
+await postgres.transaction(async () => {
+  await postgres.query(sql`INSERT INTO bookings ${sql.spreadInsert(booking)}`);
+  // Saved with the booking, or not at all.
+  await sendConfirmation.delay(booking.id);
+});
+```
+
+A job added inside `postgres.transaction()` is saved when the transaction
+commits, and dropped when it rolls back. So there is no job for data that was
+not saved, and no data without its job.
+
+Workers take jobs with `FOR UPDATE SKIP LOCKED`, the highest `priority` first,
+from all their queues. An idle worker does not poll: `enqueue()` sends a
+`NOTIFY`, and the worker listens on a connection of its own, outside the pool.
+Between wakeups it waits for the next scheduled job or lease, but at most
+`idleMs` (default 5 seconds). While it can not listen, it polls every second,
+and tries to listen again after `idleMs`, then twice as long each time, up to 1
+minute. Give `listenConnectionString` when queries go through PgBouncer in
+transaction mode.
+
+Retries, leases and `concurrency` work as for Redis. A job that is done is
+deleted. A job that used up its retries stays in the table with `failed_at` and
+`last_error`. `await backend.deleteFailedJobs({ before })` deletes those that
+failed before `before` (default now). The backend also takes `table` (default
+`express_extras_jobs`) and `leaseMs`. `worker.stop()` waits for Postgres
+without a limit, so set `query_timeout` on `createPostgres()` if it must not.
+
+A table in PostgreSQL is fine for hundreds of jobs a second. For many more, the
+updates and deletes give autovacuum a lot of work; use Redis for such queues.
 
 `withDeadline(task, ms)` rejects with a `TimeoutError` when the task is not done
 in time. The task itself goes on. Use it for work that takes no `AbortSignal`:
@@ -213,8 +285,10 @@ in time. The task itself goes on. Use it for work that takes no `AbortSignal`:
 await withDeadline(() => worker.stop(), 10_000).catch((error) =>
   logger.error(error),
 );
-await withDeadline(() => redis.close(), 5000).catch(() => redis.destroy());
 ```
+
+To close Redis, use `closeRedis(redis)`: it also destroys the client when the
+time is up.
 
 - Validation of HTTP requests using [Standard Schema](https://github.com/standard-schema/standard-schema), including [`jsonSchema()`](https://json-schema.org/) and [arktype](https://arktype.io/).
 - Logging helpers to write well-formatted contextual JSON logs to `stdout`
@@ -427,6 +501,17 @@ It also covers commands that wait to be sent while Redis is down, and clients
 from `redis.duplicate()`. A command that timed out may still have run in Redis.
 `redis.close()` and blocking commands like `BLPOP` do not time out. It is off by
 default.
+
+`redis.close()` waits for the commands that are sent, without a limit.
+`closeRedis(redis, { timeoutMs })` closes the client, or destroys it when Redis
+has not answered after `timeoutMs` (default 5 seconds). It resolves with `false`
+when it had to destroy the client.
+
+The rate limiter, `RedisTokenStorage` and `RedisJobBackend` run Lua scripts
+with `EVALSHA`, so Redis does not get the script each time. When Redis does not
+have it, for example after a restart, they send it once with `EVAL`. Use
+`defineLuaScript(source)` and `runLuaScript(redis, script, { keys, arguments })`
+to do the same for your own scripts.
 
 When the command that ends a Redis job times out, the job worker logs it and does
 not count the job as failed. The job is still reserved, so it runs again when its

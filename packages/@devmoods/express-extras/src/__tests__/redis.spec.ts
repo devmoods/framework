@@ -1,9 +1,16 @@
+import { randomUUID } from 'node:crypto';
 import net from 'node:net';
 
 import { TimeoutError } from '@devmoods/fetch';
 import { TimeoutError as RedisTimeoutError, TimeoutReadError } from 'redis';
 
-import { connectRedis, createRedis } from '../redis.js';
+import {
+  closeRedis,
+  connectRedis,
+  createRedis,
+  defineLuaScript,
+  runLuaScript,
+} from '../redis.js';
 
 test('redis', async () => {
   const redis = createRedis();
@@ -195,6 +202,100 @@ test.each([0, -1, Number.NaN, Number.POSITIVE_INFINITY])(
   (commandTimeoutMs) => {
     expect(() => createRedis({ commandTimeoutMs })).toThrow(
       'commandTimeoutMs must be a positive finite number',
+    );
+  },
+);
+
+test('closeRedis() closes an open client', async () => {
+  const redis = createRedis();
+  await redis.connect();
+
+  expect(await closeRedis(redis)).toBe(true);
+  expect(redis.isOpen).toBe(false);
+  // Twice is fine, and so is a client that never connected.
+  expect(await closeRedis(redis)).toBe(true);
+  expect(await closeRedis(createRedis())).toBe(true);
+});
+
+test('closeRedis() destroys a client when Redis does not answer', async () => {
+  const fake = await createFakeRedis();
+  const redis = createRedis({ url: fake.url });
+  await redis.connect();
+
+  fake.state.stall = true;
+  const pending = redis.get('key');
+  const rejected = expect(pending).rejects.toThrow();
+  expect(await closeRedis(redis, { timeoutMs: 20 })).toBe(false);
+  expect(redis.isOpen).toBe(false);
+  await rejected;
+
+  fake.close();
+});
+
+test('runLuaScript() sends the source once, then only the SHA1', async () => {
+  const redis = createRedis();
+  await redis.connect();
+  // New source, so Redis does not have it yet.
+  const value = randomUUID();
+  const script = defineLuaScript(`return {KEYS[1], ARGV[1], '${value}'}`);
+  const evalSpy = vi.spyOn(redis, 'eval');
+  const evalShaSpy = vi.spyOn(redis, 'evalSha');
+
+  const options = { keys: ['key'], arguments: ['argument'] };
+  expect(await runLuaScript(redis, script, options)).toEqual([
+    'key',
+    'argument',
+    value,
+  ]);
+  expect(await runLuaScript(redis, script, options)).toEqual([
+    'key',
+    'argument',
+    value,
+  ]);
+
+  expect(evalSpy).toHaveBeenCalledOnce();
+  expect(evalShaSpy).toHaveBeenCalledTimes(2);
+  expect(evalShaSpy).toHaveBeenCalledWith(script.sha1, options);
+  await redis.close();
+});
+
+test('runLuaScript() passes on other errors', async () => {
+  const redis = createRedis();
+  await redis.connect();
+  const script = defineLuaScript(
+    `-- ${randomUUID()}\nreturn redis.call('NO_SUCH_COMMAND')`,
+  );
+  const evalSpy = vi.spyOn(redis, 'eval');
+
+  await expect(runLuaScript(redis, script, {})).rejects.toThrow();
+  // Now Redis has the script, and the error comes from EVALSHA.
+  await expect(runLuaScript(redis, script, {})).rejects.toThrow(
+    /Unknown Redis command/,
+  );
+  expect(evalSpy).toHaveBeenCalledTimes(1);
+
+  vi.spyOn(redis, 'evalSha').mockRejectedValueOnce(new Error('lost'));
+  await expect(runLuaScript(redis, script, {})).rejects.toThrow('lost');
+  expect(evalSpy).toHaveBeenCalledTimes(1);
+  await redis.close();
+});
+
+test('closeRedis() stops its timer when close() rejects', async () => {
+  const redis = createRedis();
+  await redis.connect();
+  const clearTimeoutSpy = vi.spyOn(globalThis, 'clearTimeout');
+  vi.spyOn(redis, 'close').mockRejectedValueOnce(new Error('already closed'));
+
+  await expect(closeRedis(redis)).rejects.toThrow('already closed');
+  expect(clearTimeoutSpy).toHaveBeenCalled();
+  await redis.close();
+});
+
+test.each([-1, Number.NaN, Number.POSITIVE_INFINITY])(
+  'closeRedis() rejects timeoutMs %s',
+  async (timeoutMs) => {
+    await expect(closeRedis(createRedis(), { timeoutMs })).rejects.toThrow(
+      'timeoutMs must be a non-negative finite number',
     );
   },
 );

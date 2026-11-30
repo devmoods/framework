@@ -29,6 +29,7 @@ export * from './middleware.js';
 export * from './rate-limit.js';
 export * from './redis.js';
 export * from './redis-jobs.js';
+export * from './postgres-jobs.js';
 export * from './router.js';
 export * from './routes.js';
 export * from './slack.js';

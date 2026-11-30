@@ -1,6 +1,7 @@
 import { config } from '@devmoods/config';
 import {
   before,
+  closeRedis,
   connectRedis,
   createDocsRouter,
   errorHandler,
@@ -23,7 +24,7 @@ import { getCabinBySlug, router as cabinsRouter } from './cabins.js';
 import { pingJob, processStripeWebhookJob } from './jobs.js';
 import { router as membershipRouter } from './membership.js';
 import { authEmailLimit, authIpLimit, loginLimit } from './rateLimits.js';
-import { eventStream, postgres, redis } from './setup.js';
+import { eventStream, jobs, postgres, redis } from './setup.js';
 import { createStripeWebhookRouter } from './stripe.js';
 import { router as usersRouter, filterUser } from './users.js';
 
@@ -43,8 +44,10 @@ export async function createServer(enableVite: boolean = true) {
 
   const onShutdown = async () => {
     await Promise.allSettled([
-      withDeadline(() => redis.close(), 5000).catch(() => redis.destroy()),
+      closeRedis(redis, { timeoutMs: 5000 }),
       postgres.end(),
+      // The client that adds jobs, kept open for a moment after each one.
+      jobs.backend.close?.(),
     ]);
   };
 

@@ -34,6 +34,8 @@ export interface JobWorker {
 export interface JobBackend {
   enqueue(job: JobSubmission): Promise<void>;
   createWorker(options: JobWorkerOptions<any>): Promise<JobWorker> | JobWorker;
+  /** Closes what the backend keeps open to add jobs, if anything. */
+  close?(): Promise<void>;
 }
 
 export interface JobWorkerOptions<GlobalContext> {

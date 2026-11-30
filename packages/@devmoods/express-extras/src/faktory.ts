@@ -31,47 +31,83 @@ const logger = getLogger('faktory');
 
 export interface FaktoryJobBackendOptions {
   faktory?: typeof create;
+  /**
+   * Jobs added at the same time, or soon after each other, share one client
+   * and its connections. It closes when no job was added for this many
+   * milliseconds, so a script that adds a job can still exit. Defaults to 1000.
+   */
+  keepAliveMs?: number;
 }
+
+type FaktoryClient = Awaited<ReturnType<ReturnType<typeof create>['connect']>>;
 
 export class FaktoryJobBackend implements JobBackend {
   private createFactory: typeof create;
+  private keepAliveMs: number;
+  private client?: Promise<FaktoryClient>;
+  /** Enqueues that use the client now. */
+  private users = 0;
+  private closeLater?: NodeJS.Timeout;
 
-  constructor({ faktory = create }: FaktoryJobBackendOptions = {}) {
+  constructor({
+    faktory = create,
+    keepAliveMs = 1000,
+  }: FaktoryJobBackendOptions = {}) {
+    if (!Number.isFinite(keepAliveMs) || keepAliveMs < 0) {
+      throw new RangeError('keepAliveMs must be a non-negative finite number');
+    }
     this.createFactory = faktory;
+    // A longer timer than this fires at once.
+    this.keepAliveMs = Math.min(keepAliveMs, 2 ** 31 - 1);
+  }
+
+  private useClient() {
+    clearTimeout(this.closeLater);
+    this.users++;
+    if (!this.client) {
+      const client = this.createFactory().connect();
+      this.client = client;
+      // The next enqueue connects again.
+      client.catch(() => {
+        if (this.client === client) {
+          this.client = undefined;
+        }
+      });
+    }
+    return this.client;
+  }
+
+  private releaseClient() {
+    this.users--;
+    if (this.users === 0) {
+      this.closeLater = setTimeout(() => void this.close(), this.keepAliveMs);
+    }
   }
 
   async enqueue({ jid, jobName, args, queue, ...options }: JobSubmission) {
-    const faktory = this.createFactory();
-    let client: Awaited<ReturnType<typeof faktory.connect>> | undefined;
-    let enqueueError: unknown;
-    let closeError: unknown;
+    const connecting = this.useClient();
     try {
-      client = await faktory.connect();
+      const client = await connecting;
       const job = client.job(jobName, args);
       Object.assign(job, options);
       job.jid = jid;
       job.queue = queue;
       await job.push();
-    } catch (error) {
-      enqueueError = error;
     } finally {
-      if (client) {
-        try {
-          await client.close();
-        } catch (error) {
-          closeError = error;
-          logger.error(error as Error, 'failed to close faktory client', {
-            jobId: jid,
-            jobName,
-          });
-        }
-      }
+      this.releaseClient();
     }
-    if (enqueueError) {
-      throw enqueueError;
-    }
-    if (closeError) {
-      throw closeError;
+  }
+
+  /** Closes the client that adds jobs. The next job opens a new one. */
+  async close() {
+    clearTimeout(this.closeLater);
+    const connecting = this.client;
+    this.client = undefined;
+    const client = await connecting?.catch(() => undefined);
+    try {
+      await client?.close();
+    } catch (error) {
+      logger.error(error as Error, 'failed to close faktory client');
     }
   }
 

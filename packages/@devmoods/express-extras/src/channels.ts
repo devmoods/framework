@@ -55,11 +55,20 @@ export interface EventStreamBackend {
   createSubscriber: (
     options?: EventStreamSubscriberOptions,
   ) => Promise<EventStreamSubscriber>;
+  /**
+   * Closes all subscribers, which get `onError`, and the connection they
+   * share. New subscribers are rejected after this. Publishing still works.
+   */
+  close?: () => Promise<void>;
 }
+
+const backendClosedError = () => new Error('Event stream backend is closed');
 
 /** In-process Pub/Sub. Share an instance to share channels; messages are not retained. */
 export class MemoryEventStreamBackend implements EventStreamBackend {
   private subscribers = new Set<Map<string, Set<(message: string) => void>>>();
+  private closers = new Set<() => void>();
+  private closed = false;
 
   async publish(channel: string, message: string): Promise<number> {
     const deliveries = [...this.subscribers].map((subscriptions) => [
@@ -77,9 +86,25 @@ export class MemoryEventStreamBackend implements EventStreamBackend {
     return count;
   }
 
-  async createSubscriber(): Promise<EventStreamSubscriber> {
+  async createSubscriber({
+    onError,
+  }: EventStreamSubscriberOptions = {}): Promise<EventStreamSubscriber> {
+    if (this.closed) {
+      throw backendClosedError();
+    }
     const subscriptions = new Map<string, Set<(message: string) => void>>();
     let closed = false;
+    const close = () => {
+      closed = true;
+      this.closers.delete(closeWithError);
+      this.subscribers.delete(subscriptions);
+      subscriptions.clear();
+    };
+    const closeWithError = () => {
+      close();
+      onError?.(backendClosedError());
+    };
+    this.closers.add(closeWithError);
     return {
       subscribe: async (channels, listener) => {
         if (closed) {
@@ -95,12 +120,15 @@ export class MemoryEventStreamBackend implements EventStreamBackend {
         }
         this.subscribers.add(subscriptions);
       },
-      close: () => {
-        closed = true;
-        this.subscribers.delete(subscriptions);
-        subscriptions.clear();
-      },
+      close,
     };
+  }
+
+  async close() {
+    this.closed = true;
+    for (const close of [...this.closers]) {
+      close();
+    }
   }
 }
 
@@ -254,7 +282,7 @@ class RedisSubscribeSession {
     }
   }
 
-  private close(error?: Error) {
+  close(error?: Error) {
     if (this.closed) {
       return;
     }
@@ -288,6 +316,7 @@ export class RedisEventStreamBackend implements EventStreamBackend {
   redis: RedisClient;
   private keyPrefix: string;
   private session?: RedisSubscribeSession;
+  private closed = false;
 
   constructor(redis: RedisClient) {
     this.redis = redis;
@@ -302,6 +331,9 @@ export class RedisEventStreamBackend implements EventStreamBackend {
   async createSubscriber({
     onError,
   }: EventStreamSubscriberOptions = {}): Promise<EventStreamSubscriber> {
+    if (this.closed) {
+      throw backendClosedError();
+    }
     this.session ??= new RedisSubscribeSession(this.redis, () => {
       this.session = undefined;
     });
@@ -317,16 +349,28 @@ export class RedisEventStreamBackend implements EventStreamBackend {
       close,
     };
   }
+
+  /** Destroys the shared connection, so it never waits for Redis. */
+  async close() {
+    this.closed = true;
+    this.session?.close(backendClosedError());
+  }
 }
 
 export interface PostgresEventStreamBackendOptions {
   /** Isolate streams sharing a database. Defaults to "events". */
   namespace?: string;
+  /**
+   * Where to connect to listen. Defaults to the connection string of
+   * `postgres`. Set it when queries go through PgBouncer in transaction mode,
+   * which can not keep `LISTEN`, to connect straight to the database.
+   */
+  listenConnectionString?: string;
 }
 
 interface ListenClient {
   query: (text: string) => Promise<unknown>;
-  release: (destroy: boolean) => void;
+  end: () => Promise<void>;
   on: (event: string, listener: (...args: any[]) => void) => unknown;
   off: (event: string, listener: (...args: any[]) => void) => unknown;
 }
@@ -345,12 +389,19 @@ class PostgresListenSession {
   /** Wire channel → its LISTEN query, so subscribers can share it. */
   private listens = new Map<string, Promise<unknown>>();
   private closed = false;
+  /** Why the session closed. */
+  private closeError = subscriberClosedError();
   private onClose: () => void;
 
   constructor(connect: () => Promise<ListenClient>, onClose: () => void) {
     this.onClose = onClose;
     this.ready = connect().then(
       (client) => {
+        // Closed while it connected, for example by `backend.close()`.
+        if (this.closed) {
+          client.end().catch(() => {});
+          throw this.closeError;
+        }
         this.client = client;
         client.on('notification', this.onNotification);
         client.on('error', this.onError);
@@ -489,11 +540,14 @@ class PostgresListenSession {
     }
   }
 
-  private close(error?: Error) {
+  close(error?: Error) {
     if (this.closed) {
       return;
     }
     this.closed = true;
+    if (error) {
+      this.closeError = error;
+    }
     this.onClose();
     for (const subscriber of [...this.subscribers]) {
       this.removeSubscriber(subscriber, error);
@@ -502,36 +556,47 @@ class PostgresListenSession {
       this.client.off('notification', this.onNotification);
       this.client.off('error', this.onError);
       this.client.off('end', this.onEnd);
-      // Destroy the session so LISTEN state can never leak to another pool user.
-      this.client.release(true);
+      // `connectClient()` keeps a listener for errors that come after this.
+      this.client.end().catch(() => {});
     }
   }
 }
 
+/** The `LISTEN` channel for a logical channel, within PostgreSQL's 63-byte identifier limit. */
+export function postgresChannelName(namespace: string, channel: string) {
+  const hash = createHash('sha256')
+    .update(JSON.stringify([namespace, channel]))
+    .digest('base64url');
+  return `events_${hash}`;
+}
+
 /**
- * LISTEN/NOTIFY Pub/Sub. All subscribers share one pool connection, held
- * while any of them is open. If that connection fails, every subscriber is
- * closed and told through `onError`; the next subscriber opens a new one.
+ * LISTEN/NOTIFY Pub/Sub. All subscribers share one connection of their own,
+ * outside the pool, open while any of them is open. If that connection fails,
+ * every subscriber is closed and told through `onError`; the next subscriber
+ * opens a new one.
  */
 export class PostgresEventStreamBackend implements EventStreamBackend {
   private postgres: Postgres;
   private namespace: string;
+  private listenConnectionString?: string;
   private session?: PostgresListenSession;
+  private closed = false;
 
   constructor(
     postgres: Postgres,
-    { namespace = 'events' }: PostgresEventStreamBackendOptions = {},
+    {
+      namespace = 'events',
+      listenConnectionString,
+    }: PostgresEventStreamBackendOptions = {},
   ) {
     this.postgres = postgres;
     this.namespace = namespace;
+    this.listenConnectionString = listenConnectionString;
   }
 
   private channelName(channel: string): string {
-    // Keep arbitrary logical channels within PostgreSQL's 63-byte identifier limit.
-    const hash = createHash('sha256')
-      .update(JSON.stringify([this.namespace, channel]))
-      .digest('base64url');
-    return `events_${hash}`;
+    return postgresChannelName(this.namespace, channel);
   }
 
   async publish(channel: string, message: string): Promise<void> {
@@ -550,9 +615,16 @@ export class PostgresEventStreamBackend implements EventStreamBackend {
   async createSubscriber({
     onError,
   }: EventStreamSubscriberOptions = {}): Promise<EventStreamSubscriber> {
-    // LISTEN needs its own session, independent of request transactions.
+    if (this.closed) {
+      throw backendClosedError();
+    }
+    // LISTEN needs its own session, independent of request transactions, and
+    // outside the pool, so it never holds a connection that queries need.
     this.session ??= new PostgresListenSession(
-      () => this.postgres.getCurrentPool().connect() as Promise<ListenClient>,
+      () =>
+        this.postgres.connectClient({
+          connectionString: this.listenConnectionString,
+        }) as Promise<unknown> as Promise<ListenClient>,
       () => {
         this.session = undefined;
       },
@@ -569,6 +641,11 @@ export class PostgresEventStreamBackend implements EventStreamBackend {
         ),
       close,
     };
+  }
+
+  async close() {
+    this.closed = true;
+    this.session?.close(backendClosedError());
   }
 }
 

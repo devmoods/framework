@@ -2,11 +2,11 @@ import { config } from '@devmoods/config';
 import { type RequestHandler, type Request } from 'express';
 
 import { makeError } from './errors.js';
-import { type RedisClient } from './redis.js';
+import { defineLuaScript, runLuaScript, type RedisClient } from './redis.js';
 
 // Redis executes this entire decision atomically, including key expiration.
 // Rejected requests neither increment the counter nor extend the window.
-const consumeScript = `
+const consumeScript = defineLuaScript(`
 local count = tonumber(redis.call('GET', KEYS[1]) or '0')
 local ttl = redis.call('PTTL', KEYS[1])
 local window = tonumber(ARGV[2])
@@ -28,7 +28,7 @@ end
 
 count = redis.call('INCR', KEYS[1])
 return {1, count, ttl}
-`;
+`);
 
 export interface RateLimitMiddleware extends RequestHandler {
   /**
@@ -105,10 +105,14 @@ export function rateLimit(
     try {
       const key = `${keyPrefix}${getKey(req)}`;
 
-      const [allowed, count, ttlMs] = (await redis.eval(consumeScript, {
-        keys: [key],
-        arguments: [String(max), String(windowMs)],
-      })) as [number, number, number];
+      const [allowed, count, ttlMs] = (await runLuaScript(
+        redis,
+        consumeScript,
+        {
+          keys: [key],
+          arguments: [String(max), String(windowMs)],
+        },
+      )) as [number, number, number];
 
       // Set headers for rate limiting info
       res.setHeader('X-RateLimit-Limit', max.toString());

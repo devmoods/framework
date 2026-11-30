@@ -819,6 +819,32 @@ export function createPostgres({
     return txContext ? txContext.connection : null;
   }
 
+  /**
+   * Opens a connection of its own, outside the pools, with the same options.
+   * For a session that stays open, like `LISTEN`, so it does not hold a
+   * connection the queries need. `connectionString` defaults to the one of the
+   * current pool. Errors go to `onError`, so a lost connection does not crash
+   * the process. Call `client.end()` when done.
+   */
+  async function connectClient({
+    connectionString,
+  }: { connectionString?: string } = {}): Promise<pg.Client> {
+    const pool = getCurrentPool();
+    const client = new pg.Client({
+      ...pool.options,
+      connectionString: connectionString ?? pool.options.connectionString,
+    });
+    client.on('error', (error) => {
+      onError?.(error, pool);
+    });
+    try {
+      await client.connect();
+    } catch (error) {
+      throw mapPostgresError(error);
+    }
+    return client;
+  }
+
   async function newPool<T>(
     connectionString: string,
     fn: () => Promise<T> | T,
@@ -1018,6 +1044,7 @@ export function createPostgres({
     advisoryLock,
     getCurrentPool,
     getCurrentTransaction,
+    connectClient,
     connectionString: url,
     async end() {
       const openPools = [...pools.values()];
