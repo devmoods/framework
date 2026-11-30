@@ -294,10 +294,12 @@ export class PostgresJobBackend implements JobBackend {
   }
 
   /**
-   * Takes up to `limit` due jobs, highest priority first. Jobs that wait and
-   * jobs whose lease ended are found apart, each with a bounded index scan,
-   * so many jobs scheduled for later do not make it slow. That also holds
-   * before PostgreSQL 18, which has no skip scan.
+   * Takes up to `limit` due jobs, highest priority first. Jobs that wait are
+   * found one queue at a time, and jobs whose lease ended apart, so each can
+   * use its own index. Before PostgreSQL 18, which has no skip scan, one case
+   * can still be slow: many jobs scheduled for later with a higher priority
+   * than the due ones. Postgres may then read all of those before it finds a
+   * due job, unless it picks the `waiting` index and a sort.
    */
   private async claim(queues: string[], limit: number, lockId: string) {
     const result = await this.postgres.query<JobRow>(
