@@ -2,6 +2,7 @@ import * as crypto from 'node:crypto';
 
 import { config } from '@devmoods/config';
 import {
+  type NextFunction,
   type RequestHandler,
   type Response,
   type Request,
@@ -32,7 +33,11 @@ import {
   type OtpChallenge,
   type VerifyTemporaryTokenOptions,
 } from './auth/types.js';
-import { setRequestContext, useRequestContext } from './context.js';
+import {
+  requestContext,
+  setRequestContext,
+  useRequestContext,
+} from './context.js';
 import { Forbidden, Unauthorized } from './errors.js';
 import { getLogger } from './logger.js';
 import { createRouter } from './router.js';
@@ -49,8 +54,23 @@ export * from './auth/tokenStorage.js';
 
 export interface CreateAuth<UserModel extends AnyUser> {
   createRouter: () => Router;
+  /**
+   * The user of this request, if `protect()`, `middleware()` or
+   * `getCurrentUser()` has loaded it. Else `undefined`.
+   */
   useCurrentUser: () => UserModel | undefined;
+  /**
+   * Check the token and load the user of this request, or `undefined` when
+   * not logged in or the token is bad. It runs once per request: later calls,
+   * and `protect()`, get the same result.
+   */
+  getCurrentUser: () => Promise<UserModel | undefined>;
+  /** Check the token now. `middleware(false)` lets requests without a user through. */
   middleware: (options?: AuthMiddlewareOptions<UserModel>) => RequestHandler;
+  /**
+   * Used by `before({ auth })`. Does no work: the token is only checked when
+   * `protect()`, `middleware()` or `getCurrentUser()` asks for the user.
+   */
   before: () => RequestHandler;
   protect: (fn?: AuthIsAllowedFn<UserModel>) => RequestHandler;
   /**
@@ -124,6 +144,14 @@ const getSessionEpochKey = (userId: unknown) => `session-epoch:${userId}`;
  */
 const SESSION_EPOCH_EXPIRES = 10 * 365 * 24 * 60 * 60;
 
+/** `useRequestContext()`, for functions that are not hooks. */
+const readContext = <T>(key: string): T | undefined =>
+  requestContext.getStore()?.get(key);
+
+type AuthResult<UserModel> =
+  | { user: UserModel; error?: undefined; anonymous?: undefined }
+  | { user?: undefined; error: InvalidToken; anonymous: boolean };
+
 const hashEquals = (left: string, right: string) => {
   const leftBuffer = Buffer.from(left, 'hex');
   const rightBuffer = Buffer.from(right, 'hex');
@@ -159,6 +187,10 @@ export function createAuth<UserModel extends AnyUser>({
   const useCurrentUser = () => useRequestContext<UserModel>('currentUser');
   const setCurrentUser = (user: UserModel) =>
     setRequestContext('currentUser', user);
+  /** Where `getCurrentUser()` finds the request. One per auth. */
+  const requestContextKey = `auth:${crypto.randomUUID()}`;
+  /** The token is checked once per request. */
+  const authResults = new WeakMap<Request, Promise<AuthResult<UserModel>>>();
 
   /**
    * A session belongs to the session epoch of its user at the time it was
@@ -353,102 +385,173 @@ export function createAuth<UserModel extends AnyUser>({
     return router;
   };
 
+  /**
+   * Check the token of the request and load its user. Ends with a `user`, or
+   * an `error`. `anonymous` errors (no token, a session that is gone or
+   * ended) are fine on routes that do not need a user. The others mean a
+   * bad token: it is cleared here, once.
+   */
+  async function authenticate(
+    req: Request,
+    res: Response,
+  ): Promise<AuthResult<UserModel>> {
+    const token = extractAccessTokenFromRequest(req);
+    if (!token) {
+      return { error: new InvalidToken('token missing'), anonymous: true };
+    }
+
+    // Only set once the token is verified, so a forged token can never
+    // end somebody else's session.
+    let verifiedSessionId: string | null = null;
+    try {
+      if (!(await tokenStorage.get(getUnverifiedSessionId(token)))) {
+        logger.warn('request with invalid access token');
+        return {
+          error: new InvalidToken('session token expired'),
+          anonymous: true,
+        };
+      }
+
+      const decoded = await decodeAccessToken(token);
+      verifiedSessionId = getSessionId(token, decoded);
+
+      if (decoded.v !== sessionTokenVersion) {
+        throw new InvalidToken('Invalid token version');
+      }
+
+      // A storage may answer `undefined` for a missing key
+      const sessionEpoch = (await getSessionEpoch(decoded.uid)) ?? null;
+      if ((decoded.se ?? null) !== sessionEpoch) {
+        // Ended by `endSessions`. Treat it like a session that is gone.
+        await tokenStorage.invalidate(verifiedSessionId);
+        logger.warn('request with access token of an ended session');
+        return { error: new InvalidToken('session ended'), anonymous: true };
+      }
+
+      let user: UserModel;
+      try {
+        user = await getUserById(decoded.uid as string);
+        if (!user) {
+          throw new Error('getUserById returned an empty result');
+        }
+      } catch (error) {
+        throw new InvalidToken('User not found', { cause: error });
+      }
+
+      const tokenLifetimeMs = decoded.exp! * 1000 - decoded.iat! * 1000;
+      const remainingMs = decoded.exp! * 1000 - Date.now();
+      const shouldRefresh = remainingMs < tokenLifetimeMs * 0.25;
+
+      // The new token goes in a cookie, which needs the headers.
+      if (shouldRefresh && !res.headersSent) {
+        await login(req, res, user, true);
+      }
+
+      setCurrentUser(user);
+      return { user };
+    } catch (error) {
+      if (!(error instanceof InvalidToken)) {
+        throw error;
+      }
+      logger.error(error);
+      // Clear the rejected token, but never let a storage failure mask
+      // the original authentication error.
+      clearTokenCookie(req, res);
+      await tokenStorage
+        .invalidate(verifiedSessionId ?? sha256(token))
+        .catch((cleanupError) => {
+          logger.error(cleanupError, 'could not invalidate session');
+        });
+      return { error, anonymous: false };
+    }
+  }
+
+  function clearTokenCookie(req: Request, res: Response) {
+    if (
+      extractAccessTokenFromRequest(req) &&
+      !parseAuthorizationHeader(req) &&
+      !res.headersSent
+    ) {
+      setAccessTokenCookie(res, null);
+    }
+  }
+
+  /**
+   * The user of the request: the one set by a login in this request, or
+   * the one of its token. The token is checked once per request, also when
+   * `middleware()`, `protect()` and `getCurrentUser()` all ask.
+   */
+  function resolveUser(
+    req: Request,
+    res: Response,
+  ): Promise<AuthResult<UserModel>> {
+    const user = readContext<UserModel>('currentUser');
+    if (user) {
+      return Promise.resolve({ user });
+    }
+    let result = authResults.get(req);
+    if (!result) {
+      result = authenticate(req, res);
+      authResults.set(req, result);
+    }
+    return result;
+  }
+
+  /** Let `getCurrentUser()` find the request it runs in. */
+  function bindRequest(req: Request, res: Response) {
+    setRequestContext(requestContextKey, { req, res });
+  }
+
+  async function getCurrentUser() {
+    const bound = readContext<{ req: Request; res: Response }>(
+      requestContextKey,
+    );
+    if (!bound) {
+      return readContext<UserModel>('currentUser');
+    }
+    return (await resolveUser(bound.req, bound.res)).user;
+  }
+
+  function rejectRequest(
+    req: Request,
+    res: Response,
+    next: NextFunction,
+    error: InvalidToken,
+  ) {
+    if (prefersHtml(req)) {
+      return res.redirect(loginUrl);
+    }
+    return next(Unauthorized('Invalid token', { cause: error }));
+  }
+
+  function before(): RequestHandler {
+    return function bindAuth(req, res, next) {
+      bindRequest(req, res);
+      next();
+    };
+  }
+
   function middleware(
     options: AuthMiddlewareOptions<UserModel> = {},
   ): RequestHandler {
-    let authenticate = true;
+    let required = true;
     if (typeof options === 'boolean') {
-      authenticate = options;
+      required = options;
       options = {};
     }
     return async function authenticationMiddleware(req, res, next) {
-      // Only set once the token is verified, so a forged token can never
-      // end somebody else's session.
-      let verifiedSessionId: string | null = null;
       try {
-        const token = extractAccessTokenFromRequest(req);
-
-        if (!token) {
-          if (!authenticate) {
-            return next();
-          }
-          throw new InvalidToken('token missing');
+        bindRequest(req, res);
+        const { error, anonymous } = await resolveUser(req, res);
+        if (!error || (anonymous && !required)) {
+          return next();
         }
-
-        const value = await tokenStorage.get(getUnverifiedSessionId(token));
-
-        if (!value) {
-          if (!authenticate) {
-            logger.warn('request with invalid access token');
-            return next();
-          }
-          throw new InvalidToken('session token expired');
+        if (anonymous) {
+          clearTokenCookie(req, res);
         }
-
-        const decoded = await decodeAccessToken(token);
-        verifiedSessionId = getSessionId(token, decoded);
-
-        if (decoded.v !== sessionTokenVersion) {
-          throw new InvalidToken('Invalid token version');
-        }
-
-        // A storage may answer `undefined` for a missing key
-        const sessionEpoch = (await getSessionEpoch(decoded.uid)) ?? null;
-        if ((decoded.se ?? null) !== sessionEpoch) {
-          // Ended by `endSessions`. Treat it like a session that is gone.
-          await tokenStorage.invalidate(verifiedSessionId);
-          if (!authenticate) {
-            logger.warn('request with access token of an ended session');
-            return next();
-          }
-          throw new InvalidToken('session ended');
-        }
-
-        let user: UserModel;
-        try {
-          user = await getUserById(decoded.uid as string);
-          if (!user) {
-            throw new Error('getUserById returned an empty result');
-          }
-        } catch (error) {
-          throw new InvalidToken('User not found', { cause: error });
-        }
-
-        const tokenLifetimeMs = decoded.exp! * 1000 - decoded.iat! * 1000;
-        const remainingMs = decoded.exp! * 1000 - Date.now();
-        const shouldRefresh = remainingMs < tokenLifetimeMs * 0.25;
-
-        if (shouldRefresh) {
-          await providerContext.login(req, res, user, true);
-        }
-
-        setCurrentUser(user);
-
-        next();
+        return rejectRequest(req, res, next, error);
       } catch (error: any) {
         logger.error(error);
-        /* v8 ignore next -- @preserve */
-        if (error instanceof InvalidToken) {
-          // Clear the rejected token, but never let a storage failure mask
-          // the original authentication error.
-          const token = extractAccessTokenFromRequest(req);
-          if (token) {
-            if (!parseAuthorizationHeader(req)) {
-              setAccessTokenCookie(res, null);
-            }
-            await tokenStorage
-              .invalidate(verifiedSessionId ?? sha256(token))
-              .catch((cleanupError) => {
-                logger.error(cleanupError, 'could not invalidate session');
-              });
-          }
-          if (prefersHtml(req)) {
-            return res.redirect(loginUrl);
-          }
-          return next(Unauthorized('Invalid token', { cause: error }));
-        }
-
-        /* v8 ignore next -- @preserve */
         next(error);
       }
     };
@@ -457,8 +560,12 @@ export function createAuth<UserModel extends AnyUser>({
   function protect(isAuthorized?: AuthIsAllowedFn<UserModel>): RequestHandler {
     return async function authorizationMiddleware(req, res, next) {
       try {
-        // oxlint-disable-next-line eslint-plugin-react-hooks/rules-of-hooks
-        const user = useCurrentUser();
+        bindRequest(req, res);
+        const { user, error, anonymous } = await resolveUser(req, res);
+
+        if (error && !anonymous) {
+          return rejectRequest(req, res, next, error);
+        }
 
         if (!user) {
           throw new InvalidToken('User not logged in');
@@ -709,11 +816,10 @@ export function createAuth<UserModel extends AnyUser>({
 
   return {
     protect,
-    /* v8 ignore start -- @preserve */
-    before: () => middleware(false),
-    /* v8 ignore end -- @preserve */
+    before,
     createRouter: () => createAuthRouter().getRouter(),
     useCurrentUser,
+    getCurrentUser,
     middleware,
     createTemporaryToken,
     verifyTemporaryToken,

@@ -37,6 +37,16 @@ export function createTokenResponse(accessToken: AccessToken) {
 
 export type AccessToken = Awaited<ReturnType<typeof createAccessToken>>;
 
+let cachedKey: { secret: string; key: Uint8Array } | undefined;
+
+/** The HS256 key of `secret`. Built once, not for each token. */
+function getSecretKey(secret: string) {
+  if (cachedKey?.secret !== secret) {
+    cachedKey = { secret, key: new TextEncoder().encode(secret) };
+  }
+  return cachedKey.key;
+}
+
 /**
  * Returns a signed JWT token.
  */
@@ -46,7 +56,7 @@ export async function createAccessToken(
   secret = config.AUTH_JWT_SECRET,
 ) {
   const expiresIn = config.AUTH_TOKEN_EXPIRES;
-  const secretKey = new TextEncoder().encode(getJwtSecret(secret));
+  const secretKey = getSecretKey(getJwtSecret(secret));
 
   const token = await new SignJWT({ jti: randomUUID(), v: version, ...payload })
     .setProtectedHeader({ alg: 'HS256' })
@@ -66,7 +76,7 @@ export async function decodeAccessToken(
 ) {
   const resolvedSecret = getJwtSecret(secret);
   try {
-    const secretKey = new TextEncoder().encode(resolvedSecret);
+    const secretKey = getSecretKey(resolvedSecret);
     const { payload } = await jwtVerify(token.trim(), secretKey, {
       algorithms: ['HS256'],
     });

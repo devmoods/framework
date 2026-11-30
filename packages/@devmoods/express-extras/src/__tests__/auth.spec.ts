@@ -274,6 +274,7 @@ test.each([false, true])(
     app.use(before({ auth }));
     app.get(
       '/protected',
+      auth.protect(),
       route(() => 200),
     );
     app.use(after());
@@ -316,6 +317,7 @@ test('auth middleware keeps the cookie when a bearer token is rejected', async (
   app.use(before({ auth }));
   app.get(
     '/protected',
+    auth.protect(),
     route(() => 200),
   );
   app.use(after());
@@ -536,11 +538,11 @@ describe('sessions', () => {
     await expect(
       client.get('/auth/me', bearer(forgedToken)),
     ).resolves.toMatchResponse(401);
+    // /logout does not load the user, and logout() only ends the session
+    // of a verified token
     await expect(
       client.post('/logout', bearer(forgedToken)),
-    ).resolves.toMatchResponse(401);
-
-    // Unknown session, so the middleware lets it through to logout
+    ).resolves.toMatchResponse(204);
     await expect(
       client.post('/logout', bearer(await forge(crypto.randomUUID()))),
     ).resolves.toMatchResponse(204);

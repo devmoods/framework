@@ -259,6 +259,28 @@ on, use `fetch`: a form can not send the `X-CSRF-Token` header.
 **Migration:** it always redirected before. A client that reads the redirect
 must go to the login page itself, or send `Accept: text/html`.
 
+`before({ auth })` does not check the token. It is checked, and the user
+loaded, the first time a route asks for the user: `auth.protect()`,
+`auth.middleware()` or `await auth.getCurrentUser()`. Later asks in the same
+request get the same result. Public routes, like `/robots.txt` or a webhook,
+do no auth work.
+
+```ts
+router.get('/', {}, async () => {
+  const user = await auth.getCurrentUser(); // undefined when not logged in
+  return { user: user ? filterUser(user) : null };
+});
+```
+
+`auth.useCurrentUser()` does no work. It returns the user only when one of
+the above has loaded it, so use it after `auth.protect()`.
+
+**Migration:** `before({ auth })` loaded the user on every request before.
+On a route without `auth.protect()`, replace `auth.useCurrentUser()` with
+`await auth.getCurrentUser()`. A bad token no longer gives `401` on a
+public route; the route runs without a user. A log context that reads
+`auth.useCurrentUser()` has no user on public routes.
+
 `auth.endSessions(userId)` ends all sessions of one user. Use it when the
 credentials of a user change, or for "log out everywhere":
 
@@ -284,8 +306,8 @@ Good to know:
   session is only valid in the epoch it was started in. The session keys of
   ended sessions are removed when they are used the next time, or when they
   expire.
-- The auth middleware reads the epoch on every request, so it does one more
-  `tokenStorage.get` than before.
+- Checking a token reads the epoch, so it does one more `tokenStorage.get`
+  than before.
 - A small race is left: a login that has checked the old password, but has
   not started its session yet when the password changes, still gets a
   session.
