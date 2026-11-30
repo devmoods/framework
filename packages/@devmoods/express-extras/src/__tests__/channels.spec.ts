@@ -215,6 +215,27 @@ test.each([
   }
 });
 
+test('createEventStream skips the backend when the client left before the handler ran', async () => {
+  const createSubscriber = vi.fn();
+  const backend: EventStreamBackend = { publish: vi.fn(), createSubscriber };
+  const eventStream = createEventStream(backend, {
+    schema: type({ type: "'A'" }),
+  });
+  const handler = eventStream.sse({ channels: () => ['test'] });
+  const { request, response } = createMockStream();
+  // The 'close' event already fired, so only the state tells.
+  Object.assign(request, { readableAborted: true });
+  Object.assign(response, { destroyed: true });
+  const next = vi.fn();
+
+  await handler(request as any, response as any, next);
+
+  expect(createSubscriber).not.toHaveBeenCalled();
+  expect(response.writeHead).not.toHaveBeenCalled();
+  expect(next).not.toHaveBeenCalled();
+  expectStreamListenersRemoved(request, response);
+});
+
 test('createEventStream closes a subscriber created after client abort', async () => {
   vi.useFakeTimers();
   let finishCreateSubscriber: (() => void) | undefined;
