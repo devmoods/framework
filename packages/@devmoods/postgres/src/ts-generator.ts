@@ -11,6 +11,7 @@ import {
 import { pgStructure } from 'pg-structure/dist/main.js';
 
 import { createPostgres } from './postgres.js';
+import { sql } from './sql.js';
 
 export interface GenerateDatabaseTypesOptions {
   outputPath: string;
@@ -84,15 +85,34 @@ const ARRAY_ELEMENT_TYPES: Record<string, string | undefined> = {
   'bit varying': undefined,
 };
 
+// `pg` gives these back as strings, but also writes numbers.
+const INSERT_NUMBER_TYPES = new Set([
+  'int8',
+  'bigint',
+  'bigserial',
+  'decimal',
+  'numeric',
+]);
+
 const isEnumType = (type: Type): type is EnumType =>
   Array.isArray((type as EnumType).values);
 
 /**
  * Converts the PostgreSQL type of a column to a TypeScript type
  */
-function columnToTsType(column: Column): string {
+function columnToTsType(column: Column, forInsert = false): string {
   const typeName = column.type.name.toLowerCase();
   let tsType: string | undefined = TS_TYPES[typeName];
+
+  if (forInsert && column.arrayDimension === 0) {
+    if (INSERT_NUMBER_TYPES.has(typeName)) {
+      tsType = 'string | number';
+    } else if (tsType === 'Date') {
+      // A date can also be written as a string, like '2026-11-30'
+
+      tsType = 'Date | string';
+    }
+  }
 
   if (column.arrayDimension > 0) {
     const elementType =
@@ -126,7 +146,7 @@ const toComment = (text: string) => text.replaceAll('*/', '*\\/');
  * pg-structure runs its queries in parallel on one client, which pg 9 removes.
  * A pool with one connection runs them one at a time instead.
  */
-async function readStructure(connectionString: string) {
+async function readStructure(connectionString: string, schema: string) {
   const postgres = createPostgres({
     url: connectionString,
     max: 1,
@@ -139,7 +159,27 @@ async function readStructure(connectionString: string) {
     end: async () => {},
   };
   try {
-    return await pgStructure(client as unknown as Client);
+    const db = await pgStructure(client as unknown as Client);
+    // pg-structure does not read identity columns, which have no default.
+    const identities = await postgres.all<{
+      table: string;
+      column: string;
+      identity: 'a' | 'd';
+    }>(sql`
+      SELECT c.relname AS "table", a.attname AS "column", a.attidentity AS "identity"
+      FROM pg_attribute a
+      JOIN pg_class c ON c.oid = a.attrelid
+      JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = ${schema} AND a.attidentity <> '' AND NOT a.attisdropped
+    `);
+    return {
+      db,
+      identityOf: (column: Column) =>
+        identities.find(
+          (row) =>
+            row.table === column.parent.name && row.column === column.name,
+        )?.identity,
+    };
   } catch (error: any) {
     // A failed connection to `localhost` is an AggregateError without a message,
     // with one error for each address.
@@ -172,6 +212,35 @@ function generateTableInterface(table: Table, interfaceName: string): string {
 }
 
 /**
+ * Generates the interface for a new row, for `sql.spreadInsert()`. A column
+ * with a default, an identity or `NULL` can be left out. Generated columns and
+ * `GENERATED ALWAYS AS IDENTITY` can not be given, so they are not there.
+ */
+function generateInsertInterface(
+  table: Table,
+  interfaceName: string,
+  rowInterfaceName: string,
+  identityOf: (column: Column) => 'a' | 'd' | undefined,
+): string {
+  let interfaceCode = `\n/**\n * A new row in ${toComment(table.name)}, see ${rowInterfaceName}\n */\nexport interface ${interfaceName} {\n`;
+
+  for (const column of table.columns) {
+    const identity = identityOf(column);
+    if (column.isGenerated || identity === 'a') {
+      continue;
+    }
+    const optional =
+      identity === 'd' ||
+      column.defaultWithTypeCast !== null ||
+      !column.notNull;
+    interfaceCode += `  ${toPropertyName(column.name)}${optional ? '?' : ''}: ${columnToTsType(column, true)};\n`;
+  }
+
+  interfaceCode += '}\n';
+  return interfaceCode;
+}
+
+/**
  * Generates complete TypeScript definitions from database schema
  */
 export async function generateDatabaseTypes(
@@ -186,7 +255,7 @@ export async function generateDatabaseTypes(
   } = options;
 
   // Connect to database and get schema
-  const db = await readStructure(connectionString);
+  const { db, identityOf } = await readStructure(connectionString, schema);
 
   let output = `/**
  * TypeScript definitions for database tables
@@ -210,10 +279,8 @@ export async function generateDatabaseTypes(
 
   // Avoid interface merging when two table names normalize to the same
   // identifier, or when a table would collide with the DB schema interface.
-  const usedInterfaceNames = new Set<string>(['DB']);
-  const interfaceNames = new Map<Table, string>();
-  for (const table of filteredTables) {
-    const baseName = toInterfaceName(table.name);
+  const usedInterfaceNames = new Set<string>(['DB', 'NewDB']);
+  const uniqueName = (baseName: string) => {
     let candidate = baseName;
     let suffix = 2;
     while (usedInterfaceNames.has(candidate)) {
@@ -221,12 +288,27 @@ export async function generateDatabaseTypes(
       suffix++;
     }
     usedInterfaceNames.add(candidate);
-    interfaceNames.set(table, candidate);
+    return candidate;
+  };
+  const interfaceNames = new Map<Table, string>();
+  for (const table of filteredTables) {
+    interfaceNames.set(table, uniqueName(toInterfaceName(table.name)));
+  }
+  // After all the row names, so these never change the name of a row.
+  const insertNames = new Map<Table, string>();
+  for (const table of filteredTables) {
+    insertNames.set(table, uniqueName(`New${interfaceNames.get(table)!}`));
   }
 
   // Generate table interfaces
   for (const table of filteredTables) {
     output += generateTableInterface(table, interfaceNames.get(table)!);
+    output += generateInsertInterface(
+      table,
+      insertNames.get(table)!,
+      interfaceNames.get(table)!,
+      identityOf,
+    );
   }
 
   // Generate DB interface
@@ -234,6 +316,13 @@ export async function generateDatabaseTypes(
     '\n/**\n * Database schema interface\n * Maps table names to their respective interfaces\n */\nexport interface DB {\n';
   for (const table of filteredTables) {
     output += `  ${toPropertyName(table.name)}: ${interfaceNames.get(table)!};\n`;
+  }
+  output += '}\n';
+
+  output +=
+    "\n/**\n * New rows for `sql.spreadInsert<NewDB['table']>()`\n */\nexport interface NewDB {\n";
+  for (const table of filteredTables) {
+    output += `  ${toPropertyName(table.name)}: ${insertNames.get(table)!};\n`;
   }
   output += '}\n';
 

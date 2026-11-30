@@ -134,7 +134,13 @@ export const sql = (strings: TemplateStringsArray, ...values: unknown[]) => {
   return new SqlStatement(Array.from(strings), values);
 };
 
-function spreadUpdate(data: Record<string, any>): SqlStatement {
+/**
+ * `SET` for an update. A key with `undefined` is left out, `null` sets `NULL`.
+ * Give the type of the table to check the keys: `spreadUpdate<NewDB['users']>()`.
+ */
+function spreadUpdate<TData extends Record<string, any> = Record<string, any>>(
+  data: Partial<TData>,
+): SqlStatement {
   const entries = Object.entries(data).filter(
     ([, value]) => typeof value !== 'undefined',
   );
@@ -152,6 +158,12 @@ function spreadUpdate(data: Record<string, any>): SqlStatement {
   );
 }
 
+/**
+ * Columns and `VALUES` for an insert. The keys of the first row are the
+ * columns. A missing key or `undefined` inserts `NULL`, not the default, so
+ * leave a column out of every row to get its default. Give the type of the
+ * table to check the keys: `spreadInsert<NewDB['users']>()`.
+ */
 function spreadInsert<TData extends Record<string, any>>(
   data: TData | TData[],
 ): SqlStatement {

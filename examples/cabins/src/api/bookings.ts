@@ -24,6 +24,7 @@ import {
   today,
 } from '../shared/dates.js';
 import { calculatePrice } from '../shared/pricing.js';
+import { type NewDB } from '../types/db.gen.js';
 
 const logger = getLogger();
 
@@ -172,7 +173,7 @@ router.post(
     const created = await postgres.transaction(async () => {
       try {
         const { id } = await postgres.get<{ id: string }>(sql`
-          INSERT INTO bookings ${sql.spreadInsert({
+          INSERT INTO bookings ${sql.spreadInsert<NewDB['bookings']>({
             cabin_id: cabin.id,
             user_id: user.id,
             check_in: checkIn,

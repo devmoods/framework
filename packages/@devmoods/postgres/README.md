@@ -89,6 +89,17 @@ DROP TABLE posts;
 
 `generateDatabaseTypes()` writes a TypeScript interface for each table, with the types `pg` returns for the columns.
 
+It also writes `NewDB`, with a type for a new row in each table. A column with a default, an identity or `NULL` can be left out. Generated columns and `GENERATED ALWAYS AS IDENTITY` are not there, since you can not insert them. Dates also take a string like `'2026-11-30'`, and `bigint` and `numeric` also take a number. Give it to `spreadInsert()` and `spreadUpdate()`, and TypeScript finds a wrong column name or a missing column:
+
+```ts
+import { type NewDB } from './types/db.gen.js';
+
+sql`INSERT INTO users ${sql.spreadInsert<NewDB['users']>({ name, email })}`;
+sql`UPDATE users SET ${sql.spreadUpdate<NewDB['users']>({ name })} WHERE id = ${id}`;
+```
+
+Without the type, they take any object, as before. `spreadInsert()` inserts `NULL` for a key that is missing or `undefined` in a row, not the default. To get the default, leave the column out of all the rows.
+
 **Migration:** array columns are now arrays (`text[]` was `string`), enums are a union of their values, and `timestamp`, `time` and `char(n)` are no longer `any`. Generate the types again and fix the type errors that show up.
 
 ## Testing

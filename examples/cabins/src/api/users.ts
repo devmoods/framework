@@ -14,7 +14,7 @@ import { type } from 'arktype';
 import { sendEmailVerification } from './auth.js';
 import { postgres, redis } from './setup.js';
 
-import { type DB } from '../types/db.gen.js';
+import { type DB, type NewDB } from '../types/db.gen.js';
 
 const logger = getLogger();
 
@@ -140,7 +140,7 @@ export async function createUser(input: CreateUserInput) {
   return postgres.transaction(async () => {
     try {
       const { id } = await postgres.get<Pick<DB['users'], 'id'>>(sql`
-        INSERT INTO users ${sql.spreadInsert({
+        INSERT INTO users ${sql.spreadInsert<NewDB['users']>({
           name: input.name,
           email: normalizeEmail(input.email),
           password: input.password ? await hashPassword(input.password) : '',
@@ -164,11 +164,11 @@ export async function createUser(input: CreateUserInput) {
 
 export async function updateUser(
   userId: string,
-  data: Partial<DB['users']>,
+  data: Partial<NewDB['users']>,
 ): Promise<void> {
   const result = await postgres.query(sql`
     UPDATE users
-    SET ${sql.spreadUpdate({ ...data, updated_at: new Date() })}
+    SET ${sql.spreadUpdate<NewDB['users']>({ ...data, updated_at: new Date() })}
     WHERE id = ${userId}
   `);
 

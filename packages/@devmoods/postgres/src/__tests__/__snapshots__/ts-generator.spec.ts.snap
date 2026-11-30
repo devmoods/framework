@@ -50,11 +50,42 @@ export interface App_users {
 }
 
 /**
+ * A new row in app_users, see App_users
+ */
+export interface NewApp_users {
+  id?: string | number;
+  uid: string;
+  name?: string | null;
+  bio?: string | null;
+  age?: string | number | null;
+  score: number;
+  birth_date?: Date | string | null;
+  birth_time?: string | null;
+  metadata_jsonb?: Record<string, any> | null;
+  metadata_json?: Record<string, any> | null;
+  last_login_at?: Date | string | null;
+  last_login_ip?: string | null;
+  last_login_user_agent?: string | null;
+  extras?: Buffer | null;
+  favorite_number?: number | null;
+  is_superuser?: boolean;
+  created_at?: Date | string;
+  updated_at?: Date | string;
+}
+
+/**
  * Database schema interface
  * Maps table names to their respective interfaces
  */
 export interface DB {
   app_users: App_users;
+}
+
+/**
+ * New rows for \`sql.spreadInsert<NewDB['table']>()\`
+ */
+export interface NewDB {
+  app_users: NewApp_users;
 }
 "
 `;
@@ -71,6 +102,12 @@ exports[`generateDatabaseTypes empty db 1`] = `
  * Maps table names to their respective interfaces
  */
 export interface DB {
+}
+
+/**
+ * New rows for \`sql.spreadInsert<NewDB['table']>()\`
+ */
+export interface NewDB {
 }
 "
 `;
