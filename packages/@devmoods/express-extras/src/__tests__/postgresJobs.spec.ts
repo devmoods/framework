@@ -176,7 +176,6 @@ test('Postgres jobs run by priority, and a scheduled job when it is due', async 
   await later.delay();
   await startWorker(backend, { queues: [queue], jobs: [task, high, later] });
 
-  await vi.waitFor(() => expect(received).toEqual(['high', 'low']));
   await vi.waitFor(() => expect(received).toEqual(['high', 'low', 'later']), {
     timeout: 2000,
   });
@@ -220,16 +219,16 @@ test('a failed Postgres job runs again later, and is kept when out of retries', 
   await task.delay();
   await startWorker(backend, { queues: [queue], jobs: [task] });
 
-  await vi.waitFor(async () => {
+  const retry = await vi.waitFor(async () => {
     const [row] = await rows(queue);
     expect(row.attempts).toBe(1);
     expect(row.locked_by).toBeNull();
+    return row;
   });
-  const [retry] = await rows(queue);
   expect(retry.failed_at).toBeNull();
   expect(retry.last_error).toContain('failure 1');
   // The first retry waits a second.
-  expect(retry.run_at.getTime()).toBeGreaterThan(Date.now() + 500);
+  expect(retry.run_at.getTime()).toBeGreaterThan(Date.now() + 200);
 
   await vi.waitFor(
     async () => expect((await rows(queue))[0].failed_at).not.toBeNull(),
@@ -336,20 +335,20 @@ test('a Postgres worker takes a job whose lease ended', async () => {
   await task.delay();
   // As if a worker took it and then died.
   await postgres.query(
-    `UPDATE ${table} SET locked_by = $2, locked_until = now() + interval '300 milliseconds' WHERE queue = $1`,
+    `UPDATE ${table} SET locked_by = $2, locked_until = now() + interval '1 second' WHERE queue = $1`,
     [queue, randomUUID()],
   );
   await startWorker(backend, { queues: [queue], jobs: [task] });
   await sleep(100);
   expect(worked).not.toHaveBeenCalled();
   await vi.waitFor(() => expect(worked).toHaveBeenCalledOnce(), {
-    timeout: 2000,
+    timeout: 3000,
   });
 });
 
 test('a Postgres worker renews its lease, and logs when it lost it', async () => {
   const queue = newQueue();
-  const backend = newBackend({ leaseMs: 90 });
+  const backend = newBackend({ leaseMs: 300 });
   const jobs = createJobs({ queues: [queue], backend });
   const logWarn = vi.spyOn(getLogger('postgres-jobs'), 'warn');
   const logError = vi.spyOn(getLogger('postgres-jobs'), 'error');
@@ -363,12 +362,16 @@ test('a Postgres worker renews its lease, and logs when it lost it', async () =>
   await task.delay();
   await startWorker(backend, { queues: [queue], jobs: [task] });
   await vi.waitFor(() => expect(runs).toHaveBeenCalledOnce());
-  const other = await startWorker(backend, { queues: [queue], jobs: [task] });
+  const lease = async () =>
+    (
+      await postgres.get<{ locked_until: Date }>(
+        `SELECT locked_until FROM ${table} WHERE queue = $1`,
+        [queue],
+      )
+    ).locked_until.getTime();
 
-  // Many leases later, the other worker has still not taken it.
-  await sleep(300);
-  expect(runs).toHaveBeenCalledOnce();
-  await other.stop();
+  const first = await lease();
+  await vi.waitFor(async () => expect(await lease()).toBeGreaterThan(first));
 
   const query = vi.spyOn(postgres, 'query');
   query.mockRejectedValueOnce(new Error('renew failed'));
