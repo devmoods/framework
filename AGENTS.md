@@ -61,7 +61,7 @@ Examples:
   - `rewriteRelativeImportExtensions: true`
 - Prefer valid ESM imports with explicit relative paths/extensions when needed.
 - The repo targets modern Node. CI runs on Node `26.x` only.
-- `@devmoods/express-extras`, `@devmoods/postgres`, and related packages declare `node >=20 <27`.
+- `@devmoods/express-extras`, `@devmoods/postgres`, and related packages declare `node >=26 <27`.
 
 ## Testing and services
 
