@@ -979,6 +979,34 @@ describe('an idle Redis worker', () => {
     expect(logError).not.toHaveBeenCalled();
   });
 
+  test('waits longer each time it cannot subscribe', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const retrying = new RedisJobBackend(redis, {
+      keyPrefix: prefix,
+      idleMs: 100,
+    });
+    const duplicate = redis.duplicate.bind(redis);
+    const duplicateSpy = vi.spyOn(redis, 'duplicate').mockImplementation(() => {
+      const connection = duplicate();
+      vi.spyOn(connection, 'subscribe').mockRejectedValue(new Error('NOPERM'));
+      return connection;
+    });
+    const worker = retrying.createWorker({
+      queues: [`wakeup-${randomUUID()}`],
+      jobs: [],
+    });
+    try {
+      await worker.start();
+      // Tries at about 0, 100 and 300 ms, then at 700 ms. Without the
+      // doubling it would have tried 5 times.
+      await sleep(550);
+      expect(duplicateSpy).toHaveBeenCalledTimes(3);
+    } finally {
+      await worker.stop();
+      duplicateSpy.mockRestore();
+    }
+  });
+
   test('stop() cancels listening again later', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const logError = vi.spyOn(getLogger('redis-jobs'), 'error');

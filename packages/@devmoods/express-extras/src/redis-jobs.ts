@@ -239,6 +239,9 @@ export class RedisJobBackend implements JobBackend {
     let wakeups: RedisClient | undefined;
     let listening = false;
     let listenLater: NodeJS.Timeout | undefined;
+    // Doubles on each failed SUBSCRIBE, so a lasting failure does not log often.
+    let listenDelay = idleMs;
+    const maxListenDelay = Math.max(idleMs, 60_000);
     // Jobs were added or ended while the worker looked, so look again.
     let jobsChanged = false;
     const onJobsChanged = () => {
@@ -326,6 +329,7 @@ export class RedisJobBackend implements JobBackend {
         )
         .then(
           () => {
+            listenDelay = idleMs;
             connection.on('ready', onReady);
             // Jobs added before SUBSCRIBE were not heard either.
             onReady();
@@ -337,7 +341,8 @@ export class RedisJobBackend implements JobBackend {
             // For example an ACL without pub/sub, or a command timeout.
             logger.error(error, 'redis job worker polls, listens again later');
             unlisten();
-            listenLater = setTimeout(listen, idleMs);
+            listenLater = setTimeout(listen, listenDelay);
+            listenDelay = Math.min(listenDelay * 2, maxListenDelay);
           },
         );
     };

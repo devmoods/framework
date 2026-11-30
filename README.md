@@ -181,7 +181,8 @@ An idle Redis worker does not poll. `enqueue()` publishes a wakeup on
 (`redis.duplicate()`). Between wakeups it waits for the next scheduled job or
 lease, but at most `idleMs` (default 5 seconds), so jobs added without a wakeup
 are still found. While the wakeup connection is down, the worker polls every
-100 ms. If it cannot subscribe, it tries again after `idleMs`.
+100 ms. If it cannot subscribe, it tries again after `idleMs`, then twice as
+long each time, up to 1 minute.
 
 Set `concurrency` to run more jobs at the same time in one worker, for example
 jobs that wait on email or HTTP:
