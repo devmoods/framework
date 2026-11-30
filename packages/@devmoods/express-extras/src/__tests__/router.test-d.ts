@@ -147,6 +147,9 @@ test('ExtractParams skips escaped characters', () => {
   expectTypeOf<ExtractParams<'/a\\:b/:id/\\*'>>().toEqualTypeOf<{
     id: string;
   }>();
+  expectTypeOf<ExtractParams<'/files\\{:id\\}'>>().toEqualTypeOf<{
+    id: string;
+  }>();
 });
 
 test('ExtractParams of a plain string has no params', () => {

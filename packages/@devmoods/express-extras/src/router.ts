@@ -79,12 +79,10 @@ type RemoveEscapes<Path extends string> =
     ? `${A}${Escaped extends ':' | '*' | '{' | '}' ? '' : Escaped}${RemoveEscapes<B>}`
     : Path;
 
-type CleanPath<Path extends string> = RemoveBraces<RemoveEscapes<Path>>;
-
 type ExtractPlainParams<Path extends string> = ExtractNamedParams<
-  CleanPath<Path>
+  RemoveBraces<Path>
 > &
-  ExtractWildcards<CleanPath<Path>>;
+  ExtractWildcards<RemoveBraces<Path>>;
 
 /**
  * The params in the {optional} parts of Express 5 paths are optional.
@@ -99,7 +97,8 @@ export type ExtractGroupedParams<Path extends string> =
     : ExtractPlainParams<Path>;
 
 export type ExtractParams<Path extends string> = Prettify<
-  ExtractGroupedParams<Path>
+  // Escapes first, so an escaped brace is not read as a group
+  ExtractGroupedParams<RemoveEscapes<Path>>
 >;
 
 export type TypedRequestHandler<
