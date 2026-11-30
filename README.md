@@ -278,6 +278,18 @@ without a limit, so set `query_timeout` on `createPostgres()` if it must not.
 A table in PostgreSQL is fine for hundreds of jobs a second. For many more, the
 updates and deletes give autovacuum a lot of work; use Redis for such queues.
 
+`withDeadline(task, ms)` rejects with a `TimeoutError` when the task is not done
+in time. The task itself goes on. Use it for work that takes no `AbortSignal`:
+
+```typescript
+await withDeadline(() => worker.stop(), 10_000).catch((error) =>
+  logger.error(error),
+);
+```
+
+To close Redis, use `closeRedis(redis)`: it also destroys the client when the
+time is up.
+
 - Validation of HTTP requests using [Standard Schema](https://github.com/standard-schema/standard-schema), including [`jsonSchema()`](https://json-schema.org/) and [arktype](https://arktype.io/).
 - Logging helpers to write well-formatted contextual JSON logs to `stdout`
 
@@ -649,6 +661,7 @@ If one is missing, the error names the package. Before 0.78 these came with `@de
 - **Logging (`createLogger`):** extra fields in `context` can no longer overwrite the reserved envelope fields (`level`, `name`, `message`, `time`, `v`).
 - **Slack (`createSlack`):** throws an error eagerly when `dryRun` is `false` and `webhookUrl` is empty, matching `createEmail()`.
 - **Environment parsing (`readEnv.number`):** empty or whitespace-only values now return `defaultValue`, and non-numeric or non-finite values throw instead of returning `0` or `NaN`.
+- **Signal handlers (`impress` / `createExpressServer`):** the `SIGTERM` / `SIGINT` handlers are now added by `start()`, not when the app is created. An app that listens some other way (like `app.server.listen()`) gets Node's default on a signal, and `onShutdown` does not run. Call `start()`, or `app.terminate()` from your own signal handler (it exits the process when done).
 
 ## Goals
 

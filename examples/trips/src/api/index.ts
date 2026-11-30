@@ -14,11 +14,11 @@ import {
   notFound,
   rateLimit,
   staticMiddleware,
+  withDeadline,
 } from '@devmoods/express-extras';
 import { type } from 'arktype';
 
 import { auth } from './auth.js';
-import { withDeadline } from './deadline.js';
 import * as appJobs from './jobs.js';
 import { router as profileRouter } from './profile.js';
 import { jobs, postgres, redis } from './setup.js';

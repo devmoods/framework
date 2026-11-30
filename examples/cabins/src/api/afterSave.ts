@@ -1,6 +1,4 @@
-import { getLogger } from '@devmoods/express-extras';
-
-import { withDeadline } from './deadline.js';
+import { getLogger, withDeadline } from '@devmoods/express-extras';
 
 const logger = getLogger();
 
@@ -14,7 +12,7 @@ const TIMEOUT_MS = 3000;
  */
 export async function afterSave(...tasks: (() => Promise<unknown>)[]) {
   const results = await Promise.allSettled(
-    tasks.map((task) => withDeadline(async () => task(), TIMEOUT_MS)),
+    tasks.map((task) => withDeadline(task, TIMEOUT_MS)),
   );
   for (const result of results) {
     if (result.status === 'rejected') {
