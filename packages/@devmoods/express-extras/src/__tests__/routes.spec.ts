@@ -10,6 +10,7 @@ import {
   parseRoutes,
   toOpenAPISpec,
 } from '../routes.js';
+import { validateBody, validateQuery } from '../validate.js';
 import { createTestClient } from '../vitest/index.js';
 
 const passThrough: RequestHandler = (_req, _res, next) => next();
@@ -336,6 +337,35 @@ test('convertPathToOperationId', () => {
   expect(
     convertPathToOperationId('GET', '/api/v2/users', { includeVersion: true }),
   ).toEqual('getV2Users');
+});
+
+test('parseRoutes() takes schemas from validateBody() and the like in the middleware', () => {
+  const api = createRouter();
+  api.post(
+    '/items',
+    { query: type({ 'page?': 'string' }) },
+    passThrough,
+    validateBody({
+      type: 'object',
+      properties: { name: { type: 'string' } },
+    }),
+    validateQuery({
+      type: 'object',
+      properties: { limit: { type: 'number' } },
+    }),
+    () => 201,
+  );
+
+  const [item] = parseRoutes(api);
+  expect(item.body).toEqual({
+    type: 'object',
+    properties: { name: { type: 'string' } },
+  });
+  // The last one wins, as before.
+  expect(item.query).toEqual({
+    type: 'object',
+    properties: { limit: { type: 'number' } },
+  });
 });
 
 test('toOpenAPISpec generates unique operationIds for colliding routes', () => {

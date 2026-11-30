@@ -291,7 +291,19 @@ export class TypedRouter {
     );
     this[registryKey].push({
       type: 'route',
-      route: { method, path, metadata: validator.metadata },
+      route: {
+        method,
+        path,
+        // Schemas of validateBody() and the like in the middleware go in
+        // the spec too; the last one wins.
+        metadata: Object.assign(
+          {},
+          validator.metadata,
+          ...middleware.map(
+            (m) => (m as Partial<ValidateStandardSchemaMiddleware>).metadata,
+          ),
+        ),
+      },
     });
 
     return this;

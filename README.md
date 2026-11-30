@@ -228,7 +228,7 @@ api.use('/docs', createDocsRouter(app, { version: 1 }));
 
 The OpenAPI spec has the routes with paths under `/api/`. You can also pass a single `TypedRouter` in place of the app; the paths are then relative to it.
 
-**Migration:** the routes were read from `app._router.stack`, which Express 5 does not have. Replace `app.use(path, router.getRouter())` with `mount(app, path, router)`. Without it, the functions above throw an error that says so. Routes added straight on the app (`app.get()`), and routes of plain `express.Router()`s, are no longer listed.
+**Migration:** the routes were read from `app._router.stack`, which Express 5 does not have. Replace `app.use(path, router.getRouter())` with `mount(app, path, router)`. Without it, the functions above throw an error that says so. Routes added straight on the app (`app.get()`), and routes of plain `express.Router()`s, are no longer listed by the `routes` command, and they leave the OpenAPI spec and the types generated from it. Move API routes with `validateBody()` and the like to a `createRouter()` router to keep them in the spec.
 
 ## Auth sessions
 
