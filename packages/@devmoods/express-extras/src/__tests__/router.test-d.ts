@@ -59,6 +59,8 @@ test('use() accepts plain middleware and routers', () => {
   router.use(middleware, middleware);
   router.use('/path', middleware, express.Router());
   router.use('/path', createRouter().getRouter());
+  router.use('/path', createRouter());
+  router.use(middleware, createRouter());
 });
 
 test('use() infers the types of inline handlers', () => {
@@ -78,7 +80,7 @@ test('use() rejects what is not a handler', () => {
   // @ts-expect-error not a handler
   router.use('/path', 'not a handler');
   // @ts-expect-error not a handler
-  router.use('/path', createRouter());
+  router.use('/path', {});
 });
 
 test('ExtractParams marks optional path parameters as optional', () => {

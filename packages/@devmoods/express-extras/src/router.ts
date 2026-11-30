@@ -1,6 +1,7 @@
 import { type StandardSchemaV1 } from '@standard-schema/spec';
 import {
   Router,
+  type Application,
   type NextFunction,
   type Request,
   type RequestHandler,
@@ -8,7 +9,11 @@ import {
 } from 'express';
 
 import { asyncMiddleware } from './middleware.js';
-import { validateStandardSchema, type ValidationSpec } from './validate.js';
+import {
+  validateStandardSchema,
+  type ValidateStandardSchemaMiddleware,
+  type ValidationSpec,
+} from './validate.js';
 
 type ResponseHeaders = Record<string, string>;
 
@@ -84,8 +89,60 @@ export type TypedRequestHandler<
 
 type AnyRequestHandler = RequestHandler<any, any, any, any, any>;
 
+export type RouteMethod = 'get' | 'post' | 'put' | 'delete';
+
+/**
+ * A route of a typed router, with the full path from where the router is
+ * mounted. parseRoutes() and toOpenAPISpec() are made from these.
+ */
+export interface RouteDefinition {
+  method: RouteMethod;
+  path: string;
+  metadata: ValidateStandardSchemaMiddleware['metadata'];
+}
+
+type Registry = RegistryEntry[];
+
+type RegistryEntry =
+  | { type: 'route'; route: RouteDefinition }
+  | { type: 'mount'; path: string; registry: Registry };
+
+// The routes and mounted typed routers of a typed router, in the order they
+// were added. Kept on both the TypedRouter and its Express router, so
+// use('/path', x.getRouter()) also finds the routes of x. Symbol.for(), so
+// it also works when the app has more than one copy of this package.
+const registryKey = Symbol.for('@devmoods/express-extras/routes');
+
+const getRegistry = (value: unknown): Registry | undefined =>
+  value != null
+    ? (value as { [registryKey]?: Registry })[registryKey]
+    : undefined;
+
+const joinPaths = (prefix: string, path: string) =>
+  `${prefix}${path}`.replace(/\/{2,}/g, '/');
+
+const toMountEntries = (path: string, handlers: unknown[]): RegistryEntry[] =>
+  handlers.flatMap((handler) => {
+    const registry = getRegistry(handler);
+    return registry ? [{ type: 'mount' as const, path, registry }] : [];
+  });
+
+// A TypedRouter (an object) is mounted with its Express router.
+const toExpressHandler = (handler: unknown) =>
+  typeof handler === 'object' && getRegistry(handler)
+    ? (handler as TypedRouter).router
+    : handler;
+
 export class TypedRouter {
   router = Router();
+
+  readonly [registryKey]: Registry = [];
+
+  constructor() {
+    Object.defineProperty(this.router, registryKey, {
+      value: this[registryKey],
+    });
+  }
 
   get<
     Path extends string,
@@ -217,37 +274,118 @@ export class TypedRouter {
     ...middleware: RequestHandler[]
   ): this {
     const handler = middleware.pop();
+    const validator = validateStandardSchema(
+      {
+        body: validation.request,
+        query: validation.query,
+        params: validation.params,
+        response: validation.response,
+      },
+      { successStatus: validation.successStatus },
+    );
     this.router[method](
       path,
-      validateStandardSchema(
-        {
-          body: validation.request,
-          query: validation.query,
-          params: validation.params,
-          response: validation.response,
-        },
-        { successStatus: validation.successStatus },
-      ),
+      validator,
       ...middleware,
       asyncMiddleware(handler as any),
     );
+    this[registryKey].push({
+      type: 'route',
+      route: {
+        method,
+        path,
+        // Schemas of validateBody() and the like in the middleware go in
+        // the spec too; the last one wins.
+        metadata: Object.assign(
+          {},
+          validator.metadata,
+          ...middleware.map(
+            (m) => (m as Partial<ValidateStandardSchemaMiddleware>).metadata,
+          ),
+        ),
+      },
+    });
 
     return this;
   }
 
-  use(...middleware: RequestHandler[]): this;
-  use(path: string, ...middleware: RequestHandler[]): this;
+  use(...middleware: Array<RequestHandler | TypedRouter>): this;
+  use(path: string, ...middleware: Array<RequestHandler | TypedRouter>): this;
   // Handlers with other params or query, like the ones from route().
-  use(...middleware: AnyRequestHandler[]): this;
-  use(path: string, ...middleware: AnyRequestHandler[]): this;
-  use(...middleware: [string | RequestHandler, ...RequestHandler[]]): this {
-    this.router.use(...(middleware as any));
+  use(...middleware: Array<AnyRequestHandler | TypedRouter>): this;
+  use(
+    path: string,
+    ...middleware: Array<AnyRequestHandler | TypedRouter>
+  ): this;
+  use(...args: unknown[]): this {
+    const [path, handlers] =
+      typeof args[0] === 'string' ? [args[0], args.slice(1)] : ['', args];
+    this[registryKey].push(...toMountEntries(path, handlers));
+    this.router.use(
+      ...((path ? [path] : []) as []),
+      ...(handlers.map(toExpressHandler) as RequestHandler[]),
+    );
     return this;
   }
 
   getRouter() {
     return this.router;
   }
+}
+
+function collectRoutes(
+  registry: Registry,
+  prefix: string,
+  ancestors: Set<Registry>,
+): RouteDefinition[] {
+  // A router mounted inside itself would never end.
+  if (ancestors.has(registry)) {
+    return [];
+  }
+  const inside = new Set([...ancestors, registry]);
+  return registry.flatMap((entry) =>
+    entry.type === 'route'
+      ? [{ ...entry.route, path: joinPaths(prefix, entry.route.path) }]
+      : collectRoutes(entry.registry, joinPaths(prefix, entry.path), inside),
+  );
+}
+
+/**
+ * Same as app.use(path, ...handlers), but it also tells parseRoutes(),
+ * toOpenAPISpec(), createDocsRouter() and the routes management command
+ * where the typed routers are. Express 5 does not keep the path of a
+ * mounted router, so it can not be found from the app afterwards.
+ */
+export function mount(
+  app: Application,
+  path: string,
+  ...handlers: [
+    ...Array<AnyRequestHandler | TypedRouter>,
+    AnyRequestHandler | TypedRouter,
+  ]
+) {
+  let registry = getRegistry(app);
+  if (!registry) {
+    registry = [];
+    Object.defineProperty(app, registryKey, { value: registry });
+  }
+  registry.push(...toMountEntries(path, handlers));
+  app.use(path, ...(handlers.map(toExpressHandler) as RequestHandler[]));
+  return app;
+}
+
+/**
+ * The routes of the typed routers mounted on the app with mount(), or of
+ * one typed router (paths are then relative to it).
+ */
+export function getRoutes(source: Application | TypedRouter) {
+  const registry = getRegistry(source);
+  if (!registry) {
+    throw new Error(
+      'No routers are mounted on this app with mount(). Use mount(app, path, router) instead of app.use(path, router.getRouter()), so the routes can be found.',
+    );
+  }
+  return collectRoutes(registry, '', new Set());
 }
 
 export function createRouter() {

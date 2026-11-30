@@ -9,6 +9,7 @@ import {
   generateCsrfToken,
   createRouter,
   impress,
+  mount,
   sql,
 } from '@devmoods/express-extras';
 import { createSsrMiddleware } from '@devmoods/express-extras/vite/ssr';
@@ -89,7 +90,8 @@ export async function createServer(enableVite: boolean = true) {
     healthCheck,
   });
 
-  app.use(
+  mount(
+    app,
     '/webhooks/stripe',
     before({ json: false }),
     createStripeWebhookRouter({
@@ -102,7 +104,8 @@ export async function createServer(enableVite: boolean = true) {
   app.use(before({ csrf: true, auth }));
 
   // Cabins are added and changed here.
-  app.use(
+  mount(
+    app,
     '/superadmin',
     auth.protect((u) => u.isSuperuser),
     admin({
@@ -115,7 +118,9 @@ export async function createServer(enableVite: boolean = true) {
   );
 
   const api = createRouter();
-  app.use('/api/v1', api.getRouter());
+  // mount() and not app.use(), so the routes command and the OpenAPI spec
+  // find the routes.
+  mount(app, '/api/v1', api);
 
   api.use('/auth/login', authIpLimit, loginLimit);
   for (const path of [

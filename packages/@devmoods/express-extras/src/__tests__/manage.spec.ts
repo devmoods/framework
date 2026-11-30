@@ -6,7 +6,7 @@ import {
   registerManagementCommand,
   runManagementCommands,
 } from '../manage.js';
-import { createRouter } from '../router.js';
+import { createRouter, mount } from '../router.js';
 
 vi.mock('@devmoods/postgres', async () => {
   const actual = await vi.importActual('@devmoods/postgres');
@@ -70,7 +70,7 @@ test.each([true, false])('runManagementCommands: routes', async (withApp) => {
   router.get('/hello', {}, async () => {
     return 200;
   });
-  app.use(router.getRouter());
+  mount(app, '/', router);
 
   const program = new Command();
   program.exitOverride();

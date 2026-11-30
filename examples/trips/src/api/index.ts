@@ -9,6 +9,7 @@ import {
   generateCsrfToken,
   getLogger,
   impress,
+  mount,
   notFound,
   rateLimit,
   staticMiddleware,
@@ -84,7 +85,8 @@ export async function createServer() {
   app.use(before({ csrf: true, auth }));
 
   const api = createRouter();
-  app.use('/api/v1', api.getRouter());
+  // mount() and not app.use(), so the routes command finds the routes.
+  mount(app, '/api/v1', api);
 
   // The page is the same for everybody (and stored on the device), so the
   // token can not be in it.

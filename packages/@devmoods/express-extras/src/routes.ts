@@ -1,16 +1,23 @@
-import { type Application, type Router } from 'express';
+import { type Application } from 'express';
 
 import { route } from './middleware.js';
+import { getRoutes, type TypedRouter } from './router.js';
+
+/**
+ * Where the routes are: an app with typed routers mounted with mount(), or
+ * one typed router (paths are then relative to it).
+ */
+export type RouteSource = Application | TypedRouter;
 
 export function createDocsRouter(
-  app: Application,
+  source: RouteSource,
   extras: Record<string, any> = {},
 ) {
   const { title, version, description, ...rest } = extras;
   return route(async () => {
     return {
       ...rest,
-      ...toOpenAPISpec(app, {
+      ...toOpenAPISpec(source, {
         title: title || 'API Documentation',
         version: version || '1.0.0',
         description,
@@ -19,264 +26,53 @@ export function createDocsRouter(
   });
 }
 
-export function parseRoutes(app: Application) {
-  return new ExpressPathParser(app).getPaths().map((routeMetadata) => {
-    const { method, path, pathParams, metadata } = routeMetadata;
-    return {
-      method: method.toLocaleUpperCase(),
-      path,
-      params: buildPathParamsSchema(
-        pathParams,
-        metadata
-          ?.filter(
-            (m) => typeof m === 'object' && m != null && 'paramsSchema' in m,
-          )
-          .at(-1)?.paramsSchema ?? null,
-      ),
-      query:
-        metadata
-          ?.filter(
-            (m) => typeof m === 'object' && m != null && 'querySchema' in m,
-          )
-          .at(-1)?.querySchema ?? null,
-      body:
-        metadata
-          ?.filter(
-            (m) => typeof m === 'object' && m != null && 'bodySchema' in m,
-          )
-          .at(-1)?.bodySchema ?? null,
-      response:
-        metadata
-          ?.filter(
-            (m) => typeof m === 'object' && m != null && 'responseSchema' in m,
-          )
-          .at(-1)?.responseSchema ?? null,
-      successStatus:
-        metadata
-          ?.filter(
-            (m) => typeof m === 'object' && m != null && 'successStatus' in m,
-          )
-          .at(-1)?.successStatus ?? null,
-    };
-  });
+export function parseRoutes(source: RouteSource) {
+  return getRoutes(source).map(({ method, path, metadata }) => ({
+    method: method.toUpperCase(),
+    path,
+    params: buildPathParamsSchema(getPathParams(path), metadata.paramsSchema),
+    query: metadata.querySchema ?? null,
+    body: metadata.bodySchema ?? null,
+    response: metadata.responseSchema ?? null,
+    successStatus: metadata.successStatus ?? null,
+  }));
 }
 
+interface PathParam {
+  name: string;
+  required: boolean;
+}
+
+// :name, :name(regex) and :name? in an Express path.
+const pathParamPattern = /:(\w+)(?:\((?:\\.|[^)])*\))?(\?)?/g;
+
+const getPathParams = (path: string): PathParam[] =>
+  [...path.matchAll(pathParamPattern)].map(([, name, optional]) => ({
+    name,
+    required: !optional,
+  }));
+
 const buildPathParamsSchema = (
-  pathParams: Parameter[],
-  paramsSchema: { properties?: Record<string, unknown> } | null,
+  pathParams: PathParam[],
+  paramsSchema: unknown,
 ) => {
-  const required: string[] = [];
-  const params: string[] = [];
-
-  for (const param of pathParams) {
-    /* v8 ignore next -- @preserve */
-    if (param.in !== 'path') {
-      continue;
-    }
-    params.push(param.name);
-    if (param.required) {
-      required.push(param.name);
-    }
-  }
-
-  if (params.length === 0) {
+  if (pathParams.length === 0) {
     return null;
   }
+  const properties = (
+    paramsSchema as { properties?: Record<string, unknown> } | undefined
+  )?.properties;
 
   return {
     type: 'object',
     properties: Object.fromEntries(
-      params.map((p) => [
-        p,
-        paramsSchema?.properties?.[p] ?? { type: 'string' },
+      pathParams.map(({ name }) => [
+        name,
+        properties?.[name] ?? { type: 'string' },
       ]),
     ),
-    required,
+    required: pathParams.filter((p) => p.required).map((p) => p.name),
   };
-};
-
-interface Route {
-  stack: Layer[];
-  metadata?: any;
-  name: string;
-  path?: string;
-}
-
-interface Layer {
-  handle?: Route | Router;
-  stack: Layer[];
-  route: Route;
-  name: string;
-  params?: string[];
-  path?: string;
-  keys: Key[];
-  regexp: ExpressRegex;
-  method: string;
-}
-
-interface ExpressRegex extends RegExp {
-  fast_slash: boolean;
-  fast_star: boolean;
-}
-
-interface RouteMetaData {
-  path: string;
-  pathParams: Parameter[];
-  method: string;
-  metadata?: unknown[];
-}
-
-interface Parameter {
-  in: string;
-  name: string;
-  required: boolean;
-  [key: string]: any;
-}
-
-export interface Key {
-  name: string;
-  optional: boolean;
-  offset: number;
-}
-
-// Fork of express-route-parser
-class ExpressPathParser {
-  #appPaths: RouteMetaData[];
-
-  getPaths() {
-    return this.#appPaths;
-  }
-
-  constructor(app: Application) {
-    this.#appPaths = [];
-    const router: Router = app._router;
-    if (router) {
-      for (const layer of router.stack) {
-        this.traverse('', layer as unknown as Layer, []);
-      }
-    }
-  }
-
-  traverse = (
-    path: string,
-    layer: Layer,
-    keys: Key[],
-  ): RouteMetaData | undefined => {
-    keys = [...keys, ...layer.keys];
-    if (layer.name === 'router' && layer.handle) {
-      for (const l of layer.handle.stack) {
-        this.traverse(
-          `${path || ''}/${pathRegexParser(layer.regexp, layer.keys)}`,
-          l as unknown as Layer,
-          keys,
-        );
-      }
-    }
-    if (!layer.route || !layer.route.stack.length) {
-      return;
-    }
-    this.#appPaths.push(...this.parseRouteLayer(layer, keys, path));
-  };
-
-  parseRouteLayer = (
-    layer: Layer,
-    keys: Key[],
-    basePath: string,
-  ): RouteMetaData[] => {
-    const pathParams: Parameter[] = keys.map((key) => {
-      return { name: key.name, in: 'path', required: !key.optional };
-    });
-
-    const path = (basePath + layer.route.path).replace(/\/{2,}/gi, '/');
-    const stackByMethod = new Map<string, Layer[]>();
-
-    for (const element of layer.route.stack) {
-      const method = element.method ?? 'all';
-      let methodStack = stackByMethod.get(method);
-      if (!methodStack) {
-        methodStack = [];
-        stackByMethod.set(method, methodStack);
-      }
-      methodStack.push(element);
-    }
-
-    return Array.from(stackByMethod.entries()).map(([method, stack]) => {
-      const filtered = stack.filter(
-        (element) => (element?.handle as Route)?.metadata,
-      );
-
-      if (filtered.length === 0) {
-        return { path, pathParams, method };
-      }
-
-      return {
-        path,
-        pathParams,
-        method,
-        metadata: filtered.map((f) => (f.handle as Route).metadata),
-      };
-    });
-  };
-}
-
-const pathRegexParser = (
-  layerRegexPath: ExpressRegex | string,
-  keys: Key[],
-): string => {
-  /* v8 ignore next -- @preserve */
-  if (typeof layerRegexPath === 'string') {
-    return layerRegexPath;
-  }
-  if (layerRegexPath.fast_slash) {
-    return '';
-  }
-  /* v8 ignore next -- @preserve */
-  if (layerRegexPath.fast_star) {
-    return '*';
-  }
-  const mappedPath = mapKeysToPath(layerRegexPath, keys);
-  const match = layerRegexPath
-    .toString()
-    .replace('\\/?', '')
-    .replace('(?=\\/|$)', '$')
-    .match(
-      /^\/\^((?:\\[.*+?^${}()|[\]\\/]|[^.*+?^${}()|[\]\\/])*)\$\//,
-    ) as string[];
-
-  if (match) {
-    return match[1].replace(/\\(.)/g, '$1').slice(1);
-  }
-  /* v8 ignore next -- @preserve */
-  if (mappedPath) {
-    return mappedPath.slice(1);
-  }
-  /* v8 ignore next -- @preserve */
-  return layerRegexPath.toString();
-};
-
-const mapKeysToPath = (layerRegexPath: ExpressRegex, keys: Key[]): string => {
-  if (!keys || keys.length === 0) {
-    return '';
-  }
-  let convertedSubPath = layerRegexPath.toString();
-  for (const key of keys) {
-    if (key.optional) {
-      convertedSubPath = convertedSubPath.replace(
-        '(?:\\/([^\\/]+?))?\\',
-        `/:${key.name}?`,
-      );
-    } else {
-      convertedSubPath = convertedSubPath.replace(
-        '(?:([^\\/]+?))',
-        `:${key.name}`,
-      );
-    }
-  }
-  return convertedSubPath
-    .replace('/?(?=\\/|$)/i', '')
-    .replace('/^', '')
-    .replace(/\\/gi, '')
-    .replace(/\/{2,}/gi, '/');
 };
 
 export function extractTagsFromPath(path: string): string[] {
@@ -423,7 +219,7 @@ const OPENAPI_METHODS = new Set([
 ]);
 
 export function toOpenAPISpec(
-  app: Application,
+  source: RouteSource,
   info: {
     title: string;
     version: string;
@@ -433,7 +229,7 @@ export function toOpenAPISpec(
     version: '1.0.0',
   },
 ) {
-  const routes = parseRoutes(app);
+  const routes = parseRoutes(source);
   const paths: Record<string, any> = {};
 
   const allTags = new Set<string>();

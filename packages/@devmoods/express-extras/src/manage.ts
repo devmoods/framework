@@ -3,12 +3,11 @@ import { resolve } from 'node:path';
 import { config } from '@devmoods/config';
 import { generateDatabaseTypes, asCli } from '@devmoods/postgres';
 import { Command } from 'commander';
-import { type Application } from 'express';
 
 import { hashPassword } from './auth.js';
 import { CLI } from './cli.js';
 import { importOptional } from './importOptional.js';
-import { parseRoutes, toOpenAPISpec } from './routes.js';
+import { parseRoutes, toOpenAPISpec, type RouteSource } from './routes.js';
 
 const defaultProgram = new Command();
 
@@ -28,7 +27,7 @@ export async function runManagementCommands(program: Command = defaultProgram) {
 }
 
 export function registerDefaultCommands(
-  app: Application | null,
+  app: RouteSource | null,
   program: Command = defaultProgram,
 ) {
   registerManagementCommand((command, cli) => {

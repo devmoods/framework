@@ -1,45 +1,5 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`parseRoutes() complex app 1`] = `
-[
-  "GET /health/:type?",
-  "GET /",
-  "GET /*",
-  "GET /reviews((?:/([^/]+?)))/",
-  "PUT /reviews((?:/([^/]+?)))*",
-  "GET /reviews((?:/([^/]+?)))/:id?",
-  "GET /reviews((?:/([^/]+?)))/b",
-  "GET /reviews((?:/([^/]+?)))/path/with/optional/:param?",
-  "GET /v2/reviews(?:/([^/]+?))?(?:/([^/]+?))?/",
-  "PUT /v2/reviews(?:/([^/]+?))?(?:/([^/]+?))?*",
-  "GET /v2/reviews(?:/([^/]+?))?(?:/([^/]+?))?/:id?",
-  "GET /v2/reviews(?:/([^/]+?))?(?:/([^/]+?))?/b",
-  "GET /v2/reviews(?:/([^/]+?))?(?:/([^/]+?))?/path/with/optional/:param?",
-  "GET /abc?d",
-  "GET /ab*cd",
-  "GET /a(bc)?d",
-  "GET /simple-optional/:id?",
-  "GET /path/with/optional/:param?",
-  "POST /api/optional/:version?/data",
-  "GET /api/v1,/api/v2/*",
-  "GET /users/*",
-  "GET /users/k/",
-  "PUT /users/k*",
-  "GET /users/k/:id?",
-  "GET /users/k/b",
-  "GET /users/k/path/with/optional/:param?",
-  "PUT /:type(discussion|page)/:id",
-  "GET /\\/:what(chat|message)\\/:id/",
-  "GET /api/:version/users/:userId/posts/:postId?",
-  "GET /complex/:param1([a-z]+)/:param2(\\d+)",
-  "POST /nested/:category/:subcategory/:id([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})",
-  "GET /required/:userId/(.+)",
-  "GET /optional/:postId?",
-  "GET /mixed/:userId/:postId?",
-  "GET /complex/:category([a-z]+)/:id?",
-]
-`;
-
 exports[`toOpenAPISpec 1`] = `
 {
   "info": {
