@@ -432,6 +432,45 @@ test('createEventStream validates messages from the backend', async () => {
   expect(error).toHaveBeenCalledExactlyOnceWith(expect.any(SyntaxError));
 });
 
+test('createEventStream validates each message once for all streams', async () => {
+  const backend = new MemoryEventStreamBackend();
+  const validate = vi.fn(async (value: unknown) =>
+    typeof value === 'number' ? { value } : { issues: [{ message: 'NaN' }] },
+  );
+  const schema: StandardSchemaV1<number, number> = {
+    '~standard': { version: 1, vendor: 'test', validate },
+  };
+  const eventStream = createEventStream(backend, { schema });
+  const streams = [1, 2, 3].map(() => createMockStream());
+  const warn = vi.spyOn(getLogger(), 'warn').mockImplementation(() => {});
+
+  for (const [index, { request, response }] of streams.entries()) {
+    // Two streams share the channel, one also listens to another.
+    const channels = index === 2 ? ['test', 'other'] : ['test'];
+    await eventStream.sse({ channels: () => channels })(
+      request as any,
+      response as any,
+      vi.fn(),
+    );
+  }
+  await backend.publish('test', '1');
+  await backend.publish('test', '"bad"');
+  await backend.publish('other', '2');
+  // Same message again in a later fan-out: validated again.
+  await backend.publish('test', '1');
+
+  for (const [index, { response }] of streams.entries()) {
+    await vi.waitFor(() => {
+      expect(dataEvents(response)).toEqual(
+        index === 2 ? ['1', '2', '1'] : ['1', '1'],
+      );
+    });
+  }
+  expect(validate.mock.calls).toEqual([[1], ['bad'], [2], [1]]);
+  expect(warn).toHaveBeenCalledOnce();
+  await eventStream.close();
+});
+
 test('createEventStream keeps message order with async schemas', async () => {
   const backend = new MemoryEventStreamBackend();
   const schema: StandardSchemaV1<number, number> = {
