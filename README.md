@@ -556,6 +556,15 @@ pnpm add -D vite @vitejs/plugin-react @rolldown/plugin-babel babel-plugin-react-
 
 If one is missing, the error names the package. Before 0.78 these came with `@devmoods/express-extras`, so apps that upgrade must add them.
 
+## Request logs and the `aid` cookie
+
+`before()` logs two lines per request: `http request` when it starts, and `http response` with the status and duration. The `http response` line is always logged: also when a middleware in `before()` fails, and when the client goes away before the response is done (then it has `aborted: true`, and no `http_request_duration_seconds` metric is recorded).
+
+- `logRequestStart: false` logs the `http request` line at `debug` level, so you get one line per request.
+- `anonymousCookie: false` turns off the `aid` cookie, a random id set on every request without one, and read with `useAnonymousSession()`. It defaults to `cookies`.
+
+The defaults may change in the next major version.
+
 ## Validation, errors, logging, and utilities
 
 **Migration:**

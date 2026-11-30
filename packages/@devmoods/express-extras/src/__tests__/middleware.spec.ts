@@ -1,6 +1,12 @@
+import { once } from 'node:events';
+import * as http from 'node:http';
+import { type AddressInfo } from 'node:net';
+
+import { metrics } from '@devmoods/observability';
 import { CommitHookError } from '@devmoods/postgres';
 import express from 'express';
 
+import { useAnonymousSession, useRequestId } from '../context.js';
 import { errorHandler } from '../errors.js';
 import { createExpressServer } from '../listen.js';
 import { getLogger } from '../logger.js';
@@ -563,4 +569,149 @@ test('withTransaction destroys a streamed response if the transaction fails befo
   const response = await client.post('/');
 
   await expect(response.text()).rejects.toThrow();
+});
+
+test.each([
+  [{}, true],
+  [{ anonymousCookie: false }, false],
+  [{ cookies: false }, false],
+  [{ cookies: false, anonymousCookie: true }, true],
+] satisfies [BeforeMiddlewareOptions, boolean][])(
+  'before(%o) sets the aid cookie: %s',
+  async (options, setsCookie) => {
+    const app = express();
+    app.use(before(options));
+    app.get(
+      '/',
+      route(() => ({ aid: useAnonymousSession() ?? null })),
+    );
+
+    const client = await createTestClient(app);
+    const response = await client.get('/');
+    const body = await response.clone().json();
+    expect(response.headers.get('set-cookie') ?? '').toMatch(
+      setsCookie ? /^aid=/ : /^$/,
+    );
+    expect(body.aid).toEqual(setsCookie ? expect.any(String) : null);
+    await client.close();
+  },
+);
+
+test.each([
+  [{}, 'info'],
+  [{ logRequestStart: true }, 'info'],
+  [{ logRequestStart: false }, 'debug'],
+] satisfies [BeforeMiddlewareOptions, 'info' | 'debug'][])(
+  'before(%o) logs the http request line at %s level',
+  async (options, level) => {
+    const logger = getLogger('http');
+    const info = vi.spyOn(logger, 'info');
+    const debug = vi.spyOn(logger, 'debug');
+
+    const app = express();
+    app.use(before(options));
+    app.get(
+      '/',
+      route(() => 204),
+    );
+
+    const client = await createTestClient(app);
+    await expect(client.get('/')).resolves.toMatchResponse(204);
+    await client.close();
+
+    const requestLines = (spy: typeof info) =>
+      spy.mock.calls.filter(([message]) => message === 'http request');
+    expect(requestLines(level === 'info' ? info : debug)).toHaveLength(1);
+    expect(requestLines(level === 'info' ? debug : info)).toHaveLength(0);
+    expect(
+      info.mock.calls.filter(([message]) => message === 'http response'),
+    ).toEqual([
+      [
+        'http response',
+        expect.objectContaining({ method: 'GET', path: '/', status: 204 }),
+      ],
+    ]);
+
+    info.mockRestore();
+    debug.mockRestore();
+  },
+);
+
+test('before() logs the http response when a middleware in before() fails', async () => {
+  const info = vi.spyOn(getLogger('http'), 'info');
+  const auth = {
+    middleware: () => (req: any, res: any, next: any) =>
+      next(new Error('auth is down')),
+  } as unknown as BeforeMiddlewareOptions['auth'];
+
+  const app = express();
+  app.use(before({ auth }));
+  app.get(
+    '/',
+    route(() => 204),
+  );
+  app.use(errorHandler());
+
+  const client = await createTestClient(app);
+  await expect(client.get('/')).resolves.toMatchResponse(500);
+  await client.close();
+
+  const messages = info.mock.calls.map(([message]) => message);
+  expect(messages).not.toContain('http request');
+  expect(info).toHaveBeenCalledWith(
+    'http response',
+    expect.objectContaining({ status: 500 }),
+  );
+  expect(info.mock.calls.at(-1)?.[1]).not.toHaveProperty('aborted');
+  info.mockRestore();
+});
+
+test('before() logs the http response when the client goes away first', async () => {
+  const logger = getLogger('http');
+  const responseLogged = Promise.withResolvers<{
+    context: Record<string, unknown>;
+    requestId: string | undefined;
+  }>();
+  const info = vi
+    .spyOn(logger, 'info')
+    .mockImplementation((message, context = {}) => {
+      if (message === 'http response') {
+        responseLogged.resolve({ context, requestId: useRequestId() });
+      }
+    });
+  const distribution = vi.spyOn(metrics, 'distribution');
+
+  const handlerStarted = Promise.withResolvers<void>();
+  const app = express();
+  app.use(before());
+  app.get('/hang', () => {
+    handlerStarted.resolve();
+  });
+
+  const server = http.createServer(app).listen(0);
+  await once(server, 'listening');
+  const { port } = server.address() as AddressInfo;
+  const controller = new AbortController();
+  const request = fetch(`http://localhost:${port}/hang`, {
+    headers: { 'X-Request-ID': 'request-1' },
+    signal: controller.signal,
+  });
+  await handlerStarted.promise;
+  controller.abort();
+  await expect(request).rejects.toThrow();
+
+  const { context, requestId } = await responseLogged.promise;
+  expect(context).toEqual(
+    expect.objectContaining({ path: '/hang', aborted: true }),
+  );
+  expect(requestId).toEqual('request-1');
+  expect(distribution).not.toHaveBeenCalledWith(
+    'http_request_duration_seconds',
+    expect.anything(),
+    expect.anything(),
+  );
+
+  server.close();
+  info.mockRestore();
+  distribution.mockRestore();
 });
