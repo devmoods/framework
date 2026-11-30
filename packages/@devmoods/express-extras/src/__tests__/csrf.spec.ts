@@ -308,7 +308,7 @@ describe('before({ csrf }) protects all handlers after it', () => {
   };
 
   test.each(['/plain', '/router/nested', '/middleware'])(
-    'POST %s',
+    'unsafe methods %s',
     async (path) => {
       const { app, handled } = createPlainApp({ csrf: true });
       const client = await createTestClient(app);
