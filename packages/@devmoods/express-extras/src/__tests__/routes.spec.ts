@@ -517,6 +517,7 @@ test('parseRoutes() and toOpenAPISpec read the path syntax', () => {
   api.get('/assets/*path', {}, () => 200);
   api.get('/q/:"user-id"', {}, () => 200);
   api.get('/x\\*y/:id', {}, () => 200);
+  api.get('/w/*"my-path"', {}, () => 200);
 
   const app = express();
   mount(app, '/api', api);
@@ -534,6 +535,7 @@ test('parseRoutes() and toOpenAPISpec read the path syntax', () => {
     ['/api/assets/*path', ['path'], ['path']],
     ['/api/q/:"user-id"', ['user-id'], ['user-id']],
     ['/api/x\\*y/:id', ['id'], ['id']],
+    ['/api/w/*"my-path"', ['my-path'], ['my-path']],
   ]);
 
   const spec = toOpenAPISpec(app);
@@ -548,6 +550,7 @@ test('parseRoutes() and toOpenAPISpec read the path syntax', () => {
     '/api/assets/{path}',
     '/api/q/{user-id}',
     '/api/x*y/{id}',
+    '/api/w/{my-path}',
   ]);
   expect(
     spec.paths['/api/a/{a}/{b}'].get.parameters.map((p: any) => p.name),
