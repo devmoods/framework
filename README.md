@@ -592,7 +592,7 @@ await logs.run(() => server.start());
 logs.getLogger('billing').info('always logs to this factory');
 ```
 
-A logger made with its own `outputs`, `level` or `getContext` (from `createLogger()`) keeps them in any factory.
+A logger made with its own `outputs` or `level` (from `createLogger()`) keeps them in any factory. Its own `getContext` is added to the factory's.
 
 ## Validation, errors, logging, and utilities
 

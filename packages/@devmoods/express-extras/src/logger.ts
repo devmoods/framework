@@ -47,7 +47,8 @@ export interface LoggerOptions {
   name: string;
 
   /**
-   * Context to attach to each log line
+   * Context to attach to each log line, after the context of the current
+   * logger factory
    */
   getContext?: () => LoggerContext;
 
