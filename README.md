@@ -235,7 +235,7 @@ changes the table, a test finds it, and you add a migration for the change:
 import { postgresJobsTableDiff } from '@devmoods/express-extras';
 
 test('the jobs table is what this version of express-extras needs', async () => {
-  // One line per column or index that differs.
+  // One line per column, index or constraint that differs.
   expect(await postgresJobsTableDiff(postgres)).toEqual([]);
 });
 ```

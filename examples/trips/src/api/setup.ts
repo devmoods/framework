@@ -22,9 +22,8 @@ export const redis: ReturnType<typeof createRedis> = createRedis({
  * `db/migrations/4_jobs.sql`. The jobs send emails and mostly wait on SMTP, so
  * a few run at the same time.
  */
-export const jobs = createJobs({
-  queues: ['default'],
-  backend: new PostgresJobBackend(postgres, { concurrency: 5 }),
-});
+export const jobBackend = new PostgresJobBackend(postgres, { concurrency: 5 });
+
+export const jobs = createJobs({ queues: ['default'], backend: jobBackend });
 
 export const events = new RedisEventStreamBackend(redis);

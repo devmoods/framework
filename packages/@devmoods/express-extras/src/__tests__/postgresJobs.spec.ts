@@ -610,11 +610,13 @@ test('postgresJobsTableDiff() finds what differs from postgresJobsTableSql()', a
     DROP INDEX old_jobs_waiting;
     ALTER TABLE old_jobs ALTER COLUMN priority TYPE integer;
     ALTER TABLE old_jobs ADD COLUMN note text;
+    ALTER TABLE old_jobs ADD CONSTRAINT positive CHECK (attempts >= 0);
   `);
   expect(await postgresJobsTableDiff(postgres, { table: 'old_jobs' })).toEqual([
     'column priority is integer not null default 0, should be double precision not null default 0',
     'index old_jobs_waiting is missing: CREATE INDEX old_jobs_waiting ON old_jobs USING btree (queue, run_at) WHERE ((failed_at IS NULL) AND (locked_by IS NULL))',
     'column note is extra: text',
+    'constraint positive is extra: CHECK ((attempts >= 0))',
   ]);
   // The check leaves nothing behind.
   expect(
@@ -622,6 +624,23 @@ test('postgresJobsTableDiff() finds what differs from postgresJobsTableSql()', a
       "SELECT nspname FROM pg_namespace WHERE nspname LIKE 'jobs_check_%'",
     ),
   ).toEqual([]);
+});
+
+test('postgresJobsTableDiff() checks the table the backend finds, also with odd names', async () => {
+  await postgres.query(postgresJobsTableSql({ table: 'my "odd" jobs' }));
+  expect(
+    await postgresJobsTableDiff(postgres, { table: 'my "odd" jobs' }),
+  ).toEqual([]);
+
+  // The first schema on the search path is not the one with the table.
+  await expect(
+    postgres.transaction(async () => {
+      await postgres.query('CREATE SCHEMA empty_schema');
+      await postgres.query('SET LOCAL search_path TO empty_schema, public');
+      expect(await postgresJobsTableDiff(postgres, { table })).toEqual([]);
+      throw new Error('roll back');
+    }),
+  ).rejects.toThrow('roll back');
 });
 
 test('postgresJobsTableDiff() passes on database errors', async () => {

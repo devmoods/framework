@@ -86,34 +86,44 @@ drop table ${escapePostgresIdentifier(table)};
 
 class Rollback extends Error {}
 
-/** Columns and indexes of a table, by name, with the schema left out. */
+/**
+ * Columns, indexes and constraints of the table that `table` finds on the
+ * search path, as the backend does, with the schema left out.
+ */
 async function describeTable(postgres: Postgres, table: string) {
   const rows = await postgres.all<{ name: string; definition: string }>(
-    `SELECT 'column ' || column_name AS name,
-        concat_ws(' ', data_type,
-          CASE WHEN is_nullable = 'NO' THEN 'not null' END,
-          'default ' || column_default) AS definition
-      FROM information_schema.columns
-      WHERE table_schema = current_schema() AND table_name = $1
+    `WITH t AS (
+      SELECT c.oid, quote_ident(n.nspname) || '.' AS schema
+      FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE c.oid = to_regclass(quote_ident($1))
+    )
+    SELECT 'column ' || a.attname AS name,
+        concat_ws(' ', format_type(a.atttypid, a.atttypmod),
+          CASE WHEN a.attnotnull THEN 'not null' END,
+          'default ' || pg_get_expr(d.adbin, d.adrelid)) AS definition
+      FROM t
+      JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum > 0 AND NOT a.attisdropped
+      LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
     UNION ALL
-    SELECT 'index ' || indexname, indexdef
-      FROM pg_indexes
-      WHERE schemaname = current_schema() AND tablename = $1`,
+    SELECT 'index ' || i.relname,
+        replace(pg_get_indexdef(i.oid), ' ON ' || t.schema, ' ON ')
+      FROM t
+      JOIN pg_index x ON x.indrelid = t.oid
+      JOIN pg_class i ON i.oid = x.indexrelid
+    UNION ALL
+    SELECT 'constraint ' || c.conname, pg_get_constraintdef(c.oid)
+      FROM t JOIN pg_constraint c ON c.conrelid = t.oid
+    ORDER BY name`,
     [table],
   );
-  return new Map(
-    rows.map(({ name, definition }) => [
-      name,
-      // `ON public.jobs` and `ON check_123.jobs` are the same.
-      definition.replace(/ ON \S+?\.(?=\S+ USING )/, ' ON '),
-    ]),
-  );
+  return new Map(rows.map(({ name, definition }) => [name, definition]));
 }
 
 /**
  * How the jobs table in the database differs from `postgresJobsTableSql()`:
- * one line per missing, extra or changed column or index, and none when they
- * match. Run it in a test after the migrations, so an upgrade that changes the
+ * one line per missing, extra or changed column, index or constraint, and none
+ * when they match. It checks the table the backend uses: the first one on the
+ * search path. Run it in a test after the migrations, so an upgrade that changes the
  * table fails the test until a new migration changes yours too. It makes the
  * table from `postgresJobsTableSql()` in a schema of its own, in a transaction
  * that it rolls back, so the user needs the CREATE privilege on the database.
