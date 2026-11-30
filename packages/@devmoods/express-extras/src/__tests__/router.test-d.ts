@@ -126,6 +126,20 @@ test('ExtractParams reads the Express 5 path syntax', () => {
   });
 });
 
+test('ExtractParams skips a * that is not an Express 5 wildcard', () => {
+  expectTypeOf<ExtractParams<'/files/*.js'>>().toEqualTypeOf<{}>();
+  expectTypeOf<ExtractParams<'/*'>>().toEqualTypeOf<{}>();
+  expectTypeOf<ExtractParams<'/:name(*)'>>().toEqualTypeOf<{
+    'name(*)': string;
+  }>();
+  expectTypeOf<ExtractParams<'/*path.js'>>().toEqualTypeOf<{
+    path: string[];
+  }>();
+  expectTypeOf<ExtractParams<'/q/:"user-id"'>>().toEqualTypeOf<{
+    'user-id': string;
+  }>();
+});
+
 test('ExtractParams of a plain string has no params', () => {
   expectTypeOf<ExtractParams<string>>().toEqualTypeOf<{}>();
 });

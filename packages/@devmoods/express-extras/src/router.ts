@@ -32,7 +32,9 @@ type Prettify<T> = {
 
 type ParamEntry<Param extends string> = Param extends `${infer P}?`
   ? { [K in P]?: string }
-  : { [K in Param]: string };
+  : Param extends `"${infer P}"`
+    ? { [K in P]: string }
+    : { [K in Param]: string };
 
 type ExtractNamedParams<Path extends string> =
   Path extends `${string}:${infer Param}/${infer Rest}`
@@ -41,10 +43,21 @@ type ExtractNamedParams<Path extends string> =
       ? ParamEntry<Param>
       : {};
 
-// *name of Express 5. Its value is the list of path segments.
-type WildcardEntry<Name extends string> = Name extends ''
-  ? {}
-  : { [K in Name]: string[] };
+// The name of a wildcard ends at a . or -, as in /*path.js.
+type WildcardName<Name extends string> = Name extends `${infer N}.${string}`
+  ? WildcardName<N>
+  : Name extends `${infer N}-${string}`
+    ? WildcardName<N>
+    : Name;
+
+// *name of Express 5. Its value is the list of path segments. A * with no
+// name after it, like /*.js or :name(.*) in Express 4, is no param.
+type WildcardEntry<Name extends string> =
+  WildcardName<Name> extends
+    | ''
+    | `${'(' | ')' | '*' | '?' | ':' | '"'}${string}`
+    ? {}
+    : { [K in WildcardName<Name>]: string[] };
 
 type ExtractWildcards<Path extends string> =
   Path extends `${string}*${infer Name}/${infer Rest}`
