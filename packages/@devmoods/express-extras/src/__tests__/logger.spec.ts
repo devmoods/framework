@@ -318,7 +318,7 @@ describe('createLoggerFactory', () => {
     library.debug('outside');
     await factory.run(async () => {
       library.debug('inside');
-      await new Promise((resolve) => setTimeout(resolve, 1));
+      await new Promise((resolve) => setImmediate(resolve));
       library.info('after await');
       withOwnOptions.info('below its own level');
       withOwnOptions.warn('to its own output');
