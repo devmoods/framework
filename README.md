@@ -4,7 +4,7 @@
 
 ## ⚠️ Express v5 ⚠️
 
-Due to [internal changes in the router](https://github.com/pillarjs/router/issues/122) used in Express v5 that breaks the ability to generate a full set of routes using the `routes` management command and to generate the OpenAPI spec, this library doesn't officially support Express v5. But in most cases if will work just fine as long as you don't rely on these features.
+This library does not support Express v5 yet. The `routes` management command and the OpenAPI spec no longer read the internals of the Express router (see [Routes and OpenAPI](#routes-and-openapi)), so they are ready for it, but other parts are not yet.
 
 ## Get ready
 
@@ -213,6 +213,22 @@ logger.info('hello world', { foo: 'bar', baz: 10 });
 - [RFC 7807 Problem Details for HTTP APIs](https://tools.ietf.org/html/rfc7807) by default
 - Uses [Sentry](https://sentry.io/) for external error monitoring
 - [The Twelve-Factor App](https://12factor.net/)
+
+## Routes and OpenAPI
+
+`parseRoutes()`, `toOpenAPISpec()`, `createDocsRouter()` and the `routes` management command list the routes of the routers from `createRouter()`. Mount the top router with `mount(app, path, ...handlers)`, which is `app.use()` that also records the path. Routers inside it can be added with `use()`, as a `TypedRouter` or as `getRouter()`:
+
+```typescript
+const api = createRouter();
+mount(app, '/api/v1', api);
+
+api.use('/users', usersRouter.getRouter());
+api.use('/docs', createDocsRouter(app, { version: 1 }));
+```
+
+The OpenAPI spec has the routes with paths under `/api/`. You can also pass a single `TypedRouter` in place of the app; the paths are then relative to it.
+
+**Migration:** the routes were read from `app._router.stack`, which Express 5 does not have. Replace `app.use(path, router.getRouter())` with `mount(app, path, router)`. Without it, the functions above throw an error that says so. Routes added straight on the app (`app.get()`), and routes of plain `express.Router()`s, are no longer listed.
 
 ## Auth sessions
 
