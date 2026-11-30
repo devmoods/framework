@@ -105,10 +105,14 @@ export function rateLimit(
     try {
       const key = `${keyPrefix}${getKey(req)}`;
 
-      const [allowed, count, ttlMs] = (await runLuaScript(redis, consumeScript, {
-        keys: [key],
-        arguments: [String(max), String(windowMs)],
-      })) as [number, number, number];
+      const [allowed, count, ttlMs] = (await runLuaScript(
+        redis,
+        consumeScript,
+        {
+          keys: [key],
+          arguments: [String(max), String(windowMs)],
+        },
+      )) as [number, number, number];
 
       // Set headers for rate limiting info
       res.setHeader('X-RateLimit-Limit', max.toString());

@@ -2,6 +2,7 @@ import * as path from 'node:path';
 
 import {
   before,
+  closeRedis,
   connectRedis,
   createJobWorker,
   createRouter,
@@ -70,7 +71,7 @@ export async function createServer() {
         logger.error(error),
       );
       await Promise.allSettled([
-        withDeadline(() => redis.close(), 5000).catch(() => redis.destroy()),
+        closeRedis(redis, { timeoutMs: 5000 }),
         postgres.end(),
       ]);
     },

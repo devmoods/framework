@@ -3,13 +3,13 @@ import { randomUUID } from 'node:crypto';
 import { type FaktoryControl } from 'faktory-worker';
 
 import { useJobId } from '../context.js';
-import { getLogger } from '../logger.js';
 import {
   createFaktoryWorker,
   createJobWorker,
   createJobs,
   FaktoryJobBackend,
 } from '../faktory.js';
+import { getLogger } from '../logger.js';
 
 test('faktory', async () => {
   const jobs = createJobs({ queues: ['test'] });
