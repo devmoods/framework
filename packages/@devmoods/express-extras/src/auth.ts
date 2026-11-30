@@ -54,23 +54,8 @@ export * from './auth/tokenStorage.js';
 
 export interface CreateAuth<UserModel extends AnyUser> {
   createRouter: () => Router;
-  /**
-   * The user of this request, if `protect()`, `middleware()` or
-   * `getCurrentUser()` has loaded it. Else `undefined`.
-   */
   useCurrentUser: () => UserModel | undefined;
-  /**
-   * Check the token and load the user of this request, or `undefined` when
-   * not logged in or the token is bad. It runs once per request: later calls,
-   * and `protect()`, get the same result.
-   */
-  getCurrentUser: () => Promise<UserModel | undefined>;
-  /** Check the token now. `middleware(false)` lets requests without a user through. */
   middleware: (options?: AuthMiddlewareOptions<UserModel>) => RequestHandler;
-  /**
-   * Used by `before({ auth })`. Does no work: the token is only checked when
-   * `protect()`, `middleware()` or `getCurrentUser()` asks for the user.
-   */
   before: () => RequestHandler;
   protect: (fn?: AuthIsAllowedFn<UserModel>) => RequestHandler;
   /**
@@ -187,8 +172,6 @@ export function createAuth<UserModel extends AnyUser>({
   const useCurrentUser = () => useRequestContext<UserModel>('currentUser');
   const setCurrentUser = (user: UserModel) =>
     setRequestContext('currentUser', user);
-  /** Where `getCurrentUser()` finds the request. One per auth. */
-  const requestContextKey = `auth:${crypto.randomUUID()}`;
   /** The token is checked once per request. */
   const authResults = new WeakMap<Request, Promise<AuthResult<UserModel>>>();
 
@@ -442,8 +425,7 @@ export function createAuth<UserModel extends AnyUser>({
       const remainingMs = decoded.exp! * 1000 - Date.now();
       const shouldRefresh = remainingMs < tokenLifetimeMs * 0.25;
 
-      // The new token goes in a cookie, which needs the headers.
-      if (shouldRefresh && !res.headersSent) {
+      if (shouldRefresh) {
         await login(req, res, user, true);
       }
 
@@ -467,11 +449,7 @@ export function createAuth<UserModel extends AnyUser>({
   }
 
   function clearTokenCookie(req: Request, res: Response) {
-    if (
-      extractAccessTokenFromRequest(req) &&
-      !parseAuthorizationHeader(req) &&
-      !res.headersSent
-    ) {
+    if (extractAccessTokenFromRequest(req) && !parseAuthorizationHeader(req)) {
       setAccessTokenCookie(res, null);
     }
   }
@@ -479,7 +457,7 @@ export function createAuth<UserModel extends AnyUser>({
   /**
    * The user of the request: the one set by a login in this request, or
    * the one of its token. The token is checked once per request, also when
-   * `middleware()`, `protect()` and `getCurrentUser()` all ask.
+   * `before()`, `middleware()` and `protect()` all ask.
    */
   function resolveUser(
     req: Request,
@@ -497,21 +475,6 @@ export function createAuth<UserModel extends AnyUser>({
     return result;
   }
 
-  /** Let `getCurrentUser()` find the request it runs in. */
-  function bindRequest(req: Request, res: Response) {
-    setRequestContext(requestContextKey, { req, res });
-  }
-
-  async function getCurrentUser() {
-    const bound = readContext<{ req: Request; res: Response }>(
-      requestContextKey,
-    );
-    if (!bound) {
-      return readContext<UserModel>('currentUser');
-    }
-    return (await resolveUser(bound.req, bound.res)).user;
-  }
-
   function rejectRequest(
     req: Request,
     res: Response,
@@ -524,13 +487,6 @@ export function createAuth<UserModel extends AnyUser>({
     return next(Unauthorized('Invalid token', { cause: error }));
   }
 
-  function before(): RequestHandler {
-    return function bindAuth(req, res, next) {
-      bindRequest(req, res);
-      next();
-    };
-  }
-
   function middleware(
     options: AuthMiddlewareOptions<UserModel> = {},
   ): RequestHandler {
@@ -541,7 +497,6 @@ export function createAuth<UserModel extends AnyUser>({
     }
     return async function authenticationMiddleware(req, res, next) {
       try {
-        bindRequest(req, res);
         const { error, anonymous } = await resolveUser(req, res);
         if (!error || (anonymous && !required)) {
           return next();
@@ -560,7 +515,6 @@ export function createAuth<UserModel extends AnyUser>({
   function protect(isAuthorized?: AuthIsAllowedFn<UserModel>): RequestHandler {
     return async function authorizationMiddleware(req, res, next) {
       try {
-        bindRequest(req, res);
         const { user, error, anonymous } = await resolveUser(req, res);
 
         if (error && !anonymous) {
@@ -816,10 +770,11 @@ export function createAuth<UserModel extends AnyUser>({
 
   return {
     protect,
-    before,
+    /* v8 ignore start -- @preserve */
+    before: () => middleware(false),
+    /* v8 ignore end -- @preserve */
     createRouter: () => createAuthRouter().getRouter(),
     useCurrentUser,
-    getCurrentUser,
     middleware,
     createTemporaryToken,
     verifyTemporaryToken,

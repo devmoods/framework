@@ -99,7 +99,7 @@ export const sync = createSyncEngine({
   spaceColumn: 'list_id',
   // Throw to deny access. The result is passed to `defaults`.
   async authorize({ spaceId, access, req }) {
-    const user = (await auth.getCurrentUser())!;
+    const user = auth.useCurrentUser()!;
     await requireListMember(spaceId, user.id);
     return { userId: user.id };
   },

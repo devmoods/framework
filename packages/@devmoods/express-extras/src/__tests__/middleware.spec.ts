@@ -640,7 +640,7 @@ test.each([
 test('before() logs the http response when a middleware in before() fails', async () => {
   const info = vi.spyOn(getLogger('http'), 'info');
   const auth = {
-    before: () => (req: any, res: any, next: any) =>
+    middleware: () => (req: any, res: any, next: any) =>
       next(new Error('auth is down')),
   } as unknown as BeforeMiddlewareOptions['auth'];
 

@@ -239,6 +239,7 @@ export function EmailAndPasswordAuthProvider<UserModel extends AnyUser>(
             required: ['email'],
           }),
         },
+        context.middleware(false),
         async (req) => {
           const { email } = req.body;
 

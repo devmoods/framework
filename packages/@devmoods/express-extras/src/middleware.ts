@@ -111,9 +111,7 @@ export interface BeforeMiddlewareOptions {
   ) => BeforeMiddlewareCSPDirectives;
 
   /**
-   * Lets `auth.getCurrentUser()` find the request. The token is not checked
-   * here, only when a route asks for the user (`auth.protect()`,
-   * `auth.getCurrentUser()`), so public routes do no auth work.
+   * Auth middleware needs to be available early before request logging happens.
    */
   auth?: ReturnType<typeof createAuth>;
 }
@@ -148,7 +146,7 @@ export function before({
       (cookies || anonymousCookie || useCsrf) && cookieParser(),
       anonymousCookie && setAnonymousCookie(),
       useCsrf && configureCsrf(useCsrf === true ? {} : useCsrf),
-      auth && auth.before(),
+      auth && auth.middleware(false),
       logRequest(logRequestStart ? 'info' : 'debug'),
       setCspNonce(),
       useHelmet &&
@@ -287,8 +285,7 @@ function logResponse(): RequestHandler {
 }
 
 /**
- * Log the `http request` line. The user is not loaded yet, so the log
- * context has no user; the `http response` line has it when a route loaded it.
+ * Log the `http request` line. After auth, so the log context has the user.
  */
 function logRequest(level: 'info' | 'debug'): RequestHandler {
   return function logRequestMiddleware(req, res, next) {
