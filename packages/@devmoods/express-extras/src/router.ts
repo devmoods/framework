@@ -179,7 +179,7 @@ export type TypedRequestHandler<
 
 type AnyRequestHandler = RequestHandler<any, any, any, any, any>;
 
-export type RouteMethod = 'get' | 'post' | 'put' | 'delete';
+export type RouteMethod = 'get' | 'post' | 'put' | 'patch' | 'delete';
 
 /**
  * A route of a typed router, with the full path from where the router is
@@ -318,6 +318,34 @@ export class TypedRouter {
     return this.#handle('put', path, validation, ...(middleware as any));
   }
 
+  patch<
+    Path extends string,
+    RequestBodySchema extends StandardSchemaV1<any> | undefined = undefined,
+    ResponseBodySchema extends StandardSchemaV1<any> | undefined = undefined,
+    RequestQuerySchema extends StandardSchemaV1<any> | undefined = undefined,
+    RequestParamsSchema extends StandardSchemaV1<any> | undefined = undefined,
+  >(
+    path: Path,
+    validation: ValidationSpec<
+      RequestBodySchema,
+      ResponseBodySchema,
+      RequestQuerySchema,
+      RequestParamsSchema
+    >,
+    ...middleware: [
+      ...RequestHandler[],
+      TypedRequestHandler<
+        ExtractParams<Path>,
+        ResponseBodySchema,
+        RequestBodySchema,
+        RequestQuerySchema,
+        RequestParamsSchema
+      >,
+    ]
+  ) {
+    return this.#handle('patch', path, validation, ...(middleware as any));
+  }
+
   delete<
     Path extends string,
     RequestBodySchema extends StandardSchemaV1<any> | undefined = undefined,
@@ -353,7 +381,7 @@ export class TypedRouter {
     RequestQuerySchema extends StandardSchemaV1<any> | undefined = undefined,
     RequestParamsSchema extends StandardSchemaV1<any> | undefined = undefined,
   >(
-    method: 'get' | 'post' | 'put' | 'delete',
+    method: RouteMethod,
     path: Path,
     validation: ValidationSpec<
       RequestBodySchema,

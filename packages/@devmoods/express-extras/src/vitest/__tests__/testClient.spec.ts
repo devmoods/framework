@@ -14,6 +14,7 @@ test('createTestClient()', async () => {
   await client.get('/');
   await client.post('/');
   await client.put('/');
+  await client.patch('/');
   await anotherClient.delete('/');
 
   await client.close();
@@ -21,6 +22,7 @@ test('createTestClient()', async () => {
   await client.get('/').catch(() => {});
   await client.post('/').catch(() => {});
   await client.put('/').catch(() => {});
+  await client.patch('/').catch(() => {});
   await anotherClient.delete('/').catch(() => {});
 });
 

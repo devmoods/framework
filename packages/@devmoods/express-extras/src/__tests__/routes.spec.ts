@@ -428,6 +428,17 @@ test('toOpenAPISpec', () => {
     },
   );
 
+  router.patch(
+    '/:id',
+    {
+      request: type({ 'name?': 'string' }),
+      response: type({ success: 'boolean' }),
+    },
+    () => {
+      return { success: true };
+    },
+  );
+
   // Only paths under /api/ are in the spec.
   const other = createRouter();
   other.get('/skip', {}, () => 200);
