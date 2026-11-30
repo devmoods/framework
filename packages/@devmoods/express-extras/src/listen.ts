@@ -209,9 +209,24 @@ export function createExpressServer(
   app.set('trust proxy', trustProxy);
 
   let stopping = false;
+  let signalHandlersAdded = false;
   const signals = ['SIGTERM', 'SIGINT'] as const;
 
+  // Added by start(), so an app that is only built (tests, manage commands)
+  // adds no process listeners.
+  function addSignalHandlers() {
+    if (signalHandlersAdded) {
+      return false;
+    }
+    signalHandlersAdded = true;
+    for (const signal of signals) {
+      process.on(signal, onSignal);
+    }
+    return true;
+  }
+
   function removeSignalHandlers() {
+    signalHandlersAdded = false;
     for (const signal of signals) {
       process.off(signal, onSignal);
     }
@@ -253,10 +268,6 @@ export function createExpressServer(
       removeSignalHandlers();
       process.exit(1);
     }
-  }
-
-  for (const signal of signals) {
-    process.on(signal, onSignal);
   }
 
   const healthTypes = ['live', 'ready'] as const;
@@ -310,8 +321,19 @@ export function createExpressServer(
   enhanced.start = async function start() {
     const port = config.PORT;
 
-    await options.onStart?.();
-    await ctl.start(port);
+    // Before onStart(), so a signal during a slow onStart() still shuts down.
+    const added = addSignalHandlers();
+    try {
+      await options.onStart?.();
+      await ctl.start(port);
+    } catch (error) {
+      // Keep handlers an earlier start() added. A shutdown that is running
+      // removes them when it is done.
+      if (added && !stopping) {
+        removeSignalHandlers();
+      }
+      throw error;
+    }
 
     logger.info('app listening', {
       port: ctl.port,
