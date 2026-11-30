@@ -389,12 +389,19 @@ class PostgresListenSession {
   /** Wire channel → its LISTEN query, so subscribers can share it. */
   private listens = new Map<string, Promise<unknown>>();
   private closed = false;
+  /** Why the session closed. */
+  private closeError = subscriberClosedError();
   private onClose: () => void;
 
   constructor(connect: () => Promise<ListenClient>, onClose: () => void) {
     this.onClose = onClose;
     this.ready = connect().then(
       (client) => {
+        // Closed while it connected, for example by `backend.close()`.
+        if (this.closed) {
+          client.end().catch(() => {});
+          throw this.closeError;
+        }
         this.client = client;
         client.on('notification', this.onNotification);
         client.on('error', this.onError);
@@ -538,6 +545,9 @@ class PostgresListenSession {
       return;
     }
     this.closed = true;
+    if (error) {
+      this.closeError = error;
+    }
     this.onClose();
     for (const subscriber of [...this.subscribers]) {
       this.removeSubscriber(subscriber, error);

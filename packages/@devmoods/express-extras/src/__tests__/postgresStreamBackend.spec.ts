@@ -57,6 +57,20 @@ test('Postgres backend listens on its own connection, also somewhere else', asyn
   });
 });
 
+test('Postgres backend ends a connection that connects after close()', async () => {
+  const { backend, client, connect } = setup();
+  const connecting = Promise.withResolvers<typeof client>();
+  connect.mockReturnValueOnce(connecting.promise);
+  client.end.mockRejectedValueOnce(new Error('already ended'));
+
+  const subscriber = backend.createSubscriber();
+  await backend.close();
+  connecting.resolve(client);
+  await expect(subscriber).rejects.toThrow('Event stream backend is closed');
+  expect(client.end).toHaveBeenCalledOnce();
+  expect(client.listenerCount('notification')).toBe(0);
+});
+
 test('Postgres backend ignores a failed end of its connection', async () => {
   const { backend, client } = setup();
   client.end.mockRejectedValueOnce(new Error('already ended'));

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 
 import { config } from '@devmoods/config';
 import { withTimeout } from '@devmoods/fetch';
-import { createClient, ErrorReply } from 'redis';
+import { createClient } from 'redis';
 
 export interface RedisOptions {
   url?: string;
@@ -128,7 +128,9 @@ export async function runLuaScript(
   try {
     return await redis.evalSha(script.sha1, options);
   } catch (error) {
-    if (error instanceof ErrorReply && error.message.startsWith('NOSCRIPT')) {
+    // Not `instanceof ErrorReply`: the client can come from another copy of
+    // the redis package.
+    if (error instanceof Error && error.message.startsWith('NOSCRIPT')) {
       return redis.eval(script.source, options);
     }
     throw error;

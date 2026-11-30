@@ -37,7 +37,8 @@ export function postgresJobsTableSql({
   table = defaultTable,
 }: { table?: string } = {}) {
   const name = escapePostgresIdentifier(table);
-  const index = escapePostgresIdentifier(`${table}_due`);
+  const index = (suffix: string) =>
+    escapePostgresIdentifier(`${table}_${suffix}`);
   return `create table ${name} (
   id text primary key,
   queue text not null,
@@ -57,7 +58,11 @@ export function postgresJobsTableSql({
   created_at timestamptz not null default now()
 );
 
-create index ${index} on ${name} (queue, priority desc, run_at) where failed_at is null;
+-- Jobs to take, highest priority first.
+create index ${index('due')} on ${name} (queue, priority desc, run_at) where failed_at is null;
+-- When an idle worker must look again: the next job that waits, or lease that ends.
+create index ${index('waiting')} on ${name} (queue, run_at) where failed_at is null and locked_by is null;
+create index ${index('running')} on ${name} (queue, locked_until) where locked_by is not null;
 `;
 }
 
@@ -206,12 +211,26 @@ export class PostgresJobBackend implements JobBackend {
     return result.rows;
   }
 
-  /** Milliseconds until a job is due or a lease ends, or Infinity. */
+  /**
+   * Milliseconds until a job is due or a lease ends, or Infinity. Reads one
+   * row per queue from the indexes, also with many scheduled jobs.
+   */
   private async nextDueMs(queues: string[]) {
     const row = await this.postgres.get<{ due_ms: number | null }>(
-      `SELECT (EXTRACT(EPOCH FROM min(GREATEST(run_at, locked_until)) - now()) * 1000)::double precision AS due_ms
-      FROM ${this.table}
-      WHERE queue = ANY($1::text[]) AND failed_at IS NULL`,
+      `SELECT (EXTRACT(EPOCH FROM LEAST(
+        (SELECT min(waiting.run_at) FROM unnest($1::text[]) AS q (queue),
+          LATERAL (
+            SELECT run_at FROM ${this.table}
+            WHERE queue = q.queue AND failed_at IS NULL AND locked_by IS NULL
+            ORDER BY run_at LIMIT 1
+          ) AS waiting),
+        (SELECT min(running.locked_until) FROM unnest($1::text[]) AS q (queue),
+          LATERAL (
+            SELECT locked_until FROM ${this.table}
+            WHERE queue = q.queue AND locked_by IS NOT NULL
+            ORDER BY locked_until LIMIT 1
+          ) AS running)
+      ) - now()) * 1000)::double precision AS due_ms`,
       [queues],
     );
     return row.due_ms ?? Infinity;
