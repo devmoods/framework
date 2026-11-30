@@ -205,7 +205,7 @@ test('a storage error fails the request', async () => {
   await expect(client.get('/public')).resolves.toMatchResponse(200);
 });
 
-test('two auths in one app do not share the user', async () => {
+test('getCurrentUser() of an auth that before() does not know', async () => {
   const first = await setup();
   const other = createAuth<User>({
     getUserById: async (id) => ({ id: `other-${id}` }),
