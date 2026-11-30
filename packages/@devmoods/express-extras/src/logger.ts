@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import * as os from 'node:os';
 import { type Writable } from 'node:stream';
 
@@ -51,12 +52,14 @@ export interface LoggerOptions {
   getContext?: () => LoggerContext;
 
   /**
-   * Default log level. Log lines below this level will be ignored.
+   * Log lines below this level are ignored. Defaults to the level of the
+   * current logger factory, or `LOG_LEVEL`.
    */
   level?: string;
 
   /**
-   * Adapters to write logs to. By default it logs JSON to stdout.
+   * Adapters to write logs to. Defaults to the outputs of the current logger
+   * factory, which logs JSON to stdout.
    */
   outputs?: LoggerAdapter[];
 }
@@ -74,16 +77,37 @@ const LEVELS_TO_NAME = Object.fromEntries(
   Object.entries(LEVELS).map(([name, level]) => [level, name.toLowerCase()]),
 );
 
+interface FactoryState {
+  outputs: LoggerAdapter[];
+  contextFns: (() => LoggerContext)[];
+  level?: number;
+}
+
+function parseLevel(level: string | undefined): number {
+  const name = (level ?? '').toUpperCase();
+  return name in LEVELS ? LEVELS[name as keyof typeof LEVELS] : LEVELS.INFO;
+}
+
+// The default factory. The global setters below change it.
+const defaultState: FactoryState = {
+  outputs: [new JsonStreamAdapter(process.stdout)],
+  contextFns: [],
+};
+
+const factoryStorage = new AsyncLocalStorage<FactoryState>();
+
+function currentState() {
+  return factoryStorage.getStore() ?? defaultState;
+}
+
 const _loggers = new Map<string, Logger>();
 
-const _getGlobalContextFns: (() => LoggerContext)[] = [];
-
 export function setGlobalLoggerContext(getContext: () => LoggerContext) {
-  _getGlobalContextFns.push(getContext);
+  defaultState.contextFns.push(getContext);
 }
 
 export function clearGlobalLoggerContext() {
-  _getGlobalContextFns.length = 0;
+  defaultState.contextFns.length = 0;
 }
 
 const nameArgIndex = process.argv.indexOf('--name');
@@ -92,7 +116,7 @@ const app = nameArgIndex > -1 ? process.argv.at(nameArgIndex + 1) : undefined;
 const hostname = os.hostname();
 const pid = process.pid;
 
-function baseContext() {
+function baseContext(state: FactoryState) {
   const globalContext: Record<string, any> = {
     app,
     hostname,
@@ -100,48 +124,65 @@ function baseContext() {
     env: process.env.NODE_ENV,
   };
 
-  for (const fn of _getGlobalContextFns) {
+  for (const fn of state.contextFns) {
     Object.assign(globalContext, fn());
   }
 
   return globalContext;
 }
 
-export type Logger = ReturnType<typeof createLogger>;
-
-const defaultLoggerOutputs: LoggerAdapter[] = [
-  new JsonStreamAdapter(process.stdout),
-];
+export type Logger = ReturnType<typeof makeLogger>;
 
 export function addDefaultLoggerOutput(output: LoggerAdapter) {
-  if (defaultLoggerOutputs.includes(output)) {
+  if (defaultState.outputs.includes(output)) {
     return;
   }
-  defaultLoggerOutputs.push(output);
+  defaultState.outputs.push(output);
 }
 
 export function clearDefaultLoggerOutputs() {
-  defaultLoggerOutputs.length = 0;
+  defaultState.outputs.length = 0;
 }
 
-export function createLogger({
-  name,
-  getContext,
-  level = config.LOG_LEVEL,
-  outputs = defaultLoggerOutputs,
-}: LoggerOptions) {
-  if (_loggers.has(name)) {
-    throw new Error(`A logger named ${name} already exists`);
+interface OwnOptions {
+  getContext?: () => LoggerContext;
+  level?: number;
+  outputs?: LoggerAdapter[];
+}
+
+function makeLogger(
+  name: string,
+  getState: () => FactoryState,
+  { getContext, level, outputs }: OwnOptions,
+  // Used when neither the logger nor the factory has a level
+  fallbackLevel: number,
+) {
+  function getFinalContext(state: FactoryState, context: LoggerContext) {
+    return Object.assign(baseContext(state), getContext?.(), context);
   }
 
-  const logLevelName = (level ?? '').toUpperCase();
-  const logLevel =
-    logLevelName in LEVELS
-      ? LEVELS[logLevelName as keyof typeof LEVELS]
-      : LEVELS.INFO;
+  function write(
+    state: FactoryState,
+    lineLevel: number,
+    message: string,
+    context: LoggerContext,
+  ) {
+    const attributes = {
+      ...context,
+      level: LEVELS_TO_NAME[lineLevel],
+      name,
+      message,
+      time: new Date().toISOString(),
+      v: 1,
+    };
 
-  function getFinalContext(context: Record<string, any>) {
-    return Object.assign(baseContext(), getContext?.(), context);
+    for (const output of outputs ?? state.outputs) {
+      output.write(attributes);
+    }
+  }
+
+  function isEnabled(state: FactoryState, lineLevel: number) {
+    return lineLevel >= (level ?? state.level ?? fallbackLevel);
   }
 
   // Check the level first, so skipped lines do not build the context
@@ -150,33 +191,36 @@ export function createLogger({
     message: string,
     context: LoggerContext,
   ) {
-    if (lineLevel < logLevel) {
+    const state = getState();
+    if (!isEnabled(state, lineLevel)) {
       return;
     }
-    return log(lineLevel, message, getFinalContext(context));
+    write(state, lineLevel, message, getFinalContext(state, context));
   }
 
-  // oxlint-disable-next-line @typescript-eslint/no-shadow
-  function log(level: number, message: string, context: LoggerContext) {
-    if (level < logLevel) {
+  function logError(
+    lineLevel: number,
+    error: Error | null,
+    message: string | undefined,
+    context: LoggerContext,
+  ) {
+    const state = getState();
+    const finalContext = getFinalContext(state, context);
+
+    for (const output of outputs ?? state.outputs) {
+      output.captureError(error, finalContext);
+    }
+
+    if (!isEnabled(state, lineLevel)) {
       return;
     }
-
-    const attributes = {
-      ...context,
-      level: LEVELS_TO_NAME[level],
-      name,
-      message,
-      time: new Date().toISOString(),
-      v: 1,
-    };
-
-    for (const output of outputs) {
-      output.write(attributes);
-    }
+    write(state, lineLevel, message || error?.message || '', {
+      ...finalContext,
+      err: error?.stack,
+    });
   }
 
-  const api = {
+  return {
     debug(message: string, context: LoggerContext = {}) {
       return logWithContext(LEVELS.DEBUG, message, context);
     },
@@ -187,35 +231,48 @@ export function createLogger({
       return logWithContext(LEVELS.WARN, message, context);
     },
     error(error: Error | null, message?: string, context: LoggerContext = {}) {
-      const finalContext = getFinalContext(context);
-
-      for (const output of outputs) {
-        output.captureError(error, finalContext);
-      }
-
-      return log(LEVELS.ERROR, message || error?.message || '', {
-        ...finalContext,
-        err: error?.stack,
-      });
+      return logError(LEVELS.ERROR, error, message, context);
     },
     fatal(error: Error | null, message?: string, context: LoggerContext = {}) {
-      const finalContext = getFinalContext(context);
-
-      for (const output of outputs) {
-        output.captureError(error, finalContext);
-      }
-
-      return log(LEVELS.FATAL, message || error?.message || '', {
-        ...finalContext,
-        err: error?.stack,
-      });
+      return logError(LEVELS.FATAL, error, message, context);
     },
   };
-
-  _loggers.set(name, api);
-  return api;
 }
 
+/**
+ * Creates a logger. Options it does not set (outputs, level, context) come
+ * from the current logger factory when a line is logged: the one from
+ * `factory.run()`, or else the default one.
+ */
+export function createLogger({
+  name,
+  getContext,
+  level,
+  outputs,
+}: LoggerOptions): Logger {
+  if (_loggers.has(name)) {
+    throw new Error(`A logger named ${name} already exists`);
+  }
+
+  const logger = makeLogger(
+    name,
+    currentState,
+    {
+      getContext,
+      level: level === undefined ? undefined : parseLevel(level),
+      outputs,
+    },
+    parseLevel(config.LOG_LEVEL),
+  );
+
+  _loggers.set(name, logger);
+  return logger;
+}
+
+/**
+ * Returns the logger with this name, and creates it the first time. Like
+ * `createLogger()`, it logs to the current logger factory.
+ */
 export function getLogger(name: string = 'default'): Logger {
   const logger = _loggers.get(name);
   if (!logger) {
@@ -226,4 +283,68 @@ export function getLogger(name: string = 'default'): Logger {
 
 export function getLoggers() {
   return _loggers;
+}
+
+export interface LoggerFactoryOptions {
+  /**
+   * Adapters to write logs to. By default it logs JSON to stdout.
+   */
+  outputs?: LoggerAdapter[];
+
+  /**
+   * Log lines below this level are ignored. Defaults to `LOG_LEVEL`.
+   */
+  level?: string;
+
+  /**
+   * Context to attach to each log line. It takes the place of
+   * `setGlobalLoggerContext()` for this factory.
+   */
+  getContext?: () => LoggerContext;
+}
+
+export interface LoggerFactory {
+  /**
+   * Returns the logger with this name that always logs to this factory.
+   */
+  getLogger(name?: string): Logger;
+
+  /**
+   * Runs `fn`, and everything it starts, with this factory as the current
+   * one. Loggers from `getLogger()` and `createLogger()` then use its
+   * outputs, level and context.
+   */
+  run<T>(fn: () => T): T;
+}
+
+/**
+ * Creates a logger factory with its own outputs, level and context. It does
+ * not use or change the global ones, so two can run in one process.
+ */
+export function createLoggerFactory({
+  outputs = [new JsonStreamAdapter(process.stdout)],
+  level = config.LOG_LEVEL,
+  getContext,
+}: LoggerFactoryOptions = {}): LoggerFactory {
+  const parsedLevel = parseLevel(level);
+  const state: FactoryState = {
+    outputs: [...outputs],
+    contextFns: getContext ? [getContext] : [],
+    level: parsedLevel,
+  };
+  const loggers = new Map<string, Logger>();
+
+  return {
+    getLogger(name = 'default') {
+      let logger = loggers.get(name);
+      if (!logger) {
+        logger = makeLogger(name, () => state, {}, parsedLevel);
+        loggers.set(name, logger);
+      }
+      return logger;
+    },
+    run(fn) {
+      return factoryStorage.run(state, fn);
+    },
+  };
 }
