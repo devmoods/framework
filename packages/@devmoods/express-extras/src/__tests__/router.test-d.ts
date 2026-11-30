@@ -83,18 +83,7 @@ test('use() rejects what is not a handler', () => {
   router.use('/path', {});
 });
 
-test('ExtractParams marks optional path parameters as optional', () => {
-  router.get('/users/:id/posts/:postId?', {}, (req) => {
-    expectTypeOf(req.params).toEqualTypeOf<{ id: string; postId?: string }>();
-    return 200;
-  });
-  router.get('/optional/:version?/items', {}, (req) => {
-    expectTypeOf(req.params).toEqualTypeOf<{ version?: string }>();
-    return 200;
-  });
-});
-
-test('ExtractParams reads the Express 5 path syntax', () => {
+test('ExtractParams reads params, wildcards and optional parts', () => {
   router.get('/users{/:id}/delete', {}, (req) => {
     expectTypeOf(req.params).toEqualTypeOf<{ id?: string }>();
     return 200;
@@ -126,11 +115,15 @@ test('ExtractParams reads the Express 5 path syntax', () => {
   });
 });
 
-test('ExtractParams skips a * that is not an Express 5 wildcard', () => {
+test('ExtractParams reads wildcard names', () => {
+  // Express throws on a * with no name.
   expectTypeOf<ExtractParams<'/files/*.js'>>().toEqualTypeOf<{}>();
   expectTypeOf<ExtractParams<'/*'>>().toEqualTypeOf<{}>();
-  expectTypeOf<ExtractParams<'/:name(*)'>>().toEqualTypeOf<{
-    'name(*)': string;
+  expectTypeOf<ExtractParams<'/*"my-path"/x'>>().toEqualTypeOf<{
+    'my-path': string[];
+  }>();
+  expectTypeOf<ExtractParams<'/*"my.path".js'>>().toEqualTypeOf<{
+    'my.path': string[];
   }>();
   expectTypeOf<ExtractParams<'/*path.js'>>().toEqualTypeOf<{
     path: string[];

@@ -123,8 +123,6 @@ export async function createServer() {
       },
     }),
   );
-  // Not app.get('*'): Express 5 needs a named wildcard there, and Express 4
-  // does not know that syntax.
   app.use((req, res, next) => {
     if (
       (req.method !== 'GET' && req.method !== 'HEAD') ||
@@ -134,7 +132,7 @@ export async function createServer() {
       return next();
     }
     res.setHeader('Cache-Control', 'no-cache');
-    // With root, not a full path: Express 5 does not send a file with a
+    // With root, not a full path: Express does not send a file with a
     // dot folder (like ~/.apps) in its full path.
     // The callback is called after a good send too, so only pass on errors.
     res.sendFile('index.html', { root: client }, (error) => {

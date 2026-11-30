@@ -216,7 +216,7 @@ export function validateStandardSchema(
           }
           // Pass the parsed value on, so handlers get what the schema output
           // type says. Not req[key] = value: req.query is a getter with no
-          // setter in Express 5, so it can only be replaced like this.
+          // setter in Express, so it can only be replaced like this.
           Object.defineProperty(req, key, {
             value: result.value,
             writable: true,

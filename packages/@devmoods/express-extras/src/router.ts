@@ -30,11 +30,10 @@ type Prettify<T> = {
   [K in keyof T]: T[K];
 } & {};
 
-type ParamEntry<Param extends string> = Param extends `${infer P}?`
-  ? { [K in P]?: string }
-  : Param extends `"${infer P}"`
-    ? { [K in P]: string }
-    : { [K in Param]: string };
+// :name or :"name"
+type ParamEntry<Param extends string> = Param extends `"${infer P}"`
+  ? { [K in P]: string }
+  : { [K in Param]: string };
 
 type ExtractNamedParams<Path extends string> =
   Path extends `${string}:${infer Param}/${infer Rest}`
@@ -43,21 +42,19 @@ type ExtractNamedParams<Path extends string> =
       ? ParamEntry<Param>
       : {};
 
-// The name of a wildcard ends at a . or -, as in /*path.js.
-type WildcardName<Name extends string> = Name extends `${infer N}.${string}`
-  ? WildcardName<N>
-  : Name extends `${infer N}-${string}`
+// A wildcard is *"name", or *name up to a . or -, as in /*path.js.
+type WildcardName<Name extends string> = Name extends `"${infer N}"${string}`
+  ? N
+  : Name extends `${infer N}.${string}`
     ? WildcardName<N>
-    : Name;
+    : Name extends `${infer N}-${string}`
+      ? WildcardName<N>
+      : Name;
 
-// *name of Express 5. Its value is the list of path segments. A * with no
-// name after it, like /*.js or :name(.*) in Express 4, is no param.
+// The value of a wildcard is the list of path segments. Express throws on a
+// * with no name, so it is no param here.
 type WildcardEntry<Name extends string> =
-  WildcardName<Name> extends
-    | ''
-    | `${'(' | ')' | '*' | '?' | ':' | '"'}${string}`
-    ? {}
-    : { [K in WildcardName<Name>]: string[] };
+  WildcardName<Name> extends '' ? {} : { [K in WildcardName<Name>]: string[] };
 
 type ExtractWildcards<Path extends string> =
   Path extends `${string}*${infer Name}/${infer Rest}`
@@ -85,7 +82,7 @@ type ExtractPlainParams<Path extends string> = ExtractNamedParams<
   ExtractWildcards<RemoveBraces<Path>>;
 
 /**
- * The params in the {optional} parts of Express 5 paths are optional.
+ * The params in the {optional} parts of a path are optional.
  * Exported, so TypeScript can name it in the types it writes for apps,
  * instead of writing out the whole recursive type.
  */
@@ -412,7 +409,7 @@ function collectRoutes(
 /**
  * Same as app.use(path, ...handlers), but it also tells parseRoutes(),
  * toOpenAPISpec(), createDocsRouter() and the routes management command
- * where the typed routers are. Express 5 does not keep the path of a
+ * where the typed routers are. Express does not keep the path of a
  * mounted router, so it can not be found from the app afterwards.
  */
 export function mount(

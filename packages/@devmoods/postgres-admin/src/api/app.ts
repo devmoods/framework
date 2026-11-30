@@ -386,8 +386,7 @@ export function createAdminRouter({
     ),
   );
 
-  // Every other GET gets the client. Not router.get('*'): Express 5 needs a
-  // named wildcard there, and Express 4 does not know that syntax.
+  // Every other GET gets the client.
   router.use(
     (req, res, next) =>
       req.method === 'GET' || req.method === 'HEAD' ? next() : next('router'),

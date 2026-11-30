@@ -51,13 +51,12 @@ type PathToken =
   | { type: 'param'; name: string }
   | { type: 'group'; tokens: PathToken[] };
 
-// :name, :"name" and the *name wildcard of Express 5.
+// :name, :"name" and the *name or *"name" wildcard.
 const paramNamePattern = /[:*](?:"([^"]*)"|([\w$]+))/y;
 
 /**
- * Reads the params and optional parts of a path, in the syntax of both
- * Express 4 (:name? and :name(regex)) and Express 5 ({/:name}, *name and
- * :"name"). Optional parts are groups.
+ * Reads the params and the {optional} parts of an Express path. Optional
+ * parts are groups.
  */
 function parsePath(path: string): PathToken[] {
   let index = 0;
@@ -97,28 +96,8 @@ function parsePath(path: string): PathToken[] {
         continue;
       }
       index = paramNamePattern.lastIndex;
-      const param: PathToken = { type: 'param', name: match[1] ?? match[2] };
-      if (char === ':' && path[index] === '(') {
-        // The (regex) of Express 4, up to the first ) that is not escaped.
-        const end = /(?:\\.|[^)])*\)?/y;
-        end.lastIndex = index + 1;
-        end.exec(path);
-        index = end.lastIndex;
-      }
-      if (char === ':' && path[index] === '?') {
-        // :name? of Express 4. The / or . in front is optional too.
-        index++;
-        const prefix = /[/.]$/.test(text) ? text.slice(-1) : '';
-        text = text.slice(0, text.length - prefix.length);
-        flush();
-        tokens.push({
-          type: 'group',
-          tokens: prefix ? [{ type: 'text', value: prefix }, param] : [param],
-        });
-        continue;
-      }
       flush();
-      tokens.push(param);
+      tokens.push({ type: 'param', name: match[1] ?? match[2] });
     }
 
     flush();

@@ -153,14 +153,9 @@ When making code changes:
 
 ## Package-specific gotchas
 
-- `@devmoods/express-extras` supports Express 4.x and 5.x. Code must run on
-  both: no `:x?`, `*` or `(regex)` paths, and do not set `req.query`. For a
-  catch-all route, use `app.use()`/`router.use()` with a GET/HEAD check (see
-  the fallbacks in `examples/trips` and `postgres-admin`). Tests and
-  coverage run on Express 4; a CI job runs the tests again on Express 5 (see
-  `.github/workflows`). To try Express 5 locally, add
-  `overrides: { express: ^5.3.0 }` to `pnpm-workspace.yaml`, run
-  `pnpm install`, and revert both files after.
+- `@devmoods/express-extras` supports Express 5 only (`>=5.1`). Use the
+  Express 5 path syntax: `{/:id}` for optional parts, `/*name` for
+  wildcards, no `:x?` or `(regex)`. Do not set `req.query`.
 - `@devmoods/postgres-admin` has a different build setup:
   - client: `vite build`
   - server: `tsup-node src/index.ts --format esm --dts`

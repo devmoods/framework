@@ -186,7 +186,7 @@ test.each([true, false])('impress() options', async (trustProxy) => {
 test('createExpressServer', async () => {
   let i = 0;
   const healthCheck = vi.fn().mockImplementation(() => {
-    if (i++ > 2) {
+    if (i++ > 3) {
       throw new Error();
     }
   });
@@ -203,6 +203,13 @@ test('createExpressServer', async () => {
   });
 
   response = await fetch(`http://127.0.0.1:${server.port}/health?type=live`);
+  expect(response.status).toEqual(200);
+  expect(await response.json()).toMatchObject({
+    status: 'ok',
+    type: 'live',
+  });
+
+  response = await fetch(`http://127.0.0.1:${server.port}/health/live`);
   expect(response.status).toEqual(200);
   expect(await response.json()).toMatchObject({
     status: 'ok',

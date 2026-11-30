@@ -178,8 +178,8 @@ export function before({
   return middleware;
 }
 
-// Express 4 sets req.body to {} when no body parser matched the request,
-// Express 5 leaves it undefined. Keep {} on both, so handlers can read it.
+// Express leaves req.body undefined when no body parser took the request.
+// Set it to {}, so handlers can read it.
 function defaultBody(): RequestHandler {
   return (req, res, next) => {
     req.body ??= {};

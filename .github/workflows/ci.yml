@@ -47,12 +47,6 @@ jobs:
     strategy:
       matrix:
         node-version: [24.x, 25.x, 26.x]
-        express: [4]
-        include:
-          # The tests again on Express 5. Coverage is checked on Express 4,
-          # since some tests are for Express 4 paths only.
-          - node-version: 26.x
-            express: 5
 
     steps:
       - uses: actions/checkout@v7
@@ -71,19 +65,8 @@ jobs:
           createdb express_extras_trips
           createdb express_extras_trips_test
 
-      - name: Use Express 5
-        if: matrix.express == 5
-        run: |
-          printf '\noverrides:\n  express: ^5.3.0\n' >> pnpm-workspace.yaml
-
       - name: Install dependencies
-        run: pnpm install ${{ matrix.express == 5 && '--no-frozen-lockfile' || '' }}
-
-      - name: Check the Express version
-        run: |
-          version=$(node -p "require('./packages/@devmoods/express-extras/node_modules/express/package.json').version")
-          echo "Express $version"
-          case "$version" in ${{ matrix.express }}.*) ;; *) exit 1 ;; esac
+        run: pnpm install
 
       - name: Build
         run: pnpm run build
@@ -92,12 +75,7 @@ jobs:
         run: pnpm run lint
 
       - name: Run tests
-        if: matrix.express == 4
         run: pnpm run test
-
-      - name: Run tests on Express 5
-        if: matrix.express == 5
-        run: pnpm run -r test --run
 
       - name: Migrate and seed examples
         run: |

@@ -265,8 +265,7 @@ export function createExpressServer(
   /* v8 ignore next -- @preserve */
   if (!app.get('__healthAttached')) {
     app.get(
-      // Not '/health/:type?': Express 5 has no optional params with '?'.
-      ['/health', '/health/:type'],
+      '/health{/:type}',
       before(),
       route<{}, { type: HealthType }>(async (req) => {
         const timestamp = new Date().toISOString();
