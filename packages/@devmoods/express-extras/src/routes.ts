@@ -51,8 +51,10 @@ type PathToken =
   | { type: 'param'; name: string }
   | { type: 'group'; tokens: PathToken[] };
 
-// :name, :"name" and the *name or *"name" wildcard.
-const paramNamePattern = /[:*](?:"([^"]*)"|([\w$]+))/y;
+// :name, :"name" and the *name or *"name" wildcard. A name is read like
+// Express does (path-to-regexp), also with letters outside ASCII.
+const paramNamePattern =
+  /[:*](?:"([^"]*)"|([$_\p{ID_Start}][$\u200c\u200d\p{ID_Continue}]*))/uy;
 
 /**
  * Reads the params and the {optional} parts of an Express path. Optional
