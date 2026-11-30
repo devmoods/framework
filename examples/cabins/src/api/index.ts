@@ -11,6 +11,7 @@ import {
   impress,
   mount,
   sql,
+  withDeadline,
 } from '@devmoods/express-extras';
 import { createSsrMiddleware } from '@devmoods/express-extras/vite/ssr';
 import { admin } from '@devmoods/postgres-admin';
@@ -19,7 +20,6 @@ import { closeSentry } from '@devmoods/sentry';
 import { auth } from './auth.js';
 import { router as bookingsRouter } from './bookings.js';
 import { getCabinBySlug, router as cabinsRouter } from './cabins.js';
-import { withDeadline } from './deadline.js';
 import { pingJob, processStripeWebhookJob } from './jobs.js';
 import { router as membershipRouter } from './membership.js';
 import { authEmailLimit, authIpLimit, loginLimit } from './rateLimits.js';
