@@ -206,6 +206,16 @@ claimed or done at that time can run again when its lease ends. `redis.close()`
 also waits for Redis to answer, without a limit. Use `redis.destroy()` after
 `worker.stop()` if the process must exit, and nothing else uses the client.
 
+`withDeadline(task, ms)` rejects with a `TimeoutError` when the task is not done
+in time. The task itself goes on. Use it for work that takes no `AbortSignal`:
+
+```typescript
+await withDeadline(() => worker.stop(), 10_000).catch((error) =>
+  logger.error(error),
+);
+await withDeadline(() => redis.close(), 5000).catch(() => redis.destroy());
+```
+
 - Validation of HTTP requests using [Standard Schema](https://github.com/standard-schema/standard-schema), including [`jsonSchema()`](https://json-schema.org/) and [arktype](https://arktype.io/).
 - Logging helpers to write well-formatted contextual JSON logs to `stdout`
 
