@@ -13,11 +13,14 @@ private and are not released.
    package that uses a bumped package through `workspace:` in
    `dependencies`, `peerDependencies` or `optionalDependencies` gets a patch
    bump too, since npm gets the exact version of the other package. A plain
-   range, like the `>=` peer dependencies of `sync-engine` and
+   range, like the `>0.78.2` peer dependencies of `sync-engine` and
    `postgres-admin` on `express-extras`, gives no bump. Neither does
    `devDependencies`, since npm users do not get them. So a package that
    imports another `@devmoods` package must list it in `dependencies` or
-   `peerDependencies`, not only in `devDependencies`. The PR
+   `peerDependencies`, not only in `devDependencies`. Keep the lowest
+   version in a plain range right by hand: when a package starts to need
+   something new from another package, raise its range, and release the
+   other package in the same run or before. The PR
    also lists packages that changed since their last release, but are not in
    this one.
 3. Merge the PR when CI passes. The Publish workflow (`publish.yml`) runs
