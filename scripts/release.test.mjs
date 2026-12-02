@@ -535,6 +535,19 @@ describe('command line', () => {
     assert.match(result.stderr, /postgres is missing in PACKAGES/);
   });
 
+  test('bump changes nothing without an out folder', () => {
+    const result = run('bump', 'config', 'patch');
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /Say which folder/);
+    assert.equal(git('status', '--porcelain'), '');
+  });
+
+  test('bump changes nothing when git fails', () => {
+    fs.rmSync(path.join(root, '.git'), { recursive: true });
+    assert.throws(() => bumpVersions(root, 'config', 'patch'));
+    assert.equal(readVersion('config'), '0.3.0');
+  });
+
   test('fails with a message for an unknown command', () => {
     const result = run('nope');
     assert.equal(result.status, 1);

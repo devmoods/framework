@@ -264,15 +264,6 @@ export function bumpVersions(root, input, defaultBump) {
   const plan = planBumps(packages, request);
   const head = git(root, ['rev-parse', 'HEAD']);
 
-  for (const b of plan) {
-    const p = packages.find((q) => q.name === b.name);
-    const file = path.join(root, b.dir, 'package.json');
-    fs.writeFileSync(
-      file,
-      `${JSON.stringify({ ...p.pkg, version: b.to }, null, 2)}\n`,
-    );
-  }
-
   const tags = plan.map((b) => `${b.name}@${b.to}`);
   const branch = `release/${plan
     .filter((b) => request.has(b.name))
@@ -281,7 +272,7 @@ export function bumpVersions(root, input, defaultBump) {
   const title = `Release ${tags.join(', ')}`;
 
   const notReleased = packages
-    .filter((p) => !request.has(p.name) && !plan.some((b) => b.name === p.name))
+    .filter((p) => !plan.some((b) => b.name === p.name))
     .map((p) => {
       const tag = previousTag(root, p.name, null, head);
       const count = tag ? commitsSince(root, p.dir, tag, head).length : 0;
@@ -316,6 +307,15 @@ export function bumpVersions(root, input, defaultBump) {
     );
   }
 
+  // Last, so nothing is changed when a step above fails
+  for (const b of plan) {
+    const p = packages.find((q) => q.name === b.name);
+    fs.writeFileSync(
+      path.join(root, b.dir, 'package.json'),
+      `${JSON.stringify({ ...p.pkg, version: b.to }, null, 2)}\n`,
+    );
+  }
+
   return { branch, title, tags, body: `${body.join('\n')}\n` };
 }
 
@@ -328,6 +328,9 @@ function main([command, ...args]) {
     }
     case 'bump': {
       const [input, defaultBump, out] = args;
+      if (!out) {
+        throw new ReleaseError('Say which folder to write the PR to.');
+      }
       const result = bumpVersions(root, input, defaultBump);
       fs.mkdirSync(out, { recursive: true });
       fs.writeFileSync(path.join(out, 'branch'), result.branch);
