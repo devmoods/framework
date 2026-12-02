@@ -46,7 +46,8 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/devmoods/express-extras.git"
+    "url": "https://github.com/devmoods/express-extras.git",
+    "directory": "packages/@devmoods/sync-engine"
   },
   "license": "ISC",
   "dependencies": {

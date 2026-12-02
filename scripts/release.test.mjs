@@ -45,7 +45,20 @@ function write(file, content) {
 function writePackage(name, pkg) {
   write(
     `packages/@devmoods/${name}/package.json`,
-    `${JSON.stringify({ name: `@devmoods/${name}`, version: '0.1.0', ...pkg }, null, 2)}\n`,
+    `${JSON.stringify(
+      {
+        name: `@devmoods/${name}`,
+        version: '0.1.0',
+        repository: {
+          type: 'git',
+          url: 'https://github.com/devmoods/express-extras.git',
+          directory: `packages/@devmoods/${name}`,
+        },
+        ...pkg,
+      },
+      null,
+      2,
+    )}\n`,
   );
 }
 
@@ -182,6 +195,43 @@ describe('checkPackageList', () => {
     assert.throws(
       () => checkPackageList(readPackages(root), ok),
       /config is named @devmoods\/settings, not after its folder/,
+    );
+  });
+
+  test('fails when a package has no repository, or the wrong one', () => {
+    writePackage('config', { repository: undefined });
+    writePackage('postgres', {
+      repository: {
+        type: 'git',
+        url: 'https://github.com/devmoods/express-extras.git',
+        directory: 'packages/@devmoods/config',
+      },
+    });
+    writePackage('sync-engine', {
+      repository: {
+        type: 'git',
+        url: 'https://github.com/devmoods/other.git',
+        directory: 'packages/@devmoods/sync-engine',
+      },
+    });
+    assert.throws(
+      () => checkPackageList(readPackages(root), ok),
+      (error) => {
+        assert.match(
+          error.message,
+          /^packages\/@devmoods\/config\/package.json needs "repository": \{"type":"git","url":"https:\/\/github.com\/devmoods\/express-extras.git","directory":"packages\/@devmoods\/config"\}$/m,
+        );
+        assert.match(
+          error.message,
+          /postgres\/package.json needs "repository"/,
+        );
+        assert.match(
+          error.message,
+          /sync-engine\/package.json needs "repository"/,
+        );
+        assert.doesNotMatch(error.message, /express-extras\/package.json/);
+        return true;
+      },
     );
   });
 });

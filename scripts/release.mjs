@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const PACKAGES_DIR = 'packages/@devmoods';
+const REPOSITORY_URL = 'https://github.com/devmoods/express-extras.git';
 const BUMPS = ['patch', 'minor', 'major'];
 // Fields where a "workspace:" version ends up in the published package
 const RUNTIME_FIELDS = [
@@ -68,6 +69,15 @@ export function checkPackageList(packages, list) {
     }
     if (p.name !== `@devmoods/${path.basename(p.dir)}`) {
       errors.push(`${p.dir} is named ${p.name}, not after its folder`);
+    }
+    // npm checks this against the repo when it makes a provenance statement
+    if (
+      p.pkg.repository?.url !== REPOSITORY_URL ||
+      p.pkg.repository?.directory !== p.dir
+    ) {
+      errors.push(
+        `${p.dir}/package.json needs "repository": ${JSON.stringify({ type: 'git', url: REPOSITORY_URL, directory: p.dir })}`,
+      );
     }
   }
   const seen = new Set();

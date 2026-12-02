@@ -1,6 +1,11 @@
 {
   "name": "@devmoods/postgres-admin",
   "version": "0.22.2",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/devmoods/express-extras.git",
+    "directory": "packages/@devmoods/postgres-admin"
+  },
   "type": "module",
   "files": [
     "dist"
