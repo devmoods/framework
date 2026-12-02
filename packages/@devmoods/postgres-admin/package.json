@@ -30,6 +30,9 @@
     "react-router": "^8.5.3",
     "zustand": "^5.1.0"
   },
+  "peerDependencies": {
+    "@devmoods/express-extras": ">=0.78.0"
+  },
   "devDependencies": {
     "@devmoods/config": "workspace:*",
     "@devmoods/express-extras": "workspace:*",
