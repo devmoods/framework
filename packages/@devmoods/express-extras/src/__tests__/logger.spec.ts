@@ -1,5 +1,11 @@
 import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import * as http from 'node:http';
+import { type AddressInfo } from 'node:net';
 import { Writable } from 'node:stream';
+
+import { type LoggerAdapter } from '@devmoods/observability';
+import express from 'express';
 
 import { requestContext, setRequestContext, useRequestId } from '../context.js';
 import {
@@ -11,7 +17,9 @@ import {
   setGlobalLoggerContext,
   addDefaultLoggerOutput,
   clearDefaultLoggerOutputs,
+  createLoggerFactory,
 } from '../logger.js';
+import { before } from '../middleware.js';
 
 function createMockStdout() {
   let output = '';
@@ -50,7 +58,11 @@ test('createLogger', () => {
 
   createLogger({ name: 'baz', level: 'INVALID' });
 
-  expect(Array.from(getLoggers().keys())).toEqual(['foo', 'bar', 'baz']);
+  expect(Array.from(getLoggers().keys()).slice(-3)).toEqual([
+    'foo',
+    'bar',
+    'baz',
+  ]);
   expect(() => createLogger({ name: 'foo' })).toThrow();
 });
 
@@ -233,5 +245,189 @@ test('logger preserves envelope fields and serializes circular references, share
     first: { id: '42' },
     second: { id: '42' },
     circular: { label: 'loop', self: '[Circular]' },
+  });
+});
+
+class CaptureAdapter implements LoggerAdapter {
+  lines: Record<string, any>[] = [];
+  errors: [Error | null, Record<string, any> | undefined][] = [];
+  captureError(error: Error | null, attributes?: Record<string, any>) {
+    this.errors.push([error, attributes]);
+  }
+  write(log: Record<string, any>) {
+    this.lines.push(log);
+  }
+}
+
+describe('createLoggerFactory', () => {
+  test('two factories log to their own outputs and context, not the global ones', () => {
+    const globalOutput = new CaptureAdapter();
+    addDefaultLoggerOutput(globalOutput);
+    setGlobalLoggerContext(() => ({ global: true }));
+    const a = new CaptureAdapter();
+    const b = new CaptureAdapter();
+    const factoryA = createLoggerFactory({
+      outputs: [a],
+      level: 'info',
+      getContext: () => ({ app: 'a' }),
+    });
+    const factoryB = createLoggerFactory({ outputs: [b], level: 'debug' });
+
+    try {
+      factoryA.getLogger('auth').info('from a', { x: 1 });
+      factoryA.getLogger('auth').debug('below the level of a');
+      factoryB.getLogger('auth').debug('from b');
+    } finally {
+      clearDefaultLoggerOutputs();
+    }
+
+    expect(a.lines).toEqual([
+      expect.objectContaining({
+        app: 'a',
+        name: 'auth',
+        level: 'info',
+        message: 'from a',
+        x: 1,
+      }),
+    ]);
+    expect(a.lines[0]).not.toHaveProperty('global');
+    expect(b.lines).toEqual([
+      expect.objectContaining({ name: 'auth', level: 'debug', app: undefined }),
+    ]);
+    expect(globalOutput.lines).toEqual([]);
+    expect(factoryA.getLogger('auth')).toBe(factoryA.getLogger('auth'));
+    expect(factoryA.getLogger()).not.toBe(factoryB.getLogger());
+  });
+
+  test('getLogger() and createLogger() loggers use the factory inside run()', async () => {
+    const output = new CaptureAdapter();
+    const factory = createLoggerFactory({
+      outputs: [output],
+      level: 'debug',
+      getContext: () => ({ app: 'scoped' }),
+    });
+    const library = getLogger(`library-${randomUUID()}`);
+    const own = new CaptureAdapter();
+    const withOwnOptions = createLogger({
+      name: randomUUID(),
+      outputs: [own],
+      level: 'warn',
+      getContext: () => ({ logger: 'own' }),
+    });
+
+    library.debug('outside');
+    await factory.run(async () => {
+      library.debug('inside');
+      await new Promise((resolve) => setImmediate(resolve));
+      library.info('after await');
+      withOwnOptions.info('below its own level');
+      withOwnOptions.warn('to its own output');
+    });
+    library.debug('outside again');
+
+    expect(output.lines.map((line) => line.message)).toEqual([
+      'inside',
+      'after await',
+    ]);
+    expect(output.lines[0]).toMatchObject({ app: 'scoped', level: 'debug' });
+    expect(own.lines).toEqual([
+      expect.objectContaining({
+        message: 'to its own output',
+        app: 'scoped',
+        logger: 'own',
+      }),
+    ]);
+  });
+
+  test('a factory logger keeps its factory inside the run() of another', () => {
+    const a = new CaptureAdapter();
+    const b = new CaptureAdapter();
+    const factoryA = createLoggerFactory({ outputs: [a] });
+    const factoryB = createLoggerFactory({ outputs: [b] });
+
+    factoryB.run(() => {
+      factoryA.getLogger().fatal(new Error('in a'));
+      factoryA.run(() => getLogger().fatal(new Error('nested')));
+      getLogger().fatal(new Error('in b'));
+    });
+
+    expect(a.lines.map((line) => line.message)).toEqual(['in a', 'nested']);
+    expect(b.lines.map((line) => line.message)).toEqual(['in b']);
+  });
+
+  test('error() and fatal() send the error to the factory outputs', () => {
+    const output = new CaptureAdapter();
+    const factory = createLoggerFactory({
+      outputs: [output],
+      level: 'fatal',
+      getContext: () => ({ app: 'scoped' }),
+    });
+    const error = new Error('boom');
+
+    factory.run(() => getLogger().error(error, 'below the level'));
+    factory.getLogger().fatal(error);
+
+    expect(output.errors).toEqual([
+      [error, expect.objectContaining({ app: 'scoped' })],
+      [error, expect.objectContaining({ app: 'scoped' })],
+    ]);
+    expect(output.lines).toEqual([
+      expect.objectContaining({ level: 'fatal', message: 'boom' }),
+    ]);
+  });
+
+  test('defaults to JSON on stdout at LOG_LEVEL', async () => {
+    const { overrideConfig } = await import('@devmoods/config');
+    const reset = overrideConfig({ LOG_LEVEL: 'warn' });
+    const write = vi
+      .spyOn(process.stdout, 'write')
+      .mockImplementation(() => true);
+    try {
+      const logger = createLoggerFactory().getLogger();
+      logger.info('below the level');
+      logger.warn('to stdout');
+    } finally {
+      reset();
+    }
+
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(String(write.mock.calls[0][0]))).toMatchObject({
+      level: 'warn',
+      message: 'to stdout',
+    });
+  });
+
+  test('requests to a server started inside run() log to the factory', async () => {
+    const output = new CaptureAdapter();
+    const factory = createLoggerFactory({ outputs: [output], level: 'info' });
+    const app = express();
+    app.use(before());
+    app.get('/', (req, res) => {
+      res.sendStatus(204);
+    });
+
+    const server = factory.run(() => http.createServer(app).listen(0));
+    await once(server, 'listening');
+    const { port } = server.address() as AddressInfo;
+    try {
+      const response = await fetch(`http://localhost:${port}/`);
+      expect(response.status).toBe(204);
+      await expect.poll(() => output.lines.length).toBe(2);
+    } finally {
+      server.close();
+    }
+
+    expect(output.lines).toEqual([
+      expect.objectContaining({
+        name: 'http',
+        message: 'http request',
+        path: '/',
+      }),
+      expect.objectContaining({
+        name: 'http',
+        message: 'http response',
+        status: 204,
+      }),
+    ]);
   });
 });

@@ -660,6 +660,25 @@ If one is missing, the error names the package. Before 0.78 these came with `@de
 
 The defaults may change in the next major version.
 
+## Logger factories
+
+`getLogger()` logs to the default logger factory. `setGlobalLoggerContext()` and `addDefaultLoggerOutput()` change it for the whole process.
+
+`createLoggerFactory()` makes a factory with its own `outputs`, `level` and `getContext`. It does not use the global ones, so two can run in one process, for example in tests. Inside `factory.run(fn)`, all `getLogger()` loggers, also the ones in the library, use that factory. Code started there keeps it, like requests to a server that starts listening inside `run()`. A connection or timer keeps the factory it was created in, so create each app's Redis and Postgres clients inside its own `run()`:
+
+```typescript
+const logs = createLoggerFactory({
+  level: 'debug',
+  getContext: () => ({ requestId: useRequestId() }),
+});
+
+await logs.run(() => server.start());
+
+logs.getLogger('billing').info('always logs to this factory');
+```
+
+A logger made with its own `outputs` or `level` (from `createLogger()`) keeps them in any factory. Its own `getContext` is added to the factory's.
+
 ## Validation, errors, logging, and utilities
 
 **Migration:**
