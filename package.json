@@ -9,11 +9,9 @@
     "start:trips": "pnpm --dir examples/trips run start",
     "clean": "pnpm run -r clean",
     "build": "pnpm run -r build",
-    "test": "pnpm run -r test --run --coverage",
+    "test": "pnpm run -r test --run --coverage && node --test scripts/",
     "lint": "oxlint --disable-nested-config .",
-    "format": "oxfmt .",
-    "version": "lerna version",
-    "publish": "lerna publish from-package"
+    "format": "oxfmt ."
   },
   "devDependencies": {
     "@devmoods/oxc": "workspace:*",
@@ -25,8 +23,5 @@
     "tsx": "^4.23.15",
     "typescript": "6.0.3",
     "vitest": "^5.1.2"
-  },
-  "dependencies": {
-    "lerna": "^10.1.3"
   }
 }
