@@ -20,12 +20,19 @@ const defaultCookieName = () => {
 
 export const getCsrfSecret = () => {
   const secret = config.CSRF_SECRET;
-  /* v8 ignore next -- @preserve */
   if (!secret) {
     throw new Error('CSRF_SECRET is not set');
   }
   return secret;
 };
+
+/**
+ * Throw when `CSRF_SECRET` is missing. Call it in `onStart`, so a server
+ * without it fails at start, not on the first page or unsafe request.
+ */
+export function assertCsrfConfig() {
+  getCsrfSecret();
+}
 
 export interface CsrfMiddlewareOptions {
   /**

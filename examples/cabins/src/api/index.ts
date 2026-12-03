@@ -1,5 +1,6 @@
 import { config } from '@devmoods/config';
 import {
+  assertCsrfConfig,
   before,
   closeRedis,
   connectRedis,
@@ -35,6 +36,9 @@ const PING_JOB_INTERVAL_MS = 30_000;
 
 export async function createServer(enableVite: boolean = true) {
   const onStart = async () => {
+    // Fail at start, not on the first login or page, when a secret is missing.
+    auth.assertConfig();
+    assertCsrfConfig();
     await connectRedis(redis, { timeoutMs: 10_000 });
   };
 

@@ -323,6 +323,21 @@ A router has `get()`, `post()`, `put()`, `patch()` and `delete()`. The OpenAPI s
 
 ## Auth sessions
 
+`AUTH_JWT_SECRET` and `CSRF_SECRET` are only read when they are used, so a
+server without them starts and gives `500` on the first login or page. Call
+`auth.assertConfig()` and `assertCsrfConfig()` in `onStart` to fail at start
+instead. `manage` commands do not run `onStart`, so they still work without the
+secrets.
+
+```ts
+const app = impress({
+  onStart() {
+    auth.assertConfig(); // throws "AUTH_JWT_SECRET is not set"
+    assertCsrfConfig(); // throws "CSRF_SECRET is not set"
+  },
+});
+```
+
 A login starts a session. It is stored in the `tokenStorage` and lives until
 logout or until it is not used for `AUTH_TOKEN_EXPIRES` seconds.
 

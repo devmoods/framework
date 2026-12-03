@@ -1,6 +1,7 @@
 import * as path from 'node:path';
 
 import {
+  assertCsrfConfig,
   before,
   closeRedis,
   connectRedis,
@@ -58,6 +59,10 @@ export async function createServer() {
 
   const app = impress({
     async onStart() {
+      // Fail at start, not on the first login or request, when a secret is
+      // missing.
+      auth.assertConfig();
+      assertCsrfConfig();
       await connectRedis(redis, { timeoutMs: 10_000 });
       await worker.start();
     },
