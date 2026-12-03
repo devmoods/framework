@@ -2,7 +2,12 @@ import { overrideConfig } from '@devmoods/config';
 import cookieParser from 'cookie-parser';
 import express, { type RequestHandler } from 'express';
 
-import { csrf, generateCsrfToken, useCsrfOptions } from '../csrf.js';
+import {
+  assertCsrfConfig,
+  csrf,
+  generateCsrfToken,
+  useCsrfOptions,
+} from '../csrf.js';
 import { errorHandler } from '../errors.js';
 import { impress } from '../listen.js';
 import {
@@ -571,5 +576,17 @@ test('generateCsrfToken sets Secure in production and for __Host-/__Secure- cook
       resetConfig();
       vi.unstubAllEnvs();
     }
+  }
+});
+
+test('assertCsrfConfig() makes start() fail without CSRF_SECRET', async () => {
+  expect(() => assertCsrfConfig()).not.toThrow();
+
+  const resetConfig = overrideConfig({ CSRF_SECRET: '' });
+  try {
+    const server = impress({ onStart: assertCsrfConfig });
+    await expect(server.start()).rejects.toThrow('CSRF_SECRET is not set');
+  } finally {
+    resetConfig();
   }
 });

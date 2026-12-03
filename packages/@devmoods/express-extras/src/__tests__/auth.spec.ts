@@ -716,6 +716,24 @@ test('auth rejects empty AUTH_JWT_SECRET', async () => {
   }
 });
 
+test('auth.assertConfig() makes start() fail without AUTH_JWT_SECRET', async () => {
+  const auth = createAuth({
+    getUserById: async (id) => ({ id }),
+    filterUser: (u) => u,
+    tokenStorage: new MemoryTokenStorage(),
+    providers: [],
+  });
+  expect(() => auth.assertConfig()).not.toThrow();
+
+  const resetConfig = overrideConfig({ AUTH_JWT_SECRET: '' });
+  try {
+    const server = impress({ onStart: () => auth.assertConfig() });
+    await expect(server.start()).rejects.toThrow('AUTH_JWT_SECRET is not set');
+  } finally {
+    resetConfig();
+  }
+});
+
 test('verifyTemporaryToken rejects same-length wrong signature', async () => {
   const auth = createAuth({
     getUserById: async (id) => ({ id }),

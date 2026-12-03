@@ -90,6 +90,13 @@ export interface CreateAuth<UserModel extends AnyUser> {
    */
   endSessions(userId: UserModel['id']): Promise<void>;
   setSessionTokenVersion: (version: string) => void;
+  /**
+   * Throw when config that auth needs, like `AUTH_JWT_SECRET`, is missing.
+   * Call it in `onStart`, so a server without it fails at start, not on the
+   * first login. `manage` commands do not start the server, so they still
+   * work without it.
+   */
+  assertConfig(): void;
 }
 
 const sha256 = (value: string) =>
@@ -725,6 +732,9 @@ export function createAuth<UserModel extends AnyUser>({
     endSessions,
     setSessionTokenVersion: (version: string) => {
       sessionTokenVersion = version;
+    },
+    assertConfig: () => {
+      getJwtSecret();
     },
   };
 }

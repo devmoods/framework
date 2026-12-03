@@ -11,6 +11,7 @@ export * from './config.js';
 export * from './context.js';
 // By name, since the two halves of `csrf()` are only for `before()`.
 export {
+  assertCsrfConfig,
   csrf,
   doubleCsrfProtection,
   generateCsrfToken,
