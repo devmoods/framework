@@ -11,24 +11,16 @@ import { addDays, today } from '../shared/dates.js';
 export const inDays = (days: number) => addDays(today(), days);
 
 /**
- * A browser talking to a running app. The app calls its own API when it
- * renders a page, so it must know the port.
+ * A browser talking to the app. The app runs in the test process, and calls
+ * its own API in the same process when it renders a page.
  */
 export async function createApp() {
   const app = await createServer();
-  await new Promise<void>((resolve) => app.server.listen(0, resolve));
-  vi.stubEnv('API_URL', `http://localhost:${app.port}`);
-
-  onTestFinished(async () => {
-    vi.unstubAllEnvs();
-    app.server.closeAllConnections();
-    await app.stop();
-  });
 
   return {
     /** A new visitor, who may log in. */
     async visit(user?: User) {
-      const client = await createTestClient(app.server);
+      const client = await createTestClient(app);
       const { jsonData } = await client.get<{ token: string }>('/csrf');
       const headers = { 'X-CSRF-Token': jsonData!.token };
       const send = (method: 'post' | 'delete', path: string, body?: unknown) =>

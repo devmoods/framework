@@ -711,9 +711,45 @@ through fewer proxies than that; else clients can pick their own `req.ip`.
 
 ## Server-side rendering
 
-`createSsrMiddleware()` from `@devmoods/express-extras/vite/ssr` calls `render(req, options)` in your `src/entry-server.tsx`. Render `{options.placeholders}` once, as a text child in `<head>`. The server swaps it for the head HTML: title, meta, links, scripts, CSS and JS. Put `nonce={options.nonce}` on every inline `<script>`.
+`createSsrMiddleware()` from `@devmoods/express-extras/vite/ssr` calls `render(req, options)` in your `src/entry-server.tsx`. Return a `Response` with the whole document as a stream from `renderToReadableStream()`, and the server streams it to the browser. The status, headers and `Set-Cookie` of the `Response` are sent. A redirect can be returned or thrown as a `Response`.
+
+```tsx
+export async function render(req: Request, options: SsrRenderOptions) {
+  const context = await query(req); // the loaders run here
+  if (context instanceof Response) {
+    return context; // a redirect
+  }
+  const stream = await renderToReadableStream(<Document />, {
+    nonce: options.nonce,
+    signal: req.signal,
+    bootstrapModules: options.assets.scripts,
+    bootstrapScriptContent: `window.store = ${json}`,
+  });
+  return new Response(stream, {
+    status: context.statusCode,
+    headers: { 'Content-Type': 'text/html; charset=utf-8' },
+  });
+}
+```
+
+- `options.assets` has the URLs of the client entry (`scripts`), the modules it imports (`modulePreloads`) and the CSS (`styles`). Load the CSS with `preinit(href, { as: 'style', precedence: 'default' })` from `react-dom`, so it is in `<head>` before the page shows. With the dev server, `styles` is the CSS that the server modules import, so the page has its styles before the JS runs.
+- Render `<title>` and `<meta>` where they belong. React puts them in `<head>`.
+- The client hydrates the whole document: `hydrateRoot(document, <Document />)`. Import `@vitejs/plugin-react/preamble` first in the client entry, for HMR.
+- Put `nonce={options.nonce}` on every inline `<script>` you render. React adds it to its own.
+- The status is sent with the first byte. Do redirects, 404 and auth in the loaders, before `renderToReadableStream()`.
+- `options.fetch()` calls the app in the same process, with no HTTP request. Use it in loaders on the server in place of calls to your own API. A path is read from the origin of the page. The call runs as the visitor of the page: it gets the request id and the logged-in user of the page request, so auth does not run again. See [`examples/cabins`](examples/cabins).
+
+`render()` can still return `{ html, context, status }`. Then render `{options.placeholders}` once, as a text child in `<head>`, and the server swaps it for the head HTML: title, meta, links, scripts, CSS and JS. This renders the page twice and sends nothing before all of it is done, so prefer the `Response`.
 
 **Migration:** `options.placeholders` is now a random token for each request, and only that token is filled in. `{{ ssr-title }}` and the other `{{ ssr-* }}` placeholders written by hand in the template are no longer filled in; render `{options.placeholders}` in `<head>` instead. Bare `<script>` tags no longer get the CSP nonce added; set `nonce={options.nonce}` on them. The server logs a warning when the rendered page has no `options.placeholders`.
+
+## Calling the app in the process
+
+`createAppFetch(app)` gives a `fetch()` that calls an Express app (or any `(req, res)` handler) in the same process, with no port and no TCP connection. The body streams, so event streams work too. The app runs in the async context of the caller, so it sees the caller's database transaction.
+
+Called while handling a request, the call runs as the same visitor: it gets the request id, the logged-in user and the IP address of that request, and the auth middleware does not check the token again. `isSubrequest(req)` tells such a request apart.
+
+`createTestClient(app)` uses it, so tests with an Express app need no port. Pass a `Server` (`createServer(app)`) to test over HTTP, for example for something that needs a real socket.
 
 ## Client builds
 

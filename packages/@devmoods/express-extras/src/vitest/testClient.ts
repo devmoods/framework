@@ -1,4 +1,4 @@
-import { type Server, createServer } from 'node:http';
+import { type Server } from 'node:http';
 import { type AddressInfo } from 'node:net';
 
 import {
@@ -9,16 +9,38 @@ import {
 import { type Application } from 'express';
 import * as tough from 'tough-cookie';
 
-export type TestClient = Awaited<ReturnType<typeof createTestClient>>;
+import { createAppFetch } from '../appFetch.js';
 
+export type TestClient = ReturnType<typeof createClient> & {
+  /** A new client for the same app or server, with its own cookie jar. */
+  duplicate(): Promise<TestClient>;
+};
+
+/**
+ * A client with a cookie jar for tests.
+ *
+ * Given an Express app, it calls the app in the same process, with no port
+ * and no TCP connection. Given a `Server`, it talks HTTP to it, and starts
+ * it on a free port when it is not listening.
+ */
 export async function createTestClient(
   server: Server | Application,
   options?: FetchClientOptions,
-) {
-  // Express app
+): Promise<TestClient> {
+  const duplicate = () => createTestClient(server, options);
+
   if ('route' in server) {
-    server = createServer(server);
+    return {
+      ...createClient(
+        'http://localhost',
+        createAppFetch(server),
+        async () => {},
+        options,
+      ),
+      duplicate,
+    };
   }
+
   let address = server.address();
 
   /* v8 ignore next 5 -- @preserve */
@@ -47,11 +69,47 @@ export async function createTestClient(
     address = server.address() as AddressInfo;
   }
 
+  let closePromise: Promise<void> | undefined;
+  const close = () => {
+    if (!started) {
+      return Promise.resolve();
+    }
+
+    closePromise ??= new Promise<void>((resolve, reject) => {
+      server.close((error) => {
+        if (error) {
+          reject(error);
+        } else {
+          resolve();
+        }
+      });
+    });
+    return closePromise;
+  };
+
+  return {
+    ...createClient(
+      `http://localhost:${address.port}`,
+      undefined,
+      close,
+      options,
+    ),
+    duplicate,
+  };
+}
+
+function createClient(
+  rootUrl: string,
+  appFetch: typeof globalThis.fetch | undefined,
+  close: () => Promise<void>,
+  options: FetchClientOptions | undefined,
+) {
   const cookieJar = new tough.CookieJar();
 
   const fetch = createFetch({
-    getRootUrl: () => `http://localhost:${address.port}`,
+    getRootUrl: () => rootUrl,
     redirect: 'manual',
+    ...(appFetch && { fetch: appFetch }),
     ...options,
   });
 
@@ -125,28 +183,7 @@ export async function createTestClient(
   };
   delete_.intercept = fetch.intercept;
 
-  let closePromise: Promise<void> | undefined;
-  const close = () => {
-    if (!started) {
-      return Promise.resolve();
-    }
-
-    closePromise ??= new Promise<void>((resolve, reject) => {
-      server.close((error) => {
-        if (error) {
-          reject(error);
-        } else {
-          resolve();
-        }
-      });
-    });
-    return closePromise;
-  };
-
   return {
-    duplicate() {
-      return createTestClient(server, options);
-    },
     cookieJar,
     fetch,
     post,

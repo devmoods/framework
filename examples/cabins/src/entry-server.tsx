@@ -1,109 +1,61 @@
-import {
-  type SsrRenderOptions,
-  type SsrRenderResult,
-} from '@devmoods/express-extras/vite/types';
-import { renderToReadableStream, renderToString } from 'react-dom/server';
+import { type SsrRenderOptions } from '@devmoods/express-extras/vite/types';
+import { renderToReadableStream } from 'react-dom/server';
 import {
   StaticRouterProvider,
   createStaticHandler,
   createStaticRouter,
 } from 'react-router';
 
-import { AuthProvider } from './frontend/auth/AuthContext.js';
-import { Root, type HelmetServerState } from './frontend/Root.js';
+import { Document } from './frontend/Document.js';
+import { setServerFetch } from './frontend/fetch.js';
 import { routes } from './frontend/routes.js';
 
+const { query } = createStaticHandler(routes);
+
+/**
+ * Renders the page as a stream. The loaders are done before the first byte,
+ * so the status code and redirects are known.
+ */
 export async function render(
   req: Request,
   options: SsrRenderOptions,
-): Promise<SsrRenderResult> {
-  const { query } = createStaticHandler(routes);
+): Promise<Response> {
+  setServerFetch(options.fetch);
   const context = await query(req);
 
   // A loader redirected, e.g. to the login page
   if (context instanceof Response) {
-    throw context;
+    return context;
   }
 
   const router = createStaticRouter(routes, context);
+  const { user } = (await options.getInitialData(req)) as Window['store'];
+  const store: Window['store'] = {
+    user,
+    csrfToken: options.csrfToken,
+    analyticsDomain: options.publicUrl.hostname,
+  };
 
-  let helmetState: HelmetServerState | undefined;
-
-  const initialData = (await options.getInitialData(req)) as Window['store'];
-
-  // Rendered on its own and not as a part of the document below, so it is the
-  // same tree as in entry-client.tsx. `useId` gives other IDs otherwise.
-  //
-  // As a stream, because only that takes the nonce for the scripts React adds,
-  // and waits for lazy parts.
   const stream = await renderToReadableStream(
-    <Root
-      onHelmetServerState={(state) => {
-        helmetState = state;
-      }}
-    >
-      <AuthProvider currentUser={initialData.user}>
-        <StaticRouterProvider
-          router={router}
-          context={context}
-          nonce={options.nonce}
-        />
-      </AuthProvider>
-    </Root>,
-    { nonce: options.nonce },
-  );
-  await stream.allReady;
-  const app = await new Response(stream).text();
-
-  const html = renderToString(
-    <html lang="en">
-      <head>
-        {options.useDevServer && (
-          <script type="module" nonce={options.nonce}>
-            {options.preamble}
-          </script>
-        )}
-        <meta charSet="utf-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <meta name="theme-color" content="#24483e" />
-        <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-        <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link
-          rel="preconnect"
-          href="https://fonts.gstatic.com"
-          crossOrigin="anonymous"
-        />
-        <link
-          rel="stylesheet"
-          href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Young+Serif&display=swap"
-        />
-
-        {options.placeholders}
-
-        <meta name="csrf-token" content={options.csrfToken} />
-      </head>
-      <body>
-        <div id="root" dangerouslySetInnerHTML={{ __html: app }} />
-        {options.useDevServer && (
-          <script type="module" src="/src/entry-client.tsx" />
-        )}
-        <script
-          defer
-          data-domain={options.publicUrl.hostname}
-          src="/analytics.js"
-        />
-        <script nonce={options.nonce}>
-          {`window.store = ${JSON.stringify(initialData)};`}
-        </script>
-      </body>
-    </html>,
+    <Document store={store} assets={options.assets}>
+      <StaticRouterProvider
+        router={router}
+        context={context}
+        nonce={options.nonce}
+      />
+    </Document>,
+    {
+      nonce: options.nonce,
+      signal: req.signal,
+      bootstrapModules: options.assets.scripts,
+      // `<` as `\u003c`, so no text in the store can end the script.
+      bootstrapScriptContent: `window.store = ${JSON.stringify(store).replaceAll('<', '\\u003c')};`,
+    },
   );
 
-  return {
-    html,
-    context: helmetState,
+  return new Response(stream, {
     // 404 when a loader did not find what the page is about
     status: context.statusCode,
-  };
+    headers: { 'Content-Type': 'text/html; charset=utf-8' },
+  });
 }

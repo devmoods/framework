@@ -8,33 +8,41 @@ const getCsrfToken = () =>
         .querySelector('meta[name="csrf-token"]')
         ?.getAttribute('content') ?? '');
 
-/** On the server, the app calls its own API. */
-const getServerUrl = () =>
-  process.env.API_URL ?? `http://localhost:${process.env.PORT}`;
-
 export const fetch = createFetch({
   headers: {
     Accept: 'application/json',
     'X-CSRF-Token': getCsrfToken(),
   },
   timeout: 20000,
-  getRootUrl: import.meta.env.SSR
-    ? () => `${getServerUrl()}/api/v1`
-    : () => '/api/v1',
+  // `load()` gives full URLs on the server
+  getRootUrl: () => (import.meta.env.SSR ? '' : '/api/v1'),
 });
 
 /**
+ * On the server, loaders call the app in the same process, with no HTTP
+ * request. Set by `entry-server.tsx`.
+ */
+let serverFetch: typeof globalThis.fetch | undefined;
+
+export function setServerFetch(appFetch: typeof globalThis.fetch) {
+  serverFetch = appFetch;
+}
+
+/**
  * Get data in a route loader. Loaders run on the server for the first page,
- * and in the browser after that. On the server the cookies of the visitor
- * are passed on, so the API knows who it is in both cases.
+ * and in the browser after that. On the server the call runs as the visitor
+ * of the page, so the API knows who it is in both cases.
  */
 export async function load<T>(request: Request, path: string): Promise<T> {
-  const cookie = import.meta.env.SSR && request.headers.get('cookie');
   try {
-    const response = await fetch<T>(path, {
-      signal: request.signal,
-      headers: cookie ? { cookie } : undefined,
-    });
+    const response = await fetch<T>(
+      // On the server, a full URL, from the page this loader is for
+      import.meta.env.SSR ? new URL(`/api/v1${path}`, request.url).href : path,
+      {
+        signal: request.signal,
+        ...(import.meta.env.SSR && { fetch: serverFetch }),
+      },
+    );
     return response.jsonData!;
   } catch (error) {
     if (error instanceof HttpError) {

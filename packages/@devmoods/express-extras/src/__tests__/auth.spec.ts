@@ -3,6 +3,7 @@ import * as crypto from 'node:crypto';
 import { overrideConfig } from '@devmoods/config';
 import express from 'express';
 
+import { createAppFetch } from '../appFetch.js';
 import {
   checkIfPasswordsMatch,
   createAccessToken,
@@ -1020,4 +1021,46 @@ test('auth.createTemporaryToken', async () => {
   await expect(
     auth.verifyTemporaryToken(temporaryToken, user),
   ).resolves.toEqual(user.id);
+});
+
+test('a request made in the process for a logged-in request does not check the token again', async () => {
+  const user = { id: crypto.randomUUID() };
+  const getUserById = vi.fn(async () => user);
+  const auth = createAuth({
+    getUserById,
+    filterUser: (u) => u,
+    tokenStorage: new MemoryTokenStorage(),
+    providers: [],
+  });
+  const { token } = await auth.createSession(user);
+
+  const app = express();
+  app.use(before({ auth }));
+  app.get(
+    '/me',
+    auth.middleware(),
+    route(() => ({ id: auth.useCurrentUser()!.id })),
+  );
+  app.get(
+    '/page',
+    route(async () => {
+      const response = await createAppFetch(app)('http://localhost/me');
+      return response.json();
+    }),
+  );
+  app.use(errorHandler());
+  const fetch = createAppFetch(app);
+
+  // The inner request sends no token, and runs as the user of the page.
+  const page = await fetch('http://localhost/page', {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  await expect(page.json()).resolves.toEqual({ id: user.id });
+  expect(getUserById).toHaveBeenCalledTimes(1);
+
+  // With no user on the page, the inner request is checked as usual.
+  const anonymous = await fetch('http://localhost/page');
+  await expect(anonymous.json()).resolves.toEqual(
+    expect.objectContaining({ status: 401 }),
+  );
 });
