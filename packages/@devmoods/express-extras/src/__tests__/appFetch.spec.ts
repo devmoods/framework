@@ -340,3 +340,12 @@ describe('a request made while handling another', () => {
     );
   });
 });
+
+test('the package does not export what marks a subrequest', async () => {
+  const api = await import('../index.js');
+
+  expect(api).toHaveProperty('createAppFetch');
+  expect(api).toHaveProperty('isSubrequest');
+  expect(api).not.toHaveProperty('markSubrequest');
+  expect(api).not.toHaveProperty('getRequestOf');
+});

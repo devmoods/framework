@@ -5,7 +5,8 @@ import {
 } from 'node:http';
 import { Duplex, Readable } from 'node:stream';
 
-import { getRequestOf, markSubrequest, requestContext } from './context.js';
+import { requestContext } from './context.js';
+import { getRequestOf, markSubrequest } from './subrequest.js';
 
 /**
  * Like the global `fetch()`, but calls the app in this process.

@@ -751,6 +751,8 @@ Called while handling a request, the call runs as the same visitor: it gets the 
 
 `createTestClient(app)` uses it, so tests with an Express app need no port. Pass a `Server` (`createServer(app)`) to test over HTTP, for example for something that needs a real socket.
 
+**Migration:** `createTestClient(app)` with an Express app no longer opens a port. Pass `createServer(app)` for tests that need a real socket or a port in `response.url`.
+
 ## Client builds
 
 `defineViteConfig()` from `@devmoods/express-extras/vite` uses `base: '/'`, like Vite itself. Asset paths are then absolute, so nested URLs like `/trips/1` work in a client-only app. For an app on a sub path, set `base: '/my-path/'`.

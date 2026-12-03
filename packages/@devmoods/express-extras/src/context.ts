@@ -3,6 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { type IncomingMessage } from 'node:http';
 
 import { type Request, type RequestHandler } from 'express';
+
+import { parentStores, storeRequests } from './subrequest.js';
 export const requestContext = new AsyncLocalStorage<Map<string, any>>();
 
 export const REQUEST_ID_CONTEXT_KEY = 'requestId';
@@ -18,37 +20,12 @@ const INHERITED_CONTEXT_KEYS = [
   CURRENT_USER_CONTEXT_KEY,
 ];
 
-/** The context of the request a request in the same process is made for. */
-const parentStores = new WeakMap<IncomingMessage, Map<string, any>>();
-
-/** The request of each context. */
-const storeRequests = new WeakMap<
-  Map<string, any>,
-  IncomingMessage & { ip?: string }
->();
-
-/**
- * Mark `req` as made in this process for the request with `parentStore`.
- * @internal
- */
-export function markSubrequest(
-  req: IncomingMessage,
-  parentStore: Map<string, any>,
-) {
-  parentStores.set(req, parentStore);
-}
-
 /**
  * Whether `req` is made in this process while handling another request,
  * and so runs as the same visitor.
  */
 export function isSubrequest(req: IncomingMessage) {
   return parentStores.has(req);
-}
-
-/** @internal */
-export function getRequestOf(store: Map<string, any>) {
-  return storeRequests.get(store);
 }
 
 export interface RequestContextOptions {
