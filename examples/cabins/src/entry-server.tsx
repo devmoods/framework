@@ -20,6 +20,8 @@ export async function render(
   req: Request,
   options: SsrRenderOptions,
 ): Promise<Response> {
+  // The same for every page: `load()` gives it full URLs, and the user
+  // comes from the request context, so pages at the same time do not mix.
   setServerFetch(options.fetch);
   const context = await query(req);
 

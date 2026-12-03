@@ -63,7 +63,8 @@ class InProcessSocket extends Duplex {
  * connection and no HTTP parsing. Takes an Express app, or any
  * `(req, res)` handler.
  *
- * The response body streams, so it works for event streams too.
+ * The response body streams, so it works for event streams too. The request
+ * body is read in full before the app gets the request.
  *
  * Called while handling a request (as in an SSR loader), the call runs as
  * the same visitor: it gets the request id and the logged-in user of that
