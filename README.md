@@ -478,6 +478,9 @@ its own `before({ json: false })`.
 turn off the check of a `before()` that has run. `cookieName` and
 `sessionIdentifier` must be the same in both.
 
+Call `assertCsrfConfig()` in `onStart`, so a server without `CSRF_SECRET` fails
+at start (see [Auth sessions](#auth-sessions)).
+
 **Migration:** only handlers with `route()` or `createRouter()` were checked
 before. Now other unsafe requests without a token get `403` too, and before
 other middleware (like `auth.protect()` or a rate limit) has run.
