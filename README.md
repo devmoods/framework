@@ -342,8 +342,10 @@ A login starts a session. It is stored in the `tokenStorage` and lives until
 logout or until it is not used for `AUTH_TOKEN_EXPIRES` seconds.
 
 `POST /logout` redirects to `loginUrl` when the client asks for HTML, like a
-form post does. Other clients, like `fetch`, get `204`. With CSRF protection
-on, use `fetch`: a form can not send the `X-CSRF-Token` header.
+form post does. Other clients, like `fetch`, get `204`. With the default CSRF
+strategy, use `fetch`: a form can not send the `X-CSRF-Token` header. With
+`strategy: 'fetch-metadata'` a plain form works (see
+[CSRF protection](#csrf-protection)).
 
 **Migration:** it always redirected before. A client that reads the redirect
 must go to the login page itself, or send `Accept: text/html`.
@@ -489,6 +491,71 @@ throws. Move it to `exempt` in `before()`. CSRF cookies are now signed with
 length-prefixed HMAC-SHA256, so cookies created by older versions are replaced
 on the next SSR render (or rejected on unsafe requests until refreshed), and
 cookies with a `__Host-` or `__Secure-` prefix always set `Secure`.
+
+### Strategies
+
+There are two ways to check a request. Choose one per app.
+
+- `double-submit` (default): a random token in an `httpOnly` cookie, signed
+  with `CSRF_SECRET`. The client sends it in the `X-CSRF-Token` header. Get it
+  from `generateCsrfToken()`, or from `options.csrfToken` in SSR.
+- `fetch-metadata` (opt-in): check the `Sec-Fetch-Site` and `Origin` headers
+  that the browser sends. No secret, cookie, token or `/csrf` endpoint.
+
+```ts
+app.use(
+  before({
+    csrf: {
+      strategy: 'fetch-metadata',
+      // Only needed for a frontend on another site
+      trustedOrigins: ['https://app.example.com'],
+    },
+  }),
+);
+```
+
+`fetch-metadata` checks unsafe requests like this (the same as Go's
+`net/http.CrossOriginProtection`):
+
+| `Sec-Fetch-Site`          | `Origin`                              | Result |
+| ------------------------- | ------------------------------------- | ------ |
+| `same-origin` or `none`   | any                                   | allow  |
+| `same-site`, `cross-site` | in `trustedOrigins`                   | allow  |
+| `same-site`, `cross-site` | other or missing                      | `403`  |
+| missing                   | missing                               | allow  |
+| missing                   | `PUBLIC_URL`, the request, or trusted | allow  |
+| missing                   | other                                 | `403`  |
+
+A request with neither header is not from a browser (a script, a Bearer
+client, a test), or from a very old browser. It is allowed, also with a cookie.
+The `SameSite` auth cookie protects old browsers.
+
+Why use it:
+
+- Less to set up and get wrong: no `CSRF_SECRET`, no `<meta>` tag, no token to
+  fetch, and no old token in cached HTML or offline-first apps.
+- Plain HTML forms work.
+- Bearer and server-to-server clients need no `exempt`.
+
+It is about as secure as `double-submit`, not more. Both block other sites,
+also sibling subdomains (`same-site`), and XSS beats both. Things to know:
+
+- Browsers send `Sec-Fetch-Site` only over HTTPS or to `localhost`. On plain
+  `http://` (like a LAN IP in development) only `Origin` is checked. It must
+  match `PUBLIC_URL` or the request origin, so set `PUBLIC_URL` and
+  [`trust proxy`](#client-ip) right. On a `403` the `csrf` logger logs the
+  expected and the received origin.
+- A frontend on another site (with `AUTH_COOKIE_SAME_SITE=none`) needs its
+  origin in `trustedOrigins`.
+- `generateCsrfToken()` and `assertCsrfConfig()` are not needed, and SSR gives
+  an empty `options.csrfToken`. Clients that still send `X-CSRF-Token` keep working, the
+  header is not read. So you can switch the server first and clean up the
+  client later. Keep a `/csrf` endpoint while old cached clients call it.
+- `createTestClient()` sends neither header, so its requests are allowed. Send
+  `Sec-Fetch-Site: cross-site` to test a rejected request.
+
+`csrf()` and `route()` use the strategy of `before()`. `csrf({ strategy })`
+can choose another one for a part of the app.
 
 ## Email
 

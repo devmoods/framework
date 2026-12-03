@@ -15,7 +15,7 @@ import express, { type RequestHandler } from 'express';
 import { type EntryRenderFn, type SsrRenderOptions } from './types.js';
 
 import { type Middleware } from '../composeMiddleware.js';
-import { generateCsrfToken } from '../csrf.js';
+import { generateCsrfToken, useCsrfOptions } from '../csrf.js';
 import { importOptional } from '../importOptional.js';
 import { getLogger } from '../logger.js';
 import { composeMiddleware, route, useCspNonce } from '../middleware.js';
@@ -140,8 +140,12 @@ export async function createSsrMiddleware<InitialData = unknown>({
           `,
           publicUrl: new URL(config.PUBLIC_URL),
           // The cookie is httpOnly, so a visitor with an invalid one can't get
-          // rid of it unless the page renders.
-          csrfToken: generateCsrfToken(req, res, { replaceInvalid: true }),
+          // rid of it unless the page renders. The fetch-metadata strategy
+          // needs no token, and no CSRF_SECRET.
+          csrfToken:
+            useCsrfOptions().strategy === 'fetch-metadata'
+              ? ''
+              : generateCsrfToken(req, res, { replaceInvalid: true }),
         } satisfies SsrRenderOptions);
 
         const context: Record<string, unknown> = Object.assign(

@@ -9,6 +9,9 @@ import {
   useRequestContext,
 } from './context.js';
 import { Forbidden } from './errors.js';
+import { getLogger } from './logger.js';
+
+const logger = getLogger('csrf');
 
 const ignoredMethods = new Set(['GET', 'HEAD', 'OPTIONS']);
 
@@ -34,7 +37,26 @@ export function assertCsrfConfig() {
   getCsrfSecret();
 }
 
+/**
+ * - `double-submit` (default): a token in a cookie and in the `X-CSRF-Token`
+ *   header. Needs `CSRF_SECRET`.
+ * - `fetch-metadata`: check the `Sec-Fetch-Site` and `Origin` headers that
+ *   the browser sends. No secret, cookie or token.
+ */
+export type CsrfStrategy = 'double-submit' | 'fetch-metadata';
+
+const strategies: readonly CsrfStrategy[] = ['double-submit', 'fetch-metadata'];
+
 export interface CsrfMiddlewareOptions {
+  /**
+   * How to check unsafe requests. Defaults to `double-submit`.
+   */
+  strategy?: CsrfStrategy;
+  /**
+   * Origins, like `https://app.example.com`, that may send unsafe requests
+   * from another site. Only used by the `fetch-metadata` strategy.
+   */
+  trustedOrigins?: string[];
   /**
    * Requests that need no token, like webhooks from another server.
    */
@@ -44,12 +66,26 @@ export interface CsrfMiddlewareOptions {
 }
 
 interface CsrfOptions {
+  strategy: CsrfStrategy;
+  trustedOrigins: string[];
   exempt: boolean;
   cookieName: string;
   sessionIdentifier: string;
 }
 
+const parseTrustedOrigin = (origin: unknown) => {
+  const url = typeof origin === 'string' ? URL.parse(origin) : null;
+  if (!url || url.origin === 'null' || url.href !== `${url.origin}/`) {
+    throw new TypeError(
+      `csrf: trusted origin ${JSON.stringify(origin)} must be scheme://host[:port], like https://app.example.com`,
+    );
+  }
+  return url.origin;
+};
+
 function createOptionsResolver({
+  strategy,
+  trustedOrigins,
   exempt,
   sessionIdentifier,
   cookieName,
@@ -59,10 +95,21 @@ function createOptionsResolver({
       'csrf: `exempt` must be a function. Use before({ csrf: { exempt: (req) => ... } }) to exempt a route.',
     );
   }
+  if (strategy !== undefined && !strategies.includes(strategy)) {
+    throw new TypeError(
+      `csrf: unknown strategy ${JSON.stringify(strategy)}. Use ${strategies.map((s) => `'${s}'`).join(' or ')}.`,
+    );
+  }
+  if (trustedOrigins !== undefined && !Array.isArray(trustedOrigins)) {
+    throw new TypeError('csrf: `trustedOrigins` must be a list of origins.');
+  }
+  const parsedTrustedOrigins = trustedOrigins?.map(parseTrustedOrigin);
 
   return (req: Request): CsrfOptions => {
     const existingOptions = useCsrfOptions();
     return {
+      strategy: strategy ?? existingOptions.strategy,
+      trustedOrigins: parsedTrustedOrigins ?? existingOptions.trustedOrigins,
       cookieName: cookieName ?? existingOptions.cookieName,
       sessionIdentifier: sessionIdentifier
         ? sessionIdentifier(req)
@@ -122,13 +169,22 @@ export function enforceCsrf(): RequestHandler {
 
 const CSRF_CONTEXT_KEY = '@csrfConfig';
 
-export function setCsrfOptions(options: CsrfOptions) {
-  setRequestContext(CSRF_CONTEXT_KEY, options);
+export function setCsrfOptions(
+  options: Omit<CsrfOptions, 'strategy' | 'trustedOrigins'> &
+    Partial<Pick<CsrfOptions, 'strategy' | 'trustedOrigins'>>,
+) {
+  setRequestContext(CSRF_CONTEXT_KEY, {
+    strategy: 'double-submit',
+    trustedOrigins: [],
+    ...options,
+  });
 }
 
 export function useCsrfOptions(): CsrfOptions {
   return (
     useRequestContext<CsrfOptions>(CSRF_CONTEXT_KEY) || {
+      strategy: 'double-submit',
+      trustedOrigins: [],
       exempt: true,
       cookieName: defaultCookieName(),
       sessionIdentifier: '',
@@ -258,11 +314,98 @@ const validateTokenHash = ({
   return constantTimeEqual(csrfTokenHash, expectedHash);
 };
 
+const getHeader = (req: Request<any, any, any, any>, name: string) => {
+  const value = req.headers[name];
+  return typeof value === 'string' && value ? value : undefined;
+};
+
+/**
+ * The origins a request from the app itself has: the one of `PUBLIC_URL`, and
+ * the one of the request (with `trust proxy`, from `X-Forwarded-*`).
+ */
+const getOwnOrigins = (req: Request<any, any, any, any>) => {
+  const origins = new Set<string>();
+  for (const url of [
+    config.PUBLIC_URL,
+    req.host && `${req.protocol}://${req.host}`,
+  ]) {
+    const origin = url ? URL.parse(url)?.origin : undefined;
+    if (origin && origin !== 'null') {
+      origins.add(origin);
+    }
+  }
+  return origins;
+};
+
+/**
+ * Like Go's `net/http.CrossOriginProtection`:
+ *
+ * 1. `Sec-Fetch-Site: same-origin` or `none`: allow.
+ * 2. `Origin` in `trustedOrigins`: allow.
+ * 3. Any other `Sec-Fetch-Site` (`same-site`, `cross-site`): reject.
+ * 4. No `Sec-Fetch-Site` and no `Origin`: allow. It is not a browser, or a
+ *    very old one, which `SameSite` cookies protect.
+ * 5. No `Sec-Fetch-Site` (old browser, or not HTTPS): allow only when `Origin`
+ *    is our own.
+ */
+const checkFetchMetadata = (
+  req: Request<any, any, any, any>,
+  trustedOrigins: string[],
+) => {
+  const secFetchSite = getHeader(req, 'sec-fetch-site');
+  const origin = getHeader(req, 'origin');
+
+  if (secFetchSite === 'same-origin' || secFetchSite === 'none') {
+    return;
+  }
+  if (origin && trustedOrigins.includes(origin)) {
+    return;
+  }
+  if (secFetchSite) {
+    logger.warn('CSRF: cross-origin request rejected', {
+      method: req.method,
+      path: req.path,
+      secFetchSite,
+      origin,
+      trustedOrigins,
+    });
+    throw Forbidden('Cross-origin request');
+  }
+  if (!origin) {
+    return;
+  }
+
+  const expected = getOwnOrigins(req);
+  if (expected.has(origin)) {
+    return;
+  }
+  // A wrong PUBLIC_URL or `trust proxy` ends here, so show what we expected.
+  logger.warn('CSRF: Origin does not match', {
+    method: req.method,
+    path: req.path,
+    origin,
+    expected: [...expected],
+    trustedOrigins,
+  });
+  throw Forbidden('Cross-origin request');
+};
+
 const checkRequest = (
   req: Request<any, any, any, any>,
-  { exempt, cookieName, sessionIdentifier }: CsrfOptions,
+  {
+    strategy,
+    trustedOrigins,
+    exempt,
+    cookieName,
+    sessionIdentifier,
+  }: CsrfOptions,
 ) => {
   if (exempt || ignoredMethods.has(req.method)) {
+    return;
+  }
+
+  if (strategy === 'fetch-metadata') {
+    checkFetchMetadata(req, trustedOrigins);
     return;
   }
 

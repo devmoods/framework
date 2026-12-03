@@ -10,6 +10,10 @@ export interface SsrRenderOptions<InitialData = unknown> {
    * The CSP nonce. Add it to every inline `<script>` the app renders.
    */
   nonce: string;
+  /**
+   * The token for the `X-CSRF-Token` header. Empty with the `fetch-metadata`
+   * CSRF strategy, which needs no token.
+   */
   csrfToken: string;
   preamble: string;
   getInitialData: (req: Request) => Promise<InitialData>;

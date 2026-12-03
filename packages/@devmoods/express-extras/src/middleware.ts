@@ -96,7 +96,9 @@ export interface BeforeMiddlewareOptions {
    * Enable CSRF protection
    *
    * Covers everything that is registered after `before()`, also plain Express
-   * handlers and routers. Use `exempt` for requests that need no token.
+   * handlers and routers. Use `exempt` for requests that need no token, and
+   * `strategy: 'fetch-metadata'` to check the `Sec-Fetch-Site` and `Origin`
+   * headers in place of a token.
    */
   csrf?: boolean | CsrfMiddlewareOptions;
   /**
