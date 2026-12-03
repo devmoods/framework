@@ -1,5 +1,6 @@
 import path from 'node:path';
 
+import { overrideConfig } from '@devmoods/config';
 import {
   after,
   before,
@@ -251,4 +252,35 @@ test('every other GET gets the page, other methods do not', async () => {
   await expect(client.post('/admin/tables/users')).resolves.toMatchResponse(
     201,
   );
+});
+
+test("the page needs no CSRF_SECRET with strategy: 'fetch-metadata'", async () => {
+  const resetConfig = overrideConfig({ CSRF_SECRET: '' });
+  try {
+    const app = impress();
+    app.use(before({ csrf: { strategy: 'fetch-metadata' } }));
+    app.use('/admin', admin({ indexHtml: path.resolve('./_index.html') }));
+    app.post(
+      '/w',
+      route(() => [201, {}]),
+    );
+    app.use(after());
+    app.use(errorHandler());
+
+    const client = await createTestClient(app);
+    const response = await client.get('/admin');
+    expect(response.status).toEqual(200);
+    expect(await response.text()).toContain('name="csrf-token" content=""');
+    // The admin client sends the empty token, which is not read.
+    await expect(
+      client.post('/w', {
+        headers: { 'X-CSRF-Token': '', 'Sec-Fetch-Site': 'same-origin' },
+      }),
+    ).resolves.toMatchResponse(201);
+    await expect(
+      client.post('/w', { headers: { 'Sec-Fetch-Site': 'cross-site' } }),
+    ).resolves.toMatchResponse(403);
+  } finally {
+    resetConfig();
+  }
 });

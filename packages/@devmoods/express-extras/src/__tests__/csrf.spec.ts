@@ -1,3 +1,5 @@
+import { connect } from 'node:net';
+
 import { overrideConfig } from '@devmoods/config';
 import cookieParser from 'cookie-parser';
 import express, { type RequestHandler } from 'express';
@@ -6,10 +8,12 @@ import {
   assertCsrfConfig,
   csrf,
   generateCsrfToken,
+  setCsrfOptions,
   useCsrfOptions,
 } from '../csrf.js';
 import { errorHandler } from '../errors.js';
 import { impress } from '../listen.js';
+import { getLogger } from '../logger.js';
 import {
   after,
   before,
@@ -268,6 +272,8 @@ test.each(['production', 'development'])(
     const client = await createTestClient(app);
 
     await expect(client.get('/')).resolves.toMatchResponse(200, {
+      strategy: 'double-submit',
+      trustedOrigins: [],
       cookieName:
         nodeEnv === 'production'
           ? '__Host-devmoods.x-csrf-token'
@@ -277,6 +283,8 @@ test.each(['production', 'development'])(
     });
 
     await expect(client.get('/posts')).resolves.toMatchResponse(200, {
+      strategy: 'double-submit',
+      trustedOrigins: [],
       cookieName: 'custom-cookie-name',
       exempt: true,
       sessionIdentifier: '',
@@ -589,4 +597,375 @@ test('assertCsrfConfig() makes start() fail without CSRF_SECRET', async () => {
   } finally {
     resetConfig();
   }
+});
+
+describe("strategy: 'fetch-metadata'", () => {
+  const trusted = 'https://app.example.com';
+  const crossOrigin = expect.objectContaining({
+    detail: 'Cross-origin request',
+  });
+
+  const createFetchMetadataApp = (options: BeforeMiddlewareOptions = {}) => {
+    const app = express();
+    app.use(
+      before({
+        csrf: {
+          strategy: 'fetch-metadata',
+          trustedOrigins: [trusted],
+          exempt: (req) => req.path === '/hook',
+        },
+        ...options,
+      }),
+    );
+    app.all(
+      '/w',
+      route(() => [201, {}]),
+    );
+    app.post('/plain', (req, res) => void res.sendStatus(204));
+    app.post('/hook', (req, res) => void res.sendStatus(204));
+    app.get(
+      '/csrf',
+      route((req, res) => ({ token: generateCsrfToken(req, res) })),
+    );
+    app.use(after());
+    app.use(errorHandler());
+    return app;
+  };
+
+  // OWN is the origin of the test server, PUBLIC is PUBLIC_URL.
+  test.each([
+    { site: undefined, origin: undefined, status: 201 },
+    { site: 'same-origin', origin: undefined, status: 201 },
+    { site: 'same-origin', origin: 'OWN', status: 201 },
+    { site: 'none', origin: undefined, status: 201 },
+    // The browser says it is the same origin, so the Origin is not read.
+    { site: 'same-origin', origin: 'https://evil.example', status: 201 },
+    { site: 'same-site', origin: undefined, status: 403 },
+    { site: 'same-site', origin: 'https://evil.example.com', status: 403 },
+    { site: 'cross-site', origin: undefined, status: 403 },
+    { site: 'cross-site', origin: 'https://evil.example', status: 403 },
+    { site: 'cross-site', origin: 'OWN', status: 403 },
+    { site: 'unknown', origin: undefined, status: 403 },
+    { site: 'same-site', origin: trusted, status: 201 },
+    { site: 'cross-site', origin: trusted, status: 201 },
+    { site: undefined, origin: trusted, status: 201 },
+    { site: undefined, origin: 'OWN', status: 201 },
+    { site: undefined, origin: 'PUBLIC', status: 201 },
+    { site: undefined, origin: 'https://evil.example', status: 403 },
+    { site: undefined, origin: 'null', status: 403 },
+    { site: undefined, origin: `${trusted}/`, status: 403 },
+    { site: undefined, origin: 'https://OWN_HOST', status: 403 },
+  ])(
+    'Sec-Fetch-Site: $site, Origin: $origin gives $status',
+    async ({ site, origin, status }) => {
+      const app = createFetchMetadataApp();
+      const client = await createTestClient(app);
+      const port = new URL((await client.get('/w')).url).port;
+      const own = `http://localhost:${port}`;
+      const headers: Record<string, string> = {};
+      if (site) {
+        headers['Sec-Fetch-Site'] = site;
+      }
+      if (origin) {
+        headers['Origin'] = origin
+          .replace('OWN_HOST', `localhost:${port}`)
+          .replace('OWN', own)
+          .replace('PUBLIC', 'http://localhost:3000');
+      }
+
+      // A cookie or a Bearer token does not change the result.
+      for (const credentials of [
+        {},
+        { Cookie: 'session=abc' },
+        { Authorization: 'Bearer abc' },
+      ]) {
+        for (const send of [
+          client.post,
+          client.put,
+          client.patch,
+          client.delete,
+        ]) {
+          await expect(
+            send('/w', { headers: { ...headers, ...credentials } }),
+          ).resolves.toMatchResponse(status, status === 403 ? crossOrigin : {});
+        }
+        await expect(
+          client.post('/plain', { headers: { ...headers, ...credentials } }),
+        ).resolves.toMatchResponse(status === 201 ? 204 : 403);
+      }
+
+      // Safe methods and exempt requests are never checked.
+      await expect(client.get('/w', { headers })).resolves.toMatchResponse(201);
+      await expect(client.post('/hook', { headers })).resolves.toMatchResponse(
+        204,
+      );
+    },
+  );
+
+  test('needs no CSRF_SECRET, cookie or token', async () => {
+    const resetConfig = overrideConfig({ CSRF_SECRET: '' });
+    try {
+      const client = await createTestClient(createFetchMetadataApp());
+      const response = await client.post('/w', {
+        headers: { 'Sec-Fetch-Site': 'same-origin' },
+      });
+      await expect(response).toMatchResponse(201);
+      expect(
+        response.headers.getSetCookie().filter((c) => c.includes('csrf')),
+      ).toEqual([]);
+      // A /csrf endpoint for old clients gives an empty token.
+      const csrfResponse = await client.get('/csrf');
+      await expect(csrfResponse).toMatchResponse(200, { token: '' });
+      expect(
+        csrfResponse.headers.getSetCookie().filter((c) => c.includes('csrf')),
+      ).toEqual([]);
+      // An old client that still sends a token is not rejected.
+      await expect(
+        client.post('/w', { headers: { 'X-CSRF-Token': 'old' } }),
+      ).resolves.toMatchResponse(201);
+    } finally {
+      resetConfig();
+    }
+  });
+
+  test('logs the expected and the received origin', async () => {
+    const warn = vi.spyOn(getLogger('csrf'), 'warn');
+    const client = await createTestClient(createFetchMetadataApp());
+
+    await expect(
+      client.post('/w', { headers: { Origin: 'https://evil.example' } }),
+    ).resolves.toMatchResponse(403);
+    expect(warn).toHaveBeenLastCalledWith('CSRF: Origin does not match', {
+      method: 'POST',
+      path: '/w',
+      origin: 'https://evil.example',
+      expected: [
+        'http://localhost:3000',
+        expect.stringMatching(/^http:\/\/localhost:\d+$/),
+      ],
+      trustedOrigins: [trusted],
+    });
+
+    await expect(
+      client.post('/w', {
+        headers: { 'Sec-Fetch-Site': 'cross-site', Origin: 'https://x.test' },
+      }),
+    ).resolves.toMatchResponse(403);
+    expect(warn).toHaveBeenLastCalledWith(
+      'CSRF: cross-origin request rejected',
+      {
+        method: 'POST',
+        path: '/w',
+        secFetchSite: 'cross-site',
+        origin: 'https://x.test',
+        trustedOrigins: [trusted],
+      },
+    );
+  });
+
+  test('reads the request origin with trust proxy', async () => {
+    const headers = {
+      Origin: 'https://proxied.example',
+      'X-Forwarded-Proto': 'https',
+      'X-Forwarded-Host': 'proxied.example',
+    };
+
+    const app = createFetchMetadataApp();
+    let client = await createTestClient(app);
+    await expect(client.post('/w', { headers })).resolves.toMatchResponse(403);
+
+    app.set('trust proxy', true);
+    client = await createTestClient(app);
+    await expect(client.post('/w', { headers })).resolves.toMatchResponse(201);
+  });
+
+  test.each(['', 'not a url', 'file:///tmp'])(
+    'skips a PUBLIC_URL of %j',
+    async (publicUrl) => {
+      const resetConfig = overrideConfig({ PUBLIC_URL: publicUrl });
+      const warn = vi.spyOn(getLogger('csrf'), 'warn');
+      try {
+        const client = await createTestClient(createFetchMetadataApp());
+        await expect(
+          client.post('/w', { headers: { Origin: 'http://localhost:3000' } }),
+        ).resolves.toMatchResponse(403);
+        expect(warn).toHaveBeenLastCalledWith(
+          'CSRF: Origin does not match',
+          expect.objectContaining({
+            expected: [expect.stringMatching(/^http:\/\/localhost:\d+$/)],
+          }),
+        );
+      } finally {
+        resetConfig();
+      }
+    },
+  );
+
+  test.each([
+    ['no Host', ''],
+    ['a Host that is not valid', 'Host: a b\r\n'],
+  ])('rejects an Origin with %s', async (_, hostHeader) => {
+    const resetConfig = overrideConfig({ PUBLIC_URL: '' });
+    const warn = vi.spyOn(getLogger('csrf'), 'warn');
+    const client = await createTestClient(createFetchMetadataApp());
+    const port = Number(new URL((await client.get('/w')).url).port);
+    try {
+      // HTTP/1.0, since Node needs a Host in HTTP/1.1.
+      const response = await new Promise<string>((resolve, reject) => {
+        const socket = connect(port, 'localhost', () => {
+          socket.end(
+            `POST /w HTTP/1.0\r\n${hostHeader}Origin: http://evil.example\r\nContent-Length: 0\r\n\r\n`,
+          );
+        });
+        let data = '';
+        socket.on('data', (chunk) => (data += chunk));
+        socket.on('end', () => resolve(data));
+        socket.on('error', reject);
+      });
+      expect(response).toMatch(/^HTTP\/1\.1 403/);
+      expect(warn).toHaveBeenLastCalledWith(
+        'CSRF: Origin does not match',
+        expect.objectContaining({ expected: [] }),
+      );
+    } finally {
+      resetConfig();
+      await client.close();
+    }
+  });
+
+  test('route() checks again with the same strategy', async () => {
+    const app = express();
+    app.use(before({ csrf: { strategy: 'fetch-metadata' } }));
+    app.use((req, res, next) => {
+      req.method = 'POST';
+      next();
+    });
+    app.post(
+      '/',
+      route(() => 201),
+    );
+    app.use(errorHandler());
+    const client = await createTestClient(app);
+
+    await expect(
+      client.get('/', { headers: { 'Sec-Fetch-Site': 'cross-site' } }),
+    ).resolves.toMatchResponse(403, crossOrigin);
+    await expect(
+      client.get('/', { headers: { 'Sec-Fetch-Site': 'same-origin' } }),
+    ).resolves.toMatchResponse(201);
+  });
+
+  test('csrf() after before() keeps the strategy and the trusted origins', async () => {
+    const app = express();
+    app.use(
+      before({
+        csrf: { strategy: 'fetch-metadata', trustedOrigins: [trusted] },
+      }),
+    );
+    app.use(
+      '/api',
+      csrf({ exempt: () => false }),
+      route(() => useCsrfOptions()),
+    );
+    app.use(
+      '/token',
+      csrf({ strategy: 'double-submit' }),
+      route(() => 201),
+    );
+    app.use(errorHandler());
+    const client = await createTestClient(app);
+
+    await expect(
+      client.post('/api', {
+        headers: { 'Sec-Fetch-Site': 'cross-site', Origin: trusted },
+      }),
+    ).resolves.toMatchResponse(
+      200,
+      expect.objectContaining({
+        strategy: 'fetch-metadata',
+        trustedOrigins: [trusted],
+      }),
+    );
+    // csrf() can choose the stricter strategy for a part of the app.
+    await expect(
+      client.post('/token', { headers: { 'Sec-Fetch-Site': 'same-origin' } }),
+    ).resolves.toMatchResponse(
+      403,
+      expect.objectContaining({ detail: 'Missing CSRF cookie' }),
+    );
+  });
+
+  test('trusted origins are normalized', async () => {
+    const app = express();
+    app.use(
+      before({
+        csrf: {
+          strategy: 'fetch-metadata',
+          trustedOrigins: [
+            'https://APP.example.com:443',
+            'http://x.test:8080/',
+          ],
+        },
+      }),
+    );
+    app.get(
+      '/',
+      route(() => useCsrfOptions()),
+    );
+    const client = await createTestClient(app);
+    await expect(client.get('/')).resolves.toMatchResponse(
+      200,
+      expect.objectContaining({
+        trustedOrigins: ['https://app.example.com', 'http://x.test:8080'],
+      }),
+    );
+  });
+
+  test.each([
+    'app.example.com',
+    'https://app.example.com/path',
+    'https://app.example.com?x=1',
+    'https://user@app.example.com',
+    'file:///tmp',
+    '',
+    42,
+  ])('throws on the trusted origin %j', (origin) => {
+    expect(() =>
+      before({
+        csrf: { strategy: 'fetch-metadata', trustedOrigins: [origin as any] },
+      }),
+    ).toThrow('must be scheme://host[:port]');
+  });
+
+  test('throws on bad options', () => {
+    expect(() => csrf({ strategy: 'origin' as any })).toThrow(
+      `csrf: unknown strategy "origin". Use 'double-submit' or 'fetch-metadata'.`,
+    );
+    expect(() =>
+      csrf({ trustedOrigins: 'https://app.example.com' as any }),
+    ).toThrow('`trustedOrigins` must be a list of origins.');
+  });
+});
+
+test('setCsrfOptions() without a strategy uses double-submit', async () => {
+  const app = express();
+  app.use(before());
+  app.use((req, res, next) => {
+    setCsrfOptions({ exempt: false, cookieName: 'c', sessionIdentifier: '' });
+    next();
+  });
+  app.get(
+    '/',
+    route(() => useCsrfOptions()),
+  );
+  app.use(errorHandler());
+  const client = await createTestClient(app);
+
+  await expect(client.get('/')).resolves.toMatchResponse(200, {
+    strategy: 'double-submit',
+    trustedOrigins: [],
+    exempt: false,
+    cookieName: 'c',
+    sessionIdentifier: '',
+  });
 });

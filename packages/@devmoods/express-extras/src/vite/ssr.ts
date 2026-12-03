@@ -140,7 +140,8 @@ export async function createSsrMiddleware<InitialData = unknown>({
           `,
           publicUrl: new URL(config.PUBLIC_URL),
           // The cookie is httpOnly, so a visitor with an invalid one can't get
-          // rid of it unless the page renders.
+          // rid of it unless the page renders. Empty with the fetch-metadata
+          // strategy.
           csrfToken: generateCsrfToken(req, res, { replaceInvalid: true }),
         } satisfies SsrRenderOptions);
 

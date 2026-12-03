@@ -3,6 +3,7 @@ import * as path from 'node:path';
 
 import type * as Vite from 'vite';
 
+import { overrideConfig } from '@devmoods/config';
 import express from 'express';
 
 import { errorHandler } from '../../errors.js';
@@ -400,6 +401,34 @@ describe('createSsrMiddleware with CSRF protection', () => {
     expect(second.cookie).toEqual(first.cookie);
     await expect(post(first.token)).resolves.toMatchResponse(201);
   });
+});
+
+test('createSsrMiddleware with the fetch-metadata CSRF strategy needs no CSRF_SECRET', async () => {
+  const resetConfig = overrideConfig({ CSRF_SECRET: '' });
+  try {
+    const app = express();
+    app.use(before({ csrf: { strategy: 'fetch-metadata' } }));
+    app.use(
+      await createSsrMiddleware({
+        root: path.join(process.cwd(), 'src', 'vite', '__tests__', 'fixtures'),
+        useDevServer: true,
+      }),
+    );
+    app.use(after());
+    app.use(errorHandler());
+    const client = await createTestClient(app);
+
+    const response = await client.get('/');
+    expect(response.status).toEqual(200);
+    expect(await response.text()).toContain(
+      '<meta name="csrf-token" content=""/>',
+    );
+    expect(
+      response.headers.getSetCookie().filter((c) => c.includes('csrf')),
+    ).toEqual([]);
+  } finally {
+    resetConfig();
+  }
 });
 
 test('createSsrMiddleware forwards Set-Cookie on redirect responses and uses optional chaining in fouc script', async () => {

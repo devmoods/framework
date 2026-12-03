@@ -19,6 +19,7 @@ export {
   setCsrfOptions,
   useCsrfOptions,
   type CsrfMiddlewareOptions,
+  type CsrfStrategy,
 } from './csrf.js';
 export * from './email.js';
 export * from './errors.js';
