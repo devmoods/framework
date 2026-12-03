@@ -272,11 +272,21 @@ const generateTokenAndHash = (
   return { csrfToken, csrfTokenHash };
 };
 
+/**
+ * Give the token for the `X-CSRF-Token` header, and set its cookie.
+ *
+ * With the `fetch-metadata` strategy it gives `''` and sets no cookie, so
+ * pages and `/csrf` endpoints keep working without `CSRF_SECRET`.
+ */
 export const generateCsrfToken = (
   req: Request<any, any, any, any>,
   res: Response,
   options: TokenOptions = {},
 ) => {
+  // oxlint-disable-next-line eslint-plugin-react-hooks/rules-of-hooks
+  if (useCsrfOptions().strategy === 'fetch-metadata') {
+    return '';
+  }
   const { csrfToken, csrfTokenHash } = generateTokenAndHash(req, options);
   const cookieContent = `${csrfToken}|${csrfTokenHash}`;
   // oxlint-disable-next-line eslint-plugin-react-hooks/rules-of-hooks

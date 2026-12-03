@@ -547,10 +547,12 @@ also sibling subdomains (`same-site`), and XSS beats both. Things to know:
   expected and the received origin.
 - A frontend on another site (with `AUTH_COOKIE_SAME_SITE=none`) needs its
   origin in `trustedOrigins`.
-- `generateCsrfToken()` and `assertCsrfConfig()` are not needed, and SSR gives
-  an empty `options.csrfToken`. Clients that still send `X-CSRF-Token` keep working, the
-  header is not read. So you can switch the server first and clean up the
-  client later. Keep a `/csrf` endpoint while old cached clients call it.
+- `assertCsrfConfig()` is not needed. `generateCsrfToken()` gives `''` and
+  sets no cookie, so SSR gives an empty `options.csrfToken`, and a `/csrf`
+  endpoint keeps working without `CSRF_SECRET`. Clients that still send
+  `X-CSRF-Token` keep working, the header is not read. So you can switch the
+  server first and clean up the client later. Keep the `/csrf` endpoint while
+  old cached clients call it.
 - `createTestClient()` sends neither header, so its requests are allowed. Send
   `Sec-Fetch-Site: cross-site` to test a rejected request.
 

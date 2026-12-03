@@ -623,6 +623,10 @@ describe("strategy: 'fetch-metadata'", () => {
     );
     app.post('/plain', (req, res) => void res.sendStatus(204));
     app.post('/hook', (req, res) => void res.sendStatus(204));
+    app.get(
+      '/csrf',
+      route((req, res) => ({ token: generateCsrfToken(req, res) })),
+    );
     app.use(after());
     app.use(errorHandler());
     return app;
@@ -708,6 +712,12 @@ describe("strategy: 'fetch-metadata'", () => {
       await expect(response).toMatchResponse(201);
       expect(
         response.headers.getSetCookie().filter((c) => c.includes('csrf')),
+      ).toEqual([]);
+      // A /csrf endpoint for old clients gives an empty token.
+      const csrfResponse = await client.get('/csrf');
+      await expect(csrfResponse).toMatchResponse(200, { token: '' });
+      expect(
+        csrfResponse.headers.getSetCookie().filter((c) => c.includes('csrf')),
       ).toEqual([]);
       // An old client that still sends a token is not rejected.
       await expect(
