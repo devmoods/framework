@@ -19,7 +19,6 @@ allowBuilds:
   argon2: true
   bcrypt: true
   esbuild: true
-  nx: true
 
 updateConfig:
   ignoreDependencies:

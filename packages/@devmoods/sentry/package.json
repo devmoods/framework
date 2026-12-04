@@ -1,6 +1,11 @@
 {
   "name": "@devmoods/sentry",
   "version": "0.7.1",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/devmoods/express-extras.git",
+    "directory": "packages/@devmoods/sentry"
+  },
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",

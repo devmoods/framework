@@ -15,6 +15,7 @@ Current workspace packages:
 - `packages/@devmoods/config`
 - `packages/@devmoods/express-extras`
 - `packages/@devmoods/observability`
+- `packages/@devmoods/oxc`
 - `packages/@devmoods/postgres`
 - `packages/@devmoods/postgres-admin`
 - `packages/@devmoods/sentry`
@@ -164,6 +165,21 @@ When making code changes:
 - Most other packages build with `tsc`.
 - `examples/cabins` builds three pieces: `build:tsc`, `build:client` and
   `build:server`. `examples/trips` has no `build:server`.
+
+## Releases
+
+See `CONTRIBUTING.md`. Each package has its own version. The Release
+workflow opens a PR that bumps versions, and the Publish workflow publishes
+the new versions from `main` and tags them `@devmoods/<name>@<version>`.
+
+- Do not bump versions or run `npm publish` by hand.
+- When you add a package, add it to `PACKAGES` in
+  `.github/workflows/publish.yml`, after the packages it uses, and give it
+  a `repository` with `directory` like the other packages.
+- The release logic is in `scripts/release.mjs`. Test it with
+  `node --test scripts/`.
+- Keep the `build` job in `publish.yml` without `id-token`, and do not
+  install or build in the `publish` job. Pin actions to a commit SHA.
 
 ## Where to look first
 
