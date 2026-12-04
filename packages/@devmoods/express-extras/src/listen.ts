@@ -12,11 +12,13 @@ import { getLogger } from './logger.js';
 import { before, route } from './middleware.js';
 import {
   type AppResource,
+  assertTimeout,
   checkResources,
+  runHook,
   runResourceHooks,
   stopResource,
 } from './resources.js';
-import { MAX_TIMEOUT_MS, withDeadline } from './utils.js';
+import { withDeadline } from './utils.js';
 
 const logger = getLogger('http');
 
@@ -203,14 +205,6 @@ export interface EnhancedApplication extends Application {
  * Default `trust proxy`: loopback and private addresses. Add the ranges of a
  * public proxy to it, like `${DEFAULT_TRUST_PROXY}, 173.245.48.0/20`.
  */
-function assertTimeout(name: string, ms: number) {
-  if (!(ms >= 0 && ms <= MAX_TIMEOUT_MS)) {
-    throw new RangeError(
-      `${name} must be from 0 to ${MAX_TIMEOUT_MS}, got ${ms}`,
-    );
-  }
-}
-
 export const DEFAULT_TRUST_PROXY = 'loopback, uniquelocal';
 
 export const impress = (options: ExpressServerOptions = {}) => {
@@ -309,10 +303,11 @@ export function createExpressServer(
       // connections onStart is still waiting for.
       if (server.listening) {
         await delay(config.READINESS_PERIOD_MS + 1000);
-        await options.beforeShutdown?.();
-        ok = await runResourceHooks(stopOrder, 'beforeShutdown');
+        // A hook that fails is logged, and the rest still run.
+        ok = await runHook('beforeShutdown', options.beforeShutdown);
+        ok = (await runResourceHooks(stopOrder, 'beforeShutdown')) && ok;
         const gracefully = await ctl.stop();
-        await options.onShutdown?.();
+        ok = (await runHook('onShutdown', options.onShutdown)) && ok;
         ok = (await stopResources()) && ok;
         logger.info('app shut down', {
           duration: timer.getDuration(),
@@ -323,7 +318,7 @@ export function createExpressServer(
           duration: timer.getDuration(),
         });
       }
-      await options.afterShutdown?.();
+      ok = (await runHook('afterShutdown', options.afterShutdown)) && ok;
       ok = (await runResourceHooks(stopOrder, 'afterShutdown')) && ok;
       removeSignalHandlers();
       process.exit(ok ? 0 : 1);

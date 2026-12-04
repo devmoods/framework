@@ -344,8 +344,9 @@ An `AppResource` has a `name` and any of these:
 - `afterShutdown()`: last, after `afterShutdown()`.
 
 The shutdown hooks run in reverse list order, and only for resources that
-`start()` started. One that fails is logged, the rest still run, and the
-process exits with code 1. `app.stop()` only stops the server; it leaves the
+`start()` started. A shutdown hook that fails, of a resource or of
+`impress()`, is logged, the rest still run, and the process exits with code 1.
+Before, a failing `beforeShutdown()` or `onShutdown()` skipped the rest. `app.stop()` only stops the server; it leaves the
 resources open, so tests can use them.
 
 `resources.postgres(postgres)` pings with `SELECT 1` and ends the pools.

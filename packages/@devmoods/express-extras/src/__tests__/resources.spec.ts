@@ -181,6 +181,34 @@ test('shutdown goes on when a resource fails, and exits with 1', async () => {
   expect(exit).toHaveBeenCalledWith(1);
 });
 
+test('a failing hook of impress() does not skip the resources', async () => {
+  const events: string[] = [];
+  const fail = (name: string) => async () => {
+    events.push(name);
+    throw new Error(`${name} failed`);
+  };
+  const app = impress({
+    resources: [recorder(events, 'a')],
+    beforeShutdown: fail('beforeShutdown'),
+    onShutdown: fail('onShutdown'),
+    afterShutdown: fail('afterShutdown'),
+  });
+
+  await app.start();
+  await terminate(app);
+
+  expect(events).toEqual([
+    'start a',
+    'beforeShutdown',
+    'beforeShutdown a',
+    'onShutdown',
+    'stop a',
+    'afterShutdown',
+    'afterShutdown a',
+  ]);
+  expect(exit).toHaveBeenCalledWith(1);
+});
+
 test('a stop() without a deadline is waited for', async () => {
   const events: string[] = [];
   const app = impress({
@@ -351,9 +379,24 @@ describe('resources', () => {
       stopTimeoutMs: 10,
     });
 
-    await resource.stop!();
+    await expect(resource.stop!()).rejects.toThrow(
+      'redis: not closed in 10 ms, the client was destroyed',
+    );
     expect(redis.destroy).toHaveBeenCalledOnce();
   });
+
+  test.each([-1, Number.NaN, Infinity])(
+    'redis() throws on a bad timeout (%s)',
+    (ms) => {
+      const redis = {} as RedisClient;
+      expect(() => resources.redis(redis, { connectTimeoutMs: ms })).toThrow(
+        'resources.redis: connectTimeoutMs must be from 0',
+      );
+      expect(() => resources.redis(redis, { stopTimeoutMs: ms })).toThrow(
+        'resources.redis: stopTimeoutMs must be from 0',
+      );
+    },
+  );
 
   test('worker() starts and stops, with a deadline', async () => {
     const worker = {

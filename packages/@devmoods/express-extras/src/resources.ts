@@ -3,7 +3,7 @@ import { type Postgres } from '@devmoods/postgres';
 import { type JobWorker } from './jobs.js';
 import { getLogger } from './logger.js';
 import { closeRedis, connectRedis, type RedisClient } from './redis.js';
-import { withDeadline } from './utils.js';
+import { MAX_TIMEOUT_MS, withDeadline } from './utils.js';
 
 const logger = getLogger('http');
 
@@ -60,12 +60,18 @@ function redis(
     stopTimeoutMs = 5000,
   }: { connectTimeoutMs?: number; stopTimeoutMs?: number } = {},
 ): AppResource {
+  assertTimeout('resources.redis: connectTimeoutMs', connectTimeoutMs);
+  assertTimeout('resources.redis: stopTimeoutMs', stopTimeoutMs);
   return {
     name: 'redis',
     start: () => connectRedis(client, { timeoutMs: connectTimeoutMs }),
     healthCheck: () => client.ping(),
     async stop() {
-      await closeRedis(client, { timeoutMs: stopTimeoutMs });
+      if (!(await closeRedis(client, { timeoutMs: stopTimeoutMs }))) {
+        throw new Error(
+          `redis: not closed in ${stopTimeoutMs} ms, the client was destroyed`,
+        );
+      }
     },
   };
 }
@@ -89,19 +95,39 @@ function worker(
 
 export const resources = { postgres, redis, worker };
 
-/** Runs the hook of each resource that has it. Errors are logged; returns false if any failed. */
+export function assertTimeout(name: string, ms: number) {
+  if (!(ms >= 0 && ms <= MAX_TIMEOUT_MS)) {
+    throw new RangeError(
+      `${name} must be from 0 to ${MAX_TIMEOUT_MS}, got ${ms}`,
+    );
+  }
+}
+
+/** Runs a shutdown hook, if there is one. Errors are logged; returns false then. */
+export async function runHook(
+  name: string,
+  hook: (() => Promise<void> | void) | undefined,
+) {
+  try {
+    await hook?.();
+    return true;
+  } catch (error) {
+    logger.error(error as Error, `${name} failed`);
+    return false;
+  }
+}
+
+/** Runs the hook of each resource that has it. Returns false if any failed. */
 export async function runResourceHooks(
   list: AppResource[],
   hook: 'beforeShutdown' | 'afterShutdown',
 ) {
   let ok = true;
   for (const resource of list) {
-    try {
-      await resource[hook]?.();
-    } catch (error) {
-      ok = false;
-      logger.error(error as Error, `${hook} of ${resource.name} failed`);
-    }
+    ok =
+      (await runHook(`${hook} of ${resource.name}`, () =>
+        resource[hook]?.(),
+      )) && ok;
   }
   return ok;
 }
