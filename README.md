@@ -305,6 +305,57 @@ logger.info('hello world', { foo: 'bar', baz: 10 });
 - Uses [Sentry](https://sentry.io/) for external error monitoring
 - [The Twelve-Factor App](https://12factor.net/)
 
+## Start, health and shutdown
+
+Give `impress()` the things the app opens, in the order they start. `start()`
+starts them before the app listens, and a `SIGTERM` stops them in the reverse
+order, after the server is drained. `/health` runs their checks.
+
+```typescript
+import { closeSentry } from '@devmoods/sentry';
+
+const app = impress({
+  resources: [
+    // First, so it is flushed last.
+    { name: 'sentry', afterShutdown: () => closeSentry() },
+    resources.postgres(postgres),
+    resources.redis(redis, { connectTimeoutMs: 10_000, stopTimeoutMs: 5000 }),
+    resources.worker(worker, { stopTimeoutMs: 10_000 }),
+    { name: 'event-stream', beforeShutdown: () => eventStream.close() },
+  ],
+  onStart() {
+    auth.assertConfig();
+  },
+});
+```
+
+An `AppResource` has a `name` and any of these:
+
+- `start()`: in list order, before `onStart()`. When one fails, or
+  `onStart()` or `listen` fails, the ones that started are stopped again, and
+  `start()` rejects. Calling `start()` again does not start them twice.
+- `healthCheck(type)`: all at the same time, with `healthCheck()`, inside
+  `healthCheckTimeoutMs` (default 2 seconds). One that fails gives a 503.
+- `beforeShutdown()`: before the server drains, after `beforeShutdown()`. Stop
+  taking new work here, like closing event streams.
+- `stop()`: after the server is drained and `onShutdown()`, one at a time.
+  With `stopTimeoutMs`, the app goes on when it is not done in time.
+  `destroy()` is called when it fails or times out.
+- `afterShutdown()`: last, after `afterShutdown()`.
+
+The shutdown hooks run in reverse list order, and only for resources that
+`start()` started. One that fails is logged, the rest still run, and the
+process exits with code 1. `app.stop()` only stops the server; it leaves the
+resources open, so tests can use them.
+
+`resources.postgres(postgres)` pings with `SELECT 1` and ends the pools.
+`resources.redis(redis)` connects (`connectRedis`), pings and closes
+(`closeRedis`). `resources.worker(worker)` starts and stops a job worker, with
+a 10 second deadline by default.
+
+**Migration:** `healthCheck()` now has a deadline too (`healthCheckTimeoutMs`,
+default 2 seconds). Before, it had none.
+
 ## Routes and OpenAPI
 
 `parseRoutes()`, `toOpenAPISpec()`, `createDocsRouter()` and the `routes` management command list the routes of the routers from `createRouter()`. Mount the top router with `mount(app, path, ...handlers)`, which is `app.use()` that also records the path. Routers inside it can be added with `use()`, as a `TypedRouter` or as `getRouter()`:

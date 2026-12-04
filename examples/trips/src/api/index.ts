@@ -3,19 +3,16 @@ import * as path from 'node:path';
 import {
   assertCsrfConfig,
   before,
-  closeRedis,
-  connectRedis,
   createJobWorker,
   createRouter,
   errorHandler,
   generateCsrfToken,
-  getLogger,
   impress,
   mount,
   notFound,
   rateLimit,
+  resources,
   staticMiddleware,
-  withDeadline,
 } from '@devmoods/express-extras';
 import { type } from 'arktype';
 
@@ -25,8 +22,6 @@ import { router as profileRouter } from './profile.js';
 import { jobs, postgres, redis } from './setup.js';
 import { sync } from './sync.js';
 import { invitesRouter, router as tripsRouter } from './trips.js';
-
-const logger = getLogger();
 
 /**
  * Somebody could fill an inbox with codes, or try all of them.
@@ -57,34 +52,23 @@ export async function createServer() {
     queues: jobs.queues,
   });
 
+  // They start in this order and stop in the reverse order, so the worker
+  // stops before Redis and Postgres.
   const app = impress({
-    async onStart() {
+    resources: [
+      resources.postgres(postgres),
+      resources.redis(redis, { connectTimeoutMs: 10_000, stopTimeoutMs: 5000 }),
+      // The worker waits for its jobs, and for Postgres if that does not
+      // answer. A job that is cut off runs again later, so an email can be
+      // sent twice.
+      resources.worker(worker, { stopTimeoutMs: 10_000 }),
+      { name: 'sync', beforeShutdown: () => sync.close() },
+    ],
+    onStart() {
       // Fail at start, not on the first login or request, when a secret is
       // missing.
       auth.assertConfig();
       assertCsrfConfig();
-      await connectRedis(redis, { timeoutMs: 10_000 });
-      await worker.start();
-    },
-    async beforeShutdown() {
-      await sync.close();
-    },
-    async onShutdown() {
-      // The worker waits for its jobs, and for Postgres if that does not answer.
-      // A job that is cut off runs again later, so an email can be sent twice.
-      await withDeadline(() => worker.stop(), 10_000).catch((error: Error) =>
-        logger.error(error),
-      );
-      await Promise.allSettled([
-        closeRedis(redis, { timeoutMs: 5000 }),
-        postgres.end(),
-      ]);
-    },
-    async healthCheck() {
-      await withDeadline(
-        () => Promise.all([redis.ping(), postgres.query('SELECT 1')]),
-        2000,
-      );
     },
   });
 
