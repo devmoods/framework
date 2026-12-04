@@ -77,9 +77,12 @@ The release logic is in `scripts/release.mjs`, with tests in
 - All actions in the workflows are pinned to a full commit SHA, with the
   version in a comment. Update the SHA and the comment together.
 - Release pushes with the deploy key in the secret `RELEASE_DEPLOY_KEY`, so CI
-  runs on the bump PR. The key needs write access. The secret is in the
-  `release` environment, not a repo secret, so only a job on `main` can read
-  it.
+  runs on the bump PR. The key needs write access. It is a repo secret, like
+  in devmoods/ui and devmoods/forms, so a workflow on any branch can read it.
+  That is fine while `main` has no branch rules (the free plan has none for
+  private repos), since anyone who can push a branch can push to `main` too.
+  If `main` gets rules, move the secret to an environment that only `main`
+  can deploy to.
 - Release needs the repo setting "Allow GitHub Actions to create and approve
   pull requests".
 
@@ -88,9 +91,8 @@ Settings outside the repo:
 1. GitHub → Settings → Environments → `npm`: deployment branches only
    `main`. Add required reviewers too, if the plan allows it.
 2. GitHub → Settings → Deploy keys: a key with write access. Then
-   Environments → `release`: deployment branches only `main`, and the
-   private key in the environment secret `RELEASE_DEPLOY_KEY`. Make sure
-   the rules for `main` do not let deploy keys push past PRs.
+   Secrets and variables → Actions: the private key in the repo secret
+   `RELEASE_DEPLOY_KEY`.
 3. npmjs.com → each package → Settings → Trusted publisher: repo
    `devmoods/express-extras`, workflow `publish.yml`, environment `npm`.
 4. npmjs.com → each package → Settings → Publishing access: "Require

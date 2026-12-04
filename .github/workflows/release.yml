@@ -31,9 +31,6 @@ concurrency:
 jobs:
   bump:
     runs-on: ubuntu-latest
-    # Has the secret RELEASE_DEPLOY_KEY. Only main can deploy to it, so a
-    # workflow changed on another branch can not read the key.
-    environment: release
     steps:
       - name: Only release from main
         if: github.ref != 'refs/heads/main'
