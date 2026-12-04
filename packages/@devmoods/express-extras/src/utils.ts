@@ -34,7 +34,7 @@ function readEnvBoolean(key: string, defaultValue: boolean): boolean {
 }
 
 /** The largest delay `setTimeout` takes. A larger one fires after 1 ms. */
-const MAX_TIMEOUT_MS = 2_147_483_647;
+export const MAX_TIMEOUT_MS = 2_147_483_647;
 
 /**
  * Rejects with a `TimeoutError` when `task` is not done in `ms` milliseconds.

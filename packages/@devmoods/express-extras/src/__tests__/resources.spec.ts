@@ -220,6 +220,18 @@ test('a signal before the app listens skips the stops', async () => {
   expect(exit).toHaveBeenCalledWith(0);
 });
 
+test.each([-1, Number.NaN, 2 ** 31])(
+  'impress() throws on a bad timeout (%s)',
+  (ms) => {
+    expect(() => impress({ healthCheckTimeoutMs: ms })).toThrow(
+      'healthCheckTimeoutMs must be from 0',
+    );
+    expect(() =>
+      impress({ resources: [{ name: 'a', stopTimeoutMs: ms }] }),
+    ).toThrow('stopTimeoutMs of a must be from 0');
+  },
+);
+
 describe('/health', () => {
   async function getHealth(app: ReturnType<typeof impress>, path = '/health') {
     await using client = await createTestClient(app, {

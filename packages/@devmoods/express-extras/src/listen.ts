@@ -16,7 +16,7 @@ import {
   runResourceHooks,
   stopResource,
 } from './resources.js';
-import { withDeadline } from './utils.js';
+import { MAX_TIMEOUT_MS, withDeadline } from './utils.js';
 
 const logger = getLogger('http');
 
@@ -203,6 +203,14 @@ export interface EnhancedApplication extends Application {
  * Default `trust proxy`: loopback and private addresses. Add the ranges of a
  * public proxy to it, like `${DEFAULT_TRUST_PROXY}, 173.245.48.0/20`.
  */
+function assertTimeout(name: string, ms: number) {
+  if (!(ms >= 0 && ms <= MAX_TIMEOUT_MS)) {
+    throw new RangeError(
+      `${name} must be from 0 to ${MAX_TIMEOUT_MS}, got ${ms}`,
+    );
+  }
+}
+
 export const DEFAULT_TRUST_PROXY = 'loopback, uniquelocal';
 
 export const impress = (options: ExpressServerOptions = {}) => {
@@ -220,6 +228,18 @@ export function createExpressServer(
   );
 
   const appResources = options.resources ?? [];
+  const healthCheckTimeoutMs = options.healthCheckTimeoutMs ?? 2000;
+  // Here, not when they are used: a bad value would fail every health check,
+  // or skip a stop().
+  assertTimeout('healthCheckTimeoutMs', healthCheckTimeoutMs);
+  for (const resource of appResources) {
+    if (resource.stopTimeoutMs != null) {
+      assertTimeout(
+        `stopTimeoutMs of ${resource.name}`,
+        resource.stopTimeoutMs,
+      );
+    }
+  }
   // The resources start() has started, in start order.
   const started: AppResource[] = [];
   let starting: Promise<void> | undefined;
@@ -347,7 +367,7 @@ export function createExpressServer(
                 options.healthCheck?.(type),
                 checkResources(appResources, type),
               ]),
-            options.healthCheckTimeoutMs ?? 2000,
+            healthCheckTimeoutMs,
           );
           return { status: 'ok', type, meta, timestamp };
         } catch (error: any) {
