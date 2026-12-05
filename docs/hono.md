@@ -1,0 +1,179 @@
+# Hono instead of Express?
+
+Question: can `@devmoods/express-extras` run on [Hono](https://hono.dev)
+instead of Express, with no API change for the apps that use it?
+
+Short answer: **no, not in a way that is worth it.** The public API _is_
+Express. To keep it, we must keep Express' `req`, `res`, `next`, routing and
+`Application`. Hono would only replace the router, and the router has to act
+like Express' router anyway. We would get more code, two models, and no gain.
+
+Tested with Hono 4.13.23, `@hono/node-server` 2.1.11, Express 5.3 and
+Node 26.13 (December 2026).
+
+## What apps use today
+
+The API is Express all the way through:
+
+- `impress()` returns an Express `Application` (`EnhancedApplication extends
+  Application`). Apps call `app.use()`, `app.get()`, `app.set()` and so on.
+- `route()`, `createRouter()`, `before()`, `auth`, `csrf`, `rateLimit()`,
+  `withTransaction()`, `errorHandler()` and the SSE helpers take or return
+  `(req, res, next)` handlers, typed with Express' `Request` and `Response`.
+- Apps mix in other Express middleware: `express.static`
+  (`staticMiddleware`), `cookie-parser`, `helmet`, Vite's `connect`
+  middleware, `express.raw()` for the Stripe webhook, and plain
+  `express.Router()`s from other packages.
+- `postgres-admin` and `sync-engine` return Express routers.
+- `@devmoods/sentry` uses `Sentry.expressIntegration()`, which hooks into
+  Express' router to name spans and catch errors.
+- Handlers use these the most: `req.body`, `req.params`, `req.headers`,
+  `req.query`, `req.ip`, `req.cookies`, `res.setHeader`, `res.end`,
+  `res.redirect`, `res.cookie`, `res.status`, `res.once('close')`, and
+  `res.write` for streams. `withTransaction()` swaps `res.end` to hold the
+  response until the commit.
+
+The README also promises Express 5 path syntax (`{/:id}`, `/*name`).
+
+## What the spike found
+
+### 1. Paths mean other things in Hono
+
+The same path, on both:
+
+| Path              | URL              | Express 5                     | Hono                     |
+| ----------------- | ---------------- | ----------------------------- | ------------------------ |
+| `/health{/:type}` | `/health/live`   | 200 `{ type: 'live' }`        | 404                      |
+| `/{*splat}`       | `/a/b`           | 200 `{ splat: ['a','b'] }`    | 404                      |
+| `/files/*path`    | `/files/a/b.txt` | 200 `{ path: ['a','b.txt'] }` | 404                      |
+| `/:file.:ext`     | `/report.pdf`    | 200 `{ file, ext }`           | 200 `{ 'file.:ext': … }` |
+| `/users/:id`      | `/users/42/`     | 200                           | 404 (strict by default)  |
+| `/Users/:id`      | `/users/42`      | 200 (not case sensitive)      | 404                      |
+
+Our own `/health{/:type}` route does not match in Hono. To keep apps working,
+we must turn Express paths into Hono paths. Simple cases map (`{/:id}` to
+`/:id?`), but groups like `{.:ext}` or `{/a/:b}`, named wildcards that give
+a `string[]`, and `/:file.:ext` have no Hono form. For those we must match
+with `path-to-regexp` ourselves, and then Hono's router does nothing for us.
+
+### 2. Mounting works another way
+
+- Express `app.use('/assets', x)` takes the mount path off `req.url`, and
+  sets `req.baseUrl`. Hono's `app.route('/assets', sub)` does not: the sub app
+  sees `/assets/app.js`. `express.static`, Vite and nested routers need the
+  short URL.
+- Express `app.use('/api', mw)` runs for `/api/users`. Hono's
+  `app.use('/api', mw)` only runs for `/api`; it needs `/api/*`.
+- Express has error middleware (four arguments), `next('route')` and
+  `next('router')`. Hono has `app.onError()` and `await next()`.
+
+### 3. A bridge can run Express middleware on Hono
+
+With `@hono/node-server`, a Hono handler gets the Node `req` and `res` in
+`c.env.incoming` and `c.env.outgoing`. It can write to `res` and return
+`RESPONSE_ALREADY_SENT`. So one Express handler can be wrapped:
+
+```js
+function fromExpress(handler, { mountPath = '' } = {}) {
+  return async (c, next) => {
+    const req = c.env.incoming;
+    const res = c.env.outgoing;
+    // res.json(), req.ip and the rest live on Express' prototypes,
+    // which read settings like `trust proxy` from an Express app.
+    Object.setPrototypeOf(req, expressApp.request);
+    Object.setPrototypeOf(res, expressApp.response);
+    req.params = c.req.param();
+    // ... set req.baseUrl and cut mountPath off req.url ...
+    const result = await new Promise((resolve, reject) => {
+      res.once('finish', () => resolve('sent'));
+      handler(req, res, (err) => (err ? reject(err) : resolve('next')));
+    });
+    return result === 'next' ? next() : RESPONSE_ALREADY_SENT;
+  };
+}
+```
+
+With this, `cookie-parser`, `helmet`, `express.json()`, `res.cookie()`,
+`req.ip`, errors, a streamed event stream and `express.static` under a mount
+path all worked. `AsyncLocalStorage` context also went through.
+
+But look at what it needs: the `express` package (for its prototypes and
+settings), Express' path matching, URL rewriting for mounts, and Express'
+`next()` rules. That is Express, with Hono in the middle. And the two worlds
+do not mix well:
+
+- Hono middleware after the bridge (like `hono/compress` or
+  `hono/secure-headers`) never sees the response, since it went straight to
+  `res`.
+- `c.req.json()` fails after `express.json()` has read the body.
+- Express routers from apps and other packages (`auth.createRouter()`,
+  `postgres-admin`, `sync-engine`) still route inside themselves with
+  Express' router.
+- `Sentry.expressIntegration()` would see no routes. We would have to move to
+  Sentry's Hono support, and that changes `@devmoods/sentry`.
+
+### 4. Speed
+
+`autocannon`, 50 connections, 5 s, 50 routes, `cookie-parser` + `helmet` +
+`express.json()` before a JSON route, on a laptop:
+
+| Setup                               | req/s  | p99  |
+| ----------------------------------- | ------ | ---- |
+| Express 5                           | 26 546 | 2 ms |
+| Hono + the bridge                   | 25 477 | 3 ms |
+| Hono only, no middleware (not fair) | 47 690 | 1 ms |
+
+With the same middleware, the bridge is a bit slower than Express. Hono is
+only faster when the Express middleware is gone, and that is an API change.
+In a real request, Postgres takes far more time than either router.
+
+### 5. Other runtimes
+
+Hono's big win is running on Bun, Deno and Workers. This package needs Node
+anyway: `node:http`, `AsyncLocalStorage`, `pg`, `redis`, Faktory, `argon2`,
+`bcrypt`, Node streams in SSR, and `engines: node >=26`. So we would not get
+that win.
+
+## What would it take with an API change?
+
+A real move to Hono is a new major version, not an internal change:
+
+- Handlers get `c` (or a Web `Request`) and return a `Response`, not
+  `(req, res, next)`. Every app handler, `route()`, `createRouter()`,
+  `withTransaction()`, auth, CSRF, rate limits, SSE and the test helpers
+  change.
+- Paths use Hono syntax. `ExtractParams` and the OpenAPI code change.
+- `express.static`, `helmet`, `cookie-parser` and `express.raw()` are
+  replaced with Hono's middleware or our own.
+- `@devmoods/sentry`, `postgres-admin` and `sync-engine` move too.
+- Both example apps are rewritten.
+
+`withTransaction()` would get simpler (hold the `Response` object instead of
+swapping `res.end`), and the response types would be better. That could be
+worth it some day, but it is a big rewrite of every app.
+
+## What we can do now, with no API change
+
+Apps can already mount a Hono app inside the Express app, if they want Hono
+for a part of it:
+
+```js
+import { getRequestListener } from '@hono/node-server';
+
+app.use(
+  '/hono',
+  getRequestListener(hono.fetch, { overrideGlobalObjects: false }),
+);
+```
+
+In the spike, the Hono app got the short path (`/hello/kari`), read the JSON
+body, and saw the `AsyncLocalStorage` context from middleware before it. A
+404 from Hono ends the request; it does not go on to the next Express
+handler. Use `overrideGlobalObjects: false`, or `@hono/node-server` replaces
+the global `Request` and `Response`.
+
+## Recommendation
+
+Stay on Express 5. Do not put Hono under the current API. If we want Hono,
+plan it as a new major version with a new handler API, and decide that on
+its own merits. For now, the mount above lets an app try Hono for one part.
