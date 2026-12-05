@@ -2,18 +2,36 @@ import { randomBytes } from 'node:crypto';
 import * as fs from 'node:fs/promises';
 import { type Server } from 'node:http';
 import * as path from 'node:path';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import { type ReadableStream as NodeReadableStream } from 'node:stream/web';
 import { pathToFileURL } from 'node:url';
 
 // Must be `import type`: inline type specifiers leave `import {} from 'vite'`
 // in the output, and then production needs vite installed.
 // oxlint-disable-next-line import/consistent-type-specifier-style
-import type { Manifest, ServerOptions, ViteDevServer } from 'vite';
+import type {
+  EnvironmentModuleNode,
+  Manifest,
+  ServerOptions,
+  ViteDevServer,
+} from 'vite';
 
 import { config } from '@devmoods/config';
-import express, { type RequestHandler } from 'express';
+import express, {
+  type Application,
+  type RequestHandler,
+  type Response as ExpressResponse,
+} from 'express';
 
-import { type EntryRenderFn, type SsrRenderOptions } from './types.js';
+import {
+  type EntryRenderFn,
+  type SsrAssets,
+  type SsrFetch,
+  type SsrRenderOptions,
+} from './types.js';
 
+import { type AppFetch, createAppFetch } from '../appFetch.js';
 import { type Middleware } from '../composeMiddleware.js';
 import { generateCsrfToken } from '../csrf.js';
 import { importOptional } from '../importOptional.js';
@@ -74,7 +92,12 @@ export async function createSsrMiddleware<InitialData = unknown>({
   const resolve = (p: string) => path.resolve(root, p);
 
   let vite: ViteDevServer;
-  let assetLinks: AssetLinks = { preload: '', css: '', js: '' };
+  let assetLinks: AssetLinks = {
+    preload: '',
+    css: '',
+    js: '',
+    assets: { scripts: [], modulePreloads: [], styles: [] },
+  };
 
   const middlewares: RequestHandler[] = [];
   let warnedMissingPlaceholders = false;
@@ -117,7 +140,7 @@ export async function createSsrMiddleware<InitialData = unknown>({
         let render: EntryRenderFn;
 
         if (useDevServer) {
-          render = (await vite.ssrLoadModule('/src/entry-server.tsx')).render;
+          render = (await vite.ssrLoadModule(DEV_SERVER_ENTRY)).render;
         } else {
           render = (
             await import(
@@ -126,7 +149,8 @@ export async function createSsrMiddleware<InitialData = unknown>({
           ).render;
         }
 
-        const rendered = await render(createFetchRequest(req, res), {
+        const request = createFetchRequest(req, res);
+        const rendered = await render(request, {
           useDevServer,
           getInitialData: getInitialData || (async () => ({})),
           placeholders: placeholdersToken,
@@ -143,7 +167,20 @@ export async function createSsrMiddleware<InitialData = unknown>({
           // rid of it unless the page renders. Empty with the fetch-metadata
           // strategy.
           csrfToken: generateCsrfToken(req, res, { replaceInvalid: true }),
+          assets: useDevServer
+            ? {
+                scripts: [DEV_CLIENT_ENTRY],
+                modulePreloads: [],
+                styles: await getDevStyles(vite, DEV_SERVER_ENTRY),
+              }
+            : assetLinks.assets,
+          fetch: createSsrFetch(getAppFetch(req.app), request.url),
         } satisfies SsrRenderOptions);
+
+        if (rendered instanceof Response) {
+          await sendResponse(res, rendered);
+          return;
+        }
 
         const context: Record<string, unknown> = Object.assign(
           {
@@ -202,6 +239,91 @@ export async function createSsrMiddleware<InitialData = unknown>({
   );
 
   return composeMiddleware(middlewares as unknown as Middleware<any, any>[]);
+}
+
+const DEV_SERVER_ENTRY = '/src/entry-server.tsx';
+// Like Vite's list of CSS languages. In the SSR module graph they are `js`.
+const CSS_FILE = /\.(css|less|sass|scss|styl|stylus|pcss|postcss|sss)$/;
+const DEV_CLIENT_ENTRY = '/src/entry-client.tsx';
+
+const appFetches = new WeakMap<Application, AppFetch>();
+
+/** One `createAppFetch()` for each app. */
+function getAppFetch(app: Application) {
+  let appFetch = appFetches.get(app);
+  if (!appFetch) {
+    appFetch = createAppFetch(app);
+    appFetches.set(app, appFetch);
+  }
+  return appFetch;
+}
+
+/** Reads a path from the origin of the page. */
+function createSsrFetch(appFetch: AppFetch, pageUrl: string): SsrFetch {
+  return (input, init) =>
+    appFetch(typeof input === 'string' ? new URL(input, pageUrl) : input, init);
+}
+
+/**
+ * The CSS that the server modules import, from the module graph of the dev
+ * server. The client adds it with JS, so without it the page shows with no
+ * styles until the JS runs.
+ */
+async function getDevStyles(vite: ViteDevServer, entry: string) {
+  const { moduleGraph } = vite.environments.ssr;
+  const styles = new Set<string>();
+  const visited = new Set<EnvironmentModuleNode>();
+  const visit = (module: EnvironmentModuleNode) => {
+    if (visited.has(module)) {
+      return;
+    }
+    visited.add(module);
+    // `?inline`, `?url` and such are not stylesheets.
+    if (CSS_FILE.test(module.url)) {
+      styles.add(module.url);
+    }
+    for (const imported of module.importedModules) {
+      visit(imported);
+    }
+  };
+  const root = await moduleGraph.getModuleByUrl(entry);
+  /* v8 ignore next -- @preserve: loaded just before */
+  if (root) {
+    visit(root);
+  }
+  return [...styles];
+}
+
+/**
+ * Sends a `Response` from `render()`, and streams its body.
+ */
+async function sendResponse(res: ExpressResponse, response: Response) {
+  res.status(response.status);
+  for (const [name, value] of response.headers) {
+    if (name !== 'set-cookie') {
+      res.setHeader(name, value);
+    }
+  }
+  for (const cookie of response.headers.getSetCookie()) {
+    res.append('Set-Cookie', cookie);
+  }
+  if (!response.body) {
+    res.end();
+    return;
+  }
+  try {
+    await pipeline(Readable.fromWeb(response.body as NodeReadableStream), res);
+  } catch (error) {
+    // The browser went away, which also stops the stream.
+    if (
+      (error as NodeJS.ErrnoException).code === 'ERR_STREAM_PREMATURE_CLOSE'
+    ) {
+      return;
+    }
+    // The status is sent, so all there is to do is to cut the response.
+    getLogger().error(error as Error, 'SSR: the page stream failed');
+    res.destroy();
+  }
 }
 
 /**
@@ -306,19 +428,26 @@ async function getAssetLinks(
     .map((href) => `<link rel="stylesheet" href="${publicPath}${href}" />`)
     .join(' ');
 
-  const preloadHtml = [...visited]
-    .map((key) => {
-      /* v8 ignore next -- @preserve */
-      if (!manifest[key]?.file) {
-        return '';
-      }
-      return `<link rel="modulepreload" href="${publicPath}${manifest[key].file}" />`;
-    })
+  const preloads = [...visited].flatMap((key) => {
+    const file = manifest[key]?.file;
+    /* v8 ignore next -- @preserve */
+    return file ? [`${publicPath}${file}`] : [];
+  });
+
+  const preloadHtml = preloads
+    .map((href) => `<link rel="modulepreload" href="${href}" />`)
     .join(' ');
+
+  const assets: SsrAssets = {
+    scripts: [`${publicPath}${chunk.file}`],
+    modulePreloads: preloads,
+    styles: [...allCss].map((href) => `${publicPath}${href}`),
+  };
 
   return {
     preload: preloadHtml,
     css: cssHtml,
     js: `<script type="module" src="${publicPath}${chunk.file}"></script>`,
+    assets,
   };
 }

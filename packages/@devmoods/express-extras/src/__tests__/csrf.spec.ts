@@ -1,3 +1,4 @@
+import { createServer } from 'node:http';
 import { connect } from 'node:net';
 
 import { overrideConfig } from '@devmoods/config';
@@ -660,15 +661,16 @@ describe("strategy: 'fetch-metadata'", () => {
     async ({ site, origin, status }) => {
       const app = createFetchMetadataApp();
       const client = await createTestClient(app);
-      const port = new URL((await client.get('/w')).url).port;
-      const own = `http://localhost:${port}`;
+      const { origin: own, host: ownHost } = new URL(
+        (await client.get('/w')).url,
+      );
       const headers: Record<string, string> = {};
       if (site) {
         headers['Sec-Fetch-Site'] = site;
       }
       if (origin) {
         headers['Origin'] = origin
-          .replace('OWN_HOST', `localhost:${port}`)
+          .replace('OWN_HOST', ownHost)
           .replace('OWN', own)
           .replace('PUBLIC', 'http://localhost:3000');
       }
@@ -739,10 +741,7 @@ describe("strategy: 'fetch-metadata'", () => {
       method: 'POST',
       path: '/w',
       origin: 'https://evil.example',
-      expected: [
-        'http://localhost:3000',
-        expect.stringMatching(/^http:\/\/localhost:\d+$/),
-      ],
+      expected: ['http://localhost:3000', 'http://localhost'],
       trustedOrigins: [trusted],
     });
 
@@ -792,7 +791,7 @@ describe("strategy: 'fetch-metadata'", () => {
         expect(warn).toHaveBeenLastCalledWith(
           'CSRF: Origin does not match',
           expect.objectContaining({
-            expected: [expect.stringMatching(/^http:\/\/localhost:\d+$/)],
+            expected: ['http://localhost'],
           }),
         );
       } finally {
@@ -807,7 +806,10 @@ describe("strategy: 'fetch-metadata'", () => {
   ])('rejects an Origin with %s', async (_, hostHeader) => {
     const resetConfig = overrideConfig({ PUBLIC_URL: '' });
     const warn = vi.spyOn(getLogger('csrf'), 'warn');
-    const client = await createTestClient(createFetchMetadataApp());
+    // A real server, to send a request with no Host.
+    const client = await createTestClient(
+      createServer(createFetchMetadataApp()),
+    );
     const port = Number(new URL((await client.get('/w')).url).port);
     try {
       // HTTP/1.0, since Node needs a Host in HTTP/1.1.

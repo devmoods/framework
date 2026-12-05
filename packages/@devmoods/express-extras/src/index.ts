@@ -2,6 +2,7 @@
 export * from '@devmoods/observability';
 export * from '@devmoods/postgres';
 
+export * from './appFetch.js';
 export * from './auth.js';
 export * from './cache.js';
 export * from './cookie-consent.js';

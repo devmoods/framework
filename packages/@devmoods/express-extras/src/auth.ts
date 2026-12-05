@@ -32,7 +32,12 @@ import {
   type OtpChallenge,
   type VerifyTemporaryTokenOptions,
 } from './auth/types.js';
-import { setRequestContext, useRequestContext } from './context.js';
+import {
+  CURRENT_USER_CONTEXT_KEY,
+  isSubrequest,
+  setRequestContext,
+  useRequestContext,
+} from './context.js';
 import { Forbidden, Unauthorized } from './errors.js';
 import { getLogger } from './logger.js';
 import { createRouter } from './router.js';
@@ -163,9 +168,10 @@ export function createAuth<UserModel extends AnyUser>({
   sessionTokenVersion: initialSessionTokenVersion = '1',
 }: AuthOptions<UserModel>): CreateAuth<UserModel> {
   let sessionTokenVersion = initialSessionTokenVersion;
-  const useCurrentUser = () => useRequestContext<UserModel>('currentUser');
+  const useCurrentUser = () =>
+    useRequestContext<UserModel>(CURRENT_USER_CONTEXT_KEY);
   const setCurrentUser = (user: UserModel) =>
-    setRequestContext('currentUser', user);
+    setRequestContext(CURRENT_USER_CONTEXT_KEY, user);
 
   /**
    * A session belongs to the session epoch of its user at the time it was
@@ -372,6 +378,12 @@ export function createAuth<UserModel extends AnyUser>({
       // Only set once the token is verified, so a forged token can never
       // end somebody else's session.
       let verifiedSessionId: string | null = null;
+      // Made in this process for a request that has a user (as an SSR
+      // loader). It runs as that user, so there is no need to check again.
+      // oxlint-disable-next-line eslint-plugin-react-hooks/rules-of-hooks
+      if (isSubrequest(req) && useCurrentUser()) {
+        return next();
+      }
       try {
         const token = extractAccessTokenFromRequest(req);
 

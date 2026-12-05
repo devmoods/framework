@@ -6,6 +6,7 @@ import type * as Vite from 'vite';
 import { overrideConfig } from '@devmoods/config';
 import express from 'express';
 
+import { useRequestId } from '../../context.js';
 import { errorHandler } from '../../errors.js';
 import { getLogger } from '../../logger.js';
 import { after, before, route } from '../../middleware.js';
@@ -458,6 +459,159 @@ test('createSsrMiddleware forwards Set-Cookie on redirect responses and uses opt
 
   const html = await (await client.get('/')).text();
   expect(html).toContain("document.getElementById('fouc')?.remove()");
+});
+
+describe('createSsrMiddleware when render() returns a Response', () => {
+  const root = path.join('src', 'vite', '__tests__', 'fixtures');
+
+  const createClient = async (
+    response: string,
+    useDevServer = false,
+    setup: (app: express.Express) => void = () => {},
+  ) => {
+    const app = express();
+    app.use(before());
+    setup(app);
+    app.use(
+      await createSsrMiddleware({
+        root,
+        getInitialData: async () => ({ response }),
+        useDevServer,
+      }),
+    );
+    app.use(after());
+    app.use(errorHandler());
+    return createTestClient(app);
+  };
+
+  test('streams the page, with its status and headers', async () => {
+    const client = await createClient('stream', false, (app) => {
+      app.get(
+        '/api/hello',
+        route(() => ({ hello: 'world' })),
+      );
+    });
+
+    const response = await client.get('/', { json: false });
+
+    expect(response.status).toEqual(201);
+    expect(response.headers.get('x-page')).toEqual('1');
+    expect(response.headers.get('content-type')).toEqual(
+      'text/html; charset=utf-8',
+    );
+    const html = await response.text();
+    expect(html).toContain('<pre id="api">{"hello":"world"}</pre>');
+    expect(
+      JSON.parse(html.match(/<pre id="assets">(.*?)<\/pre>/)![1]!),
+    ).toEqual({
+      scripts: ['/assets/index-BwXzNo1N.js'],
+      modulePreloads: ['/assets/index-BwXzNo1N.js'],
+      styles: ['/assets/index-CAmYUTQo.css'],
+    });
+  });
+
+  test('options.fetch() calls the app in the process, as the same visitor', async () => {
+    const seen: Record<string, unknown>[] = [];
+    let pageRequestId: string | undefined;
+    const client = await createClient('stream', false, (app) => {
+      app.use((req, res, next) => {
+        if (req.path === '/') {
+          pageRequestId = useRequestId();
+        }
+        next();
+      });
+      app.get(
+        '/api/hello',
+        route((req) => {
+          seen.push({
+            requestId: useRequestId(),
+            ip: req.ip,
+            url: req.originalUrl,
+            host: req.get('host'),
+          });
+          return { ok: true };
+        }),
+      );
+    });
+
+    const response = await client.get('/', { json: false });
+
+    expect(await response.text()).toContain('{"ok":true}');
+    // The app's fetch is made once
+    await client.get('/', { json: false });
+    expect(seen).toHaveLength(4);
+    expect(seen.slice(2)).toEqual([
+      {
+        requestId: pageRequestId,
+        ip: '127.0.0.1',
+        url: '/api/hello',
+        host: 'localhost',
+      },
+      {
+        requestId: pageRequestId,
+        ip: '127.0.0.1',
+        url: '/api/hello',
+        host: 'localhost',
+      },
+    ]);
+  });
+
+  test('sends a redirect with no body, and every Set-Cookie', async () => {
+    const client = await createClient('redirect');
+
+    const response = await client.get('/');
+
+    expect(response.status).toEqual(303);
+    expect(response.headers.get('location')).toEqual('/next');
+    expect(response.headers.getSetCookie()).toEqual(
+      expect.arrayContaining(['a=1; Path=/', 'b=2; Path=/']),
+    );
+  });
+
+  test('cuts the response when the page stream fails', async () => {
+    const error = vi.spyOn(getLogger(), 'error').mockReturnValue(undefined);
+    const client = await createClient('broken');
+
+    const response = await client.get('/', { json: false });
+
+    expect(response.status).toEqual(200);
+    await expect(response.text()).rejects.toThrow();
+    expect(error).toHaveBeenCalledWith(
+      expect.objectContaining({ message: 'the page broke' }),
+      'SSR: the page stream failed',
+    );
+  });
+
+  test('stops the page stream when the browser goes away', async () => {
+    const error = vi.spyOn(getLogger(), 'error');
+    const cancelled = Promise.withResolvers<void>();
+    (globalThis as any).endlessCancelled = cancelled.resolve;
+    try {
+      const client = await createClient('endless');
+
+      const response = await client.get('/', { json: false });
+      const reader = response.body!.getReader();
+      await reader.read();
+      await reader.cancel();
+
+      await cancelled.promise;
+      expect(error).not.toHaveBeenCalled();
+    } finally {
+      delete (globalThis as any).endlessCancelled;
+    }
+  });
+
+  test('gives the dev server entry and the CSS that the server modules import', async () => {
+    const client = await createClient('assets', true);
+
+    const response = await client.get('/');
+
+    await expect(response).toMatchResponse(200, {
+      scripts: ['/src/entry-client.tsx'],
+      modulePreloads: [],
+      styles: ['/src/style.css'],
+    });
+  });
 });
 
 test('replaceSsrPlaceholders()', () => {

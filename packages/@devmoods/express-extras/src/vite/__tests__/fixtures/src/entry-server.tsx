@@ -2,11 +2,23 @@ import { renderToString } from 'react-dom/server';
 
 import { type SsrRenderOptions } from '../../../types.js';
 
+import './style.css';
+
+import './Styled.js';
+import './inline.css?inline';
+
 export async function render(req: Request, options: SsrRenderOptions) {
   const initialData = (await options.getInitialData(req)) as {
     shouldRedirect?: boolean;
     userText?: string;
+    response?: boolean;
   };
+
+  if (initialData.response) {
+    return new Response(JSON.stringify(options.assets), {
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
 
   if (initialData.shouldRedirect) {
     throw new Response('redirect', { status: 302 });
