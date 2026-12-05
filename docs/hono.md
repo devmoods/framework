@@ -165,10 +165,14 @@ for a part of it:
 ```js
 import { getRequestListener } from '@hono/node-server';
 
+// Before app.use(before(...)), with its own before() that does not read
+// the body, like the Stripe webhook in examples/cabins.
 app.use(
   '/hono',
+  before({ json: false, csrf: true, auth }),
   getRequestListener(hono.fetch, { overrideGlobalObjects: false }),
 );
+app.use(before({ csrf: true, auth }));
 ```
 
 In the spike, the Hono app got the short path (`/hello/kari`), read the JSON
@@ -176,6 +180,19 @@ body, and saw the `AsyncLocalStorage` context from middleware before it. A
 404 from Hono ends the request; it does not go on to the next Express
 handler. Use `overrideGlobalObjects: false`, or `@hono/node-server` replaces
 the global `Request` and `Response`.
+
+Mind the order with `before()`. By default it runs `express.json()`, which
+reads the body. Tested with a JSON `POST` and `before({ csrf: true })`:
+
+| Where the Hono app is mounted                  | No CSRF token | With token            |
+| ---------------------------------------------- | ------------- | --------------------- |
+| After `app.use(before())`                      | 403           | 500, Body is unusable |
+| Before `app.use(before())`                     | 200, no check | 200                   |
+| Before, with its own `before({ json: false })` | 403           | 200                   |
+
+So use the last one. Hono then reads the body itself, and CSRF still runs.
+Auth should run the same way, since it does not read the body, but the spike
+did not test it.
 
 ## Recommendation
 
