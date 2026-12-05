@@ -6,6 +6,7 @@ import {
   createRouter,
   type EventStreamBackend,
   getLogger,
+  type HttpRequest,
   joinStatements,
   jsonSchema,
   type Postgres,
@@ -13,7 +14,6 @@ import {
   sql,
 } from '@devmoods/express-extras';
 import { type StandardSchemaV1 } from '@standard-schema/spec';
-import { type Request } from 'express';
 
 import {
   type Change,
@@ -154,6 +154,17 @@ export interface SpaceChange {
   changes: { entity: string; id: string; deleted: boolean }[];
 }
 
+/**
+ * The request `authorize` gets: Express' `req`, or the one of a Hono route
+ * from `@devmoods/sync-engine/hono`.
+ */
+export interface SyncRequest extends HttpRequest {
+  params: Record<string, string | string[] | undefined>;
+  query: Record<string, unknown>;
+  /** The operations of a push. */
+  body?: any;
+}
+
 export interface SyncEngineOptions<
   Context,
   Entities extends Record<string, InferableEntityConfig<Context>>,
@@ -166,7 +177,7 @@ export interface SyncEngineOptions<
   authorize: (request: {
     spaceId: string;
     access: 'read' | 'write';
-    req: Request;
+    req: SyncRequest;
   }) => Context | Promise<Context>;
   entities: Entities;
   /** Notifies clients of changes. Without it, clients poll. */
@@ -931,12 +942,18 @@ export function createSyncEngine<
     },
   });
 
-  const router = createRouter();
-
-  router.get(
-    '/:spaceId',
-    { query: pullQuery, response: pullResponse },
-    async (req) => {
+  /**
+   * The routes without a framework: the Express router below and the Hono
+   * one in `@devmoods/sync-engine/hono` use them.
+   */
+  const routes = {
+    pullQuery,
+    pullResponse,
+    pushBody,
+    pushResponse,
+    async pull(
+      req: SyncRequest & { query: { since?: string; epoch?: string } },
+    ) {
       const spaceId = await parseSpaceId(req.params.spaceId);
       await authorize({ spaceId, access: 'read', req });
       const { since, epoch } = req.query;
@@ -946,32 +963,45 @@ export function createSyncEngine<
         epoch === undefined ? undefined : Number(epoch),
       );
     },
+    async push(req: SyncRequest & { body: Operation[] }) {
+      const spaceId = await parseSpaceId(req.params.spaceId);
+      const context = await authorize({ spaceId, access: 'write', req });
+      return apply(spaceId, req.body, context);
+    },
+    /** The channels of the event stream, after access is checked. */
+    async channels(
+      req: SyncRequest,
+      getSpaceId: (r: SyncRequest) => unknown = (r) => r.params.spaceId,
+    ) {
+      const spaceId = await parseSpaceId(getSpaceId(req));
+      await authorize({ spaceId, access: 'read', req });
+      return [`sync:${spaceId}`];
+    },
+    stream,
+  };
+
+  const router = createRouter();
+
+  router.get('/:spaceId', { query: pullQuery, response: pullResponse }, (req) =>
+    routes.pull(req),
   );
 
   router.post(
     '/:spaceId',
     { request: pushBody, response: pushResponse },
-    async (req) => {
-      const spaceId = await parseSpaceId(req.params.spaceId);
-      const context = await authorize({ spaceId, access: 'write', req });
-      return apply(spaceId, req.body, context);
-    },
+    (req) => routes.push(req),
   );
 
   /**
    * Streams change events for the space `getSpaceId` picks from the request,
    * for apps that need the stream on a route of their own.
    */
-  function eventStream(getSpaceId: (req: Request) => unknown) {
+  function eventStream(getSpaceId: (req: SyncRequest) => unknown) {
     if (!stream) {
       throw new Error('eventStream needs the events option');
     }
     return stream.sse({
-      async channels(req) {
-        const spaceId = await parseSpaceId(getSpaceId(req));
-        await authorize({ spaceId, access: 'read', req });
-        return [`sync:${spaceId}`];
-      },
+      channels: (req) => routes.channels(req as SyncRequest, getSpaceId),
     });
   }
 
@@ -987,6 +1017,8 @@ export function createSyncEngine<
     entities,
     /** Mount after a JSON body parser, e.g. at `/api/v1/sync`. */
     router,
+    /** @internal For `@devmoods/sync-engine/hono`. */
+    routes,
     apply,
     pull,
     touch,

@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
 
 import { config } from '@devmoods/config';
-import { type Response, type Request } from 'express';
 import { SignJWT, jwtVerify } from 'jose';
 
 import { InvalidToken } from './errors.js';
 
+import { type HttpRequest, type HttpResponse } from '../http.js';
 import { type ValidationSchema } from '../validate.js';
 
 const ACCESS_TOKEN_COOKIE_NAME = 'access_token';
@@ -82,7 +82,7 @@ export async function decodeAccessToken(
  * Extract a Bearer token from the HTTP Authorization header
  * of `req`.
  */
-export function parseAuthorizationHeader(req: Request): string | null {
+export function parseAuthorizationHeader(req: HttpRequest): string | null {
   const header = req.headers.authorization?.trim();
   if (!header) {
     return null;
@@ -112,9 +112,7 @@ export function parseAuthorizationHeader(req: Request): string | null {
  *   2. Cookie named `access_token`
  *
  */
-export function extractAccessTokenFromRequest<T extends Request>(
-  req: T,
-): string | null {
+export function extractAccessTokenFromRequest(req: HttpRequest): string | null {
   const authorizationHeader = parseAuthorizationHeader(req);
 
   if (authorizationHeader) {
@@ -136,7 +134,7 @@ export function extractAccessTokenFromRequest<T extends Request>(
  */
 
 export function setAccessTokenCookie(
-  res: Response,
+  res: HttpResponse,
   token: string | null,
 ): void {
   const sameSite = config.AUTH_COOKIE_SAME_SITE as 'strict' | 'lax' | 'none';

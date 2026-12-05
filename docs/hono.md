@@ -157,6 +157,82 @@ A real move to Hono is a new major version, not an internal change:
 swapping `res.end`), and the response types would be better. That could be
 worth it some day, but it is a big rewrite of every app.
 
+## The prototype: `trips` on Hono
+
+To see what a major on Hono costs, `@devmoods/express-extras/hono` has the
+features `examples/trips` needs, and `trips` runs on it. Express apps are not
+changed: `cabins` and all the Express tests still pass.
+
+How it is built:
+
+- Auth, CSRF and rate limits only read a small part of the request (method,
+  path, headers, cookies, `ip`, `host`, `protocol`) and write cookies,
+  headers and redirects. They are now typed with `HttpRequest` and
+  `HttpResponse` (`src/http.ts`). Express' `req` and `res` already fit, and
+  the Hono entry makes one from `c`, with `trust proxy` like Express
+  (`proxy-addr`). So both use the same code, and the login providers run
+  unchanged.
+- Shared parts moved out of the Express code: `createLifecycle()` (start,
+  health, shutdown), `createRateLimiter()`, `sseResponse()` (an event stream as
+  a Web `Response`), `schemaMetadata()`, `logError()`.
+- `createRouter()` on Hono has the same `get(path, schemas, ...middleware,
+  handler)`, the same return values, and gives `(req, c)`. sync-engine has a
+  Hono router in `@devmoods/sync-engine/hono`.
+
+What changed in `trips`: 4 files and about 45 lines, nearly all in
+`src/api/index.ts` (imports, `generateCsrfToken(c)`, static files, and adding
+the API router after its routes). The handlers did not change: they take
+`{ params, body }` and return values, as before.
+
+What got better:
+
+- No `mount()`. Hono keeps the full paths, so the `routes` command finds all
+  16 routes by itself.
+- `withTransaction()` keeps the `Response` until the commit: about 25 lines,
+  against about 120 that swap `res.end` on Express.
+- Event streams are a `Response` with a stream, with no socket events.
+- `createTestClient(app)` works as before.
+
+What was harder than it looks (all fixed, and tested):
+
+- Hono copies a router's routes when it is added, so it must be added after
+  its routes.
+- `use('/a/b/*')` also matches `/a/b`. Registering both `/a/b` and `/a/b/*`
+  ran the rate limits twice.
+- Headers set with `c.header()` are lost on a `Response` a handler makes
+  itself. Making `c.res` early fixes that, but cost 20% speed. Now the router
+  merges them, and `before()` adds the security headers after.
+- `serveStatic()` calls `onFound` after it made the response, so a
+  `Cache-Control` set there was lost.
+- Hono's `accepts()` never matches `*/*`, and an app without `onError()`
+  answers errors with plain text and `console.error`.
+
+Speed, the same small app on both (`impress()`, `before()`, a typed route
+that checks params, no database), autocannon, 50 connections, 5 s, two runs:
+
+| Stack                 | req/s           | p99    |
+| --------------------- | --------------- | ------ |
+| `express-extras`      | 16 832 – 17 669 | 5–6 ms |
+| `express-extras/hono` | 15 336 – 15 962 | 5–6 ms |
+
+Hono is about 9% slower here. The Web `Headers` and `Response` objects cost
+more on Node than writing to `res`.
+
+Not done:
+
+- `cabins`: SSR runs Vite's connect middleware, the Stripe webhook uses
+  `express.raw()`, and `postgres-admin` and `createDocsRouter()` are Express.
+  They need a port or the bridge from above.
+- Calls in the same process that run as the same user (`createAppFetch()` in
+  SSR loaders) work on Express only.
+- The Google and email and password providers run through the same adapter,
+  but only the passwordless one is tested on Hono.
+- `@devmoods/sentry` has no Hono setup.
+
+Breaking for apps that move, besides the handler and path syntax:
+`authorize` in sync-engine gets a `SyncRequest`, not Express' `Request`, so a
+type annotation with `Request` must change.
+
 ## What we can do now, with no API change
 
 Apps can already mount a Hono app inside the Express app, if they want Hono
@@ -196,6 +272,11 @@ did not test it.
 
 ## Recommendation
 
-Stay on Express 5. Do not put Hono under the current API. If we want Hono,
-plan it as a new major version with a new handler API, and decide that on
-its own merits. For now, the mount above lets an app try Hono for one part.
+Do not put Hono under the current API: that is Express with Hono in the
+middle.
+
+As a new major, it works: the prototype runs `trips`, and the app code barely
+changed. But it does not pay much back. It is a bit slower, it has its own
+pitfalls, and `cabins` (SSR, Stripe, admin) is the hard part that is not
+done. Go for it if Web `Request`/`Response` handlers and Hono's ecosystem
+are worth that. Otherwise stay on Express 5.

@@ -3,12 +3,12 @@ import { createHash, randomBytes } from 'node:crypto';
 import { config } from '@devmoods/config';
 import {
   Conflict,
-  createRouter,
   Forbidden,
   getLogger,
   NotFound,
   sql,
 } from '@devmoods/express-extras';
+import { createRouter } from '@devmoods/express-extras/hono';
 import { type } from 'arktype';
 
 import { auth } from './auth.js';

@@ -233,13 +233,34 @@ export function validateStandardSchema(
     }
   };
 
-  const metadata: {
-    bodySchema?: ValidationSchema;
-    querySchema?: ValidationSchema;
-    paramsSchema?: ValidationSchema;
-    responseSchema?: ValidationSchema;
-    successStatus?: number;
-  } = {};
+  const metadata = schemaMetadata(schemas, extraMetadata);
+
+  middleware.metadata = metadata;
+  Object.defineProperty(middleware, 'name', {
+    value: validateStandardSchema.name,
+  });
+
+  return middleware;
+}
+
+/**
+ * Builds documentation metadata on a best-effort basis. Schemas that can't be
+ * represented as JSON Schema must not crash route registration.
+ */
+/**
+ * What the OpenAPI spec and the routes command show for a route with these
+ * schemas.
+ */
+export function schemaMetadata(
+  schemas: {
+    query?: StandardSchemaV1;
+    body?: StandardSchemaV1;
+    params?: StandardSchemaV1;
+    response?: StandardSchemaV1;
+  },
+  extraMetadata?: { successStatus?: number },
+): ValidateStandardSchemaMiddleware['metadata'] {
+  const metadata: ValidateStandardSchemaMiddleware['metadata'] = {};
 
   if (schemas.body) {
     metadata.bodySchema = toJsonSchema(schemas.body);
@@ -255,19 +276,9 @@ export function validateStandardSchema(
   }
 
   Object.assign(metadata, extraMetadata);
-
-  middleware.metadata = metadata;
-  Object.defineProperty(middleware, 'name', {
-    value: validateStandardSchema.name,
-  });
-
-  return middleware;
+  return metadata;
 }
 
-/**
- * Builds documentation metadata on a best-effort basis. Schemas that can't be
- * represented as JSON Schema must not crash route registration.
- */
 function toJsonSchema<Input>(
   standardSchema: StandardSchemaV1<Input>,
 ): ValidationSchema {

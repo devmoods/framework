@@ -1,4 +1,4 @@
-import { type Server } from 'node:http';
+import { type RequestListener, type Server } from 'node:http';
 import { type AddressInfo } from 'node:net';
 
 import {
@@ -19,21 +19,22 @@ export type TestClient = ReturnType<typeof createClient> & {
 /**
  * A client with a cookie jar for tests.
  *
- * Given an Express app, it calls the app in the same process, with no port
- * and no TCP connection. Given a `Server`, it talks HTTP to it, and starts
- * it on a free port when it is not listening.
+ * Given an Express app, or a Hono app from `impress()` in
+ * `@devmoods/express-extras/hono`, it calls the app in the same process, with
+ * no port and no TCP connection. Given a `Server`, it talks HTTP to it, and
+ * starts it on a free port when it is not listening.
  */
 export async function createTestClient(
-  server: Server | Application,
+  server: Server | Application | { listener: RequestListener },
   options?: FetchClientOptions,
 ): Promise<TestClient> {
   const duplicate = () => createTestClient(server, options);
 
-  if ('route' in server) {
+  if ('listener' in server || 'route' in server) {
     return {
       ...createClient(
         'http://localhost',
-        createAppFetch(server),
+        createAppFetch('listener' in server ? server.listener : server),
         async () => {},
         options,
       ),

@@ -25,6 +25,7 @@ export {
 export * from './email.js';
 export * from './errors.js';
 export * from './faktory.js';
+export * from './http.js';
 export * from './listen.js';
 export * from './logger.js';
 export * from './manage.js';

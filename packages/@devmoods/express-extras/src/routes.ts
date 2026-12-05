@@ -1,13 +1,18 @@
 import { type Application } from 'express';
 
 import { route } from './middleware.js';
-import { getRoutes, type TypedRouter } from './router.js';
+import {
+  getRoutes,
+  type RouteDefinitionSource,
+  type TypedRouter,
+} from './router.js';
 
 /**
- * Where the routes are: an app with typed routers mounted with mount(), or
- * one typed router (paths are then relative to it).
+ * Where the routes are: an app with typed routers mounted with mount(), one
+ * typed router (paths are then relative to it), or a Hono app or router from
+ * `@devmoods/express-extras/hono`.
  */
-export type RouteSource = Application | TypedRouter;
+export type RouteSource = Application | TypedRouter | RouteDefinitionSource;
 
 export function createDocsRouter(
   source: RouteSource,

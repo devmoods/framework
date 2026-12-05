@@ -120,7 +120,11 @@ function isClientHttpError(
   );
 }
 
-function convertToAPIError(error: Error) {
+/**
+ * Turn errors from the database, auth and `http-errors` into `ApiError`s.
+ * Other errors are returned as they are.
+ */
+export function convertToAPIError(error: Error) {
   if (error instanceof IntegrityError) {
     return Conflict(error.message, { cause: error });
   }
@@ -156,25 +160,27 @@ function _errorHandler({ onError }: ErrorHandlerOptions) {
 }
 
 /**
+ * Log an error the way `errorHandler()` does: a warning for 4xx, an error
+ * for the rest.
+ */
+export function logError(error: Error) {
+  const apiError = convertToAPIError(error);
+  if (apiError instanceof ApiError && getErrorStatus(apiError) < 500) {
+    getLogger().warn(`${apiError.status}: ${apiError.message}`, {
+      reason: apiError.payload,
+    });
+  } else {
+    getLogger().error(error);
+  }
+}
+
+/**
  * Generic error handler for JSON-based apps.
  */
 export function errorHandler({ onError }: ErrorHandlerOptions = {}) {
-  const logger = getLogger();
-
-  const _defaultErrorHandler = (error: Error) => {
-    const apiError = convertToAPIError(error);
-    if (apiError instanceof ApiError && getErrorStatus(apiError) < 500) {
-      logger.warn(`${apiError.status}: ${apiError.message}`, {
-        reason: apiError.payload,
-      });
-    } else {
-      logger.error(error);
-    }
-  };
-
   return errors([
     _errorHandler({
-      onError: onError || _defaultErrorHandler,
+      onError: onError || logError,
     }),
   ] as ErrorHandler<any, any>[]);
 }

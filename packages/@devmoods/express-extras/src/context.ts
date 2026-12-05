@@ -24,8 +24,8 @@ const INHERITED_CONTEXT_KEYS = [
  * Whether `req` is made in this process while handling another request,
  * and so runs as the same visitor.
  */
-export function isSubrequest(req: IncomingMessage) {
-  return parentStores.has(req);
+export function isSubrequest(req: object) {
+  return parentStores.has(req as IncomingMessage);
 }
 
 export interface RequestContextOptions {

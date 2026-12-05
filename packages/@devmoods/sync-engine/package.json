@@ -19,6 +19,12 @@
         "default": "./dist/server.js"
       }
     },
+    "./hono": {
+      "import": {
+        "types": "./dist/hono.d.ts",
+        "default": "./dist/hono.js"
+      }
+    },
     "./client": {
       "import": {
         "types": "./dist/client.d.ts",
@@ -62,15 +68,20 @@
     "express": "^5.3.0",
     "fake-indexeddb": "^6.2.8",
     "happy-dom": "^21.0.4",
+    "hono": "4.13.23",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "peerDependencies": {
     "@devmoods/express-extras": ">0.78.2",
+    "hono": "^4.13.0",
     "react": ">=18.0.0"
   },
   "peerDependenciesMeta": {
     "@devmoods/express-extras": {
+      "optional": true
+    },
+    "hono": {
       "optional": true
     },
     "react": {

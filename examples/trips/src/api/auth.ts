@@ -1,9 +1,9 @@
 import { config } from '@devmoods/config';
 import {
-  createAuth,
   PasswordlessAuthProvider,
   RedisTokenStorage,
 } from '@devmoods/express-extras';
+import { createAuth } from '@devmoods/express-extras/hono';
 
 import { sendEmailJob } from './jobs.js';
 import { redis } from './setup.js';

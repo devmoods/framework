@@ -118,13 +118,50 @@ export interface BeforeMiddlewareOptions {
   auth?: ReturnType<typeof createAuth>;
 }
 
-const CSP_NONCE_KEY = 'csp-nonce';
+/** @internal */
+export const CSP_NONCE_KEY = 'csp-nonce';
 export function useCspNonce() {
   /* v8 ignore next -- @preserve */
   return useRequestContext<string>(CSP_NONCE_KEY) ?? '__CSP_NOT_SET__';
 }
 
 export interface BeforeMiddleware extends RequestHandler {}
+
+/**
+ * The CSP that `before()` sets, before `cspDirectives` changes it.
+ *
+ * @internal
+ */
+export function defaultCspDirectives(
+  allowUnsafeInlineScripts: boolean,
+): BeforeMiddlewareCSPDirectives {
+  return {
+    'default-src': ["'self'"],
+    'base-uri': ["'self'"],
+    'connect-src': [
+      "'self'",
+      'ws:',
+      '*.sentry.io',
+      '*.ingest.sentry.io',
+      '*.cdn-apple.com',
+    ],
+    'font-src': ["'self'", 'https:', 'data:'],
+    'form-action': ["'self'"],
+    'frame-ancestors': ["'self'"],
+    'img-src': ["'self'", 'data:', 'blob:'],
+    'object-src': ["'none'"],
+    'script-src': [
+      "'self'",
+      ...(allowUnsafeInlineScripts
+        ? ["'unsafe-inline'"]
+        : [() => `'nonce-${useCspNonce()}'`]),
+      '*.cdn-apple.com',
+    ],
+    'script-src-attr': ["'none'"],
+    'style-src': ["'self'", 'https:', "'unsafe-inline'"],
+    'upgrade-insecure-requests': [],
+  };
+}
 
 /**
  * Register middleware that must come before the app routes.
@@ -154,32 +191,9 @@ export function before({
       useHelmet &&
         helmet({
           contentSecurityPolicy: {
-            directives: cspDirectives({
-              'default-src': ["'self'"],
-              'base-uri': ["'self'"],
-              'connect-src': [
-                "'self'",
-                'ws:',
-                '*.sentry.io',
-                '*.ingest.sentry.io',
-                '*.cdn-apple.com',
-              ],
-              'font-src': ["'self'", 'https:', 'data:'],
-              'form-action': ["'self'"],
-              'frame-ancestors': ["'self'"],
-              'img-src': ["'self'", 'data:', 'blob:'],
-              'object-src': ["'none'"],
-              'script-src': [
-                "'self'",
-                ...(allowUnsafeInlineScripts
-                  ? ["'unsafe-inline'"]
-                  : [() => `'nonce-${useCspNonce()}'`]),
-                '*.cdn-apple.com',
-              ],
-              'script-src-attr': ["'none'"],
-              'style-src': ["'self'", 'https:', "'unsafe-inline'"],
-              'upgrade-insecure-requests': [],
-            }),
+            directives: cspDirectives(
+              defaultCspDirectives(allowUnsafeInlineScripts),
+            ),
           },
         }),
       // After the logging and the security headers, so a 403 gets them too.
@@ -209,7 +223,8 @@ function defaultBody(): RequestHandler {
 
 const REQUEST_TIMER_KEY = 'request-timer';
 
-const LOG_REQUEST_FILTERED_PATHS = [
+/** @internal */
+export const LOG_REQUEST_FILTERED_PATHS = [
   '/src',
   '/node_modules',
   '/@fs',

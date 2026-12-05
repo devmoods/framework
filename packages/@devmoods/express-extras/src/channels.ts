@@ -889,6 +889,113 @@ export function createEventStream<
     };
   };
 
+  /**
+   * An event stream as a Web `Response`, for frameworks whose handlers return
+   * one, like Hono. Check access before: `channels` are subscribed as they
+   * are. The stream ends when `signal` aborts, the reader cancels, the
+   * backend loses the subscription, or `close()` is called.
+   */
+  const sseResponse = async ({
+    channels,
+    getIdFromMessage = defaultGetIdFromMessage,
+    signal,
+  }: {
+    channels: string[];
+    getIdFromMessage?: EventStreamSseOptions<Schema>['getIdFromMessage'];
+    signal?: AbortSignal;
+  }): Promise<Response> => {
+    const store = requestContext.getStore();
+    const withStore = (fn: () => void) =>
+      store ? requestContext.run(store, fn) : fn();
+    const encoder = new TextEncoder();
+    let controller!: ReadableStreamDefaultController<Uint8Array>;
+    let subscriber: EventStreamSubscriber | undefined;
+    let heartbeat: ReturnType<typeof setInterval> | undefined;
+    let closed = false;
+
+    const write = (chunk: string) => {
+      if (!closed) {
+        controller.enqueue(encoder.encode(chunk));
+      }
+    };
+
+    const close = () => {
+      if (closed) {
+        return;
+      }
+      closed = true;
+      clearInterval(heartbeat);
+      subscribers.delete(gracefulClose);
+      signal?.removeEventListener('abort', close);
+      subscriber?.close();
+      // A reader that cancelled has closed it already.
+      try {
+        controller.close();
+      } catch {}
+      withStore(() => logger.info('event stream close'));
+    };
+
+    const gracefulClose = () => {
+      write('event: close\ndata: shutdown\n\n');
+      close();
+    };
+
+    const body = new ReadableStream<Uint8Array>({
+      start(streamController) {
+        controller = streamController;
+      },
+      cancel: close,
+    });
+
+    subscribers.add(gracefulClose);
+    signal?.addEventListener('abort', close, { once: true });
+    try {
+      subscriber = await backend.createSubscriber({ onError: close });
+      // Messages are written in arrival order, after their validation.
+      let pending = Promise.resolve();
+      await subscriber.subscribe(channels, (message) => {
+        const decoded = decode(message);
+        pending = pending.then(async () => {
+          const result = await decoded;
+          if (result) {
+            withStore(() => {
+              const id = getIdFromMessage?.(result.value)?.replace(
+                /[\r\n]+/g,
+                '',
+              );
+              write(
+                `${id ? `id: ${id}\n` : ''}event: data\ndata: ${result.data}\n\n`,
+              );
+            });
+          }
+        });
+      });
+    } catch (error) {
+      close();
+      throw error;
+    }
+    if (signal?.aborted) {
+      close();
+    }
+
+    logger.info('event stream subscribe', { channels });
+    write('retry: 10000\n');
+    if (!closed) {
+      heartbeat = setInterval(
+        () => write('event: heartbeat\ndata: ping\n\n'),
+        options.heartbeatInterval ?? 15000,
+      );
+    }
+
+    return new Response(body, {
+      headers: {
+        'Content-Type': 'text/event-stream',
+        'Cache-Control': 'no-cache',
+        'x-accel-buffering': 'no',
+      },
+    });
+  };
+
   /** Rejects with a ValidationError when the message does not match the schema. */
   const publish = async (
     channel: Channels,
@@ -905,5 +1012,5 @@ export function createEventStream<
     subscribers.clear();
   };
 
-  return { sse, publish, close };
+  return { sse, sseResponse, publish, close };
 }

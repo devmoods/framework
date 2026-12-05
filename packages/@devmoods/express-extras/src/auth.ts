@@ -1,12 +1,7 @@
 import * as crypto from 'node:crypto';
 
 import { config } from '@devmoods/config';
-import {
-  type RequestHandler,
-  type Response,
-  type Request,
-  type Router,
-} from 'express';
+import { type Router } from 'express';
 import { decodeJwt } from 'jose';
 
 import { prefersHtml } from './auth/contentNegotiation.js';
@@ -39,6 +34,11 @@ import {
   useRequestContext,
 } from './context.js';
 import { Forbidden, Unauthorized } from './errors.js';
+import {
+  type HttpHandler,
+  type HttpRequest,
+  type HttpResponse,
+} from './http.js';
 import { getLogger } from './logger.js';
 import { createRouter } from './router.js';
 import { jsonSchema } from './validate.js';
@@ -52,12 +52,28 @@ export * from './auth/token.js';
 export * from './auth/google.js';
 export * from './auth/tokenStorage.js';
 
+/**
+ * What `@devmoods/express-extras/hono` needs to build its auth router.
+ *
+ * @internal
+ */
+export const authInternals = Symbol.for('@devmoods/express-extras/auth');
+
+export interface AuthInternals<UserModel extends AnyUser> {
+  providerContext: AuthProviderContext<UserModel>;
+  providers: AuthOptions<UserModel>['providers'];
+  filterUser: AuthOptions<UserModel>['filterUser'];
+  loginUrl: string;
+}
+
 export interface CreateAuth<UserModel extends AnyUser> {
+  /** @internal Any, so a `CreateAuth<User>` is still a `CreateAuth<AnyUser>`. */
+  [authInternals]: AuthInternals<any>;
   createRouter: () => Router;
   useCurrentUser: () => UserModel | undefined;
-  middleware: (options?: AuthMiddlewareOptions<UserModel>) => RequestHandler;
-  before: () => RequestHandler;
-  protect: (fn?: AuthIsAllowedFn<UserModel>) => RequestHandler;
+  middleware: (options?: AuthMiddlewareOptions<UserModel>) => HttpHandler;
+  before: () => HttpHandler;
+  protect: (fn?: AuthIsAllowedFn<UserModel>) => HttpHandler;
   /**
    * Create a short-lived token for `user`. Give it a `purpose`, or it also
    * works for everything else, like changing the password.
@@ -80,7 +96,7 @@ export interface CreateAuth<UserModel extends AnyUser> {
     user: UserModel | null,
     consume?: boolean,
   ): Promise<string>;
-  logout: (req: Request, res: Response) => Promise<void>;
+  logout: (req: HttpRequest, res: HttpResponse) => Promise<void>;
   /**
    * Start a new session for `user` and return its token. Unlike logging in
    * through a provider, this does not set the cookie or call
@@ -222,8 +238,8 @@ export function createAuth<UserModel extends AnyUser>({
   };
 
   const login = async (
-    req: Request,
-    res: Response,
+    req: HttpRequest,
+    res: HttpResponse,
     user: UserModel,
     isRefresh: boolean = false,
   ) => {
@@ -266,7 +282,7 @@ export function createAuth<UserModel extends AnyUser>({
     return accessToken;
   };
 
-  const logout = async (req: Request, res: Response) => {
+  const logout = async (req: HttpRequest, res: HttpResponse) => {
     const token = extractAccessTokenFromRequest(req);
     if (token) {
       const payload = await decodeAccessToken(token).catch(() => null);
@@ -318,8 +334,8 @@ export function createAuth<UserModel extends AnyUser>({
     });
 
     router.post('/logout', { successStatus: 204 }, async (req, res) => {
-      await logout(req as Request, res);
-      if (prefersHtml(req as Request)) {
+      await logout(req, res);
+      if (prefersHtml(req)) {
         return res.redirect(loginUrl);
       }
       return 204;
@@ -368,7 +384,7 @@ export function createAuth<UserModel extends AnyUser>({
 
   function middleware(
     options: AuthMiddlewareOptions<UserModel> = {},
-  ): RequestHandler {
+  ): HttpHandler {
     let authenticate = true;
     if (typeof options === 'boolean') {
       authenticate = options;
@@ -473,7 +489,7 @@ export function createAuth<UserModel extends AnyUser>({
     };
   }
 
-  function protect(isAuthorized?: AuthIsAllowedFn<UserModel>): RequestHandler {
+  function protect(isAuthorized?: AuthIsAllowedFn<UserModel>): HttpHandler {
     return async function authorizationMiddleware(req, res, next) {
       try {
         // oxlint-disable-next-line eslint-plugin-react-hooks/rules-of-hooks
@@ -727,6 +743,12 @@ export function createAuth<UserModel extends AnyUser>({
   }
 
   return {
+    [authInternals]: {
+      providerContext,
+      providers,
+      filterUser,
+      loginUrl,
+    } satisfies AuthInternals<UserModel>,
     protect,
     /* v8 ignore start -- @preserve */
     before: () => middleware(false),

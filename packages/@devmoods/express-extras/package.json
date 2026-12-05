@@ -18,6 +18,12 @@
         "default": "./dist/config.js"
       }
     },
+    "./hono": {
+      "import": {
+        "types": "./dist/hono/index.d.ts",
+        "default": "./dist/hono/index.js"
+      }
+    },
     "./vite": {
       "import": {
         "types": "./dist/vite/index.d.ts",
@@ -64,11 +70,13 @@
   "license": "ISC",
   "devDependencies": {
     "@hey-api/openapi-ts": "^0.99.0",
+    "@hono/node-server": "2.1.11",
     "@rolldown/plugin-babel": "^0.3.1",
     "@vitejs/plugin-react": "^6.3.0",
     "arktype": "^2.2.10",
     "babel-plugin-react-compiler": "^1.0.0",
     "faktory-worker": "^4.7.2",
+    "hono": "4.13.23",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "sonda": "^0.14.0",
@@ -85,6 +93,7 @@
     "@types/express": "^5.0.6",
     "@types/koa-compose": "^3.2.9",
     "@types/nodemailer": "^8.0.2",
+    "@types/proxy-addr": "^2.0.3",
     "@types/qs": "^6.15.1",
     "ajv": "^8.20.0",
     "argon2": "^0.45.2",
@@ -97,22 +106,28 @@
     "helmet": "^8.3.0",
     "jose": "^6.2.18",
     "nodemailer": "^10.6.1",
+    "proxy-addr": "^2.0.8",
     "redis": "^6.4.0",
     "tough-cookie": "^6.1.0"
   },
   "peerDependencies": {
     "@hey-api/openapi-ts": "^0.99.0",
+    "@hono/node-server": "^2.1.0",
     "@rolldown/plugin-babel": "^0.3.0",
     "@vitejs/plugin-react": ">=6.0.1",
     "arktype": ">=2.0.0",
     "babel-plugin-react-compiler": ">=1.0.0",
     "express": "^5.3.0",
     "faktory-worker": ">=4.5.1",
+    "hono": "^4.13.0",
     "sonda": "^0.14.0",
     "vite": ">=6.0.5"
   },
   "peerDependenciesMeta": {
     "@hey-api/openapi-ts": {
+      "optional": true
+    },
+    "@hono/node-server": {
       "optional": true
     },
     "@rolldown/plugin-babel": {
@@ -122,6 +137,9 @@
       "optional": true
     },
     "babel-plugin-react-compiler": {
+      "optional": true
+    },
+    "hono": {
       "optional": true
     },
     "sonda": {

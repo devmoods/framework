@@ -128,6 +128,18 @@ api.use(jsonParser());
 api.use('/sync', auth.middleware(), sync.router.getRouter());
 ```
 
+On Hono (`@devmoods/express-extras/hono`), use the router from
+`@devmoods/sync-engine/hono`. It reads the body itself:
+
+```ts
+import { createHonoRouter } from '@devmoods/sync-engine/hono';
+
+api.use('/sync', auth.protect(), createHonoRouter(sync));
+```
+
+`authorize` then gets the request of the Hono route, with `params`, `query`,
+`body` and `get()`, like Express' `req`.
+
 It serves `GET /sync/:spaceId?since=&epoch=` (pull), `POST /sync/:spaceId`
 (push) and, with `events`, `GET /sync/:spaceId/events`. Call `sync.close()` on
 shutdown to end open event streams. Without `events`, clients still sync on

@@ -493,10 +493,27 @@ export function mount(
 }
 
 /**
+ * A key for an object that lists its own routes, like a Hono app from
+ * `@devmoods/express-extras/hono`. getRoutes() calls it.
+ */
+export const routeDefinitionsKey = Symbol.for(
+  '@devmoods/express-extras/route-definitions',
+);
+
+export interface RouteDefinitionSource {
+  [routeDefinitionsKey](): RouteDefinition[];
+}
+
+/**
  * The routes of the typed routers mounted on the app with mount(), or of
  * one typed router (paths are then relative to it).
  */
-export function getRoutes(source: Application | TypedRouter) {
+export function getRoutes(
+  source: Application | TypedRouter | RouteDefinitionSource,
+) {
+  if (routeDefinitionsKey in source) {
+    return source[routeDefinitionsKey]();
+  }
   const registry = getRegistry(source);
   if (!registry) {
     throw new Error(

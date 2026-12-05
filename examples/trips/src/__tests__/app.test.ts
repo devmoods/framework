@@ -16,6 +16,17 @@ test('all pages are the same file, and it is not cached', async () => {
   }
 });
 
+test('built files are cached for good', async () => {
+  const { url } = await createApp();
+  const page = await (await fetch(`${url}/`, { headers: html })).text();
+  const script = /src="(\/assets\/[^"]+)"/.exec(page)![1]!;
+  const response = await fetch(`${url}${script}`);
+  expect(response.status).toBe(200);
+  expect(response.headers.get('cache-control')).toBe(
+    'public, max-age=31536000, immutable',
+  );
+});
+
 test('missing files and API routes are not pages', async () => {
   const { url } = await createApp();
 

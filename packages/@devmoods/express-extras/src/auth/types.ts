@@ -1,7 +1,10 @@
-import { type RequestHandler, type Request, type Response } from 'express';
-
 import { type AccessToken } from './token.js';
 
+import {
+  type HttpHandler,
+  type HttpRequest,
+  type HttpResponse,
+} from '../http.js';
 import { type TypedRouter } from '../router.js';
 
 export interface AnyUser {
@@ -115,10 +118,10 @@ export interface AuthProviderContext<UserModel extends AnyUser> {
     user: UserModel | null,
     consume?: boolean,
   ): Promise<string>;
-  middleware: (options?: AuthMiddlewareOptions<UserModel>) => RequestHandler;
+  middleware: (options?: AuthMiddlewareOptions<UserModel>) => HttpHandler;
   login: (
-    req: Request,
-    res: Response,
+    req: HttpRequest,
+    res: HttpResponse,
     user: UserModel,
     isRefresh?: boolean,
   ) => Promise<AccessToken>;

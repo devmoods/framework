@@ -70,19 +70,31 @@ export interface RateLimitOptions {
 }
 
 /**
- * Fixed-window rate limiting shared across workers through Redis.
- * The window starts on the first accepted request. Redis errors go to next(error)
- * without admitting the request. Requires permission to execute Redis scripts.
+ * The Redis part of `rateLimit()`, without the request. Hono's `rateLimit()`
+ * uses it too.
  */
-export function rateLimit(
+export interface RateLimiter {
+  max: number;
+  /**
+   * Count a request for `key`. `allowed` is false when the limit is reached;
+   * then the request is not counted.
+   */
+  consume(key: string): Promise<{
+    allowed: boolean;
+    headers: Record<string, string>;
+  }>;
+  clear: (key: string) => Promise<void>;
+  clearAll: () => Promise<number>;
+}
+
+export function createRateLimiter(
   redis: RedisClient,
   {
     namespace,
     max = 100,
     windowSizeInSeconds = 60,
-    getKey = (req) => req.ip || 'unknown',
-  }: RateLimitOptions,
-): RateLimitMiddleware {
+  }: Omit<RateLimitOptions, 'getKey'>,
+): RateLimiter {
   if (typeof namespace !== 'string' || namespace.trim().length === 0) {
     throw new TypeError('namespace must be a nonempty string');
   }
@@ -101,38 +113,20 @@ export function rateLimit(
   }
   const keyPrefix = `${config.REDIS_KEY_PREFIX}rate-limit:v2:${encodeURIComponent(namespace)}:`;
 
-  const middleware: RateLimitMiddleware = async (req, res, next) => {
-    try {
-      const key = `${keyPrefix}${getKey(req)}`;
+  const consume = async (key: string) => {
+    const [allowed, count, ttlMs] = (await runLuaScript(redis, consumeScript, {
+      keys: [`${keyPrefix}${key}`],
+      arguments: [String(max), String(windowMs)],
+    })) as [number, number, number];
 
-      const [allowed, count, ttlMs] = (await runLuaScript(
-        redis,
-        consumeScript,
-        {
-          keys: [key],
-          arguments: [String(max), String(windowMs)],
-        },
-      )) as [number, number, number];
-
-      // Set headers for rate limiting info
-      res.setHeader('X-RateLimit-Limit', max.toString());
-      res.setHeader(
-        'X-RateLimit-Remaining',
-        Math.max(0, max - count).toString(),
-      );
-
-      if (!allowed) {
-        res.setHeader(
-          'Retry-After',
-          Math.max(1, Math.ceil(ttlMs / 1000)).toString(),
-        );
-        throw makeError(429, 'Rate limit exceeded');
-      }
-
-      next();
-    } catch (error) {
-      next(error);
+    const headers: Record<string, string> = {
+      'X-RateLimit-Limit': max.toString(),
+      'X-RateLimit-Remaining': Math.max(0, max - count).toString(),
+    };
+    if (!allowed) {
+      headers['Retry-After'] = Math.max(1, Math.ceil(ttlMs / 1000)).toString();
     }
+    return { allowed: allowed === 1, headers };
   };
 
   const clear = async (key: string) => {
@@ -164,8 +158,38 @@ export function rateLimit(
     return deletedCount;
   };
 
-  middleware.clear = clear;
-  middleware.clearAll = clearAll;
+  return { max, consume, clear, clearAll };
+}
+
+/**
+ * Fixed-window rate limiting shared across workers through Redis.
+ * The window starts on the first accepted request. Redis errors go to next(error)
+ * without admitting the request. Requires permission to execute Redis scripts.
+ */
+export function rateLimit(
+  redis: RedisClient,
+  { getKey = (req) => req.ip || 'unknown', ...options }: RateLimitOptions,
+): RateLimitMiddleware {
+  const limiter = createRateLimiter(redis, options);
+
+  const middleware: RateLimitMiddleware = async (req, res, next) => {
+    try {
+      const { allowed, headers } = await limiter.consume(getKey(req));
+      for (const [name, value] of Object.entries(headers)) {
+        res.setHeader(name, value);
+      }
+      if (!allowed) {
+        throw makeError(429, 'Rate limit exceeded');
+      }
+
+      next();
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  middleware.clear = limiter.clear;
+  middleware.clearAll = limiter.clearAll;
 
   return middleware;
 }

@@ -216,6 +216,56 @@ export function createExpressServer(
   options: ExpressServerOptions = {},
 ) {
   const server = http.createServer(app);
+  const lifecycle = createLifecycle(server, options);
+
+  const trustProxy = options.trustProxy ?? DEFAULT_TRUST_PROXY;
+  app.set('trust proxy', trustProxy);
+
+  /* v8 ignore next -- @preserve */
+  if (!app.get('__healthAttached')) {
+    app.get(
+      '/health{/:type}',
+      before(),
+      route<{}, { type: string }>(async (req) => {
+        const type = (req.params.type || req.query.type || 'ready') as string;
+        return lifecycle.health(type);
+      }),
+    );
+
+    app.set('__healthAttached', true);
+  }
+
+  const enhanced = app as EnhancedApplication;
+  enhanced.server = server;
+
+  Object.defineProperty(enhanced, 'port', {
+    get(): number {
+      return lifecycle.port;
+    },
+    enumerable: true,
+    configurable: true,
+  });
+
+  enhanced.start = lifecycle.start;
+  enhanced.stop = lifecycle.stop;
+  enhanced.terminate = lifecycle.terminate;
+
+  return enhanced;
+}
+
+/**
+ * Options of `createLifecycle()`: all of `impress()` but `trustProxy`.
+ */
+export type LifecycleOptions = Omit<ExpressServerOptions, 'trustProxy'>;
+
+/**
+ * Start, health and shutdown of an HTTP server and its resources, for any
+ * framework. `impress()` on Express and on Hono use it.
+ */
+export function createLifecycle(
+  server: Server,
+  options: LifecycleOptions = {},
+) {
   const ctl = stoppable(
     server,
     options.gracePeriodMs ?? config.GRACE_PERIOD_MS,
@@ -258,9 +308,6 @@ export function createExpressServer(
     }
     return ok;
   }
-
-  const trustProxy = options.trustProxy ?? DEFAULT_TRUST_PROXY;
-  app.set('trust proxy', trustProxy);
 
   let stopping = false;
   let signalHandlersAdded = false;
@@ -334,59 +381,45 @@ export function createExpressServer(
   const healthTypes = ['live', 'ready'] as const;
   type HealthType = (typeof healthTypes)[number];
 
-  /* v8 ignore next -- @preserve */
-  if (!app.get('__healthAttached')) {
-    app.get(
-      '/health{/:type}',
-      before(),
-      route<{}, { type: HealthType }>(async (req) => {
-        const timestamp = new Date().toISOString();
+  /**
+   * The answer to `/health/:type`, as `route()` takes it. Throws `BadRequest`
+   * for an unknown type.
+   */
+  async function health(type: string) {
+    const timestamp = new Date().toISOString();
 
-        const validateType = (type: string): type is HealthType => {
-          return healthTypes.includes(type as never);
-        };
+    const validateType = (value: string): value is HealthType => {
+      return healthTypes.includes(value as never);
+    };
 
-        const type = (req.params.type || req.query.type || 'ready') as string;
-        if (!validateType(type)) {
-          throw BadRequest('Invalid health type');
-        }
+    if (!validateType(type)) {
+      throw BadRequest('Invalid health type');
+    }
 
-        try {
-          if (stopping && type === 'ready') {
-            throw new Error('The server is shutting down');
-          }
+    try {
+      if (stopping && type === 'ready') {
+        throw new Error('The server is shutting down');
+      }
 
-          const [meta] = await withDeadline(
-            () =>
-              Promise.all([
-                options.healthCheck?.(type),
-                checkResources(appResources, type),
-              ]),
-            healthCheckTimeoutMs,
-          );
-          return { status: 'ok', type, meta, timestamp };
-        } catch (error: any) {
-          logger.error(error, 'Failed health check');
-          return [503, { status: 'error', timestamp }];
-        }
-      }),
-    );
-
-    app.set('__healthAttached', true);
+      const [meta] = await withDeadline(
+        () =>
+          Promise.all([
+            options.healthCheck?.(type),
+            checkResources(appResources, type),
+          ]),
+        healthCheckTimeoutMs,
+      );
+      return { status: 'ok', type, meta, timestamp };
+    } catch (error: any) {
+      logger.error(error, 'Failed health check');
+      return [503, { status: 'error', timestamp }] as [
+        number,
+        Record<string, unknown>,
+      ];
+    }
   }
 
-  const enhanced = app as EnhancedApplication;
-  enhanced.server = server;
-
-  Object.defineProperty(enhanced, 'port', {
-    get(): number {
-      return ctl.port;
-    },
-    enumerable: true,
-    configurable: true,
-  });
-
-  enhanced.start = async function start() {
+  async function start() {
     const port = config.PORT;
 
     // Before the resources and onStart(), so a signal during a slow start
@@ -418,19 +451,27 @@ export function createExpressServer(
       port: ctl.port,
       duration: appTimer.getDuration(),
     });
-  };
+  }
 
-  enhanced.stop = async () => {
+  async function stop() {
     try {
       return await ctl.stop();
     } finally {
       removeSignalHandlers();
     }
-  };
+  }
 
-  enhanced.terminate = function terminate() {
+  function terminate() {
     return onSignal('SIGTERM');
-  };
+  }
 
-  return enhanced;
+  return {
+    start,
+    stop,
+    terminate,
+    health,
+    get port() {
+      return ctl.port;
+    },
+  };
 }

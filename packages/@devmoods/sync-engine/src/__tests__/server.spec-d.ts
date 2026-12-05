@@ -1,11 +1,11 @@
 import { type Postgres } from '@devmoods/express-extras';
 import { type } from 'arktype';
-import { type Request } from 'express';
 
 import {
   createSyncEngine,
   type EntityConfig,
   type InferEntities,
+  type SyncRequest,
   type Write,
 } from '../server.js';
 
@@ -25,7 +25,7 @@ const withUser = {
 // knows what it returns.
 const options = {
   postgres,
-  authorize: async ({ req }: { req: Request }): Promise<Context> => ({
+  authorize: async ({ req }: { req: SyncRequest }): Promise<Context> => ({
     userId: req.ip!,
   }),
 };

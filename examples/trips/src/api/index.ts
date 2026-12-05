@@ -2,18 +2,20 @@ import * as path from 'node:path';
 
 import {
   assertCsrfConfig,
-  before,
   createJobWorker,
+  resources,
+} from '@devmoods/express-extras';
+import {
+  before,
   createRouter,
-  errorHandler,
   generateCsrfToken,
   impress,
-  mount,
   notFound,
   rateLimit,
-  resources,
-  staticMiddleware,
-} from '@devmoods/express-extras';
+  toHttpRequest,
+} from '@devmoods/express-extras/hono';
+import { createHonoRouter } from '@devmoods/sync-engine/hono';
+import { serveStatic } from '@hono/node-server/serve-static';
 import { type } from 'arktype';
 
 import { auth } from './auth.js';
@@ -75,63 +77,60 @@ export async function createServer() {
   app.use(before({ csrf: true, auth }));
 
   const api = createRouter();
-  // mount() and not app.use(), so the routes command finds the routes.
-  mount(app, '/api/v1', api);
 
   // The page is the same for everybody (and stored on the device), so the
   // token can not be in it.
-  api.get('/csrf', { response: type({ token: 'string' }) }, (req, res) => {
+  api.get('/csrf', { response: type({ token: 'string' }) }, (req, c) => {
     try {
-      return { token: generateCsrfToken(req, res) };
+      return { token: generateCsrfToken(c) };
     } catch {
       // The cookie is not ours, e.g. because CSRF_SECRET is changed. The
       // client can not remove it, so make a new one.
-      return { token: generateCsrfToken(req, res, { overwrite: true }) };
+      return { token: generateCsrfToken(c, { overwrite: true }) };
     }
   });
 
   api.use('/auth/passwordless/request-token', ...loginRateLimits);
   api.use('/auth', auth.createRouter());
-  api.use('/profile', profileRouter.getRouter());
-  api.use('/trips', tripsRouter.getRouter());
-  api.use('/invites', invitesRouter.getRouter());
-  api.use('/sync', auth.protect(), sync.router.getRouter());
+  api.use('/profile', profileRouter);
+  api.use('/trips', tripsRouter);
+  api.use('/invites', invitesRouter);
+  api.use('/sync', auth.protect(), createHonoRouter(sync));
   api.use(notFound());
+
+  // After its routes: Hono copies them when the router is added.
+  app.route('/api/v1', api.getRouter());
 
   // The built client. In development, Vite serves it.
   const client = path.resolve('dist/client');
-  app.use(
-    staticMiddleware(client, {
-      index: false,
-      setHeaders(res, file) {
-        if (file.startsWith(path.join(client, 'assets'))) {
-          // The names change when the content does
-          res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
-        } else {
-          res.setHeader('Cache-Control', 'no-cache');
-        }
-      },
-    }),
-  );
-  // Every other page (GET or HEAD) gets index.html. '/{*splat}' also
-  // matches '/'.
-  app.get('/{*splat}', (req, res, next) => {
-    if (!req.accepts('html') || path.extname(req.path) !== '') {
+  const files = serveStatic({ root: client });
+  app.use(async (c, next) => {
+    const response = await files(c, next);
+    if (response instanceof Response) {
+      // Here, not in onFound: the response is made before it is called, so
+      // c.header() there is lost.
+      response.headers.set(
+        'Cache-Control',
+        // The names change when the content does
+        c.req.path.startsWith('/assets/')
+          ? 'public, max-age=31536000, immutable'
+          : 'no-cache',
+      );
+      return response;
+    }
+  });
+  // Every other page (GET or HEAD) gets index.html.
+  const page = serveStatic({ root: client, path: 'index.html' });
+  app.get('*', async (c, next) => {
+    if (
+      !toHttpRequest(c).accepts(['html']) ||
+      path.extname(c.req.path) !== ''
+    ) {
       return next();
     }
-    res.setHeader('Cache-Control', 'no-cache');
-    // With root, not a full path: Express does not send a file with a
-    // dot folder (like ~/.apps) in its full path.
-    // The callback is called after a good send too, so only pass on errors.
-    res.sendFile('index.html', { root: client }, (error) => {
-      if (error) {
-        next(error);
-      }
-    });
+    c.header('Cache-Control', 'no-cache');
+    return page(c, next);
   });
-
-  app.use(notFound());
-  app.use(errorHandler());
 
   return app;
 }

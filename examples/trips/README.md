@@ -25,6 +25,7 @@ logging in and inviting others works.
 | Login with only an email                                     | `src/api/auth.ts`                                    |
 | Jobs in PostgreSQL, with the worker in the same process      | `src/api/setup.ts`, `db/migrations/4_jobs.sql`       |
 | A client-only app (no SSR) that the API serves in production | `src/api/index.ts`                                   |
+| The API on Hono, with `@devmoods/express-extras/hono`        | `src/api/index.ts`                                   |
 | Tests with the real sync client, offline and online          | `src/__tests__/offline.test.ts`                      |
 
 ## Run it

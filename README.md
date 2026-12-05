@@ -13,6 +13,38 @@ Needs Express 5.3 or newer. Express 4 is not supported. When you move from Expre
 - `res.sendFile()` with a full path does not send files from a folder whose name starts with a dot. Pass the folder as `root`.
 - Mount typed routers with `mount(app, path, router)`. Express 5 has no `app._router.stack`, so the `routes` command and the OpenAPI spec only find routers mounted this way (see [Routes and OpenAPI](#routes-and-openapi)).
 
+## Hono (preview)
+
+`@devmoods/express-extras/hono` runs the same features on [Hono](https://hono.dev): `impress()`, `before()`, `createRouter()`, `createAuth()`, CSRF, `rateLimit()`, `withTransaction()`, event streams and `createTestClient()`. Install `hono` and `@hono/node-server` too. `examples/trips` runs on it. It is a preview: see [docs/hono.md](./docs/hono.md) for what is not done yet.
+
+```ts
+import {
+  before,
+  createAuth,
+  createRouter,
+  impress,
+} from '@devmoods/express-extras/hono';
+
+const app = impress({ resources: [resources.postgres(postgres)] });
+app.use(before({ csrf: true, auth }));
+
+const api = createRouter();
+api.get('/trips/:id', { params: type({ id: 'string.uuid' }) }, async (req, c) =>
+  getTrip(req.params.id),
+);
+api.use('/auth', auth.createRouter());
+// After the routes: Hono copies them when the router is added
+app.route('/api/v1', api.getRouter());
+```
+
+What is different from Express:
+
+- Middleware is Hono middleware. A handler gets `(req, c)`: `req` has `params`, `query` and `body` after validation, and `c` is the Hono context. It returns the same values as on Express, or a `Response`.
+- Paths use Hono's syntax: `/:id?` and `*`, not `{/:id}` and `/*name`.
+- Add a router after its routes. There is no `mount()`: Hono keeps the full paths, so the `routes` command and the OpenAPI spec find them.
+- `impress()` answers errors with problem JSON and unknown URLs with a 404. Use `app.onError()` and `app.notFound()` to change it.
+- There is no body parser in `before()`: the routes of `createRouter()` read JSON and forms when they need it.
+
 ## Get ready
 
 _Extremely opinionated_ set of utilities for cranking out production-ready Node.js apps in a timely manner. We assume you are using PostgreSQL as the main database and Redis for data you don't want in Postgres. Background jobs can use [Faktory](https://contribsys.com/faktory/), Redis or PostgreSQL.
@@ -881,7 +913,7 @@ A logger made with its own `outputs` or `level` (from `createLogger()`) keeps th
 There are two complete apps:
 
 - [examples/cabins](./examples/cabins): a site for booking cabins, with **server-side rendering**.
-- [examples/trips](./examples/trips): a trip planner that is **offline-first**, with `@devmoods/sync-engine`.
+- [examples/trips](./examples/trips): a trip planner that is **offline-first**, with `@devmoods/sync-engine`. Its API runs on Hono.
 
 ## Configure
 

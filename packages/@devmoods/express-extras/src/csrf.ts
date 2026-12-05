@@ -1,7 +1,7 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 
 import { config } from '@devmoods/config';
-import { type RequestHandler, type Request, type Response } from 'express';
+import { type Request } from 'express';
 
 import {
   requestContext,
@@ -9,6 +9,11 @@ import {
   useRequestContext,
 } from './context.js';
 import { Forbidden } from './errors.js';
+import {
+  type HttpHandler,
+  type HttpRequest,
+  type HttpResponse,
+} from './http.js';
 import { getLogger } from './logger.js';
 
 const logger = getLogger('csrf');
@@ -83,13 +88,27 @@ const parseTrustedOrigin = (origin: unknown) => {
   return url.origin;
 };
 
+/**
+ * The options of `csrf()`, for any request type. Express apps get `Request`
+ * in `exempt` and `sessionIdentifier`.
+ *
+ * @internal
+ */
+export interface AnyCsrfMiddlewareOptions<Req = HttpRequest> extends Omit<
+  CsrfMiddlewareOptions,
+  'exempt' | 'sessionIdentifier'
+> {
+  exempt?: (req: Req) => boolean;
+  sessionIdentifier?: (req: Req) => string;
+}
+
 function createOptionsResolver({
   strategy,
   trustedOrigins,
   exempt,
   sessionIdentifier,
   cookieName,
-}: CsrfMiddlewareOptions) {
+}: AnyCsrfMiddlewareOptions<any>) {
   if (typeof exempt === 'boolean') {
     throw new TypeError(
       'csrf: `exempt` must be a function. Use before({ csrf: { exempt: (req) => ... } }) to exempt a route.',
@@ -105,7 +124,7 @@ function createOptionsResolver({
   }
   const parsedTrustedOrigins = trustedOrigins?.map(parseTrustedOrigin);
 
-  return (req: Request): CsrfOptions => {
+  return (req: HttpRequest): CsrfOptions => {
     const existingOptions = useCsrfOptions();
     return {
       strategy: strategy ?? existingOptions.strategy,
@@ -125,7 +144,7 @@ function createOptionsResolver({
  *
  * Usually set up with `before({ csrf: true })`.
  */
-export function csrf(options: CsrfMiddlewareOptions = {}): RequestHandler {
+export function csrf(options: CsrfMiddlewareOptions = {}): HttpHandler {
   const resolveOptions = createOptionsResolver(options);
   return (req, res, next) => {
     const run = () => {
@@ -147,7 +166,9 @@ export function csrf(options: CsrfMiddlewareOptions = {}): RequestHandler {
  *
  * @internal
  */
-export function configureCsrf(options: CsrfMiddlewareOptions): RequestHandler {
+export function configureCsrf(
+  options: AnyCsrfMiddlewareOptions<any>,
+): HttpHandler {
   const resolveOptions = createOptionsResolver(options);
   return (req, res, next) => {
     setCsrfOptions(resolveOptions(req));
@@ -160,7 +181,7 @@ export function configureCsrf(options: CsrfMiddlewareOptions): RequestHandler {
  *
  * @internal
  */
-export function enforceCsrf(): RequestHandler {
+export function enforceCsrf(): HttpHandler {
   return (req, res, next) => {
     checkRequest(req, useCsrfOptions());
     next();
@@ -236,7 +257,7 @@ const parseCsrfCookie = (cookie: string) => {
 };
 
 const generateTokenAndHash = (
-  req: Request,
+  req: HttpRequest,
   { overwrite = false, replaceInvalid = false }: TokenOptions = {},
 ) => {
   const secret = getCsrfSecret();
@@ -279,8 +300,8 @@ const generateTokenAndHash = (
  * pages and `/csrf` endpoints keep working without `CSRF_SECRET`.
  */
 export const generateCsrfToken = (
-  req: Request<any, any, any, any>,
-  res: Response,
+  req: HttpRequest,
+  res: HttpResponse,
   options: TokenOptions = {},
 ) => {
   // oxlint-disable-next-line eslint-plugin-react-hooks/rules-of-hooks
@@ -324,7 +345,7 @@ const validateTokenHash = ({
   return constantTimeEqual(csrfTokenHash, expectedHash);
 };
 
-const getHeader = (req: Request<any, any, any, any>, name: string) => {
+const getHeader = (req: HttpRequest, name: string) => {
   const value = req.headers[name];
   return typeof value === 'string' && value ? value : undefined;
 };
@@ -333,7 +354,7 @@ const getHeader = (req: Request<any, any, any, any>, name: string) => {
  * The origins a request from the app itself has: the one of `PUBLIC_URL`, and
  * the one of the request (with `trust proxy`, from `X-Forwarded-*`).
  */
-const getOwnOrigins = (req: Request<any, any, any, any>) => {
+const getOwnOrigins = (req: HttpRequest) => {
   const origins = new Set<string>();
   for (const url of [
     config.PUBLIC_URL,
@@ -358,10 +379,7 @@ const getOwnOrigins = (req: Request<any, any, any, any>) => {
  * 5. No `Sec-Fetch-Site` (old browser, or not HTTPS): allow only when `Origin`
  *    is our own.
  */
-const checkFetchMetadata = (
-  req: Request<any, any, any, any>,
-  trustedOrigins: string[],
-) => {
+const checkFetchMetadata = (req: HttpRequest, trustedOrigins: string[]) => {
   const secFetchSite = getHeader(req, 'sec-fetch-site');
   const origin = getHeader(req, 'origin');
 
@@ -401,7 +419,7 @@ const checkFetchMetadata = (
 };
 
 const checkRequest = (
-  req: Request<any, any, any, any>,
+  req: HttpRequest,
   {
     strategy,
     trustedOrigins,
@@ -454,7 +472,7 @@ const checkRequest = (
   }
 };
 
-export function doubleCsrfProtection(req: Request<any, any, any, any>) {
+export function doubleCsrfProtection(req: HttpRequest) {
   return async () => {
     // oxlint-disable-next-line eslint-plugin-react-hooks/rules-of-hooks
     checkRequest(req, useCsrfOptions());
