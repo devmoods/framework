@@ -2,8 +2,6 @@ import { config } from '@devmoods/config';
 import {
   assertCsrfConfig,
   before,
-  closeRedis,
-  connectRedis,
   createDocsRouter,
   errorHandler,
   notFound,
@@ -12,8 +10,8 @@ import {
   createRouter,
   impress,
   mount,
+  resources,
   sql,
-  withDeadline,
 } from '@devmoods/express-extras';
 import { createSsrMiddleware } from '@devmoods/express-extras/vite/ssr';
 import { admin } from '@devmoods/postgres-admin';
@@ -35,30 +33,6 @@ import { router as usersRouter, filterUser } from './users.js';
 const PING_JOB_INTERVAL_MS = 30_000;
 
 export async function createServer(enableVite: boolean = true) {
-  const onStart = async () => {
-    // Fail at start, not on the first login or page, when a secret is missing.
-    auth.assertConfig();
-    assertCsrfConfig();
-    await connectRedis(redis, { timeoutMs: 10_000 });
-  };
-
-  const beforeShutdown = async () => {
-    await eventStream.close();
-  };
-
-  const onShutdown = async () => {
-    await Promise.allSettled([
-      closeRedis(redis, { timeoutMs: 5000 }),
-      postgres.end(),
-      // The client that adds jobs, kept open for a moment after each one.
-      jobs.backend.close?.(),
-    ]);
-  };
-
-  const afterShutdown = async () => {
-    await closeSentry();
-  };
-
   let lastPing: { at: number; result: Promise<unknown> } | undefined;
 
   /**
@@ -81,20 +55,29 @@ export async function createServer(enableVite: boolean = true) {
     return lastPing.result;
   };
 
-  const healthCheck = async () => {
-    await withDeadline(
-      () =>
-        Promise.all([redis.ping(), postgres.query('SELECT 1'), pingJobQueue()]),
-      2000,
-    );
-  };
-
+  // They start in this order and stop in the reverse order.
   const app = impress({
-    onStart,
-    beforeShutdown,
-    onShutdown,
-    afterShutdown,
-    healthCheck,
+    resources: [
+      // First, so it is flushed last.
+      { name: 'sentry', afterShutdown: () => closeSentry() },
+      resources.postgres(postgres),
+      resources.redis(redis, { connectTimeoutMs: 10_000, stopTimeoutMs: 5000 }),
+      {
+        name: 'jobs',
+        healthCheck: pingJobQueue,
+        // The client that adds jobs, kept open for a moment after each one.
+        stop: async () => {
+          await jobs.backend.close?.();
+        },
+      },
+      { name: 'event-stream', beforeShutdown: () => eventStream.close() },
+    ],
+    onStart() {
+      // Fail at start, not on the first login or page, when a secret is
+      // missing.
+      auth.assertConfig();
+      assertCsrfConfig();
+    },
   });
 
   mount(

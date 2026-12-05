@@ -10,6 +10,15 @@ import express, { type Application } from 'express';
 import { BadRequest } from './errors.js';
 import { getLogger } from './logger.js';
 import { before, route } from './middleware.js';
+import {
+  type AppResource,
+  assertTimeout,
+  checkResources,
+  runHook,
+  runResourceHooks,
+  stopResource,
+} from './resources.js';
+import { withDeadline } from './utils.js';
 
 const logger = getLogger('http');
 
@@ -169,6 +178,13 @@ export interface ExpressServerOptions {
    * X-Forwarded-For, so clients can pick their own `req.ip`.
    */
   trustProxy?: boolean | number | string;
+  /**
+   * Started by `start()` in list order, before `onStart()`. At shutdown,
+   * stopped in the reverse order, after `onShutdown()`. See `AppResource`.
+   */
+  resources?: AppResource[];
+  /** Deadline for `healthCheck()` and the health checks of `resources`. Default 2000. */
+  healthCheckTimeoutMs?: number;
   onStart?(): Promise<void> | void;
   onShutdown?(): Promise<void> | void;
   beforeShutdown?(): Promise<void> | void;
@@ -204,6 +220,44 @@ export function createExpressServer(
     server,
     options.gracePeriodMs ?? config.GRACE_PERIOD_MS,
   );
+
+  const appResources = options.resources ?? [];
+  const healthCheckTimeoutMs = options.healthCheckTimeoutMs ?? 2000;
+  // Here, not when they are used: a bad value would fail every health check,
+  // or skip a stop().
+  assertTimeout('healthCheckTimeoutMs', healthCheckTimeoutMs);
+  for (const resource of appResources) {
+    if (resource.stopTimeoutMs != null) {
+      assertTimeout(
+        `stopTimeoutMs of ${resource.name}`,
+        resource.stopTimeoutMs,
+      );
+    }
+  }
+  // The resources start() has started, in start order.
+  const started: AppResource[] = [];
+  let starting: Promise<void> | undefined;
+
+  async function startResources() {
+    for (const resource of appResources) {
+      try {
+        await resource.start?.();
+      } catch (error) {
+        await stopResources();
+        throw error;
+      }
+      started.push(resource);
+    }
+  }
+
+  /** Stops the started resources, in reverse order. False if one failed. */
+  async function stopResources() {
+    let ok = true;
+    for (let resource = started.pop(); resource; resource = started.pop()) {
+      ok = (await stopResource(resource)) && ok;
+    }
+    return ok;
+  }
 
   const trustProxy = options.trustProxy ?? DEFAULT_TRUST_PROXY;
   app.set('trust proxy', trustProxy);
@@ -242,13 +296,19 @@ export function createExpressServer(
 
     try {
       logger.info(`app shutting down due to ${signal}`);
+      let ok = true;
+      // Stop order, so the last started is the first stopped.
+      const stopOrder = [...started].reverse();
       // Never listened: there is nothing to drain, and onShutdown could hang on
       // connections onStart is still waiting for.
       if (server.listening) {
         await delay(config.READINESS_PERIOD_MS + 1000);
-        await options.beforeShutdown?.();
+        // A hook that fails is logged, and the rest still run.
+        ok = await runHook('beforeShutdown', options.beforeShutdown);
+        ok = (await runResourceHooks(stopOrder, 'beforeShutdown')) && ok;
         const gracefully = await ctl.stop();
-        await options.onShutdown?.();
+        ok = (await runHook('onShutdown', options.onShutdown)) && ok;
+        ok = (await stopResources()) && ok;
         logger.info('app shut down', {
           duration: timer.getDuration(),
           gracefully,
@@ -258,9 +318,10 @@ export function createExpressServer(
           duration: timer.getDuration(),
         });
       }
-      await options.afterShutdown?.();
+      ok = (await runHook('afterShutdown', options.afterShutdown)) && ok;
+      ok = (await runResourceHooks(stopOrder, 'afterShutdown')) && ok;
       removeSignalHandlers();
-      process.exit(0);
+      process.exit(ok ? 0 : 1);
     } catch (error: any) {
       logger.error(error, 'error during shutdown', {
         duration: timer.getDuration(),
@@ -295,7 +356,14 @@ export function createExpressServer(
             throw new Error('The server is shutting down');
           }
 
-          const meta = await options.healthCheck?.(type);
+          const [meta] = await withDeadline(
+            () =>
+              Promise.all([
+                options.healthCheck?.(type),
+                checkResources(appResources, type),
+              ]),
+            healthCheckTimeoutMs,
+          );
           return { status: 'ok', type, meta, timestamp };
         } catch (error: any) {
           logger.error(error, 'Failed health check');
@@ -321,9 +389,14 @@ export function createExpressServer(
   enhanced.start = async function start() {
     const port = config.PORT;
 
-    // Before onStart(), so a signal during a slow onStart() still shuts down.
+    // Before the resources and onStart(), so a signal during a slow start
+    // still shuts down.
     const added = addSignalHandlers();
+    // Resources start once, also when start() is called again.
+    const first = starting == null;
     try {
+      starting ??= startResources();
+      await starting;
       await options.onStart?.();
       await ctl.start(port);
     } catch (error) {
@@ -331,6 +404,12 @@ export function createExpressServer(
       // removes them when it is done.
       if (added && !stopping) {
         removeSignalHandlers();
+      }
+      // Only the call that started the resources stops them: they may serve
+      // an app that an earlier start() got listening.
+      if (first) {
+        starting = undefined;
+        await stopResources();
       }
       throw error;
     }
