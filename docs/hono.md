@@ -23,7 +23,7 @@ The API is Express all the way through:
 - Apps mix in other Express middleware: `express.static`
   (`staticMiddleware`), `cookie-parser`, `helmet`, Vite's `connect`
   middleware, `express.raw()` for the Stripe webhook, and plain
-  `express.Router()`s from other packages.
+  `express.Router()`s.
 - `postgres-admin` and `sync-engine` return Express routers.
 - `@devmoods/sentry` uses `Sentry.expressIntegration()`, which hooks into
   Express' router to name spans and catch errors.
@@ -84,6 +84,8 @@ function fromExpress(handler, { mountPath = '' } = {}) {
     Object.setPrototypeOf(res, expressApp.response);
     req.params = c.req.param();
     // ... set req.baseUrl and cut mountPath off req.url ...
+    // (Short version: the spike also waits for 'close' and removes the
+    // listeners.)
     const result = await new Promise((resolve, reject) => {
       res.once('finish', () => resolve('sent'));
       handler(req, res, (err) => (err ? reject(err) : resolve('next')));
@@ -110,13 +112,15 @@ do not mix well:
 - Express routers from apps and other packages (`auth.createRouter()`,
   `postgres-admin`, `sync-engine`) still route inside themselves with
   Express' router.
-- `Sentry.expressIntegration()` would see no routes. We would have to move to
-  Sentry's Hono support, and that changes `@devmoods/sentry`.
+- `Sentry.expressIntegration()` is made for Express' router. With Hono doing
+  the routing, we expect it to lose the route names (not tested in the
+  spike). Then we must move to Sentry's Hono support, and that changes
+  `@devmoods/sentry`.
 
 ### 4. Speed
 
 `autocannon`, 50 connections, 5 s, 50 routes, `cookie-parser` + `helmet` +
-`express.json()` before a JSON route, on a laptop:
+`express.json()` before a JSON route, one run each on a laptop:
 
 | Setup                               | req/s  | p99  |
 | ----------------------------------- | ------ | ---- |
