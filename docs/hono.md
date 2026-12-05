@@ -102,10 +102,11 @@ settings), Express' path matching, URL rewriting for mounts, and Express'
 `next()` rules. That is Express, with Hono in the middle. And the two worlds
 do not mix well:
 
-- Hono middleware after the bridge (like `hono/compress` or
-  `hono/secure-headers`) never sees the response, since it went straight to
-  `res`.
-- `c.req.json()` fails after `express.json()` has read the body.
+- Hono middleware that changes the response (`c.res`) does nothing to a
+  response from the bridge, since it went straight to `res`. In the spike,
+  `secureHeaders()` set no headers on it, also when it was added first.
+- `c.req.json()` fails with "Body is unusable" after `express.json()` has
+  read the body.
 - Express routers from apps and other packages (`auth.createRouter()`,
   `postgres-admin`, `sync-engine`) still route inside themselves with
   Express' router.
