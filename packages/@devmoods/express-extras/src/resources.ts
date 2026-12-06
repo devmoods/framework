@@ -5,19 +5,22 @@ import { getLogger } from './logger.js';
 import { closeRedis, connectRedis, type RedisClient } from './redis.js';
 import { MAX_TIMEOUT_MS, withDeadline } from './utils.js';
 
-const logger = getLogger('http');
+// Not 'http': withResources() also runs outside a server, in manage commands.
+const logger = getLogger('resources');
 
 /**
  * Something the app opens at start and closes at shutdown, like a database
  * pool, a Redis client or a job worker. Give them to `impress({ resources })`
- * in the order they start. They stop in the reverse order.
+ * or `withResources()` in the order they start. They stop in the reverse
+ * order.
  */
 export interface AppResource {
   /** Used in logs. */
   name: string;
   /**
-   * Called by `app.start()`, in list order, before the app listens. When one
-   * fails, the ones that started are stopped again (reverse order).
+   * Called by `app.start()` (before the app listens) or `withResources()`
+   * (before `fn`), in list order. When one fails, the ones that started are
+   * stopped again (reverse order).
    */
   start?(): Promise<void> | void;
   /**
