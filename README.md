@@ -354,6 +354,25 @@ resources open, so tests can use them.
 (`closeRedis`). `resources.worker(worker)` starts and stops a job worker, with
 a 10 second deadline by default.
 
+Code that runs once and ends, like a management command, uses
+`withResources(list, fn)`: it starts the list, runs `fn`, and runs
+`beforeShutdown`, `stop` and `afterShutdown` after it, also when `fn` throws.
+`cli.wrap(action, { resources })` does the same for one command:
+
+```typescript
+registerManagementCommand((command, cli) => {
+  // Connects to Redis only for this command, and closes it after.
+  command('seed').action(
+    cli.wrap(() => seed(), { resources: [resources.redis(redis)] }),
+  );
+});
+
+// Ends the pools when the command is done, also when it fails.
+await withResources([resources.postgres(postgres)], () =>
+  runManagementCommands(),
+);
+```
+
 **Migration:** `healthCheck()` now has a deadline too (`healthCheckTimeoutMs`,
 default 2 seconds). Before, it had none.
 

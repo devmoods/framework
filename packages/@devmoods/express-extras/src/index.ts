@@ -31,7 +31,7 @@ export * from './manage.js';
 export * from './middleware.js';
 export * from './rate-limit.js';
 export * from './redis.js';
-export { resources, type AppResource } from './resources.js';
+export { resources, withResources, type AppResource } from './resources.js';
 export * from './redis-jobs.js';
 export * from './postgres-jobs.js';
 export * from './router.js';

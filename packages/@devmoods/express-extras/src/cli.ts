@@ -5,6 +5,8 @@ import { type WriteStream } from 'node:tty';
 import { startTimer } from '@devmoods/observability';
 import chalk from 'chalk';
 
+import { type AppResource, withResources } from './resources.js';
+
 export interface CLIOptions {
   printStackTraces?: boolean;
 }
@@ -39,11 +41,19 @@ export class CLI {
     });
   }
 
-  wrap(action: (...args: any[]) => void | Promise<void>) {
+  /**
+   * Makes a command action that prints how it went, and sets the exit code
+   * to 1 when it fails. `resources` are started before the action, and shut
+   * down after it, also when it fails. See `withResources()`.
+   */
+  wrap(
+    action: (...args: any[]) => void | Promise<void>,
+    { resources = [] }: { resources?: AppResource[] } = {},
+  ) {
     return async (...args: any[]) => {
       const timer = startTimer();
       try {
-        await action(...args);
+        await withResources(resources, () => action(...args));
         this.greenLine(
           `Command succeeded in ${timer.getDuration().toFixed(4)}s`,
           stderr,

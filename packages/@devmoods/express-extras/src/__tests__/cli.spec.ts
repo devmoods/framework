@@ -37,3 +37,33 @@ test('CLI.wrap', async () => {
     process.exitCode = exitCode;
   }
 });
+
+test('CLI.wrap({ resources }) shuts them down, also when the action fails', async () => {
+  const cli = new CLI();
+  const exitCode = process.exitCode;
+  const events: string[] = [];
+  const resource = {
+    name: 'redis',
+    start: () => void events.push('start'),
+    stop: () => void events.push('stop'),
+  };
+
+  try {
+    await cli.wrap((arg: string) => void events.push(`action ${arg}`), {
+      resources: [resource],
+    })('x');
+    expect(process.exitCode).toBe(exitCode);
+
+    await cli.wrap(
+      () => {
+        throw new Error('test');
+      },
+      { resources: [resource] },
+    )();
+    expect(process.exitCode).toBe(1);
+
+    expect(events).toEqual(['start', 'action x', 'stop', 'start', 'stop']);
+  } finally {
+    process.exitCode = exitCode;
+  }
+});
