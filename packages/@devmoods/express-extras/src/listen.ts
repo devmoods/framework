@@ -12,6 +12,7 @@ import { getLogger } from './logger.js';
 import { before, route } from './middleware.js';
 import {
   type AppResource,
+  assertResources,
   assertTimeout,
   checkResources,
   runHook,
@@ -226,14 +227,7 @@ export function createExpressServer(
   // Here, not when they are used: a bad value would fail every health check,
   // or skip a stop().
   assertTimeout('healthCheckTimeoutMs', healthCheckTimeoutMs);
-  for (const resource of appResources) {
-    if (resource.stopTimeoutMs != null) {
-      assertTimeout(
-        `stopTimeoutMs of ${resource.name}`,
-        resource.stopTimeoutMs,
-      );
-    }
-  }
+  assertResources(appResources);
   // The resources start() has started, in start order.
   const started: AppResource[] = [];
   let starting: Promise<void> | undefined;

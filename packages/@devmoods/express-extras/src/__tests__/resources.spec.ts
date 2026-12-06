@@ -2,7 +2,7 @@ import { TimeoutError } from '@devmoods/fetch';
 
 import { impress } from '../listen.js';
 import { type RedisClient } from '../redis.js';
-import { type AppResource, resources } from '../resources.js';
+import { type AppResource, resources, withResources } from '../resources.js';
 import { createTestClient } from '../vitest/testClient.js';
 
 async function terminate(app: ReturnType<typeof impress>) {
@@ -414,5 +414,111 @@ describe('resources', () => {
     expect(resources.worker(worker, { stopTimeoutMs: 5 }).stopTimeoutMs).toBe(
       5,
     );
+  });
+});
+
+describe('withResources()', () => {
+  test('starts in order, runs fn, and shuts down in reverse', async () => {
+    const events: string[] = [];
+    const result = await withResources(
+      [recorder(events, 'a'), { name: 'b' }, recorder(events, 'c')],
+      async () => {
+        events.push('fn');
+        return 42;
+      },
+    );
+
+    expect(result).toBe(42);
+    expect(events).toEqual([
+      'start a',
+      'start c',
+      'fn',
+      'beforeShutdown c',
+      'beforeShutdown a',
+      'stop c',
+      'stop a',
+      'afterShutdown c',
+      'afterShutdown a',
+    ]);
+  });
+
+  test('shuts down when fn throws, and throws the error of fn', async () => {
+    const events: string[] = [];
+    const error = new Error('fn failed');
+    await expect(
+      withResources(
+        [
+          recorder(events, 'a', {
+            stop: () => Promise.reject(new Error('stop failed')),
+          }),
+        ],
+        () => {
+          throw error;
+        },
+      ),
+    ).rejects.toBe(error);
+
+    expect(events).toEqual(['start a', 'beforeShutdown a', 'afterShutdown a']);
+  });
+
+  test('a failed start stops the ones that started, and fn does not run', async () => {
+    const events: string[] = [];
+    const fn = vi.fn();
+    const error = new Error('no connection');
+    await expect(
+      withResources(
+        [
+          recorder(events, 'a'),
+          recorder(events, 'b', { start: () => Promise.reject(error) }),
+          recorder(events, 'c'),
+        ],
+        fn,
+      ),
+    ).rejects.toBe(error);
+
+    expect(fn).not.toHaveBeenCalled();
+    expect(events).toEqual(['start a', 'stop a']);
+  });
+
+  test('runs all shutdown steps when some fail, then names the ones that failed', async () => {
+    const events: string[] = [];
+    const destroy = vi.fn();
+    await expect(
+      withResources(
+        [
+          recorder(events, 'a', {
+            afterShutdown: () => Promise.reject(new Error('flush failed')),
+          }),
+          recorder(events, 'b', {
+            beforeShutdown: () => Promise.reject(new Error('close failed')),
+            stop: () => Promise.reject(new Error('stop failed')),
+            destroy,
+          }),
+          recorder(events, 'c'),
+        ],
+        () => 'ok',
+      ),
+    ).rejects.toThrow('Shutdown of b, a failed, see the log');
+
+    expect(destroy).toHaveBeenCalledOnce();
+    expect(events).toEqual([
+      'start a',
+      'start b',
+      'start c',
+      'beforeShutdown c',
+      'beforeShutdown a',
+      'stop c',
+      'stop a',
+      'afterShutdown c',
+      'afterShutdown b',
+    ]);
+  });
+
+  test('throws on a bad stopTimeoutMs before anything starts', async () => {
+    const start = vi.fn();
+    await expect(
+      withResources([{ name: 'a', start, stopTimeoutMs: -1 }], () => {}),
+    ).rejects.toThrow('stopTimeoutMs of a must be from 0');
+    expect(start).not.toHaveBeenCalled();
   });
 });

@@ -1,7 +1,9 @@
 import {
   registerDefaultCommands,
   registerManagementCommand,
+  resources,
   runManagementCommands,
+  withResources,
 } from '@devmoods/express-extras';
 
 import { sendReminders } from './api/bookings.js';
@@ -57,5 +59,7 @@ registerManagementCommand((command, cli) => {
     );
 });
 
-await runManagementCommands();
-await postgres.end();
+// Ends the pools when the command is done, also when it fails.
+await withResources([resources.postgres(postgres)], () =>
+  runManagementCommands(),
+);

@@ -5,19 +5,22 @@ import { getLogger } from './logger.js';
 import { closeRedis, connectRedis, type RedisClient } from './redis.js';
 import { MAX_TIMEOUT_MS, withDeadline } from './utils.js';
 
-const logger = getLogger('http');
+// Not 'http': withResources() also runs outside a server, in manage commands.
+const logger = getLogger('resources');
 
 /**
  * Something the app opens at start and closes at shutdown, like a database
  * pool, a Redis client or a job worker. Give them to `impress({ resources })`
- * in the order they start. They stop in the reverse order.
+ * or `withResources()` in the order they start. They stop in the reverse
+ * order.
  */
 export interface AppResource {
   /** Used in logs. */
   name: string;
   /**
-   * Called by `app.start()`, in list order, before the app listens. When one
-   * fails, the ones that started are stopped again (reverse order).
+   * Called by `app.start()` (before the app listens) or `withResources()`
+   * (before `fn`), in list order. When one fails, the ones that started are
+   * stopped again (reverse order).
    */
   start?(): Promise<void> | void;
   /**
@@ -94,6 +97,84 @@ function worker(
 }
 
 export const resources = { postgres, redis, worker };
+
+/**
+ * Starts `list` in order, runs `fn`, and shuts them down again, also when `fn`
+ * throws: `beforeShutdown`, `stop` (reverse order), `afterShutdown`. For code
+ * that runs once and ends, like a management command. A resource that fails
+ * to start stops the ones that started, and `fn` does not run.
+ *
+ * Throws the error of `fn`. When `fn` went well but a resource did not shut
+ * down cleanly, throws an error that names it (the cause is logged).
+ */
+export async function withResources<T>(
+  list: AppResource[],
+  fn: () => Promise<T> | T,
+): Promise<T> {
+  assertResources(list);
+  const started: AppResource[] = [];
+  let result: T;
+  try {
+    for (const resource of list) {
+      await resource.start?.();
+      started.push(resource);
+    }
+  } catch (error) {
+    // Like a failed app.start(): only stop() runs.
+    await shutDown(started, ['stop']);
+    throw error;
+  }
+  try {
+    result = await fn();
+  } catch (error) {
+    await shutDown(started);
+    throw error;
+  }
+  const failed = await shutDown(started);
+  if (failed.length > 0) {
+    throw new Error(`Shutdown of ${failed.join(', ')} failed, see the log`);
+  }
+  return result;
+}
+
+/** Runs `hooks` of `started`, last first. Returns the names that failed. */
+async function shutDown(
+  started: AppResource[],
+  hooks: ('beforeShutdown' | 'stop' | 'afterShutdown')[] = [
+    'beforeShutdown',
+    'stop',
+    'afterShutdown',
+  ],
+) {
+  const failed = new Set<string>();
+  const stopOrder = [...started].reverse();
+  for (const hook of hooks) {
+    for (const resource of stopOrder) {
+      const ok =
+        hook === 'stop'
+          ? await stopResource(resource)
+          : await runHook(`${hook} of ${resource.name}`, () =>
+              resource[hook]?.(),
+            );
+      if (!ok) {
+        failed.add(resource.name);
+      }
+    }
+  }
+  return [...failed];
+}
+
+/** Checks the options of the resources, so a bad value fails early. */
+export function assertResources(list: AppResource[]) {
+  for (const resource of list) {
+    if (resource.stopTimeoutMs != null) {
+      assertTimeout(
+        `stopTimeoutMs of ${resource.name}`,
+        resource.stopTimeoutMs,
+      );
+    }
+  }
+}
 
 export function assertTimeout(name: string, ms: number) {
   if (!(ms >= 0 && ms <= MAX_TIMEOUT_MS)) {

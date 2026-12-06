@@ -1,7 +1,9 @@
 import {
   registerDefaultCommands,
   registerManagementCommand,
+  resources,
   runManagementCommands,
+  withResources,
   sql,
 } from '@devmoods/express-extras';
 
@@ -16,12 +18,8 @@ registerManagementCommand((command, cli) => {
   command('seed')
     .description('Add a demo trip for ola@example.com and kari@example.com')
     .action(
-      cli.wrap(async () => {
-        // The sync engine tells the devices about the changes
-        await redis.connect();
-        await seed();
-        await redis.close();
-      }),
+      // The sync engine tells the devices about the changes
+      cli.wrap(() => seed(), { resources: [resources.redis(redis)] }),
     );
 });
 
@@ -51,5 +49,7 @@ registerManagementCommand((command, cli) => {
     );
 });
 
-await runManagementCommands();
-await postgres.end();
+// Ends the pools when the command is done, also when it fails.
+await withResources([resources.postgres(postgres)], () =>
+  runManagementCommands(),
+);
