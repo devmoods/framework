@@ -237,6 +237,54 @@ describe.each(['redis', 'memory'])('end sessions (%s storage)', (kind) => {
     await expect(session.client.get('/auth/me')).resolves.toMatchResponse(200);
   });
 
+  test('the session and the session epoch are read at the same time', async () => {
+    const { auth, app } = await setup();
+    const [user] = users;
+    const { token } = await auth.createSession(user);
+
+    let reading = 0;
+    let mostAtOnce = 0;
+    const get = tokenStorage.get.bind(tokenStorage);
+    vi.spyOn(tokenStorage, 'get').mockImplementation(async (key) => {
+      reading++;
+      mostAtOnce = Math.max(mostAtOnce, reading);
+      try {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        return await get(key);
+      } finally {
+        reading--;
+      }
+    });
+
+    const client = await createTestClient(app);
+    await expect(
+      client.get('/auth/me', bearer(token)),
+    ).resolves.toMatchResponse(200, { id: user.id });
+    expect(mostAtOnce).toBe(2);
+  });
+
+  test('a failed session epoch read does not hide a missing session', async () => {
+    const { app } = await setup();
+    const [user] = users;
+    const { token } = await createAccessToken({ uid: user.id, sid: 'gone' });
+
+    const get = tokenStorage.get.bind(tokenStorage);
+    vi.spyOn(tokenStorage, 'get').mockImplementation(async (key) => {
+      if (key.startsWith('session-epoch:')) {
+        throw new Error('storage is down');
+      }
+      return get(key);
+    });
+
+    const client = await createTestClient(app);
+    await expect(
+      client.get('/auth/me', bearer(token)),
+    ).resolves.toMatchResponse(401);
+    await expect(
+      client.get('/auth/me', bearer('not-a-token')),
+    ).resolves.toMatchResponse(401);
+  });
+
   test('endSessionsOnPasswordChange: false keeps the sessions', async () => {
     const { login, changePassword } = await setup(false);
     const [user] = users;
