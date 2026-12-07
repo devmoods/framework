@@ -264,17 +264,25 @@ describe.each(['redis', 'memory'])('end sessions (%s storage)', (kind) => {
   });
 
   test('a failed session epoch read does not hide a missing session', async () => {
-    const { app } = await setup();
+    const { auth, app } = await setup();
     const [user] = users;
     const { token } = await createAccessToken({ uid: user.id, sid: 'gone' });
+    const { token: liveToken } = await auth.createSession(user);
 
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+    onTestFinished(() => {
+      process.off('unhandledRejection', unhandled);
+    });
+
+    // Not vi.spyOn(): it handles the promises it returns.
     const get = tokenStorage.get.bind(tokenStorage);
-    vi.spyOn(tokenStorage, 'get').mockImplementation(async (key) => {
+    tokenStorage.get = async (key) => {
       if (key.startsWith('session-epoch:')) {
         throw new Error('storage is down');
       }
       return get(key);
-    });
+    };
 
     const client = await createTestClient(app);
     await expect(
@@ -283,6 +291,14 @@ describe.each(['redis', 'memory'])('end sessions (%s storage)', (kind) => {
     await expect(
       client.get('/auth/me', bearer('not-a-token')),
     ).resolves.toMatchResponse(401);
+    // With a live session the failed read is an error, as it was before
+    await expect(
+      client.get('/auth/me', bearer(liveToken)),
+    ).resolves.toMatchResponse(500);
+
+    // Node reports unhandled rejections after the microtasks have run
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(unhandled).not.toHaveBeenCalled();
   });
 
   test('endSessionsOnPasswordChange: false keeps the sessions', async () => {
