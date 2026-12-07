@@ -127,7 +127,8 @@ export const oxlintConfig = defineOxlintConfig({
     '@typescript-eslint/triple-slash-reference': 'error',
     '@typescript-eslint/no-deprecated': 'error',
 
-    // Promises: a rejection nobody handles crashes the process or is lost.
+    // Promises: a rejection nobody handles crashes the process or is lost,
+    // and an async assertion without await can fail after the test passed.
     '@typescript-eslint/no-floating-promises': 'error',
     // `if (promise)` is always true. Async callbacks where void is expected
     // are common and fine with Express 5 and React, so they are allowed.
