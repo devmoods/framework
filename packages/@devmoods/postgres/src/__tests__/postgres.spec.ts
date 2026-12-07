@@ -219,7 +219,7 @@ test('postgres onError', async () => {
   expect(onError).toHaveBeenCalledWith(error, pool);
 });
 
-test('postgres.transaction', async () => {
+test('postgres.transaction rolls back when the callback throws', async () => {
   await using handle = await createTestPostgres();
   const { postgres } = handle;
 
@@ -413,7 +413,7 @@ test('postgres.insert', async () => {
   await expect(insert()).rejects.toThrow(IntegrityError);
 });
 
-test('postgres.transaction', async () => {
+test('postgres.transaction commits, and nests with savepoints', async () => {
   await using handle = await createTestPostgres();
   const { postgres } = handle;
 

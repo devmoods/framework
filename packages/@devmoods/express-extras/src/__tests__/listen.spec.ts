@@ -322,7 +322,10 @@ describe('signal handlers', () => {
     const server = createExpressServer(express(), {
       afterShutdown,
       async onStart() {
-        const onSignal = process.listeners('SIGTERM').at(-1)!;
+        // Typed as returning void, but the listener is async.
+        const onSignal = process.listeners('SIGTERM').at(-1)! as (
+          signal: string,
+        ) => Promise<void>;
         await onSignal('SIGTERM');
         throw new Error('onStart failed');
       },

@@ -35,7 +35,7 @@ export function PlanPage() {
   // Also the days outside of the trip, e.g. when the dates are moved
   const days = [
     ...new Set([...tripDays, ...plans.map((plan) => plan.day)]),
-  ].sort();
+  ].sort((a, b) => a.localeCompare(b));
 
   const add = (day: string) =>
     setEditing({ day, time: null, title: '', note: '' });

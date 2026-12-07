@@ -42,7 +42,7 @@ export const oxlintConfig = defineOxlintConfig({
   options: {
     typeAware: true,
   },
-  plugins: ['typescript', 'jsx-a11y', 'react'],
+  plugins: ['typescript', 'jsx-a11y', 'react', 'oxc', 'unicorn', 'promise'],
   categories: {
     correctness: 'off',
   },
@@ -126,6 +126,80 @@ export const oxlintConfig = defineOxlintConfig({
     '@typescript-eslint/prefer-namespace-keyword': 'error',
     '@typescript-eslint/triple-slash-reference': 'error',
     '@typescript-eslint/no-deprecated': 'error',
+
+    // Promises: a rejection nobody handles crashes the process or is lost.
+    '@typescript-eslint/no-floating-promises': 'error',
+    // `if (promise)` is always true. Async callbacks where void is expected
+    // are common and fine with Express 5 and React, so they are allowed.
+    '@typescript-eslint/no-misused-promises': [
+      'error',
+      { checksVoidReturn: false },
+    ],
+    '@typescript-eslint/await-thenable': 'error',
+    // `return promise` in a try block skips the catch and finally.
+    '@typescript-eslint/return-await': [
+      'error',
+      'error-handling-correctness-only',
+    ],
+    'promise/no-multiple-resolved': 'error',
+    'promise/no-new-statics': 'error',
+    'promise/no-return-in-finally': 'error',
+    'promise/valid-params': 'error',
+    'unicorn/no-await-in-promise-methods': 'error',
+
+    // A new member of a union must be handled in every switch over it.
+    '@typescript-eslint/switch-exhaustiveness-check': 'error',
+    // [10, 9].sort() gives [10, 9]
+    '@typescript-eslint/require-array-sort-compare': [
+      'error',
+      { ignoreStringArrays: true },
+    ],
+    '@typescript-eslint/no-for-in-array': 'error',
+    '@typescript-eslint/no-array-delete': 'error',
+    '@typescript-eslint/no-misused-spread': 'error',
+    '@typescript-eslint/no-unsafe-unary-minus': 'error',
+    '@typescript-eslint/no-implied-eval': 'error',
+    'no-eval': 'error',
+    'array-callback-return': 'error',
+    'no-constructor-return': 'error',
+    'no-self-compare': 'error',
+    'no-template-curly-in-string': 'error',
+    'no-unassigned-vars': 'error',
+    'no-unreachable': 'error',
+    // Keep the original error as `cause` when throwing a new one in a catch.
+    'preserve-caught-error': 'error',
+    'oxc/bad-comparison-sequence': 'error',
+    'oxc/bad-min-max-func': 'error',
+    'oxc/bad-object-literal-comparison': 'error',
+    'oxc/bad-replace-all-arg': 'error',
+    'oxc/const-comparisons': 'error',
+    'oxc/double-comparisons': 'error',
+    'oxc/missing-throw': 'error',
+    'oxc/number-arg-out-of-range': 'error',
+    'oxc/uninvoked-array-callback': 'error',
+    // Spreading into an accumulator in a loop or reduce is O(n²).
+    'oxc/no-accumulating-spread': 'error',
+    'unicorn/no-accessor-recursion': 'error',
+    'unicorn/no-invalid-fetch-options': 'error',
+    'unicorn/no-invalid-remove-event-listener': 'error',
+
+    'react/checked-requires-onchange-or-readonly': 'error',
+    'react/iframe-missing-sandbox': 'error',
+    'react/jsx-key': 'error',
+    'react/jsx-no-comment-textnodes': 'error',
+    // A new object every render re-renders every consumer.
+    'react/jsx-no-constructed-context-values': 'error',
+    'react/jsx-no-duplicate-props': 'error',
+    'react/jsx-no-script-url': 'error',
+    'react/jsx-no-target-blank': 'error',
+    'react/no-array-index-key': 'error',
+    'react/no-children-prop': 'error',
+    'react/no-danger-with-children': 'error',
+    'react/no-unknown-property': 'error',
+    // A component defined in another loses its state on every render.
+    'react/no-unstable-nested-components': 'error',
+    'react/void-dom-elements-no-children': 'error',
+
     'jsx-a11y/alt-text': 'error',
     'jsx-a11y/anchor-has-content': 'error',
     'jsx-a11y/anchor-is-valid': 'error',
@@ -265,9 +339,13 @@ export const oxlintConfig = defineOxlintConfig({
     {
       files: ['**/*.{spec,test}.{js,jsx,mjs,ts,tsx,mts}'],
       rules: {
-        // An async assertion without await can fail after the test has passed.
-        '@typescript-eslint/no-floating-promises': 'error',
+        // A test.only left in skips all the other tests.
+        'vitest/no-focused-tests': 'error',
+        // Two tests with one name: a failure can point to the wrong one.
+        'vitest/no-identical-title': 'error',
+        'vitest/valid-describe-callback': 'error',
       },
+      plugins: ['vitest'],
     },
     {
       files: ['**/*.config.{js,ts,mjs,mts}', '**/*.stories.{js,jsx,ts,tsx}'],

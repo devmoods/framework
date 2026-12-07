@@ -20,10 +20,11 @@ test('defineViteConfig uses absolute asset paths unless base is given', () => {
 test('defineViteConfig loads sonda only when analyzing', async () => {
   expect(defineViteConfig({}).plugins).toContain(false);
 
-  const plugins = await Promise.all(
-    defineViteConfig({ analyze: true }).plugins ?? [],
-  );
-  expect(plugins.flat()).toContainEqual(
+  const { plugins = [] } = defineViteConfig({ analyze: true });
+  // A PluginOption can be a promise, but tsgolint does not see it.
+  // oxlint-disable-next-line typescript/await-thenable
+  const resolved = await Promise.all(plugins);
+  expect(resolved.flat()).toContainEqual(
     expect.objectContaining({ name: 'sonda/vite' }),
   );
 });

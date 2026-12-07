@@ -31,11 +31,23 @@ export default defineConfig({ ...oxlintConfig });
 The shared lint config ignores generated `api-gen` output by default.
 
 Linting is type-aware (`options.typeAware`), so rules that need type
-information run too: using anything marked `@deprecated` is an error
-(`typescript/no-deprecated`), and so is a promise without `await` in
-`*.spec.*` and `*.test.*` files (`typescript/no-floating-promises`). It runs
-`tsgolint` from `oxlint-tsgolint`, which pnpm installs as a peer dependency, and
-it needs a `tsconfig.json`.
+information run too. For example, these are errors:
+
+- using anything marked `@deprecated` (`typescript/no-deprecated`)
+- a promise that is not awaited, returned or marked with `void`
+  (`typescript/no-floating-promises`)
+- `return promise` in a `try` block, where the `catch` never sees the
+  rejection (`typescript/return-await`)
+- a `switch` over a union that misses a member
+  (`typescript/switch-exhaustiveness-check`)
+- `sort()` of numbers without a compare function
+  (`typescript/require-array-sort-compare`)
+
+It runs `tsgolint` from `oxlint-tsgolint`, which pnpm installs as a peer
+dependency, and it needs a `tsconfig.json`.
+
+In `*.spec.*` and `*.test.*` files, `test.only` and two tests with the same
+name are errors too.
 
 oxlint only accepts `options.typeAware` in the root config. In a monorepo that
 lints from the root and also has configs in its packages, lint from the root
