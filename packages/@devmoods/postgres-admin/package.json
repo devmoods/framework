@@ -1,6 +1,6 @@
 {
   "name": "@devmoods/postgres-admin",
-  "version": "0.23.0",
+  "version": "0.24.0",
   "repository": {
     "type": "git",
     "url": "https://github.com/devmoods/express-extras.git",
