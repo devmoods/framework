@@ -249,7 +249,6 @@ describe.each(['redis', 'memory'])('end sessions (%s storage)', (kind) => {
       reading++;
       mostAtOnce = Math.max(mostAtOnce, reading);
       try {
-        await new Promise((resolve) => setTimeout(resolve, 5));
         return await get(key);
       } finally {
         reading--;
@@ -276,8 +275,10 @@ describe.each(['redis', 'memory'])('end sessions (%s storage)', (kind) => {
     });
 
     // Not vi.spyOn(): it handles the promises it returns.
+    const keys: string[] = [];
     const get = tokenStorage.get.bind(tokenStorage);
     tokenStorage.get = async (key) => {
+      keys.push(key);
       if (key.startsWith('session-epoch:')) {
         throw new Error('storage is down');
       }
@@ -291,6 +292,8 @@ describe.each(['redis', 'memory'])('end sessions (%s storage)', (kind) => {
     await expect(
       client.get('/auth/me', bearer('not-a-token')),
     ).resolves.toMatchResponse(401);
+    // A token that does not decode can not be valid, so no epoch is read
+    expect(keys).not.toContain('session-epoch:undefined');
     // With a live session the failed read is an error, as it was before
     await expect(
       client.get('/auth/me', bearer(liveToken)),

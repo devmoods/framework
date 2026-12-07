@@ -409,7 +409,13 @@ export function createAuth<UserModel extends AnyUser>({
         // Read the session epoch at the same time as the session, to save a
         // round trip to the storage. It is only used after the token is
         // verified, and then this is the verified uid.
-        const sessionEpochRead = getSessionEpoch(getUnverifiedUserId(token));
+        // A token that does not decode can not be verified either, so it
+        // gets no read.
+        const unverifiedUserId = getUnverifiedUserId(token);
+        const sessionEpochRead =
+          unverifiedUserId === undefined
+            ? Promise.resolve(undefined)
+            : getSessionEpoch(unverifiedUserId);
         // Not used when the session is gone, so do not let it go unhandled
         sessionEpochRead.catch(() => {});
 
