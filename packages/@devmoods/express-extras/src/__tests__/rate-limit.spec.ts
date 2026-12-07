@@ -120,7 +120,7 @@ test.each([false, true])(
     expect(
       accepted
         .map(({ headers }) => Number(headers['X-RateLimit-Remaining']))
-        .sort(),
+        .sort((a, b) => a - b),
     ).toEqual(warm ? [0, 1, 2] : [0, 1, 2, 3]);
     expect(await redis.get(redisKey(namespace))).toBe('4');
     expect(await redis.pTTL(redisKey(namespace))).toBeGreaterThan(0);

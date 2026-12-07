@@ -43,7 +43,7 @@ export function RowEditorModal({ table }: RowEditorModalProps) {
     const data = prepareRowValues(table, values, pk == null);
 
     await mutation.mutateAsync({ pk, data });
-    navigate('..', { replace: true });
+    void navigate('..', { replace: true });
   };
 
   const recordLabel = tableConfig[table.tableId]?.recordLabel;

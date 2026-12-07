@@ -140,7 +140,9 @@ test('only one of two bookings at the same time gets the cabin', async () => {
     ),
   );
 
-  expect(responses.map(({ status }) => status).sort()).toEqual([201, 409]);
+  expect(responses.map(({ status }) => status).sort((a, b) => a - b)).toEqual([
+    201, 409,
+  ]);
 });
 
 test(

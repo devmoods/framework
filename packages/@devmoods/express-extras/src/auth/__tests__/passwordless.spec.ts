@@ -278,7 +278,7 @@ test('auth/passwordless concurrent logins with the same credential succeed once'
         }),
       ),
     );
-    expect(responses.map((r) => r.status).sort()).toEqual([
+    expect(responses.map((r) => r.status).sort((a, b) => a - b)).toEqual([
       201, 401, 401, 401, 401,
     ]);
   }

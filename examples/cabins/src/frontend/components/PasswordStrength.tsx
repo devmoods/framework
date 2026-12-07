@@ -10,7 +10,7 @@ export function usePasswordStrength(password: string) {
 
   useEffect(() => {
     let isCurrent = true;
-    zxcvbn
+    void zxcvbn
       .checkAsync(deferredPassword)
       .then((response) => isCurrent && setResult(response));
     return () => {

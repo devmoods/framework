@@ -104,7 +104,7 @@ export function useUpdateTableRowMutation(tableId: string) {
       return updateTableRow(tableId, pk, data);
     },
     onSuccess: (_, variables) => {
-      queryClient.invalidateQueries({ queryKey: ['tables', tableId] });
+      void queryClient.invalidateQueries({ queryKey: ['tables', tableId] });
       if (variables.pk == null) {
         updateCachedRowCount(queryClient, tableId, 1);
       }
@@ -125,7 +125,7 @@ export function useDeleteTableRowMutation(tableId: string) {
   return useMutation({
     mutationFn: (pk: string | number) => deleteTableRow(tableId, pk),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['tables', tableId] });
+      void queryClient.invalidateQueries({ queryKey: ['tables', tableId] });
       updateCachedRowCount(queryClient, tableId, -1);
     },
     onError: () => {
