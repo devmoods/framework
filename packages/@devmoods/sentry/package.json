@@ -29,9 +29,9 @@
   "dependencies": {
     "@devmoods/config": "workspace:*",
     "@devmoods/observability": "workspace:*",
-    "@sentry/node": "^11.18.0",
-    "@sentry/node-native": "^11.18.0",
-    "@sentry/profiling-node": "^11.18.0",
+    "@sentry/node": "^11.23.0",
+    "@sentry/node-native": "^11.23.0",
+    "@sentry/profiling-node": "^11.23.0",
     "express": "^5.3.0"
   },
   "peerDependencies": {

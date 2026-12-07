@@ -7,8 +7,8 @@ import {
   ToastProvider,
   createTheme,
 } from '@devmoods/ui';
-import { FormConfigProvider } from '@devmoods/ui/forms';
-import { widgets as defaultWidgets } from '@devmoods/ui/forms/widgets';
+import { FormConfigProvider } from '@devmoods/forms';
+import { widgets as defaultWidgets } from '@devmoods/forms-ui';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode } from 'react';
 

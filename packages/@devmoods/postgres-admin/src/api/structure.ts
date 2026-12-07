@@ -111,11 +111,11 @@ function toJsonSchemaProperty(
       description,
     };
   }
-  const $bitiforms: Record<string, unknown> = {};
+  const xForm: Record<string, unknown> = {};
   if (column.isForeignKey) {
     const foreignKey = column.foreignKeys.at(0);
-    $bitiforms.widget = 'ForeignKeyWidget';
-    $bitiforms.widgetProps = {
+    xForm.widget = 'ForeignKeyWidget';
+    xForm.widgetProps = {
       foreignTable: foreignKey
         ? tableId(foreignKey.referencedTable)
         : undefined,
@@ -129,7 +129,7 @@ function toJsonSchemaProperty(
     title: column.name,
     ...(defaultValue === undefined ? {} : { default: defaultValue }),
     description,
-    $bitiforms,
+    'x-form': xForm,
   };
 }
 

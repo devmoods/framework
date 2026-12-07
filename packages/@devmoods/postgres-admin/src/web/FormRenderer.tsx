@@ -3,8 +3,8 @@ import {
   Field,
   type FormBaseSchema,
   type FormRendererProps,
-} from '@devmoods/ui/forms';
-import { SubmissionErrors } from '@devmoods/ui/forms/widgets';
+} from '@devmoods/forms';
+import { SubmissionErrors } from '@devmoods/forms-ui';
 import { type SubmitEventHandler } from 'react';
 
 export function FormRenderer<T extends FormBaseSchema>({

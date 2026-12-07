@@ -5,7 +5,7 @@ import {
   type FormBaseSchema,
   type SchemaValueType,
   type SubmitHandler,
-} from '@devmoods/ui/forms';
+} from '@devmoods/forms';
 import { useNavigate, useParams } from 'react-router';
 
 import { FormRenderer } from './FormRenderer.js';

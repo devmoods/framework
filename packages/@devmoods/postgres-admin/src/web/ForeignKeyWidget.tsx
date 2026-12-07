@@ -1,5 +1,5 @@
 import { Select } from '@devmoods/ui';
-import { type FieldProps, type PrimitiveSchema } from '@devmoods/ui/forms';
+import { type FieldProps, type PrimitiveSchema } from '@devmoods/forms';
 
 import { formatRecordLabel } from './labels.js';
 import { useForeignKeyOptions } from './queries.js';
@@ -23,7 +23,7 @@ const guessLabel = (o: UnknownTableRow) => {
 };
 
 export function ForeignKeyWidget(props: ForeignKeyWidgetProps) {
-  const widgetProps = props.schema.$bitiforms?.widgetProps;
+  const widgetProps = props.schema['x-form']?.widgetProps;
   const { foreignTable, foreignColumn } = widgetProps || {};
   const nullable = widgetProps?.nullable === true;
   const stringValue = (props.value ?? '').toString();

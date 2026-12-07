@@ -284,13 +284,11 @@ export class RedisJobBackend implements JobBackend {
         await answer(this.finish(raw, job.queue, next, failed));
       } catch (error) {
         // Also a command timeout from `createRedis({ commandTimeoutMs })`.
-        if (
-          !(
-            error instanceof NoAnswerError ||
-            error instanceof TimeoutError ||
-            error instanceof TimeoutReadError
-          )
-        ) {
+        if (!(
+          error instanceof NoAnswerError ||
+          error instanceof TimeoutError ||
+          error instanceof TimeoutReadError
+        )) {
           throw error;
         }
         // Do not throw: a job that is done must not be retried as failed. It is

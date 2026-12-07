@@ -5,7 +5,7 @@ import {
   SubmissionError,
   type SchemaValueType,
   type SubmitHandler,
-} from '@devmoods/ui/forms';
+} from '@devmoods/forms';
 import { useCallback, useMemo } from 'react';
 import isDeepEqual from 'react-fast-compare';
 import { useNavigate } from 'react-router';
@@ -76,7 +76,7 @@ export function TableConfigEditor({
                         type: 'string',
                         title: 'Display type',
                         enum: [''].concat(Array.from(displayTypes)),
-                        $bitiforms: {
+                        'x-form': {
                           widget: 'SelectWidget',
                         },
                       },
