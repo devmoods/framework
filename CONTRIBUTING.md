@@ -8,7 +8,10 @@ private and are not released.
    the packages to release, like `express-extras` or
    `config:patch express-extras`. A package without `:patch`, `:minor` or
    `:major` gets the bump you pick in `bump`. From 0.x, `major` goes to
-   1.0.0.
+   1.0.0. `changed` (or `changed:patch`) adds every package with commits in
+   its folder since its last tag, like `changed express-extras:minor`. A
+   package you name keeps its own bump. A commit that only changes tests or
+   dev dependencies counts too, so check the list in the PR.
 2. It opens a PR that bumps the versions and shows the release notes. A
    package that uses a bumped package through `workspace:` in
    `dependencies`, `peerDependencies` or `optionalDependencies` gets a patch
