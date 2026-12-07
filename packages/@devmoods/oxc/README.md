@@ -49,6 +49,18 @@ dependency, and it needs a `tsconfig.json`.
 In `*.spec.*` and `*.test.*` files, `test.only` and two tests with the same
 name are errors too.
 
+## Upgrading
+
+A new version can turn on more rules, so `oxlint .` can give new errors after
+an upgrade. Fix them, or turn a rule off in your own config:
+
+```ts
+export default defineConfig({
+  ...oxlintConfig,
+  rules: { ...oxlintConfig.rules, 'react/no-array-index-key': 'off' },
+});
+```
+
 oxlint only accepts `options.typeAware` in the root config. In a monorepo that
 lints from the root and also has configs in its packages, lint from the root
 with `oxlint --disable-nested-config .`.
