@@ -125,6 +125,18 @@ const getUnverifiedSessionId = (token: string) => {
 };
 
 /**
+ * `uid` of `token`, without verifying it. Decoded from the same text as
+ * `decodeAccessToken()` verifies, so for a valid token it is the verified uid.
+ */
+const getUnverifiedUserId = (token: string) => {
+  try {
+    return decodeJwt(token.trim()).uid;
+  } catch {
+    return undefined;
+  }
+};
+
+/**
  * Storage key of the session epoch of a user. It can not collide with a
  * session id (UUID or hex), a temporary token (base64url) or an `otp:` key.
  */
@@ -394,6 +406,19 @@ export function createAuth<UserModel extends AnyUser>({
           throw new InvalidToken('token missing');
         }
 
+        // Read the session epoch at the same time as the session, to save a
+        // round trip to the storage. It is only used after the token is
+        // verified, and then this is the verified uid.
+        // A token that does not decode can not be verified either, so it
+        // gets no read.
+        const unverifiedUserId = getUnverifiedUserId(token);
+        const sessionEpochRead =
+          unverifiedUserId === undefined
+            ? Promise.resolve(undefined)
+            : getSessionEpoch(unverifiedUserId);
+        // Not used when the session is gone, so do not let it go unhandled
+        sessionEpochRead.catch(() => {});
+
         const value = await tokenStorage.get(getUnverifiedSessionId(token));
 
         if (!value) {
@@ -412,7 +437,7 @@ export function createAuth<UserModel extends AnyUser>({
         }
 
         // A storage may answer `undefined` for a missing key
-        const sessionEpoch = (await getSessionEpoch(decoded.uid)) ?? null;
+        const sessionEpoch = (await sessionEpochRead) ?? null;
         if ((decoded.se ?? null) !== sessionEpoch) {
           // Ended by `endSessions`. Treat it like a session that is gone.
           await tokenStorage.invalidate(verifiedSessionId);

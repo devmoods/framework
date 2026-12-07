@@ -237,6 +237,73 @@ describe.each(['redis', 'memory'])('end sessions (%s storage)', (kind) => {
     await expect(session.client.get('/auth/me')).resolves.toMatchResponse(200);
   });
 
+  test('the session and the session epoch are read at the same time', async () => {
+    const { auth, app } = await setup();
+    const [user] = users;
+    const { token } = await auth.createSession(user);
+
+    let reading = 0;
+    let mostAtOnce = 0;
+    const get = tokenStorage.get.bind(tokenStorage);
+    vi.spyOn(tokenStorage, 'get').mockImplementation(async (key) => {
+      reading++;
+      mostAtOnce = Math.max(mostAtOnce, reading);
+      try {
+        return await get(key);
+      } finally {
+        reading--;
+      }
+    });
+
+    const client = await createTestClient(app);
+    await expect(
+      client.get('/auth/me', bearer(token)),
+    ).resolves.toMatchResponse(200, { id: user.id });
+    expect(mostAtOnce).toBe(2);
+  });
+
+  test('a failed session epoch read does not hide a missing session', async () => {
+    const { auth, app } = await setup();
+    const [user] = users;
+    const { token } = await createAccessToken({ uid: user.id, sid: 'gone' });
+    const { token: liveToken } = await auth.createSession(user);
+
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+    onTestFinished(() => {
+      process.off('unhandledRejection', unhandled);
+    });
+
+    // Not vi.spyOn(): it handles the promises it returns.
+    const keys: string[] = [];
+    const get = tokenStorage.get.bind(tokenStorage);
+    tokenStorage.get = async (key) => {
+      keys.push(key);
+      if (key.startsWith('session-epoch:')) {
+        throw new Error('storage is down');
+      }
+      return get(key);
+    };
+
+    const client = await createTestClient(app);
+    await expect(
+      client.get('/auth/me', bearer(token)),
+    ).resolves.toMatchResponse(401);
+    await expect(
+      client.get('/auth/me', bearer('not-a-token')),
+    ).resolves.toMatchResponse(401);
+    // A token that does not decode can not be valid, so no epoch is read
+    expect(keys).not.toContain('session-epoch:undefined');
+    // With a live session the failed read is an error, as it was before
+    await expect(
+      client.get('/auth/me', bearer(liveToken)),
+    ).resolves.toMatchResponse(500);
+
+    // Node reports unhandled rejections after the microtasks have run
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(unhandled).not.toHaveBeenCalled();
+  });
+
   test('endSessionsOnPasswordChange: false keeps the sessions', async () => {
     const { login, changePassword } = await setup(false);
     const [user] = users;

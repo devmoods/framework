@@ -446,8 +446,9 @@ Good to know:
   session is only valid in the epoch it was started in. The session keys of
   ended sessions are removed when they are used the next time, or when they
   expire.
-- The auth middleware reads the epoch on every request, so it does one more
-  `tokenStorage.get` than before.
+- The auth middleware reads the epoch on every request with a token, so it
+  does one more `tokenStorage.get` than before. It reads the epoch and the
+  session at the same time, so it does not wait longer for the storage.
 - A small race is left: a login that has checked the old password, but has
   not started its session yet when the password changes, still gets a
   session.
