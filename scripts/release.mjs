@@ -124,12 +124,24 @@ export function incVersion(version, bump) {
   }
 }
 
+function tokenBump(token, bump) {
+  if (!BUMPS.includes(bump)) {
+    throw new ReleaseError(
+      `Unknown bump in ${JSON.stringify(token)}. Use ${BUMPS.join(', ')}.`,
+    );
+  }
+  return bump;
+}
+
 /**
  * Reads the packages input of the Release workflow, like
  * "express-extras config:patch" or "@devmoods/postgres, sentry:minor".
- * Returns a Map from package name to bump.
+ * "changed" (or "changed:patch") adds the packages in changed, the
+ * packages with commits since their last release, from changedPackages(). A
+ * package named in the input keeps its own bump. Returns a Map from package
+ * name to { bump, reason }.
  */
-export function parseRequest(input, defaultBump, packages) {
+export function parseRequest(input, defaultBump, packages, changed = []) {
   if (!BUMPS.includes(defaultBump)) {
     throw new ReleaseError(
       `Unknown bump ${defaultBump}. Use ${BUMPS.join(', ')}.`,
@@ -140,10 +152,21 @@ export function parseRequest(input, defaultBump, packages) {
     .split(/[\s,]+/)
     .filter(Boolean);
   if (tokens.length === 0) {
-    throw new ReleaseError(`Say which packages to release. One of: ${names}`);
+    throw new ReleaseError(
+      `Say which packages to release, or "changed". One of: ${names}`,
+    );
   }
   const request = new Map();
+  let changedBump = null;
   for (const token of tokens) {
+    const all = /^changed(?::([a-z]+))?$/.exec(token);
+    if (all) {
+      if (changedBump) {
+        throw new ReleaseError('changed is in the list twice');
+      }
+      changedBump = tokenBump(token, all[1] ?? defaultBump);
+      continue;
+    }
     const match = /^(?:@devmoods\/)?([a-z0-9-]+)(?::([a-z]+))?$/.exec(token);
     const name = match && `@devmoods/${match[1]}`;
     if (!match || !packages.some((p) => p.name === name)) {
@@ -151,16 +174,24 @@ export function parseRequest(input, defaultBump, packages) {
         `Unknown package ${JSON.stringify(token)}. Use one of: ${names}`,
       );
     }
-    const bump = match[2] ?? defaultBump;
-    if (!BUMPS.includes(bump)) {
-      throw new ReleaseError(
-        `Unknown bump in ${JSON.stringify(token)}. Use ${BUMPS.join(', ')}.`,
-      );
-    }
+    const bump = tokenBump(token, match[2] ?? defaultBump);
     if (request.has(name)) {
       throw new ReleaseError(`${name} is in the list twice`);
     }
-    request.set(name, bump);
+    request.set(name, { bump, reason: `asked for (${bump})` });
+  }
+  if (changedBump) {
+    for (const { name, count } of changed) {
+      if (!request.has(name)) {
+        request.set(name, {
+          bump: changedBump,
+          reason: `changed, ${count} ${count === 1 ? 'commit' : 'commits'} (${changedBump})`,
+        });
+      }
+    }
+    if (request.size === 0) {
+      throw new ReleaseError('No package changed since its last release.');
+    }
   }
   return request;
 }
@@ -171,10 +202,7 @@ export function parseRequest(input, defaultBump, packages) {
  * of the other one.
  */
 export function planBumps(packages, request) {
-  const bumps = new Map();
-  for (const [name, bump] of request) {
-    bumps.set(name, { bump, reason: `asked for (${bump})` });
-  }
+  const bumps = new Map(request);
   let changed = true;
   while (changed) {
     changed = false;
@@ -246,6 +274,20 @@ export function commitsSince(root, dir, from, commit) {
     .filter((c) => !c.subject.startsWith(RELEASE_SUBJECT));
 }
 
+/**
+ * The packages with commits since their last tag, with the number of
+ * commits. A package without a tag is not in the list.
+ */
+export function changedPackages(root, packages, commit) {
+  return packages
+    .map((p) => {
+      const tag = previousTag(root, p.name, null, commit);
+      const count = tag ? commitsSince(root, p.dir, tag, commit).length : 0;
+      return { name: p.name, count };
+    })
+    .filter((p) => p.count > 0);
+}
+
 /** Markdown with the commits that changed the package since its last tag */
 export function releaseNotes(root, { dir, name, version }, commit, limit) {
   const tag = previousTag(root, name, version, commit);
@@ -270,9 +312,10 @@ export function releaseNotes(root, { dir, name, version }, commit, limit) {
  */
 export function bumpVersions(root, input, defaultBump) {
   const packages = readPackages(root);
-  const request = parseRequest(input, defaultBump, packages);
-  const plan = planBumps(packages, request);
   const head = git(root, ['rev-parse', 'HEAD']);
+  const changed = changedPackages(root, packages, head);
+  const request = parseRequest(input, defaultBump, packages, changed);
+  const plan = planBumps(packages, request);
 
   const tags = plan.map((b) => `${b.name}@${b.to}`);
   const branch = `release/${plan
@@ -281,14 +324,9 @@ export function bumpVersions(root, input, defaultBump) {
     .join('+')}`;
   const title = `Release ${tags.join(', ')}`;
 
-  const notReleased = packages
-    .filter((p) => !plan.some((b) => b.name === p.name))
-    .map((p) => {
-      const tag = previousTag(root, p.name, null, head);
-      const count = tag ? commitsSince(root, p.dir, tag, head).length : 0;
-      return { name: p.name, count };
-    })
-    .filter((p) => p.count > 0);
+  const notReleased = changed.filter(
+    (p) => !plan.some((b) => b.name === p.name),
+  );
 
   const body = [
     'Merge this PR to publish these packages to npm. Each gets a tag and a GitHub release with the notes below.',

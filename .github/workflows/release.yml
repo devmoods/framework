@@ -10,6 +10,7 @@ on:
       packages:
         description: >-
           Packages to release, like "express-extras" or "config:patch express-extras".
+          "changed" adds the packages with commits since their last release.
           Packages that use them get a patch release too.
         type: string
         required: true
