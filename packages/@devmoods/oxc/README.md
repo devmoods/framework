@@ -49,6 +49,10 @@ dependency, and it needs a `tsconfig.json`.
 In `*.spec.*` and `*.test.*` files, `test.only` and two tests with the same
 name are errors too.
 
+oxlint only accepts `options.typeAware` in the root config. In a monorepo that
+lints from the root and also has configs in its packages, lint from the root
+with `oxlint --disable-nested-config .`.
+
 ## Upgrading
 
 A new version can turn on more rules, so `oxlint .` can give new errors after
@@ -61,9 +65,18 @@ export default defineConfig({
 });
 ```
 
-oxlint only accepts `options.typeAware` in the root config. In a monorepo that
-lints from the root and also has configs in its packages, lint from the root
-with `oxlint --disable-nested-config .`.
+Some rules, like `no-console`, are set in `overrides`, which run after the
+top-level `rules`. Turn those off in an override of your own:
+
+```ts
+export default defineConfig({
+  ...oxlintConfig,
+  overrides: [
+    ...(oxlintConfig.overrides ?? []),
+    { files: ['**/*'], rules: { 'no-console': 'off' } },
+  ],
+});
+```
 
 ## CLI usage
 
