@@ -136,9 +136,10 @@ function tokenBump(token, bump) {
 /**
  * Reads the packages input of the Release workflow, like
  * "express-extras config:patch" or "@devmoods/postgres, sentry:minor".
- * "changed" (or "changed:patch") adds the packages in changed, the names of
- * the packages with commits since their last release. A package named in
- * the input keeps its own bump. Returns a Map from package name to bump.
+ * "changed" (or "changed:patch") adds the packages in changed, the
+ * packages with commits since their last release, from changedPackages(). A
+ * package named in the input keeps its own bump. Returns a Map from package
+ * name to { bump, reason }.
  */
 export function parseRequest(input, defaultBump, packages, changed = []) {
   if (!BUMPS.includes(defaultBump)) {
@@ -177,12 +178,15 @@ export function parseRequest(input, defaultBump, packages, changed = []) {
     if (request.has(name)) {
       throw new ReleaseError(`${name} is in the list twice`);
     }
-    request.set(name, bump);
+    request.set(name, { bump, reason: `asked for (${bump})` });
   }
   if (changedBump) {
-    for (const name of changed) {
+    for (const { name, count } of changed) {
       if (!request.has(name)) {
-        request.set(name, changedBump);
+        request.set(name, {
+          bump: changedBump,
+          reason: `changed, ${count} ${count === 1 ? 'commit' : 'commits'} (${changedBump})`,
+        });
       }
     }
     if (request.size === 0) {
@@ -198,10 +202,7 @@ export function parseRequest(input, defaultBump, packages, changed = []) {
  * of the other one.
  */
 export function planBumps(packages, request) {
-  const bumps = new Map();
-  for (const [name, bump] of request) {
-    bumps.set(name, { bump, reason: `asked for (${bump})` });
-  }
+  const bumps = new Map(request);
   let changed = true;
   while (changed) {
     changed = false;
@@ -313,12 +314,7 @@ export function bumpVersions(root, input, defaultBump) {
   const packages = readPackages(root);
   const head = git(root, ['rev-parse', 'HEAD']);
   const changed = changedPackages(root, packages, head);
-  const request = parseRequest(
-    input,
-    defaultBump,
-    packages,
-    changed.map((p) => p.name),
-  );
+  const request = parseRequest(input, defaultBump, packages, changed);
   const plan = planBumps(packages, request);
 
   const tags = plan.map((b) => `${b.name}@${b.to}`);

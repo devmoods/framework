@@ -253,6 +253,13 @@ describe('incVersion', () => {
   });
 });
 
+// The bump of each package in a request from parseRequest
+function bumpsOf(request) {
+  return Object.fromEntries(
+    [...request].map(([name, { bump }]) => [name, bump]),
+  );
+}
+
 describe('parseRequest', () => {
   test('reads short and long names, with or without a bump', () => {
     const request = parseRequest(
@@ -260,7 +267,7 @@ describe('parseRequest', () => {
       'minor',
       readPackages(root),
     );
-    assert.deepEqual(Object.fromEntries(request), {
+    assert.deepEqual(bumpsOf(request), {
       '@devmoods/express-extras': 'minor',
       '@devmoods/config': 'patch',
       '@devmoods/postgres': 'major',
@@ -269,13 +276,25 @@ describe('parseRequest', () => {
 
   test('changed adds the changed packages, and named ones keep their bump', () => {
     const packages = readPackages(root);
-    const changed = ['@devmoods/config', '@devmoods/sync-engine'];
+    const changed = [
+      { name: '@devmoods/config', count: 1 },
+      { name: '@devmoods/sync-engine', count: 3 },
+    ];
     assert.deepEqual(
       Object.fromEntries(parseRequest('changed', 'minor', packages, changed)),
-      { '@devmoods/config': 'minor', '@devmoods/sync-engine': 'minor' },
+      {
+        '@devmoods/config': {
+          bump: 'minor',
+          reason: 'changed, 1 commit (minor)',
+        },
+        '@devmoods/sync-engine': {
+          bump: 'minor',
+          reason: 'changed, 3 commits (minor)',
+        },
+      },
     );
     assert.deepEqual(
-      Object.fromEntries(
+      bumpsOf(
         parseRequest(
           'sync-engine:major changed:patch express-extras',
           'minor',
@@ -290,7 +309,7 @@ describe('parseRequest', () => {
       },
     );
     assert.deepEqual(
-      Object.fromEntries(parseRequest('changed config', 'minor', packages, [])),
+      bumpsOf(parseRequest('changed config', 'minor', packages, [])),
       { '@devmoods/config': 'minor' },
     );
   });
@@ -356,7 +375,7 @@ describe('planBumps', () => {
   test('bumps the packages that use a bumped package, also through others', () => {
     const packages = readPackages(root);
     assert.deepEqual(
-      planBumps(packages, new Map([['@devmoods/config', 'minor']])),
+      planBumps(packages, parseRequest('config', 'minor', packages)),
       [
         {
           dir: 'packages/@devmoods/config',
@@ -384,12 +403,10 @@ describe('planBumps', () => {
   });
 
   test('keeps the asked bump of a package that also uses a bumped one', () => {
+    const packages = readPackages(root);
     const plan = planBumps(
-      readPackages(root),
-      new Map([
-        ['@devmoods/config', 'patch'],
-        ['@devmoods/express-extras', 'minor'],
-      ]),
+      packages,
+      parseRequest('config:patch express-extras', 'minor', packages),
     );
     assert.deepEqual(
       plan.map((b) => [b.name, b.to]),
@@ -402,9 +419,10 @@ describe('planBumps', () => {
   });
 
   test('does not bump for dev dependencies or plain versions', () => {
+    const packages = readPackages(root);
     const plan = planBumps(
-      readPackages(root),
-      new Map([['@devmoods/express-extras', 'patch']]),
+      packages,
+      parseRequest('express-extras', 'patch', packages),
     );
     assert.deepEqual(
       plan.map((b) => b.name),
@@ -609,7 +627,7 @@ describe('bumpVersions', () => {
     assert.equal(result.branch, 'release/postgres-0.11.0+sync-engine-0.3.0');
     assert.match(
       result.body,
-      /\| `@devmoods\/sync-engine` \| 0.2.2 \| 0.3.0 \| asked for \(minor\) \|/,
+      /\| `@devmoods\/postgres` \| 0.10.0 \| 0.11.0 \| changed, 1 commit \(minor\) \|\n\| `@devmoods\/sync-engine` \| 0.2.2 \| 0.3.0 \| changed, 1 commit \(minor\) \|/,
     );
     assert.doesNotMatch(result.body, /not in this one/);
   });
