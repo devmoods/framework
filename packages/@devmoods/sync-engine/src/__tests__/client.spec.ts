@@ -266,7 +266,7 @@ test('refused edits are dropped and reported, and the rest sync', async () => {
   const project = await alice.insert(space, 'projects', { name: 'Home' });
   await alice.sync(space);
 
-  expect(alice.rejections).toEqual(['name must be at most length 50 (was 51)']);
+  expect(alice.rejections).toEqual(['name must be at most 50 characters']);
   expect(alice.rows(space, 'projects')).toEqual([project]);
   expect(alice.status(space)).toMatchObject({ status: 'synced', pending: 0 });
 });

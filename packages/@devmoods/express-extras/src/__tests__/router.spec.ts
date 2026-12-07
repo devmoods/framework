@@ -143,7 +143,7 @@ test('router', async () => {
     client.patch('/products/1', { body: JSON.stringify({ name: 1 }) }),
   ).resolves.toMatchResponse(400, {
     detail: 'Invalid Params',
-    reason: { body: { name: ['name must be a string (was a number)'] } },
+    reason: { body: { name: ['must be a string'] } },
     status: 400,
     title: 'Bad Request',
     type: '/api/problems/bad-request',
@@ -199,7 +199,7 @@ test('router validates params for every method', async () => {
   for (const method of ['get', 'post', 'put', 'patch', 'delete'] as const) {
     await expect(client[method]('/items/x')).resolves.toMatchResponse(400, {
       detail: 'Invalid Params',
-      reason: { params: { id: ['id must be at least length 4 (was 1)'] } },
+      reason: { params: { id: ['must be at least 4 characters'] } },
       status: 400,
       title: 'Bad Request',
       type: '/api/problems/bad-request',
