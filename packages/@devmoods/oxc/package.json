@@ -1,6 +1,6 @@
 {
   "name": "@devmoods/oxc",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Shared oxfmt and oxlint configs for Devmoods projects",
   "repository": {
     "type": "git",
