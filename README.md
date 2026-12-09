@@ -184,7 +184,8 @@ All backends support queue, priority, schedule (`at`), and retry options. The
 Redis worker processes one job at a time by default, retries failures with
 exponential backoff, and recovers jobs when a worker's reservation expires.
 Delivery is at least once, so handlers should tolerate duplicate execution. Jobs
-that exhaust their retries remain in the queue's `failed` sorted set. The Redis
+that exhaust their retries remain in the queue's `failed` sorted set, with the
+last error in `lastError`. See [Failed jobs](#failed-jobs). The Redis
 backend accepts an optional `keyPrefix`, `leaseMs`, `stopTimeoutMs`,
 `concurrency` and `idleMs`; its default prefix is `REDIS_KEY_PREFIX` followed by
 `jobs:`.
@@ -289,13 +290,48 @@ transaction mode.
 
 Retries, leases and `concurrency` work as for Redis. A job that is done is
 deleted. A job that used up its retries stays in the table with `failed_at` and
-`last_error`. `await backend.deleteFailedJobs({ before })` deletes those that
-failed before `before` (default now). The backend also takes `table` (default
+`last_error`. See [Failed jobs](#failed-jobs). The backend also takes `table` (default
 `express_extras_jobs`) and `leaseMs`. `worker.stop()` waits for Postgres
 without a limit, so set `query_timeout` on `createPostgres()` if it must not.
 
 A table in PostgreSQL is fine for hundreds of jobs a second. For many more, the
 updates and deletes give autovacuum a lot of work; use Redis for such queues.
+
+#### Failed jobs
+
+`PostgresJobBackend` and `RedisJobBackend` keep the jobs that used up their
+retries. When you have fixed the cause, run them again:
+
+```typescript
+// The last to fail first, at most `limit` (default 100).
+const failed = await backend.listFailedJobs({ queue: 'default', limit: 20 });
+// { id, jobName, queue, args, attempts, failedAt, lastError }
+
+await backend.retryFailedJob(failed[0].id); // false when it is not failed
+await backend.retryFailedJobs({ jobName: 'sendEmail' }); // how many
+await backend.deleteFailedJobs({ before: new Date('2026-12-01') }); // how many
+```
+
+A retried job runs now, and gets all its retries again. `queue` and `jobName`
+are optional filters. Without `queue`, the Redis backend looks for queues with
+`SCAN`. These need Redis 6.2 or newer. Redis jobs that failed before this
+version have `lastError: null`. Faktory has its own web UI for this.
+
+The same as management commands:
+
+```typescript
+registerJobCommands(jobs.backend);
+// Or, for a RedisJobBackend: the client must be connected, so give it as a
+// resource. Each command connects it first and closes it after.
+registerJobCommands(backend, { resources: [resources.redis(redis)] });
+```
+
+```bash
+bin/server manage jobs failed --queue default --limit 20 # --json for the whole error
+bin/server manage jobs retry <id>
+bin/server manage jobs retry --all --job-name sendEmail # also --queue
+bin/server manage jobs delete-failed --before 2026-12-01 # default: now
+```
 
 `withDeadline(task, ms)` rejects with a `TimeoutError` when the task is not done
 in time. The task itself goes on. Use it for work that takes no `AbortSignal`:

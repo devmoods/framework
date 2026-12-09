@@ -735,3 +735,152 @@ test('a Postgres job takes the longest key, with characters of many bytes', asyn
   expect(await task.delay(undefined, { key })).toBe(`task:${key}`);
   expect((await rows(queue)).map((row) => row.id)).toEqual([`task:${key}`]);
 });
+
+test('failed Postgres jobs can be listed, retried once and run again', async () => {
+  const queue = newQueue();
+  const other = newQueue();
+  // Long, so the retried jobs run only when the workers hear about them.
+  const backend = newBackend({ idleMs: 60_000 });
+  const jobs = createJobs({ queues: [queue, other], backend });
+  let broken = true;
+  const ran: unknown[] = [];
+  const send = jobs.job({ retry: 0 }, async function send(args: unknown) {
+    ran.push(args);
+    if (broken) {
+      throw new Error('broken');
+    }
+  });
+  const report = jobs.job({ retry: 0, queue: other }, async function report() {
+    ran.push('report');
+    if (broken) {
+      throw new Error('report broken');
+    }
+  });
+  const first = await send.delay({ to: 'a' });
+  const second = await send.delay();
+  const third = await report.delay();
+  await startWorker(backend, { queues: [queue, other], jobs: [send, report] });
+  await vi.waitFor(async () =>
+    expect((await rows(queue)).concat(await rows(other))).toEqual([
+      expect.objectContaining({ id: first, failed_at: expect.any(Date) }),
+      expect.objectContaining({ id: second, failed_at: expect.any(Date) }),
+      expect.objectContaining({ id: third, failed_at: expect.any(Date) }),
+    ]),
+  );
+
+  const failed = await backend.listFailedJobs({ queue });
+  expect(failed).toEqual([
+    {
+      id: second,
+      jobName: 'send',
+      queue,
+      args: undefined,
+      attempts: 1,
+      failedAt: expect.any(Date),
+      lastError: expect.stringMatching(/^Error: broken\n/),
+    },
+    {
+      id: first,
+      jobName: 'send',
+      queue,
+      args: { to: 'a' },
+      attempts: 1,
+      failedAt: expect.any(Date),
+      lastError: expect.stringMatching(/^Error: broken\n/),
+    },
+  ]);
+  expect(failed[0].failedAt.getTime()).toBeGreaterThan(
+    failed[1].failedAt.getTime(),
+  );
+  expect(await backend.listFailedJobs({ queue, limit: 1 })).toEqual([
+    expect.objectContaining({ id: second }),
+  ]);
+  // Other tests leave failed jobs in the table too.
+  expect(await backend.listFailedJobs()).toContainEqual(
+    expect.objectContaining({ id: third, lastError: expect.any(String) }),
+  );
+  for (const limit of [0, 1.5, Number.NaN]) {
+    await expect(backend.listFailedJobs({ limit })).rejects.toThrow(
+      'limit must be a positive integer',
+    );
+  }
+
+  broken = false;
+  expect(await backend.retryFailedJob('missing')).toBe(false);
+  // Retried at the same time, it runs once.
+  const retried = await Promise.all([
+    backend.retryFailedJob(first),
+    backend.retryFailedJob(first),
+  ]);
+  expect(retried.filter(Boolean)).toEqual([true]);
+  await vi.waitFor(() =>
+    expect(ran).toEqual([{ to: 'a' }, undefined, 'report', { to: 'a' }]),
+  );
+
+  expect(await backend.retryFailedJobs({ queue, jobName: 'report' })).toBe(0);
+  expect(
+    await backend.retryFailedJobs({ jobName: 'report', queue: other }),
+  ).toBe(1);
+  expect(await backend.retryFailedJobs({ queue })).toBe(1);
+  await vi.waitFor(async () =>
+    expect((await rows(queue)).concat(await rows(other))).toEqual([]),
+  );
+  expect(ran).toHaveLength(6);
+  expect(ran.slice(4)).toEqual(expect.arrayContaining(['report', undefined]));
+  expect(await backend.retryFailedJob(first)).toBe(false);
+});
+
+test('a retried Postgres job gets all its retries again', async () => {
+  const queue = newQueue();
+  const backend = newBackend();
+  const jobs = createJobs({ queues: [queue], backend });
+  const task = jobs.job({ retry: 0 }, async function task() {});
+  await task.delay();
+  await postgres.query(
+    `UPDATE ${table} SET failed_at = now(), attempts = 7, run_at = now() + interval '1 day', last_error = 'old' WHERE queue = $1`,
+    [queue],
+  );
+
+  expect(await backend.retryFailedJobs({ queue })).toBe(1);
+  expect(await rows(queue)).toEqual([
+    expect.objectContaining({
+      attempts: 0,
+      failed_at: null,
+      last_error: 'old',
+      locked_by: null,
+    }),
+  ]);
+  expect((await rows(queue))[0].run_at.getTime()).toBeLessThanOrEqual(
+    Date.now() + 1000,
+  );
+  // The default table has no failed jobs.
+  const defaults = new PostgresJobBackend(postgres);
+  expect(await defaults.listFailedJobs()).toEqual([]);
+  expect(await defaults.retryFailedJobs()).toBe(0);
+});
+
+test('a Postgres retry that can not wake the workers changes nothing', async () => {
+  const queue = newQueue();
+  const backend = newBackend();
+  const jobs = createJobs({ queues: [queue], backend });
+  const task = jobs.job(async function task() {});
+  const id = await task.delay();
+  await postgres.query(
+    `UPDATE ${table} SET failed_at = now() WHERE queue = $1`,
+    [queue],
+  );
+  const query = postgres.query.bind(postgres);
+  const spy = vi
+    .spyOn(postgres, 'query')
+    .mockImplementation((text, ...rest) =>
+      String(text).includes('pg_notify')
+        ? Promise.reject(new Error('notify failed'))
+        : query(text, ...rest),
+    );
+  try {
+    await expect(backend.retryFailedJob(id)).rejects.toThrow('notify failed');
+  } finally {
+    spy.mockRestore();
+  }
+  expect((await rows(queue))[0].failed_at).not.toBeNull();
+});
