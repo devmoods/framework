@@ -1,5 +1,6 @@
 import {
   registerDefaultCommands,
+  registerJobCommands,
   registerManagementCommand,
   resources,
   runManagementCommands,
@@ -13,6 +14,8 @@ import { jobBackend, postgres, redis } from './api/setup.js';
 
 const server = await createServer();
 registerDefaultCommands(server);
+// manage jobs failed, jobs retry and jobs delete-failed
+registerJobCommands(jobBackend);
 
 registerManagementCommand((command, cli) => {
   command('seed')

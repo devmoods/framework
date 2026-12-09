@@ -8,10 +8,15 @@ import {
   setRequestContext,
 } from './context.js';
 import {
+  checkFailedJobsLimit,
+  type FailedJob,
   type Job,
   type JobBackend,
+  jobErrorText,
   type JobSubmission,
   type JobWorkerOptions,
+  type ListFailedJobsOptions,
+  type RetryFailedJobsOptions,
 } from './jobs.js';
 import { getLogger } from './logger.js';
 import { defineLuaScript, runLuaScript, type RedisClient } from './redis.js';
@@ -22,7 +27,12 @@ const pollMs = 100;
 
 interface RedisJob extends JobSubmission {
   attempt: number;
+  /** The error of the last failed run. */
+  lastError?: string;
 }
+
+// How many failed jobs one ZSCAN asks for, and one script moves.
+const scanCount = 100;
 
 // One atomic claim moves due or abandoned jobs to the ready set, then reserves
 // the highest priority job. A worker renews its reservation while it runs.
@@ -56,6 +66,22 @@ if redis.call('ZREM', KEYS[1], ARGV[1]) == 1 and ARGV[2] ~= '' then
   redis.call('ZADD', KEYS[2], ARGV[3], ARGV[2])
 end
 `);
+
+// Moves failed jobs to the ready set. ARGV has the failed payload, the new
+// payload and its priority, for each job. A job that is no longer failed, for
+// example because it was retried at the same time, is left alone.
+const retryScript = defineLuaScript(`
+local moved = 0
+for i = 1, #ARGV, 3 do
+  if redis.call('ZREM', KEYS[1], ARGV[i]) == 1 then
+    redis.call('ZADD', KEYS[2], ARGV[i + 2], ARGV[i + 1])
+    moved = moved + 1
+  end
+end
+return moved
+`);
+
+const globEscape = (text: string) => text.replaceAll(/[*?[\]\\]/g, '\\$&');
 
 export interface RedisJobBackendOptions {
   /** Defaults to the configured Redis prefix followed by `jobs:`. */
@@ -123,8 +149,141 @@ export class RedisJobBackend implements JobBackend {
     this.options = options;
   }
 
+  private get keyPrefix() {
+    return this.options.keyPrefix ?? `${config.REDIS_KEY_PREFIX}jobs:`;
+  }
+
   private key(queue: string, state: string) {
-    return `${this.options.keyPrefix ?? `${config.REDIS_KEY_PREFIX}jobs:`}${queue}:${state}`;
+    return `${this.keyPrefix}${queue}:${state}`;
+  }
+
+  /** `queue`, or else the queues that have failed jobs. */
+  private async failedQueues(queue: string | undefined) {
+    if (queue !== undefined) {
+      return [queue];
+    }
+    const prefix = this.keyPrefix;
+    const queues = new Set<string>();
+    for await (const keys of this.redis.scanIterator({
+      MATCH: `${globEscape(prefix)}*:failed`,
+      TYPE: 'zset',
+      COUNT: 1000,
+    })) {
+      for (const key of keys) {
+        queues.add(key.slice(prefix.length, -':failed'.length));
+      }
+    }
+    return [...queues].sort();
+  }
+
+  async listFailedJobs({
+    queue,
+    limit = 100,
+  }: ListFailedJobsOptions = {}): Promise<FailedJob[]> {
+    checkFailedJobsLimit(limit);
+    const jobs: FailedJob[] = [];
+    for (const name of await this.failedQueues(queue)) {
+      const failed = await this.redis.zRangeWithScores(
+        this.key(name, 'failed'),
+        0,
+        limit - 1,
+        { REV: true },
+      );
+      for (const { value, score } of failed) {
+        const job = JSON.parse(value) as RedisJob;
+        jobs.push({
+          id: job.jid,
+          jobName: job.jobName,
+          queue: name,
+          args: job.args,
+          attempts: job.attempt,
+          failedAt: new Date(score),
+          lastError: job.lastError ?? null,
+        });
+      }
+    }
+    return jobs
+      .sort((a, b) => b.failedAt.getTime() - a.failedAt.getTime())
+      .slice(0, limit);
+  }
+
+  async retryFailedJob(id: string) {
+    for (const queue of await this.failedQueues(undefined)) {
+      if ((await this.retry(queue, (job) => job.jid === id, true)) > 0) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  async retryFailedJobs({ queue, jobName }: RetryFailedJobsOptions = {}) {
+    let retried = 0;
+    for (const name of await this.failedQueues(queue)) {
+      retried += await this.retry(
+        name,
+        (job) => jobName === undefined || job.jobName === jobName,
+      );
+    }
+    return retried;
+  }
+
+  async deleteFailedJobs({ before = new Date() }: { before?: Date } = {}) {
+    let deleted = 0;
+    for (const queue of await this.failedQueues(undefined)) {
+      deleted += await this.redis.zRemRangeByScore(
+        this.key(queue, 'failed'),
+        '-inf',
+        `(${before.getTime()}`,
+      );
+    }
+    return deleted;
+  }
+
+  /**
+   * Moves the failed jobs of `queue` that `matches` to the ready set, with all
+   * their retries, and wakes the workers. Returns how many it moved.
+   */
+  private async retry(
+    queue: string,
+    matches: (job: RedisJob) => boolean,
+    one = false,
+  ) {
+    const failedKey = this.key(queue, 'failed');
+    let retried = 0;
+    for await (const members of this.redis.zScanIterator(failedKey, {
+      COUNT: scanCount,
+    })) {
+      const moves: string[] = [];
+      for (const { value } of members) {
+        const job = JSON.parse(value) as RedisJob;
+        if (matches(job)) {
+          moves.push(
+            value,
+            JSON.stringify({ ...job, attempt: 0 }),
+            String(job.priority ?? 0),
+          );
+        }
+      }
+      if (moves.length > 0) {
+        retried += Number(
+          await runLuaScript(this.redis, retryScript, {
+            keys: [failedKey, this.key(queue, 'ready')],
+            arguments: moves,
+          }),
+        );
+      }
+      if (one && retried > 0) {
+        break;
+      }
+    }
+    if (retried > 0) {
+      await this.redis
+        .publish(this.key(queue, 'wakeup'), '')
+        .catch((error: Error) =>
+          logger.error(error, 'could not wake up redis job workers', { queue }),
+        );
+    }
+    return retried;
   }
 
   private get leaseMs() {
@@ -415,7 +574,11 @@ export class RedisJobBackend implements JobBackend {
         // Re-parse from raw so mutations to `job.args` during a failed run do
         // not corrupt the payload of subsequent retries.
         const originalJob = JSON.parse(raw) as RedisJob;
-        const next = { ...originalJob, attempt: originalJob.attempt + 1 };
+        const next = {
+          ...originalJob,
+          attempt: originalJob.attempt + 1,
+          lastError: jobErrorText(error),
+        };
         const failed = next.attempt > (originalJob.retry ?? 25) || !registered;
         await finish(raw, originalJob, next, failed);
       } finally {

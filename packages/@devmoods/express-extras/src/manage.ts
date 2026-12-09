@@ -7,7 +7,9 @@ import { Command } from 'commander';
 import { hashPassword } from './auth.js';
 import { CLI } from './cli.js';
 import { importOptional } from './importOptional.js';
+import { type FailedJob, type JobBackend } from './jobs.js';
 import { postgresJobsMigrationSql } from './postgres-jobs.js';
+import { type AppResource } from './resources.js';
 import { parseRoutes, toOpenAPISpec, type RouteSource } from './routes.js';
 
 const defaultProgram = new Command();
@@ -163,6 +165,181 @@ export function registerDefaultCommands(
             `Database types generated successfully at: ${options.output}\n`,
           );
         }),
+      );
+  }, program);
+}
+
+// Control characters in text from jobs, so an error can not move the cursor
+// or start a new line in the list.
+// oxlint-disable-next-line no-control-regex
+const controlCharacters = /[\u0000-\u001f\u007f-\u009f]+/g;
+
+const oneLine = (text: string, maxLength = Infinity) => {
+  const line = text.replaceAll(controlCharacters, ' ').trim();
+  return line.length > maxLength ? `${line.slice(0, maxLength - 1)}…` : line;
+};
+
+const formatFailedJob = (job: FailedJob) =>
+  [
+    job.failedAt.toISOString(),
+    job.id,
+    job.queue,
+    job.jobName,
+    `${job.attempts} ${job.attempts === 1 ? 'attempt' : 'attempts'}`,
+    job.lastError === null
+      ? '(no error saved)'
+      : oneLine(job.lastError.split('\n')[0], 200),
+  ]
+    .map((field) => oneLine(field))
+    .join('  ');
+
+function backendMethod<Name extends keyof JobBackend>(
+  backend: JobBackend,
+  name: Name,
+  action: string,
+): NonNullable<JobBackend[Name]> {
+  const method = backend[name];
+  if (typeof method !== 'function') {
+    throw new Error(`${backend.constructor.name} can not ${action}`);
+  }
+  return method.bind(backend) as NonNullable<JobBackend[Name]>;
+}
+
+/**
+ * `manage jobs failed`, `manage jobs retry` and `manage jobs delete-failed`
+ * for the failed jobs of `backend`. `PostgresJobBackend` and `RedisJobBackend`
+ * support them. Faktory has its own web UI. `resources` are started before
+ * each command and shut down after it, for example `resources.redis(redis)`
+ * for the client of a `RedisJobBackend`. See `withResources()`.
+ */
+export function registerJobCommands(
+  backend: JobBackend,
+  {
+    resources = [],
+    program = defaultProgram,
+  }: { resources?: AppResource[]; program?: Command } = {},
+) {
+  const wrapOptions = { resources };
+  registerManagementCommand((command, cli) => {
+    const jobs = command('jobs').description('Failed jobs');
+
+    jobs
+      .command('failed')
+      .description('List jobs that used up their retries, the last first')
+      .option('--queue <name>', 'Only jobs in this queue')
+      .option('--limit <number>', 'At most this many jobs', Number, 100)
+      .option('--json', 'Output JSON, with the whole error')
+      .action(
+        cli.wrap(
+          async (options: {
+            queue?: string;
+            limit: number;
+            json?: boolean;
+          }) => {
+            const listFailedJobs = backendMethod(
+              backend,
+              'listFailedJobs',
+              'list failed jobs',
+            );
+            const failed = await listFailedJobs({
+              queue: options.queue,
+              limit: options.limit,
+            });
+            if (options.json) {
+              cli.writeLine(`${JSON.stringify(failed, null, 2)}\n`);
+              return;
+            }
+            if (failed.length === 0) {
+              cli.writeLine('No failed jobs\n');
+              return;
+            }
+            for (const job of failed) {
+              cli.writeLine(`${formatFailedJob(job)}\n`);
+            }
+          },
+          wrapOptions,
+        ),
+      );
+
+    jobs
+      .command('retry [id]')
+      .description('Run a failed job again now, with all its retries')
+      .option('--all', 'Retry all failed jobs')
+      .option('--queue <name>', 'With --all: only jobs in this queue')
+      .option('--job-name <name>', 'With --all: only jobs with this name')
+      .action(
+        cli.wrap(
+          async (
+            id: string | undefined,
+            options: { all?: boolean; queue?: string; jobName?: string },
+          ) => {
+            if (id !== undefined && options.all) {
+              throw new Error('Give a job id or --all, not both');
+            }
+            if (id === undefined && !options.all) {
+              throw new Error(
+                'Give a job id, or --all to retry all failed jobs',
+              );
+            }
+            if (
+              id !== undefined &&
+              (options.queue !== undefined || options.jobName !== undefined)
+            ) {
+              throw new Error('--queue and --job-name work only with --all');
+            }
+            if (id !== undefined) {
+              const retryFailedJob = backendMethod(
+                backend,
+                'retryFailedJob',
+                'retry failed jobs',
+              );
+              if (!(await retryFailedJob(id))) {
+                throw new Error(`No failed job has the id ${oneLine(id)}`);
+              }
+              cli.writeLine(`Retried job ${oneLine(id)}\n`);
+              return;
+            }
+            const retryFailedJobs = backendMethod(
+              backend,
+              'retryFailedJobs',
+              'retry failed jobs',
+            );
+            const retried = await retryFailedJobs({
+              queue: options.queue,
+              jobName: options.jobName,
+            });
+            cli.writeLine(`Retried ${retried} failed jobs\n`);
+          },
+          wrapOptions,
+        ),
+      );
+
+    jobs
+      .command('delete-failed')
+      .description('Delete failed jobs')
+      .option(
+        '--before <date>',
+        'Only jobs that failed before this time, like 2026-12-01 or 2026-12-01T12:00:00Z (default: now)',
+      )
+      .action(
+        cli.wrap(async (options: { before?: string }) => {
+          const before =
+            options.before === undefined
+              ? new Date()
+              : new Date(options.before);
+          if (Number.isNaN(before.getTime())) {
+            throw new Error(
+              '--before must be a time, like 2026-12-01 or 2026-12-01T12:00:00Z',
+            );
+          }
+          const deleteFailedJobs = backendMethod(
+            backend,
+            'deleteFailedJobs',
+            'delete failed jobs',
+          );
+          const deleted = await deleteFailedJobs({ before });
+          cli.writeLine(`Deleted ${deleted} failed jobs\n`);
+        }, wrapOptions),
       );
   }, program);
 }
