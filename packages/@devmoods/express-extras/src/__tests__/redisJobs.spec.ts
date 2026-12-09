@@ -69,6 +69,32 @@ test('Redis jobs honor queues, priority, schedule, context and job ids', async (
   }
 });
 
+test('Redis jobs take queue, priority and schedule from delay()', async () => {
+  const received: string[] = [];
+  const jobs = createJobs<'one' | 'two', object>({
+    queues: ['one', 'two'],
+    backend,
+  });
+  const task = jobs.job({ priority: 5 }, async function task(name: string) {
+    received.push(name);
+  });
+
+  await task.delay('later', { at: new Date(Date.now() + 300), queue: 'two' });
+  await task.delay('low', { priority: 1 });
+  await task.delay('high');
+  const worker = await createJobWorker({
+    backend: jobs.backend,
+    queues: jobs.queues,
+    jobs: [task],
+  });
+  try {
+    await worker.start();
+    await vi.waitFor(() => expect(received).toEqual(['high', 'low', 'later']));
+  } finally {
+    await worker.stop();
+  }
+});
+
 test('Redis worker retries failures and recovers an expired reservation', async () => {
   vi.spyOn(console, 'error').mockImplementation(() => {});
   const jobs = createJobs({ queues: ['retry'], backend });
@@ -1215,6 +1241,24 @@ describe('an idle Redis worker', () => {
       duplicateSpy.mockRestore();
     }
   });
+});
+
+test('a Redis job with a key that waits keeps its schedule', async () => {
+  const jobs = createJobs({ queues: ['keyed-schedule'], backend });
+  const remind = jobs.job(async function remind() {});
+  const at = new Date('2030-01-01T12:00:00Z');
+
+  await remind.delay(undefined, { key: 'booking-1', at });
+  await remind.delay(undefined, {
+    key: 'booking-1',
+    at: new Date('2031-01-01T12:00:00Z'),
+  });
+  const scheduled = await redis.zRangeWithScores(
+    `${prefix}keyed-schedule:scheduled`,
+    0,
+    -1,
+  );
+  expect(scheduled.map(({ score }) => score)).toEqual([at.getTime()]);
 });
 
 test('a Redis job with a key is added once while it waits or runs', async () => {

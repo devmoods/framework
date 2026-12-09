@@ -180,8 +180,28 @@ await sendEmail.delay('person@example.com');
 // On shutdown: await worker.stop(); await redis.close();
 ```
 
-All backends support queue, priority, schedule (`at`), and retry options. The
-Redis worker processes one job at a time by default, retries failures with
+All backends support queue, priority, schedule (`at`), and retry options. Set
+them on the job definition, or for one job in `delay()`, where they replace the
+options of the definition:
+
+```typescript
+const sendReminder = jobs.job(async function sendReminder(bookingId: string) {
+  // Send the reminder here.
+});
+
+await sendReminder.delay(booking.id, {
+  // The day before check-in.
+  at: new Date(booking.checkIn.getTime() - 24 * 60 * 60 * 1000),
+  priority: 10,
+});
+```
+
+An option that is `undefined` in `delay()` keeps the one of the definition.
+`at` is a `Date` or an ISO 8601 string. Faktory runs the highest `priority`
+from 1 to 9 first, default 5. Redis and Postgres take any number, default 0.
+`delay()` returns the job id.
+
+The Redis worker processes one job at a time by default, retries failures with
 exponential backoff, and recovers jobs when a worker's reservation expires.
 Delivery is at least once, so handlers should tolerate duplicate execution. Jobs
 that exhaust their retries remain in the queue's `failed` sorted set, with the
@@ -199,8 +219,9 @@ await processStripeWebhookJob.delay(event, { key: event.id });
 ```
 
 The job id is then `<jobName>:<key>`, and `delay()` returns it also when it
-added nothing. The key is free again when the job is done or used up its
-retries, so a job that comes later runs again. Postgres replaces a failed job
+added nothing. The job that waits keeps its own options, also `at`. The key is
+free again when the job is done or used up its retries, so a job that comes
+later runs again. Postgres replaces a failed job
 with the new one, Redis keeps the failed one in its `failed` set. A retried
 failed job takes its key again, and stays failed when another job holds the
 key (see [Failed jobs](#failed-jobs)). Redis holds the key in
