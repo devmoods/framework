@@ -17,8 +17,28 @@ export interface JobOptions<QueueName extends string> {
   queue?: QueueName;
 }
 
+/** Options for one call to `delay()`. */
+export interface DelayOptions {
+  /**
+   * Adds the job only if no job of the same name with this key waits or runs.
+   * The job id is then the job name and the key, `<jobName>:<key>`, and
+   * `delay()` returns it also when it did not add the job. A job that is done,
+   * or used up its retries, does not hold the key. Not for Faktory.
+   */
+  key?: string;
+}
+
+// Job ids must fit in a Postgres index, at most 2704 bytes.
+const maxKeyBytes = 1000;
+
 export interface JobSubmission {
   jid: string;
+  /**
+   * From `delay(args, { key })`. `jid` is then made from the job name and the
+   * key, and the backend must not add the job when a job with the same `jid`
+   * waits or runs.
+   */
+  key?: string;
   jobName: string;
   args: unknown;
   queue: string;
@@ -63,7 +83,11 @@ export interface RetryFailedJobsOptions {
 }
 
 export interface JobBackend {
-  enqueue(job: JobSubmission): Promise<void>;
+  /**
+   * Adds the job. Returns `false` when it did not, because a job with the same
+   * `key` waits or runs.
+   */
+  enqueue(job: JobSubmission): Promise<void | boolean>;
   createWorker(options: JobWorkerOptions<any>): Promise<JobWorker> | JobWorker;
   /** Closes what the backend keeps open to add jobs, if anything. */
   close?(): Promise<void>;
@@ -71,10 +95,13 @@ export interface JobBackend {
   listFailedJobs?(options?: ListFailedJobsOptions): Promise<FailedJob[]>;
   /**
    * Runs a failed job again now, with all its retries. Returns `false` when no
-   * failed job has this id.
+   * failed job has this id, or when the job has a key that another job holds.
    */
   retryFailedJob?(id: string): Promise<boolean>;
-  /** Runs the failed jobs again now. Returns how many. */
+  /**
+   * Runs the failed jobs again now. Returns how many. A job with a key that
+   * another job holds stays failed.
+   */
   retryFailedJobs?(options?: RetryFailedJobsOptions): Promise<number>;
   /**
    * Deletes failed jobs that failed before `before` (default: now). Returns
@@ -194,16 +221,28 @@ export function createJobs<
       $job: true,
       jobName,
       options,
-      async delay(args?: Arguments) {
-        const jid = randomUUID();
+      async delay(args?: Arguments, { key }: DelayOptions = {}) {
+        if (
+          key !== undefined &&
+          (typeof key !== 'string' ||
+            key === '' ||
+            Buffer.byteLength(key) > maxKeyBytes)
+        ) {
+          throw new RangeError(
+            `Job key must be a string of 1 to ${maxKeyBytes} bytes`,
+          );
+        }
+        const jid = key === undefined ? randomUUID() : `${jobName}:${key}`;
         const queue = options.queue ?? queues[0];
         if (!queue) {
           throw new Error(`Job "${jobName}" requires a queue`);
         }
+        let added: void | boolean;
         try {
-          await jobBackend.enqueue({
+          added = await jobBackend.enqueue({
             ...options,
             jid,
+            key,
             jobName,
             args,
             queue,
@@ -222,9 +261,19 @@ export function createJobs<
           });
           throw error;
         }
-        safely(() =>
-          metrics.increment('jobs_enqueued_total', 1, { job: jobName, queue }),
-        );
+        if (added === false) {
+          logger.info('job with this key waits or runs, not added', {
+            jobId: jid,
+            jobName,
+          });
+        } else {
+          safely(() =>
+            metrics.increment('jobs_enqueued_total', 1, {
+              job: jobName,
+              queue,
+            }),
+          );
+        }
         return jid;
       },
       async execute(args: Arguments, context: GlobalContext) {

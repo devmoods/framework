@@ -66,19 +66,39 @@ redis.call('ZADD', KEYS[3], ARGV[2], claimed[1])
 return claimed[1]
 `);
 
+// KEYS[3], when given, is the key of a job that is done or failed: it frees
+// the key for the next job.
 const finishScript = defineLuaScript(`
-if redis.call('ZREM', KEYS[1], ARGV[1]) == 1 and ARGV[2] ~= '' then
-  redis.call('ZADD', KEYS[2], ARGV[3], ARGV[2])
+if redis.call('ZREM', KEYS[1], ARGV[1]) == 1 then
+  if ARGV[2] ~= '' then
+    redis.call('ZADD', KEYS[2], ARGV[3], ARGV[2])
+  end
+  if KEYS[3] then
+    redis.call('DEL', KEYS[3])
+  end
 end
 `);
 
+// Adds a job with a key, unless a job with the same key waits or runs.
+const enqueueKeyScript = defineLuaScript(`
+if not redis.call('SET', KEYS[2], ARGV[3], 'NX') then
+  return 0
+end
+redis.call('ZADD', KEYS[1], ARGV[1], ARGV[2])
+return 1
+`);
+
 // Moves failed jobs to the ready set. ARGV has the failed payload, the new
-// payload and its priority, for each job. A job that is no longer failed, for
-// example because it was retried at the same time, is left alone.
+// payload, its priority and the index in KEYS of its key (0: no key), for each
+// job. A job that is no longer failed, for example because it was retried at
+// the same time, is left alone. So is a job whose key another job holds.
 const retryScript = defineLuaScript(`
 local moved = 0
-for i = 1, #ARGV, 3 do
-  if redis.call('ZREM', KEYS[1], ARGV[i]) == 1 then
+for i = 1, #ARGV, 4 do
+  local key = tonumber(ARGV[i + 3])
+  if redis.call('ZSCORE', KEYS[1], ARGV[i]) and (key == 0 or
+      redis.call('SET', KEYS[key], cjson.decode(ARGV[i + 1]).jid, 'NX')) then
+    redis.call('ZREM', KEYS[1], ARGV[i])
     redis.call('ZADD', KEYS[2], ARGV[i + 2], ARGV[i + 1])
     moved = moved + 1
   end
@@ -160,6 +180,11 @@ export class RedisJobBackend implements JobBackend {
 
   private key(queue: string, state: string) {
     return `${this.keyPrefix}${queue}:${state}`;
+  }
+
+  /** Held while the job with this id and a key waits or runs. */
+  private jobKey(jid: string) {
+    return `${this.keyPrefix}key:${jid}`;
   }
 
   /** `queue`, or else the queues that have failed jobs. */
@@ -258,22 +283,28 @@ export class RedisJobBackend implements JobBackend {
     for await (const members of this.redis.zScanIterator(failedKey, {
       COUNT: scanCount,
     })) {
+      const keys = [failedKey, this.key(queue, 'ready')];
       const moves: string[] = [];
       for (const { value } of members) {
         const job = JSON.parse(value) as RedisJob;
         if (matches(job)) {
+          // The key was freed when the job failed: it takes it again.
+          if (job.key !== undefined) {
+            keys.push(this.jobKey(job.jid));
+          }
           moves.push(
             value,
             // Due now, so its lag counts from the retry.
             JSON.stringify({ ...job, attempt: 0, runAt: Date.now() }),
             String(job.priority ?? 0),
+            String(job.key === undefined ? 0 : keys.length),
           );
         }
       }
       if (moves.length > 0) {
         retried += Number(
           await runLuaScript(this.redis, retryScript, {
-            keys: [failedKey, this.key(queue, 'ready')],
+            keys,
             arguments: moves,
           }),
         );
@@ -318,14 +349,19 @@ export class RedisJobBackend implements JobBackend {
     }
     const payload = JSON.stringify({ ...job, attempt: 0, runAt: at });
     const scheduled = at > Date.now();
+    const set = this.key(job.queue, scheduled ? 'scheduled' : 'ready');
+    const score = scheduled ? at : (job.priority ?? 0);
     // Wakes idle workers, also for a scheduled job, so they wait for it. Sent
     // in the same tick, so it reaches Redis after the ZADD. Without the wakeup,
     // a worker still finds the job within `idleMs`, so it does not fail here.
-    await Promise.all([
-      this.redis.zAdd(this.key(job.queue, scheduled ? 'scheduled' : 'ready'), {
-        score: scheduled ? at : (job.priority ?? 0),
-        value: payload,
-      }),
+    // With a key, the job may not be added, and the wakeup does no harm.
+    const [added] = await Promise.all([
+      job.key === undefined
+        ? this.redis.zAdd(set, { score, value: payload })
+        : runLuaScript(this.redis, enqueueKeyScript, {
+            keys: [set, this.jobKey(job.jid)],
+            arguments: [String(score), payload, job.jid],
+          }),
       this.redis
         .publish(this.key(job.queue, 'wakeup'), '')
         .catch((error: Error) =>
@@ -335,6 +371,8 @@ export class RedisJobBackend implements JobBackend {
           }),
         ),
     ]);
+    // 0: a job with the same key waits or runs.
+    return job.key === undefined || added === 1;
   }
 
   /** Returns the claimed job, or when the next job is due (null: no jobs). */
@@ -359,10 +397,11 @@ export class RedisJobBackend implements JobBackend {
 
   private async finish(
     raw: string,
-    queue: string,
+    job: RedisJob,
     next?: RedisJob,
     failed = false,
   ) {
+    const { queue } = job;
     const score = next
       ? failed
         ? Date.now()
@@ -371,11 +410,16 @@ export class RedisJobBackend implements JobBackend {
     const nextValue = next
       ? JSON.stringify(failed ? next : { ...next, runAt: score })
       : '';
+    const keys = [
+      this.key(queue, 'processing'),
+      this.key(queue, failed ? 'failed' : 'scheduled'),
+    ];
+    // A job that runs again keeps its key.
+    if (job.key !== undefined && (!next || failed)) {
+      keys.push(this.jobKey(job.jid));
+    }
     await runLuaScript(this.redis, finishScript, {
-      keys: [
-        this.key(queue, 'processing'),
-        this.key(queue, failed ? 'failed' : 'scheduled'),
-      ],
+      keys,
       arguments: [raw, nextValue, String(score)],
     });
   }
@@ -448,7 +492,7 @@ export class RedisJobBackend implements JobBackend {
       failed?: boolean,
     ) => {
       try {
-        await answer(this.finish(raw, job.queue, next, failed));
+        await answer(this.finish(raw, job, next, failed));
       } catch (error) {
         // Also a command timeout from `createRedis({ commandTimeoutMs })`.
         if (!(

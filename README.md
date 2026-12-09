@@ -190,6 +190,25 @@ backend accepts an optional `keyPrefix`, `leaseMs`, `stopTimeoutMs`,
 `concurrency` and `idleMs`; its default prefix is `REDIS_KEY_PREFIX` followed by
 `jobs:`.
 
+Give a `key` to add a job only once, for example for a webhook that can come
+twice. While a job of the same name with the same key waits, runs or waits to
+retry, `delay()` adds nothing:
+
+```typescript
+await processStripeWebhookJob.delay(event, { key: event.id });
+```
+
+The job id is then `<jobName>:<key>`, and `delay()` returns it also when it
+added nothing. The key is free again when the job is done or used up its
+retries, so a job that comes later runs again. Postgres replaces a failed job
+with the new one, Redis keeps the failed one in its `failed` set. A retried
+failed job takes its key again, and stays failed when another job holds the
+key (see [Failed jobs](#failed-jobs)). Redis holds the key in
+`<prefix>key:<jobName>:<key>`: delete it if you delete a job by hand. A key is
+1 to 1000 bytes. Faktory does not take keys: `delay()` with a key throws.
+Update the workers before code that adds jobs with keys: an older Redis worker
+does not free the key.
+
 Jobs added at the same time, or soon after each other, share one Faktory client.
 It closes when no job was added for `keepAliveMs` (default 1 second), so a
 script that adds a job still exits. `await backend.close()` closes it at once:
@@ -282,8 +301,8 @@ All three backends record metrics through `metrics` from
 `@devmoods/observability`, like `http_request_duration_seconds`:
 
 - `jobs_enqueued_total` (counter) with `job` and `queue`, when `delay()`
-  added the job. A job added in a Postgres transaction that rolls back is
-  counted too.
+  added the job, so not when a job with the same `key` waits or runs. A job
+  added in a Postgres transaction that rolls back is counted too.
 - `job_duration_seconds` (distribution) with `job`, `queue` and `outcome`:
   `succeeded`, `retried`, or `failed` when the job will not run again: it
   is out of retries, or, with Redis and Postgres, unknown to the worker.
@@ -310,7 +329,9 @@ await backend.retryFailedJobs({ jobName: 'sendEmail' }); // how many
 await backend.deleteFailedJobs({ before: new Date('2026-12-01') }); // how many
 ```
 
-A retried job runs now, and gets all its retries again. `queue` and `jobName`
+A retried job runs now, and gets all its retries again. A Redis job with a
+`key` stays failed while another job with the key waits or runs. In Postgres
+that job replaced the failed one. `queue` and `jobName`
 are optional filters. Without `queue`, the Redis backend looks for queues with
 `SCAN`. These need Redis 6.2 or newer. Redis jobs that failed before this
 version have `lastError: null`. Faktory has its own web UI for this.

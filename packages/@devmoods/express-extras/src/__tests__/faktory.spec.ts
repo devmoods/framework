@@ -426,3 +426,39 @@ test('createFaktoryWorker ignores null jobs, cleans up signals on stop, and regi
   expect(process.listenerCount('SIGTERM')).toBe(sigtermBefore);
   expect(process.listenerCount('SIGINT')).toBe(sigintBefore);
 });
+
+test('faktory backend does not take a job key, and does not connect', async () => {
+  const { faktory, connect } = fakeFaktory();
+  const backend = new FaktoryJobBackend({ faktory });
+  const jobs = createJobs({ queues: ['test'], backend });
+  const ping = jobs.job(async function ping() {});
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+
+  await expect(ping.delay(undefined, { key: 'one' })).rejects.toThrow(
+    'FaktoryJobBackend does not support job keys',
+  );
+  expect(connect).not.toHaveBeenCalled();
+});
+
+test('delay() checks the job key before it adds the job', async () => {
+  const { faktory, connect } = fakeFaktory();
+  const backend = new FaktoryJobBackend({ faktory });
+  const jobs = createJobs({ queues: ['test'], backend });
+  const ping = jobs.job(async function ping() {});
+  const message = 'Job key must be a string of 1 to 1000 bytes';
+
+  await expect(ping.delay(undefined, { key: '' })).rejects.toThrow(message);
+  // 1002 bytes in 501 characters.
+  await expect(ping.delay(undefined, { key: 'ø'.repeat(501) })).rejects.toThrow(
+    message,
+  );
+  await expect(
+    // @ts-expect-error a key is a string
+    ping.delay(undefined, { key: 1 }),
+  ).rejects.toThrow(message);
+  expect(connect).not.toHaveBeenCalled();
+
+  // Without a key, the options change nothing.
+  expect(await ping.delay(undefined, {})).toMatch(/^[0-9a-f-]{36}$/);
+  await backend.close();
+});

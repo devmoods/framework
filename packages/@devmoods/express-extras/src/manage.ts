@@ -294,7 +294,9 @@ export function registerJobCommands(
                 'retry failed jobs',
               );
               if (!(await retryFailedJob(id))) {
-                throw new Error(`No failed job has the id ${oneLine(id)}`);
+                throw new Error(
+                  `No failed job has the id ${oneLine(id)}, or another job holds its key`,
+                );
               }
               cli.writeLine(`Retried job ${oneLine(id)}\n`);
               return;

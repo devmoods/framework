@@ -716,6 +716,95 @@ test('postgresJobsTableDiff() passes on database errors', async () => {
   );
 });
 
+test('a Postgres job with a key is added once while it waits or runs', async () => {
+  const increment = vi.spyOn(metrics, 'increment');
+  const queue = newQueue();
+  const backend = newBackend();
+  const jobs = createJobs({ queues: [queue], backend });
+  const received: unknown[] = [];
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => (release = resolve));
+  const task = jobs.job(async function task(args: { n: number }) {
+    received.push(args);
+    if (args.n === 1) {
+      await released;
+    }
+  });
+  const other = jobs.job(async function other() {});
+
+  // At the same time: one waits for the other, then adds nothing.
+  expect(
+    await Promise.all([
+      task.delay({ n: 1 }, { key: 'k' }),
+      task.delay({ n: 1 }, { key: 'k' }),
+    ]),
+  ).toEqual(['task:k', 'task:k']);
+  // The key is for one job name.
+  expect(await other.delay(undefined, { key: 'k' })).toBe('other:k');
+  // Only the jobs that were added are counted.
+  expect(
+    increment.mock.calls.filter(([name]) => name === 'jobs_enqueued_total'),
+  ).toHaveLength(2);
+  expect((await rows(queue)).map((row) => row.id)).toEqual([
+    'task:k',
+    'other:k',
+  ]);
+
+  await startWorker(backend, { queues: [queue], jobs: [task, other] });
+  await vi.waitFor(() => expect(received).toEqual([{ n: 1 }]));
+  await postgres.transaction(async () => {
+    expect(await task.delay({ n: 2 }, { key: 'k' })).toBe('task:k');
+    // The transaction does not lock the job, so the worker can end it.
+    release();
+    await vi.waitFor(async () => expect(await rows(queue)).toEqual([]));
+  });
+
+  // Done jobs do not hold their key.
+  await task.delay({ n: 3 }, { key: 'k' });
+  await vi.waitFor(() => expect(received).toEqual([{ n: 1 }, { n: 3 }]));
+  await vi.waitFor(async () => expect(await rows(queue)).toEqual([]));
+});
+
+test('a Postgres job with a key holds it while it waits to retry, not when it failed', async () => {
+  const queue = newQueue();
+  const backend = newBackend();
+  const jobs = createJobs({ queues: [queue], backend });
+  let runs = 0;
+  const task = jobs.job({ retry: 1 }, async function task() {
+    runs++;
+    if (runs <= 2) {
+      throw new Error(`failure ${runs}`);
+    }
+  });
+  await task.delay(undefined, { key: 'k' });
+  await startWorker(backend, { queues: [queue], jobs: [task] });
+
+  await vi.waitFor(async () => expect((await rows(queue))[0].attempts).toBe(1));
+  await task.delay(undefined, { key: 'k' });
+  expect(await rows(queue)).toEqual([
+    expect.objectContaining({ id: 'task:k', attempts: 1, failed_at: null }),
+  ]);
+
+  await vi.waitFor(
+    async () => expect((await rows(queue))[0].failed_at).not.toBeNull(),
+    { timeout: 3000 },
+  );
+  // The failed job is replaced by a new one.
+  await task.delay(undefined, { key: 'k' });
+  await vi.waitFor(() => expect(runs).toBe(3));
+  await vi.waitFor(async () => expect(await rows(queue)).toEqual([]));
+});
+
+test('a Postgres job takes the longest key, with characters of many bytes', async () => {
+  const queue = newQueue();
+  const jobs = createJobs({ queues: [queue], backend: newBackend() });
+  const task = jobs.job(async function task() {});
+  // 1000 bytes in 250 characters.
+  const key = '😀'.repeat(250);
+  expect(await task.delay(undefined, { key })).toBe(`task:${key}`);
+  expect((await rows(queue)).map((row) => row.id)).toEqual([`task:${key}`]);
+});
+
 test('failed Postgres jobs can be listed, retried once and run again', async () => {
   const queue = newQueue();
   const other = newQueue();
@@ -863,4 +952,35 @@ test('a Postgres retry that can not wake the workers changes nothing', async () 
     spy.mockRestore();
   }
   expect((await rows(queue))[0].failed_at).not.toBeNull();
+});
+
+test('a retried Postgres job with a key holds the key, and a replaced one is gone', async () => {
+  const queue = newQueue();
+  const backend = newBackend();
+  const jobs = createJobs({ queues: [queue], backend });
+  const task = jobs.job({ retry: 0 }, async function task() {
+    throw new Error('broken');
+  });
+  await task.delay(undefined, { key: 'k' });
+  const worker = await startWorker(backend, { queues: [queue], jobs: [task] });
+  await vi.waitFor(async () =>
+    expect((await rows(queue))[0].failed_at).not.toBeNull(),
+  );
+  await worker.stop();
+
+  expect(await backend.retryFailedJob('task:k')).toBe(true);
+  await task.delay(undefined, { key: 'k' });
+  expect(await rows(queue)).toEqual([
+    expect.objectContaining({ id: 'task:k', failed_at: null }),
+  ]);
+  // A new job replaces a failed one, so there is nothing to retry.
+  await postgres.query(
+    `UPDATE ${table} SET failed_at = now() WHERE queue = $1`,
+    [queue],
+  );
+  await task.delay(undefined, { key: 'k' });
+  expect(await backend.retryFailedJob('task:k')).toBe(false);
+  expect(await rows(queue)).toEqual([
+    expect.objectContaining({ id: 'task:k', failed_at: null, attempts: 0 }),
+  ]);
 });
