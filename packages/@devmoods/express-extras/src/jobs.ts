@@ -83,7 +83,11 @@ export interface RetryFailedJobsOptions {
 }
 
 export interface JobBackend {
-  enqueue(job: JobSubmission): Promise<void>;
+  /**
+   * Adds the job. Returns `false` when it did not, because a job with the same
+   * `key` waits or runs.
+   */
+  enqueue(job: JobSubmission): Promise<void | boolean>;
   createWorker(options: JobWorkerOptions<any>): Promise<JobWorker> | JobWorker;
   /** Closes what the backend keeps open to add jobs, if anything. */
   close?(): Promise<void>;
@@ -233,8 +237,9 @@ export function createJobs<
         if (!queue) {
           throw new Error(`Job "${jobName}" requires a queue`);
         }
+        let added: void | boolean;
         try {
-          await jobBackend.enqueue({
+          added = await jobBackend.enqueue({
             ...options,
             jid,
             key,
@@ -256,9 +261,19 @@ export function createJobs<
           });
           throw error;
         }
-        safely(() =>
-          metrics.increment('jobs_enqueued_total', 1, { job: jobName, queue }),
-        );
+        if (added === false) {
+          logger.info('job with this key waits or runs, not added', {
+            jobId: jid,
+            jobName,
+          });
+        } else {
+          safely(() =>
+            metrics.increment('jobs_enqueued_total', 1, {
+              job: jobName,
+              queue,
+            }),
+          );
+        }
         return jid;
       },
       async execute(args: Arguments, context: GlobalContext) {

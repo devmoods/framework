@@ -1218,6 +1218,7 @@ describe('an idle Redis worker', () => {
 });
 
 test('a Redis job with a key is added once while it waits or runs', async () => {
+  const increment = vi.spyOn(metrics, 'increment');
   const jobs = createJobs({ queues: ['keyed'], backend });
   const received: unknown[] = [];
   let release!: () => void;
@@ -1239,6 +1240,10 @@ test('a Redis job with a key is added once while it waits or runs', async () => 
   ).toEqual(['task:k', 'task:k']);
   // The key is for one job name.
   expect(await other.delay(undefined, { key: 'k' })).toBe('other:k');
+  // Only the jobs that were added are counted.
+  expect(
+    increment.mock.calls.filter(([name]) => name === 'jobs_enqueued_total'),
+  ).toHaveLength(2);
   expect(await redis.zCard(`${prefix}keyed:ready`)).toBe(2);
 
   const worker = await createJobWorker({

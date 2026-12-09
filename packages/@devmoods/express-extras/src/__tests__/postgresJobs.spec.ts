@@ -717,6 +717,7 @@ test('postgresJobsTableDiff() passes on database errors', async () => {
 });
 
 test('a Postgres job with a key is added once while it waits or runs', async () => {
+  const increment = vi.spyOn(metrics, 'increment');
   const queue = newQueue();
   const backend = newBackend();
   const jobs = createJobs({ queues: [queue], backend });
@@ -740,6 +741,10 @@ test('a Postgres job with a key is added once while it waits or runs', async () 
   ).toEqual(['task:k', 'task:k']);
   // The key is for one job name.
   expect(await other.delay(undefined, { key: 'k' })).toBe('other:k');
+  // Only the jobs that were added are counted.
+  expect(
+    increment.mock.calls.filter(([name]) => name === 'jobs_enqueued_total'),
+  ).toHaveLength(2);
   expect((await rows(queue)).map((row) => row.id)).toEqual([
     'task:k',
     'other:k',

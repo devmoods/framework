@@ -355,7 +355,7 @@ export class RedisJobBackend implements JobBackend {
     // in the same tick, so it reaches Redis after the ZADD. Without the wakeup,
     // a worker still finds the job within `idleMs`, so it does not fail here.
     // With a key, the job may not be added, and the wakeup does no harm.
-    await Promise.all([
+    const [added] = await Promise.all([
       job.key === undefined
         ? this.redis.zAdd(set, { score, value: payload })
         : runLuaScript(this.redis, enqueueKeyScript, {
@@ -371,6 +371,8 @@ export class RedisJobBackend implements JobBackend {
           }),
         ),
     ]);
+    // 0: a job with the same key waits or runs.
+    return job.key === undefined || added === 1;
   }
 
   /** Returns the claimed job, or when the next job is due (null: no jobs). */

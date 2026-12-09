@@ -286,7 +286,7 @@ export class PostgresJobBackend implements JobBackend {
     // One statement, so the job and the wakeup are in the same transaction.
     // Postgres sends the wakeup when it commits. A scheduled job wakes the
     // workers too, so they wait for it.
-    await this.postgres.query(
+    const result = await this.postgres.query(
       `WITH ${insert}
       SELECT pg_notify($8, '') FROM job`,
       [
@@ -300,6 +300,8 @@ export class PostgresJobBackend implements JobBackend {
         postgresChannelName(this.namespace, job.queue),
       ],
     );
+    // No row: a job with the same key waits or runs.
+    return result.rowCount === 1;
   }
 
   /**
