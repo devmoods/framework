@@ -197,6 +197,7 @@ await sendReminder.delay(booking.id, {
 ```
 
 An option that is `undefined` in `delay()` keeps the one of the definition.
+A `queue` in `delay()` that is not one of the queues throws.
 `at` is a `Date` or an ISO 8601 string. Faktory runs the highest `priority`
 from 1 to 9 first, default 5. Redis and Postgres take any number, default 0.
 `delay()` returns the job id.

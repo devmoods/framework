@@ -256,6 +256,16 @@ export function createJobs<
             `Job key must be a string of 1 to ${maxKeyBytes} bytes`,
           );
         }
+        // Only the queue of a call: one from the job definition was not
+        // checked before, and a worker may listen on it.
+        if (
+          delayOptions.queue !== undefined &&
+          !queues.includes(delayOptions.queue)
+        ) {
+          throw new RangeError(
+            `Job "${jobName}" got queue "${String(delayOptions.queue)}", which is not one of the queues`,
+          );
+        }
         const jid = key === undefined ? randomUUID() : `${jobName}:${key}`;
         const jobOptions = { ...options, ...definedJobOptions(delayOptions) };
         const queue = jobOptions.queue ?? queues[0];

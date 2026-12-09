@@ -484,8 +484,13 @@ test('delay() options replace the options of the job definition', async () => {
   });
   await remind.delay('c', { retry: 0, priority: 0 });
   await ping.delay(undefined, { at: '2030-01-01T12:00:00Z' });
-  // @ts-expect-error not one of the queues
-  await ping.delay(undefined, { queue: 'three' });
+  await expect(
+    // @ts-expect-error not one of the queues
+    ping.delay(undefined, { queue: 'three' }),
+  ).rejects.toThrow(
+    'Job "ping" got queue "three", which is not one of the queues',
+  );
+  expect(enqueue).toHaveBeenCalledTimes(4);
 
   const jobOf = (call: number) => {
     const { jid: _jid, ...submission } = enqueue.mock.calls[call]![0];
@@ -516,7 +521,6 @@ test('delay() options replace the options of the job definition', async () => {
     queue: 'one',
     at: '2030-01-01T12:00:00Z',
   });
-  expect(jobOf(4)).toMatchObject({ queue: 'three' });
   // The definition is the same for the next call.
   expect(remind.options).toEqual({ priority: 1, retry: 3 });
 });
