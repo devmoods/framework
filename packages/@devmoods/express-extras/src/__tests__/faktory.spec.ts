@@ -462,3 +462,87 @@ test('delay() checks the job key before it adds the job', async () => {
   expect(await ping.delay(undefined, {})).toMatch(/^[0-9a-f-]{36}$/);
   await backend.close();
 });
+
+test('delay() options replace the options of the job definition', async () => {
+  const enqueue = vi.fn().mockResolvedValue(undefined);
+  const backend = { enqueue, createWorker: vi.fn() };
+  const jobs = createJobs({ queues: ['one', 'two'], backend });
+  const remind = jobs.job<string>(
+    { priority: 1, retry: 3 },
+    async function remind() {},
+  );
+  const ping = jobs.job(async function ping() {});
+  const at = new Date('2030-01-01T12:00:00Z');
+
+  await remind.delay('a', { at, priority: 10, queue: 'two' });
+  // `undefined` keeps the option of the job definition.
+  await remind.delay('b', {
+    at: undefined,
+    priority: undefined,
+    retry: undefined,
+    queue: undefined,
+  });
+  await remind.delay('c', { retry: 0, priority: 0 });
+  await ping.delay(undefined, { at: '2030-01-01T12:00:00Z' });
+  await expect(
+    // @ts-expect-error not one of the queues
+    ping.delay(undefined, { queue: 'three' }),
+  ).rejects.toThrow(
+    'Job "ping" got queue "three", which is not one of the queues',
+  );
+  expect(enqueue).toHaveBeenCalledTimes(4);
+
+  const jobOf = (call: number) => {
+    const { jid: _jid, ...submission } = enqueue.mock.calls[call]![0];
+    return submission;
+  };
+  expect(jobOf(0)).toEqual({
+    jobName: 'remind',
+    args: 'a',
+    key: undefined,
+    queue: 'two',
+    at,
+    priority: 10,
+    retry: 3,
+  });
+  expect(jobOf(1)).toEqual({
+    jobName: 'remind',
+    args: 'b',
+    key: undefined,
+    queue: 'one',
+    priority: 1,
+    retry: 3,
+  });
+  expect(jobOf(2)).toMatchObject({ priority: 0, retry: 0 });
+  expect(jobOf(3)).toEqual({
+    jobName: 'ping',
+    args: undefined,
+    key: undefined,
+    queue: 'one',
+    at: '2030-01-01T12:00:00Z',
+  });
+  // The definition is the same for the next call.
+  expect(remind.options).toEqual({ priority: 1, retry: 3 });
+});
+
+test('faktory backend adds a job with the options of delay()', async () => {
+  const { faktory, connect } = fakeFaktory();
+  const backend = new FaktoryJobBackend({ faktory });
+  const jobs = createJobs({ queues: ['test'], backend });
+  const ping = jobs.job(async function ping() {});
+
+  await ping.delay(undefined, {
+    at: new Date('2030-01-01T12:00:00Z'),
+    priority: 9,
+    retry: 2,
+  });
+  const client = await connect.mock.results[0]!.value;
+  expect(client.job).toHaveBeenCalledWith('ping', undefined);
+  expect(client.job.mock.results[0].value).toMatchObject({
+    at: new Date('2030-01-01T12:00:00Z'),
+    priority: 9,
+    retry: 2,
+    queue: 'test',
+  });
+  await backend.close();
+});

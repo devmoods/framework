@@ -17,13 +17,19 @@ export interface JobOptions<QueueName extends string> {
   queue?: QueueName;
 }
 
-/** Options for one call to `delay()`. */
-export interface DelayOptions {
+/**
+ * Options for one call to `delay()`. `at`, `priority`, `retry` and `queue`
+ * replace the options of the job definition. One that is `undefined` does not.
+ */
+export interface DelayOptions<
+  QueueName extends string = string,
+> extends JobOptions<QueueName> {
   /**
    * Adds the job only if no job of the same name with this key waits or runs.
    * The job id is then the job name and the key, `<jobName>:<key>`, and
-   * `delay()` returns it also when it did not add the job. A job that is done,
-   * or used up its retries, does not hold the key. Not for Faktory.
+   * `delay()` returns it also when it did not add the job. The job that waits
+   * keeps its own options, also `at`. A job that is done, or used up its
+   * retries, does not hold the key. Not for Faktory.
    */
   key?: string;
 }
@@ -185,6 +191,20 @@ export function recordJobLag(job: string, queue: string, seconds: number) {
   }
 }
 
+/** The job options in `options` that are not `undefined`. */
+function definedJobOptions<QueueName extends string>({
+  retry,
+  priority,
+  at,
+  queue,
+}: JobOptions<QueueName>): JobOptions<QueueName> {
+  return Object.fromEntries(
+    Object.entries({ retry, priority, at, queue }).filter(
+      ([, value]) => value !== undefined,
+    ),
+  );
+}
+
 type JobFn<Arguments, Context extends AnyJobContext> = (
   input: Arguments,
   ctx: Context,
@@ -221,7 +241,11 @@ export function createJobs<
       $job: true,
       jobName,
       options,
-      async delay(args?: Arguments, { key }: DelayOptions = {}) {
+      async delay(
+        args?: Arguments,
+        delayOptions: DelayOptions<QueueName> = {},
+      ) {
+        const { key } = delayOptions;
         if (
           key !== undefined &&
           (typeof key !== 'string' ||
@@ -232,15 +256,26 @@ export function createJobs<
             `Job key must be a string of 1 to ${maxKeyBytes} bytes`,
           );
         }
+        // Only the queue of a call: one from the job definition was not
+        // checked before, and a worker may listen on it.
+        if (
+          delayOptions.queue !== undefined &&
+          !queues.includes(delayOptions.queue)
+        ) {
+          throw new RangeError(
+            `Job "${jobName}" got queue "${String(delayOptions.queue)}", which is not one of the queues`,
+          );
+        }
         const jid = key === undefined ? randomUUID() : `${jobName}:${key}`;
-        const queue = options.queue ?? queues[0];
+        const jobOptions = { ...options, ...definedJobOptions(delayOptions) };
+        const queue = jobOptions.queue ?? queues[0];
         if (!queue) {
           throw new Error(`Job "${jobName}" requires a queue`);
         }
         let added: void | boolean;
         try {
           added = await jobBackend.enqueue({
-            ...options,
+            ...jobOptions,
             jid,
             key,
             jobName,

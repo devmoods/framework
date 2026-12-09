@@ -184,6 +184,39 @@ test('Postgres jobs run by priority, and a scheduled job when it is due', async 
   });
 });
 
+test('Postgres jobs take priority and schedule from delay()', async () => {
+  const queue = newQueue();
+  const backend = newBackend({ idleMs: 60_000 });
+  const jobs = createJobs({ queues: [queue], backend });
+  const received: string[] = [];
+  const task = jobs.job({ priority: 5 }, async function task(name: string) {
+    received.push(name);
+  });
+
+  await task.delay('later', { at: new Date(Date.now() + 300) });
+  await task.delay('low', { priority: 1 });
+  await task.delay('high');
+  await startWorker(backend, { queues: [queue], jobs: [task] });
+
+  await vi.waitFor(() => expect(received).toEqual(['high', 'low', 'later']), {
+    timeout: 2000,
+  });
+});
+
+test('a Postgres job with a key that waits keeps its schedule', async () => {
+  const queue = newQueue();
+  const jobs = createJobs({ queues: [queue], backend: newBackend() });
+  const remind = jobs.job(async function remind() {});
+  const at = new Date('2030-01-01T12:00:00Z');
+
+  const id = await remind.delay(undefined, { key: 'booking-1', at });
+  await remind.delay(undefined, {
+    key: 'booking-1',
+    at: new Date('2031-01-01T12:00:00Z'),
+  });
+  expect(await rows(queue)).toMatchObject([{ id, run_at: at }]);
+});
+
 test('a Postgres worker takes the highest priority first, from all its queues', async () => {
   const [first, second] = [newQueue(), newQueue()];
   const backend = newBackend();
