@@ -11,6 +11,8 @@ import {
   type JobBackend,
   type JobSubmission,
   type JobWorkerOptions,
+  recordJobLag,
+  recordJobRun,
 } from './jobs.js';
 import { getLogger } from './logger.js';
 
@@ -44,6 +46,27 @@ export interface FaktoryJobBackendOptions {
 }
 
 type FaktoryClient = Awaited<ReturnType<ReturnType<typeof create>['connect']>>;
+
+/** Fields the Faktory server adds to a job, that `JobPayload` leaves out. */
+interface FaktoryServerFields {
+  /** When the job went into its queue, also after a schedule or retry. */
+  enqueued_at?: string;
+  /** Set after the first failure. */
+  failure?: { retry_count?: number };
+}
+
+/**
+ * Whether the Faktory server retries the job that just failed. It counts
+ * retries from 0, so it retries while that count is below `retry`. `retry` 0
+ * drops the job and -1 makes it dead at once.
+ */
+const willRetry = (
+  retry: number | undefined,
+  failure?: { retry_count?: number },
+) => {
+  const retryCount = failure ? (failure.retry_count ?? 0) + 1 : 0;
+  return retryCount < (retry ?? 25);
+};
 
 export class FaktoryJobBackend implements JobBackend {
   private createFactory: typeof create;
@@ -169,13 +192,37 @@ export async function createFaktoryWorker<GlobalContext>({
         });
         if (!middlewareRegistered) {
           faktory.use(async (ctx, next) => {
-            const jobId = ctx.job.jid;
+            const job = ctx.job as typeof ctx.job & FaktoryServerFields;
+            const jobId = job.jid;
             const timer = startTimer();
+            if (job.enqueued_at) {
+              recordJobLag(
+                job.jobtype,
+                job.queue,
+                (Date.now() - Date.parse(job.enqueued_at)) / 1000,
+              );
+            }
             logger.info('job started', { jobName: ctx.job.jobtype, jobId });
-            await requestContext.run(new Map(), async () => {
-              setRequestContext(JOB_ID_CONTEXT_KEY, jobId);
-              await next();
-            });
+            try {
+              await requestContext.run(new Map(), async () => {
+                setRequestContext(JOB_ID_CONTEXT_KEY, jobId);
+                await next();
+              });
+            } catch (error) {
+              recordJobRun(
+                job.jobtype,
+                job.queue,
+                willRetry(job.retry, job.failure) ? 'retried' : 'failed',
+                timer.getDuration(),
+              );
+              throw error;
+            }
+            recordJobRun(
+              job.jobtype,
+              job.queue,
+              'succeeded',
+              timer.getDuration(),
+            );
             logger.info('job succeeded', {
               jobName: ctx.job.jobtype,
               jobId,

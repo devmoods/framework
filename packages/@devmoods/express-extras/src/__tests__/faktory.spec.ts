@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
-import { type FaktoryControl } from 'faktory-worker';
+import { metrics } from '@devmoods/observability';
+import { type FaktoryControl, type MiddlewareContext } from 'faktory-worker';
 
 import { useJobId } from '../context.js';
 import {
@@ -78,6 +79,7 @@ test('faktory: job without name should fail', async () => {
 // for about 5 seconds when the queue is empty.
 test('faktory worker', { timeout: 15_000 }, async () => {
   vi.spyOn(console, 'error').mockImplementation(() => {});
+  const distribution = vi.spyOn(metrics, 'distribution');
 
   const fn = vi.fn();
   const contextFn = vi.fn();
@@ -110,7 +112,93 @@ test('faktory worker', { timeout: 15_000 }, async () => {
   await promise;
   expect(fn).toHaveBeenCalledWith(jobId);
   expect(contextFn).toHaveBeenCalledWith({ foo: 'bar' });
+  // The server sets enqueued_at, so the lag is known.
+  expect(distribution).toHaveBeenCalledWith(
+    'job_lag_seconds',
+    expect.any(Number),
+    { job: 'ping', queue },
+  );
+  await vi.waitFor(() =>
+    expect(distribution).toHaveBeenCalledWith(
+      'job_duration_seconds',
+      expect.any(Number),
+      { job: 'ping', queue, outcome: 'succeeded' },
+    ),
+  );
 
+  await worker.stop();
+});
+
+test('faktory worker records how runs end, as the server retries them', async () => {
+  const distribution = vi.spyOn(metrics, 'distribution');
+  const use = vi.fn();
+  const worker = await createFaktoryWorker({
+    queues: ['test'],
+    jobs: [],
+    faktory: () =>
+      ({
+        register: vi.fn(),
+        use,
+        work: vi.fn(),
+        stop: vi.fn(),
+      }) as unknown as FaktoryControl,
+  });
+  await worker.start();
+  await worker.start();
+  expect(use).toHaveBeenCalledOnce();
+  const [middleware] = use.mock.calls[0] as [
+    (ctx: MiddlewareContext, next: () => Promise<void>) => Promise<void>,
+  ];
+  const run = async (job: Record<string, unknown>, error?: Error) => {
+    const ctx = {
+      job: { jid: 'j', jobtype: 'ping', queue: 'test', ...job },
+    } as unknown as MiddlewareContext;
+    await middleware(ctx, async () => {
+      if (error) {
+        throw error;
+      }
+    }).catch(() => {});
+    return distribution.mock.calls.at(-1);
+  };
+  const failure = new Error('failed');
+  const outcome = async (job: Record<string, unknown>) =>
+    (await run(job, failure))?.[2]?.outcome;
+
+  expect(await run({ retry: 25 })).toEqual([
+    'job_duration_seconds',
+    expect.any(Number),
+    { job: 'ping', queue: 'test', outcome: 'succeeded' },
+  ]);
+  // No enqueued_at, so no lag.
+  expect(distribution).toHaveBeenCalledOnce();
+  // The first failure has retry_count 0, the next ones one more.
+  expect(await outcome({ retry: 2 })).toBe('retried');
+  expect(await outcome({ retry: 2, failure: { retry_count: 0 } })).toBe(
+    'retried',
+  );
+  expect(await outcome({ retry: 2, failure: { retry_count: 1 } })).toBe(
+    'failed',
+  );
+  expect(await outcome({ retry: 2, failure: {} })).toBe('retried');
+  expect(await outcome({})).toBe('retried');
+  expect(await outcome({ retry: 0 })).toBe('failed');
+  expect(await outcome({ retry: -1 })).toBe('failed');
+
+  distribution.mockClear();
+  await run({
+    retry: 25,
+    enqueued_at: new Date(Date.now() - 60_000).toISOString(),
+  });
+  expect(distribution.mock.calls[0]).toEqual([
+    'job_lag_seconds',
+    expect.closeTo(60, -1),
+    { job: 'ping', queue: 'test' },
+  ]);
+  distribution.mockClear();
+  await run({ retry: 25, enqueued_at: 'not a date' });
+  expect(distribution.mock.calls.map(([metric]) => metric)).toEqual([
+    'job_duration_seconds',
+  ]);
   await worker.stop();
 });
 
