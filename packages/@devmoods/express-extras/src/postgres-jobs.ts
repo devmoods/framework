@@ -21,6 +21,8 @@ import {
   jobErrorText,
   type JobSubmission,
   type JobWorkerOptions,
+  recordJobLag,
+  recordJobRun,
   type ListFailedJobsOptions,
   type RetryFailedJobsOptions,
 } from './jobs.js';
@@ -205,6 +207,8 @@ interface JobRow {
   no_args: boolean;
   attempts: number;
   max_retries: number;
+  /** Seconds since the job was due. */
+  lag_seconds: number;
 }
 
 const checkPositive = (name: string, value: number | undefined) => {
@@ -412,7 +416,8 @@ export class PostgresJobBackend implements JobBackend {
       FROM due
       WHERE job.id = due.id
       RETURNING job.id, job.queue, job.job_name, job.args,
-        job.args IS NULL AS no_args, job.attempts, job.max_retries`,
+        job.args IS NULL AS no_args, job.attempts, job.max_retries,
+        EXTRACT(EPOCH FROM now() - job.run_at)::double precision AS lag_seconds`,
       [queues, limit, lockId, this.leaseMs],
     );
     return result.rows;
@@ -572,6 +577,7 @@ export class PostgresJobBackend implements JobBackend {
       const registered = availableJobs.get(row.job_name);
       const timer = startTimer();
       const log = { jobName: row.job_name, jobId: row.id };
+      recordJobLag(row.job_name, row.queue, row.lag_seconds);
       const heartbeat = setInterval(() => {
         this.renew(row.id, lockId).then(
           (renewed) => {
@@ -603,6 +609,13 @@ export class PostgresJobBackend implements JobBackend {
       } finally {
         clearInterval(heartbeat);
       }
+      const failed = !registered || row.attempts + 1 > row.max_retries;
+      recordJobRun(
+        row.job_name,
+        row.queue,
+        succeeded ? 'succeeded' : failed ? 'failed' : 'retried',
+        timer.getDuration(),
+      );
       try {
         if (succeeded) {
           await this.succeed(row.id, lockId);
@@ -611,7 +624,6 @@ export class PostgresJobBackend implements JobBackend {
             duration: timer.getDuration(),
           });
         } else {
-          const failed = !registered || row.attempts + 1 > row.max_retries;
           await this.fail(row, lockId, jobError, failed);
         }
       } catch (error) {

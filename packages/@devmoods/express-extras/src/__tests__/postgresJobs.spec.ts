@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 
 import { config } from '@devmoods/config';
+import { metrics } from '@devmoods/observability';
 import { createPostgres, type Postgres } from '@devmoods/postgres';
 
 import { useJobId } from '../context.js';
@@ -295,6 +296,69 @@ test('an unknown Postgres job fails at once, also for what is not an Error', asy
     'just text',
     'Error: no stack',
   ]);
+});
+
+test('Postgres jobs record metrics for adds, runs and lag', async () => {
+  const increment = vi.spyOn(metrics, 'increment');
+  const distribution = vi.spyOn(metrics, 'distribution');
+  const queue = newQueue();
+  const backend = newBackend();
+  const jobs = createJobs({ queues: [queue], backend });
+  let runs = 0;
+  const flaky = jobs.job(
+    { retry: 1, at: new Date(Date.now() - 60_000) },
+    async function flaky() {
+      runs++;
+      if (runs === 1) {
+        throw new Error('try again');
+      }
+    },
+  );
+  const broken = jobs.job({ retry: 0 }, async function broken() {
+    throw new Error('broken');
+  });
+  const unknown = jobs.job(async function unknown() {});
+  await flaky.delay();
+  await broken.delay();
+  await unknown.delay();
+  expect(increment.mock.calls).toEqual([
+    ['jobs_enqueued_total', 1, { job: 'flaky', queue }],
+    ['jobs_enqueued_total', 1, { job: 'broken', queue }],
+    ['jobs_enqueued_total', 1, { job: 'unknown', queue }],
+  ]);
+
+  await startWorker(backend, { queues: [queue], jobs: [flaky, broken] });
+  const runsOf = (name: string) =>
+    distribution.mock.calls
+      .filter(([metric, , attributes]) => {
+        return metric === 'job_duration_seconds' && attributes?.job === name;
+      })
+      .map(([, , attributes]) => attributes?.outcome);
+  await vi.waitFor(() => expect(runsOf('flaky')).toHaveLength(2), {
+    timeout: 3000,
+  });
+  expect(runsOf('flaky')).toEqual(['retried', 'succeeded']);
+  expect(runsOf('broken')).toEqual(['failed']);
+  expect(runsOf('unknown')).toEqual(['failed']);
+  for (const [metric, value, attributes] of distribution.mock.calls) {
+    expect(value).toBeGreaterThanOrEqual(0);
+    expect(attributes?.queue).toBe(queue);
+    expect(metric).toMatch(/^job_(duration|lag)_seconds$/);
+  }
+
+  const lags = distribution.mock.calls
+    .filter(([metric]) => metric === 'job_lag_seconds')
+    .map(([, value, attributes]) => [attributes?.job, value]);
+  // Due a minute ago, then again a second after the failure.
+  expect(lags).toEqual(
+    expect.arrayContaining([
+      ['flaky', expect.closeTo(60, -1)],
+      ['broken', expect.closeTo(0, -1)],
+      ['unknown', expect.closeTo(0, -1)],
+      ['flaky', expect.closeTo(0, -1)],
+    ]),
+  );
+  expect(lags).toHaveLength(4);
 });
 
 test('a Postgres worker runs up to `concurrency` jobs at the same time', async () => {

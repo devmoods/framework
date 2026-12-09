@@ -14,7 +14,10 @@ import {
   type JobBackend,
   jobErrorText,
   type JobSubmission,
+  type JobOutcome,
   type JobWorkerOptions,
+  recordJobLag,
+  recordJobRun,
   type ListFailedJobsOptions,
   type RetryFailedJobsOptions,
 } from './jobs.js';
@@ -27,6 +30,8 @@ const pollMs = 100;
 
 interface RedisJob extends JobSubmission {
   attempt: number;
+  /** When the job is due, in ms. Missing in jobs added by older versions. */
+  runAt?: number;
   /** The error of the last failed run. */
   lastError?: string;
 }
@@ -259,7 +264,8 @@ export class RedisJobBackend implements JobBackend {
         if (matches(job)) {
           moves.push(
             value,
-            JSON.stringify({ ...job, attempt: 0 }),
+            // Due now, so its lag counts from the retry.
+            JSON.stringify({ ...job, attempt: 0, runAt: Date.now() }),
             String(job.priority ?? 0),
           );
         }
@@ -310,7 +316,7 @@ export class RedisJobBackend implements JobBackend {
     if (job.retry != null && (!Number.isInteger(job.retry) || job.retry < 0)) {
       throw new RangeError('Invalid job retry count');
     }
-    const payload = JSON.stringify({ ...job, attempt: 0 });
+    const payload = JSON.stringify({ ...job, attempt: 0, runAt: at });
     const scheduled = at > Date.now();
     // Wakes idle workers, also for a scheduled job, so they wait for it. Sent
     // in the same tick, so it reaches Redis after the ZADD. Without the wakeup,
@@ -357,12 +363,14 @@ export class RedisJobBackend implements JobBackend {
     next?: RedisJob,
     failed = false,
   ) {
-    const nextValue = next ? JSON.stringify(next) : '';
     const score = next
       ? failed
         ? Date.now()
         : Date.now() + Math.min(60_000, 1000 * 2 ** (next.attempt - 1))
       : 0;
+    const nextValue = next
+      ? JSON.stringify(failed ? next : { ...next, runAt: score })
+      : '';
     await runLuaScript(this.redis, finishScript, {
       keys: [
         this.key(queue, 'processing'),
@@ -539,6 +547,15 @@ export class RedisJobBackend implements JobBackend {
     const processJob = async ({ job, raw }: { job: RedisJob; raw: string }) => {
       const registered = availableJobs.get(job.jobName);
       const timer = startTimer();
+      if (typeof job.runAt === 'number') {
+        recordJobLag(job.jobName, job.queue, (Date.now() - job.runAt) / 1000);
+      }
+      // Set once, so a finish that fails after the run does not count it twice.
+      let outcome: JobOutcome | undefined;
+      const record = (ended: JobOutcome) => {
+        outcome = ended;
+        recordJobRun(job.jobName, job.queue, ended, timer.getDuration());
+      };
       const heartbeat = setInterval(() => {
         void this.redis
           .zAdd(
@@ -560,6 +577,7 @@ export class RedisJobBackend implements JobBackend {
           setRequestContext(JOB_ID_CONTEXT_KEY, job.jid);
           await registered.execute(job.args, jobContext ?? {});
         });
+        record('succeeded');
         await finish(raw, job);
         logger.info('job succeeded', {
           jobName: job.jobName,
@@ -580,6 +598,9 @@ export class RedisJobBackend implements JobBackend {
           lastError: jobErrorText(error),
         };
         const failed = next.attempt > (originalJob.retry ?? 25) || !registered;
+        if (!outcome) {
+          record(failed ? 'failed' : 'retried');
+        }
         await finish(raw, originalJob, next, failed);
       } finally {
         clearInterval(heartbeat);
