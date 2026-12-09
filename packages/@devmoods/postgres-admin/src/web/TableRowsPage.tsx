@@ -37,7 +37,7 @@ import { TableConfigEditorModal } from './TableConfigEditor.js';
 import { type TableDefinition, type UnknownTableRow } from '../types.js';
 
 const renderPre = (value: unknown) => (
-  <pre style={{ maxWidth: 250 }}>{JSON.stringify(value)}</pre>
+  <pre className="table-cell-pre">{JSON.stringify(value)}</pre>
 );
 
 function renderDisplayType(
@@ -86,7 +86,7 @@ function renderColumnValue(
 ): ReactNode {
   const rowValue = row[columnName];
   if (rowValue === null) {
-    return <Badge style={{ opacity: 0.4 }}>NULL</Badge>;
+    return <Badge className="null-badge">NULL</Badge>;
   }
 
   const metadata = table.columnMetadata[columnName] || undefined;
@@ -169,17 +169,28 @@ function TableDetailsInner({
 
   return (
     <main data-detail-view>
-      <Stack horizontal justifyContent="space-between">
-        <Stack horizontal className="dmk-margin-bottom-l" spacing="xs">
+      <Stack horizontal justifyContent="space-between" alignItems="center">
+        <Stack
+          horizontal
+          alignItems="center"
+          className="dmk-margin-bottom-l"
+          spacing="xs"
+        >
           <div>
             <h1 className="dmk-text-title2">{state.displayName}</h1>
-            <div className="dmk-text-subhead dmk-text-muted dmk-margin-top-s">
-              {rowCount} rows
+            <div className="dmk-text-subhead dmk-text-muted dmk-margin-top-xs tabular-nums">
+              {rowCount === 1 ? '1 row' : `${rowCount} rows`}
             </div>
           </div>
 
-          <Button as={Link} to="config" variant="text" size="s">
-            <IoSettingsOutline className="dmk-margin-right-xs" />
+          <Button
+            as={Link}
+            to="config"
+            variant="text"
+            size="s"
+            aria-label="Table display settings"
+          >
+            <IoSettingsOutline />
           </Button>
         </Stack>
         <Button as={Link} to="new" variant="outlined" size="s">
