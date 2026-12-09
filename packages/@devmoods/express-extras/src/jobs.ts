@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+import { metrics } from '@devmoods/observability';
 import { type create } from 'faktory-worker';
 
 import { FaktoryJobBackend } from './faktory.js';
@@ -50,6 +51,36 @@ export interface JobsOptions<QueueName extends string> {
   backend?: JobBackend;
   /** @deprecated Pass `new FaktoryJobBackend({ faktory })` as backend. */
   faktory?: typeof create;
+}
+
+/** How a run ended: done, scheduled to run again, or given up on. */
+export type JobOutcome = 'succeeded' | 'retried' | 'failed';
+
+/** Records `job_duration_seconds` for one run of a job. */
+export function recordJobRun(
+  job: string,
+  queue: string,
+  outcome: JobOutcome,
+  seconds: number,
+) {
+  metrics.distribution('job_duration_seconds', seconds, {
+    job,
+    queue,
+    outcome,
+  });
+}
+
+/**
+ * Records `job_lag_seconds`: how long a job waited for a worker after it was
+ * due. Not recorded when the backend does not know when the job was due.
+ */
+export function recordJobLag(job: string, queue: string, seconds: number) {
+  if (Number.isFinite(seconds)) {
+    metrics.distribution('job_lag_seconds', Math.max(0, seconds), {
+      job,
+      queue,
+    });
+  }
 }
 
 type JobFn<Arguments, Context extends AnyJobContext> = (
@@ -116,6 +147,7 @@ export function createJobs<
           });
           throw error;
         }
+        metrics.increment('jobs_enqueued_total', 1, { job: jobName, queue });
         return jid;
       },
       async execute(args: Arguments, context: GlobalContext) {

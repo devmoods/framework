@@ -278,6 +278,22 @@ without a limit, so set `query_timeout` on `createPostgres()` if it must not.
 A table in PostgreSQL is fine for hundreds of jobs a second. For many more, the
 updates and deletes give autovacuum a lot of work; use Redis for such queues.
 
+All three backends record metrics through `metrics` from
+`@devmoods/observability`, like `http_request_duration_seconds`:
+
+- `jobs_enqueued_total` (counter) with `job` and `queue`, when `delay()`
+  added the job. A job added in a Postgres transaction that rolls back is
+  counted too.
+- `job_duration_seconds` (distribution) with `job`, `queue` and `outcome`:
+  `succeeded`, `retried`, or `failed` when the job will not run again: it
+  is out of retries, or, with Redis and Postgres, unknown to the worker.
+- `job_lag_seconds` (distribution) with `job` and `queue`: how long a job
+  waited for a worker after it was due. Alert when it grows. A job that runs
+  again after its lease ended counts from when it was due. Redis jobs added by
+  versions before this one have no lag.
+
+`job` is the name of the job function.
+
 `withDeadline(task, ms)` rejects with a `TimeoutError` when the task is not done
 in time. The task itself goes on. Use it for work that takes no `AbortSignal`:
 

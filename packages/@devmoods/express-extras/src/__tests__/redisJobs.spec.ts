@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { type AddressInfo, createServer, type Socket } from 'node:net';
 
 import { config } from '@devmoods/config';
+import { metrics } from '@devmoods/observability';
 import { TimeoutError, TimeoutReadError } from 'redis';
 
 import { useJobId } from '../context.js';
@@ -480,6 +481,7 @@ describe('when Redis does not answer', () => {
 });
 
 test('Redis worker retries a job when finish fails', async () => {
+  const distribution = vi.spyOn(metrics, 'distribution');
   const jobs = createJobs({ queues: ['finish-error'], backend });
   const evalSpy = vi.spyOn(redis, 'evalSha');
   const task = jobs.job({ retry: 0 }, async function task() {
@@ -496,6 +498,12 @@ test('Redis worker retries a job when finish fails', async () => {
     await vi.waitFor(async () => {
       expect(await redis.zCard(`${prefix}finish-error:failed`)).toBe(1);
     });
+    // The run is counted once, as it ended.
+    expect(
+      distribution.mock.calls
+        .filter(([metric]) => metric === 'job_duration_seconds')
+        .map(([, , attributes]) => attributes?.outcome),
+    ).toEqual(['succeeded']);
   } finally {
     await worker.stop();
   }
@@ -535,6 +543,79 @@ test('Redis worker finishes and retries cleanly when handler mutates args', asyn
   } finally {
     await worker.stop();
   }
+});
+
+test('Redis jobs record metrics for adds, runs and lag', async () => {
+  const increment = vi.spyOn(metrics, 'increment');
+  const distribution = vi.spyOn(metrics, 'distribution');
+  const queue = `metrics-${randomUUID()}`;
+  const jobs = createJobs({ queues: [queue], backend });
+  let runs = 0;
+  const flaky = jobs.job(
+    { retry: 1, at: new Date(Date.now() - 60_000) },
+    async function flaky() {
+      runs++;
+      if (runs === 1) {
+        throw new Error('try again');
+      }
+    },
+  );
+  const broken = jobs.job({ retry: 0 }, async function broken() {
+    throw new Error('broken');
+  });
+  const old = jobs.job(async function old() {});
+  await flaky.delay();
+  await broken.delay();
+  expect(increment.mock.calls).toEqual([
+    ['jobs_enqueued_total', 1, { job: 'flaky', queue }],
+    ['jobs_enqueued_total', 1, { job: 'broken', queue }],
+  ]);
+  // Added by a version without runAt, so its lag is not known.
+  await redis.zAdd(`${prefix}${queue}:ready`, {
+    score: 0,
+    value: JSON.stringify({ jid: 'old', jobName: 'old', queue, attempt: 0 }),
+  });
+
+  const worker = await createJobWorker({
+    backend,
+    queues: [queue],
+    jobs: [flaky, broken, old],
+  });
+  const runsOf = (name: string) =>
+    distribution.mock.calls
+      .filter(([metric, , attributes]) => {
+        return metric === 'job_duration_seconds' && attributes?.job === name;
+      })
+      .map(([, , attributes]) => attributes?.outcome);
+  try {
+    await worker.start();
+    await vi.waitFor(() => expect(runsOf('flaky')).toHaveLength(2), {
+      timeout: 3000,
+    });
+  } finally {
+    await worker.stop();
+  }
+  expect(runsOf('flaky')).toEqual(['retried', 'succeeded']);
+  expect(runsOf('broken')).toEqual(['failed']);
+  expect(runsOf('old')).toEqual(['succeeded']);
+  for (const [metric, value, attributes] of distribution.mock.calls) {
+    expect(value).toBeGreaterThanOrEqual(0);
+    expect(attributes?.queue).toBe(queue);
+    expect(metric).toMatch(/^job_(duration|lag)_seconds$/);
+  }
+
+  const lags = distribution.mock.calls
+    .filter(([metric]) => metric === 'job_lag_seconds')
+    .map(([, value, attributes]) => [attributes?.job, value]);
+  // Due a minute ago, then again a second after the failure.
+  expect(lags).toEqual(
+    expect.arrayContaining([
+      ['flaky', expect.closeTo(60, -1)],
+      ['broken', expect.closeTo(0, -1)],
+      ['flaky', expect.closeTo(0, -1)],
+    ]),
+  );
+  expect(lags).toHaveLength(3);
 });
 
 test('Redis backend claims scheduled jobs with null priority without losing them', async () => {
