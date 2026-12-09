@@ -884,3 +884,34 @@ test('a Postgres retry that can not wake the workers changes nothing', async () 
   }
   expect((await rows(queue))[0].failed_at).not.toBeNull();
 });
+
+test('a retried Postgres job with a key holds the key, and a replaced one is gone', async () => {
+  const queue = newQueue();
+  const backend = newBackend();
+  const jobs = createJobs({ queues: [queue], backend });
+  const task = jobs.job({ retry: 0 }, async function task() {
+    throw new Error('broken');
+  });
+  await task.delay(undefined, { key: 'k' });
+  const worker = await startWorker(backend, { queues: [queue], jobs: [task] });
+  await vi.waitFor(async () =>
+    expect((await rows(queue))[0].failed_at).not.toBeNull(),
+  );
+  await worker.stop();
+
+  expect(await backend.retryFailedJob('task:k')).toBe(true);
+  await task.delay(undefined, { key: 'k' });
+  expect(await rows(queue)).toEqual([
+    expect.objectContaining({ id: 'task:k', failed_at: null }),
+  ]);
+  // A new job replaces a failed one, so there is nothing to retry.
+  await postgres.query(
+    `UPDATE ${table} SET failed_at = now() WHERE queue = $1`,
+    [queue],
+  );
+  await task.delay(undefined, { key: 'k' });
+  expect(await backend.retryFailedJob('task:k')).toBe(false);
+  expect(await rows(queue)).toEqual([
+    expect.objectContaining({ id: 'task:k', failed_at: null, attempts: 0 }),
+  ]);
+});

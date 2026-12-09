@@ -1402,3 +1402,62 @@ describe('failed Redis jobs', () => {
     );
   });
 });
+
+test('a retried Redis job with a key takes the key again, unless another job holds it', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  const jobs = createJobs({ queues: ['keyed-failed'], backend });
+  let broken = true;
+  const ran: unknown[] = [];
+  const task = jobs.job({ retry: 0 }, async function task(args: number) {
+    ran.push(args);
+    if (broken) {
+      throw new Error('broken');
+    }
+  });
+  const jobKey = `${prefix}key:task:k`;
+  const failed = `${prefix}keyed-failed:failed`;
+  const ready = `${prefix}keyed-failed:ready`;
+  const failOnce = async () => {
+    const worker = await createJobWorker({
+      backend,
+      queues: ['keyed-failed'],
+      jobs: [task],
+    });
+    try {
+      await worker.start();
+      await vi.waitFor(async () => expect(await redis.zCard(failed)).toBe(1));
+    } finally {
+      await worker.stop();
+    }
+  };
+
+  await task.delay(1, { key: 'k' });
+  await failOnce();
+  expect(await redis.exists(jobKey)).toBe(0);
+  // A new job with the key waits, so the failed one stays failed.
+  await task.delay(2, { key: 'k' });
+  expect(await backend.retryFailedJob('task:k')).toBe(false);
+  expect(await backend.retryFailedJobs({ queue: 'keyed-failed' })).toBe(0);
+  expect(await redis.zCard(failed)).toBe(1);
+  expect(await redis.zCard(ready)).toBe(1);
+
+  // Without the new job, the retried one takes the key, so a new one waits.
+  await redis.del([ready, jobKey]);
+  expect(await backend.retryFailedJob('task:k')).toBe(true);
+  expect(await redis.exists(jobKey)).toBe(1);
+  await task.delay(3, { key: 'k' });
+  expect(await redis.zCard(ready)).toBe(1);
+  broken = false;
+  const worker = await createJobWorker({
+    backend,
+    queues: ['keyed-failed'],
+    jobs: [task],
+  });
+  try {
+    await worker.start();
+    await vi.waitFor(() => expect(ran).toEqual([1, 1]));
+    await vi.waitFor(async () => expect(await redis.exists(jobKey)).toBe(0));
+  } finally {
+    await worker.stop();
+  }
+});

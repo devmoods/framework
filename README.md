@@ -202,12 +202,13 @@ The job id is then `<jobName>:<key>`, and `delay()` returns it also when it
 added nothing. The key is free again when the job is done or used up its
 retries, so a job that comes later runs again. Postgres replaces a failed job
 with the new one, Redis keeps the failed one in its `failed` set. A job with a
-key and the same arguments that fails again replaces it there, since the two
-are the same entry. Redis holds
-the key in `<prefix>key:<jobName>:<key>`: delete it if you delete a job by
-hand. A key is 1 to 1000 bytes. Faktory does not take keys: `delay()` with a
-key throws. Update the workers before code that adds jobs with keys: an older
-Redis worker does not free the key.
+key, the same arguments and the same error that fails again replaces it there,
+since the two are the same entry. A retried failed job takes its key again, and
+stays failed when another job holds the key (see [Failed jobs](#failed-jobs)).
+Redis holds the key in `<prefix>key:<jobName>:<key>`: delete it if you delete
+a job by hand. A key is 1 to 1000 bytes. Faktory does not take keys: `delay()`
+with a key throws. Update the workers before code that adds jobs with keys: an
+older Redis worker does not free the key.
 
 Jobs added at the same time, or soon after each other, share one Faktory client.
 It closes when no job was added for `keepAliveMs` (default 1 second), so a
@@ -312,7 +313,9 @@ await backend.retryFailedJobs({ jobName: 'sendEmail' }); // how many
 await backend.deleteFailedJobs({ before: new Date('2026-12-01') }); // how many
 ```
 
-A retried job runs now, and gets all its retries again. `queue` and `jobName`
+A retried job runs now, and gets all its retries again. A Redis job with a
+`key` stays failed while another job with the key waits or runs. In Postgres
+that job replaced the failed one. `queue` and `jobName`
 are optional filters. Without `queue`, the Redis backend looks for queues with
 `SCAN`. These need Redis 6.2 or newer. Redis jobs that failed before this
 version have `lastError: null`. Faktory has its own web UI for this.

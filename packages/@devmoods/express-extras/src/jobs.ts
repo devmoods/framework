@@ -90,10 +90,13 @@ export interface JobBackend {
   listFailedJobs?(options?: ListFailedJobsOptions): Promise<FailedJob[]>;
   /**
    * Runs a failed job again now, with all its retries. Returns `false` when no
-   * failed job has this id.
+   * failed job has this id, or when the job has a key that another job holds.
    */
   retryFailedJob?(id: string): Promise<boolean>;
-  /** Runs the failed jobs again now. Returns how many. */
+  /**
+   * Runs the failed jobs again now. Returns how many. A job with a key that
+   * another job holds stays failed.
+   */
   retryFailedJobs?(options?: RetryFailedJobsOptions): Promise<number>;
   /**
    * Deletes failed jobs that failed before `before` (default: now). Returns

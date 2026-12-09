@@ -84,12 +84,16 @@ return 1
 `);
 
 // Moves failed jobs to the ready set. ARGV has the failed payload, the new
-// payload and its priority, for each job. A job that is no longer failed, for
-// example because it was retried at the same time, is left alone.
+// payload, its priority and the index in KEYS of its key (0: no key), for each
+// job. A job that is no longer failed, for example because it was retried at
+// the same time, is left alone. So is a job whose key another job holds.
 const retryScript = defineLuaScript(`
 local moved = 0
-for i = 1, #ARGV, 3 do
-  if redis.call('ZREM', KEYS[1], ARGV[i]) == 1 then
+for i = 1, #ARGV, 4 do
+  local key = tonumber(ARGV[i + 3])
+  if redis.call('ZSCORE', KEYS[1], ARGV[i]) and (key == 0 or
+      redis.call('SET', KEYS[key], cjson.decode(ARGV[i + 1]).jid, 'NX')) then
+    redis.call('ZREM', KEYS[1], ARGV[i])
     redis.call('ZADD', KEYS[2], ARGV[i + 2], ARGV[i + 1])
     moved = moved + 1
   end
@@ -274,21 +278,27 @@ export class RedisJobBackend implements JobBackend {
     for await (const members of this.redis.zScanIterator(failedKey, {
       COUNT: scanCount,
     })) {
+      const keys = [failedKey, this.key(queue, 'ready')];
       const moves: string[] = [];
       for (const { value } of members) {
         const job = JSON.parse(value) as RedisJob;
         if (matches(job)) {
+          // The key was freed when the job failed: it takes it again.
+          if (job.key !== undefined) {
+            keys.push(this.jobKey(job.jid));
+          }
           moves.push(
             value,
             JSON.stringify({ ...job, attempt: 0 }),
             String(job.priority ?? 0),
+            String(job.key === undefined ? 0 : keys.length),
           );
         }
       }
       if (moves.length > 0) {
         retried += Number(
           await runLuaScript(this.redis, retryScript, {
-            keys: [failedKey, this.key(queue, 'ready')],
+            keys,
             arguments: moves,
           }),
         );
