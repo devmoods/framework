@@ -295,8 +295,8 @@ await backend.deleteFailedJobs({ before: new Date('2026-12-01') }); // how many
 
 A retried job runs now, and gets all its retries again. `queue` and `jobName`
 are optional filters. Without `queue`, the Redis backend looks for queues with
-`SCAN`. Redis jobs that failed before this version have `lastError: null`.
-Faktory has its own web UI for this.
+`SCAN`. These need Redis 6.2 or newer. Redis jobs that failed before this
+version have `lastError: null`. Faktory has its own web UI for this.
 
 The same as management commands:
 
