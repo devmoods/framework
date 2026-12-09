@@ -20,9 +20,8 @@ allowBuilds:
   bcrypt: true
   esbuild: true
 
-updateConfig:
-  ignoreDependencies:
-    - express
+update:
+  ignoreDeps:
     - typescript
 
 minimumReleaseAgeExclude:
