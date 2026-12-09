@@ -51,10 +51,26 @@ redis.call('ZADD', KEYS[3], ARGV[2], claimed[1])
 return claimed[1]
 `);
 
+// KEYS[3], when given, is the key of a job that is done or failed: it frees
+// the key for the next job.
 const finishScript = defineLuaScript(`
-if redis.call('ZREM', KEYS[1], ARGV[1]) == 1 and ARGV[2] ~= '' then
-  redis.call('ZADD', KEYS[2], ARGV[3], ARGV[2])
+if redis.call('ZREM', KEYS[1], ARGV[1]) == 1 then
+  if ARGV[2] ~= '' then
+    redis.call('ZADD', KEYS[2], ARGV[3], ARGV[2])
+  end
+  if KEYS[3] then
+    redis.call('DEL', KEYS[3])
+  end
 end
+`);
+
+// Adds a job with a key, unless a job with the same key waits or runs.
+const enqueueKeyScript = defineLuaScript(`
+if not redis.call('SET', KEYS[2], ARGV[3], 'NX') then
+  return 0
+end
+redis.call('ZADD', KEYS[1], ARGV[1], ARGV[2])
+return 1
 `);
 
 export interface RedisJobBackendOptions {
@@ -123,8 +139,17 @@ export class RedisJobBackend implements JobBackend {
     this.options = options;
   }
 
+  private get prefix() {
+    return this.options.keyPrefix ?? `${config.REDIS_KEY_PREFIX}jobs:`;
+  }
+
   private key(queue: string, state: string) {
-    return `${this.options.keyPrefix ?? `${config.REDIS_KEY_PREFIX}jobs:`}${queue}:${state}`;
+    return `${this.prefix}${queue}:${state}`;
+  }
+
+  /** Held while the job with this id and a key waits or runs. */
+  private jobKey(jid: string) {
+    return `${this.prefix}key:${jid}`;
   }
 
   private get leaseMs() {
@@ -153,14 +178,19 @@ export class RedisJobBackend implements JobBackend {
     }
     const payload = JSON.stringify({ ...job, attempt: 0 });
     const scheduled = at > Date.now();
+    const set = this.key(job.queue, scheduled ? 'scheduled' : 'ready');
+    const score = scheduled ? at : (job.priority ?? 0);
     // Wakes idle workers, also for a scheduled job, so they wait for it. Sent
     // in the same tick, so it reaches Redis after the ZADD. Without the wakeup,
     // a worker still finds the job within `idleMs`, so it does not fail here.
+    // With a key, the job may not be added, and the wakeup does no harm.
     await Promise.all([
-      this.redis.zAdd(this.key(job.queue, scheduled ? 'scheduled' : 'ready'), {
-        score: scheduled ? at : (job.priority ?? 0),
-        value: payload,
-      }),
+      job.key === undefined
+        ? this.redis.zAdd(set, { score, value: payload })
+        : runLuaScript(this.redis, enqueueKeyScript, {
+            keys: [set, this.jobKey(job.jid)],
+            arguments: [String(score), payload, job.jid],
+          }),
       this.redis
         .publish(this.key(job.queue, 'wakeup'), '')
         .catch((error: Error) =>
@@ -194,21 +224,27 @@ export class RedisJobBackend implements JobBackend {
 
   private async finish(
     raw: string,
-    queue: string,
+    job: RedisJob,
     next?: RedisJob,
     failed = false,
   ) {
+    const { queue } = job;
     const nextValue = next ? JSON.stringify(next) : '';
     const score = next
       ? failed
         ? Date.now()
         : Date.now() + Math.min(60_000, 1000 * 2 ** (next.attempt - 1))
       : 0;
+    const keys = [
+      this.key(queue, 'processing'),
+      this.key(queue, failed ? 'failed' : 'scheduled'),
+    ];
+    // A job that runs again keeps its key.
+    if (job.key !== undefined && (!next || failed)) {
+      keys.push(this.jobKey(job.jid));
+    }
     await runLuaScript(this.redis, finishScript, {
-      keys: [
-        this.key(queue, 'processing'),
-        this.key(queue, failed ? 'failed' : 'scheduled'),
-      ],
+      keys,
       arguments: [raw, nextValue, String(score)],
     });
   }
@@ -281,7 +317,7 @@ export class RedisJobBackend implements JobBackend {
       failed?: boolean,
     ) => {
       try {
-        await answer(this.finish(raw, job.queue, next, failed));
+        await answer(this.finish(raw, job, next, failed));
       } catch (error) {
         // Also a command timeout from `createRedis({ commandTimeoutMs })`.
         if (!(

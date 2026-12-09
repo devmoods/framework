@@ -651,3 +651,77 @@ test('postgresJobsTableDiff() passes on database errors', async () => {
     'permission denied for database',
   );
 });
+
+test('a Postgres job with a key is added once while it waits or runs', async () => {
+  const queue = newQueue();
+  const backend = newBackend();
+  const jobs = createJobs({ queues: [queue], backend });
+  const received: unknown[] = [];
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => (release = resolve));
+  const task = jobs.job(async function task(args: { n: number }) {
+    received.push(args);
+    if (args.n === 1) {
+      await released;
+    }
+  });
+  const other = jobs.job(async function other() {});
+
+  // At the same time: one waits for the other, then adds nothing.
+  expect(
+    await Promise.all([
+      task.delay({ n: 1 }, { key: 'k' }),
+      task.delay({ n: 1 }, { key: 'k' }),
+    ]),
+  ).toEqual(['task:k', 'task:k']);
+  // The key is for one job name.
+  expect(await other.delay(undefined, { key: 'k' })).toBe('other:k');
+  expect((await rows(queue)).map((row) => row.id)).toEqual([
+    'task:k',
+    'other:k',
+  ]);
+
+  await startWorker(backend, { queues: [queue], jobs: [task, other] });
+  await vi.waitFor(() => expect(received).toEqual([{ n: 1 }]));
+  await postgres.transaction(async () => {
+    expect(await task.delay({ n: 2 }, { key: 'k' })).toBe('task:k');
+    // The transaction does not lock the job, so the worker can end it.
+    release();
+    await vi.waitFor(async () => expect(await rows(queue)).toEqual([]));
+  });
+
+  // Done jobs do not hold their key.
+  await task.delay({ n: 3 }, { key: 'k' });
+  await vi.waitFor(() => expect(received).toEqual([{ n: 1 }, { n: 3 }]));
+  await vi.waitFor(async () => expect(await rows(queue)).toEqual([]));
+});
+
+test('a Postgres job with a key holds it while it waits to retry, not when it failed', async () => {
+  const queue = newQueue();
+  const backend = newBackend();
+  const jobs = createJobs({ queues: [queue], backend });
+  let runs = 0;
+  const task = jobs.job({ retry: 1 }, async function task() {
+    runs++;
+    if (runs <= 2) {
+      throw new Error(`failure ${runs}`);
+    }
+  });
+  await task.delay(undefined, { key: 'k' });
+  await startWorker(backend, { queues: [queue], jobs: [task] });
+
+  await vi.waitFor(async () => expect((await rows(queue))[0].attempts).toBe(1));
+  await task.delay(undefined, { key: 'k' });
+  expect(await rows(queue)).toEqual([
+    expect.objectContaining({ id: 'task:k', attempts: 1, failed_at: null }),
+  ]);
+
+  await vi.waitFor(
+    async () => expect((await rows(queue))[0].failed_at).not.toBeNull(),
+    { timeout: 3000 },
+  );
+  // The failed job is replaced by a new one.
+  await task.delay(undefined, { key: 'k' });
+  await vi.waitFor(() => expect(runs).toBe(3));
+  await vi.waitFor(async () => expect(await rows(queue)).toEqual([]));
+});

@@ -18,6 +18,7 @@ export {
   createJobs,
   createJobWorker,
   type AnyJobContext,
+  type DelayOptions,
   type Job,
   type JobBackend,
   type JobOptions,
@@ -84,7 +85,13 @@ export class FaktoryJobBackend implements JobBackend {
     }
   }
 
-  async enqueue({ jid, jobName, args, queue, ...options }: JobSubmission) {
+  async enqueue({ jid, key, jobName, args, queue, ...options }: JobSubmission) {
+    if (key !== undefined) {
+      // Unique jobs are only in Faktory Enterprise, and not by a key.
+      throw new Error(
+        'FaktoryJobBackend does not support job keys. Use the Redis or Postgres backend, or drop the key.',
+      );
+    }
     const connecting = this.useClient();
     try {
       const client = await connecting;

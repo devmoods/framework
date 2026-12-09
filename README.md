@@ -189,6 +189,23 @@ backend accepts an optional `keyPrefix`, `leaseMs`, `stopTimeoutMs`,
 `concurrency` and `idleMs`; its default prefix is `REDIS_KEY_PREFIX` followed by
 `jobs:`.
 
+Give a `key` to add a job only once, for example for a webhook that can come
+twice. While a job of the same name with the same key waits, runs or waits to
+retry, `delay()` adds nothing:
+
+```typescript
+await processStripeWebhookJob.delay(event, { key: event.id });
+```
+
+The job id is then `<jobName>:<key>`, and `delay()` returns it also when it
+added nothing. The key is free again when the job is done or used up its
+retries, so a job that comes later runs again. Postgres replaces a failed job
+with the new one, Redis keeps the failed one in its `failed` set. Redis holds
+the key in `<prefix>key:<jobName>:<key>`: delete it if you delete a job by
+hand. A key is 1 to 1000 bytes. Faktory does not take keys: `delay()` with a
+key throws. Update the workers before code that adds jobs with keys: an older
+Redis worker does not free the key.
+
 Jobs added at the same time, or soon after each other, share one Faktory client.
 It closes when no job was added for `keepAliveMs` (default 1 second), so a
 script that adds a job still exits. `await backend.close()` closes it at once:

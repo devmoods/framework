@@ -1094,3 +1094,90 @@ describe('an idle Redis worker', () => {
     }
   });
 });
+
+test('a Redis job with a key is added once while it waits or runs', async () => {
+  const jobs = createJobs({ queues: ['keyed'], backend });
+  const received: unknown[] = [];
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => (release = resolve));
+  const task = jobs.job(async function task(args: { n: number }) {
+    received.push(args);
+    if (args.n === 1) {
+      await released;
+    }
+  });
+  const other = jobs.job(async function other() {});
+  const jobKey = `${prefix}key:task:k`;
+
+  expect(
+    await Promise.all([
+      task.delay({ n: 1 }, { key: 'k' }),
+      task.delay({ n: 1 }, { key: 'k' }),
+    ]),
+  ).toEqual(['task:k', 'task:k']);
+  // The key is for one job name.
+  expect(await other.delay(undefined, { key: 'k' })).toBe('other:k');
+  expect(await redis.zCard(`${prefix}keyed:ready`)).toBe(2);
+
+  const worker = await createJobWorker({
+    backend,
+    queues: ['keyed'],
+    jobs: [task, other],
+  });
+  try {
+    await worker.start();
+    await vi.waitFor(() => expect(received).toEqual([{ n: 1 }]));
+    expect(await task.delay({ n: 2 }, { key: 'k' })).toBe('task:k');
+    release();
+    await vi.waitFor(async () => expect(await redis.exists(jobKey)).toBe(0));
+
+    // Done jobs do not hold their key.
+    await task.delay({ n: 3 }, { key: 'k' });
+    await vi.waitFor(() => expect(received).toEqual([{ n: 1 }, { n: 3 }]));
+    await vi.waitFor(async () => expect(await redis.exists(jobKey)).toBe(0));
+    expect(await redis.exists(`${prefix}key:other:k`)).toBe(0);
+  } finally {
+    await worker.stop();
+  }
+});
+
+test('a Redis job with a key holds it while it waits to retry, not when it failed', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  const jobs = createJobs({ queues: ['keyed-retry'], backend });
+  let runs = 0;
+  const task = jobs.job({ retry: 1 }, async function task() {
+    runs++;
+    if (runs <= 2) {
+      throw new Error(`failure ${runs}`);
+    }
+  });
+  await task.delay(undefined, { key: 'k' });
+  const worker = await createJobWorker({
+    backend,
+    queues: ['keyed-retry'],
+    jobs: [task],
+  });
+  try {
+    await worker.start();
+    await vi.waitFor(async () =>
+      expect(await redis.zCard(`${prefix}keyed-retry:scheduled`)).toBe(1),
+    );
+    await task.delay(undefined, { key: 'k' });
+    expect(await redis.zCard(`${prefix}keyed-retry:ready`)).toBe(0);
+    expect(await redis.zCard(`${prefix}keyed-retry:scheduled`)).toBe(1);
+
+    await vi.waitFor(
+      async () =>
+        expect(await redis.zCard(`${prefix}keyed-retry:failed`)).toBe(1),
+      { timeout: 3000 },
+    );
+    expect(await redis.exists(`${prefix}key:task:k`)).toBe(0);
+    await task.delay(undefined, { key: 'k' });
+    await vi.waitFor(() => expect(runs).toBe(3));
+    await vi.waitFor(async () =>
+      expect(await redis.exists(`${prefix}key:task:k`)).toBe(0),
+    );
+  } finally {
+    await worker.stop();
+  }
+});

@@ -258,15 +258,34 @@ export class PostgresJobBackend implements JobBackend {
     if (job.retry != null && (!Number.isInteger(job.retry) || job.retry < 0)) {
       throw new RangeError('Invalid job retry count');
     }
+    const columns = `${this.table} (id, queue, job_name, args, priority, run_at, max_retries)`;
+    const values = `$1::text, $2::text, $3::text, $4::jsonb, $5::double precision,
+      COALESCE($6::timestamptz, now()), $7::integer`;
+    // With a key, the job is not added while one with the same id waits or
+    // runs. One that used up its retries does not hold the key, so it is
+    // deleted first: the insert reads what the delete returns, so it runs
+    // after it. DO NOTHING does not lock the row, so a transaction that adds
+    // a job does not keep a worker from ending the job that runs.
+    const insert =
+      job.key === undefined
+        ? `job AS (
+          INSERT INTO ${columns} VALUES (${values})
+          RETURNING id
+        )`
+        : `failed AS (
+          DELETE FROM ${this.table} WHERE id = $1 AND failed_at IS NOT NULL
+          RETURNING id
+        ), job AS (
+          INSERT INTO ${columns}
+          SELECT ${values} WHERE (SELECT count(*) FROM failed) >= 0
+          ON CONFLICT (id) DO NOTHING
+          RETURNING id
+        )`;
     // One statement, so the job and the wakeup are in the same transaction.
     // Postgres sends the wakeup when it commits. A scheduled job wakes the
     // workers too, so they wait for it.
     await this.postgres.query(
-      `WITH job AS (
-        INSERT INTO ${this.table} (id, queue, job_name, args, priority, run_at, max_retries)
-        VALUES ($1, $2, $3, $4::jsonb, $5, COALESCE($6::timestamptz, now()), $7)
-        RETURNING id
-      )
+      `WITH ${insert}
       SELECT pg_notify($8, '') FROM job`,
       [
         job.jid,
