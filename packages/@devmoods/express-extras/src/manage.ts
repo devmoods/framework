@@ -9,6 +9,7 @@ import { CLI } from './cli.js';
 import { importOptional } from './importOptional.js';
 import { type FailedJob, type JobBackend } from './jobs.js';
 import { postgresJobsMigrationSql } from './postgres-jobs.js';
+import { type AppResource } from './resources.js';
 import { parseRoutes, toOpenAPISpec, type RouteSource } from './routes.js';
 
 const defaultProgram = new Command();
@@ -207,12 +208,18 @@ function backendMethod<Name extends keyof JobBackend>(
 /**
  * `manage jobs failed`, `manage jobs retry` and `manage jobs delete-failed`
  * for the failed jobs of `backend`. `PostgresJobBackend` and `RedisJobBackend`
- * support them. Faktory has its own web UI.
+ * support them. Faktory has its own web UI. `resources` are started before
+ * each command and shut down after it, for example `resources.redis(redis)`
+ * for the client of a `RedisJobBackend`. See `withResources()`.
  */
 export function registerJobCommands(
   backend: JobBackend,
-  program: Command = defaultProgram,
+  {
+    resources = [],
+    program = defaultProgram,
+  }: { resources?: AppResource[]; program?: Command } = {},
 ) {
+  const wrapOptions = { resources };
   registerManagementCommand((command, cli) => {
     const jobs = command('jobs').description('Failed jobs');
 
@@ -250,6 +257,7 @@ export function registerJobCommands(
               cli.writeLine(`${formatFailedJob(job)}\n`);
             }
           },
+          wrapOptions,
         ),
       );
 
@@ -302,6 +310,7 @@ export function registerJobCommands(
             });
             cli.writeLine(`Retried ${retried} failed jobs\n`);
           },
+          wrapOptions,
         ),
       );
 
@@ -330,7 +339,7 @@ export function registerJobCommands(
           );
           const deleted = await deleteFailedJobs({ before });
           cli.writeLine(`Deleted ${deleted} failed jobs\n`);
-        }),
+        }, wrapOptions),
       );
   }, program);
 }

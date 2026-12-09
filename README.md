@@ -302,6 +302,9 @@ The same as management commands:
 
 ```typescript
 registerJobCommands(jobs.backend);
+// A Redis client must be connected: give it as a resource, so each command
+// connects it first and closes it after.
+registerJobCommands(backend, { resources: [resources.redis(redis)] });
 ```
 
 ```bash

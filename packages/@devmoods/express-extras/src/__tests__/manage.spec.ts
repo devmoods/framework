@@ -9,6 +9,7 @@ import {
   runManagementCommands,
 } from '../manage.js';
 import { postgresJobsMigrationSql } from '../postgres-jobs.js';
+import { type AppResource } from '../resources.js';
 import { createRouter, mount } from '../router.js';
 
 vi.mock('@devmoods/postgres', async () => {
@@ -181,10 +182,16 @@ describe('job commands', () => {
     }
   }
 
-  const run = async (backend: JobBackend, ...args: string[]) => {
+  const run = async (
+    backend: JobBackend | [JobBackend, AppResource[]],
+    ...args: string[]
+  ) => {
     const program = new Command();
     program.exitOverride();
-    registerJobCommands(backend, program);
+    const [jobBackend, resources] = Array.isArray(backend)
+      ? backend
+      : [backend, undefined];
+    registerJobCommands(jobBackend, { program, resources });
     const stdout = vi
       .spyOn(process.stdout, 'write')
       .mockImplementation(() => true);
@@ -232,6 +239,39 @@ describe('job commands', () => {
       queue: undefined,
       limit: 100,
     });
+  });
+
+  test.each([
+    ['failed'],
+    ['retry', 'job-1'],
+    ['retry', '--all'],
+    ['delete-failed'],
+  ])('jobs %j starts the resources and stops them after', async (...args) => {
+    const backend = new TestBackend();
+    const steps: string[] = [];
+    const resource: AppResource = {
+      name: 'redis',
+      start: () => {
+        steps.push('start');
+      },
+      stop: () => {
+        steps.push('stop');
+      },
+    };
+    const calls = [
+      backend.listFailedJobs,
+      backend.retryFailedJob,
+      backend.retryFailedJobs,
+      backend.deleteFailedJobs,
+    ];
+    for (const call of calls) {
+      call.mockImplementationOnce((async () => {
+        steps.push('command');
+        return [];
+      }) as never);
+    }
+    await run([backend, [resource]], ...args);
+    expect(steps).toEqual(['start', 'command', 'stop']);
   });
 
   test('jobs failed cuts a long error', async () => {
