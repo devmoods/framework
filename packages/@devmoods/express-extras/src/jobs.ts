@@ -56,6 +56,18 @@ export interface JobsOptions<QueueName extends string> {
 /** How a run ended: done, scheduled to run again, or given up on. */
 export type JobOutcome = 'succeeded' | 'retried' | 'failed';
 
+/**
+ * Runs `record`, and logs what it throws. A metrics adapter that fails must
+ * not change how a job ends.
+ */
+function safely(record: () => void) {
+  try {
+    record();
+  } catch (error) {
+    logger.error(error as Error, 'could not record job metrics');
+  }
+}
+
 /** Records `job_duration_seconds` for one run of a job. */
 export function recordJobRun(
   job: string,
@@ -63,11 +75,13 @@ export function recordJobRun(
   outcome: JobOutcome,
   seconds: number,
 ) {
-  metrics.distribution('job_duration_seconds', seconds, {
-    job,
-    queue,
-    outcome,
-  });
+  safely(() =>
+    metrics.distribution('job_duration_seconds', seconds, {
+      job,
+      queue,
+      outcome,
+    }),
+  );
 }
 
 /**
@@ -76,10 +90,12 @@ export function recordJobRun(
  */
 export function recordJobLag(job: string, queue: string, seconds: number) {
   if (Number.isFinite(seconds)) {
-    metrics.distribution('job_lag_seconds', Math.max(0, seconds), {
-      job,
-      queue,
-    });
+    safely(() =>
+      metrics.distribution('job_lag_seconds', Math.max(0, seconds), {
+        job,
+        queue,
+      }),
+    );
   }
 }
 
@@ -147,7 +163,9 @@ export function createJobs<
           });
           throw error;
         }
-        metrics.increment('jobs_enqueued_total', 1, { job: jobName, queue });
+        safely(() =>
+          metrics.increment('jobs_enqueued_total', 1, { job: jobName, queue }),
+        );
         return jid;
       },
       async execute(args: Arguments, context: GlobalContext) {

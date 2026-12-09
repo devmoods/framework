@@ -618,6 +618,47 @@ test('Redis jobs record metrics for adds, runs and lag', async () => {
   expect(lags).toHaveLength(3);
 });
 
+test('a metrics adapter that throws does not change how a job ends', async () => {
+  const logError = vi.spyOn(getLogger('jobs'), 'error');
+  const fail = () => {
+    throw new Error('metrics are down');
+  };
+  const unsubscribe = metrics.subscribe({
+    increment: fail,
+    gauge: fail,
+    distribution: fail,
+    timing: fail,
+  });
+  const queue = `metrics-down-${randomUUID()}`;
+  const jobs = createJobs({ queues: [queue], backend });
+  const runs = vi.fn();
+  const task = jobs.job(async function task() {
+    runs();
+  });
+  const worker = await createJobWorker({
+    backend,
+    queues: [queue],
+    jobs: [task],
+  });
+  try {
+    await expect(task.delay()).resolves.toBeTruthy();
+    await worker.start();
+    await vi.waitFor(() => expect(logError).toHaveBeenCalledTimes(3));
+  } finally {
+    await worker.stop();
+    unsubscribe();
+  }
+  // Enqueued, lag and duration, each logged, and the job ran once.
+  expect(logError.mock.calls.map(([, message]) => message)).toEqual([
+    'could not record job metrics',
+    'could not record job metrics',
+    'could not record job metrics',
+  ]);
+  expect(runs).toHaveBeenCalledOnce();
+  expect(await redis.zCard(`${prefix}${queue}:scheduled`)).toBe(0);
+  expect(await redis.zCard(`${prefix}${queue}:processing`)).toBe(0);
+});
+
 test('Redis backend claims scheduled jobs with null priority without losing them', async () => {
   const queue = 'null-priority';
   const payload = JSON.stringify({
