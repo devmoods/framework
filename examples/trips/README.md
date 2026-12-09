@@ -73,6 +73,10 @@ developer tools.
 # Delete what the sync engine does not need any more. Run it from cron.
 bin/server manage prune
 
+# Emails that used up their retries, and run them again
+bin/server manage jobs failed
+bin/server manage jobs retry --all
+
 # After changes in the database
 pnpm run generate-types
 
