@@ -725,3 +725,13 @@ test('a Postgres job with a key holds it while it waits to retry, not when it fa
   await vi.waitFor(() => expect(runs).toBe(3));
   await vi.waitFor(async () => expect(await rows(queue)).toEqual([]));
 });
+
+test('a Postgres job takes the longest key, with characters of many bytes', async () => {
+  const queue = newQueue();
+  const jobs = createJobs({ queues: [queue], backend: newBackend() });
+  const task = jobs.job(async function task() {});
+  // 1000 bytes in 250 characters.
+  const key = '😀'.repeat(250);
+  expect(await task.delay(undefined, { key })).toBe(`task:${key}`);
+  expect((await rows(queue)).map((row) => row.id)).toEqual([`task:${key}`]);
+});
