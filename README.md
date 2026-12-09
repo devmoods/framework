@@ -200,7 +200,9 @@ await processStripeWebhookJob.delay(event, { key: event.id });
 The job id is then `<jobName>:<key>`, and `delay()` returns it also when it
 added nothing. The key is free again when the job is done or used up its
 retries, so a job that comes later runs again. Postgres replaces a failed job
-with the new one, Redis keeps the failed one in its `failed` set. Redis holds
+with the new one, Redis keeps the failed one in its `failed` set. A job with a
+key and the same arguments that fails again replaces it there, since the two
+are the same entry. Redis holds
 the key in `<prefix>key:<jobName>:<key>`: delete it if you delete a job by
 hand. A key is 1 to 1000 bytes. Faktory does not take keys: `delay()` with a
 key throws. Update the workers before code that adds jobs with keys: an older
