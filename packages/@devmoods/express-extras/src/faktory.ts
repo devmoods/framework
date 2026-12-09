@@ -20,6 +20,7 @@ export {
   createJobs,
   createJobWorker,
   type AnyJobContext,
+  type FailedJob,
   type Job,
   type JobBackend,
   type JobOptions,
@@ -27,6 +28,8 @@ export {
   type JobWorker,
   type JobWorkerOptions,
   type JobsOptions,
+  type ListFailedJobsOptions,
+  type RetryFailedJobsOptions,
 } from './jobs.js';
 
 const logger = getLogger('faktory');

@@ -32,11 +32,70 @@ export interface JobWorker {
   stop(): Promise<void>;
 }
 
+/** A job that used up its retries. */
+export interface FailedJob {
+  id: string;
+  jobName: string;
+  queue: string;
+  args: unknown;
+  /** How many times it ran and failed. */
+  attempts: number;
+  failedAt: Date;
+  /**
+   * The error of the last run, cut at 10 000 characters. `null` for Redis jobs
+   * that failed before express-extras saved it.
+   */
+  lastError: string | null;
+}
+
+export interface ListFailedJobsOptions {
+  /** Only jobs in this queue. */
+  queue?: string;
+  /** At most this many jobs, the last to fail first. Defaults to 100. */
+  limit?: number;
+}
+
+export interface RetryFailedJobsOptions {
+  /** Only jobs in this queue. */
+  queue?: string;
+  /** Only jobs with this name. */
+  jobName?: string;
+}
+
 export interface JobBackend {
   enqueue(job: JobSubmission): Promise<void>;
   createWorker(options: JobWorkerOptions<any>): Promise<JobWorker> | JobWorker;
   /** Closes what the backend keeps open to add jobs, if anything. */
   close?(): Promise<void>;
+  /** Jobs that used up their retries, the last to fail first. */
+  listFailedJobs?(options?: ListFailedJobsOptions): Promise<FailedJob[]>;
+  /**
+   * Runs a failed job again now, with all its retries. Returns `false` when no
+   * failed job has this id.
+   */
+  retryFailedJob?(id: string): Promise<boolean>;
+  /** Runs the failed jobs again now. Returns how many. */
+  retryFailedJobs?(options?: RetryFailedJobsOptions): Promise<number>;
+  /**
+   * Deletes failed jobs that failed before `before` (default: now). Returns
+   * how many.
+   */
+  deleteFailedJobs?(options?: { before?: Date }): Promise<number>;
+}
+
+const maxErrorLength = 10_000;
+
+/** The text a backend saves for a failed run: the stack, or the value. */
+export function jobErrorText(error: unknown) {
+  const text =
+    error instanceof Error ? (error.stack ?? String(error)) : String(error);
+  return text.slice(0, maxErrorLength);
+}
+
+export function checkFailedJobsLimit(limit: number) {
+  if (!Number.isInteger(limit) || limit < 1) {
+    throw new RangeError('limit must be a positive integer');
+  }
 }
 
 export interface JobWorkerOptions<GlobalContext> {

@@ -14,12 +14,17 @@ import {
   setRequestContext,
 } from './context.js';
 import {
+  checkFailedJobsLimit,
+  type FailedJob,
   type Job,
   type JobBackend,
+  jobErrorText,
   type JobSubmission,
   type JobWorkerOptions,
   recordJobLag,
   recordJobRun,
+  type ListFailedJobsOptions,
+  type RetryFailedJobsOptions,
 } from './jobs.js';
 import { getLogger } from './logger.js';
 
@@ -29,7 +34,6 @@ const defaultTable = 'express_extras_jobs';
 const pollMs = 1000;
 // A longer timer than this fires at once.
 const maxTimerMs = 2 ** 31 - 1;
-const maxErrorLength = 10_000;
 
 /**
  * The table for `PostgresJobBackend`. Put it in a migration. Give the same
@@ -213,12 +217,6 @@ const checkPositive = (name: string, value: number | undefined) => {
   }
 };
 
-const errorText = (error: unknown) => {
-  const text =
-    error instanceof Error ? (error.stack ?? String(error)) : String(error);
-  return text.slice(0, maxErrorLength);
-};
-
 /**
  * Persistent, at least once job processing in a PostgreSQL table. A job added
  * inside `postgres.transaction()` is saved, and the workers hear about it, only
@@ -295,6 +293,86 @@ export class PostgresJobBackend implements JobBackend {
       [before],
     );
     return Number(result.rowCount);
+  }
+
+  async listFailedJobs({
+    queue,
+    limit = 100,
+  }: ListFailedJobsOptions = {}): Promise<FailedJob[]> {
+    checkFailedJobsLimit(limit);
+    const rows = await this.postgres.all<{
+      id: string;
+      queue: string;
+      job_name: string;
+      args: unknown;
+      no_args: boolean;
+      attempts: number;
+      failed_at: Date;
+      last_error: string | null;
+    }>(
+      `SELECT id, queue, job_name, args, args IS NULL AS no_args, attempts,
+        failed_at, last_error
+      FROM ${this.table}
+      WHERE failed_at IS NOT NULL AND ($1::text IS NULL OR queue = $1)
+      ORDER BY failed_at DESC, id
+      LIMIT $2`,
+      [queue ?? null, limit],
+    );
+    return rows.map((row) => ({
+      id: row.id,
+      jobName: row.job_name,
+      queue: row.queue,
+      args: row.no_args ? undefined : row.args,
+      attempts: row.attempts,
+      failedAt: row.failed_at,
+      lastError: row.last_error,
+    }));
+  }
+
+  async retryFailedJob(id: string) {
+    return (await this.retry({ id })) === 1;
+  }
+
+  async retryFailedJobs({ queue, jobName }: RetryFailedJobsOptions = {}) {
+    return this.retry({ queue, jobName });
+  }
+
+  /**
+   * Gives failed jobs all their retries again and wakes the workers of their
+   * queues. In a transaction, so the workers hear about the jobs when they
+   * can take them.
+   */
+  private async retry(where: {
+    id?: string;
+    queue?: string;
+    jobName?: string;
+  }) {
+    return this.postgres.transaction(async () => {
+      const queues = await this.postgres.all<{ queue: string; count: number }>(
+        `WITH retried AS (
+          UPDATE ${this.table}
+          SET failed_at = NULL, attempts = 0, run_at = now()
+          WHERE failed_at IS NOT NULL
+            AND ($1::text IS NULL OR id = $1)
+            AND ($2::text IS NULL OR queue = $2)
+            AND ($3::text IS NULL OR job_name = $3)
+          RETURNING queue
+        )
+        SELECT queue, count(*)::integer AS count FROM retried GROUP BY queue`,
+        [where.id ?? null, where.queue ?? null, where.jobName ?? null],
+      );
+      if (queues.length > 0) {
+        await this.postgres.query(
+          `SELECT pg_notify(channel, '') FROM unnest($1::text[]) AS channel`,
+          [
+            queues.map(({ queue }) =>
+              postgresChannelName(this.namespace, queue),
+            ),
+          ],
+        );
+      }
+      return queues.reduce((sum, { count }) => sum + count, 0);
+    });
   }
 
   /**
@@ -403,7 +481,7 @@ export class PostgresJobBackend implements JobBackend {
         locked_by = NULL,
         locked_until = NULL
       WHERE id = $1 AND locked_by = $2`,
-      [row.id, lockId, delayMs, failed, errorText(error)],
+      [row.id, lockId, delayMs, failed, jobErrorText(error)],
     );
   }
 

@@ -1216,3 +1216,234 @@ describe('an idle Redis worker', () => {
     }
   });
 });
+
+describe('failed Redis jobs', () => {
+  // Glob characters in the prefix are matched as they are.
+  const failedPrefix = `${prefix}[f]*:`;
+  const failedBackend = new RedisJobBackend(redis, {
+    keyPrefix: failedPrefix,
+    idleMs: 60_000,
+  });
+  const failedKey = (queue: string) => `${failedPrefix}${queue}:failed`;
+
+  test('can be listed, retried once and run again', async () => {
+    // Found by the pattern without escaping.
+    await redis.zAdd(`${prefix}f-other:mail:failed`, {
+      score: 1,
+      value: JSON.stringify({ jid: 'other', jobName: 'x', attempt: 1 }),
+    });
+    // Failed before express-extras saved the error.
+    await redis.zAdd(failedKey('old'), {
+      score: 1000,
+      value: JSON.stringify({
+        jid: 'old',
+        jobName: 'old',
+        queue: 'old',
+        args: null,
+        attempt: 26,
+      }),
+    });
+    const jobs = createJobs({
+      queues: ['mail', 'reports'],
+      backend: failedBackend,
+    });
+    let broken = true;
+    const ran: unknown[] = [];
+    const send = jobs.job({ retry: 0 }, async function send(args: unknown) {
+      ran.push(args);
+      if (broken) {
+        throw new Error('broken');
+      }
+    });
+    const report = jobs.job(
+      { retry: 0, queue: 'reports', priority: 5 },
+      async function report() {
+        ran.push('report');
+        if (broken) {
+          // oxlint-disable-next-line no-throw-literal
+          throw 'report broken';
+        }
+      },
+    );
+    const worker = await createJobWorker({
+      backend: failedBackend,
+      queues: ['mail', 'reports'],
+      jobs: [send, report],
+    });
+    try {
+      await worker.start();
+      const first = await send.delay({ to: 'a' });
+      await vi.waitFor(async () =>
+        expect(await redis.zCard(failedKey('mail'))).toBe(1),
+      );
+      const second = await send.delay();
+      await vi.waitFor(async () =>
+        expect(await redis.zCard(failedKey('mail'))).toBe(2),
+      );
+      const third = await report.delay();
+      await vi.waitFor(async () =>
+        expect(await redis.zCard(failedKey('reports'))).toBe(1),
+      );
+
+      const failed = await failedBackend.listFailedJobs();
+      expect(failed).toEqual([
+        {
+          id: third,
+          jobName: 'report',
+          queue: 'reports',
+          args: undefined,
+          attempts: 1,
+          failedAt: expect.any(Date),
+          lastError: 'report broken',
+        },
+        {
+          id: second,
+          jobName: 'send',
+          queue: 'mail',
+          args: undefined,
+          attempts: 1,
+          failedAt: expect.any(Date),
+          lastError: expect.stringMatching(/^Error: broken\n/),
+        },
+        {
+          id: first,
+          jobName: 'send',
+          queue: 'mail',
+          args: { to: 'a' },
+          attempts: 1,
+          failedAt: expect.any(Date),
+          lastError: expect.stringMatching(/^Error: broken\n/),
+        },
+        {
+          id: 'old',
+          jobName: 'old',
+          queue: 'old',
+          args: null,
+          attempts: 26,
+          failedAt: new Date(1000),
+          lastError: null,
+        },
+      ]);
+      expect(await failedBackend.listFailedJobs({ limit: 2 })).toEqual(
+        failed.slice(0, 2),
+      );
+      expect(
+        await failedBackend.listFailedJobs({ queue: 'mail', limit: 1 }),
+      ).toEqual([failed[1]]);
+      expect(await failedBackend.listFailedJobs({ queue: 'none' })).toEqual([]);
+      await expect(failedBackend.listFailedJobs({ limit: 0 })).rejects.toThrow(
+        'limit must be a positive integer',
+      );
+
+      broken = false;
+      expect(await failedBackend.retryFailedJob('missing')).toBe(false);
+      // Retried at the same time, it runs once.
+      const retried = await Promise.all([
+        failedBackend.retryFailedJob(first),
+        failedBackend.retryFailedJob(first),
+      ]);
+      expect(retried.filter(Boolean)).toEqual([true]);
+      await vi.waitFor(() =>
+        expect(ran).toEqual([{ to: 'a' }, undefined, 'report', { to: 'a' }]),
+      );
+      expect(await failedBackend.retryFailedJob(first)).toBe(false);
+
+      expect(
+        await failedBackend.retryFailedJobs({ queue: 'mail', jobName: 'x' }),
+      ).toBe(0);
+      expect(await failedBackend.retryFailedJobs({ jobName: 'report' })).toBe(
+        1,
+      );
+      await vi.waitFor(() => expect(ran).toHaveLength(5));
+      expect(await failedBackend.retryFailedJobs({ queue: 'mail' })).toBe(1);
+      await vi.waitFor(() => expect(ran).toHaveLength(6));
+      expect(ran.slice(4)).toEqual(['report', undefined]);
+    } finally {
+      await worker.stop();
+    }
+
+    expect(
+      await failedBackend.deleteFailedJobs({ before: new Date(1000) }),
+    ).toBe(0);
+    expect(
+      await failedBackend.deleteFailedJobs({ before: new Date(1001) }),
+    ).toBe(1);
+    expect(await failedBackend.listFailedJobs()).toEqual([]);
+    expect(await redis.zCard(`${prefix}f-other:mail:failed`)).toBe(1);
+  });
+
+  test('a retried job gets all its retries again, with its priority', async () => {
+    const payload = {
+      jid: 'again',
+      jobName: 'again',
+      queue: 'again',
+      args: [1],
+      priority: 3,
+      attempt: 4,
+      lastError: 'old',
+      runAt: Date.now() - 60_000,
+    };
+    await redis.zAdd(failedKey('again'), {
+      score: Date.now(),
+      value: JSON.stringify(payload),
+    });
+    await redis.zAdd(failedKey('again'), {
+      score: Date.now(),
+      value: JSON.stringify({ ...payload, jid: 'no-priority', priority: null }),
+    });
+
+    const before = Date.now();
+    expect(await failedBackend.retryFailedJobs()).toBe(2);
+    const ready = await redis.zRangeWithScores(
+      `${failedPrefix}again:ready`,
+      0,
+      -1,
+    );
+    // Due now, so the lag does not count the time it was failed.
+    const runAt = expect.toSatisfy((ms: number) => ms >= before);
+    expect(
+      ready.map(({ value, score }) => ({ job: JSON.parse(value), score })),
+    ).toEqual([
+      {
+        job: {
+          ...payload,
+          jid: 'no-priority',
+          priority: null,
+          attempt: 0,
+          runAt,
+        },
+        score: 0,
+      },
+      { job: { ...payload, attempt: 0, runAt }, score: 3 },
+    ]);
+    await redis.del(`${failedPrefix}again:ready`);
+    expect(await failedBackend.deleteFailedJobs()).toBe(0);
+  });
+
+  test('a retry is kept when the wakeup fails', async () => {
+    const logError = vi.spyOn(getLogger('redis-jobs'), 'error');
+    await redis.zAdd(failedKey('unheard'), {
+      score: Date.now(),
+      value: JSON.stringify({
+        jid: 'unheard',
+        jobName: 'task',
+        queue: 'unheard',
+        attempt: 1,
+      }),
+    });
+    const publishSpy = vi
+      .spyOn(redis, 'publish')
+      .mockRejectedValueOnce(new Error('no wakeup'));
+    try {
+      expect(await failedBackend.retryFailedJob('unheard')).toBe(true);
+    } finally {
+      publishSpy.mockRestore();
+    }
+    expect(await redis.zCard(`${failedPrefix}unheard:ready`)).toBe(1);
+    expect(logError).toHaveBeenCalledWith(
+      expect.any(Error),
+      'could not wake up redis job workers',
+      { queue: 'unheard' },
+    );
+  });
+});
