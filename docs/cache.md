@@ -1,0 +1,23 @@
+# Cache
+
+`createCache(adapter)` takes a `createMemoryCacheAdapter()` or a
+`createRedisCacheAdapter(redis)`. `cache.wrap(key, options, fn)` and
+`cache.decorate(options, fn)` call `fn` on a miss, and store the result.
+
+```ts
+const cache = createCache(createRedisCacheAdapter(redis));
+
+const regions = () =>
+  cache.wrap('cabins:regions', { expiresMs: 60_000 }, () => listRegions());
+```
+
+Misses on the same key share one call to `fn` while it runs. So a hot entry
+that expires under load runs `fn` once per process, not once per request.
+
+- All callers that wait get the same value, or the same error.
+- Errors are not cached.
+- Do not change the value, since callers share it.
+- `cache.set(key)` and `cache.clear(key)` make later calls skip a running `fn`,
+  and its result is not stored.
+- Calls in other processes do not share it.
+- Give `fn` a timeout. While it runs, all calls for the key wait on it.

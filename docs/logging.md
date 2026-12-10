@@ -1,0 +1,76 @@
+# Logging
+
+`getLogger()` writes JSON logs to `stdout`, one line each:
+
+```typescript
+const logger = getLogger();
+
+logger.info('hello world', { foo: 'bar', baz: 10 });
+// {"level":"info","hostname":"machine.local","pid":43149,"name":"default","message":"hello world","foo":"bar","baz":10,"time":"2024-01-02T17:25:28.610Z","v":1}
+```
+
+Fields in the context can not overwrite `level`, `name`, `message`, `time` or
+`v`.
+
+## Context
+
+Each request has its own context, with
+[AsyncLocalStorage](https://nodejs.org/api/async_context.html). Add the request
+id and the user to all log lines:
+
+```typescript
+setGlobalLoggerContext(() => ({
+  requestId: useRequestId(),
+  currentUser: auth.useCurrentUser()?.id ?? null,
+}));
+```
+
+## Request logs
+
+`before()` logs two lines per request: `http request` when it starts, and
+`http response` with the status and duration. The `http response` line is
+always logged, also when a middleware in `before()` fails, and when the client
+goes away before the response is done. Then it has `aborted: true`, no `status`
+if no headers were sent, and no `http_request_duration_seconds` metric is
+recorded.
+
+- `logRequestStart: false` logs the `http request` line at `debug` level, so you
+  get one line per request.
+- `anonymousCookie: false` turns off the `aid` cookie. It is a random id, set
+  on every request without one, and read with `useAnonymousSession()`. It
+  defaults to `cookies`.
+
+The defaults may change in the next major version.
+
+## Logger factories
+
+`getLogger()` logs to the default logger factory. `setGlobalLoggerContext()` and
+`addDefaultLoggerOutput()` change it for the whole process.
+
+`createLoggerFactory()` makes a factory with its own `outputs`, `level` and
+`getContext`. It does not use the global ones, so two can run in one process,
+for example in tests. Inside `factory.run(fn)`, all `getLogger()` loggers, also
+the ones in the library, use that factory.
+
+Code started there keeps it, like requests to a server that starts listening
+inside `run()`. A connection or timer keeps the factory it was made in, so make
+the Redis and Postgres clients of each app inside its own `run()`:
+
+```typescript
+const logs = createLoggerFactory({
+  level: 'debug',
+  getContext: () => ({ requestId: useRequestId() }),
+});
+
+await logs.run(() => server.start());
+
+logs.getLogger('billing').info('always logs to this factory');
+```
+
+A logger made with its own `outputs` or `level` (from `createLogger()`) keeps
+them in any factory. Its own `getContext` is added to the one of the factory.
+
+## Errors
+
+Use [Sentry](https://sentry.io/) for errors, with `@devmoods/sentry`. Close it
+last at shutdown (see [Start, health and shutdown](app.md)).

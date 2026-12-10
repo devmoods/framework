@@ -201,7 +201,7 @@ For realistic usage patterns:
 
 - `examples/*/src`
 - `examples/*/db/migrations`
-- `README.md`
+- `README.md` and `docs/`
 - `examples/*/README.md`
 
 ## Safe agent workflow
@@ -231,3 +231,11 @@ pnpm --dir examples/cabins run manage routes
 # build just the main package
 pnpm --dir packages/@devmoods/express-extras run build
 ```
+
+## Docs
+
+- `README.md` is short: what the library is, a small example, and links.
+- The docs for each feature are in `docs/`, one file per topic. Update the
+  one for the code you change.
+- Upgrade notes go in `docs/upgrading.md`, under "After <last version>" until
+  the release. Rename the heading to the new version when it is released.

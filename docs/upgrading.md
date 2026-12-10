@@ -1,0 +1,144 @@
+# Upgrading
+
+What to change in your app when you upgrade `@devmoods/express-extras`, newest
+first. For `@devmoods/postgres`, see
+[its README](../packages/@devmoods/postgres/README.md).
+
+## After 0.82.0
+
+Not released yet.
+
+### No more `express`
+
+The [router](router.md) is now built on `node:http`.
+
+- Remove `express` and `@types/express` from your dependencies. Import
+  `Request`, `Response`, `RequestHandler`, `ErrorRequestHandler`,
+  `NextFunction` and `Application` from `@devmoods/express-extras`.
+- Replace `mount(app, path, router)` with `app.use(path, router)`, and remove
+  `.getRouter()` calls on `TypedRouter`s.
+- Replace `res.sendFile(file, opts, cb)` with
+  `await sendFile(req, res, file, opts)`, and `express.raw()` with
+  `rawParser()`.
+- In `@devmoods/sentry`, `Sentry.expressIntegration()` is replaced by
+  `devmoodsHttpIntegration()`. `sentryOptions()` sets it up.
+- Read [Not like Express 5](router.md#not-like-express-5).
+
+### SSR
+
+`createSsrMiddleware()` is now synchronous, and returns the middleware, not a
+`Promise`. Remove `await` before it. Give `ssr.start()` and `ssr.stop()` to
+`impress()` as a resource to start before listening, and to close Vite at
+shutdown (see [Server-side rendering](ssr.md)).
+
+### Jobs
+
+- `createJobWorker()` and `JobBackend.createWorker()` now return the worker,
+  not a promise. Remove `await` before `createJobWorker(...)`
+  (`@typescript-eslint/await-thenable` finds it). A custom `JobBackend` must
+  return the worker from `createWorker()` too.
+- The Faktory worker adds its `SIGTERM` and `SIGINT` listeners in `start()`,
+  not when it is made.
+- Update the workers before code that adds jobs with a `key`. An older Redis
+  worker does not free the key.
+- Redis jobs added by older versions have no `job_lag_seconds`.
+- Redis jobs that failed with older versions have `lastError: null`.
+
+## 0.80.0
+
+- `healthCheck()` now has a deadline, `healthCheckTimeoutMs` (default 2
+  seconds). Before, it had none.
+- A failing `beforeShutdown()` or `onShutdown()` no longer skips the rest of
+  the shutdown. It is logged, and the process exits with code 1.
+- `createTestClient(app)` with an app no longer opens a port. Pass
+  `createServer(app)` for tests that need a real socket, or a port in
+  `response.url`.
+
+## 0.79.0
+
+### Auth
+
+- `POST /logout` always redirected before. Now `fetch` and other clients that
+  do not ask for HTML get `204`. A client that reads the redirect must go to
+  the login page itself, or send `Accept: text/html`.
+- `EmailAndPasswordAuthProvider` ends all sessions of a user when the password
+  changes. Sessions that were started before the upgrade end too.
+- The tokens in `onPasswordResetRequest`, `onEmailVerificationRequest` and
+  `onLoginRequest` now have a purpose. If you check them yourself with
+  `auth.verifyTemporaryToken`, pass the purpose (see
+  [Temporary tokens](auth.md#temporary-tokens)). Tokens that are already sent
+  work until they expire.
+- Temporary tokens are longer, and the routes take up to 512 characters, not 256. Check your own limits.
+- `AUTH_JWT_SECRET` is required. An empty secret throws when a token is made or
+  checked. Before, temporary tokens were signed with an empty key.
+
+### CSRF
+
+- Only handlers made with `route()` or `createRouter()` were checked before.
+  Now all unsafe requests after `before({ csrf: true })` without a token get
+  `403`, before other middleware (like `auth.protect()` or a rate limit) has
+  run.
+- `csrf({ exempt: true })` on a route came too late to work with this, so it
+  throws. Move it to `exempt` in `before()` (see [CSRF](csrf.md)).
+- CSRF cookies are now signed with length-prefixed HMAC-SHA256. Cookies from
+  older versions are replaced on the next SSR render, or rejected on unsafe
+  requests until they are new.
+- Cookies with a `__Host-` or `__Secure-` prefix always set `Secure`.
+
+### Other
+
+- **Email:** production sent mail without TLS when the server did not offer
+  it. Check that your SMTP server has STARTTLS before you upgrade, or set
+  `EMAIL_REQUIRE_TLS=false` (see [Email](email.md)).
+- **Client IP:** the default `trustProxy` was `true`. That trusts all of
+  `X-Forwarded-For`, so clients could pick their own `req.ip` and get past the
+  rate limiter. Apps where a proxy with a public address connects straight to
+  the app now see that proxy in `req.ip`, and `req.secure` is false. Add the
+  ranges of the proxy to `trustProxy` (see [Client IP](client-ip.md)).
+  `trustProxy: true` gives the old behaviour back, but it can be spoofed.
+- **Vite:** the default `base` of `defineViteConfig()` was `''`, which gives
+  relative asset paths. Pass `base: ''` to get it back.
+- **Validation** (`validateSchema`, `validateStandardSchema`): nested issue
+  paths are joined with `.` (`"a.b"`), not `,` (`"a,b"`), and issues on the
+  root use `"/"`, not `""`. Update clients that read `body.<key>` of `400`
+  responses.
+- **Errors:** a 4xx error that is safe to show (`expose === true`), like bad
+  JSON or a too large body from `body-parser`, now gives its own status as an
+  `ApiError`, and is logged at `warn`. Before, it gave `500` and was logged at
+  `error`.
+- **Status tuples:** a returned `[status, body, headers?]` is only read as a
+  status when `status` is an integer from 100 to 599, and `headers` is a plain
+  object. Arrays like `[1, 2]` or `[200, 201, 202]` are sent as JSON.
+- **Logging:** fields in `context` can no longer overwrite `level`, `name`,
+  `message`, `time` or `v`.
+- **Slack:** `postMessage()` throws when `dryRun` is `false` and `webhookUrl`
+  is empty.
+- **Config:** `readEnv.number` gives the default for empty values, and throws
+  for values that are not finite numbers. Before, it gave `0` or `NaN`.
+- **Signals:** `start()` adds the `SIGTERM` and `SIGINT` handlers, not
+  `impress()` or `createExpressServer()`. An app that listens some other way,
+  like `app.server.listen()`, gets the Node default on a signal, and
+  `onShutdown` does not run. Call `start()`, or `app.terminate()` from your own
+  signal handler.
+
+## 0.78.1
+
+- `options.placeholders` in SSR is now a random token for each request, and
+  only that token is filled in. `{{ ssr-title }}` and the other `{{ ssr-* }}`
+  placeholders in the template are no longer filled in. Render
+  `{options.placeholders}` in `<head>` instead.
+- Bare `<script>` tags no longer get the CSP nonce. Set
+  `nonce={options.nonce}` on them.
+
+## 0.78.0
+
+Vite and the OpenAPI generator are now optional peer dependencies. Add the ones
+you use to your `devDependencies` (see [Vite and build tools](vite.md)).
+
+## 0.77.0
+
+`rateLimit()` needs a `namespace`. Update every call, and deploy the same
+policies to all workers. Counters use a new key format, `rate-limit:v2:`, so the
+allowances start over. Old counters are not used, and the new clear methods do
+not remove them. Drain the old workers when you switch, so old and new quotas
+are not used at the same time (see [Rate limiting](rate-limiting.md)).
