@@ -16,6 +16,12 @@ import { createSsrMiddleware, replaceSsrPlaceholders } from '../ssr.js';
 const viteMock = vi.hoisted(() => ({
   createServerConfigs: [] as Vite.InlineConfig[],
   version: undefined as string | undefined,
+  onCreateServer: undefined as
+    | ((
+        config: Vite.InlineConfig,
+        original: () => Promise<Vite.ViteDevServer>,
+      ) => Promise<Vite.ViteDevServer>)
+    | undefined,
 }));
 
 vi.mock('vite', async (importOriginal) => {
@@ -27,16 +33,20 @@ vi.mock('vite', async (importOriginal) => {
     },
     createServer: (config: Vite.InlineConfig) => {
       viteMock.createServerConfigs.push(config);
-      return vite.createServer({
-        ...config,
-        server: { ...config.server, hmr: false, ws: false },
-      });
+      const original = () =>
+        vite.createServer({
+          ...config,
+          server: { ...config.server, hmr: false, ws: false },
+        });
+      return viteMock.onCreateServer
+        ? viteMock.onCreateServer(config, original)
+        : original();
     },
   };
 });
 
 test.each([true, false])('createSsrMiddleware(%s)', async (useDevServer) => {
-  const middleware = await createSsrMiddleware({
+  const middleware = createSsrMiddleware({
     root: path.join(process.cwd(), 'src', 'vite', '__tests__', 'fixtures'),
     getInitialData: async () => ({}),
     useDevServer,
@@ -54,7 +64,7 @@ test.each([true, false])('createSsrMiddleware(%s)', async (useDevServer) => {
 });
 
 test.each([true, false])('createSsrMiddleware(%s)', async (shouldRedirect) => {
-  const middleware = await createSsrMiddleware({
+  const middleware = createSsrMiddleware({
     root: path.join(process.cwd(), 'src', 'vite', '__tests__', 'fixtures'),
     getInitialData: async () => ({
       shouldRedirect,
@@ -84,7 +94,7 @@ test.each([true, false])('createSsrMiddleware(%s)', async (shouldRedirect) => {
 });
 
 test('createSsrMiddleware(getInitialData=undefined)', async () => {
-  const middleware = await createSsrMiddleware({
+  const middleware = createSsrMiddleware({
     root: path.join(process.cwd(), 'src', 'vite', '__tests__', 'fixtures'),
     useDevServer: false,
   });
@@ -112,12 +122,14 @@ test.each([
   async (version, expected) => {
     viteMock.version = version;
     try {
-      await createSsrMiddleware({
+      const middleware = createSsrMiddleware({
         root: path.join(process.cwd(), 'src', 'vite', '__tests__', 'fixtures'),
         useDevServer: true,
         server: http.createServer(),
         hmr: true,
       });
+      await middleware.start();
+      await middleware.stop();
     } finally {
       viteMock.version = undefined;
     }
@@ -130,11 +142,13 @@ test.each([
 );
 
 test('createSsrMiddleware(hmr=true) without server uses Vite defaults', async () => {
-  await createSsrMiddleware({
+  const middleware = createSsrMiddleware({
     root: path.join(process.cwd(), 'src', 'vite', '__tests__', 'fixtures'),
     useDevServer: true,
     hmr: true,
   });
+  await middleware.start();
+  await middleware.stop();
 
   expect(viteMock.createServerConfigs.at(-1)?.server).toEqual({
     middlewareMode: true,
@@ -142,11 +156,13 @@ test('createSsrMiddleware(hmr=true) without server uses Vite defaults', async ()
 });
 
 test('createSsrMiddleware() skips HMR and dependency discovery under Vitest', async () => {
-  await createSsrMiddleware({
+  const middleware = createSsrMiddleware({
     root: path.join(process.cwd(), 'src', 'vite', '__tests__', 'fixtures'),
     useDevServer: true,
     server: http.createServer(),
   });
+  await middleware.start();
+  await middleware.stop();
 
   const config = viteMock.createServerConfigs.at(-1);
   expect(config?.server).toEqual({
@@ -163,7 +179,7 @@ test.each([true, false])(
     const userText =
       'X{{ ssr-fouc }}<meta http-equiv=refresh content=0;url=http://example.test/>{{ssr-js}}<script>{{ ssr-title }}';
     const initialData = { userText };
-    const middleware = await createSsrMiddleware({
+    const middleware = createSsrMiddleware({
       root: path.join(process.cwd(), 'src', 'vite', '__tests__', 'fixtures'),
       getInitialData: async () => initialData,
       useDevServer,
@@ -198,7 +214,7 @@ test.each([true, false])(
 );
 
 test('createSsrMiddleware renders null context values as empty strings', async () => {
-  const middleware = await createSsrMiddleware({
+  const middleware = createSsrMiddleware({
     root: path.join(process.cwd(), 'src', 'vite', '__tests__', 'fixtures'),
     getInitialData: async () => ({ nullTitle: true }),
     useDevServer: false,
@@ -221,7 +237,7 @@ test('createSsrMiddleware renders null context values as empty strings', async (
 });
 
 test('createSsrMiddleware puts Helmet link and script tags in the head', async () => {
-  const middleware = await createSsrMiddleware({
+  const middleware = createSsrMiddleware({
     root: path.join(process.cwd(), 'src', 'vite', '__tests__', 'fixtures'),
     getInitialData: async () => ({ helmetTags: true }),
     useDevServer: false,
@@ -249,7 +265,7 @@ test('createSsrMiddleware puts Helmet link and script tags in the head', async (
 
 test('createSsrMiddleware warns once when the page has no placeholders', async () => {
   const warn = vi.spyOn(getLogger(), 'warn').mockImplementation(() => {});
-  const middleware = await createSsrMiddleware({
+  const middleware = createSsrMiddleware({
     root: path.join(process.cwd(), 'src', 'vite', '__tests__', 'fixtures'),
     useDevServer: false,
   });
@@ -271,7 +287,7 @@ test('createSsrMiddleware warns once when the page has no placeholders', async (
 
 test('createSsrMiddleware does not warn when the page has placeholders', async () => {
   const warn = vi.spyOn(getLogger(), 'warn').mockImplementation(() => {});
-  const middleware = await createSsrMiddleware({
+  const middleware = createSsrMiddleware({
     root: path.join(process.cwd(), 'src', 'vite', '__tests__', 'fixtures'),
     getInitialData: async () => ({ helmetTags: true }),
     useDevServer: false,
@@ -289,7 +305,7 @@ test('createSsrMiddleware does not warn when the page has placeholders', async (
 });
 
 test('createSsrMiddleware uses the status returned by render()', async () => {
-  const middleware = await createSsrMiddleware({
+  const middleware = createSsrMiddleware({
     root: path.join(process.cwd(), 'src', 'vite', '__tests__', 'fixtures'),
     getInitialData: async () => ({ notFound: true }),
     useDevServer: false,
@@ -328,7 +344,7 @@ describe('createSsrMiddleware with CSRF protection', () => {
       route(() => [201, {}]),
     );
     app.use(
-      await createSsrMiddleware({
+      createSsrMiddleware({
         root: path.join(process.cwd(), 'src', 'vite', '__tests__', 'fixtures'),
         useDevServer: true,
       }),
@@ -410,7 +426,7 @@ test('createSsrMiddleware with the fetch-metadata CSRF strategy needs no CSRF_SE
     const app = createRouter();
     app.use(before({ csrf: { strategy: 'fetch-metadata' } }));
     app.use(
-      await createSsrMiddleware({
+      createSsrMiddleware({
         root: path.join(process.cwd(), 'src', 'vite', '__tests__', 'fixtures'),
         useDevServer: true,
       }),
@@ -433,7 +449,7 @@ test('createSsrMiddleware with the fetch-metadata CSRF strategy needs no CSRF_SE
 });
 
 test('createSsrMiddleware forwards Set-Cookie on redirect responses and uses optional chaining in fouc script', async () => {
-  const middleware = await createSsrMiddleware({
+  const middleware = createSsrMiddleware({
     root: path.join('src', 'vite', '__tests__', 'fixtures'),
     getInitialData: async (req) =>
       new URL(req.url).pathname === '/redirect'
@@ -473,7 +489,7 @@ describe('createSsrMiddleware when render() returns a Response', () => {
     app.use(before());
     setup(app);
     app.use(
-      await createSsrMiddleware({
+      createSsrMiddleware({
         root,
         getInitialData: async () => ({ response }),
         useDevServer,
@@ -637,4 +653,165 @@ test('replaceSsrPlaceholders()', () => {
       </body>
     </html>
   `);
+});
+
+describe('createSsrMiddleware lifecycle', () => {
+  const root = path.join(process.cwd(), 'src', 'vite', '__tests__', 'fixtures');
+
+  afterEach(() => {
+    viteMock.onCreateServer = undefined;
+  });
+
+  test('does no I/O or Vite startup on creation', async () => {
+    const beforeCount = viteMock.createServerConfigs.length;
+
+    // Missing root would throw immediately if it read manifest.json eagerly.
+    const prod = createSsrMiddleware({
+      root: path.join(root, 'does-not-exist'),
+      useDevServer: false,
+    });
+    const dev = createSsrMiddleware({ root, useDevServer: true });
+
+    expect(viteMock.createServerConfigs.length).toBe(beforeCount);
+    // stop() before start() is a no-op.
+    await prod.stop();
+    await dev.stop();
+  });
+
+  test('start() initializes once for concurrent and repeated calls, and stop() closes Vite', async () => {
+    let closeCalls = 0;
+    let createCalls = 0;
+    viteMock.onCreateServer = async (_config, original) => {
+      createCalls++;
+      const devServer = await original();
+      const origClose = devServer.close.bind(devServer);
+      devServer.close = async () => {
+        closeCalls++;
+        return origClose();
+      };
+      return devServer;
+    };
+
+    const middleware = createSsrMiddleware({ root, useDevServer: true });
+    await Promise.all([middleware.start(), middleware.start()]);
+    await middleware.start();
+    expect(createCalls).toBe(1);
+
+    const app = createRouter();
+    app.use(before());
+    app.use(middleware);
+    app.use(after());
+    const client = await createTestClient(app);
+    expect(await (await client.get('/')).text()).toContain('Hello World');
+
+    await middleware.stop();
+    await middleware.stop();
+    expect(closeCalls).toBe(1);
+
+    // Can be started again after stop().
+    await middleware.start();
+    expect(createCalls).toBe(2);
+    await middleware.stop();
+    expect(closeCalls).toBe(2);
+  });
+
+  test('concurrent first requests share a single initialization', async () => {
+    let createCalls = 0;
+    viteMock.onCreateServer = async (_config, original) => {
+      createCalls++;
+      return original();
+    };
+
+    const middleware = createSsrMiddleware({ root, useDevServer: true });
+    const app = createRouter();
+    app.use(before());
+    app.use(middleware);
+    app.use(after());
+    const client = await createTestClient(app);
+
+    const [first, second] = await Promise.all([
+      client.get('/'),
+      client.get('/'),
+    ]);
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(200);
+    expect(createCalls).toBe(1);
+
+    await middleware.stop();
+  });
+
+  test('a failed initialization is cleared so a retry works, and requests pass errors to errorHandler', async () => {
+    let failNext = true;
+    viteMock.onCreateServer = async (_config, original) => {
+      if (failNext) {
+        failNext = false;
+        throw new Error('vite failed');
+      }
+      return original();
+    };
+
+    const middleware = createSsrMiddleware({ root, useDevServer: true });
+    const app = createRouter();
+    app.use(before());
+    app.use(middleware);
+    app.use(errorHandler());
+    const client = await createTestClient(app);
+
+    const failed = await client.get('/');
+    expect(failed.status).toBe(500);
+
+    const recovered = await client.get('/');
+    expect(recovered.status).toBe(200);
+    expect(await recovered.text()).toContain('Hello World');
+
+    await middleware.stop();
+  });
+
+  test('stop() while dev startup is in flight closes Vite once it resolves', async () => {
+    const gate = Promise.withResolvers<void>();
+    let closeCalls = 0;
+    viteMock.onCreateServer = async (_config, original) => {
+      await gate.promise;
+      const devServer = await original();
+      const origClose = devServer.close.bind(devServer);
+      devServer.close = async () => {
+        closeCalls++;
+        return origClose();
+      };
+      return devServer;
+    };
+
+    const middleware = createSsrMiddleware({ root, useDevServer: true });
+    const startPromise = middleware.start();
+    const stopPromise = middleware.stop();
+    gate.resolve();
+
+    await expect(startPromise).rejects.toThrow(
+      'SSR middleware was stopped during startup',
+    );
+    await stopPromise;
+    expect(closeCalls).toBe(1);
+  });
+
+  test('stop() while production manifest load is in flight aborts startup', async () => {
+    const middleware = createSsrMiddleware({ root, useDevServer: false });
+    const startPromise = middleware.start();
+    const stopPromise = middleware.stop();
+
+    await expect(startPromise).rejects.toThrow(
+      'SSR middleware was stopped during startup',
+    );
+    await stopPromise;
+  });
+
+  test('reads config.VITE_USE_DEV_SERVER when useDevServer is omitted', async () => {
+    const reset = overrideConfig({ VITE_USE_DEV_SERVER: false });
+    try {
+      const middleware = createSsrMiddleware({ root });
+      await middleware.start();
+      await middleware.stop();
+    } finally {
+      reset();
+    }
+  });
 });

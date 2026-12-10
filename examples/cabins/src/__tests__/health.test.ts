@@ -2,7 +2,7 @@ import { createTestClient } from '@devmoods/express-extras/vitest';
 
 import type * as JobsModule from '../api/jobs.js';
 
-import { createServer } from '../api/index.js';
+import { app, resetJobHealthCheck } from '../api/index.js';
 import { pingJob } from '../api/jobs.js';
 
 vi.mock('../api/jobs.js', async (importOriginal) => {
@@ -16,14 +16,18 @@ vi.mock('../api/jobs.js', async (importOriginal) => {
 const delay = vi.mocked(pingJob.delay);
 
 beforeEach(() => {
+  resetJobHealthCheck();
   delay.mockReset();
   delay.mockImplementation(async () => crypto.randomUUID());
 });
 
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
 async function createHealthClient() {
-  const server = await createServer();
   // No retries, so a 503 comes back as it is.
-  const client = await createTestClient(server, {
+  const client = await createTestClient(app, {
     retryOn: () => () => false,
   });
   return async (path: string) => (await client.get(path)).status;

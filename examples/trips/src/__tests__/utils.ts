@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { createServer } from 'node:http';
+import { type AddressInfo } from 'node:net';
 
 import { sql } from '@devmoods/express-extras';
 import { createTestClient } from '@devmoods/express-extras/vitest';
@@ -8,7 +10,7 @@ import {
 } from '@devmoods/sync-engine/server';
 
 import { auth } from '../api/auth.js';
-import { createServer } from '../api/index.js';
+import { app } from '../api/index.js';
 import { postgres } from '../api/setup.js';
 import { getOrCreateUserByEmail, type User } from '../api/users.js';
 
@@ -33,18 +35,22 @@ function inTurn<T>(request: () => Promise<T>): Promise<T> {
 }
 
 export async function createApp() {
-  const app = await createServer();
-  await new Promise<void>((resolve) => app.server.listen(0, resolve));
+  const server = createServer(app);
+  await new Promise<void>((resolve) => server.listen(0, resolve));
   onTestFinished(async () => {
-    app.server.closeAllConnections();
-    await app.stop();
+    server.closeAllConnections();
+    await new Promise<void>((resolve, reject) =>
+      server.close((error) => (error ? reject(error) : resolve())),
+    );
   });
 
+  const { port } = server.address() as AddressInfo;
+
   return {
-    url: `http://localhost:${app.port}`,
+    url: `http://localhost:${port}`,
     /** A new device, with or without somebody logged in. */
     async open(user?: User) {
-      const client = await createTestClient(app.server, {
+      const client = await createTestClient(server, {
         retryOn: () => () => false,
       });
       const { jsonData } = await client.get<{ token: string }>('/api/v1/csrf');

@@ -8,14 +8,13 @@ import {
 
 import { sendReminders } from './api/bookings.js';
 import { bookingReminderEmail } from './api/emails.js';
-import { createServer } from './api/index.js';
+import { app } from './api/index.js';
 import { sendEmailJob } from './api/jobs.js';
 import { seed } from './api/seed.js';
 import { postgres } from './api/setup.js';
 import { getUserByEmail, updateUser } from './api/users.js';
 
-const server = await createServer(false);
-registerDefaultCommands(server);
+registerDefaultCommands(app);
 
 registerManagementCommand((command, cli) => {
   command('seed')
