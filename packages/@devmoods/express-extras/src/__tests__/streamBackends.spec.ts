@@ -19,7 +19,10 @@ import { createRedis, type RedisClient } from '../redis.js';
 const backends = ['memory', 'redis', 'postgres'];
 
 // Redis and Postgres can take more than the default 1s when the machine is
-// busy, such as when the whole workspace runs its tests at once.
+// busy, such as when the whole workspace runs its tests at once. A test can
+// wait more than once, so it gets well over the 5s of one wait.
+vi.setConfig({ testTimeout: 15_000 });
+
 function waitFor<T>(callback: () => T | Promise<T>) {
   return vi.waitFor(callback, { timeout: 5000 });
 }
