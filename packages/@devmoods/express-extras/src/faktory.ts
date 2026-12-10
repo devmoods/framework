@@ -155,7 +155,7 @@ export interface FaktoryWorkerOptions<
   faktory?: typeof create;
 }
 
-export async function createFaktoryWorker<GlobalContext>({
+export function createFaktoryWorker<GlobalContext>({
   queues,
   jobs,
   faktory: createFactory = create,
@@ -177,14 +177,22 @@ export async function createFaktoryWorker<GlobalContext>({
     logger.info('faktory worker received signal', { signal });
   };
   const signals = ['SIGTERM', 'SIGINT'] as const;
-  for (const signal of signals) {
-    process.once(signal, onSignal);
-  }
+  const removeSignalListeners = () => {
+    for (const signal of signals) {
+      process.off(signal, onSignal);
+    }
+  };
   let middlewareRegistered = false;
-  /* c8 ignore end */
 
   return {
     async start(workerOptions: WorkerOptions = {}) {
+      // Added here, not when the worker is created, so a worker created at
+      // module level adds no listeners. Removed first, so a second start()
+      // does not add them twice.
+      removeSignalListeners();
+      for (const signal of signals) {
+        process.once(signal, onSignal);
+      }
       try {
         logger.info('faktory started', {
           queues,
@@ -238,9 +246,7 @@ export async function createFaktoryWorker<GlobalContext>({
       }
     },
     async stop() {
-      for (const signal of signals) {
-        process.off(signal, onSignal);
-      }
+      removeSignalListeners();
       return faktory.stop();
     },
   };

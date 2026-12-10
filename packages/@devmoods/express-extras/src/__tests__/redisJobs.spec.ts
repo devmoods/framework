@@ -54,7 +54,7 @@ test('Redis jobs honor queues, priority, schedule, context and job ids', async (
   const lowId = await low.delay();
   const highId = await high.delay();
   await later.delay();
-  const worker = await createJobWorker({
+  const worker = createJobWorker({
     backend: jobs.backend,
     queues: jobs.queues,
     jobs: [low, high, later],
@@ -82,7 +82,7 @@ test('Redis jobs take queue, priority and schedule from delay()', async () => {
   await task.delay('later', { at: new Date(Date.now() + 300), queue: 'two' });
   await task.delay('low', { priority: 1 });
   await task.delay('high');
-  const worker = await createJobWorker({
+  const worker = createJobWorker({
     backend: jobs.backend,
     queues: jobs.queues,
     jobs: [task],
@@ -112,7 +112,7 @@ test('Redis worker retries failures and recovers an expired reservation', async 
   await redis.zRem(readyKey, payload);
   await redis.zAdd(processingKey, { score: Date.now() - 1, value: payload });
 
-  const worker = await createJobWorker({
+  const worker = createJobWorker({
     backend,
     queues: ['retry'],
     jobs: [flaky],
@@ -162,7 +162,7 @@ test('Redis backend rejects invalid options and retains exhausted jobs', async (
     throw new Error('failed');
   });
   await alwaysFails.delay();
-  const worker = await createJobWorker({
+  const worker = createJobWorker({
     backend,
     queues: ['failed'],
     jobs: [alwaysFails],
@@ -185,7 +185,7 @@ test('Redis worker handles missing jobs, repeated starts and transient Redis fai
     args: null,
     queue: 'missing',
   });
-  const missingWorker = await createJobWorker({
+  const missingWorker = createJobWorker({
     backend,
     queues: ['missing'],
     jobs: [null],
@@ -209,7 +209,7 @@ test('Redis worker handles missing jobs, repeated starts and transient Redis fai
   const evalSpy = vi
     .spyOn(redis, 'evalSha')
     .mockRejectedValueOnce(new Error('transient'));
-  const worker = await createJobWorker({
+  const worker = createJobWorker({
     backend,
     queues: ['transient'],
     jobs: [task],
@@ -240,7 +240,7 @@ test('Redis worker renews its reservation during a long job', async () => {
   const zAddSpy = vi
     .spyOn(redis, 'zAdd')
     .mockRejectedValueOnce(new Error('heartbeat failure'));
-  const worker = await createJobWorker({
+  const worker = createJobWorker({
     backend: shortLeaseBackend,
     queues: ['heartbeat'],
     jobs: [task],
@@ -285,7 +285,7 @@ test('Redis worker stops cleanly when a pending claim fails', async () => {
         claimStarted.resolve();
       }) as ReturnType<typeof redis.evalSha>,
   );
-  const worker = await createJobWorker({
+  const worker = createJobWorker({
     backend,
     queues: ['stopping'],
     jobs: [],
@@ -514,7 +514,7 @@ test('Redis worker retries a job when finish fails', async () => {
     evalSpy.mockRejectedValueOnce(new Error('transient'));
   });
   await task.delay();
-  const worker = await createJobWorker({
+  const worker = createJobWorker({
     backend,
     queues: ['finish-error'],
     jobs: [task],
@@ -555,7 +555,7 @@ test('Redis worker finishes and retries cleanly when handler mutates args', asyn
   );
 
   await mutating.delay({ count: 1 });
-  const worker = await createJobWorker({
+  const worker = createJobWorker({
     backend,
     queues: ['mutate'],
     jobs: [mutating],
@@ -602,7 +602,7 @@ test('Redis jobs record metrics for adds, runs and lag', async () => {
     value: JSON.stringify({ jid: 'old', jobName: 'old', queue, attempt: 0 }),
   });
 
-  const worker = await createJobWorker({
+  const worker = createJobWorker({
     backend,
     queues: [queue],
     jobs: [flaky, broken, old],
@@ -661,7 +661,7 @@ test('a metrics adapter that throws does not change how a job ends', async () =>
   const task = jobs.job(async function task() {
     runs();
   });
-  const worker = await createJobWorker({
+  const worker = createJobWorker({
     backend,
     queues: [queue],
     jobs: [task],
@@ -705,7 +705,7 @@ test('Redis backend claims scheduled jobs with null priority without losing them
   const task = jobs.job(async function runNullPriority(args: { ok: boolean }) {
     ran(args);
   });
-  const worker = await createJobWorker({
+  const worker = createJobWorker({
     backend,
     queues: [queue],
     jobs: [task],
@@ -758,7 +758,7 @@ test('Redis worker runs up to `concurrency` jobs at the same time', async () => 
   for (const n of [1, 2, 3]) {
     await task.delay(n);
   }
-  const worker = await createJobWorker({
+  const worker = createJobWorker({
     backend: concurrent,
     queues: ['concurrent'],
     jobs: [task],
@@ -794,7 +794,7 @@ test('Redis worker stop() waits for all running jobs', async () => {
   for (let i = 0; i < 3; i++) {
     await task.delay();
   }
-  const worker = await createJobWorker({
+  const worker = createJobWorker({
     backend: concurrent,
     queues: ['concurrent-stop'],
     jobs: [task],
@@ -831,7 +831,7 @@ test('Redis worker logs a job it could not finish and goes on', async () => {
     },
   );
   await task.delay('first');
-  const worker = await createJobWorker({
+  const worker = createJobWorker({
     backend,
     queues: ['finish-fails-twice'],
     jobs: [task],
@@ -867,7 +867,7 @@ test('Redis worker start() waits for an in-progress stop() before restarting', a
   });
 
   await task.delay();
-  const worker = await createJobWorker({
+  const worker = createJobWorker({
     backend,
     queues: ['restart'],
     jobs: [task],
@@ -1290,7 +1290,7 @@ test('a Redis job with a key is added once while it waits or runs', async () => 
   ).toHaveLength(2);
   expect(await redis.zCard(`${prefix}keyed:ready`)).toBe(2);
 
-  const worker = await createJobWorker({
+  const worker = createJobWorker({
     backend,
     queues: ['keyed'],
     jobs: [task, other],
@@ -1323,7 +1323,7 @@ test('a Redis job with a key holds it while it waits to retry, not when it faile
     }
   });
   await task.delay(undefined, { key: 'k' });
-  const worker = await createJobWorker({
+  const worker = createJobWorker({
     backend,
     queues: ['keyed-retry'],
     jobs: [task],
@@ -1401,7 +1401,7 @@ describe('failed Redis jobs', () => {
         }
       },
     );
-    const worker = await createJobWorker({
+    const worker = createJobWorker({
       backend: failedBackend,
       queues: ['mail', 'reports'],
       jobs: [send, report],
@@ -1599,7 +1599,7 @@ test('a retried Redis job with a key takes the key again, unless another job hol
   const failed = `${prefix}keyed-failed:failed`;
   const ready = `${prefix}keyed-failed:ready`;
   const failOnce = async () => {
-    const worker = await createJobWorker({
+    const worker = createJobWorker({
       backend,
       queues: ['keyed-failed'],
       jobs: [task],
@@ -1629,7 +1629,7 @@ test('a retried Redis job with a key takes the key again, unless another job hol
   await task.delay(3, { key: 'k' });
   expect(await redis.zCard(ready)).toBe(1);
   broken = false;
-  const worker = await createJobWorker({
+  const worker = createJobWorker({
     backend,
     queues: ['keyed-failed'],
     jobs: [task],
