@@ -544,13 +544,17 @@ export class TrieRouter {
       const prevPath = req.path;
       const prevParams = req.params;
 
-      if (err == null && Object.keys(entry.params).length > 0) {
+      if (Object.keys(entry.params).length > 0) {
         try {
           req.params = { ...prevParams, ...decodeParams(entry.params) };
         } catch (decodeErr) {
-          req.params = prevParams;
-          dispatch(decodeErr);
-          return;
+          if (err == null) {
+            req.params = prevParams;
+            dispatch(decodeErr);
+            return;
+          }
+          // Preserve the original error; expose raw params instead.
+          req.params = { ...prevParams, ...entry.params };
         }
       } else if (!layer.isMiddleware) {
         req.params = { ...prevParams };

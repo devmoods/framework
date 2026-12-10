@@ -565,19 +565,24 @@ describe('TrieRouter & Response helpers', () => {
       expect(sawBefore).toHaveBeenCalledOnce();
       expect(badEncoded.jsonData).toMatchObject({ status: 400 });
 
-      // Error middleware on parameterized mount preserves original error on bad %
+      // Error middleware on parameterized mount gets decoded params on valid URL
+      // and preserves original error with raw params on bad % encoding
       const origErrApp = createRouter();
       origErrApp.use(() => {
         throw new Error('original-failure');
       });
-      origErrApp.use('/:org', (err: Error, _req: any, res: any, _next: any) => {
+      origErrApp.use('/:org', (err: Error, req: any, res: any, _next: any) => {
         void _next;
-        res.status(502).json({ err: err.message });
+        res.status(502).json({ err: err.message, org: req.params.org });
       });
       const origErrClient = await createTestClient(origErrApp);
+      await expect(origErrClient.get('/acme%20co')).resolves.toMatchResponse(
+        502,
+        { err: 'original-failure', org: 'acme co' },
+      );
       await expect(origErrClient.get('/%E0%A4%A')).resolves.toMatchResponse(
         502,
-        { err: 'original-failure' },
+        { err: 'original-failure', org: '%E0%A4%A' },
       );
 
       // No-op middleware registration with 0 handlers
