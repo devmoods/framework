@@ -9,9 +9,9 @@ import {
   PostgresError,
 } from '@devmoods/postgres';
 import { type StandardSchemaV1 } from '@standard-schema/spec';
-import { type Request } from 'express';
 
 import { requestContext } from './context.js';
+import { type Request } from './http/types.js';
 import { getLogger } from './logger.js';
 import { type RedisClient } from './redis.js';
 import { type ExtractParams, type TypedRequestHandler } from './router.js';

@@ -8,10 +8,10 @@ import {
   errorHandler,
   generateCsrfToken,
   impress,
-  mount,
   notFound,
   rateLimit,
   resources,
+  sendFile,
   staticMiddleware,
 } from '@devmoods/express-extras';
 import { type } from 'arktype';
@@ -75,8 +75,7 @@ export async function createServer() {
   app.use(before({ csrf: true, auth }));
 
   const api = createRouter();
-  // mount() and not app.use(), so the routes command finds the routes.
-  mount(app, '/api/v1', api);
+  app.use('/api/v1', api);
 
   // The page is the same for everybody (and stored on the device), so the
   // token can not be in it.
@@ -92,10 +91,10 @@ export async function createServer() {
 
   api.use('/auth/passwordless/request-token', ...loginRateLimits);
   api.use('/auth', auth.createRouter());
-  api.use('/profile', profileRouter.getRouter());
-  api.use('/trips', tripsRouter.getRouter());
-  api.use('/invites', invitesRouter.getRouter());
-  api.use('/sync', auth.protect(), sync.router.getRouter());
+  api.use('/profile', profileRouter);
+  api.use('/trips', tripsRouter);
+  api.use('/invites', invitesRouter);
+  api.use('/sync', auth.protect(), sync.router);
   api.use(notFound());
 
   // The built client. In development, Vite serves it.
@@ -115,19 +114,12 @@ export async function createServer() {
   );
   // Every other page (GET or HEAD) gets index.html. '/{*splat}' also
   // matches '/'.
-  app.get('/{*splat}', (req, res, next) => {
+  app.get('/{*splat}', async (req, res, next) => {
     if (!req.accepts('html') || path.extname(req.path) !== '') {
       return next();
     }
     res.setHeader('Cache-Control', 'no-cache');
-    // With root, not a full path: Express does not send a file with a
-    // dot folder (like ~/.apps) in its full path.
-    // The callback is called after a good send too, so only pass on errors.
-    res.sendFile('index.html', { root: client }, (error) => {
-      if (error) {
-        next(error);
-      }
-    });
+    await sendFile(req, res, 'index.html', { root: client });
   });
 
   app.use(notFound());

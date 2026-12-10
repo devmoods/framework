@@ -5,11 +5,12 @@ import { type Socket } from 'node:net';
 import { config } from '@devmoods/config';
 import { delay } from '@devmoods/fetch';
 import { startTimer } from '@devmoods/observability';
-import express, { type Application } from 'express';
 
 import { BadRequest } from './errors.js';
+import { DEFAULT_TRUST_PROXY } from './http/trustProxy.js';
+import { type TrustProxyOption } from './http/types.js';
 import { getLogger } from './logger.js';
-import { before, route } from './middleware.js';
+import { before } from './middleware.js';
 import {
   type AppResource,
   assertResources,
@@ -19,7 +20,12 @@ import {
   runResourceHooks,
   stopResource,
 } from './resources.js';
+import { createRouter, type TypedRouter } from './router.js';
 import { withDeadline } from './utils.js';
+
+export { DEFAULT_TRUST_PROXY };
+
+const healthAttachedApps = new WeakSet<TypedRouter>();
 
 const logger = getLogger('http');
 
@@ -178,7 +184,7 @@ export interface ExpressServerOptions {
    * public address is in the chain, add its ranges here. `true` trusts all of
    * X-Forwarded-For, so clients can pick their own `req.ip`.
    */
-  trustProxy?: boolean | number | string;
+  trustProxy?: TrustProxyOption;
   /**
    * Started by `start()` in list order, before `onStart()`. At shutdown,
    * stopped in the reverse order, after `onShutdown()`. See `AppResource`.
@@ -194,7 +200,7 @@ export interface ExpressServerOptions {
   gracePeriodMs?: number;
 }
 
-export interface EnhancedApplication extends Application {
+export interface EnhancedApplication extends TypedRouter {
   start(): Promise<void>;
   stop(): Promise<boolean>;
   port: number;
@@ -202,18 +208,12 @@ export interface EnhancedApplication extends Application {
   server: Server;
 }
 
-/**
- * Default `trust proxy`: loopback and private addresses. Add the ranges of a
- * public proxy to it, like `${DEFAULT_TRUST_PROXY}, 173.245.48.0/20`.
- */
-export const DEFAULT_TRUST_PROXY = 'loopback, uniquelocal';
-
 export const impress = (options: ExpressServerOptions = {}) => {
-  return createExpressServer(express(), options);
+  return createExpressServer(createRouter(), options);
 };
 
 export function createExpressServer(
-  app: Application,
+  app: TypedRouter,
   options: ExpressServerOptions = {},
 ) {
   const server = http.createServer(app);
@@ -254,7 +254,7 @@ export function createExpressServer(
   }
 
   const trustProxy = options.trustProxy ?? DEFAULT_TRUST_PROXY;
-  app.set('trust proxy', trustProxy);
+  app.setTrustProxy(trustProxy);
 
   let stopping = false;
   let signalHandlersAdded = false;
@@ -329,44 +329,40 @@ export function createExpressServer(
   type HealthType = (typeof healthTypes)[number];
 
   /* v8 ignore next -- @preserve */
-  if (!app.get('__healthAttached')) {
-    app.get(
-      '/health{/:type}',
-      before(),
-      route<{}, { type: HealthType }>(async (req) => {
-        const timestamp = new Date().toISOString();
+  if (!healthAttachedApps.has(app)) {
+    app.get('/health{/:type}', before(), async (req) => {
+      const timestamp = new Date().toISOString();
 
-        const validateType = (type: string): type is HealthType => {
-          return healthTypes.includes(type as never);
-        };
+      const validateType = (type: string): type is HealthType => {
+        return healthTypes.includes(type as never);
+      };
 
-        const type = (req.params.type || req.query.type || 'ready') as string;
-        if (!validateType(type)) {
-          throw BadRequest('Invalid health type');
+      const type = (req.params.type || req.query.type || 'ready') as string;
+      if (!validateType(type)) {
+        throw BadRequest('Invalid health type');
+      }
+
+      try {
+        if (stopping && type === 'ready') {
+          throw new Error('The server is shutting down');
         }
 
-        try {
-          if (stopping && type === 'ready') {
-            throw new Error('The server is shutting down');
-          }
+        const [meta] = await withDeadline(
+          () =>
+            Promise.all([
+              options.healthCheck?.(type),
+              checkResources(appResources, type),
+            ]),
+          healthCheckTimeoutMs,
+        );
+        return { status: 'ok', type, meta, timestamp };
+      } catch (error: any) {
+        logger.error(error, 'Failed health check');
+        return [503, { status: 'error', timestamp }];
+      }
+    });
 
-          const [meta] = await withDeadline(
-            () =>
-              Promise.all([
-                options.healthCheck?.(type),
-                checkResources(appResources, type),
-              ]),
-            healthCheckTimeoutMs,
-          );
-          return { status: 'ok', type, meta, timestamp };
-        } catch (error: any) {
-          logger.error(error, 'Failed health check');
-          return [503, { status: 'error', timestamp }];
-        }
-      }),
-    );
-
-    app.set('__healthAttached', true);
+    healthAttachedApps.add(app);
   }
 
   const enhanced = app as EnhancedApplication;

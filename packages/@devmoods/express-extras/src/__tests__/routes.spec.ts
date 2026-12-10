@@ -1,8 +1,8 @@
 import { type } from 'arktype';
-import express, { type RequestHandler } from 'express';
 
+import { type RequestHandler } from '../http/types.js';
 import { route } from '../middleware.js';
-import { createRouter, mount } from '../router.js';
+import { createRouter } from '../router.js';
 import {
   convertPathToOperationId,
   createDocsRouter,
@@ -18,10 +18,10 @@ const passThrough: RequestHandler = (_req, _res, next) => next();
 const optionalCommentId = '{/:commentId}';
 
 test('createDocsRouter', async () => {
-  const app = express();
+  const app = createRouter();
   const api = createRouter();
   api.get('/users/:id', {}, () => 200);
-  mount(app, '/api', api);
+  app.use('/api', api);
   app.use('/docs-default', createDocsRouter(app));
   app.use(
     '/docs',
@@ -56,10 +56,10 @@ test('createDocsRouter', async () => {
 });
 
 test('createDocsRouter sees routes added after it', async () => {
-  const app = express();
+  const app = createRouter();
   const api = createRouter();
   api.use('/docs', createDocsRouter(app));
-  mount(app, '/api', api);
+  app.use('/api', api);
   api.get('/later', {}, () => 200);
 
   const client = await createTestClient(app);
@@ -67,38 +67,23 @@ test('createDocsRouter sees routes added after it', async () => {
   expect(Object.keys(spec.paths)).toEqual(['/api/later']);
 });
 
-test('parseRoutes() on an app without mount() says what to do', () => {
-  const app = express();
-  const api = createRouter();
-  api.get('/', {}, () => 200);
-  app.use('/api', api.getRouter());
-
-  expect(() => parseRoutes(app)).toThrow(/mount\(app, path, router\)/);
-});
-
-test('mount() serves the routers like app.use()', async () => {
-  const app = express();
+test('app.use() serves mounted routers and exposes their routes', async () => {
+  const app = createRouter();
   const a = createRouter();
   a.get('/hello', {}, () => [200, { from: 'a' }]);
   const b = createRouter();
   b.get('/hello', {}, () => [200, { from: 'b' }]);
-  const plain = express.Router();
-  plain.get('/hello', (_req, res) => {
-    res.json({ from: 'plain' });
-  });
   const seen: string[] = [];
 
-  mount(app, '/a', a);
-  mount(
-    app,
+  app.use('/a', a);
+  app.use(
     '/b',
     (req, _res, next) => {
       seen.push(req.originalUrl);
       next();
     },
-    b.getRouter(),
+    b,
   );
-  mount(app, '/plain', plain);
 
   const client = await createTestClient(app);
   await expect(await client.get('/a/hello')).toMatchResponse(200, {
@@ -107,12 +92,8 @@ test('mount() serves the routers like app.use()', async () => {
   await expect(await client.get('/b/hello')).toMatchResponse(200, {
     from: 'b',
   });
-  await expect(await client.get('/plain/hello')).toMatchResponse(200, {
-    from: 'plain',
-  });
   expect(seen).toEqual(['/b/hello']);
 
-  // Routes of plain Express routers are not known.
   expect(parseRoutes(app).map((r) => `${r.method} ${r.path}`)).toEqual([
     'GET /a/hello',
     'GET /b/hello',
@@ -120,27 +101,24 @@ test('mount() serves the routers like app.use()', async () => {
 });
 
 test('parseRoutes() follows typed routers in the order they were added', () => {
-  const app = express();
+  const app = createRouter();
   const api = createRouter();
   const users = createRouter();
   const posts = createRouter();
   const comments = createRouter();
-  const plain = express.Router();
-  plain.get('/hidden', passThrough);
 
   users.get('/', {}, () => 200);
   users.post('/', {}, () => 201);
   posts.put('/:postId', {}, () => 200);
-  posts.use('/:postId/comments', comments.getRouter());
+  posts.use('/:postId/comments', comments);
   comments.delete(optionalCommentId, {}, () => 200);
 
   api.get('/first', {}, () => 200);
-  api.use('/users', users.getRouter());
+  api.use('/users', users);
   api.use('/users/:userId/posts', passThrough, posts);
-  api.use(plain);
   api.get('/last', {}, () => 200);
-  mount(app, '/api/v1', api);
-  mount(app, '/api/v2', users);
+  app.use('/api/v1', api);
+  app.use('/api/v2', users);
 
   expect(parseRoutes(app).map((r) => `${r.method} ${r.path}`)).toEqual([
     'GET /api/v1/first',
@@ -171,25 +149,24 @@ test('parseRoutes() follows typed routers in the order they were added', () => {
   });
 });
 
-test('a missing handler gives the Express error', () => {
+test('a missing handler throws a TypeError', () => {
   const message = /argument handler must be a function/;
   expect(() => createRouter().use('/x', undefined as any)).toThrow(message);
-  expect(() => mount(express(), '/x', undefined as any)).toThrow(message);
 });
 
 test('parseRoutes() finds routers from another copy of the package', () => {
-  // Another copy has its own TypedRouter class, but the same Symbol.for() key.
+  // Another copy has its own TypedRouter, but the same Symbol.for() key.
   const key = Symbol.for('@devmoods/express-extras/routes');
   const other = createRouter();
   other.get('/other', {}, () => 200);
-  const otherRouter = express.Router();
+  const otherRouter: RequestHandler = (_req, _res, next) => next();
   Object.defineProperty(otherRouter, key, { value: (other as any)[key] });
 
-  const app = express();
+  const app = createRouter();
   const api = createRouter();
   api.use('/x', otherRouter);
-  mount(app, '/api', api);
-  mount(app, '/y', otherRouter);
+  app.use('/api', api);
+  app.use('/y', otherRouter);
 
   expect(parseRoutes(app).map((r) => r.path)).toEqual([
     '/api/x/other',
@@ -198,12 +175,12 @@ test('parseRoutes() finds routers from another copy of the package', () => {
 });
 
 test('parseRoutes() mounted without a path', () => {
-  const app = express();
+  const app = createRouter();
   const api = createRouter();
   const sub = createRouter();
   sub.get('/sub', {}, () => 200);
   api.use(passThrough, sub);
-  mount(app, '/', api);
+  app.use('/', api);
 
   expect(parseRoutes(app).map((r) => r.path)).toEqual(['/sub']);
 });
@@ -220,9 +197,9 @@ test('parseRoutes() stops when a router is mounted inside itself', () => {
 });
 
 test('parseRoutes()', () => {
-  const app = express();
+  const app = createRouter();
   const api = createRouter();
-  mount(app, '/', api);
+  app.use('/', api);
   expect(parseRoutes(app)).toEqual([]);
 
   api.get('/', {}, () => 200);
@@ -403,7 +380,7 @@ test('toOpenAPISpec generates unique operationIds for colliding routes', () => {
 });
 
 test('toOpenAPISpec', () => {
-  const app = express();
+  const app = createRouter();
 
   const router = createRouter();
   router.get(
@@ -446,14 +423,14 @@ test('toOpenAPISpec', () => {
     '/plain',
     route(() => 200),
   );
-  mount(app, '/', other);
-  mount(app, '/api/v1', router);
+  app.use('/', other);
+  app.use('/api/v1', router);
 
   expect(toOpenAPISpec(app)).toMatchSnapshot();
 });
 
 test('toOpenAPISpec uses successStatus when provided', () => {
-  const app = express();
+  const app = createRouter();
 
   const router = createRouter();
   router.post(
@@ -467,7 +444,7 @@ test('toOpenAPISpec uses successStatus when provided', () => {
     },
   );
 
-  mount(app, '/api/v1', router);
+  app.use('/api/v1', router);
 
   const spec = toOpenAPISpec(app);
   expect(spec.paths['/api/v1/create'].post.responses).toHaveProperty('201');
@@ -480,8 +457,8 @@ test('toOpenAPISpec expands optional path parameters into valid paths', () => {
   api.get('/posts/:category{/:id}', {}, () => 200);
   api.post('/optional{/:version}/data', {}, () => 200);
 
-  const app = express();
-  mount(app, '/api', api);
+  const app = createRouter();
+  app.use('/api', api);
   const spec = toOpenAPISpec(app);
 
   expect(Object.keys(spec.paths)).toEqual([
@@ -533,8 +510,8 @@ test('parseRoutes() and toOpenAPISpec read the path syntax', () => {
   api.get('/r/:from-:to', {}, () => 200);
   api.get('/n/:fjør/x', {}, () => 200);
 
-  const app = express();
-  mount(app, '/api', api);
+  const app = createRouter();
+  app.use('/api', api);
 
   expect(
     parseRoutes(app).map(({ path, params }) => [
@@ -578,12 +555,12 @@ test('parseRoutes() and toOpenAPISpec read the path syntax', () => {
 });
 
 test('Express ends a param name where parseRoutes() does', async () => {
-  const app = express();
+  const app = createRouter();
   const api = createRouter();
   api.get('/f/:file.:ext', {}, (req) => [200, req.params]);
   api.get('/w/*path', {}, (req) => [200, req.params]);
   api.get('/n/:fjør/x', {}, (req) => [200, req.params]);
-  mount(app, '/', api);
+  app.use('/', api);
 
   const client = await createTestClient(app);
   expect((await client.get('/f/notes.txt')).jsonData).toEqual({
@@ -595,7 +572,7 @@ test('Express ends a param name where parseRoutes() does', async () => {
 });
 
 test('toOpenAPISpec uses params schema for path parameters', () => {
-  const app = express();
+  const app = createRouter();
 
   const router = createRouter();
   router.get(
@@ -605,7 +582,7 @@ test('toOpenAPISpec uses params schema for path parameters', () => {
     () => 200,
   );
 
-  mount(app, '/api', router);
+  app.use('/api', router);
 
   const spec = toOpenAPISpec(app);
   expect(spec.paths['/api/posts/{id}/{slug}'].get.parameters).toMatchObject([

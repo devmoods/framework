@@ -5,7 +5,6 @@ import { type AddressInfo } from 'node:net';
 import { Writable } from 'node:stream';
 
 import { type LoggerAdapter } from '@devmoods/observability';
-import express from 'express';
 
 import { requestContext, setRequestContext, useRequestId } from '../context.js';
 import {
@@ -20,6 +19,7 @@ import {
   createLoggerFactory,
 } from '../logger.js';
 import { before } from '../middleware.js';
+import { createRouter } from '../router.js';
 
 function createMockStdout() {
   let output = '';
@@ -400,10 +400,10 @@ describe('createLoggerFactory', () => {
   test('requests to a server started inside run() log to the factory', async () => {
     const output = new CaptureAdapter();
     const factory = createLoggerFactory({ outputs: [output], level: 'info' });
-    const app = express();
+    const app = createRouter();
     app.use(before());
     app.get('/', (req, res) => {
-      res.sendStatus(204);
+      res.status(204).end();
     });
 
     const server = factory.run(() => http.createServer(app).listen(0));

@@ -1,5 +1,4 @@
 import { DoesNotExistError } from '@devmoods/postgres';
-import express from 'express';
 
 import {
   EmailAndPasswordAuthProvider,
@@ -10,6 +9,7 @@ import {
 import { errorHandler } from '../../errors.js';
 import { after, before, route } from '../../middleware.js';
 import { createRedis } from '../../redis.js';
+import { createRouter } from '../../router.js';
 import { createTestClient } from '../../vitest/index.js';
 
 test.each(['application/json', 'text/html'])(
@@ -21,7 +21,7 @@ test.each(['application/json', 'text/html'])(
     const onEmailVerificationRequest = vi.fn();
     const onEmailVerified = vi.fn();
 
-    const app = express();
+    const app = createRouter();
     const redis = createRedis();
     await redis.connect();
 
@@ -571,7 +571,6 @@ test.each(['application/json', 'text/html'])(
 );
 
 test('POST /reset applies jitter on both existing and unknown emails', async () => {
-  const { createRouter } = await import('../../router.js');
   const jitter = vi.fn().mockResolvedValue(undefined);
   const provider = EmailAndPasswordAuthProvider({
     async login(email) {
@@ -600,9 +599,9 @@ test('POST /reset applies jitter on both existing and unknown emails', async () 
     jitter,
   });
 
-  const app = express();
+  const app = createRouter();
   app.use(before());
-  app.use('/auth', router.getRouter());
+  app.use('/auth', router);
   app.use(errorHandler());
 
   const client = await createTestClient(app);

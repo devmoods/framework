@@ -51,5 +51,5 @@ export function cookieConsent({
     },
   );
 
-  return router.getRouter();
+  return router;
 }

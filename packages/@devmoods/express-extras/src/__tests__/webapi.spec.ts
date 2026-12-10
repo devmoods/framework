@@ -1,17 +1,21 @@
 import { EventEmitter } from 'node:events';
 
-import express from 'express';
-
-import { before, route } from '../middleware.js';
+import {
+  type ConnectMiddleware,
+  type Request,
+  type Response,
+} from '../http/types.js';
+import { before, jsonParser, route, urlencodedParser } from '../middleware.js';
+import { createRouter } from '../router.js';
 import { createTestClient } from '../vitest/index.js';
 import { createFetchHeaders, createFetchRequest } from '../webapi.js';
 
 test('createFetchRequest', async () => {
-  const app = express();
+  const app = createRouter();
   app.use(before());
 
-  let expressRequest: express.Request | null = null;
-  let expressResponse: express.Response | null = null;
+  let expressRequest: Request | null = null;
+  let expressResponse: Response | null = null;
   app.get(
     '/',
     route((req, res) => {
@@ -32,8 +36,8 @@ test('createFetchRequest', async () => {
   await client.get('/');
 
   let fetchRequest = createFetchRequest(
-    expressRequest as unknown as express.Request,
-    expressResponse as unknown as express.Response,
+    expressRequest as unknown as Request,
+    expressResponse as unknown as Response,
   );
   expect(fetchRequest.method).toEqual('GET');
   expect(fetchRequest.url).toEqual(expect.stringMatching('http://localhost:*'));
@@ -47,14 +51,14 @@ test('createFetchRequest', async () => {
   });
 
   fetchRequest = createFetchRequest(
-    expressRequest as unknown as express.Request,
-    expressResponse as unknown as express.Response,
+    expressRequest as unknown as Request,
+    expressResponse as unknown as Response,
   );
   expect(fetchRequest.method).toEqual('POST');
   expect(fetchRequest.url).toEqual(expect.stringMatching('http://localhost:*'));
   expect(fetchRequest.headers.get('content-type')).toEqual('application/json');
   expect(fetchRequest.headers.get('authorization')).toEqual('Bearer 123456');
-  // express.json() in before() consumed the stream
+  // jsonParser() in before() consumed the stream
   expect(fetchRequest.body).toEqual(null);
   expect(fetchRequest.headers.get('content-length')).toEqual(null);
 });
@@ -67,10 +71,10 @@ describe('createFetchRequest body', () => {
   } | null = null;
 
   async function setup(
-    parsers: express.RequestHandler[] = [express.json()],
+    parsers: ConnectMiddleware[] = [jsonParser()],
     read: 'text' | 'formData' = 'text',
   ) {
-    const app = express();
+    const app = createRouter();
     app.use(...parsers);
     app.use(async (req, res) => {
       const fetchRequest = createFetchRequest(req, res);
@@ -101,7 +105,7 @@ describe('createFetchRequest body', () => {
   test.each(['post', 'put'] as const)(
     'relays unparsed urlencoded bodies on %s',
     async (method) => {
-      const client = await setup([express.json()], 'formData');
+      const client = await setup([jsonParser()], 'formData');
       await client[method]('/', {
         headers: { 'content-type': 'application/x-www-form-urlencoded' },
         body: 'name=Ola&tag=a&tag=b&emoji=%F0%9F%98%80',
@@ -117,7 +121,7 @@ describe('createFetchRequest body', () => {
   );
 
   test('relays multipart bodies with files', async () => {
-    const client = await setup([express.json()], 'formData');
+    const client = await setup([jsonParser()], 'formData');
     const formData = new FormData();
     formData.append('title', 'Hello');
     formData.append('file', new Blob(['file contents']), 'a.txt');
@@ -142,8 +146,8 @@ describe('createFetchRequest body', () => {
 
   test('omits bodies already consumed by a body parser', async () => {
     const client = await setup([
-      express.json(),
-      express.urlencoded({ extended: true }),
+      jsonParser(),
+      urlencodedParser({ extended: true }),
     ]);
     await client.post('/', { body: JSON.stringify({ a: 1 }) });
 
@@ -192,7 +196,7 @@ test('createFetchRequest anchors protocol-relative URLs, handles missing Host, a
       destroyed: false,
       writableFinished: false,
       ...props,
-    }) as unknown as express.Response;
+    }) as unknown as Response;
 
   // Protocol-relative URL must not hijack host
   const req1 = {
@@ -202,7 +206,7 @@ test('createFetchRequest anchors protocol-relative URLs, handles missing Host, a
     url: '//evil.com/login?next=/',
     method: 'GET',
     headers: {},
-  } as unknown as express.Request;
+  } as unknown as Request;
   const res1 = makeRes();
   const fetchReq1 = createFetchRequest(req1, res1);
   expect(fetchReq1.url).toBe('https://example.com//evil.com/login?next=/');
@@ -219,7 +223,7 @@ test('createFetchRequest anchors protocol-relative URLs, handles missing Host, a
     url: '/fallback',
     method: 'GET',
     headers: {},
-  } as unknown as express.Request;
+  } as unknown as Request;
   const res2 = makeRes();
   const fetchReq2 = createFetchRequest(req2, res2);
   expect(fetchReq2.url).toBe('http://localhost/fallback');

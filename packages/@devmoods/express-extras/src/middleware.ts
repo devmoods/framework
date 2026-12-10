@@ -9,17 +9,10 @@ import {
 import { config } from '@devmoods/config';
 import { metrics, startTimer } from '@devmoods/observability';
 import { CommitHookError } from '@devmoods/postgres';
+import bodyParser from 'body-parser';
 import cookieParser from 'cookie-parser';
-import {
-  type NextFunction,
-  type RequestHandler,
-  type Request,
-  type Response,
-  json as jsonParser,
-  urlencoded as urlencodedParser,
-  static as staticMiddleware,
-} from 'express';
 import helmet from 'helmet';
+import serveStatic from 'serve-static';
 
 import { type createAuth } from './auth.js';
 import { compose, type Middleware } from './composeMiddleware.js';
@@ -37,9 +30,37 @@ import {
   type CsrfMiddlewareOptions,
 } from './csrf.js';
 import { NotFound } from './errors.js';
+import {
+  type ConnectMiddleware,
+  type NextFunction,
+  type Request,
+  type RequestHandler,
+  type Response,
+} from './http/types.js';
 import { getLogger } from './logger.js';
 
-export { urlencodedParser, jsonParser };
+export function jsonParser(
+  options?: bodyParser.OptionsJson,
+): ConnectMiddleware {
+  return bodyParser.json(options);
+}
+
+export function urlencodedParser(
+  options?: bodyParser.OptionsUrlencoded,
+): ConnectMiddleware {
+  return bodyParser.urlencoded(options);
+}
+
+export function rawParser(options?: bodyParser.Options): ConnectMiddleware {
+  return bodyParser.raw(options);
+}
+
+export function staticMiddleware(
+  root: string,
+  options?: serveStatic.ServeStaticOptions,
+): ConnectMiddleware {
+  return serveStatic(root, options);
+}
 
 const logger = getLogger('http');
 
@@ -228,13 +249,7 @@ function isLogFilteredPath(req: Request) {
  * Falls back to `unknown` when no route matched (e.g. 404).
  */
 function getRouteLabel(req: Request): string {
-  const routePath = req.route?.path;
-  if (!routePath) {
-    return 'unknown';
-  }
-  /* c8 ignore next 1 */
-  const pattern = Array.isArray(routePath) ? routePath.join('|') : routePath;
-  return `${req.baseUrl}${pattern}`;
+  return req.route?.fullPath ?? 'unknown';
 }
 
 /**
@@ -426,14 +441,8 @@ export function asyncMiddleware<
   Params extends string | Record<string, string | string[]> = string,
 >(
   fn: (
-    req: Request<
-      RouteParams<Params>,
-      ResponseBody,
-      RequestBody,
-      RequestQuery,
-      Record<string, any>
-    >,
-    res: Response<ResponseBody, object>,
+    req: Request<RouteParams<Params>, ResponseBody, RequestBody, RequestQuery>,
+    res: Response<ResponseBody>,
     next: NextFunction,
   ) => ResponseWrapper<ResponseBody> | Promise<ResponseWrapper<ResponseBody>>,
 ): RequestHandler<
@@ -454,8 +463,13 @@ export function asyncMiddleware<
       .then(doubleCsrfProtection(req))
       .then(() => fn(req, res, next))
       .then((result) => {
-        if (typeof result === 'undefined') {
-          return result;
+        if (
+          typeof result === 'undefined' ||
+          (result as unknown) === res ||
+          res.headersSent ||
+          res.writableEnded
+        ) {
+          return;
         }
         if (
           Array.isArray(result) &&
@@ -631,5 +645,3 @@ export function withTransaction(wrapper: {
     }
   };
 }
-
-export { staticMiddleware };

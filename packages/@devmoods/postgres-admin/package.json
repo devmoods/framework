@@ -38,7 +38,7 @@
     "zustand": "^5.1.0"
   },
   "peerDependencies": {
-    "@devmoods/express-extras": ">0.78.2"
+    "@devmoods/express-extras": ">0.82.0"
   },
   "devDependencies": {
     "@devmoods/config": "workspace:*",

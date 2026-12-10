@@ -1,7 +1,6 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 
 import { config } from '@devmoods/config';
-import { type RequestHandler, type Request, type Response } from 'express';
 
 import {
   requestContext,
@@ -9,6 +8,11 @@ import {
   useRequestContext,
 } from './context.js';
 import { Forbidden } from './errors.js';
+import {
+  type Request,
+  type RequestHandler,
+  type Response,
+} from './http/types.js';
 import { getLogger } from './logger.js';
 
 const logger = getLogger('csrf');

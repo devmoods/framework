@@ -1,7 +1,10 @@
-import { type RequestHandler, type Request, type Response } from 'express';
-
 import { type AccessToken } from './token.js';
 
+import {
+  type Request,
+  type RequestHandler,
+  type Response,
+} from '../http/types.js';
 import { type TypedRouter } from '../router.js';
 
 export interface AnyUser {

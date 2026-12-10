@@ -10,10 +10,10 @@ import {
   jsonSchema,
   type Postgres,
   type QueryValue,
+  type Request,
   sql,
 } from '@devmoods/express-extras';
 import { type StandardSchemaV1 } from '@standard-schema/spec';
-import { type Request } from 'express';
 
 import {
   type Change,

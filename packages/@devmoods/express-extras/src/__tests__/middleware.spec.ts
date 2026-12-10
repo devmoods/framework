@@ -4,10 +4,10 @@ import { type AddressInfo } from 'node:net';
 
 import { metrics } from '@devmoods/observability';
 import { CommitHookError } from '@devmoods/postgres';
-import express from 'express';
 
 import { useAnonymousSession, useRequestId } from '../context.js';
 import { errorHandler } from '../errors.js';
+import { type RequestHandler } from '../http/types.js';
 import { createExpressServer } from '../listen.js';
 import { getLogger } from '../logger.js';
 import {
@@ -18,10 +18,11 @@ import {
   withTransaction,
   type BeforeMiddlewareOptions,
 } from '../middleware.js';
+import { createRouter } from '../router.js';
 import { createTestClient } from '../vitest/index.js';
 
 test('middleware before()', async () => {
-  const app = express();
+  const app = createRouter();
   app.use(
     before({
       allowUnsafeInlineScripts: true,
@@ -99,7 +100,7 @@ test('middleware before()', async () => {
 test.each<BeforeMiddlewareOptions['csrf']>([true, false, {}])(
   'before() csrf(%s)',
   async (csrf) => {
-    const app = createExpressServer(express());
+    const app = createExpressServer(createRouter());
     app.use(before({ cookies: false, csrf }));
     app.post(
       '/',
@@ -131,7 +132,7 @@ test.each<BeforeMiddlewareOptions['csrf']>([true, false, {}])(
 );
 
 test('before() useCspNonce', async () => {
-  const app = createExpressServer(express());
+  const app = createExpressServer(createRouter());
   app.use(before());
   app.post(
     '/',
@@ -161,7 +162,7 @@ test('before() useCspNonce', async () => {
 test.each([true, false])('before(urlencoded=%s)', async (urlencoded) => {
   const onBody = vi.fn();
 
-  const app = createExpressServer(express());
+  const app = createExpressServer(createRouter());
   app.use(before({ urlencoded }));
   app.post(
     '/',
@@ -198,7 +199,7 @@ test.each([true, false])('before(urlencoded=%s)', async (urlencoded) => {
 test('before() without body parsers leaves req.body alone', async () => {
   const onBody = vi.fn();
 
-  const app = express();
+  const app = createRouter();
   app.use(before({ json: false }));
   app.post(
     '/',
@@ -221,10 +222,10 @@ function createTransactionApp({
   onError,
 }: {
   transaction: (fn: () => Promise<void>) => Promise<void>;
-  handler?: express.RequestHandler;
+  handler?: RequestHandler;
   onError?: (error: Error) => void;
 }) {
-  const app = express();
+  const app = createRouter();
   app.use(before());
   app.post('/', withTransaction({ transaction }), handler);
   app.use(after());
@@ -381,7 +382,7 @@ test('middleware withTransaction cuts off a streamed response when the commit fa
   });
 
   const client = await createTestClient(app);
-  const response = await client.post('/');
+  const response = await client.post('/', { json: false });
 
   await expect(response.text()).rejects.toThrow();
 });
@@ -476,13 +477,13 @@ test('composeMiddleware flattens deeply nested middleware arrays', async () => {
   const { composeMiddleware } = await import('../middleware.js');
   const order: number[] = [];
   const mw =
-    (n: number): express.RequestHandler =>
+    (n: number): RequestHandler =>
     (_req, _res, next) => {
       order.push(n);
       next();
     };
 
-  const app = express();
+  const app = createRouter();
   app.get(
     '/',
     composeMiddleware([[mw(1), [mw(2), [mw(3)]]], mw(4)]),
@@ -496,7 +497,7 @@ test('composeMiddleware flattens deeply nested middleware arrays', async () => {
 });
 
 test('route() sends plain numeric arrays instead of treating them as status tuples', async () => {
-  const app = express();
+  const app = createRouter();
   app.use(before());
   app.get(
     '/ids',
@@ -566,7 +567,7 @@ test('withTransaction destroys a streamed response if the transaction fails befo
   });
 
   const client = await createTestClient(app);
-  const response = await client.post('/');
+  const response = await client.post('/', { json: false });
 
   await expect(response.text()).rejects.toThrow();
 });
@@ -579,7 +580,7 @@ test.each([
 ] satisfies [BeforeMiddlewareOptions, boolean][])(
   'before(%o) sets the aid cookie: %s',
   async (options, setsCookie) => {
-    const app = express();
+    const app = createRouter();
     app.use(before(options));
     app.get(
       '/',
@@ -608,7 +609,7 @@ test.each([
     const info = vi.spyOn(logger, 'info');
     const debug = vi.spyOn(logger, 'debug');
 
-    const app = express();
+    const app = createRouter();
     app.use(before(options));
     app.get(
       '/',
@@ -644,7 +645,7 @@ test('before() logs the http response when a middleware in before() fails', asyn
       next(new Error('auth is down')),
   } as unknown as BeforeMiddlewareOptions['auth'];
 
-  const app = express();
+  const app = createRouter();
   app.use(before({ auth }));
   app.get(
     '/',
@@ -682,7 +683,7 @@ test('before() logs the http response when the client goes away first', async ()
   const distribution = vi.spyOn(metrics, 'distribution');
 
   const handlerStarted = Promise.withResolvers<void>();
-  const app = express();
+  const app = createRouter();
   app.use(before());
   app.get('/hang', () => {
     handlerStarted.resolve();

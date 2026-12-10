@@ -2,13 +2,13 @@ import { createServer } from 'node:http';
 import { type AddressInfo } from 'node:net';
 
 import {
+  createRouter,
   errorHandler,
   Forbidden,
   MemoryEventStreamBackend,
   sql,
 } from '@devmoods/express-extras';
 import { type } from 'arktype';
-import express from 'express';
 
 import {
   brokenBackend,
@@ -244,9 +244,7 @@ test('refused operations are rejected one by one, and the rest are applied', asy
   );
   expect(result.rejected[0].reason).toBe('Unknown entity labels');
   expect(result.rejected[1].reason).toMatch(/UUID/);
-  expect(result.rejected[2].reason).toBe(
-    'name must be at most 50 characters',
-  );
+  expect(result.rejected[2].reason).toBe('name must be at most 50 characters');
   expect(result.rejected[3].reason).toMatch(/null value in column "title"/);
   expect((await engine.pull(space, 0)).changes).toHaveLength(1);
 });
@@ -1186,7 +1184,7 @@ describe('the router', () => {
 
   test('apps can serve the event stream on a route of their own', async () => {
     const engine = createTestEngine({ events: new MemoryEventStreamBackend() });
-    const app = express();
+    const app = createRouter();
     app.get(
       '/stream',
       engine.eventStream((req) => req.query.listId),

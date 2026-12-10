@@ -81,15 +81,16 @@ export async function createApp() {
           ),
         /** For the sync client, with the cookies and headers of the device. */
         fetch: ((url, init) =>
-          inTurn(() =>
-            client.fetch(String(url), {
+          inTurn(() => {
+            const merged = new Headers(init?.headers);
+            for (const [key, value] of Object.entries(headers)) {
+              merged.set(key, value);
+            }
+            return client.fetch(String(url), {
               ...init,
-              headers: {
-                ...Object.fromEntries(new Headers(init?.headers)),
-                ...headers,
-              },
-            }),
-          )) satisfies typeof fetch,
+              headers: merged,
+            });
+          })) satisfies typeof fetch,
       };
     },
   };

@@ -6,10 +6,10 @@ import {
   HttpError,
   type FetchClientOptions,
 } from '@devmoods/fetch';
-import { type Application } from 'express';
 import * as tough from 'tough-cookie';
 
 import { createAppFetch } from '../appFetch.js';
+import { type Application } from '../http/types.js';
 
 export type TestClient = ReturnType<typeof createClient> & {
   /** A new client for the same app or server, with its own cookie jar. */
@@ -29,7 +29,7 @@ export async function createTestClient(
 ): Promise<TestClient> {
   const duplicate = () => createTestClient(server, options);
 
-  if ('route' in server) {
+  if (typeof server === 'function') {
     return {
       ...createClient(
         'http://localhost',
@@ -90,7 +90,7 @@ export async function createTestClient(
   return {
     ...createClient(
       `http://localhost:${address.port}`,
-      undefined,
+      globalThis.fetch,
       close,
       options,
     ),
@@ -100,7 +100,7 @@ export async function createTestClient(
 
 function createClient(
   rootUrl: string,
-  appFetch: typeof globalThis.fetch | undefined,
+  fetchImpl: typeof globalThis.fetch,
   close: () => Promise<void>,
   options: FetchClientOptions | undefined,
 ) {
@@ -109,7 +109,7 @@ function createClient(
   const fetch = createFetch({
     getRootUrl: () => rootUrl,
     redirect: 'manual',
-    ...(appFetch && { fetch: appFetch }),
+    fetch: fetchImpl,
     ...options,
   });
 

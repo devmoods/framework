@@ -1,6 +1,5 @@
-import { type Postgres } from '@devmoods/express-extras';
+import { type Postgres, type Request } from '@devmoods/express-extras';
 import { type } from 'arktype';
-import { type Request } from 'express';
 
 import {
   createSyncEngine,

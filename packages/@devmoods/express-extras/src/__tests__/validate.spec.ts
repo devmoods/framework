@@ -1,8 +1,8 @@
 import { Type, type } from 'arktype';
-import express from 'express';
 
 import { errorHandler } from '../errors.js';
 import { after, before, route } from '../middleware.js';
+import { createRouter } from '../router.js';
 import {
   jsonSchema,
   validateBody,
@@ -109,7 +109,7 @@ test('validate middlewares', async () => {
   const paramsCapture = vi.fn();
   const bodyCapture = vi.fn();
 
-  const app = express();
+  const app = createRouter();
   app.use(before());
 
   const querySchema = type({
@@ -226,7 +226,7 @@ test('morph schemas do not crash route registration', async () => {
   // Untyped pipe output can't be described, so it must not show the input.
   expect(middleware.metadata.responseSchema).not.toHaveProperty('properties');
 
-  const app = express();
+  const app = createRouter();
   app.use(before());
   app.post(
     '/posts/:id',

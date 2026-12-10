@@ -5,15 +5,18 @@ import { sentryOptions } from '../index.js';
 async function loadModuleWithSentryMock(initialized = true) {
   vi.resetModules();
 
+  const rootSpan = {
+    updateName: vi.fn(),
+    setAttribute: vi.fn(),
+  };
+  let activeSpan: unknown = rootSpan;
+
   const sentryMock = {
     init: vi.fn(),
     close: vi.fn(),
     isInitialized: vi.fn(() => initialized),
-    expressIntegration: vi.fn<
-      (options: { shouldHandleError(error: unknown): boolean }) => {
-        name: string;
-      }
-    >(() => ({ name: 'Express' })),
+    getActiveSpan: vi.fn(() => activeSpan),
+    getRootSpan: vi.fn(() => rootSpan),
     captureException: vi.fn(),
     logger: {
       trace: vi.fn(),
@@ -35,7 +38,14 @@ async function loadModuleWithSentryMock(initialized = true) {
   await import('../setupTests.js');
   const module = await import('../index.js');
 
-  return { ...module, Sentry: sentryMock };
+  return {
+    ...module,
+    Sentry: sentryMock,
+    rootSpan,
+    setActiveSpan: (span: unknown) => {
+      activeSpan = span;
+    },
+  };
 }
 
 test('sentryOptions', async () => {
@@ -62,7 +72,7 @@ test('sentryOptions', async () => {
   reset();
 });
 
-describe('Express integration', () => {
+describe('HTTP integration', () => {
   beforeEach(() => {
     vi.unstubAllEnvs();
   });
@@ -70,20 +80,12 @@ describe('Express integration', () => {
   test('ignores HTTP 40x errors in production', async () => {
     vi.stubEnv('NODE_ENV', 'production');
 
-    const { Sentry, sentryOptions: getSentryOptions } =
-      await loadModuleWithSentryMock();
+    const { shouldHandleHttpError } = await loadModuleWithSentryMock();
 
-    const sdkOptions = await getSentryOptions();
-
-    expect(sdkOptions.integrations).toContain(
-      Sentry.expressIntegration.mock.results[0]!.value,
-    );
-
-    const options = Sentry.expressIntegration.mock.calls[0]![0];
-    expect(options.shouldHandleError({ status: 400 })).toEqual(false);
-    expect(options.shouldHandleError({ statusCode: 401 })).toEqual(false);
-    expect(options.shouldHandleError({ status_code: '403' })).toEqual(false);
-    expect(options.shouldHandleError({ output: { statusCode: 429 } })).toEqual(
+    expect(shouldHandleHttpError({ status: 400 })).toEqual(false);
+    expect(shouldHandleHttpError({ statusCode: 401 })).toEqual(false);
+    expect(shouldHandleHttpError({ status_code: '403' })).toEqual(false);
+    expect(shouldHandleHttpError({ output: { statusCode: 429 } })).toEqual(
       false,
     );
   });
@@ -91,29 +93,51 @@ describe('Express integration', () => {
   test('handles server and unknown errors in production', async () => {
     vi.stubEnv('NODE_ENV', 'production');
 
-    const { Sentry, sentryOptions: getSentryOptions } =
-      await loadModuleWithSentryMock();
+    const { shouldHandleHttpError } = await loadModuleWithSentryMock();
 
-    await getSentryOptions();
-
-    const options = Sentry.expressIntegration.mock.calls[0]![0];
-    expect(options.shouldHandleError(new Error('boom'))).toEqual(true);
-    expect(options.shouldHandleError({ status: 500 })).toEqual(true);
-    expect(options.shouldHandleError({ status: 399 })).toEqual(true);
-    expect(options.shouldHandleError({ status: 'invalid' })).toEqual(true);
-    expect(options.shouldHandleError(null)).toEqual(true);
+    expect(shouldHandleHttpError(new Error('boom'))).toEqual(true);
+    expect(shouldHandleHttpError({ status: 500 })).toEqual(true);
+    expect(shouldHandleHttpError({ status: 399 })).toEqual(true);
+    expect(shouldHandleHttpError({ status: 'invalid' })).toEqual(true);
+    expect(shouldHandleHttpError(null)).toEqual(true);
   });
 
   test('does not handle errors outside production', async () => {
     vi.stubEnv('NODE_ENV', 'test');
 
-    const { Sentry, sentryOptions: getSentryOptions } =
-      await loadModuleWithSentryMock();
+    const { shouldHandleHttpError } = await loadModuleWithSentryMock();
 
-    await getSentryOptions();
+    expect(shouldHandleHttpError({ status: 500 })).toEqual(false);
+  });
 
-    const options = Sentry.expressIntegration.mock.calls[0]![0];
-    expect(options.shouldHandleError({ status: 500 })).toEqual(false);
+  test('devmoodsHttpIntegration updates root span name and route attribute', async () => {
+    const diagnosticsChannel = await import('node:diagnostics_channel');
+    const {
+      devmoodsHttpIntegration,
+      HTTP_ROUTE_CHANNEL,
+      rootSpan,
+      setActiveSpan,
+    } = await loadModuleWithSentryMock();
+
+    const integration = devmoodsHttpIntegration();
+    integration.setupOnce();
+
+    const channel = diagnosticsChannel.channel(HTTP_ROUTE_CHANNEL);
+    channel.publish({ method: 'GET', route: '/api/v1/cabins/:slug' });
+
+    expect(rootSpan.updateName).toHaveBeenCalledWith(
+      'GET /api/v1/cabins/:slug',
+    );
+    expect(rootSpan.setAttribute).toHaveBeenCalledWith(
+      'http.route',
+      '/api/v1/cabins/:slug',
+    );
+
+    // No-op when there is no active span
+    setActiveSpan(undefined);
+    rootSpan.updateName.mockClear();
+    channel.publish({ method: 'POST', route: '/api/v1/bookings' });
+    expect(rootSpan.updateName).not.toHaveBeenCalled();
   });
 });
 

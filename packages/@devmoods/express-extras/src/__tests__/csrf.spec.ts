@@ -3,7 +3,6 @@ import { connect } from 'node:net';
 
 import { overrideConfig } from '@devmoods/config';
 import cookieParser from 'cookie-parser';
-import express, { type RequestHandler } from 'express';
 
 import {
   assertCsrfConfig,
@@ -13,6 +12,7 @@ import {
   useCsrfOptions,
 } from '../csrf.js';
 import { errorHandler } from '../errors.js';
+import { type RequestHandler } from '../http/types.js';
 import { impress } from '../listen.js';
 import { getLogger } from '../logger.js';
 import {
@@ -21,12 +21,13 @@ import {
   type BeforeMiddlewareOptions,
   route,
 } from '../middleware.js';
+import { createRouter } from '../router.js';
 import { createTestClient } from '../vitest/index.js';
 
 const testCookieName = 'Test-cookie-name';
 
 const createApp = (overwriteCsrf: boolean = false) => {
-  const app = express();
+  const app = createRouter();
   app.use(
     before({
       csrf: {
@@ -301,7 +302,7 @@ describe('before({ csrf }) protects all handlers after it', () => {
   });
 
   const createPlainApp = (options: BeforeMiddlewareOptions) => {
-    const app = express();
+    const app = createRouter();
     const handled = vi.fn<RequestHandler>((req, res) => {
       res.json({ handled: true });
     });
@@ -311,7 +312,7 @@ describe('before({ csrf }) protects all handlers after it', () => {
       res.json({ token: generateCsrfToken(req, res) });
     });
     app.all('/plain', handled);
-    const router = express.Router();
+    const router = createRouter();
     router.all('/nested', handled);
     app.use('/router', router);
     app.use('/middleware', handled);
@@ -382,7 +383,7 @@ describe('before({ csrf }) protects all handlers after it', () => {
   });
 
   test('route() checks again when the method is changed', async () => {
-    const app = express();
+    const app = createRouter();
     app.use(before({ csrf: true }));
     app.use((req, res, next) => {
       req.method = 'POST';
@@ -400,11 +401,11 @@ describe('before({ csrf }) protects all handlers after it', () => {
 });
 
 test('csrf() protects the plain handlers after it', async () => {
-  const app = express();
+  const app = createRouter();
   app.use(before());
-  app.post('/open', (req, res) => void res.sendStatus(204));
+  app.post('/open', (req, res) => void res.status(204).end());
   app.use(csrf());
-  app.post('/protected', (req, res) => void res.sendStatus(204));
+  app.post('/protected', (req, res) => void res.status(204).end());
   app.use(errorHandler());
   const client = await createTestClient(app);
 
@@ -413,9 +414,9 @@ test('csrf() protects the plain handlers after it', async () => {
 });
 
 test('csrf() without before()', async () => {
-  const app = express();
+  const app = createRouter();
   app.use(cookieParser(), csrf());
-  app.post('/', (req, res) => void res.sendStatus(204));
+  app.post('/', (req, res) => void res.status(204).end());
   app.use(errorHandler());
   const client = await createTestClient(app);
 
@@ -423,7 +424,7 @@ test('csrf() without before()', async () => {
 });
 
 test('csrf() without before() keeps custom options for generateCsrfToken()', async () => {
-  const app = express();
+  const app = createRouter();
   app.use(
     cookieParser(),
     csrf({
@@ -468,12 +469,12 @@ test('csrf() without before() keeps custom options for generateCsrfToken()', asy
 });
 
 test('csrf() without cookieParser() returns 403 instead of throwing TypeError', async () => {
-  const app = express();
+  const app = createRouter();
   app.use(csrf());
   app.get('/token', (req, res) => {
     res.json({ token: generateCsrfToken(req, res) });
   });
-  app.post('/write', (_req, res) => void res.sendStatus(204));
+  app.post('/write', (_req, res) => void res.status(204).end());
   app.use(errorHandler());
 
   const client = await createTestClient(app);
@@ -567,7 +568,7 @@ test('generateCsrfToken sets Secure in production and for __Host-/__Secure- cook
     vi.stubEnv('NODE_ENV', nodeEnv);
     const resetConfig = overrideConfig({ NODE_ENV: nodeEnv, CI: ci });
     try {
-      const app = express();
+      const app = createRouter();
       app.use(before({ csrf: cookieName ? { cookieName } : true }));
       app.get(
         '/csrf',
@@ -607,7 +608,7 @@ describe("strategy: 'fetch-metadata'", () => {
   });
 
   const createFetchMetadataApp = (options: BeforeMiddlewareOptions = {}) => {
-    const app = express();
+    const app = createRouter();
     app.use(
       before({
         csrf: {
@@ -622,8 +623,8 @@ describe("strategy: 'fetch-metadata'", () => {
       '/w',
       route(() => [201, {}]),
     );
-    app.post('/plain', (req, res) => void res.sendStatus(204));
-    app.post('/hook', (req, res) => void res.sendStatus(204));
+    app.post('/plain', (req, res) => void res.status(204).end());
+    app.post('/hook', (req, res) => void res.status(204).end());
     app.get(
       '/csrf',
       route((req, res) => ({ token: generateCsrfToken(req, res) })),
@@ -773,7 +774,7 @@ describe("strategy: 'fetch-metadata'", () => {
     let client = await createTestClient(app);
     await expect(client.post('/w', { headers })).resolves.toMatchResponse(403);
 
-    app.set('trust proxy', true);
+    app.setTrustProxy(true);
     client = await createTestClient(app);
     await expect(client.post('/w', { headers })).resolves.toMatchResponse(201);
   });
@@ -836,7 +837,7 @@ describe("strategy: 'fetch-metadata'", () => {
   });
 
   test('route() checks again with the same strategy', async () => {
-    const app = express();
+    const app = createRouter();
     app.use(before({ csrf: { strategy: 'fetch-metadata' } }));
     app.use((req, res, next) => {
       req.method = 'POST';
@@ -858,7 +859,7 @@ describe("strategy: 'fetch-metadata'", () => {
   });
 
   test('csrf() after before() keeps the strategy and the trusted origins', async () => {
-    const app = express();
+    const app = createRouter();
     app.use(
       before({
         csrf: { strategy: 'fetch-metadata', trustedOrigins: [trusted] },
@@ -898,7 +899,7 @@ describe("strategy: 'fetch-metadata'", () => {
   });
 
   test('trusted origins are normalized', async () => {
-    const app = express();
+    const app = createRouter();
     app.use(
       before({
         csrf: {
@@ -950,7 +951,7 @@ describe("strategy: 'fetch-metadata'", () => {
 });
 
 test('setCsrfOptions() without a strategy uses double-submit', async () => {
-  const app = express();
+  const app = createRouter();
   app.use(before());
   app.use((req, res, next) => {
     setCsrfOptions({ exempt: false, cookieName: 'c', sessionIdentifier: '' });

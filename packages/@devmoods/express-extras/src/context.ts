@@ -2,8 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
 import { type IncomingMessage } from 'node:http';
 
-import { type Request, type RequestHandler } from 'express';
-
+import { type Request, type RequestHandler } from './http/types.js';
 import { parentStores, storeRequests } from './subrequest.js';
 export const requestContext = new AsyncLocalStorage<Map<string, any>>();
 

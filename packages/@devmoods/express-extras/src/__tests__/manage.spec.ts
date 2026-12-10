@@ -1,5 +1,4 @@
 import { Command } from 'commander';
-import express from 'express';
 
 import { type FailedJob, type JobBackend } from '../jobs.js';
 import {
@@ -10,7 +9,7 @@ import {
 } from '../manage.js';
 import { postgresJobsMigrationSql } from '../postgres-jobs.js';
 import { type AppResource } from '../resources.js';
-import { createRouter, mount } from '../router.js';
+import { createRouter } from '../router.js';
 
 vi.mock('@devmoods/postgres', async () => {
   const actual = await vi.importActual('@devmoods/postgres');
@@ -70,12 +69,12 @@ test('registerManagementCommand', () => {
 });
 
 test.each([true, false])('runManagementCommands: routes', async (withApp) => {
-  const app = express();
+  const app = createRouter();
   const router = createRouter();
   router.get('/hello', {}, async () => {
     return 200;
   });
-  mount(app, '/', router);
+  app.use('/', router);
 
   const program = new Command();
   program.exitOverride();

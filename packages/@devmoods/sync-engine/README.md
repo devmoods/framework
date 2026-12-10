@@ -125,7 +125,7 @@ Mount the router after a JSON body parser:
 
 ```ts
 api.use(jsonParser());
-api.use('/sync', auth.middleware(), sync.router.getRouter());
+api.use('/sync', auth.middleware(), sync.router);
 ```
 
 It serves `GET /sync/:spaceId?since=&epoch=` (pull), `POST /sync/:spaceId`

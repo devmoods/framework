@@ -1,13 +1,11 @@
-import { type Application } from 'express';
-
+import { parsePath, type PathToken } from './http/path.js';
 import { route } from './middleware.js';
 import { getRoutes, type TypedRouter } from './router.js';
 
 /**
- * Where the routes are: an app with typed routers mounted with mount(), or
- * one typed router (paths are then relative to it).
+ * Where the routes are: an app or typed router (paths are relative to it).
  */
-export type RouteSource = Application | TypedRouter;
+export type RouteSource = TypedRouter;
 
 export function createDocsRouter(
   source: RouteSource,
@@ -46,72 +44,9 @@ interface PathParam {
   required: boolean;
 }
 
-type PathToken =
-  | { type: 'text'; value: string }
-  | { type: 'param'; name: string }
-  | { type: 'group'; tokens: PathToken[] };
-
-// :name, :"name" and the *name or *"name" wildcard. A name is read like
-// Express does (path-to-regexp), also with letters outside ASCII.
-const paramNamePattern =
-  /[:*](?:"([^"]*)"|([$_\p{ID_Start}][$\u200c\u200d\p{ID_Continue}]*))/uy;
-
-/**
- * Reads the params and the {optional} parts of an Express path. Optional
- * parts are groups.
- */
-function parsePath(path: string): PathToken[] {
-  let index = 0;
-
-  const parse = (inGroup: boolean): PathToken[] => {
-    const tokens: PathToken[] = [];
-    let text = '';
-    const flush = () => {
-      if (text) {
-        tokens.push({ type: 'text', value: text });
-        text = '';
-      }
-    };
-
-    while (index < path.length) {
-      const char = path[index];
-      if (char === '\\') {
-        text += path.slice(index + 1, index + 2);
-        index += 2;
-        continue;
-      }
-      if (char === '{') {
-        index++;
-        flush();
-        tokens.push({ type: 'group', tokens: parse(true) });
-        continue;
-      }
-      if (char === '}' && inGroup) {
-        index++;
-        break;
-      }
-      paramNamePattern.lastIndex = index;
-      const match = paramNamePattern.exec(path);
-      if (!match) {
-        text += char;
-        index++;
-        continue;
-      }
-      index = paramNamePattern.lastIndex;
-      flush();
-      tokens.push({ type: 'param', name: match[1] ?? match[2] });
-    }
-
-    flush();
-    return tokens;
-  };
-
-  return parse(false);
-}
-
 const getPathParams = (tokens: PathToken[], required = true): PathParam[] =>
   tokens.flatMap((token) =>
-    token.type === 'param'
+    token.type === 'param' || token.type === 'wildcard'
       ? [{ name: token.name, required }]
       : token.type === 'group'
         ? getPathParams(token.tokens, false)
@@ -249,7 +184,7 @@ const expandOpenAPIPaths = (tokens: PathToken[]): OpenAPIPathVariant[] =>
         ]);
       }
       return variants.map((variant) =>
-        token.type === 'param'
+        token.type === 'param' || token.type === 'wildcard'
           ? {
               path: `${variant.path}{${token.name}}`,
               parameterNames: new Set([...variant.parameterNames, token.name]),

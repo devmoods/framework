@@ -2,7 +2,6 @@ import * as http from 'node:http';
 import { type AddressInfo } from 'node:net';
 
 import { createFetch, delay } from '@devmoods/fetch';
-import express from 'express';
 
 import {
   createExpressServer,
@@ -10,6 +9,7 @@ import {
   impress,
   stoppable,
 } from '../listen.js';
+import { createRouter } from '../router.js';
 import { createTestClient } from '../vitest/testClient.js';
 
 async function terminateAfterReadinessDelay(app: ReturnType<typeof impress>) {
@@ -29,7 +29,7 @@ test('impress()', async () => {
   await app.start();
   await app.stop();
 
-  expect(app.get('trust proxy')).toEqual(DEFAULT_TRUST_PROXY);
+  expect(app.trustProxy).toEqual(DEFAULT_TRUST_PROXY);
 });
 
 describe('req.ip with the default trust proxy', () => {
@@ -180,7 +180,7 @@ test.each([true, false])('impress() options', async (trustProxy) => {
   expect(afterShutdown).toHaveBeenCalled();
   expect(healthCheck).toHaveBeenCalled();
 
-  expect(app.get('trust proxy')).toEqual(trustProxy);
+  expect(app.trustProxy).toEqual(trustProxy);
 });
 
 test('createExpressServer', async () => {
@@ -192,7 +192,7 @@ test('createExpressServer', async () => {
   });
   const onShutdown = vi.fn();
 
-  const app = express();
+  const app = createRouter();
   const server = createExpressServer(app, { onShutdown, healthCheck });
   await server.start();
 
@@ -252,13 +252,13 @@ describe('signal handlers', () => {
 
   test('are not added when the app is only created', () => {
     impress();
-    createExpressServer(express());
+    createExpressServer(createRouter());
 
     expectAdded(0);
   });
 
   test('are added by start() and removed by stop()', async () => {
-    const server = createExpressServer(express());
+    const server = createExpressServer(createRouter());
 
     await server.start();
     expectAdded(1);
@@ -276,7 +276,7 @@ describe('signal handlers', () => {
 
   test('are added once when start() is called twice', async () => {
     const onStart = vi.fn();
-    const server = createExpressServer(express(), { onStart });
+    const server = createExpressServer(createRouter(), { onStart });
 
     await server.start();
     // The server already listens, so this start() fails. It must not remove
@@ -293,7 +293,7 @@ describe('signal handlers', () => {
 
   test('are added before onStart()', async () => {
     const onStart = vi.fn(() => expectAdded(1));
-    const server = createExpressServer(express(), { onStart });
+    const server = createExpressServer(createRouter(), { onStart });
 
     await server.start();
     expect(onStart).toHaveBeenCalledOnce();
@@ -303,7 +303,7 @@ describe('signal handlers', () => {
   });
 
   test('are removed when start() fails', async () => {
-    const server = createExpressServer(express(), {
+    const server = createExpressServer(createRouter(), {
       onStart() {
         throw new Error('onStart failed');
       },
@@ -319,7 +319,7 @@ describe('signal handlers', () => {
     });
 
     const afterShutdown = vi.fn();
-    const server = createExpressServer(express(), {
+    const server = createExpressServer(createRouter(), {
       afterShutdown,
       async onStart() {
         // Typed as returning void, but the listener is async.
@@ -354,7 +354,7 @@ test('createExpressServer preserves signal handlers during shutdown', async () =
     expect(process.listenerCount('SIGTERM')).toEqual(sigtermListeners + 1);
     expect(process.listenerCount('SIGINT')).toEqual(sigintListeners + 1);
   });
-  const server = createExpressServer(express(), { beforeShutdown });
+  const server = createExpressServer(createRouter(), { beforeShutdown });
 
   await server.start();
   await terminateAfterReadinessDelay(server);
@@ -373,7 +373,7 @@ test('createExpressServer exits cleanly on a signal before it listens', async ()
   const beforeShutdown = vi.fn();
   const onShutdown = vi.fn();
   const afterShutdown = vi.fn();
-  const server = createExpressServer(express(), {
+  const server = createExpressServer(createRouter(), {
     beforeShutdown,
     onShutdown,
     afterShutdown,
@@ -537,7 +537,7 @@ test('stoppable kill ongoing requests', async () => {
 });
 
 test('stoppable.express', async () => {
-  const app = express();
+  const app = createRouter();
 
   const server = createExpressServer(app);
   await server.start();
@@ -556,7 +556,7 @@ test('stoppable.express', async () => {
 
 test('graceful shutdown', async () => {
   const gracePeriodMs = 250;
-  const app = express();
+  const app = createRouter();
 
   app.get('/short', (req, res) => {
     setTimeout(() => res.end('hello'), 1000 + gracePeriodMs / 2);
@@ -669,8 +669,8 @@ test('stoppable does not leak closed sockets when a handler finishes after disco
 });
 
 test('createExpressServer respects explicit trustProxy: false even if app had trust proxy enabled', () => {
-  const app = express();
-  app.set('trust proxy', true);
+  const app = createRouter();
+  app.setTrustProxy(true);
   createExpressServer(app, { trustProxy: false });
-  expect(app.get('trust proxy')).toBe(false);
+  expect(app.trustProxy).toBe(false);
 });

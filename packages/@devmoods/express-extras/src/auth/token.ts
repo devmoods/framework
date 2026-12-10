@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
 
 import { config } from '@devmoods/config';
-import { type Response, type Request } from 'express';
 import { SignJWT, jwtVerify } from 'jose';
 
 import { InvalidToken } from './errors.js';
 
+import { type Request, type Response } from '../http/types.js';
 import { type ValidationSchema } from '../validate.js';
 
 const ACCESS_TOKEN_COOKIE_NAME = 'access_token';

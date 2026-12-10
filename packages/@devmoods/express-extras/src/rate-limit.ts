@@ -1,7 +1,7 @@
 import { config } from '@devmoods/config';
-import { type RequestHandler, type Request } from 'express';
 
 import { makeError } from './errors.js';
+import { type Request, type RequestHandler } from './http/types.js';
 import { defineLuaScript, runLuaScript, type RedisClient } from './redis.js';
 
 // Redis executes this entire decision atomically, including key expiration.

@@ -1,5 +1,4 @@
-import { rateLimit } from '@devmoods/express-extras';
-import { type Request } from 'express';
+import { rateLimit, type Request } from '@devmoods/express-extras';
 
 import { redis } from './setup.js';
 

@@ -4,12 +4,12 @@ import * as path from 'node:path';
 import type * as Vite from 'vite';
 
 import { overrideConfig } from '@devmoods/config';
-import express from 'express';
 
 import { useRequestId } from '../../context.js';
 import { errorHandler } from '../../errors.js';
 import { getLogger } from '../../logger.js';
 import { after, before, route } from '../../middleware.js';
+import { createRouter, type TypedRouter } from '../../router.js';
 import { createTestClient } from '../../vitest/index.js';
 import { createSsrMiddleware, replaceSsrPlaceholders } from '../ssr.js';
 
@@ -42,7 +42,7 @@ test.each([true, false])('createSsrMiddleware(%s)', async (useDevServer) => {
     useDevServer,
   });
 
-  const app = express();
+  const app = createRouter();
   app.use(before());
   app.use(middleware);
   app.use(after());
@@ -62,7 +62,7 @@ test.each([true, false])('createSsrMiddleware(%s)', async (shouldRedirect) => {
     useDevServer: false,
   });
 
-  const app = express();
+  const app = createRouter();
   app.use(before());
   app.use(middleware);
   app.use(after());
@@ -89,7 +89,7 @@ test('createSsrMiddleware(getInitialData=undefined)', async () => {
     useDevServer: false,
   });
 
-  const app = express();
+  const app = createRouter();
   app.use(before());
   app.use(middleware);
   app.use(after());
@@ -169,7 +169,7 @@ test.each([true, false])(
       useDevServer,
     });
 
-    const app = express();
+    const app = createRouter();
     app.use(before());
     app.use(middleware);
     app.use(after());
@@ -204,7 +204,7 @@ test('createSsrMiddleware renders null context values as empty strings', async (
     useDevServer: false,
   });
 
-  const app = express();
+  const app = createRouter();
   app.use(before());
   app.use(middleware);
   app.use(after());
@@ -227,7 +227,7 @@ test('createSsrMiddleware puts Helmet link and script tags in the head', async (
     useDevServer: false,
   });
 
-  const app = express();
+  const app = createRouter();
   app.use(before());
   app.use(middleware);
   app.use(after());
@@ -254,7 +254,7 @@ test('createSsrMiddleware warns once when the page has no placeholders', async (
     useDevServer: false,
   });
 
-  const app = express();
+  const app = createRouter();
   app.use(before());
   app.use(middleware);
   app.use(after());
@@ -277,7 +277,7 @@ test('createSsrMiddleware does not warn when the page has placeholders', async (
     useDevServer: false,
   });
 
-  const app = express();
+  const app = createRouter();
   app.use(before());
   app.use(middleware);
   app.use(after());
@@ -295,7 +295,7 @@ test('createSsrMiddleware uses the status returned by render()', async () => {
     useDevServer: false,
   });
 
-  const app = express();
+  const app = createRouter();
   app.use(before());
   app.use(middleware);
   app.use(after());
@@ -314,7 +314,7 @@ describe('createSsrMiddleware with CSRF protection', () => {
   const cookieName = 'csrf-cookie';
 
   const createClient = async () => {
-    const app = express();
+    const app = createRouter();
     app.use(
       before({
         csrf: {
@@ -407,7 +407,7 @@ describe('createSsrMiddleware with CSRF protection', () => {
 test('createSsrMiddleware with the fetch-metadata CSRF strategy needs no CSRF_SECRET', async () => {
   const resetConfig = overrideConfig({ CSRF_SECRET: '' });
   try {
-    const app = express();
+    const app = createRouter();
     app.use(before({ csrf: { strategy: 'fetch-metadata' } }));
     app.use(
       await createSsrMiddleware({
@@ -446,7 +446,7 @@ test('createSsrMiddleware forwards Set-Cookie on redirect responses and uses opt
     useDevServer: false,
   });
 
-  const app = express();
+  const app = createRouter();
   app.use(before());
   app.use(middleware);
   app.use(after());
@@ -467,9 +467,9 @@ describe('createSsrMiddleware when render() returns a Response', () => {
   const createClient = async (
     response: string,
     useDevServer = false,
-    setup: (app: express.Express) => void = () => {},
+    setup: (app: TypedRouter) => void = () => {},
   ) => {
-    const app = express();
+    const app = createRouter();
     app.use(before());
     setup(app);
     app.use(

@@ -1,10 +1,14 @@
 import { STATUS_CODES } from 'node:http';
 
 import { DoesNotExistError, IntegrityError } from '@devmoods/postgres';
-import { type NextFunction, type Request, type Response } from 'express';
 
 import { InvalidToken } from './auth/errors.js';
 import { errors, type ErrorHandler } from './composeMiddleware.js';
+import {
+  type NextFunction,
+  type Request,
+  type Response,
+} from './http/types.js';
 import { getLogger } from './logger.js';
 
 type AnyPayload = Record<string, unknown>;

@@ -1,5 +1,4 @@
-import express, { type Request, type RequestHandler } from 'express';
-
+import { type Request, type RequestHandler } from '../http/types.js';
 import { route } from '../middleware.js';
 import { createRouter, type ExtractParams } from '../router.js';
 import { createDocsRouter } from '../routes.js';
@@ -8,7 +7,7 @@ const router = createRouter();
 const middleware: RequestHandler = (req, res, next) => next();
 
 test('use() accepts createDocsRouter()', () => {
-  const docs = createDocsRouter(express());
+  const docs = createDocsRouter(createRouter());
 
   router.use(docs);
   router.use('/docs', docs);
@@ -57,8 +56,7 @@ test('use() accepts handlers with different types in one call', () => {
 
 test('use() accepts plain middleware and routers', () => {
   router.use(middleware, middleware);
-  router.use('/path', middleware, express.Router());
-  router.use('/path', createRouter().getRouter());
+  router.use('/path', middleware, createRouter());
   router.use('/path', createRouter());
   router.use(middleware, createRouter());
 });
@@ -185,16 +183,12 @@ test('route() params are string | string[] unless typed', () => {
   // @ts-expect-error a param is a string or a list of strings
   route<unknown, {}, {}, { id: number }>(() => 200);
 
-  const app = express();
-  app.get(
-    '/files/*path',
-    route(() => 200),
-  );
-  app.get(
-    '/files/*path',
-    route<unknown, {}, {}, { path: string[] }>(() => 200),
-  );
-  express.Router().use(route(() => 200));
+  const app = createRouter();
+  app.get('/files/*path', (req) => {
+    expectTypeOf(req.params).toEqualTypeOf<{ path: string[] }>();
+    return 200;
+  });
+  createRouter().use(route(() => 200));
 });
 
 test('TypedRouter handler params match Express', () => {
