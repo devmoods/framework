@@ -49,6 +49,9 @@ test('light and dark themes meet WCAG AA contrast for key text pairs', () => {
       contrastRatio(colors.onPrimary, colors.primary),
     ).toBeGreaterThanOrEqual(4.5);
     expect(
+      contrastRatio(colors.primary, colors.surface),
+    ).toBeGreaterThanOrEqual(4.5);
+    expect(
       contrastRatio(colors.linkText, colors.surface),
     ).toBeGreaterThanOrEqual(4.5);
     expect(

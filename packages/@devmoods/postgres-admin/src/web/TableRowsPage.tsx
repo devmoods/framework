@@ -36,9 +36,14 @@ import { TableConfigEditorModal } from './TableConfigEditor.js';
 
 import { type TableDefinition, type UnknownTableRow } from '../types.js';
 
-const renderPre = (value: unknown) => (
-  <pre className="table-cell-pre">{JSON.stringify(value)}</pre>
-);
+const renderPre = (value: unknown) => {
+  const text = JSON.stringify(value);
+  return (
+    <pre className="table-cell-pre" title={text}>
+      {text}
+    </pre>
+  );
+};
 
 function renderDisplayType(
   columnName: string,
