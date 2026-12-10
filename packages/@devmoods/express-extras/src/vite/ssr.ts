@@ -321,7 +321,7 @@ export function createSsrMiddleware<InitialData = unknown>({
       if (handler) {
         return handler(req, res, next);
       }
-      init().then(
+      return init().then(
         (ready) => ready(req, res, next),
         (error) => next(error),
       );

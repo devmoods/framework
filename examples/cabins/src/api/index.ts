@@ -32,6 +32,7 @@ const PING_JOB_INTERVAL_MS = 30_000;
 
 let lastPing: { at: number; result: Promise<unknown> } | undefined;
 
+/** Resets the cached health-check ping. For tests only. */
 export function resetJobHealthCheck() {
   lastPing = undefined;
 }
