@@ -1,24 +1,14 @@
 import '@devmoods/ui/global.css';
 import '@devmoods/ui/styles.css';
 import './index.scss';
-import {
-  ErrorBoundary,
-  ThemeProvider,
-  ToastProvider,
-  createTheme,
-} from '@devmoods/ui';
 import { FormConfigProvider } from '@devmoods/forms';
 import { widgets as defaultWidgets } from '@devmoods/forms-ui';
+import { ErrorBoundary, ThemeProvider, ToastProvider } from '@devmoods/ui';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode } from 'react';
 
 import { ForeignKeyWidget } from './ForeignKeyWidget.js';
-
-const theme = createTheme({
-  colors: {
-    primary: '#2a2f3b',
-  },
-});
+import { postgresAdminDarkTheme, postgresAdminTheme } from './theme.js';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -40,7 +30,12 @@ export function Root({ children }: { children: React.ReactNode }) {
       <ErrorBoundary>
         <FormConfigProvider widgets={widgets}>
           <QueryClientProvider client={queryClient}>
-            <ThemeProvider theme={theme}>
+            <ThemeProvider
+              theme={postgresAdminTheme}
+              darkTheme={postgresAdminDarkTheme}
+              allowDarkMode
+              respectDefaultDarkMode
+            >
               <ToastProvider>{children}</ToastProvider>
             </ThemeProvider>
           </QueryClientProvider>

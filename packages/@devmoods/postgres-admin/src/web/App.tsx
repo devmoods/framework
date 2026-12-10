@@ -1,9 +1,11 @@
 import {
+  DarkModeSwitch,
   ResponsiveSidebarAppHeader,
   ResponsiveSidebarAppLayout,
   ResponsiveSidebarAppSidebarMenuItem,
+  ResponsiveSidebarAppSidebarSection,
 } from '@devmoods/ui';
-import { NavLink, Outlet } from 'react-router';
+import { Link, NavLink, Outlet } from 'react-router';
 
 import { useDatabase } from './queries.js';
 import { StoreProvider, useTableConfig } from './state.js';
@@ -11,46 +13,48 @@ import { StoreProvider, useTableConfig } from './state.js';
 function Sidebar() {
   const { data: database } = useDatabase();
   const tableConfig = useTableConfig();
+  const tableIds = database.tableIds || [];
+
   return (
-    <div className="sidebar-menu">
-      <ul>
-        {(database.tableIds || []).map((tableId) => (
-          <li key={tableId}>
-            <ResponsiveSidebarAppSidebarMenuItem
-              as={NavLink}
-              to={encodeURIComponent(tableId)}
-            >
-              {tableConfig[tableId]?.displayName || tableId}
-            </ResponsiveSidebarAppSidebarMenuItem>
-          </li>
-        ))}
-      </ul>
-    </div>
+    <ResponsiveSidebarAppSidebarSection title="Tables" defaultOpen>
+      {tableIds.map((tableId) => (
+        <ResponsiveSidebarAppSidebarMenuItem
+          key={tableId}
+          as={NavLink}
+          to={encodeURIComponent(tableId)}
+        >
+          {tableConfig[tableId]?.displayName || tableId}
+        </ResponsiveSidebarAppSidebarMenuItem>
+      ))}
+    </ResponsiveSidebarAppSidebarSection>
   );
 }
 
 export function App() {
   const { data: database } = useDatabase();
+  const title =
+    document.querySelector('meta[name="x-title"]')?.getAttribute('content') ||
+    database.databaseName ||
+    'Postgres Admin';
+
   return (
     <StoreProvider database={database}>
       <ResponsiveSidebarAppLayout
-        headerHeight="64px"
+        headerHeight="56px"
+        style={{
+          ['--header-background' as string]: 'var(--colors-base)',
+          ['--header-color' as string]: 'var(--colors-base-text)',
+          ['--sidebar-width' as string]: '260px',
+        }}
         header={
           <ResponsiveSidebarAppHeader
-            style={{
-              ['--header-color' as string]: 'var(--colors-white)',
-              ['--header-background' as string]: '#2a2f3b',
-              color: 'var(--colors-white)',
-            }}
             logo={
-              <span className="logo">
-                {document
-                  .querySelector('meta[name="x-title"]')
-                  ?.getAttribute('content')}
-              </span>
+              <Link to="/" className="logo">
+                {title}
+              </Link>
             }
           >
-            {null}
+            <DarkModeSwitch />
           </ResponsiveSidebarAppHeader>
         }
         sidebar={<Sidebar />}

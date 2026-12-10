@@ -1,4 +1,12 @@
-import { Button, Stack } from '@devmoods/ui';
+import {
+  Button,
+  EmptyState,
+  LinkOverlay,
+  ListGroup,
+  ListGroupItem,
+  Stack,
+  Text,
+} from '@devmoods/ui';
 import { Link } from 'react-router';
 
 import { useDatabase } from './queries.js';
@@ -7,16 +15,20 @@ import { useTableConfig } from './state.js';
 export function OverviewPage() {
   const { data: database, refetch, isFetching } = useDatabase();
   const tableConfig = useTableConfig();
+  const tableIds = database.tableIds || [];
 
   return (
-    <main>
+    <main className="overview-page">
       <Stack horizontal justifyContent="space-between" alignItems="center">
         <div>
           <h1 className="dmk-text-title2">{database.databaseName}</h1>
-          <p className="dmk-text-muted">{database.tableIds.length} tables</p>
+          <Text muted className="tabular-nums">
+            {tableIds.length === 1 ? '1 table' : `${tableIds.length} tables`}
+          </Text>
         </div>
         <Button
           variant="outlined"
+          size="s"
           disabled={isFetching}
           onClick={() => void refetch()}
         >
@@ -24,22 +36,37 @@ export function OverviewPage() {
         </Button>
       </Stack>
 
-      <Stack marginTop="l" spacing="s">
-        {database.tableIds.map((tableId) => (
-          <Button
-            key={tableId}
-            as={Link}
-            to={encodeURIComponent(tableId)}
-            variant="text"
-            style={{ justifyContent: 'space-between' }}
-          >
-            <span>{tableConfig[tableId]?.displayName || tableId}</span>
-            <span className="dmk-text-muted">
-              {database.rowCounts[tableId]} rows
-            </span>
-          </Button>
-        ))}
-      </Stack>
+      <div className="dmk-margin-top-l">
+        {tableIds.length === 0 ? (
+          <EmptyState
+            title="No tables found"
+            description="This database does not have any visible tables yet."
+          />
+        ) : (
+          <ListGroup>
+            {tableIds.map((tableId) => {
+              const displayName = tableConfig[tableId]?.displayName || tableId;
+              const rowCount = database.rowCounts[tableId] ?? 0;
+              return (
+                <ListGroupItem
+                  key={tableId}
+                  title={
+                    <LinkOverlay as={Link} to={encodeURIComponent(tableId)}>
+                      {displayName}
+                    </LinkOverlay>
+                  }
+                  description={displayName !== tableId ? tableId : undefined}
+                  end={
+                    <Text muted className="tabular-nums">
+                      {rowCount === 1 ? '1 row' : `${rowCount} rows`}
+                    </Text>
+                  }
+                />
+              );
+            })}
+          </ListGroup>
+        )}
+      </div>
     </main>
   );
 }
