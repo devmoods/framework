@@ -175,13 +175,14 @@ workflow opens a PR that bumps versions, and the Publish workflow publishes
 the new versions from `main` and tags them `@devmoods/<name>@<version>`.
 
 - Do not bump versions or run `npm publish` by hand.
-- When you add a package, add it to `PACKAGES` in
-  `.github/workflows/publish.yml`, after the packages it uses, and give it
-  a `repository` with `directory` like the other packages.
-- The release logic is in `scripts/release.mjs`. Test it with
-  `node --test scripts/`.
-- Keep the `build` job in `publish.yml` without `id-token`, and do not
-  install or build in the `publish` job. Pin actions to a commit SHA.
+- `release.yml` and `publish.yml` call the reusable workflows in
+  devmoods/actions. The release logic is there, see its README. Pin them
+  to a commit SHA, both to the same one.
+- Every package in `packages/@devmoods/*` that is not private is
+  published. Give a new package a `repository` with `directory` like the
+  other packages, and `"files": ["dist"]`.
+- The `files` input in `publish.yml` lists the files every package must
+  pack. Update it when a package packs other files. Check with `pnpm pack`.
 
 ## Where to look first
 

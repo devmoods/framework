@@ -2,7 +2,8 @@ name: Release
 
 # Open a PR that bumps the versions of the packages you name, and of the
 # packages that use them. When the PR is merged, the Publish workflow
-# publishes the new versions. See CONTRIBUTING.md.
+# publishes the new versions. The work is done by the reusable workflow in
+# devmoods/actions, see its README and CONTRIBUTING.md.
 
 on:
   workflow_dispatch:
@@ -20,9 +21,7 @@ on:
         options: [minor, patch, major]
         default: minor
 
-permissions:
-  contents: read
-  pull-requests: write
+permissions: {}
 
 # Two runs at the same time could both open a PR for the same branch
 concurrency:
@@ -30,59 +29,20 @@ concurrency:
   queue: max
 
 jobs:
-  bump:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Only release from main
-        if: github.ref != 'refs/heads/main'
-        run: |
-          echo "Run this workflow from main, not $GITHUB_REF_NAME"
-          exit 1
-
-      # Push with a deploy key, so the push starts CI on the bump PR. Pushes
-      # made with GITHUB_TOKEN don't start other workflows. All history and
-      # tags, for the release notes in the PR.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ssh-key: ${{ secrets.RELEASE_DEPLOY_KEY }}
-          fetch-depth: 0
-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 26.x
-
-      # Writes branch, title and body.md to $RUNNER_TEMP/release
-      - name: Bump versions
-        env:
-          PACKAGES: ${{ inputs.packages }}
-          BUMP: ${{ inputs.bump }}
-        run: node scripts/release.mjs bump "$PACKAGES" "$BUMP" "$RUNNER_TEMP/release"
-
-      - name: Open PR
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          branch=$(cat "$RUNNER_TEMP/release/branch")
-          title=$(cat "$RUNNER_TEMP/release/title")
-          body="$RUNNER_TEMP/release/body.md"
-
-          # Only this workflow writes to the branch. Force the push, so a new
-          # run works when an earlier one left the branch behind. The title
-          # starts with "Release @devmoods/", which keeps this commit out of
-          # the release notes.
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git switch -c "$branch"
-          git commit -am "$title"
-          git push --force origin "$branch"
-
-          # A new run updates the PR that is already open
-          pr=$(gh pr list --head "$branch" --base main --state open --json number --jq '.[].number')
-          if [ -n "$pr" ]; then
-            gh api --method PATCH "repos/$GITHUB_REPOSITORY/pulls/$pr" \
-              -f title="$title" -F body=@"$body" --jq .html_url
-          else
-            # Needs the repo setting "Allow GitHub Actions to create and approve
-            # pull requests"
-            gh pr create --base main --head "$branch" --title "$title" --body-file "$body"
-          fi
+  release:
+    uses: devmoods/actions/.github/workflows/npm-release.yml@c010b385962294ddd5431aedabbcaf2ad08e403a # v1.0.0
+    permissions:
+      # The reusable workflow asks for it, to make release notes with GitHub
+      # (only with versioning fixed)
+      contents: write
+      pull-requests: write
+    with:
+      # The examples are private and not in packages/@devmoods
+      packages: packages/@devmoods/*
+      versioning: independent
+      release: ${{ inputs.packages }}
+      bump: ${{ inputs.bump }}
+      node-version: 26.x
+    secrets:
+      # Push with a deploy key, so the push starts CI on the bump PR
+      RELEASE_DEPLOY_KEY: ${{ secrets.RELEASE_DEPLOY_KEY }}
