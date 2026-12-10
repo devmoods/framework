@@ -9,7 +9,7 @@
     "start:trips": "pnpm --dir examples/trips run start",
     "clean": "pnpm run -r clean",
     "build": "pnpm run -r build",
-    "test": "pnpm run -r test --run --coverage && node --test scripts/",
+    "test": "pnpm run build && pnpm run -r test --run --coverage && node --test scripts/",
     "lint": "oxlint --disable-nested-config .",
     "format": "oxfmt ."
   },

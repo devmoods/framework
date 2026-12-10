@@ -68,14 +68,12 @@ jobs:
       - name: Install dependencies
         run: pnpm install
 
-      - name: Build
-        run: pnpm run build
+      # Builds first, since packages import each other from dist/
+      - name: Build and test
+        run: pnpm run test
 
       - name: Lint
         run: pnpm run lint
-
-      - name: Run tests
-        run: pnpm run test
 
       - name: Migrate and seed examples
         run: |

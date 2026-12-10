@@ -83,7 +83,11 @@ describe('req.ip with the default trust proxy', () => {
         Object.defineProperty(socket, 'remoteAddress', { value: peer });
       });
     }
-    await new Promise<void>((resolve) => server.listen(0, resolve));
+    // Listen on the address we fetch. On macOS, a server on :: can get a
+    // port that another program has on 127.0.0.1, and the request goes there.
+    await new Promise<void>((resolve) =>
+      server.listen(0, '127.0.0.1', resolve),
+    );
     try {
       const { port } = server.address() as AddressInfo;
       const response = await fetch(`http://127.0.0.1:${port}/ip`, {
@@ -196,37 +200,39 @@ test('createExpressServer', async () => {
   const server = createExpressServer(app, { onShutdown, healthCheck });
   await server.start();
 
-  let response = await fetch(`http://127.0.0.1:${server.port}/health`);
+  // Not 127.0.0.1: the server listens on ::, and on macOS another program
+  // can have the same port on 127.0.0.1.
+  let response = await fetch(`http://localhost:${server.port}/health`);
   expect(response.status).toEqual(200);
   expect(await response.json()).toMatchObject({
     status: 'ok',
   });
 
-  response = await fetch(`http://127.0.0.1:${server.port}/health?type=live`);
-  expect(response.status).toEqual(200);
-  expect(await response.json()).toMatchObject({
-    status: 'ok',
-    type: 'live',
-  });
-
-  response = await fetch(`http://127.0.0.1:${server.port}/health/live`);
+  response = await fetch(`http://localhost:${server.port}/health?type=live`);
   expect(response.status).toEqual(200);
   expect(await response.json()).toMatchObject({
     status: 'ok',
     type: 'live',
   });
 
-  response = await fetch(`http://127.0.0.1:${server.port}/health?type=ready`);
+  response = await fetch(`http://localhost:${server.port}/health/live`);
+  expect(response.status).toEqual(200);
+  expect(await response.json()).toMatchObject({
+    status: 'ok',
+    type: 'live',
+  });
+
+  response = await fetch(`http://localhost:${server.port}/health?type=ready`);
   expect(response.status).toEqual(200);
   expect(await response.json()).toMatchObject({
     status: 'ok',
     type: 'ready',
   });
 
-  response = await fetch(`http://127.0.0.1:${server.port}/health?type=unknown`);
+  response = await fetch(`http://localhost:${server.port}/health?type=unknown`);
   expect(response.status).toEqual(400);
 
-  response = await fetch(`http://127.0.0.1:${server.port}/health`);
+  response = await fetch(`http://localhost:${server.port}/health`);
   expect(response.status).toEqual(503);
   expect(await response.json()).toMatchObject({
     status: 'error',
