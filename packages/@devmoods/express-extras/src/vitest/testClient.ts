@@ -90,7 +90,7 @@ export async function createTestClient(
   return {
     ...createClient(
       `http://localhost:${address.port}`,
-      undefined,
+      globalThis.fetch,
       close,
       options,
     ),
@@ -100,7 +100,7 @@ export async function createTestClient(
 
 function createClient(
   rootUrl: string,
-  appFetch: typeof globalThis.fetch | undefined,
+  fetchImpl: typeof globalThis.fetch,
   close: () => Promise<void>,
   options: FetchClientOptions | undefined,
 ) {
@@ -109,7 +109,7 @@ function createClient(
   const fetch = createFetch({
     getRootUrl: () => rootUrl,
     redirect: 'manual',
-    ...(appFetch && { fetch: appFetch }),
+    fetch: fetchImpl,
     ...options,
   });
 
