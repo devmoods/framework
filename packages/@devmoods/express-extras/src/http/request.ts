@@ -109,6 +109,7 @@ export function negotiateAccept(
 
   let bestCandidate: string | false = false;
   let bestQ = 0;
+  let bestSpecificity = -1;
   let bestOrder = Infinity;
 
   for (const candidate of candidates) {
@@ -136,11 +137,15 @@ export function negotiateAccept(
     }
 
     if (matchedSpec && matchedSpec.q > 0) {
-      if (
+      const isBetter =
         matchedSpec.q > bestQ ||
-        (matchedSpec.q === bestQ && matchedSpec.order < bestOrder)
-      ) {
+        (matchedSpec.q === bestQ &&
+          (matchedSpec.specificity > bestSpecificity ||
+            (matchedSpec.specificity === bestSpecificity &&
+              matchedSpec.order < bestOrder)));
+      if (isBetter) {
         bestQ = matchedSpec.q;
+        bestSpecificity = matchedSpec.specificity;
         bestOrder = matchedSpec.order;
         bestCandidate = candidate;
       }

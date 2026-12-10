@@ -20,6 +20,10 @@ import {
   type TrustProxyOption,
 } from './types.js';
 
+import { parentStores } from '../subrequest.js';
+
+const ROUTE_BASE = Symbol('devmoods.routeBase');
+
 export interface RouteMatchEvent {
   method: string;
   route: string;
@@ -39,6 +43,8 @@ interface Layer {
   isMiddleware: boolean;
   /** Uppercase HTTP method (e.g. `GET`, `POST`, `*`) for route layers. */
   method?: string;
+  /** Original mount pattern (e.g. `/api/v1/users/:userId`) for prefix middleware. */
+  mountPath?: string;
   /** Original route pattern (e.g. `/users/:id`) for `req.route.path` and metrics. */
   routePath?: string;
 }
@@ -173,6 +179,24 @@ function decodeSegment(raw: string): string {
   }
 }
 
+function decodeParams(rawParams: ParamsDictionary): ParamsDictionary {
+  const decoded: ParamsDictionary = {};
+  for (const [key, value] of Object.entries(rawParams)) {
+    decoded[key] = Array.isArray(value)
+      ? value.map(decodeSegment)
+      : decodeSegment(value);
+  }
+  return decoded;
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
 interface MatchedLayer {
   layer: Layer;
   params: ParamsDictionary;
@@ -343,10 +367,13 @@ export class TrieRouter {
         ? [[]]
         : expandPathTokens(parsePath(path)).map(compileVariantSegments);
 
+    const normalizedMount =
+      path === '' || path === '/' ? '' : path.replace(/\/+$/, '');
     const layer: Layer = {
       order: this.nextOrder++,
       handlers: [...handlers],
       isMiddleware: true,
+      mountPath: normalizedMount,
     };
 
     for (const segments of variants) {
@@ -422,9 +449,8 @@ export class TrieRouter {
 
       // 2. Partial-segment regex patterns (e.g. /:file.:ext)
       if (node.patterns) {
-        const decoded = decodeSegment(rawSegment);
         for (const edge of node.patterns) {
-          const match = edge.regex.exec(decoded);
+          const match = edge.regex.exec(rawSegment);
           if (match) {
             const nextParams: ParamsDictionary = { ...params };
             for (let i = 0; i < edge.paramNames.length; i++) {
@@ -437,15 +463,14 @@ export class TrieRouter {
 
       // 3. Param match (:name)
       if (node.params) {
-        const decoded = decodeSegment(rawSegment);
         for (const [name, paramNode] of node.params) {
-          visit(paramNode, index + 1, { ...params, [name]: decoded });
+          visit(paramNode, index + 1, { ...params, [name]: rawSegment });
         }
       }
 
       // 4. Wildcard match (*name) — consumes one or more remaining segments
       if (node.wildcards) {
-        const rest = segments.slice(index).map(decodeSegment);
+        const rest = segments.slice(index);
         for (const [name, wildcardNode] of node.wildcards) {
           visit(wildcardNode, segments.length, { ...params, [name]: rest });
         }
@@ -473,17 +498,12 @@ export class TrieRouter {
     const pathname = extractPathname(req.url);
     req.path = pathname;
     const segments = splitPathname(pathname);
-
-    let matched: MatchedLayer[];
-    try {
-      matched = this.match(segments);
-    } catch (error) {
-      this.finish(req, res, error, outerNext);
-      return;
-    }
+    const matched = this.match(segments);
 
     let index = 0;
+    const reqWithBase = req as Request & { [ROUTE_BASE]?: string };
     const savedBaseUrl = req.baseUrl;
+    const savedRouteBase = reqWithBase[ROUTE_BASE] ?? '';
     const savedUrl = req.url;
     const savedPath = req.path;
     const savedParams = req.params;
@@ -491,6 +511,7 @@ export class TrieRouter {
     const dispatch = (err?: unknown): void => {
       if (index >= matched.length) {
         req.baseUrl = savedBaseUrl;
+        reqWithBase[ROUTE_BASE] = savedRouteBase;
         req.url = savedUrl;
         req.path = savedPath;
         req.params = savedParams;
@@ -519,8 +540,21 @@ export class TrieRouter {
 
       const prevUrl = req.url;
       const prevBaseUrl = req.baseUrl;
+      const prevRouteBase = reqWithBase[ROUTE_BASE] ?? '';
       const prevPath = req.path;
       const prevParams = req.params;
+
+      if (Object.keys(entry.params).length > 0) {
+        try {
+          req.params = { ...prevParams, ...decodeParams(entry.params) };
+        } catch (decodeErr) {
+          req.params = prevParams;
+          dispatch(decodeErr);
+          return;
+        }
+      } else if (!layer.isMiddleware) {
+        req.params = { ...prevParams };
+      }
 
       if (layer.isMiddleware && entry.prefixSegmentCount > 0) {
         const { matchedPrefix, strippedUrl } = stripUrlPrefix(
@@ -529,22 +563,17 @@ export class TrieRouter {
           entry.prefixSegmentCount,
         );
         req.baseUrl = `${prevBaseUrl}${matchedPrefix}`;
+        reqWithBase[ROUTE_BASE] = `${prevRouteBase}${layer.mountPath!}`;
         req.url = strippedUrl;
         req.path = extractPathname(strippedUrl);
       }
 
-      if (Object.keys(entry.params).length > 0) {
-        req.params = { ...prevParams, ...entry.params };
-      } else if (!layer.isMiddleware) {
-        req.params = { ...prevParams };
-      }
-
       if (!layer.isMiddleware) {
         req.route = { path: layer.routePath! };
-        if (routeChannel.hasSubscribers) {
+        if (routeChannel.hasSubscribers && !parentStores.has(req)) {
           routeChannel.publish({
             method: req.method.toUpperCase(),
-            route: `${req.baseUrl}${layer.routePath!}`,
+            route: `${reqWithBase[ROUTE_BASE] ?? ''}${layer.routePath!}`,
             req,
           } satisfies RouteMatchEvent);
         }
@@ -553,6 +582,7 @@ export class TrieRouter {
       invokeHandlers(layer.handlers, req, res, err, (nextErr?: unknown) => {
         req.url = prevUrl;
         req.baseUrl = prevBaseUrl;
+        reqWithBase[ROUTE_BASE] = prevRouteBase;
         req.path = prevPath;
         req.params = prevParams;
         dispatch(nextErr);
@@ -595,14 +625,18 @@ export class TrieRouter {
       const body = STATUS_CODES[status] ?? 'Internal Server Error';
       res.status(status);
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      res.setHeader('Content-Security-Policy', "default-src 'none'");
+      res.setHeader('X-Content-Type-Options', 'nosniff');
       res.setHeader('Content-Length', Buffer.byteLength(body));
       res.end(req.method === 'HEAD' ? undefined : body);
       return;
     }
 
-    const body = `Cannot ${req.method} ${req.originalUrl}`;
+    const body = `Cannot ${req.method} ${escapeHtml(req.originalUrl)}`;
     res.status(404);
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Content-Security-Policy', "default-src 'none'");
+    res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Content-Length', Buffer.byteLength(body));
     res.end(req.method === 'HEAD' ? undefined : body);
   }

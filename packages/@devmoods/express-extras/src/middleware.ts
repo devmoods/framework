@@ -651,5 +651,3 @@ export function withTransaction(wrapper: {
     }
   };
 }
-
-export {};

@@ -16,11 +16,16 @@ const SAME_SITE_VALUES = {
   none: 'None',
 } as const;
 
+const INVALID_COOKIE_ATTR_RE = /[\r\n;]/;
+
 export function serializeCookie(
   name: string,
   value: string,
   options: CookieOptions = {},
 ): string {
+  if (INVALID_COOKIE_ATTR_RE.test(name)) {
+    throw new TypeError(`Invalid cookie name: ${name}`);
+  }
   const encode = options.encode ?? encodeURIComponent;
   let str = `${name}=${encode(value)}`;
 
@@ -34,11 +39,17 @@ export function serializeCookie(
   }
 
   if (options.domain) {
+    if (INVALID_COOKIE_ATTR_RE.test(options.domain)) {
+      throw new TypeError(`Invalid cookie domain: ${options.domain}`);
+    }
     str += `; Domain=${options.domain}`;
   }
 
   const cookiePath = options.path ?? '/';
   if (cookiePath) {
+    if (INVALID_COOKIE_ATTR_RE.test(cookiePath)) {
+      throw new TypeError(`Invalid cookie path: ${cookiePath}`);
+    }
     str += `; Path=${cookiePath}`;
   }
 

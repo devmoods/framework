@@ -3,7 +3,9 @@ import { type IncomingMessage } from 'node:http';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
-import { rawParser } from '../../middleware.js';
+import { createAppFetch } from '../../appFetch.js';
+import { errorHandler } from '../../errors.js';
+import { before, rawParser } from '../../middleware.js';
 import { createRouter } from '../../router.js';
 import { createTestClient } from '../../vitest/index.js';
 import { negotiateAccept } from '../request.js';
@@ -152,6 +154,10 @@ describe('negotiateAccept', () => {
     expect(
       negotiateAccept('application/json, text/html', ['html', 'json']),
     ).toBe('json');
+    // Higher specificity wins on equal q even when listed later
+    expect(negotiateAccept('*/*, application/json', ['html', 'json'])).toBe(
+      'json',
+    );
     expect(
       negotiateAccept('*/*;q=0.1, application/*;q=0.5', ['html', 'json']),
     ).toBe('json');
@@ -199,6 +205,13 @@ describe('serializeCookie', () => {
       }),
     ).toBe(
       'c=3; Max-Age=1; Path=/; Expires=Tue, 01 Jan 2030 00:00:00 GMT; SameSite=None',
+    );
+    expect(() => serializeCookie('bad;name', '1')).toThrow(TypeError);
+    expect(() => serializeCookie('ok', '1', { domain: 'a.com; evil' })).toThrow(
+      TypeError,
+    );
+    expect(() => serializeCookie('ok', '1', { path: '/\r\n' })).toThrow(
+      TypeError,
     );
   });
 });
@@ -328,8 +341,20 @@ describe('TrieRouter & Response helpers', () => {
       app.get('/throw-500', () => {
         throw new Error('boom');
       });
-      // No-op middleware registration with 0 handlers
-      app.use('/noop');
+      // Sub-router mounted on parameterized path publishes low-cardinality route
+      const sub = createRouter();
+      sub.get('/items/:itemId', (req) => ({
+        org: (req.params as Record<string, string>).org,
+        itemId: req.params.itemId,
+      }));
+      app.use('/orgs/:org', sub);
+
+      // Subrequest inside request context does not publish route events
+      app.get('/outer-sub', before(), async (req) => {
+        const subFetch = createAppFetch(req.app);
+        const r = await subFetch('http://localhost/users/99');
+        return await r.json();
+      });
 
       const client = await createTestClient(app);
 
@@ -493,6 +518,49 @@ describe('TrieRouter & Response helpers', () => {
       expect(
         matchedEvents.some((e) => e.route === '/users/:userId/posts'),
       ).toBe(true);
+
+      // Parameterized mount publishes pattern, not concrete value
+      await expect(client.get('/orgs/acme/items/7')).resolves.toMatchResponse(
+        200,
+        { org: 'acme', itemId: '7' },
+      );
+      expect(
+        matchedEvents.some((e) => e.route === '/orgs/:org/items/:itemId'),
+      ).toBe(true);
+
+      // Subrequest does not overwrite parent route event
+      matchedEvents.length = 0;
+      await expect(client.get('/outer-sub')).resolves.toMatchResponse(200, {
+        kind: 'user',
+        id: '99',
+      });
+      expect(matchedEvents.map((e) => e.route)).toEqual(['/outer-sub']);
+
+      // Default 404 escapes HTML and sets nosniff + CSP
+      const xss404 = await client.get('/<script>"&\'', { json: false });
+      expect(xss404.status).toBe(404);
+      expect(xss404.headers.get('x-content-type-options')).toBe('nosniff');
+      expect(xss404.headers.get('content-security-policy')).toBe(
+        "default-src 'none'",
+      );
+      expect(await xss404.text()).not.toContain('<script>');
+
+      // Bad percent-encoding reaches errorHandler() after middleware runs
+      const errApp = createRouter();
+      const sawBefore = vi.fn();
+      errApp.use((_req, _res, next) => {
+        sawBefore();
+        next();
+      });
+      errApp.get('/users/:id', (req) => ({ id: req.params.id }));
+      errApp.use(errorHandler());
+      const errClient = await createTestClient(errApp);
+      const badEncoded = await errClient.get('/users/%E0%A4%A');
+      expect(badEncoded.status).toBe(400);
+      expect(sawBefore).toHaveBeenCalledOnce();
+      expect(badEncoded.jsonData).toMatchObject({ status: 400 });
+      // No-op middleware registration with 0 handlers
+      errApp.use('/noop');
     } finally {
       routeChannel.unsubscribe(onRoute);
     }
@@ -500,14 +568,21 @@ describe('TrieRouter & Response helpers', () => {
 });
 
 describe('sendFile', () => {
-  test('streams an existing file and rejects for missing files', async () => {
+  test('streams an existing file, encodes special characters, and rejects invalid/missing paths', async () => {
     const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'sendfile-test-'));
     try {
       await fs.writeFile(path.join(tmpDir, 'hello.txt'), 'hello world');
+      await fs.writeFile(path.join(tmpDir, 'a#b%20c.txt'), 'special');
 
       const app = createRouter();
       app.get('/file/:name', async (req, res) => {
         await sendFile(req, res, req.params.name, { root: tmpDir });
+      });
+      app.get('/special', async (req, res) => {
+        await sendFile(req, res, 'a#b%20c.txt', { root: tmpDir });
+      });
+      app.get('/relative-no-root', async (req, res) => {
+        await sendFile(req, res, 'relative.txt');
       });
 
       const client = await createTestClient(app);
@@ -515,8 +590,15 @@ describe('sendFile', () => {
       expect(ok.status).toBe(200);
       expect(await ok.text()).toBe('hello world');
 
+      const special = await client.get('/special', { json: false });
+      expect(special.status).toBe(200);
+      expect(await special.text()).toBe('special');
+
       const missing = await client.get('/file/nope.txt');
       expect(missing.status).toBe(404);
+
+      const rel = await client.get('/relative-no-root');
+      expect(rel.status).toBe(500);
     } finally {
       await fs.rm(tmpDir, { recursive: true, force: true });
     }

@@ -12,6 +12,17 @@
 - `before()` initializes `req.body` to `{}` when body parsers are enabled.
 - Use the standalone `sendFile(req, res, filePath, options?)` helper (backed by `send`) to stream files.
 
+**Migration from Express 5:**
+
+- Remove `express` and `@types/express` from app dependencies; import `Request`, `Response`, `RequestHandler`, `ErrorRequestHandler`, `NextFunction`, and `Application` from `@devmoods/express-extras`.
+- Replace `mount(app, path, router)` with `app.use(path, router)` and drop `.getRouter()` calls on `TypedRouter` instances.
+- Replace `res.sendFile(file, opts, cb)` with `await sendFile(req, res, file, opts)` and `express.raw()` with `rawParser()`.
+- In `@devmoods/sentry`, `Sentry.expressIntegration()` is replaced by `devmoodsHttpIntegration()` (configured automatically by `sentryOptions()`).
+- Behavioral differences from Express 5:
+  - Routing is case-sensitive, wildcards (`/*name`) must be trailing, and invalid Express 4 syntax (`/:id?`, `*`, regex groups) is treated as literal text rather than throwing.
+  - No automatic `OPTIONS`/`Allow` responses, no `next('route')`/`next('router')`, no ETag/304 in `res.send()`, and rewriting `req.url` in middleware does not re-match later routes.
+  - Final handlers on `app.get/post/...` are always wrapped in `asyncMiddleware()` (returned values are sent as responses and CSRF checks apply).
+
 ## Get ready
 
 _Extremely opinionated_ set of utilities for cranking out production-ready Node.js apps in a timely manner. We assume you are using PostgreSQL as the main database and Redis for data you don't want in Postgres. Background jobs can use [Faktory](https://contribsys.com/faktory/), Redis or PostgreSQL.
