@@ -31,6 +31,8 @@ Run these from the repo root unless noted otherwise:
 - Build everything: `pnpm run build`
 - Lint everything: `pnpm run lint`
 - Test everything: `pnpm run test`
+  - It builds first, since packages import each other from `dist/`. A
+    per-package test needs the packages it uses built.
   - Make sure the test `--coverage` is always 100%. The CI will FAIL if not.
 - Format repo: `pnpm run format`
 - Start the SSR example in watch mode: `pnpm run start`
