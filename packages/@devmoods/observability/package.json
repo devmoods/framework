@@ -7,6 +7,9 @@
     "directory": "packages/@devmoods/observability"
   },
   "type": "module",
+  "files": [
+    "dist"
+  ],
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
