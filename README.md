@@ -887,7 +887,7 @@ through fewer proxies than that; else clients can pick their own `req.ip`.
 
 ## Server-side rendering
 
-`createSsrMiddleware()` from `@devmoods/express-extras/vite/ssr` calls `render(req, options)` in your `src/entry-server.tsx`. Return a `Response` with the whole document as a stream from `renderToReadableStream()`, and the server streams it to the browser. The status, headers and `Set-Cookie` of the `Response` are sent. A redirect can be returned or thrown as a `Response`.
+`createSsrMiddleware()` from `@devmoods/express-extras/vite/ssr` calls `render(req, options)` in your `src/entry-server.tsx`. It is synchronous and does no I/O when created, so you can mount it on a module-level `impress()` app without starting Vite or reading the build manifest during management commands. Pass `{ name: 'ssr', start: () => ssr.start(), stop: () => ssr.stop() }` in `impress({ resources })` to initialize before listening and close Vite on shutdown; if `start()` is not called (such as in tests), it initializes on the first request. Return a `Response` with the whole document as a stream from `renderToReadableStream()`, and the server streams it to the browser. The status, headers and `Set-Cookie` of the `Response` are sent. A redirect can be returned or thrown as a `Response`.
 
 ```tsx
 export async function render(req: Request, options: SsrRenderOptions) {
@@ -917,7 +917,7 @@ export async function render(req: Request, options: SsrRenderOptions) {
 
 `render()` can still return `{ html, context, status }`. Then render `{options.placeholders}` once, as a text child in `<head>`, and the server swaps it for the head HTML: title, meta, links, scripts, CSS and JS. This renders the page twice and sends nothing before all of it is done, so prefer the `Response`.
 
-**Migration:** `options.placeholders` is now a random token for each request, and only that token is filled in. `{{ ssr-title }}` and the other `{{ ssr-* }}` placeholders written by hand in the template are no longer filled in; render `{options.placeholders}` in `<head>` instead. Bare `<script>` tags no longer get the CSP nonce added; set `nonce={options.nonce}` on them. The server logs a warning when the rendered page has no `options.placeholders`.
+**Migration:** `createSsrMiddleware()` is now synchronous and returns the middleware directly instead of a `Promise`—drop `await` when calling it, and register `ssr.start()` / `ssr.stop()` as a resource if you want eager startup and clean Vite shutdown. `options.placeholders` is now a random token for each request, and only that token is filled in. `{{ ssr-title }}` and the other `{{ ssr-* }}` placeholders written by hand in the template are no longer filled in; render `{options.placeholders}` in `<head>` instead. Bare `<script>` tags no longer get the CSP nonce added; set `nonce={options.nonce}` on them. The server logs a warning when the rendered page has no `options.placeholders`.
 
 ## Calling the app in the process
 

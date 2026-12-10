@@ -4,7 +4,7 @@ import Stripe from 'stripe';
 
 import type * as JobsModule from '../api/jobs.js';
 
-import { createServer } from '../api/index.js';
+import { app } from '../api/index.js';
 import { processStripeWebhookJob } from '../api/jobs.js';
 
 vi.mock('../api/jobs.js', async (importOriginal) => {
@@ -25,7 +25,7 @@ beforeEach(() => {
 });
 
 async function send(type: string, signWith = secret) {
-  const client = await createTestClient(await createServer(false));
+  const client = await createTestClient(app);
   const payload = JSON.stringify({ id: 'evt_1', type, data: { object: {} } });
   return client.post('/webhooks/stripe', {
     body: payload,

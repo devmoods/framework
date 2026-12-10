@@ -80,174 +80,272 @@ export interface SsrMiddlewareOptions<InitialData = unknown> {
   hmr?: boolean;
 }
 
-export interface SsrMiddleware extends RequestHandler {}
+export interface SsrMiddleware extends RequestHandler {
+  /**
+   * Starts the Vite dev server (in dev) or reads the client manifest (in
+   * production). Safe to call more than once; concurrent calls share the same
+   * initialization. Also runs on the first request if `start()` was not called.
+   */
+  start(): Promise<void>;
+
+  /**
+   * Closes the Vite dev server if it was started, and resets the middleware so
+   * a later `start()` or request initializes it again.
+   */
+  stop(): Promise<void>;
+}
 
 /**
  * Returns a middleware for setting up SSR using Vite middleware mode.
  *
+ * Creation is synchronous and does no I/O, so the middleware can be mounted at
+ * module level without starting Vite or reading the build manifest during
+ * management commands. Call `start()` (for example as a resource of
+ * `impress()`) to initialize before listening, or let the first request do it.
+ *
  * See more: https://vite.dev/guide/ssr
  */
-export async function createSsrMiddleware<InitialData = unknown>({
+export function createSsrMiddleware<InitialData = unknown>({
   root = process.cwd(),
   getInitialData,
-  useDevServer = config.VITE_USE_DEV_SERVER,
+  useDevServer,
   server,
   hmr = !process.env.VITEST,
-}: SsrMiddlewareOptions<InitialData> = {}): Promise<SsrMiddleware> {
+}: SsrMiddlewareOptions<InitialData> = {}): SsrMiddleware {
   const resolve = (p: string) => path.resolve(root, p);
 
-  let vite: ViteDevServer;
-  let assetLinks: AssetLinks = {
-    preload: '',
-    css: '',
-    js: '',
-    assets: { scripts: [], modulePreloads: [], styles: [] },
-  };
+  let vite: ViteDevServer | undefined;
+  let handler: RequestHandler | undefined;
+  let starting: Promise<RequestHandler> | undefined;
+  let generation = 0;
 
-  const middlewares: RequestHandler[] = [];
-  let warnedMissingPlaceholders = false;
+  async function buildHandler(myGen: number): Promise<RequestHandler> {
+    const dev = useDevServer ?? config.VITE_USE_DEV_SERVER;
+    let devServer: ViteDevServer | undefined;
+    let assetLinks: AssetLinks = {
+      preload: '',
+      css: '',
+      js: '',
+      assets: { scripts: [], modulePreloads: [], styles: [] },
+    };
 
-  if (useDevServer) {
-    vite = await importOptional(
-      'vite',
-      () => import('vite'),
-      'The Vite dev server (VITE_USE_DEV_SERVER)',
-    ).then((mod) =>
-      mod.createServer({
-        root,
-        server: {
-          middlewareMode: true,
-          ...(hmr
-            ? websocketServerOptions(mod.version, server)
-            : { hmr: false, ws: false }),
-        },
-        ...(!hmr && { optimizeDeps: { noDiscovery: true } }),
-        appType: 'custom',
-      }),
-    );
-    middlewares.push(vite.middlewares);
-  } else {
-    assetLinks = await getAssetLinks(
-      resolve('dist/client/.vite/manifest.json'),
-      'src/entry-client.tsx',
-    );
+    const middlewares: RequestHandler[] = [];
+    let warnedMissingPlaceholders = false;
+
+    if (dev) {
+      const created = await importOptional(
+        'vite',
+        () => import('vite'),
+        'The Vite dev server (VITE_USE_DEV_SERVER)',
+      ).then((mod) =>
+        mod.createServer({
+          root,
+          server: {
+            middlewareMode: true,
+            ...(hmr
+              ? websocketServerOptions(mod.version, server)
+              : { hmr: false, ws: false }),
+          },
+          ...(!hmr && { optimizeDeps: { noDiscovery: true } }),
+          appType: 'custom',
+        }),
+      );
+      if (generation !== myGen) {
+        await created.close();
+        throw new Error('SSR middleware was stopped during startup');
+      }
+      devServer = created;
+      vite = created;
+      middlewares.push(created.middlewares);
+    } else {
+      assetLinks = await getAssetLinks(
+        resolve('dist/client/.vite/manifest.json'),
+        'src/entry-client.tsx',
+      );
+      if (generation !== myGen) {
+        throw new Error('SSR middleware was stopped during startup');
+      }
+
+      middlewares.push(
+        staticMiddleware(resolve('dist/client'), {
+          index: false,
+        }) as RequestHandler,
+      );
+    }
 
     middlewares.push(
-      staticMiddleware(resolve('dist/client'), {
-        index: false,
-      }) as RequestHandler,
-    );
-  }
+      route(async (req, res) => {
+        try {
+          const nonce = useCspNonce();
+          // Stands in for the head HTML. It is random, so user text in the
+          // page can't contain it, and only this spot gets filled in.
+          const placeholdersToken = `ssr-placeholders-${randomBytes(16).toString('hex')}`;
+          let render: EntryRenderFn;
 
-  middlewares.push(
-    route(async (req, res) => {
-      try {
-        const nonce = useCspNonce();
-        // Stands in for the head HTML. It is random, so user text in the
-        // page can't contain it, and only this spot gets filled in.
-        const placeholdersToken = `ssr-placeholders-${randomBytes(16).toString('hex')}`;
-        let render: EntryRenderFn;
+          if (dev) {
+            render = (await devServer!.ssrLoadModule(DEV_SERVER_ENTRY)).render;
+          } else {
+            render = (
+              await import(
+                pathToFileURL(resolve('dist/server/entry-server.js')).href
+              )
+            ).render;
+          }
 
-        if (useDevServer) {
-          render = (await vite.ssrLoadModule(DEV_SERVER_ENTRY)).render;
-        } else {
-          render = (
-            await import(
-              pathToFileURL(resolve('dist/server/entry-server.js')).href
-            )
-          ).render;
-        }
-
-        const request = createFetchRequest(req, res);
-        const rendered = await render(request, {
-          useDevServer,
-          getInitialData: getInitialData || (async () => ({})),
-          placeholders: placeholdersToken,
-          nonce,
-          preamble: `
+          const request = createFetchRequest(req, res);
+          const rendered = await render(request, {
+            useDevServer: dev,
+            getInitialData: getInitialData || (async () => ({})),
+            placeholders: placeholdersToken,
+            nonce,
+            preamble: `
             import RefreshRuntime from "/@react-refresh"
             RefreshRuntime.injectIntoGlobalHook(window)
             window.$RefreshReg$ = () => {}
             window.$RefreshSig$ = () => (type) => type
             window.__vite_plugin_react_preamble_installed__ = true
           `,
-          publicUrl: new URL(config.PUBLIC_URL),
-          // The cookie is httpOnly, so a visitor with an invalid one can't get
-          // rid of it unless the page renders. Empty with the fetch-metadata
-          // strategy.
-          csrfToken: generateCsrfToken(req, res, { replaceInvalid: true }),
-          assets: useDevServer
-            ? {
-                scripts: [DEV_CLIENT_ENTRY],
-                modulePreloads: [],
-                styles: await getDevStyles(vite, DEV_SERVER_ENTRY),
-              }
-            : assetLinks.assets,
-          fetch: createSsrFetch(getAppFetch(req.app), request.url),
-        } satisfies SsrRenderOptions);
+            publicUrl: new URL(config.PUBLIC_URL),
+            // The cookie is httpOnly, so a visitor with an invalid one can't get
+            // rid of it unless the page renders. Empty with the fetch-metadata
+            // strategy.
+            csrfToken: generateCsrfToken(req, res, { replaceInvalid: true }),
+            assets: dev
+              ? {
+                  scripts: [DEV_CLIENT_ENTRY],
+                  modulePreloads: [],
+                  styles: await getDevStyles(devServer!, DEV_SERVER_ENTRY),
+                }
+              : assetLinks.assets,
+            fetch: createSsrFetch(getAppFetch(req.app), request.url),
+          } satisfies SsrRenderOptions);
 
-        if (rendered instanceof Response) {
-          await sendResponse(res, rendered);
-          return;
-        }
+          if (rendered instanceof Response) {
+            await sendResponse(res, rendered);
+            return;
+          }
 
-        const context: Record<string, unknown> = Object.assign(
-          {
-            fouc: `
+          const context: Record<string, unknown> = Object.assign(
+            {
+              fouc: `
               <style id="fouc">body { visibility: hidden; opacity: 0.0 }</style>
               <script nonce="${nonce}">
                 setTimeout(() => { document.getElementById('fouc')?.remove(); }, 2000);
               </script>
             `,
-          },
-          rendered.context,
-          assetLinks,
-        );
-        const head = HEAD_PARTS.map((name) => String(context[name] ?? '')).join(
-          '\n',
-        );
-        if (
-          !warnedMissingPlaceholders &&
-          !rendered.html.includes(placeholdersToken)
-        ) {
-          warnedMissingPlaceholders = true;
-          getLogger().warn(
-            'SSR: render() did not render options.placeholders, so the page has no head HTML (CSS, JS). Render {options.placeholders} in <head>. {{ ssr-* }} placeholders written by hand are not filled in.',
+            },
+            rendered.context,
+            assetLinks,
           );
-        }
-        // A function, so `$` in the head HTML is not read as a pattern.
-        const html = `<!DOCTYPE html>\n${rendered.html.replaceAll(
-          placeholdersToken,
-          () => head,
-        )}`;
-        return [rendered.status ?? 200, html, { 'Content-type': 'text/html' }];
-      } catch (error) {
-        /* v8 ignore next -- @preserve */
-        if (
-          error instanceof Response &&
-          error.status >= 300 &&
-          error.status <= 399
-        ) {
-          for (const cookie of error.headers.getSetCookie()) {
-            res.append('Set-Cookie', cookie);
+          const head = HEAD_PARTS.map((name) =>
+            String(context[name] ?? ''),
+          ).join('\n');
+          if (
+            !warnedMissingPlaceholders &&
+            !rendered.html.includes(placeholdersToken)
+          ) {
+            warnedMissingPlaceholders = true;
+            getLogger().warn(
+              'SSR: render() did not render options.placeholders, so the page has no head HTML (CSS, JS). Render {options.placeholders} in <head>. {{ ssr-* }} placeholders written by hand are not filled in.',
+            );
           }
-          const location = error.headers.get('Location');
-          // Express does not take an empty url, so send just the status.
-          return location ? res.redirect(error.status, location) : error.status;
-        }
+          // A function, so `$` in the head HTML is not read as a pattern.
+          const html = `<!DOCTYPE html>\n${rendered.html.replaceAll(
+            placeholdersToken,
+            () => head,
+          )}`;
+          return [
+            rendered.status ?? 200,
+            html,
+            { 'Content-type': 'text/html' },
+          ];
+        } catch (error) {
+          /* v8 ignore next -- @preserve */
+          if (
+            error instanceof Response &&
+            error.status >= 300 &&
+            error.status <= 399
+          ) {
+            for (const cookie of error.headers.getSetCookie()) {
+              res.append('Set-Cookie', cookie);
+            }
+            const location = error.headers.get('Location');
+            // Express does not take an empty url, so send just the status.
+            return location
+              ? res.redirect(error.status, location)
+              : error.status;
+          }
 
-        /* v8 ignore next -- @preserve */
-        if (useDevServer) {
-          vite.ssrFixStacktrace(error as Error);
-        }
+          /* v8 ignore next -- @preserve */
+          if (dev) {
+            devServer!.ssrFixStacktrace(error as Error);
+          }
 
-        /* v8 ignore next -- @preserve */
-        throw error;
+          /* v8 ignore next -- @preserve */
+          throw error;
+        }
+      }) as RequestHandler,
+    );
+
+    return composeMiddleware(middlewares as unknown as Middleware<any, any>[]);
+  }
+
+  function init(): Promise<RequestHandler> {
+    if (handler) {
+      return Promise.resolve(handler);
+    }
+    if (!starting) {
+      const myGen = generation;
+      const promise = buildHandler(myGen).then(
+        (built) => {
+          /* v8 ignore next -- @preserve: stop() during buildHandler rejects before this */
+          if (generation === myGen) {
+            handler = built;
+          }
+          return built;
+        },
+        (error) => {
+          if (starting === promise) {
+            starting = undefined;
+          }
+          throw error;
+        },
+      );
+      starting = promise;
+    }
+    return starting;
+  }
+
+  const middleware: SsrMiddleware = Object.assign(
+    ((req, res, next) => {
+      if (handler) {
+        return handler(req, res, next);
       }
+      init().then(
+        (ready) => ready(req, res, next),
+        (error) => next(error),
+      );
     }) as RequestHandler,
+    {
+      async start() {
+        await init();
+      },
+      async stop() {
+        generation++;
+        const pending = starting;
+        const currentVite = vite;
+        starting = undefined;
+        handler = undefined;
+        vite = undefined;
+        if (pending) {
+          await pending.catch(() => {});
+        }
+        await currentVite?.close();
+      },
+    },
   );
 
-  return composeMiddleware(middlewares as unknown as Middleware<any, any>[]);
+  return middleware;
 }
 
 const DEV_SERVER_ENTRY = '/src/entry-server.tsx';

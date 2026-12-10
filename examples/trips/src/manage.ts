@@ -8,12 +8,11 @@ import {
   sql,
 } from '@devmoods/express-extras';
 
-import { createServer } from './api/index.js';
+import { app } from './api/index.js';
 import { seed } from './api/seed.js';
 import { jobBackend, postgres, redis } from './api/setup.js';
 
-const server = await createServer();
-registerDefaultCommands(server);
+registerDefaultCommands(app);
 // manage jobs failed, jobs retry and jobs delete-failed
 registerJobCommands(jobBackend);
 

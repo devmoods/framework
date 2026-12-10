@@ -44,86 +44,82 @@ export const loginRateLimits: ReturnType<typeof rateLimit>[] = [
   }),
 ];
 
-export async function createServer() {
-  // The only job is to send some emails, so it runs in the same process.
-  const worker = await createJobWorker({
-    backend: jobs.backend,
-    jobs: Object.values(appJobs),
-    queues: jobs.queues,
-  });
+// The only job is to send some emails, so it runs in the same process.
+const worker = await createJobWorker({
+  backend: jobs.backend,
+  jobs: Object.values(appJobs),
+  queues: jobs.queues,
+});
 
-  // They start in this order and stop in the reverse order, so the worker
-  // stops before Redis and Postgres.
-  const app = impress({
-    resources: [
-      resources.postgres(postgres),
-      resources.redis(redis, { connectTimeoutMs: 10_000, stopTimeoutMs: 5000 }),
-      // The worker waits for its jobs, and for Postgres if that does not
-      // answer. A job that is cut off runs again later, so an email can be
-      // sent twice.
-      resources.worker(worker, { stopTimeoutMs: 10_000 }),
-      { name: 'sync', beforeShutdown: () => sync.close() },
-    ],
-    onStart() {
-      // Fail at start, not on the first login or request, when a secret is
-      // missing.
-      auth.assertConfig();
-      assertCsrfConfig();
+// They start in this order and stop in the reverse order, so the worker
+// stops before Redis and Postgres.
+export const app = impress({
+  resources: [
+    resources.postgres(postgres),
+    resources.redis(redis, { connectTimeoutMs: 10_000, stopTimeoutMs: 5000 }),
+    // The worker waits for its jobs, and for Postgres if that does not
+    // answer. A job that is cut off runs again later, so an email can be
+    // sent twice.
+    resources.worker(worker, { stopTimeoutMs: 10_000 }),
+    { name: 'sync', beforeShutdown: () => sync.close() },
+  ],
+  onStart() {
+    // Fail at start, not on the first login or request, when a secret is
+    // missing.
+    auth.assertConfig();
+    assertCsrfConfig();
+  },
+});
+
+app.use(before({ csrf: true, auth }));
+
+const api = createRouter();
+app.use('/api/v1', api);
+
+// The page is the same for everybody (and stored on the device), so the
+// token can not be in it.
+api.get('/csrf', { response: type({ token: 'string' }) }, (req, res) => {
+  try {
+    return { token: generateCsrfToken(req, res) };
+  } catch {
+    // The cookie is not ours, e.g. because CSRF_SECRET is changed. The
+    // client can not remove it, so make a new one.
+    return { token: generateCsrfToken(req, res, { overwrite: true }) };
+  }
+});
+
+api.use('/auth/passwordless/request-token', ...loginRateLimits);
+api.use('/auth', auth.createRouter());
+api.use('/profile', profileRouter);
+api.use('/trips', tripsRouter);
+api.use('/invites', invitesRouter);
+api.use('/sync', auth.protect(), sync.router);
+api.use(notFound());
+
+// The built client. In development, Vite serves it.
+const client = path.resolve('dist/client');
+app.use(
+  staticMiddleware(client, {
+    index: false,
+    setHeaders(res, file) {
+      if (file.startsWith(path.join(client, 'assets'))) {
+        // The names change when the content does
+        res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      } else {
+        res.setHeader('Cache-Control', 'no-cache');
+      }
     },
-  });
+  }),
+);
+// Every other page (GET or HEAD) gets index.html. '/{*splat}' also
+// matches '/'.
+app.get('/{*splat}', async (req, res, next) => {
+  if (!req.accepts('html') || path.extname(req.path) !== '') {
+    return next();
+  }
+  res.setHeader('Cache-Control', 'no-cache');
+  await sendFile(req, res, 'index.html', { root: client });
+});
 
-  app.use(before({ csrf: true, auth }));
-
-  const api = createRouter();
-  app.use('/api/v1', api);
-
-  // The page is the same for everybody (and stored on the device), so the
-  // token can not be in it.
-  api.get('/csrf', { response: type({ token: 'string' }) }, (req, res) => {
-    try {
-      return { token: generateCsrfToken(req, res) };
-    } catch {
-      // The cookie is not ours, e.g. because CSRF_SECRET is changed. The
-      // client can not remove it, so make a new one.
-      return { token: generateCsrfToken(req, res, { overwrite: true }) };
-    }
-  });
-
-  api.use('/auth/passwordless/request-token', ...loginRateLimits);
-  api.use('/auth', auth.createRouter());
-  api.use('/profile', profileRouter);
-  api.use('/trips', tripsRouter);
-  api.use('/invites', invitesRouter);
-  api.use('/sync', auth.protect(), sync.router);
-  api.use(notFound());
-
-  // The built client. In development, Vite serves it.
-  const client = path.resolve('dist/client');
-  app.use(
-    staticMiddleware(client, {
-      index: false,
-      setHeaders(res, file) {
-        if (file.startsWith(path.join(client, 'assets'))) {
-          // The names change when the content does
-          res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
-        } else {
-          res.setHeader('Cache-Control', 'no-cache');
-        }
-      },
-    }),
-  );
-  // Every other page (GET or HEAD) gets index.html. '/{*splat}' also
-  // matches '/'.
-  app.get('/{*splat}', async (req, res, next) => {
-    if (!req.accepts('html') || path.extname(req.path) !== '') {
-      return next();
-    }
-    res.setHeader('Cache-Control', 'no-cache');
-    await sendFile(req, res, 'index.html', { root: client });
-  });
-
-  app.use(notFound());
-  app.use(errorHandler());
-
-  return app;
-}
+app.use(notFound());
+app.use(errorHandler());

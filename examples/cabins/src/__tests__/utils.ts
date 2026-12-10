@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { sql } from '@devmoods/express-extras';
 import { createTestClient } from '@devmoods/express-extras/vitest';
 
-import { createServer } from '../api/index.js';
+import { app } from '../api/index.js';
 import { postgres } from '../api/setup.js';
 import { createUser, type User } from '../api/users.js';
 import { addDays, today } from '../shared/dates.js';
@@ -15,8 +15,6 @@ export const inDays = (days: number) => addDays(today(), days);
  * its own API in the same process when it renders a page.
  */
 export async function createApp() {
-  const app = await createServer();
-
   return {
     /** A new visitor, who may log in. */
     async visit(user?: User) {
