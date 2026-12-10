@@ -544,7 +544,7 @@ export class TrieRouter {
       const prevPath = req.path;
       const prevParams = req.params;
 
-      if (Object.keys(entry.params).length > 0) {
+      if (err == null && Object.keys(entry.params).length > 0) {
         try {
           req.params = { ...prevParams, ...decodeParams(entry.params) };
         } catch (decodeErr) {
@@ -569,11 +569,12 @@ export class TrieRouter {
       }
 
       if (!layer.isMiddleware) {
-        req.route = { path: layer.routePath! };
+        const fullPath = `${reqWithBase[ROUTE_BASE] ?? ''}${layer.routePath!}`;
+        req.route = { path: layer.routePath!, fullPath };
         if (routeChannel.hasSubscribers && !parentStores.has(req)) {
           routeChannel.publish({
             method: req.method.toUpperCase(),
-            route: `${reqWithBase[ROUTE_BASE] ?? ''}${layer.routePath!}`,
+            route: fullPath,
             req,
           } satisfies RouteMatchEvent);
         }

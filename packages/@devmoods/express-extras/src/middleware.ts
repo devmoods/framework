@@ -249,13 +249,7 @@ function isLogFilteredPath(req: Request) {
  * Falls back to `unknown` when no route matched (e.g. 404).
  */
 function getRouteLabel(req: Request): string {
-  const routePath = req.route?.path;
-  if (!routePath) {
-    return 'unknown';
-  }
-  /* c8 ignore next 1 */
-  const pattern = Array.isArray(routePath) ? routePath.join('|') : routePath;
-  return `${req.baseUrl}${pattern}`;
+  return req.route?.fullPath ?? 'unknown';
 }
 
 /**

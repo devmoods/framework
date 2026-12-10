@@ -16,6 +16,7 @@ const SAME_SITE_VALUES = {
   none: 'None',
 } as const;
 
+const COOKIE_NAME_RE = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
 const INVALID_COOKIE_ATTR_RE = /[\r\n;]/;
 
 export function serializeCookie(
@@ -23,11 +24,15 @@ export function serializeCookie(
   value: string,
   options: CookieOptions = {},
 ): string {
-  if (INVALID_COOKIE_ATTR_RE.test(name)) {
+  if (!COOKIE_NAME_RE.test(name)) {
     throw new TypeError(`Invalid cookie name: ${name}`);
   }
   const encode = options.encode ?? encodeURIComponent;
-  let str = `${name}=${encode(value)}`;
+  const encodedValue = encode(value);
+  if (INVALID_COOKIE_ATTR_RE.test(encodedValue)) {
+    throw new TypeError(`Invalid cookie value for ${name}`);
+  }
+  let str = `${name}=${encodedValue}`;
 
   let expires = options.expires;
   if (options.maxAge != null && !Number.isNaN(options.maxAge)) {

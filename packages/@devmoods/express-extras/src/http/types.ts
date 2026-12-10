@@ -28,6 +28,7 @@ export type TrustProxyOption =
 
 export interface RouteInfo {
   path: string;
+  fullPath: string;
 }
 
 export interface Request<

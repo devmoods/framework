@@ -207,6 +207,10 @@ describe('serializeCookie', () => {
       'c=3; Max-Age=1; Path=/; Expires=Tue, 01 Jan 2030 00:00:00 GMT; SameSite=None',
     );
     expect(() => serializeCookie('bad;name', '1')).toThrow(TypeError);
+    expect(() => serializeCookie('bad=name', '1')).toThrow(TypeError);
+    expect(() =>
+      serializeCookie('ok', 'a; HttpOnly', { encode: (v) => v }),
+    ).toThrow(TypeError);
     expect(() => serializeCookie('ok', '1', { domain: 'a.com; evil' })).toThrow(
       TypeError,
     );
@@ -346,6 +350,7 @@ describe('TrieRouter & Response helpers', () => {
       sub.get('/items/:itemId', (req) => ({
         org: (req.params as Record<string, string>).org,
         itemId: req.params.itemId,
+        fullPath: req.route?.fullPath,
       }));
       app.use('/orgs/:org', sub);
 
@@ -522,7 +527,7 @@ describe('TrieRouter & Response helpers', () => {
       // Parameterized mount publishes pattern, not concrete value
       await expect(client.get('/orgs/acme/items/7')).resolves.toMatchResponse(
         200,
-        { org: 'acme', itemId: '7' },
+        { org: 'acme', itemId: '7', fullPath: '/orgs/:org/items/:itemId' },
       );
       expect(
         matchedEvents.some((e) => e.route === '/orgs/:org/items/:itemId'),
@@ -559,6 +564,22 @@ describe('TrieRouter & Response helpers', () => {
       expect(badEncoded.status).toBe(400);
       expect(sawBefore).toHaveBeenCalledOnce();
       expect(badEncoded.jsonData).toMatchObject({ status: 400 });
+
+      // Error middleware on parameterized mount preserves original error on bad %
+      const origErrApp = createRouter();
+      origErrApp.use(() => {
+        throw new Error('original-failure');
+      });
+      origErrApp.use('/:org', (err: Error, _req: any, res: any, _next: any) => {
+        void _next;
+        res.status(502).json({ err: err.message });
+      });
+      const origErrClient = await createTestClient(origErrApp);
+      await expect(origErrClient.get('/%E0%A4%A')).resolves.toMatchResponse(
+        502,
+        { err: 'original-failure' },
+      );
+
       // No-op middleware registration with 0 handlers
       errApp.use('/noop');
     } finally {
