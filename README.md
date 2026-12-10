@@ -2,23 +2,22 @@
 
 > Express evolved: Type-safe routing, elegant transactions, and production-ready patterns for modern Node.js
 
-## Express 5 only
+## Connect-compatible Trie router (no Express dependency)
 
-Needs Express 5.3 or newer. Express 4 is not supported. When you move from Express 4 (see also the [Express migration guide](https://expressjs.com/en/guide/migrating-5.html)):
+`@devmoods/express-extras` ships its own fast, Connect-compatible Trie router built directly on `node:http` (no `express` dependency). Standard `(req, res, next)` Connect middleware (`helmet`, `cookie-parser`, `serve-static`, `body-parser`, `vite.middlewares`) works out of the box.
 
-- Paths have a new syntax. `/:id?` is `{/:id}`, `/:id(\d+)` is gone, and `*` is a named wildcard like `/*path`, whose value is a list (`string[]`). Use `/{*path}` to also match `/`. The types of `createRouter()` routes, the `routes` command and the OpenAPI spec read this syntax only.
-- Params in `route()` handlers are `string | string[]`, like in Express 5. Type them with `route<Body, Query, Response, 'id'>()` (strings) or `route<Body, Query, Response, { path: string[] }>()`.
-- `req.query` can not be set. The validation of `createRouter()` routes, `validateQuery()` and the like still give the handler the parsed values.
-- Express 5 leaves `req.body` `undefined` when no body parser took the request. After `before()` it is `{}`, as it was in Express 4.
-- `res.sendFile()` with a full path does not send files from a folder whose name starts with a dot. Pass the folder as `root`.
-- Mount typed routers with `mount(app, path, router)`. Express 5 has no `app._router.stack`, so the `routes` command and the OpenAPI spec only find routers mounted this way (see [Routes and OpenAPI](#routes-and-openapi)).
+- Path syntax follows Express 5: `/:id` for params, `{/:id}` for optional parts, `/*path` for named wildcards (`string[]`), and `/{*path}` to also match `/`.
+- `impress()` and `createRouter()` both return a callable `TypedRouter`. Mount sub-routers directly with `app.use('/api/v1', api)`—the `routes` command and OpenAPI spec discover them automatically.
+- Route methods (`.get`, `.post`, `.put`, `.patch`, `.delete`, `.all`) allow omitting `{}` when no validation schema is needed.
+- `before()` initializes `req.body` to `{}` when body parsers are enabled.
+- Use the standalone `sendFile(req, res, filePath, options?)` helper (backed by `send`) to stream files.
 
 ## Get ready
 
 _Extremely opinionated_ set of utilities for cranking out production-ready Node.js apps in a timely manner. We assume you are using PostgreSQL as the main database and Redis for data you don't want in Postgres. Background jobs can use [Faktory](https://contribsys.com/faktory/), Redis or PostgreSQL.
 
 - Only works with [ECMAScript Modules (ESM)](https://nodejs.org/api/esm.html)
-- Thin layer on top of [Express](https://expressjs.com) with better support for `async`/`await` and type safety.
+- Connect-compatible Trie router on `node:http` with first-class `async`/`await` and type safety.
 
 ```typescript
 const router = createRouter();
@@ -474,19 +473,17 @@ default 2 seconds). Before, it had none.
 
 ## Routes and OpenAPI
 
-`parseRoutes()`, `toOpenAPISpec()`, `createDocsRouter()` and the `routes` management command list the routes of the routers from `createRouter()`. Mount the top router with `mount(app, path, ...handlers)`, which is `app.use()` that also records the path. Routers inside it can be added with `use()`, as a `TypedRouter` or as `getRouter()`:
+`parseRoutes()`, `toOpenAPISpec()`, `createDocsRouter()` and the `routes` management command list the routes of an app (`impress()`) or any router from `createRouter()`. Mount sub-routers directly with `use()`:
 
 ```typescript
 const api = createRouter();
-mount(app, '/api/v1', api);
+app.use('/api/v1', api);
 
-api.use('/users', usersRouter.getRouter());
+api.use('/users', usersRouter);
 api.use('/docs', createDocsRouter(app, { version: 1 }));
 ```
 
-A router has `get()`, `post()`, `put()`, `patch()` and `delete()`. The OpenAPI spec has the routes with paths under `/api/`. Optional parts of a path, like `{/:id}`, give one OpenAPI path with and one without them. You can also pass a single `TypedRouter` in place of the app; the paths are then relative to it.
-
-**Migration:** the routes were read from `app._router.stack`, which Express 5 does not have. Replace `app.use(path, router.getRouter())` with `mount(app, path, router)`. If `mount()` is never called on the app, the functions above throw. Routers mounted with `app.use(path, router.getRouter())` are not found, even when other routers use `mount()`. Routes added straight on the app (`app.get()`), and routes of plain `express.Router()`s, are no longer listed by the `routes` command, and they leave the OpenAPI spec and the types generated from it. Move API routes with `validateBody()` and the like to a `createRouter()` router to keep them in the spec.
+A router has `get()`, `post()`, `put()`, `patch()`, `delete()` and `all()`. The OpenAPI spec has the routes with paths under `/api/`. Optional parts of a path, like `{/:id}`, give one OpenAPI path with and one without them. You can also pass a single `TypedRouter` in place of the app; the paths are then relative to it.
 
 ## Auth sessions
 

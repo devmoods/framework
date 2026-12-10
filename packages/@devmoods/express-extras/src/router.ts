@@ -316,18 +316,27 @@ export function createRouter(): TypedRouter {
     }
 
     const handler = middleware.pop();
-    const validator = validateStandardSchema(
-      {
-        body: validation.request,
-        query: validation.query,
-        params: validation.params,
-        response: validation.response,
-      },
-      { successStatus: validation.successStatus },
-    );
+    const hasValidation =
+      validation.request != null ||
+      validation.query != null ||
+      validation.params != null ||
+      validation.response != null ||
+      validation.successStatus != null;
+
+    const validator = hasValidation
+      ? validateStandardSchema(
+          {
+            body: validation.request,
+            query: validation.query,
+            params: validation.params,
+            response: validation.response,
+          },
+          { successStatus: validation.successStatus },
+        )
+      : undefined;
 
     trie.addRoute(method === 'all' ? '*' : method, path, [
-      validator,
+      ...(validator ? [validator] : []),
       ...middleware,
       asyncMiddleware(handler as any),
     ]);
@@ -341,7 +350,7 @@ export function createRouter(): TypedRouter {
         // the spec too; the last one wins.
         metadata: Object.assign(
           {},
-          validator.metadata,
+          validator?.metadata,
           ...middleware.map(
             (m) => (m as Partial<ValidateStandardSchemaMiddleware>).metadata,
           ),
