@@ -129,6 +129,8 @@ shutdown (see [Server-side rendering](ssr.md)).
   `{options.placeholders}` in `<head>` instead.
 - Bare `<script>` tags no longer get the CSP nonce. Set
   `nonce={options.nonce}` on them.
+- The server logs a warning when the rendered page has no
+  `options.placeholders`.
 
 ## 0.78.0
 

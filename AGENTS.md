@@ -238,4 +238,6 @@ pnpm --dir packages/@devmoods/express-extras run build
 - The docs for each feature are in `docs/`, one file per topic. Update the
   one for the code you change.
 - Upgrade notes go in `docs/upgrading.md`, under "After <last version>" until
-  the release. Rename the heading to the new version when it is released.
+  the release. Do not link to that heading: it is renamed at the release (see
+  `CONTRIBUTING.md`).
+- The docs follow `main`, not the last release.

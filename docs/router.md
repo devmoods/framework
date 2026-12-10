@@ -113,4 +113,4 @@ one router in place of the app. The paths are then relative to it.
 - Changing `req.url` in a middleware does not match later routes again.
 - Do not set `req.query`.
 
-Moving from Express? See [Upgrading](upgrading.md#after-0820).
+Moving from Express? See "No more `express`" in [Upgrading](upgrading.md).

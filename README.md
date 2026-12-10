@@ -99,6 +99,9 @@ The frontend:
 
 When you upgrade, read [Upgrading](docs/upgrading.md).
 
+The docs follow `main`, and can be ahead of the last release. For the docs of
+your version, open its tag, like `@devmoods/express-extras@0.82.0`.
+
 ## Packages
 
 | Package                                                             | What                                                 |

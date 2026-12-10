@@ -16,6 +16,7 @@ To start before the app listens, and close Vite at shutdown, give it to
 ```typescript
 const app = impress({
   resources: [
+    // ssr is made below, since it needs app.server. This runs at start().
     { name: 'ssr', start: () => ssr.start(), stop: () => ssr.stop() },
   ],
 });
