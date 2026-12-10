@@ -1,3 +1,5 @@
+import * as diagnosticsChannel from 'node:diagnostics_channel';
+
 import { config, define, t, type ConfigFromDefs } from '@devmoods/config';
 import {
   type LoggerAdapter,
@@ -20,6 +22,13 @@ export const sentryConfig = define({
 export type { Sentry };
 
 export interface SentryOptions extends Sentry.NodeOptions {}
+
+export const HTTP_ROUTE_CHANNEL = 'devmoods:http:route';
+
+interface RouteMatchMessage {
+  method: string;
+  route: string;
+}
 
 /* c8 ignore start */
 export async function initSentry(options: SentryOptions = {}) {
@@ -61,6 +70,43 @@ async function getNativeIntegrations() {
   return integrations;
 }
 
+/**
+ * Returns true if an HTTP error should be reported to Sentry: only in
+ * production, and only for non-4xx errors.
+ */
+export function shouldHandleHttpError(error: unknown): boolean {
+  const status = getHttpStatusCode(error);
+
+  return (
+    process.env.NODE_ENV === 'production' &&
+    (status == null || status < 400 || status >= 500)
+  );
+}
+
+/**
+ * Sentry integration that listens for `devmoods:http:route` diagnostics
+ * channel events and updates the active HTTP server span with low-cardinality
+ * route names (`METHOD /route/pattern`).
+ */
+export function devmoodsHttpIntegration() {
+  return {
+    name: 'DevmoodsHttp',
+    setupOnce() {
+      const channel = diagnosticsChannel.channel(HTTP_ROUTE_CHANNEL);
+      channel.subscribe((message) => {
+        const { method, route } = message as RouteMatchMessage;
+        const activeSpan = Sentry.getActiveSpan();
+        if (!activeSpan) {
+          return;
+        }
+        const rootSpan = Sentry.getRootSpan(activeSpan);
+        rootSpan.updateName(`${method} ${route}`);
+        rootSpan.setAttribute('http.route', route);
+      });
+    },
+  };
+}
+
 export async function sentryOptions(
   options: SentryOptions = {},
 ): Promise<SentryOptions> {
@@ -70,19 +116,7 @@ export async function sentryOptions(
     dsn: config.SENTRY_DSN,
     tracesSampleRate: config.SENTRY_TRACES_SAMPLE_RATE,
     profileSessionSampleRate: config.SENTRY_PROFILES_SAMPLE_RATE,
-    integrations: [
-      ...nativeIntegrations,
-      Sentry.expressIntegration({
-        shouldHandleError(error) {
-          const status = getHttpStatusCode(error);
-
-          return (
-            process.env.NODE_ENV === 'production' &&
-            (status == null || status < 400 || status >= 500)
-          );
-        },
-      }),
-    ],
+    integrations: [...nativeIntegrations, devmoodsHttpIntegration()],
     ...options,
     dataCollection: {
       // Sentry sends request and response bodies by default. They hold

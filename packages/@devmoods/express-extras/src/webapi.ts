@@ -1,12 +1,12 @@
 import { Readable } from 'node:stream';
 
 import {
-  type Request as ExpressRequest,
-  type Response as ExpressResponse,
-} from 'express';
+  type Request as HttpRequest,
+  type Response as HttpResponse,
+} from './http/types.js';
 
 export function createFetchHeaders(
-  requestHeaders: ExpressRequest['headers'],
+  requestHeaders: HttpRequest['headers'],
 ): Headers {
   const headers = new Headers();
 
@@ -39,8 +39,8 @@ const HOP_BY_HOP_HEADERS = [
 ];
 
 export function createFetchRequest(
-  req: ExpressRequest,
-  res: ExpressResponse,
+  req: HttpRequest,
+  res: HttpResponse,
 ): Request {
   const host = req.get('host') || 'localhost';
   const origin = `${req.protocol}://${host}`;

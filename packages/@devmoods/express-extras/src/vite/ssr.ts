@@ -18,11 +18,6 @@ import type {
 } from 'vite';
 
 import { config } from '@devmoods/config';
-import express, {
-  type Application,
-  type RequestHandler,
-  type Response as ExpressResponse,
-} from 'express';
 
 import {
   type EntryRenderFn,
@@ -34,9 +29,19 @@ import {
 import { type AppFetch, createAppFetch } from '../appFetch.js';
 import { type Middleware } from '../composeMiddleware.js';
 import { generateCsrfToken } from '../csrf.js';
+import {
+  type Application,
+  type RequestHandler,
+  type Response as HttpResponse,
+} from '../http/types.js';
 import { importOptional } from '../importOptional.js';
 import { getLogger } from '../logger.js';
-import { composeMiddleware, route, useCspNonce } from '../middleware.js';
+import {
+  composeMiddleware,
+  route,
+  staticMiddleware,
+  useCspNonce,
+} from '../middleware.js';
 import { createFetchRequest } from '../webapi.js';
 
 export interface SsrMiddlewareOptions<InitialData = unknown> {
@@ -127,7 +132,11 @@ export async function createSsrMiddleware<InitialData = unknown>({
       'src/entry-client.tsx',
     );
 
-    middlewares.push(express.static(resolve('dist/client'), { index: false }));
+    middlewares.push(
+      staticMiddleware(resolve('dist/client'), {
+        index: false,
+      }) as RequestHandler,
+    );
   }
 
   middlewares.push(
@@ -297,7 +306,7 @@ async function getDevStyles(vite: ViteDevServer, entry: string) {
 /**
  * Sends a `Response` from `render()`, and streams its body.
  */
-async function sendResponse(res: ExpressResponse, response: Response) {
+async function sendResponse(res: HttpResponse, response: Response) {
   res.status(response.status);
   for (const [name, value] of response.headers) {
     if (name !== 'set-cookie') {

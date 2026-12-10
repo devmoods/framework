@@ -3,7 +3,6 @@ import {
   IntegrityError,
   MultipleRowsReturnedError,
 } from '@devmoods/postgres';
-import express from 'express';
 
 import {
   ApiError,
@@ -13,7 +12,8 @@ import {
   mapToProblem,
 } from '../errors.js';
 import { getLogger } from '../logger.js';
-import { route } from '../middleware.js';
+import { jsonParser, route } from '../middleware.js';
+import { createRouter } from '../router.js';
 import { createTestClient } from '../vitest/index.js';
 
 test('makeError()', () => {
@@ -83,7 +83,7 @@ test.each([
 });
 
 test('errorHandler uses ApiError status, not payload status', async () => {
-  const app = express();
+  const app = createRouter();
   app.use(
     route(() => {
       throw makeError(400, 'Bad', { status: 200 });
@@ -113,7 +113,7 @@ test.each([
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
     const logError = vi.spyOn(logger, 'error').mockImplementation(() => {});
 
-    const app = express();
+    const app = createRouter();
     app.use(
       route(() => {
         throw error;
@@ -151,7 +151,7 @@ test.each([
 ])('convertToAPIError', async (error, status, title, detail) => {
   const onError = vi.fn();
 
-  const app = express();
+  const app = createRouter();
 
   app.use(
     route(() => {
@@ -173,7 +173,7 @@ test.each([
 });
 
 test('errorHandler(onError=undefined)', async () => {
-  const app = express();
+  const app = createRouter();
   app.use(
     route(() => {
       throw new Error();
@@ -194,7 +194,7 @@ test('errorHandler(onError=undefined)', async () => {
 
 test('errorHandler delegates to Express when headers are already sent', async () => {
   const onError = vi.fn();
-  const app = express();
+  const app = createRouter();
   app.get('/stream', (_req, res, next) => {
     res.write('partial');
     next(new Error('stream failed'));
@@ -202,7 +202,7 @@ test('errorHandler delegates to Express when headers are already sent', async ()
   app.use(errorHandler({ onError }));
 
   const client = await createTestClient(app);
-  const response = await client.get('/stream');
+  const response = await client.get('/stream', { json: false });
   await expect(response.text()).rejects.toThrow();
   expect(onError).toHaveBeenCalledOnce();
 });
@@ -212,8 +212,8 @@ test('errorHandler converts malformed JSON body-parser errors to 400 and warns i
   const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
   const logError = vi.spyOn(logger, 'error').mockImplementation(() => {});
 
-  const app = express();
-  app.use(express.json());
+  const app = createRouter();
+  app.use(jsonParser());
   app.post('/items', (_req, res) => void res.json({ ok: true }));
   app.use(errorHandler());
 
@@ -243,7 +243,7 @@ test('errorHandler default logger warns on converted 4xx errors and handles non-
   const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
   const logError = vi.spyOn(logger, 'error').mockImplementation(() => {});
 
-  const app = express();
+  const app = createRouter();
   app.get(
     '/missing',
     route(() => {

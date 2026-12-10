@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto';
 
 import { config, overrideConfig } from '@devmoods/config';
-import express, { type Request, type Response } from 'express';
 
+import { type Request, type Response } from '../http/types.js';
 import { before, route } from '../middleware.js';
 import { rateLimit, type RateLimitOptions } from '../rate-limit.js';
 import { createRedis } from '../redis.js';
+import { createRouter } from '../router.js';
 import { createTestClient } from '../vitest/index.js';
 
 const redis = createRedis();
@@ -62,7 +63,7 @@ test('rateLimit()', async () => {
   const middleware = createLimiter({ max: 2, getKey: () => 'test' });
   await middleware.clear('test');
 
-  const app = express();
+  const app = createRouter();
   app.use(before());
   app.use(middleware);
   app.post(

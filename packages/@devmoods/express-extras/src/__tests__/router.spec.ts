@@ -1,5 +1,4 @@
 import { type } from 'arktype';
-import express from 'express';
 
 import { errorHandler } from '../errors.js';
 import { after, before, jsonParser } from '../middleware.js';
@@ -21,7 +20,7 @@ test('router', async () => {
   const subRouter = createRouter();
 
   router.use(jsonParser());
-  router.use('/sub', subRouter.getRouter());
+  router.use('/sub', subRouter);
 
   router.post(
     '/products',
@@ -103,9 +102,9 @@ test('router', async () => {
     return 204;
   });
 
-  const app = express();
+  const app = createRouter();
   app.use(before());
-  app.use(router.getRouter());
+  app.use(router);
   app.use(after());
   app.use(errorHandler());
 
@@ -188,9 +187,9 @@ test('router validates params for every method', async () => {
     id: params.id,
   }));
 
-  const app = express();
+  const app = createRouter();
   app.use(before());
-  app.use(router.getRouter());
+  app.use(router);
   app.use(after());
   app.use(errorHandler());
 
@@ -245,9 +244,9 @@ test('router passes parsed values to the handler', async () => {
     },
   );
 
-  const app = express();
+  const app = createRouter();
   app.use(before());
-  app.use(router.getRouter());
+  app.use(router);
   app.use(after());
   app.use(errorHandler());
 

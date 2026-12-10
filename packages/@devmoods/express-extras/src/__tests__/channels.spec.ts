@@ -3,7 +3,6 @@ import { EventEmitter } from 'node:events';
 import { ValidationError } from '@devmoods/fetch';
 import { type StandardSchemaV1 } from '@standard-schema/spec';
 import { type } from 'arktype';
-import express from 'express';
 
 import {
   createEventStream,
@@ -13,6 +12,7 @@ import {
 } from '../channels.js';
 import { getLogger } from '../logger.js';
 import { createRedis } from '../redis.js';
+import { createRouter } from '../router.js';
 import { delay } from '../utils.js';
 import { createTestClient, type TestClient } from '../vitest/index.js';
 
@@ -36,7 +36,7 @@ test('createEventStream client close', async () => {
     eventStream.publish('test', { type: 'C' }),
   ).rejects.toThrow(ValidationError);
 
-  const app = express();
+  const app = createRouter();
   const { withRequestContext } = await import('../context.js');
   app.use(withRequestContext());
   app.use('/', eventStream.sse({ channels: () => ['test'] }));
@@ -81,7 +81,7 @@ test('createEventStream server close', async () => {
     eventStream.publish('test', { type: 'C' }),
   ).rejects.toThrow(ValidationError);
 
-  const app = express();
+  const app = createRouter();
   app.use(
     '/',
     eventStream.sse({
@@ -135,7 +135,7 @@ test('createEventStream heartbeat', async () => {
     heartbeatInterval: 300,
   });
 
-  const app = express();
+  const app = createRouter();
   const { withRequestContext } = await import('../context.js');
   app.use(withRequestContext());
   app.use('/', eventStream.sse({ channels: () => ['test'] }));

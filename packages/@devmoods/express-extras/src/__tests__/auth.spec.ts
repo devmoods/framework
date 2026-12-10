@@ -1,7 +1,6 @@
 import * as crypto from 'node:crypto';
 
 import { overrideConfig } from '@devmoods/config';
-import express from 'express';
 
 import { createAppFetch } from '../appFetch.js';
 import {
@@ -20,6 +19,7 @@ import { BadRequest, errorHandler } from '../errors.js';
 import { impress } from '../listen.js';
 import { after, before, route } from '../middleware.js';
 import { createRedis } from '../redis.js';
+import { createRouter } from '../router.js';
 import { jsonSchema } from '../validate.js';
 import { createTestClient } from '../vitest/index.js';
 
@@ -605,7 +605,7 @@ test('checkIfPasswordsMatch()', async () => {
 });
 
 test('extractAccessTokenFromRequest()', async () => {
-  const app = express();
+  const app = createRouter();
   app.get(
     '/auth-header',
     route(async (req) => {
@@ -677,7 +677,7 @@ test('extractAccessTokenFromRequest()', async () => {
   await expect(response).toMatchResponse(400);
 
   // Empty access_token cookie returns null
-  const cookieApp = express();
+  const cookieApp = createRouter();
   cookieApp.use(before());
   cookieApp.get(
     '/cookie',
@@ -765,7 +765,7 @@ test('logout clears access_token cookie with HttpOnly and UTC epoch expiry', asy
   });
   const { token } = await auth.createSession(user);
 
-  const app = express();
+  const app = createRouter();
   app.use(before({ auth }));
   app.use('/auth', auth.createRouter());
   app.use(after());
@@ -1034,7 +1034,7 @@ test('a request made in the process for a logged-in request does not check the t
   });
   const { token } = await auth.createSession(user);
 
-  const app = express();
+  const app = createRouter();
   app.use(before({ auth }));
   app.get(
     '/me',

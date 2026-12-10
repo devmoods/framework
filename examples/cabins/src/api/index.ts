@@ -5,11 +5,9 @@ import {
   createDocsRouter,
   errorHandler,
   notFound,
-  route,
   generateCsrfToken,
   createRouter,
   impress,
-  mount,
   resources,
   sql,
 } from '@devmoods/express-extras';
@@ -80,8 +78,7 @@ export async function createServer(enableVite: boolean = true) {
     },
   });
 
-  mount(
-    app,
+  app.use(
     '/webhooks/stripe',
     before({ json: false }),
     createStripeWebhookRouter({
@@ -94,8 +91,7 @@ export async function createServer(enableVite: boolean = true) {
   app.use(before({ csrf: true, auth }));
 
   // Cabins are added and changed here.
-  mount(
-    app,
+  app.use(
     '/superadmin',
     auth.protect((u) => u.isSuperuser),
     admin({
@@ -108,9 +104,7 @@ export async function createServer(enableVite: boolean = true) {
   );
 
   const api = createRouter();
-  // mount() and not app.use(), so the routes command and the OpenAPI spec
-  // find the routes.
-  mount(app, '/api/v1', api);
+  app.use('/api/v1', api);
 
   api.use('/auth/login', authIpLimit, loginLimit);
   for (const path of [
@@ -121,11 +115,11 @@ export async function createServer(enableVite: boolean = true) {
     api.use(path, authIpLimit, authEmailLimit);
   }
   api.use('/auth', auth.createRouter());
-  api.use('/users', usersRouter.getRouter());
+  api.use('/users', usersRouter);
   api.use('/docs', createDocsRouter(app, { version: 1 }));
-  api.use('/cabins', cabinsRouter.getRouter());
-  api.use('/bookings', bookingsRouter.getRouter());
-  api.use('/membership', membershipRouter.getRouter());
+  api.use('/cabins', cabinsRouter);
+  api.use('/bookings', bookingsRouter);
+  api.use('/membership', membershipRouter);
 
   api.get(
     '/updates/:slug',
@@ -144,41 +138,32 @@ export async function createServer(enableVite: boolean = true) {
   // Otherwise the page for unknown URLs would answer.
   api.use(notFound());
 
-  app.get(
-    '/csrf',
-    route((req, res) => {
-      return { token: generateCsrfToken(req, res) };
-    }),
-  );
+  app.get('/csrf', (req, res) => {
+    return { token: generateCsrfToken(req, res) };
+  });
 
-  app.get(
-    '/robots.txt',
-    route(() => [
+  app.get('/robots.txt', () => [
+    200,
+    `User-agent: *\nDisallow: /bookings\nDisallow: /auth\nSitemap: ${config.PUBLIC_URL}/sitemap.xml\n`,
+    { 'Content-Type': 'text/plain' },
+  ]);
+
+  app.get('/sitemap.xml', async () => {
+    const cabins = await postgres.all<{ slug: string }>(sql`
+      SELECT slug FROM cabins WHERE is_published ORDER BY slug
+    `);
+    const urls = [
+      '/',
+      '/cabins',
+      '/membership',
+      ...cabins.map(({ slug }) => `/cabins/${encodeURIComponent(slug)}`),
+    ].map((path) => `<url><loc>${config.PUBLIC_URL}${path}</loc></url>`);
+    return [
       200,
-      `User-agent: *\nDisallow: /bookings\nDisallow: /auth\nSitemap: ${config.PUBLIC_URL}/sitemap.xml\n`,
-      { 'Content-Type': 'text/plain' },
-    ]),
-  );
-
-  app.get(
-    '/sitemap.xml',
-    route(async () => {
-      const cabins = await postgres.all<{ slug: string }>(sql`
-        SELECT slug FROM cabins WHERE is_published ORDER BY slug
-      `);
-      const urls = [
-        '/',
-        '/cabins',
-        '/membership',
-        ...cabins.map(({ slug }) => `/cabins/${encodeURIComponent(slug)}`),
-      ].map((path) => `<url><loc>${config.PUBLIC_URL}${path}</loc></url>`);
-      return [
-        200,
-        `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.join('')}</urlset>`,
-        { 'Content-Type': 'application/xml' },
-      ];
-    }),
-  );
+      `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.join('')}</urlset>`,
+      { 'Content-Type': 'application/xml' },
+    ];
+  });
 
   if (enableVite) {
     const ssr = await createSsrMiddleware({

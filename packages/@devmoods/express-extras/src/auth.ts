@@ -1,12 +1,6 @@
 import * as crypto from 'node:crypto';
 
 import { config } from '@devmoods/config';
-import {
-  type RequestHandler,
-  type Response,
-  type Request,
-  type Router,
-} from 'express';
 import { decodeJwt } from 'jose';
 
 import { prefersHtml } from './auth/contentNegotiation.js';
@@ -39,8 +33,13 @@ import {
   useRequestContext,
 } from './context.js';
 import { Forbidden, Unauthorized } from './errors.js';
+import {
+  type Request,
+  type RequestHandler,
+  type Response,
+} from './http/types.js';
 import { getLogger } from './logger.js';
-import { createRouter } from './router.js';
+import { createRouter, type TypedRouter } from './router.js';
 import { jsonSchema } from './validate.js';
 
 const logger = getLogger('auth');
@@ -53,7 +52,7 @@ export * from './auth/google.js';
 export * from './auth/tokenStorage.js';
 
 export interface CreateAuth<UserModel extends AnyUser> {
-  createRouter: () => Router;
+  createRouter: () => TypedRouter;
   useCurrentUser: () => UserModel | undefined;
   middleware: (options?: AuthMiddlewareOptions<UserModel>) => RequestHandler;
   before: () => RequestHandler;
@@ -756,7 +755,7 @@ export function createAuth<UserModel extends AnyUser>({
     /* v8 ignore start -- @preserve */
     before: () => middleware(false),
     /* v8 ignore end -- @preserve */
-    createRouter: () => createAuthRouter().getRouter(),
+    createRouter: () => createAuthRouter(),
     useCurrentUser,
     middleware,
     createTemporaryToken,

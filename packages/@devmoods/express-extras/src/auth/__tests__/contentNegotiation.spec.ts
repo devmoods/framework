@@ -1,5 +1,7 @@
-import express, { type Request } from 'express';
+import { type IncomingMessage } from 'node:http';
 
+import { enhanceRequest } from '../../http/request.js';
+import { createRouter } from '../../router.js';
 import { prefersHtml } from '../contentNegotiation.js';
 
 test.each([
@@ -10,9 +12,13 @@ test.each([
   ['application/json, text/html;q=0.5', false],
   ['text/html, application/json;q=0.5', true],
 ] as const)('prefersHtml(%s)', (accept, expected) => {
-  const req = Object.assign(Object.create(express.request) as Request, {
-    headers: accept == null ? {} : { accept },
-  });
+  const req = enhanceRequest(
+    {
+      headers: accept == null ? {} : { accept },
+    } as IncomingMessage,
+    createRouter(),
+    () => false,
+  );
 
   expect(prefersHtml(req)).toBe(expected);
 });

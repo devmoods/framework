@@ -3,12 +3,13 @@ import { type AddressInfo } from 'node:net';
 
 import {
   createPostgres,
+  createRouter,
   errorHandler,
   type EventStreamBackend,
+  jsonParser,
   Unauthorized,
 } from '@devmoods/express-extras';
 import { type } from 'arktype';
-import express from 'express';
 import { inject } from 'vitest';
 
 import { createSyncEngine, type SyncEngineOptions } from '../server.js';
@@ -62,9 +63,9 @@ export function createTestEngine(
 
 /** Serves the engine at `/sync` on a random port. */
 export async function serve(engine: ReturnType<typeof createTestEngine>) {
-  const app = express();
-  app.use(express.json());
-  app.use('/sync', engine.router.getRouter());
+  const app = createRouter();
+  app.use(jsonParser());
+  app.use('/sync', engine.router);
   app.use(errorHandler());
   const server: Server = createServer(app);
   await new Promise<void>((resolve) => server.listen(0, resolve));

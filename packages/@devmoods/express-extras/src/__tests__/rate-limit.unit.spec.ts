@@ -1,6 +1,6 @@
 import { config, overrideConfig } from '@devmoods/config';
-import { type Request, type Response } from 'express';
 
+import { type Request, type Response } from '../http/types.js';
 import { rateLimit, type RateLimitOptions } from '../rate-limit.js';
 import { type RedisClient } from '../redis.js';
 

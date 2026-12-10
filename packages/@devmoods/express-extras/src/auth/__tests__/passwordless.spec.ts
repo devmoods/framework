@@ -1,13 +1,13 @@
 import { randomUUID } from 'node:crypto';
 
 import { DoesNotExistError } from '@devmoods/postgres';
-import express from 'express';
 
 import { createAuth, RedisTokenStorage } from '../../auth.js';
 import { errorHandler } from '../../errors.js';
 import { createExpressServer } from '../../listen.js';
 import { after, before } from '../../middleware.js';
 import { createRedis } from '../../redis.js';
+import { createRouter } from '../../router.js';
 import { createTestClient } from '../../vitest/index.js';
 import { PasswordlessAuthProvider } from '../passwordless.js';
 
@@ -75,7 +75,7 @@ test.each(['application/json', 'text/html', '*/*'])(
       name: 'Test',
     });
 
-    const app = express();
+    const app = createRouter();
     const server = createExpressServer(app);
     app.use(before({ csrf: false }));
     app.use('/auth', auth.createRouter());
@@ -197,7 +197,7 @@ test('auth/passwordless rejects incomplete login payloads', async () => {
     filterUser: (user) => user,
   });
 
-  const app = express();
+  const app = createRouter();
   const server = createExpressServer(app);
   app.use(before({ csrf: false }));
   app.use('/auth', auth.createRouter());
@@ -251,7 +251,7 @@ test('auth/passwordless concurrent logins with the same credential succeed once'
     filterUser: (user) => user,
   });
 
-  const app = express();
+  const app = createRouter();
   const server = createExpressServer(app);
   app.use(before({ csrf: false }));
   app.use('/auth', auth.createRouter());
@@ -321,7 +321,7 @@ test.each(['token', 'otp'] as const)(
       filterUser: (user) => user,
     });
 
-    const app = express();
+    const app = createRouter();
     const server = createExpressServer(app);
     app.use(before({ csrf: false }));
     app.use('/auth', auth.createRouter());
@@ -398,7 +398,7 @@ test('auth/passwordless rejects anonymous tokens and missing users as 401, propa
     filterUser: (user) => user,
   });
 
-  const app = express();
+  const app = createRouter();
   app.use(before({ csrf: false }));
   app.use('/auth', auth.createRouter());
   app.use(after());

@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
 import { overrideConfig } from '@devmoods/config';
-import express from 'express';
 
 import {
   createAuth,
@@ -12,6 +11,7 @@ import { errorHandler } from '../../errors.js';
 import { createExpressServer } from '../../listen.js';
 import { after, before } from '../../middleware.js';
 import { createRedis } from '../../redis.js';
+import { createRouter } from '../../router.js';
 import { createTestClient } from '../../vitest/index.js';
 import * as googleClient from '../google-client.js';
 
@@ -74,7 +74,7 @@ test.each(acceptTypes)('auth/google', async (accept) => {
     filterUser: (user) => user,
   });
 
-  const app = express();
+  const app = createRouter();
   const server = createExpressServer(app);
   app.use(before({ csrf: false }));
   app.use('/auth', auth.createRouter());
@@ -296,7 +296,7 @@ test('auth/google validates hosted domain when configured', async () => {
     filterUser: (user) => user,
   });
 
-  const app = express();
+  const app = createRouter();
   const server = createExpressServer(app);
   app.use(before({ csrf: false }));
   app.use('/auth', auth.createRouter());
@@ -370,7 +370,7 @@ test('auth/google defaults missing name to empty string', async () => {
     filterUser: (user) => user,
   });
 
-  const app = express();
+  const app = createRouter();
   const server = createExpressServer(app);
   app.use(before({ csrf: false }));
   app.use('/auth', auth.createRouter());

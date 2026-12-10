@@ -1,5 +1,3 @@
-import express from 'express';
-
 import {
   ANONYMOUS_SESSION_KEY,
   requestContext,
@@ -9,10 +7,11 @@ import {
   useRequestId,
   withRequestContext,
 } from '../context.js';
+import { createRouter } from '../router.js';
 import { createTestClient } from '../vitest/testClient.js';
 
 test('withRequestContext preserves an incoming request ID', async () => {
-  const app = express();
+  const app = createRouter();
   app.use(withRequestContext());
   app.get('/', (_req, res) => res.json({ requestId: useRequestId() }));
 

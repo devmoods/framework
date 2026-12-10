@@ -1,13 +1,18 @@
+import { type IncomingMessage, type ServerResponse } from 'node:http';
+
 import { type StandardSchemaV1 } from '@standard-schema/spec';
+
+import { TrieRouter } from './http/trie.js';
 import {
-  Router,
   type Application,
+  type MiddlewareHandler,
   type NextFunction,
+  type ParsedQs,
   type Request,
   type RequestHandler,
   type Response,
-} from 'express';
-
+  type TrustProxyOption,
+} from './http/types.js';
 import { asyncMiddleware } from './middleware.js';
 import {
   validateStandardSchema,
@@ -24,7 +29,8 @@ type ResponseWrapper<TResponseBody> =
   | TResponseBody[]
   | HttpResponseCode
   | [HttpResponseCode, TResponseBody]
-  | [HttpResponseCode, TResponseBody, ResponseHeaders];
+  | [HttpResponseCode, TResponseBody, ResponseHeaders]
+  | void;
 
 type Prettify<T> = {
   [K in keyof T]: T[K];
@@ -76,8 +82,7 @@ type TakeName<
   : [Name, Rest];
 
 // The params after each : (or * for wildcards) in the path. A name is
-// "quoted" or read with TakeName. Express throws on a : or * with no name,
-// so it gives no param here.
+// "quoted" or read with TakeName.
 type ExtractNames<
   Path extends string,
   Marker extends ':' | '*',
@@ -155,7 +160,7 @@ export type TypedRequestHandler<
       : unknown,
     RequestQuery extends StandardSchemaV1<any>
       ? StandardSchemaV1.InferOutput<RequestQuery>
-      : Record<string, string | string[]>
+      : ParsedQs
   >,
   res: Response<
     ResponseBodySchema extends StandardSchemaV1<any>
@@ -177,9 +182,7 @@ export type TypedRequestHandler<
       >
     >;
 
-type AnyRequestHandler = RequestHandler<any, any, any, any, any>;
-
-export type RouteMethod = 'get' | 'post' | 'put' | 'patch' | 'delete';
+export type RouteMethod = 'get' | 'post' | 'put' | 'patch' | 'delete' | 'all';
 
 /**
  * A route of a typed router, with the full path from where the router is
@@ -198,9 +201,8 @@ type RegistryEntry =
   | { type: 'mount'; path: string; registry: Registry };
 
 // The routes and mounted typed routers of a typed router, in the order they
-// were added. Kept on both the TypedRouter and its Express router, so
-// use('/path', x.getRouter()) also finds the routes of x. Symbol.for(), so
-// it also works when the app has more than one copy of this package.
+// were added. Symbol.for(), so it also works when the app has more than one
+// copy of this package.
 const registryKey = Symbol.for('@devmoods/express-extras/routes');
 
 const getRegistry = (value: unknown): Registry | undefined =>
@@ -217,24 +219,14 @@ const toMountEntries = (path: string, handlers: unknown[]): RegistryEntry[] =>
     return registry ? [{ type: 'mount' as const, path, registry }] : [];
   });
 
-// A TypedRouter (an object) is mounted with its Express router.
-const toExpressHandler = (handler: unknown) =>
-  typeof handler === 'object' && getRegistry(handler)
-    ? (handler as TypedRouter).router
-    : handler;
+function isValidationSpec(
+  value: unknown,
+): value is ValidationSpec<any, any, any, any> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
 
-export class TypedRouter {
-  router = Router();
-
-  readonly [registryKey]: Registry = [];
-
-  constructor() {
-    Object.defineProperty(this.router, registryKey, {
-      value: this[registryKey],
-    });
-  }
-
-  get<
+interface RouteMethodHandler {
+  <
     Path extends string,
     RequestBodySchema extends StandardSchemaV1<any> | undefined = undefined,
     ResponseBodySchema extends StandardSchemaV1<any> | undefined = undefined,
@@ -249,7 +241,7 @@ export class TypedRouter {
       RequestParamsSchema
     >,
     ...middleware: [
-      ...RequestHandler[],
+      ...MiddlewareHandler[],
       TypedRequestHandler<
         ExtractParams<Path>,
         ResponseBodySchema,
@@ -258,139 +250,71 @@ export class TypedRouter {
         RequestParamsSchema
       >,
     ]
-  ) {
-    return this.#handle('get', path, validation, ...(middleware as any));
-  }
+  ): TypedRouter;
 
-  post<
-    Path extends string,
-    RequestBodySchema extends StandardSchemaV1<any> | undefined = undefined,
-    ResponseBodySchema extends StandardSchemaV1<any> | undefined = undefined,
-    RequestQuerySchema extends StandardSchemaV1<any> | undefined = undefined,
-    RequestParamsSchema extends StandardSchemaV1<any> | undefined = undefined,
-  >(
+  <Path extends string>(
     path: Path,
-    validation: ValidationSpec<
-      RequestBodySchema,
-      ResponseBodySchema,
-      RequestQuerySchema,
-      RequestParamsSchema
-    >,
     ...middleware: [
-      ...RequestHandler[],
+      ...MiddlewareHandler[],
       TypedRequestHandler<
         ExtractParams<Path>,
-        ResponseBodySchema,
-        RequestBodySchema,
-        RequestQuerySchema,
-        RequestParamsSchema
+        undefined,
+        undefined,
+        undefined,
+        undefined
       >,
     ]
-  ) {
-    return this.#handle('post', path, validation, ...(middleware as any));
-  }
+  ): TypedRouter;
+}
 
-  put<
-    Path extends string,
-    RequestBodySchema extends StandardSchemaV1<any> | undefined = undefined,
-    ResponseBodySchema extends StandardSchemaV1<any> | undefined = undefined,
-    RequestQuerySchema extends StandardSchemaV1<any> | undefined = undefined,
-    RequestParamsSchema extends StandardSchemaV1<any> | undefined = undefined,
-  >(
-    path: Path,
-    validation: ValidationSpec<
-      RequestBodySchema,
-      ResponseBodySchema,
-      RequestQuerySchema,
-      RequestParamsSchema
-    >,
-    ...middleware: [
-      ...RequestHandler[],
-      TypedRequestHandler<
-        ExtractParams<Path>,
-        ResponseBodySchema,
-        RequestBodySchema,
-        RequestQuerySchema,
-        RequestParamsSchema
-      >,
-    ]
-  ) {
-    return this.#handle('put', path, validation, ...(middleware as any));
-  }
+export interface TypedRouter extends Application {
+  readonly [registryKey]: Registry;
+  get: RouteMethodHandler;
+  post: RouteMethodHandler;
+  put: RouteMethodHandler;
+  patch: RouteMethodHandler;
+  delete: RouteMethodHandler;
+  all: RouteMethodHandler;
+  use(...middleware: RequestHandler[]): this;
+  use(path: string, ...middleware: RequestHandler[]): this;
+  use(...middleware: Array<RequestHandler | TypedRouter>): this;
+  use(path: string, ...middleware: Array<RequestHandler | TypedRouter>): this;
+  use(...middleware: Array<MiddlewareHandler | TypedRouter>): this;
+  use(
+    path: string,
+    ...middleware: Array<MiddlewareHandler | TypedRouter>
+  ): this;
+  readonly trustProxy: TrustProxyOption;
+  setTrustProxy(option: TrustProxyOption): this;
+}
 
-  patch<
-    Path extends string,
-    RequestBodySchema extends StandardSchemaV1<any> | undefined = undefined,
-    ResponseBodySchema extends StandardSchemaV1<any> | undefined = undefined,
-    RequestQuerySchema extends StandardSchemaV1<any> | undefined = undefined,
-    RequestParamsSchema extends StandardSchemaV1<any> | undefined = undefined,
-  >(
-    path: Path,
-    validation: ValidationSpec<
-      RequestBodySchema,
-      ResponseBodySchema,
-      RequestQuerySchema,
-      RequestParamsSchema
-    >,
-    ...middleware: [
-      ...RequestHandler[],
-      TypedRequestHandler<
-        ExtractParams<Path>,
-        ResponseBodySchema,
-        RequestBodySchema,
-        RequestQuerySchema,
-        RequestParamsSchema
-      >,
-    ]
-  ) {
-    return this.#handle('patch', path, validation, ...(middleware as any));
-  }
+export function createRouter(): TypedRouter {
+  const trie = new TrieRouter();
+  const registry: Registry = [];
 
-  delete<
-    Path extends string,
-    RequestBodySchema extends StandardSchemaV1<any> | undefined = undefined,
-    ResponseBodySchema extends StandardSchemaV1<any> | undefined = undefined,
-    RequestQuerySchema extends StandardSchemaV1<any> | undefined = undefined,
-    RequestParamsSchema extends StandardSchemaV1<any> | undefined = undefined,
-  >(
-    path: Path,
-    validation: ValidationSpec<
-      RequestBodySchema,
-      ResponseBodySchema,
-      RequestQuerySchema,
-      RequestParamsSchema
-    >,
-    ...middleware: [
-      ...RequestHandler[],
-      TypedRequestHandler<
-        ExtractParams<Path>,
-        ResponseBodySchema,
-        RequestBodySchema,
-        RequestQuerySchema,
-        RequestParamsSchema
-      >,
-    ]
+  const router = function routerHandler(
+    req: IncomingMessage,
+    res: ServerResponse,
+    next?: NextFunction,
   ) {
-    return this.#handle('delete', path, validation, ...(middleware as any));
-  }
+    trie.handle(req, res, router, next);
+  } as TypedRouter;
 
-  #handle<
-    Path extends string,
-    RequestBodySchema extends StandardSchemaV1<any> | undefined = undefined,
-    ResponseBodySchema extends StandardSchemaV1<any> | undefined = undefined,
-    RequestQuerySchema extends StandardSchemaV1<any> | undefined = undefined,
-    RequestParamsSchema extends StandardSchemaV1<any> | undefined = undefined,
-  >(
-    method: RouteMethod,
-    path: Path,
-    validation: ValidationSpec<
-      RequestBodySchema,
-      ResponseBodySchema,
-      RequestQuerySchema,
-      RequestParamsSchema
-    >,
-    ...middleware: RequestHandler[]
-  ): this {
+  Object.defineProperty(router, registryKey, {
+    value: registry,
+  });
+
+  const handle = (method: RouteMethod, path: string, args: unknown[]) => {
+    let validation: ValidationSpec<any, any, any, any> = {};
+    let middleware: MiddlewareHandler[];
+
+    if (isValidationSpec(args[0])) {
+      validation = args[0];
+      middleware = args.slice(1) as MiddlewareHandler[];
+    } else {
+      middleware = args as MiddlewareHandler[];
+    }
+
     const handler = middleware.pop();
     const validator = validateStandardSchema(
       {
@@ -401,13 +325,14 @@ export class TypedRouter {
       },
       { successStatus: validation.successStatus },
     );
-    this.router[method](
-      path,
+
+    trie.addRoute(method === 'all' ? '*' : method, path, [
       validator,
       ...middleware,
       asyncMiddleware(handler as any),
-    );
-    this[registryKey].push({
+    ]);
+
+    registry.push({
       type: 'route',
       route: {
         method,
@@ -424,31 +349,47 @@ export class TypedRouter {
       },
     });
 
-    return this;
-  }
+    return router;
+  };
 
-  use(...middleware: Array<RequestHandler | TypedRouter>): this;
-  use(path: string, ...middleware: Array<RequestHandler | TypedRouter>): this;
-  // Handlers with other params or query, like the ones from route().
-  use(...middleware: Array<AnyRequestHandler | TypedRouter>): this;
-  use(
-    path: string,
-    ...middleware: Array<AnyRequestHandler | TypedRouter>
-  ): this;
-  use(...args: unknown[]): this {
+  router.get = ((path: string, ...args: unknown[]) =>
+    handle('get', path, args)) as RouteMethodHandler;
+
+  router.post = ((path: string, ...args: unknown[]) =>
+    handle('post', path, args)) as RouteMethodHandler;
+
+  router.put = ((path: string, ...args: unknown[]) =>
+    handle('put', path, args)) as RouteMethodHandler;
+
+  router.patch = ((path: string, ...args: unknown[]) =>
+    handle('patch', path, args)) as RouteMethodHandler;
+
+  router.delete = ((path: string, ...args: unknown[]) =>
+    handle('delete', path, args)) as RouteMethodHandler;
+
+  router.all = ((path: string, ...args: unknown[]) =>
+    handle('all', path, args)) as RouteMethodHandler;
+
+  router.use = (...args: unknown[]) => {
     const [path, handlers] =
       typeof args[0] === 'string' ? [args[0], args.slice(1)] : ['', args];
-    this[registryKey].push(...toMountEntries(path, handlers));
-    this.router.use(
-      ...((path ? [path] : []) as []),
-      ...(handlers.map(toExpressHandler) as RequestHandler[]),
-    );
-    return this;
-  }
+    registry.push(...toMountEntries(path, handlers));
+    trie.addMiddleware(path, handlers as MiddlewareHandler[]);
+    return router;
+  };
 
-  getRouter() {
-    return this.router;
-  }
+  Object.defineProperty(router, 'trustProxy', {
+    get: () => trie.trustProxy,
+    enumerable: true,
+    configurable: true,
+  });
+
+  router.setTrustProxy = (option: TrustProxyOption) => {
+    trie.setTrustProxy(option);
+    return router;
+  };
+
+  return router;
 }
 
 function collectRoutes(
@@ -469,43 +410,15 @@ function collectRoutes(
 }
 
 /**
- * Same as app.use(path, ...handlers), but it also tells parseRoutes(),
- * toOpenAPISpec(), createDocsRouter() and the routes management command
- * where the typed routers are. Express does not keep the path of a
- * mounted router, so it can not be found from the app afterwards.
+ * The routes of a typed router (and any typed routers mounted on it via `.use()`).
  */
-export function mount(
-  app: Application,
-  path: string,
-  ...handlers: [
-    ...Array<AnyRequestHandler | TypedRouter>,
-    AnyRequestHandler | TypedRouter,
-  ]
-) {
-  let registry = getRegistry(app);
-  if (!registry) {
-    registry = [];
-    Object.defineProperty(app, registryKey, { value: registry });
-  }
-  registry.push(...toMountEntries(path, handlers));
-  app.use(path, ...(handlers.map(toExpressHandler) as RequestHandler[]));
-  return app;
-}
-
-/**
- * The routes of the typed routers mounted on the app with mount(), or of
- * one typed router (paths are then relative to it).
- */
-export function getRoutes(source: Application | TypedRouter) {
+export function getRoutes(source: TypedRouter) {
   const registry = getRegistry(source);
+  /* v8 ignore next 3 -- @preserve */
   if (!registry) {
     throw new Error(
-      'No routers are mounted on this app with mount(). Use mount(app, path, router) instead of app.use(path, router.getRouter()), so the routes can be found.',
+      'Expected a router created with createRouter() or impress().',
     );
   }
   return collectRoutes(registry, '', new Set());
-}
-
-export function createRouter() {
-  return new TypedRouter();
 }

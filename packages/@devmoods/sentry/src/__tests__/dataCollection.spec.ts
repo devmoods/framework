@@ -1,8 +1,8 @@
 import { once } from 'node:events';
+import * as http from 'node:http';
 import { type AddressInfo } from 'node:net';
 
 import * as Sentry from '@sentry/node';
-import express from 'express';
 
 import { sentryOptions } from '../index.js';
 
@@ -29,12 +29,15 @@ Sentry.init(
 afterAll(() => Sentry.close());
 
 test('request bodies are not sent to Sentry', async () => {
-  const app = express();
-  app.use(express.json());
-  app.post('/login', (_req, res) => {
-    res.json({});
+  const server = http.createServer((req, res) => {
+    const chunks: Buffer[] = [];
+    req.on('data', (chunk: Buffer) => chunks.push(chunk));
+    req.on('end', () => {
+      res.setHeader('Content-Type', 'application/json');
+      res.end('{}');
+    });
   });
-  const server = app.listen(0);
+  server.listen(0);
   await once(server, 'listening');
   const { port } = server.address() as AddressInfo;
 

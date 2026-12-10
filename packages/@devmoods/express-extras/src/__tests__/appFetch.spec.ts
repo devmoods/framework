@@ -1,7 +1,5 @@
 import { type ServerResponse } from 'node:http';
 
-import express from 'express';
-
 import { createAppFetch } from '../appFetch.js';
 import {
   isSubrequest,
@@ -11,11 +9,12 @@ import {
 } from '../context.js';
 import { getLogger } from '../logger.js';
 import { before, route, useCspNonce } from '../middleware.js';
+import { createRouter } from '../router.js';
 
 const URL = 'http://localhost/';
 
 test('sends the request to the app, and gives its response', async () => {
-  const app = express();
+  const app = createRouter();
   app.use(before());
   app.post(
     '/echo',
@@ -60,7 +59,7 @@ test('sends the request to the app, and gives its response', async () => {
 });
 
 test('takes a Request', async () => {
-  const app = express();
+  const app = createRouter();
   app.put('/', (req, res) => void res.send(req.method));
 
   const response = await createAppFetch(app)(
@@ -71,7 +70,7 @@ test('takes a Request', async () => {
 });
 
 test('keeps headers given to writeHead(), and writes of any type', async () => {
-  const app = express();
+  const app = createRouter();
   app.get('/', (req, res) => {
     res.writeHead(200, { 'X-Head': '1', 'Set-Cookie': ['c=1', 'd=2'] });
     res.write('a');
@@ -89,14 +88,14 @@ test('keeps headers given to writeHead(), and writes of any type', async () => {
 });
 
 test('gives no body for HEAD and 204, once the app is done', async () => {
-  const app = express();
+  const app = createRouter();
   const closed: string[] = [];
   app.use((req, res, next) => {
     res.once('close', () => closed.push(req.method));
     next();
   });
   app.get('/', (req, res) => void res.send('body'));
-  app.delete('/', (req, res) => void res.sendStatus(204));
+  app.delete('/', (req, res) => void res.status(204).end());
   const fetch = createAppFetch(app);
 
   const head = await fetch(URL, { method: 'HEAD' });
@@ -110,7 +109,7 @@ test('gives no body for HEAD and 204, once the app is done', async () => {
 });
 
 test('the app is done with the response when the body ends', async () => {
-  const app = express();
+  const app = createRouter();
   let closed = false;
   app.get('/', (req, res) => {
     res.once('close', () => (closed = true));
@@ -125,7 +124,7 @@ test('the app is done with the response when the body ends', async () => {
 });
 
 test('a write after the end is an error for the app, as on a server', async () => {
-  const app = express();
+  const app = createRouter();
   const errors: Error[] = [];
   app.get('/', (req, res) => {
     res.on('error', (error) => errors.push(error));
@@ -143,7 +142,7 @@ test('a write after the end is an error for the app, as on a server', async () =
 });
 
 test('streams the body, and waits for the reader', async () => {
-  const app = express();
+  const app = createRouter();
   let response: ServerResponse | undefined;
   const drained = Promise.withResolvers<void>();
   app.get('/', (req, res) => {
@@ -170,7 +169,7 @@ test('streams the body, and waits for the reader', async () => {
 });
 
 test('closes the response when the reader cancels the body', async () => {
-  const app = express();
+  const app = createRouter();
   const closed = Promise.withResolvers<boolean>();
   app.get('/', (req, res) => {
     res.once('close', () => closed.resolve(res.writableFinished));
@@ -184,7 +183,7 @@ test('closes the response when the reader cancels the body', async () => {
 });
 
 test('fails when the app closes the response before the end', async () => {
-  const app = express();
+  const app = createRouter();
   app.get('/before', (req, res) => void res.destroy());
   app.get('/after', (req, res) => {
     res.write('start');
@@ -222,7 +221,7 @@ test('keeps the response when the app throws after it', async () => {
 });
 
 test('an aborted signal stops the request', async () => {
-  const app = express();
+  const app = createRouter();
   const started = Promise.withResolvers<void>();
   const closed = Promise.withResolvers<void>();
   app.get('/', (req, res) => {
@@ -251,7 +250,7 @@ test('an aborted signal stops the request', async () => {
 
 test('the app logs the response before the reader gets the end', async () => {
   const info = vi.spyOn(getLogger('http'), 'info');
-  const app = express();
+  const app = createRouter();
   app.use(before());
   app.get('/', (req, res) => void res.send('ok'));
 
@@ -266,8 +265,8 @@ test('the app logs the response before the reader gets the end', async () => {
 
 describe('a request made while handling another', () => {
   const createApp = () => {
-    const app = express();
-    app.set('trust proxy', true);
+    const app = createRouter();
+    app.setTrustProxy(true);
     app.use(before());
     app.get(
       '/inner',

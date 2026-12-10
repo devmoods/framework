@@ -1,13 +1,12 @@
-import express from 'express';
-
 import { cookieConsent } from '../cookie-consent.js';
 import { before } from '../middleware.js';
+import { createRouter } from '../router.js';
 import { createTestClient } from '../vitest/index.js';
 
 test('cookieConsent', async () => {
   const onConsent = vi.fn();
 
-  const app = express();
+  const app = createRouter();
   app.use(before());
   app.use(cookieConsent({ onConsent }));
 

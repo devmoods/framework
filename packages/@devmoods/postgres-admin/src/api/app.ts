@@ -398,5 +398,5 @@ export function createAdminRouter({
       .replace(/{{ title }}/g, title);
   });
 
-  return router.getRouter();
+  return router;
 }

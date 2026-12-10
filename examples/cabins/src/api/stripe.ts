@@ -1,6 +1,10 @@
 import { config } from '@devmoods/config';
-import { BadRequest, createRouter, getLogger } from '@devmoods/express-extras';
-import express from 'express';
+import {
+  BadRequest,
+  createRouter,
+  getLogger,
+  rawParser,
+} from '@devmoods/express-extras';
 import Stripe from 'stripe';
 
 const logger = getLogger();
@@ -40,7 +44,7 @@ export function createStripeWebhookRouter({
     '/',
     {},
     // The signature is for the exact bytes, so do not parse the body.
-    express.raw({ type: 'application/json' }),
+    rawParser({ type: 'application/json' }),
     async (req) => {
       const signature = req.headers['stripe-signature'];
       if (typeof signature !== 'string') {
@@ -70,5 +74,5 @@ export function createStripeWebhookRouter({
     },
   );
 
-  return router.getRouter();
+  return router;
 }

@@ -25,6 +25,9 @@ export {
 export * from './email.js';
 export * from './errors.js';
 export * from './faktory.js';
+export * from './http/sendFile.js';
+export { routeChannel, type RouteMatchEvent } from './http/trie.js';
+export * from './http/types.js';
 export * from './listen.js';
 export * from './logger.js';
 export * from './manage.js';

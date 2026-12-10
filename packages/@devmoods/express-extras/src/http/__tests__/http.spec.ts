@@ -1,0 +1,524 @@
+import * as fs from 'node:fs/promises';
+import { type IncomingMessage } from 'node:http';
+import * as os from 'node:os';
+import * as path from 'node:path';
+
+import { rawParser } from '../../middleware.js';
+import { createRouter } from '../../router.js';
+import { createTestClient } from '../../vitest/index.js';
+import { negotiateAccept } from '../request.js';
+import { serializeCookie } from '../response.js';
+import { sendFile } from '../sendFile.js';
+import { routeChannel, TrieRouter, type RouteMatchEvent } from '../trie.js';
+import {
+  compileTrustProxy,
+  DEFAULT_TRUST_PROXY,
+  resolveClientIp,
+  resolveHost,
+  resolveProtocol,
+} from '../trustProxy.js';
+
+describe('trustProxy', () => {
+  test('compileTrustProxy supports booleans, numbers, functions, presets, IPs, and CIDRs', () => {
+    expect(compileTrustProxy(false)('127.0.0.1', 0)).toBe(false);
+    expect(compileTrustProxy(true)('1.2.3.4', 0)).toBe(true);
+    expect(compileTrustProxy(2)('1.2.3.4', 1)).toBe(true);
+    expect(compileTrustProxy(2)('1.2.3.4', 2)).toBe(false);
+    expect(compileTrustProxy((ip) => ip === '9.9.9.9')('9.9.9.9', 0)).toBe(
+      true,
+    );
+    expect(compileTrustProxy('')('127.0.0.1', 0)).toBe(false);
+    expect(compileTrustProxy([])('127.0.0.1', 0)).toBe(false);
+
+    const preset = compileTrustProxy(`${DEFAULT_TRUST_PROXY}, linklocal`);
+    expect(preset('127.0.0.1', 0)).toBe(true);
+    expect(preset('::ffff:127.0.0.1', 0)).toBe(true);
+    expect(preset('::1', 0)).toBe(true);
+    expect(preset('10.0.0.5', 0)).toBe(true);
+    expect(preset('172.16.1.2', 0)).toBe(true);
+    expect(preset('192.168.1.1', 0)).toBe(true);
+    expect(preset('169.254.1.1', 0)).toBe(true);
+    expect(preset('fe80::1', 0)).toBe(true);
+    expect(preset('fc00::1', 0)).toBe(true);
+    expect(preset('203.0.113.5', 0)).toBe(false);
+    expect(preset('not-an-ip', 0)).toBe(false);
+    expect(preset('::ffff:not-an-ip', 0)).toBe(false);
+    expect(preset('   ', 0)).toBe(false);
+
+    const custom = compileTrustProxy(['203.0.113.10', '198.51.100.0/24']);
+    expect(custom('203.0.113.10', 0)).toBe(true);
+    expect(custom('198.51.100.42', 0)).toBe(true);
+    expect(custom('198.51.101.1', 0)).toBe(false);
+
+    expect(() => compileTrustProxy('bad-ip')).toThrow(TypeError);
+    expect(() => compileTrustProxy('bad-ip/24')).toThrow(TypeError);
+    expect(() => compileTrustProxy('10.0.0.0/abc')).toThrow(TypeError);
+  });
+
+  test('resolveClientIp, resolveProtocol, and resolveHost', () => {
+    const trust = compileTrustProxy(DEFAULT_TRUST_PROXY);
+    const noSocket = { headers: {} } as IncomingMessage;
+    expect(resolveClientIp(noSocket, trust)).toBeUndefined();
+    expect(resolveProtocol(noSocket, trust)).toBe('http');
+    expect(resolveHost(noSocket, trust)).toBe('');
+
+    const untrustedReq = {
+      socket: { remoteAddress: '203.0.113.5', encrypted: true },
+      headers: {
+        'x-forwarded-for': '198.51.100.1',
+        'x-forwarded-proto': 'http',
+        'x-forwarded-host': 'evil.example',
+        host: 'app.example',
+      },
+    } as unknown as IncomingMessage;
+    expect(resolveClientIp(untrustedReq, trust)).toBe('203.0.113.5');
+    expect(resolveProtocol(untrustedReq, trust)).toBe('https');
+    expect(resolveHost(untrustedReq, trust)).toBe('app.example');
+
+    const trustedReq = {
+      socket: { remoteAddress: '127.0.0.1' },
+      headers: {
+        'x-forwarded-for': ['198.51.100.1', '10.0.0.2'],
+        'x-forwarded-proto': ['https, http'],
+        'x-forwarded-host': ['proxy.example, internal.local'],
+        host: 'localhost',
+      },
+    } as unknown as IncomingMessage;
+    expect(resolveClientIp(trustedReq, trust)).toBe('198.51.100.1');
+    expect(resolveProtocol(trustedReq, trust)).toBe('https');
+    expect(resolveHost(trustedReq, trust)).toBe('proxy.example');
+
+    // All hops trusted -> returns leftmost address
+    const allTrusted = {
+      socket: { remoteAddress: '127.0.0.1' },
+      headers: {
+        'x-forwarded-for': '10.0.0.1, 10.0.0.2',
+        'x-forwarded-proto': '   ',
+        'x-forwarded-host': '   ',
+        host: 'fallback.local',
+      },
+    } as unknown as IncomingMessage;
+    expect(resolveClientIp(allTrusted, trust)).toBe('10.0.0.1');
+    expect(resolveProtocol(allTrusted, trust)).toBe('http');
+    expect(resolveHost(allTrusted, trust)).toBe('fallback.local');
+
+    // Empty X-Forwarded-For falls back to remoteAddress; missing x-forwarded-host
+    const noXff = {
+      socket: { remoteAddress: '127.0.0.1' },
+      headers: {
+        'x-forwarded-proto': 'https',
+        host: 'direct.local',
+      },
+    } as unknown as IncomingMessage;
+    expect(resolveClientIp(noXff, trust)).toBe('127.0.0.1');
+    expect(resolveProtocol(noXff, trust)).toBe('https');
+    expect(resolveHost(noXff, trust)).toBe('direct.local');
+
+    const singleHost = {
+      socket: { remoteAddress: '127.0.0.1' },
+      headers: { 'x-forwarded-host': 'single.example' },
+    } as unknown as IncomingMessage;
+    expect(resolveHost(singleHost, trust)).toBe('single.example');
+    expect(resolveProtocol(singleHost, trust)).toBe('http');
+  });
+});
+
+describe('negotiateAccept', () => {
+  test('handles missing header, empty candidates, wildcards, q-values, and invalid specs', () => {
+    expect(negotiateAccept(undefined, [])).toBe(false);
+    expect(negotiateAccept(undefined, ['html', 'json'])).toBe('html');
+    expect(negotiateAccept('', 'json')).toBe('json');
+    expect(negotiateAccept('invalid', ['html'])).toBe(false);
+    expect(negotiateAccept('text/html', ['badcandidate'])).toBe(false);
+    expect(negotiateAccept('text/html;q=0', ['html'])).toBe(false);
+    expect(
+      negotiateAccept('text/html;level=1;q=0.9, text/html;q=0.5', ['html']),
+    ).toBe('html');
+    expect(
+      negotiateAccept('text/html;q=invalid, application/json;q=0.8', [
+        'html',
+        'json',
+      ]),
+    ).toBe('json');
+    expect(
+      negotiateAccept(
+        'text/*;q=0.5, text/html;;q=0.9, , ;bad, text/plain;foo;q=0.2',
+        ['text', 'html'],
+      ),
+    ).toBe('html');
+    expect(negotiateAccept('text/html;q=0.4, text/html;q=0.8', ['html'])).toBe(
+      'html',
+    );
+    expect(
+      negotiateAccept('application/json, text/html', ['html', 'json']),
+    ).toBe('json');
+    expect(
+      negotiateAccept('*/*;q=0.1, application/*;q=0.5', ['html', 'json']),
+    ).toBe('json');
+  });
+});
+
+describe('serializeCookie', () => {
+  test('serializes all standard cookie attributes', () => {
+    const expires = new Date('2030-01-01T00:00:00.000Z');
+    expect(
+      serializeCookie('sid', 'a b', {
+        maxAge: 60_000,
+        domain: 'example.com',
+        path: '/app',
+        httpOnly: true,
+        secure: true,
+        partitioned: true,
+        priority: 'high',
+        sameSite: true,
+      }),
+    ).toContain(
+      'sid=a%20b; Max-Age=60; Domain=example.com; Path=/app; Expires=',
+    );
+    expect(
+      serializeCookie('a', '1', {
+        expires,
+        priority: 'low',
+        sameSite: 'lax',
+      }),
+    ).toBe(
+      'a=1; Path=/; Expires=Tue, 01 Jan 2030 00:00:00 GMT; Priority=Low; SameSite=Lax',
+    );
+    expect(
+      serializeCookie('b', '2', {
+        priority: 'medium',
+        sameSite: 'strict',
+        path: '',
+      }),
+    ).toBe('b=2; Priority=Medium; SameSite=Strict');
+    expect(
+      serializeCookie('c', '3', {
+        sameSite: 'none',
+        maxAge: 1000,
+        expires,
+      }),
+    ).toBe(
+      'c=3; Max-Age=1; Path=/; Expires=Tue, 01 Jan 2030 00:00:00 GMT; SameSite=None',
+    );
+  });
+});
+
+describe('TrieRouter & Response helpers', () => {
+  test('supports omitting {}, sibling param names, partial-segment params, wildcards, and HEAD', async () => {
+    const app = createRouter();
+    const matchedEvents: RouteMatchEvent[] = [];
+    const onRoute = (msg: unknown) => {
+      matchedEvents.push(msg as RouteMatchEvent);
+    };
+    routeChannel.subscribe(onRoute);
+
+    try {
+      app.get('/users/:id', (req) => ({ kind: 'user', id: req.params.id }));
+      app.get('/users/:userId/posts', (req) => ({
+        kind: 'posts',
+        userId: req.params.userId,
+      }));
+      app.get('/files/:file.:ext', (req) => ({
+        file: req.params.file,
+        ext: req.params.ext,
+      }));
+      app.get('/files/:file.:ext/info', (req) => ({
+        info: `${req.params.file}.${req.params.ext}`,
+      }));
+      app.get('/assets/*path', (req) => ({ path: req.params.path }));
+      app.post('/assets/*path', (req) => ({ posted: req.params.path }));
+      app.use('/dup{/:x}', (_req, _res, next) => next());
+      app.get('/dup/:x', () => ({ dup: true }));
+      app.get('/after-end', (_req, res, next) => {
+        res.end('done');
+        next(new Error('late'));
+      });
+      app.get('/empty', (_req, res) => {
+        res.status(204).send(null);
+      });
+      app.get('/not-modified', (_req, res) => {
+        res.status(304).send(null);
+      });
+      app.get('/empty-200', (_req, res) => {
+        res.send(undefined);
+      });
+      app.get('/empty-200-cl', (_req, res) => {
+        res.setHeader('Content-Length', 0);
+        res.send(undefined);
+      });
+      app.get('/buf', (_req, res) => {
+        res.send(Buffer.from('hello'));
+      });
+      app.get('/buf-ct', (_req, res) => {
+        res.setHeader('Content-Type', 'application/pdf');
+        res.send(Buffer.from('pdf'));
+      });
+      app.get('/json-ct', (_req, res) => {
+        res.setHeader('Content-Type', 'application/problem+json');
+        res.json({ ok: true });
+      });
+      app.get('/text-charset', (_req, res) => {
+        res.setHeader('Content-Type', 'text/plain; charset=iso-8859-1');
+        res.send('hi');
+      });
+      app.get('/redir', (_req, res) => {
+        res.redirect(301, '/dest?a=1 2');
+      });
+      app.get('/redir-302', (_req, res) => {
+        res.redirect('/simple');
+      });
+      app.get('/headers', (req, res) => {
+        res.append('X-Test', 'a');
+        res.append('X-Test', ['b', 'c']);
+        res.append('X-Test', 'd');
+        res.append('X-Pair', '1');
+        res.append('X-Pair', '2');
+        req.headers['x-multi'] = ['v1', 'v2'];
+        return {
+          ref: req.get('referrer'),
+          x: req.get('x-custom'),
+          multi: req.get('x-multi'),
+        };
+      });
+      app.get(
+        '/double-next',
+        (_req, _res, next) => {
+          next();
+          next();
+        },
+        () => ({ ok: true }),
+      );
+      app.get('/sync-throw', () => {
+        throw new Error('sync');
+      });
+      app.use('/sync-err', () => {
+        throw new Error('mw-sync');
+      });
+      app.use('/sync-err', (err: Error, _req: any, res: any, _next: any) => {
+        void _next;
+        res.status(502).json({ caught: err.message });
+      });
+      app.use('/async-err', async () => {
+        throw new Error('mw-async');
+      });
+      app.use('/async-err', (err: Error, _req: any, res: any, _next: any) => {
+        void _next;
+        res.status(502).json({ caught: err.message });
+      });
+      app.use('/skip-err', (_err: Error, _req: any, _res: any, next: any) => {
+        next();
+      });
+      app.get('/skip-err', () => ({ ok: 'skipped' }));
+      app.get('/text-plain', (_req, res) => {
+        res.setHeader('Content-Type', 'text/plain');
+        res.send('plain');
+      });
+      app.post(
+        '/raw',
+        rawParser({ type: 'application/octet-stream' }),
+        (req) => {
+          return { len: (req.body as Buffer).length };
+        },
+      );
+      app.get('/throw-400', () => {
+        const err = new Error('bad') as Error & { status: number };
+        err.status = 400;
+        throw err;
+      });
+      app.get('/throw-500', () => {
+        throw new Error('boom');
+      });
+      // No-op middleware registration with 0 handlers
+      app.use('/noop');
+
+      const client = await createTestClient(app);
+
+      await expect(client.get('/users/42')).resolves.toMatchResponse(200, {
+        kind: 'user',
+        id: '42',
+      });
+      await expect(client.get('/users/42/posts')).resolves.toMatchResponse(
+        200,
+        {
+          kind: 'posts',
+          userId: '42',
+        },
+      );
+      await expect(client.get('/files/report.pdf')).resolves.toMatchResponse(
+        200,
+        {
+          file: 'report',
+          ext: 'pdf',
+        },
+      );
+      await expect(
+        client.get('/files/report.pdf/info'),
+      ).resolves.toMatchResponse(200, {
+        info: 'report.pdf',
+      });
+      await expect(client.get('/assets/a/b/c.js')).resolves.toMatchResponse(
+        200,
+        {
+          path: ['a', 'b', 'c.js'],
+        },
+      );
+      await expect(client.post('/assets/x/y')).resolves.toMatchResponse(200, {
+        posted: ['x', 'y'],
+      });
+      await expect(client.get('/dup/1')).resolves.toMatchResponse(200, {
+        dup: true,
+      });
+      const noDot = await client.get('/files/nodot');
+      expect(noDot.status).toBe(404);
+      const afterEnd = await client.get('/after-end', { json: false });
+      expect(await afterEnd.text()).toBe('done');
+
+      // HEAD falls back to GET and omits body
+      const headBuf = await client.fetch('/buf', {
+        method: 'HEAD',
+        json: false,
+      });
+      expect(headBuf.status).toBe(200);
+      expect(await headBuf.text()).toBe('');
+
+      const getBuf = await client.get('/buf', { json: false });
+      expect(await getBuf.text()).toBe('hello');
+
+      const headJson = await client.fetch('/users/42', {
+        method: 'HEAD',
+        json: false,
+      });
+      expect(headJson.status).toBe(200);
+
+      const headRedir = await client.fetch('/redir', {
+        method: 'HEAD',
+        json: false,
+      });
+      expect(headRedir.status).toBe(301);
+      expect(headRedir.headers.get('location')).toBe('/dest?a=1%202');
+
+      const empty = await client.get('/empty');
+      expect(empty.status).toBe(204);
+      const notModified = await client.get('/not-modified');
+      expect(notModified.status).toBe(304);
+      const empty200 = await client.get('/empty-200');
+      expect(empty200.status).toBe(200);
+      const empty200Cl = await client.get('/empty-200-cl');
+      expect(empty200Cl.status).toBe(200);
+      const bufCt = await client.get('/buf-ct', { json: false });
+      expect(bufCt.headers.get('content-type')).toBe('application/pdf');
+      const jsonCt = await client.get('/json-ct');
+      expect(jsonCt.headers.get('content-type')).toBe(
+        'application/problem+json',
+      );
+      const textCharset = await client.get('/text-charset', { json: false });
+      expect(textCharset.headers.get('content-type')).toBe(
+        'text/plain; charset=iso-8859-1',
+      );
+      const redir302 = await client.get('/redir-302', { json: false });
+      expect(redir302.status).toBe(302);
+      expect(redir302.headers.get('location')).toBe('/simple');
+
+      const hdrs = await client.get('/headers', {
+        headers: { referer: 'https://ref.example', 'x-custom': 'val' },
+      });
+      expect(hdrs.headers.get('x-test')).toBe('a, b, c, d');
+      expect(hdrs.headers.get('x-pair')).toBe('1, 2');
+      expect(hdrs.jsonData).toEqual({
+        ref: 'https://ref.example',
+        x: 'val',
+        multi: 'v1, v2',
+      });
+
+      await expect(client.get('/double-next')).resolves.toMatchResponse(200, {
+        ok: true,
+      });
+      await expect(client.get('/sync-err')).resolves.toMatchResponse(502, {
+        caught: 'mw-sync',
+      });
+      await expect(client.get('/async-err')).resolves.toMatchResponse(502, {
+        caught: 'mw-async',
+      });
+      await expect(client.get('/skip-err')).resolves.toMatchResponse(200, {
+        ok: 'skipped',
+      });
+      const textPlainHead = await client.fetch('/text-plain', {
+        method: 'HEAD',
+        json: false,
+      });
+      expect(textPlainHead.headers.get('content-type')).toBe(
+        'text/plain; charset=utf-8',
+      );
+      expect(app.trustProxy).toBe(false);
+      const trailingSlash = await client.get('/users/42/');
+      expect(trailingSlash.jsonData).toEqual({ kind: 'user', id: '42' });
+      const rootSlashes = await client.get('///');
+      expect(rootSlashes.status).toBe(404);
+
+      const rawTrie = new TrieRouter();
+      rawTrie.addRoute('GET', '/empty', []);
+      expect(() => rawTrie.addRoute('GET', '/bad', [null as any])).toThrow(
+        TypeError,
+      );
+
+      const rawRes = await client.post('/raw', {
+        body: Buffer.from('abc'),
+        headers: { 'content-type': 'application/octet-stream' },
+      });
+      expect(rawRes.jsonData).toEqual({ len: 3 });
+
+      // Invalid percent-encoding yields 400
+      const badUri = await client.get('/users/%E0%A4%A');
+      expect(badUri.status).toBe(400);
+
+      // Built-in fallback error & 404 responses
+      const err400 = await client.get('/throw-400');
+      expect(err400.status).toBe(400);
+      const err500 = await client.get('/throw-500');
+      expect(err500.status).toBe(500);
+      await expect(
+        client.fetch('/throw-500', {
+          method: 'HEAD',
+          json: false,
+        }),
+      ).rejects.toMatchObject({ response: { status: 500 } });
+      await expect(
+        client.fetch('/missing', {
+          method: 'HEAD',
+          json: false,
+        }),
+      ).rejects.toMatchObject({ response: { status: 404 } });
+
+      expect(matchedEvents.some((e) => e.route === '/users/:id')).toBe(true);
+      expect(
+        matchedEvents.some((e) => e.route === '/users/:userId/posts'),
+      ).toBe(true);
+    } finally {
+      routeChannel.unsubscribe(onRoute);
+    }
+  });
+});
+
+describe('sendFile', () => {
+  test('streams an existing file and rejects for missing files', async () => {
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'sendfile-test-'));
+    try {
+      await fs.writeFile(path.join(tmpDir, 'hello.txt'), 'hello world');
+
+      const app = createRouter();
+      app.get('/file/:name', async (req, res) => {
+        await sendFile(req, res, req.params.name, { root: tmpDir });
+      });
+
+      const client = await createTestClient(app);
+      const ok = await client.get('/file/hello.txt', { json: false });
+      expect(ok.status).toBe(200);
+      expect(await ok.text()).toBe('hello world');
+
+      const missing = await client.get('/file/nope.txt');
+      expect(missing.status).toBe(404);
+    } finally {
+      await fs.rm(tmpDir, { recursive: true, force: true });
+    }
+  });
+});
