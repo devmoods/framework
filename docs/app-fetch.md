@@ -14,6 +14,7 @@ request, and the auth middleware does not check the token again.
 
 ## Tests
 
-`createTestClient(app)` uses it too, so tests need no port. Pass a `Server`
+`await createTestClient(app)` from `@devmoods/express-extras/vitest` uses it
+too, so tests need no port. Pass a `Server`
 (`createServer(app)`) to test over HTTP, for example for something that needs a
 real socket or a port in `response.url`.
