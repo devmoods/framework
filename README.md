@@ -180,7 +180,7 @@ const sendEmail = jobs.job(async function sendEmail(address: string) {
 });
 
 // In a worker process, import the same job definitions and use their backend.
-const worker = await createJobWorker({
+const worker = createJobWorker({
   backend: jobs.backend,
   queues: jobs.queues,
   jobs: [sendEmail],
@@ -189,6 +189,12 @@ await worker.start();
 await sendEmail.delay('person@example.com');
 // On shutdown: await worker.stop(); await redis.close();
 ```
+
+**Migration:** `createJobWorker()` and `JobBackend.createWorker()` now return
+the worker, not a promise. Remove `await` before `createJobWorker(...)`
+(`@typescript-eslint/await-thenable` flags it). A custom `JobBackend` must
+return the worker from `createWorker()` too. The Faktory worker adds its
+`SIGTERM` and `SIGINT` listeners in `start()`, not when it is created.
 
 All backends support queue, priority, schedule (`at`), and retry options. Set
 them on the job definition, or for one job in `delay()`, where they replace the

@@ -657,7 +657,7 @@ test('stop() lets running Postgres jobs finish, and start() waits for that', asy
     finished();
   });
   await task.delay();
-  const worker = await createJobWorker({
+  const worker = createJobWorker({
     backend,
     queues: [queue],
     jobs: [task],

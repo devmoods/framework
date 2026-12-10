@@ -100,7 +100,7 @@ test('faktory worker', { timeout: 15_000 }, async () => {
     resolve(jobId);
   });
 
-  const worker = await createFaktoryWorker({
+  const worker = createFaktoryWorker({
     queues: [queue],
     jobs: [ping],
     jobContext: { foo: 'bar' },
@@ -132,7 +132,7 @@ test('faktory worker', { timeout: 15_000 }, async () => {
 test('faktory worker records how runs end, as the server retries them', async () => {
   const distribution = vi.spyOn(metrics, 'distribution');
   const use = vi.fn();
-  const worker = await createFaktoryWorker({
+  const worker = createFaktoryWorker({
     queues: ['test'],
     jobs: [],
     faktory: () =>
@@ -213,7 +213,7 @@ test('faktory worker work error', async () => {
   const fn = vi.fn();
   const ping = jobs.job(fn);
 
-  const worker = await createFaktoryWorker({
+  const worker = createFaktoryWorker({
     queues: ['test'],
     jobs: [ping],
     faktory: () =>
@@ -365,7 +365,7 @@ test('generic worker API accepts a Faktory backend', async () => {
   const backend = new FaktoryJobBackend({
     faktory: () => ({ register: vi.fn(), stop }) as unknown as FaktoryControl,
   });
-  const worker = await createJobWorker({ backend, queues: [], jobs: [] });
+  const worker = createJobWorker({ backend, queues: [], jobs: [] });
   await worker.stop();
   expect(stop).toHaveBeenCalledOnce();
 });
@@ -396,14 +396,14 @@ test('createJobs handles undefined queue option, missing queue, and circular arg
   await expect(task.delay(circular)).rejects.toBe(enqueueError);
 });
 
-test('createFaktoryWorker ignores null jobs, cleans up signals on stop, and registers middleware once', async () => {
+test('createFaktoryWorker ignores null jobs, adds signal listeners on start and removes them on stop, and registers middleware once', async () => {
   const sigtermBefore = process.listenerCount('SIGTERM');
   const sigintBefore = process.listenerCount('SIGINT');
   const use = vi.fn();
   const work = vi.fn().mockResolvedValue(undefined);
   const stop = vi.fn().mockResolvedValue(undefined);
 
-  const worker = await createFaktoryWorker({
+  const worker = createFaktoryWorker({
     queues: ['test'],
     jobs: [null, undefined],
     faktory: () =>
@@ -415,12 +415,16 @@ test('createFaktoryWorker ignores null jobs, cleans up signals on stop, and regi
       }) as unknown as FaktoryControl,
   });
 
-  expect(process.listenerCount('SIGTERM')).toBe(sigtermBefore + 1);
-  expect(process.listenerCount('SIGINT')).toBe(sigintBefore + 1);
+  // Creating the worker adds no listeners, only start() does.
+  expect(process.listenerCount('SIGTERM')).toBe(sigtermBefore);
+  expect(process.listenerCount('SIGINT')).toBe(sigintBefore);
 
   await worker.start();
   await worker.start();
   expect(use).toHaveBeenCalledTimes(1);
+  // A second start() does not add them twice.
+  expect(process.listenerCount('SIGTERM')).toBe(sigtermBefore + 1);
+  expect(process.listenerCount('SIGINT')).toBe(sigintBefore + 1);
 
   await worker.stop();
   expect(process.listenerCount('SIGTERM')).toBe(sigtermBefore);

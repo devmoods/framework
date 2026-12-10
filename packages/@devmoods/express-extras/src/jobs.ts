@@ -94,7 +94,7 @@ export interface JobBackend {
    * `key` waits or runs.
    */
   enqueue(job: JobSubmission): Promise<void | boolean>;
-  createWorker(options: JobWorkerOptions<any>): Promise<JobWorker> | JobWorker;
+  createWorker(options: JobWorkerOptions<any>): JobWorker;
   /** Closes what the backend keeps open to add jobs, if anything. */
   close?(): Promise<void>;
   /** Jobs that used up their retries, the last to fail first. */
@@ -330,6 +330,6 @@ export type Job = ReturnType<ReturnType<typeof createJobs>['job']>;
 export function createJobWorker<GlobalContext>({
   backend = new FaktoryJobBackend(),
   ...options
-}: JobWorkerOptions<GlobalContext>) {
+}: JobWorkerOptions<GlobalContext>): JobWorker {
   return backend.createWorker(options);
 }

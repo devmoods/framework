@@ -45,7 +45,7 @@ export const loginRateLimits: ReturnType<typeof rateLimit>[] = [
 ];
 
 // The only job is to send some emails, so it runs in the same process.
-const worker = await createJobWorker({
+const worker = createJobWorker({
   backend: jobs.backend,
   jobs: Object.values(appJobs),
   queues: jobs.queues,
