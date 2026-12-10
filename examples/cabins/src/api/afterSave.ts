@@ -10,10 +10,11 @@ const TIMEOUT_MS = 3000;
  * Redis or Faktory is down, the user should still hear that it was saved, and
  * soon. An error would only make them try again, and then the cabin is taken.
  *
- * Call it after `postgres.transaction()` has returned. `postgres.onCommit()`
- * also runs after the commit, but it has no time limit, and a hook that fails
- * makes `postgres.transaction()` throw a `CommitHookError`, so the request
- * fails. Inside a transaction, use `postgres.onCommit(() => afterSave(...))`.
+ * Call it when no transaction is open, after `postgres.transaction()` has
+ * returned. `postgres.onCommit()` also runs after the commit, but it has no
+ * time limit, and a hook that fails makes `postgres.transaction()` throw a
+ * `CommitHookError`, so the request fails. Inside a transaction (also in
+ * `withTransaction()`), use `postgres.onCommit(() => afterSave(...))`.
  */
 export async function afterSave(...tasks: (() => Promise<unknown>)[]) {
   const results = await Promise.allSettled(
