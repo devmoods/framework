@@ -28,12 +28,12 @@ setGlobalLoggerContext(() => ({
 ## Request logs
 
 `before()` logs two lines per request: `http request` when it starts, and
-`http response` with the status and duration. The `http response` line has the
-full `path`, without the query string, also when a mounted router sends the
-response. It is always logged, also when a middleware in `before()` fails, and
-when the client goes away before the response is done. Then it has
-`aborted: true`, no `status` if no headers were sent, and no
-`http_request_duration_seconds` metric is recorded.
+`http response` with the status and duration. Both have the full `path`,
+without the query string, also when `before()` or the router that sends the
+response is mounted. The `http response` line is always logged, also when a
+middleware in `before()` fails, and when the client goes away before the
+response is done. Then it has `aborted: true`, no `status` if no headers were
+sent, and no `http_request_duration_seconds` metric is recorded.
 
 - `logRequestStart: false` logs the `http request` line at `debug` level, so you
   get one line per request.

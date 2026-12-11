@@ -761,3 +761,30 @@ test('before() logs the full path when a mounted router ends the response', asyn
   ]);
   info.mockRestore();
 });
+
+test('before() logs the full path in both lines when it is mounted', async () => {
+  const info = vi.spyOn(getLogger('http'), 'info');
+
+  const router = createRouter();
+  router.post('/', (req, res) => {
+    res.status(204).end();
+  });
+  const app = createRouter();
+  app.use('/webhooks/stripe', before({ json: false }), router);
+
+  const client = await createTestClient(app);
+  await expect(client.post('/webhooks/stripe?id=1')).resolves.toMatchResponse(
+    204,
+  );
+  await client.close();
+
+  expect(
+    info.mock.calls
+      .filter(([message]) => message.startsWith('http '))
+      .map(([message, context]) => [message, context?.path]),
+  ).toEqual([
+    ['http request', '/webhooks/stripe'],
+    ['http response', '/webhooks/stripe'],
+  ]);
+  info.mockRestore();
+});
