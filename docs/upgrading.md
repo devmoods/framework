@@ -23,6 +23,13 @@ Before, an app with another version of `@devmoods/config` got two copies.
 `loadConfig()` filled one, and the library read the other, so the app failed
 at start with `@devmoods/config: access before init`.
 
+### Trailing slashes
+
+The [router](router.md) now takes at most one trailing slash, like Express 5.
+`/b/` still matches `/b`, but `/b//` is a 404. A param, like `:id`, no longer
+matches an empty segment, so `/users//` does not match `/users/:id`. Use one
+slash in your links.
+
 ## 0.83.0
 
 ### No more `express`
@@ -60,6 +67,12 @@ shutdown (see [Server-side rendering](ssr.md)).
   worker does not free the key.
 - Redis jobs added by older versions have no `job_lag_seconds`.
 - Redis jobs that failed with older versions have `lastError: null`.
+
+### Redis connect timeout
+
+`connectRedis()` and `resources.redis()` now give up with the message
+`Redis did not connect in <ms> ms`, not `Timed out after <ms> ms`. It is still
+a `TimeoutError`. Update code or alerts that match the old message.
 
 ## 0.80.0
 

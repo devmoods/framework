@@ -1,6 +1,7 @@
 import { TimeoutError } from '@devmoods/fetch';
 
 import { impress } from '../listen.js';
+import { getLogger } from '../logger.js';
 import { type RedisClient } from '../redis.js';
 import { type AppResource, resources, withResources } from '../resources.js';
 import { createTestClient } from '../vitest/testClient.js';
@@ -94,9 +95,16 @@ test('a failed start stops the resources that started, and only those', async ()
     ],
   });
 
+  const logError = vi
+    .spyOn(getLogger('resources'), 'error')
+    .mockImplementation(() => {});
   await expect(app.start()).rejects.toThrow('b is down');
   expect(events).toEqual(['start a', 'stop a']);
   expect(app.server.listening).toBe(false);
+  expect(logError).toHaveBeenCalledWith(
+    new Error('b is down'),
+    'start of b failed',
+  );
 
   // Nothing is left started, so start() can try again.
   events.length = 0;
@@ -288,6 +296,15 @@ describe('/health', () => {
     expect(check).toHaveBeenCalledWith('live');
   });
 
+  test('answers /health and /health/, not /health//', async () => {
+    const app = impress();
+
+    expect((await getHealth(app)).status).toBe(200);
+    expect((await getHealth(app, '/health/')).status).toBe(200);
+    expect((await getHealth(app, '/health//')).status).toBe(404);
+    expect((await getHealth(app, '/health/live//')).status).toBe(404);
+  });
+
   test('fails when one resource fails', async () => {
     const app = impress({
       resources: [
@@ -365,7 +382,12 @@ describe('resources', () => {
       connectTimeoutMs: 10,
     });
 
-    await expect(resource.start!()).rejects.toBeInstanceOf(TimeoutError);
+    const error = await resource.start!().then(
+      () => undefined,
+      (reason: unknown) => reason,
+    );
+    expect(error).toBeInstanceOf(TimeoutError);
+    expect(error).toHaveProperty('message', 'Redis did not connect in 10 ms');
     expect(redis.destroy).toHaveBeenCalledOnce();
   });
 
@@ -465,6 +487,9 @@ describe('withResources()', () => {
     const events: string[] = [];
     const fn = vi.fn();
     const error = new Error('no connection');
+    const logError = vi
+      .spyOn(getLogger('resources'), 'error')
+      .mockImplementation(() => {});
     await expect(
       withResources(
         [
@@ -478,6 +503,35 @@ describe('withResources()', () => {
 
     expect(fn).not.toHaveBeenCalled();
     expect(events).toEqual(['start a', 'stop a']);
+    expect(logError).toHaveBeenCalledWith(error, 'start of b failed');
+  });
+
+  test('a Redis that does not connect fails with a TimeoutError that names Redis', async () => {
+    const logError = vi
+      .spyOn(getLogger('resources'), 'error')
+      .mockImplementation(() => {});
+    const redis = {
+      connect: () => new Promise(() => {}),
+      destroy: vi.fn(),
+    };
+    const fn = vi.fn();
+
+    const error = await withResources(
+      [
+        resources.redis(redis as unknown as RedisClient, {
+          connectTimeoutMs: 10,
+        }),
+      ],
+      fn,
+    ).then(
+      () => undefined,
+      (reason: unknown) => reason,
+    );
+
+    expect(error).toBeInstanceOf(TimeoutError);
+    expect(error).toHaveProperty('message', 'Redis did not connect in 10 ms');
+    expect(logError).toHaveBeenCalledWith(error, 'start of redis failed');
+    expect(fn).not.toHaveBeenCalled();
   });
 
   test('runs all shutdown steps when some fail, then names the ones that failed', async () => {

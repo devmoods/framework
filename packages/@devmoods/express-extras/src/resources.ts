@@ -116,7 +116,7 @@ export async function withResources<T>(
   let result: T;
   try {
     for (const resource of list) {
-      await resource.start?.();
+      await startResource(resource);
       started.push(resource);
     }
   } catch (error) {
@@ -211,6 +211,19 @@ export async function runResourceHooks(
       )) && ok;
   }
   return ok;
+}
+
+/**
+ * Starts one resource. When it fails, it logs which one, and throws the same
+ * error.
+ */
+export async function startResource(resource: AppResource) {
+  try {
+    await resource.start?.();
+  } catch (error) {
+    logger.error(error as Error, `start of ${resource.name} failed`);
+    throw error;
+  }
 }
 
 /**
