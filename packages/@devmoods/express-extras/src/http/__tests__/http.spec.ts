@@ -620,6 +620,11 @@ describe('res.redirect', () => {
     ['/"<>`{}', '/%22%3C%3E%60%7B%7D'],
     ['/😀', '/%F0%9F%98%80'],
     ['/a\uD800b', '/a%EF%BF%BDb'],
+    ['/a\r\nSet-Cookie: x=1', '/a%0D%0ASet-Cookie:%20x=1'],
+    [
+      `/${' '.repeat(3000)}${'%'.repeat(3000)}`,
+      `/${'%20'.repeat(3000)}${'%25'.repeat(3000)}`,
+    ],
     // Characters encodeurl keeps.
     ['/[]\\^|#x', '/[]\\^|#x'],
     ['', ''],
