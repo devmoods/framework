@@ -18,6 +18,7 @@ import {
   checkResources,
   runHook,
   runResourceHooks,
+  startResource,
   stopResource,
 } from './resources.js';
 import { createRouter, type TypedRouter } from './router.js';
@@ -235,7 +236,7 @@ export function createExpressServer(
   async function startResources() {
     for (const resource of appResources) {
       try {
-        await resource.start?.();
+        await startResource(resource);
       } catch (error) {
         await stopResources();
         throw error;
