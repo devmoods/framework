@@ -30,6 +30,12 @@ The [router](router.md) now takes at most one trailing slash, like Express 5.
 matches an empty segment, so `/users//` does not match `/users/:id`. Use one
 slash in your links.
 
+### No more `@types/cookie-parser`
+
+`@devmoods/express-extras` no longer installs `@types/cookie-parser`. If your
+app imports `cookie-parser` itself, add `@types/cookie-parser` to your own
+dev dependencies.
+
 ## 0.83.0
 
 ### No more `express`
