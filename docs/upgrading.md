@@ -30,11 +30,15 @@ The [router](router.md) now takes at most one trailing slash, like Express 5.
 matches an empty segment, so `/users//` does not match `/users/:id`. Use one
 slash in your links.
 
-### No more `@types/cookie-parser`
+### No more `@types/express`
 
-`@devmoods/express-extras` no longer installs `@types/cookie-parser`. If your
-app imports `cookie-parser` itself, add `@types/cookie-parser` to your own
-dev dependencies.
+`@devmoods/express-extras` no longer installs `@types/cookie-parser` and
+`@types/koa-compose`, and so no longer `@types/express`, `@types/koa` and
+`@types/qs` either. If your app uses one of these types itself, add the
+package to your own dev dependencies.
+
+The types of `faktory-worker` import `koa-compose`. With `skipLibCheck: false`,
+add `@types/koa-compose` to type check them.
 
 ## 0.83.0
 
