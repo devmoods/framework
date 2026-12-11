@@ -638,6 +638,87 @@ test.each([
   },
 );
 
+test.each([
+  [
+    'the default params',
+    {},
+    '/cb?code=abc&state=xyz&page=2',
+    '/cb?code=[redacted]&state=[redacted]&page=2',
+    { code: '[redacted]', state: '[redacted]', page: '2' },
+  ],
+  [
+    'encoded, repeated and other case names',
+    {},
+    '/cb?%63ode=a&Token=b&token=c&token=d&access+token=e&q=a%20b',
+    '/cb?%63ode=[redacted]&Token=[redacted]&token=[redacted]&token=[redacted]&access+token=e&q=a%20b',
+    {
+      code: '[redacted]',
+      Token: '[redacted]',
+      token: '[redacted]',
+      'access token': 'e',
+      q: 'a b',
+    },
+  ],
+  [
+    'a param with no value',
+    {},
+    '/cb?code&state=',
+    '/cb?code=[redacted]&state=[redacted]',
+    { code: '[redacted]', state: '[redacted]' },
+  ],
+  [
+    'its own list, in place of the defaults',
+    { redactQuery: ['Secret'] },
+    '/cb?secret=s&code=c',
+    '/cb?secret=[redacted]&code=c',
+    { secret: '[redacted]', code: 'c' },
+  ],
+  [
+    'nothing when the list is empty',
+    { redactQuery: [] },
+    '/cb?code=c',
+    '/cb?code=c',
+    { code: 'c' },
+  ],
+  ['nothing when there is no query', {}, '/cb', '/cb', {}],
+] satisfies [
+  string,
+  BeforeMiddlewareOptions,
+  string,
+  string,
+  Record<string, unknown>,
+][])(
+  'before() hides %s in the request log',
+  async (_, options, url, loggedUrl, loggedQuery) => {
+    const info = vi.spyOn(getLogger('http'), 'info');
+    let query: Record<string, unknown> = {};
+
+    const app = createRouter();
+    app.use(before(options));
+    app.get('/cb', (req, res) => {
+      query = { ...req.query };
+      res.status(204).end();
+    });
+
+    const client = await createTestClient(app);
+    await expect(client.get(url)).resolves.toMatchResponse(204);
+    await client.close();
+
+    const line = (message: string) =>
+      info.mock.calls.find(([m]) => m === message)?.[1];
+    expect(line('http request')).toMatchObject({
+      url: loggedUrl,
+      path: '/cb',
+      query: loggedQuery,
+    });
+    expect(line('http request')?.query).toEqual(loggedQuery);
+    expect(line('http response')).toMatchObject({ url: loggedUrl });
+    // The app still gets the values
+    expect(Object.values(query)).not.toContain('[redacted]');
+    info.mockRestore();
+  },
+);
+
 test('before() logs the http response when a middleware in before() fails', async () => {
   const info = vi.spyOn(getLogger('http'), 'info');
   const auth = {

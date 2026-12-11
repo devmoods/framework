@@ -158,9 +158,9 @@ When making code changes:
 
 - `@devmoods/express-extras` supports Express 5 only (`^5.3.0`). Use the
   Express 5 path syntax: `{/:id}` for optional parts, `/*name` for
-  wildcards (`/{*name}` also matches `/`), no `:x?`, `*` or `(regex)`. Do
-  not set `req.query`. `route()` params are `string | string[]` unless
-  typed.
+  wildcards (`/{*name}` also matches `/`), no `:x?`, `*` or `(regex)`.
+  `req.query` is parsed once, so changing `req.url` does not change it.
+  `route()` params are `string | string[]` unless typed.
 - `@devmoods/postgres-admin` has a different build setup:
   - client: `vite build`
   - server: `tsup-node src/index.ts --format esm --dts`

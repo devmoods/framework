@@ -113,7 +113,8 @@ one router in place of the app. The paths are then relative to it.
 - No `next('route')` or `next('router')`.
 - No ETag or `304` in `res.send()`.
 - Changing `req.url` in a middleware does not match later routes again.
-- Do not set `req.query`.
+- `req.query` is parsed once, when the request comes in. Changing `req.url`
+  does not change it.
 - `res.redirect()` encodes `\` as `%5C`, since browsers read it as `/`. It
   does not check that the URL stays on your site: check a URL from the user
   yourself.

@@ -8,6 +8,17 @@ first. For `@devmoods/postgres`, see
 
 Not released yet.
 
+### Query params hidden in the request log
+
+`before()` now logs the values of the `code`, `state`, `token`,
+`access_token`, `id_token` and `refresh_token` query params as `[redacted]`,
+in the `url` and `query` of the request log. Set `redactQuery` to change the
+list (see [Logging](logging.md)).
+
+If your app changes `req.url`, `req.originalUrl` or `req.query` to keep these
+out of the log, remove that code. Since 0.83.0, changing `req.url` does not
+change `req.query`, so it did not hide the `query` anyway.
+
 ### `@devmoods/config` is a peer dependency
 
 `@devmoods/express-extras`, `@devmoods/postgres` and `@devmoods/sentry` no
