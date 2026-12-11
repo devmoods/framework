@@ -591,6 +591,72 @@ describe('TrieRouter & Response helpers', () => {
       routeChannel.unsubscribe(onRoute);
     }
   });
+
+  test('takes at most one trailing slash, like Express 5', async () => {
+    const app = createRouter();
+    app.get('/b', () => ({ route: 'b' }));
+    app.get('/users/:id', (req) => ({ id: req.params.id }));
+    app.get('/tabs/:id/:tab', (req) => ({ tab: req.params.tab }));
+    app.get('/health{/:type}', (req) => ({ type: req.params.type ?? null }));
+    app.get('/files/*path', (req) => ({ path: req.params.path }));
+    const sub = createRouter();
+    sub.get('/', (req) => ({ sub: 'root', baseUrl: req.baseUrl }));
+    sub.get('/y', () => ({ sub: 'y' }));
+    app.use('/x', sub);
+    const client = await createTestClient(app);
+    const status = async (url: string) => (await client.get(url)).status;
+
+    await expect(client.get('/b')).resolves.toMatchResponse(200, {
+      route: 'b',
+    });
+    await expect(client.get('/b/')).resolves.toMatchResponse(200, {
+      route: 'b',
+    });
+    expect(await status('/b//')).toBe(404);
+    expect(await status('/b///')).toBe(404);
+
+    await expect(client.get('/users/42/')).resolves.toMatchResponse(200, {
+      id: '42',
+    });
+    expect(await status('/users/42//')).toBe(404);
+    expect(await status('/users//')).toBe(404);
+    // A param never matches an empty segment.
+    expect(await status('/tabs/42//')).toBe(404);
+    expect(await status('/tabs//x')).toBe(404);
+
+    await expect(client.get('/health')).resolves.toMatchResponse(200, {
+      type: null,
+    });
+    await expect(client.get('/health/')).resolves.toMatchResponse(200, {
+      type: null,
+    });
+    await expect(client.get('/health/live/')).resolves.toMatchResponse(200, {
+      type: 'live',
+    });
+    expect(await status('/health//')).toBe(404);
+    expect(await status('/health/live//')).toBe(404);
+
+    // Like Express 5, a wildcard takes the empty segment.
+    await expect(client.get('/files/a//')).resolves.toMatchResponse(200, {
+      path: ['a', ''],
+    });
+
+    await expect(client.get('/x/')).resolves.toMatchResponse(200, {
+      sub: 'root',
+      baseUrl: '/x',
+    });
+    // Like Express 5: the mount takes `/x`, and the router gets `//`.
+    await expect(client.get('/x//')).resolves.toMatchResponse(200, {
+      sub: 'root',
+      baseUrl: '/x',
+    });
+    expect(await status('/x///')).toBe(404);
+    await expect(client.get('/x/y/')).resolves.toMatchResponse(200, {
+      sub: 'y',
+    });
+    expect(await status('/x/y//')).toBe(404);
+    expect(await status('/x/y///')).toBe(404);
+  });
 });
 
 describe('sendFile', () => {

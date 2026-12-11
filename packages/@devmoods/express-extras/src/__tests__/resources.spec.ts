@@ -288,6 +288,15 @@ describe('/health', () => {
     expect(check).toHaveBeenCalledWith('live');
   });
 
+  test('answers /health and /health/, not /health//', async () => {
+    const app = impress();
+
+    expect((await getHealth(app)).status).toBe(200);
+    expect((await getHealth(app, '/health/')).status).toBe(200);
+    expect((await getHealth(app, '/health//')).status).toBe(404);
+    expect((await getHealth(app, '/health/live//')).status).toBe(404);
+  });
+
   test('fails when one resource fails', async () => {
     const app = impress({
       resources: [

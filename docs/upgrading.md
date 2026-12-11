@@ -4,9 +4,18 @@ What to change in your app when you upgrade `@devmoods/express-extras`, newest
 first. For `@devmoods/postgres`, see
 [its README](../packages/@devmoods/postgres/README.md).
 
-## After 0.82.0
+## After 0.83.0
 
 Not released yet.
+
+### Trailing slashes
+
+The [router](router.md) now takes at most one trailing slash, like Express 5.
+`/b/` still matches `/b`, but `/b//` is a 404. A param, like `:id`, no longer
+matches an empty segment, so `/users//` does not match `/users/:id`. Use one
+slash in your links.
+
+## 0.83.0
 
 ### No more `express`
 
