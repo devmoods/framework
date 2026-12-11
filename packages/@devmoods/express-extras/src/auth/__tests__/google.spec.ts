@@ -93,6 +93,9 @@ test.each(acceptTypes)('auth/google', async (accept) => {
   expect(response.headers.get('location')).toContain(
     'https://accounts.google.com/o/oauth2/v2/auth',
   );
+  const loginParams = new URL(response.headers.get('location')!).searchParams;
+  expect(loginParams.get('redirect_uri')).toBe(redirectUri);
+  expect(loginParams.get('scope')).toBe('openid email profile');
 
   response = await client.get('/auth/google/callback?error=failed');
   await expect(response).toMatchResponse(302);

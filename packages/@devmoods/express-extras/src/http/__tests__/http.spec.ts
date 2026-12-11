@@ -593,6 +593,51 @@ describe('TrieRouter & Response helpers', () => {
   });
 });
 
+describe('res.redirect', () => {
+  const cases: [url: string, location: string][] = [
+    // Already encoded URLs are sent as is.
+    ['https://x/?a=%3A%2F', 'https://x/?a=%3A%2F'],
+    [
+      `https://login.example/authorize?${new URLSearchParams({
+        redirect_uri: 'https://app.example/callback?x=1',
+        scope: 'openid profile',
+      })}`,
+      'https://login.example/authorize?redirect_uri=https%3A%2F%2Fapp.example%2Fcallback%3Fx%3D1&scope=openid+profile',
+    ],
+    [
+      `/search?q=${encodeURIComponent('a b/æ%')}`,
+      '/search?q=a%20b%2F%C3%A6%25',
+    ],
+    ['/a%2fb%E2%82%AC', '/a%2fb%E2%82%AC'],
+    // A % that does not start a %XX escape is encoded.
+    ['/100%', '/100%25'],
+    ['/a%zz', '/a%25zz'],
+    ['/a%2', '/a%252'],
+    ['/a%%41', '/a%25%41'],
+    // Characters not allowed in a URL are encoded.
+    ['/a b?c=d e', '/a%20b?c=d%20e'],
+    ['/æøå', '/%C3%A6%C3%B8%C3%A5'],
+    ['/"<>`{}', '/%22%3C%3E%60%7B%7D'],
+    ['/😀', '/%F0%9F%98%80'],
+    ['/a\uD800b', '/a%EF%BF%BDb'],
+    // Characters encodeurl keeps.
+    ['/[]\\^|#x', '/[]\\^|#x'],
+    ['', ''],
+  ];
+
+  test.each(cases)('encodes %j as %j', async (url, location) => {
+    const app = createRouter();
+    app.get('/', (_req, res) => {
+      res.redirect(url);
+    });
+    const client = await createTestClient(app);
+    const res = await client.get('/', { json: false });
+    expect(res.status).toBe(302);
+    expect(res.headers.get('location')).toBe(location);
+    expect(await res.text()).toBe(`Found. Redirecting to ${location}`);
+  });
+});
+
 describe('sendFile', () => {
   test('streams an existing file, encodes special characters, and rejects invalid/missing paths', async () => {
     const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'sendfile-test-'));
