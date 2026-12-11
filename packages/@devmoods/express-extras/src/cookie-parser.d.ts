@@ -3,10 +3,8 @@
 declare module 'cookie-parser' {
   import { type IncomingMessage, type ServerResponse } from 'node:http';
 
-  export default function cookieParser(
-    secret?: string | string[],
-    options?: { decode?(value: string): string },
-  ): (
+  // Only what we use: no secret, so no signed cookies.
+  export default function cookieParser(): (
     req: IncomingMessage,
     res: ServerResponse,
     next: (err?: Error | null) => void,
