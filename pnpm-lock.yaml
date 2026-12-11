@@ -518,11 +518,11 @@ importers:
         specifier: ^4.3.2
         version: 4.3.2
       '@devmoods/forms':
-        specifier: ^0.18.1
-        version: 0.18.1(react@19.3.1)
+        specifier: ^0.19.0
+        version: 0.19.0(react@19.3.1)
       '@devmoods/forms-ui':
-        specifier: ^0.18.1
-        version: 0.18.1(@devmoods/forms@0.18.1(react@19.3.1))(@devmoods/ui@2.26.0(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-icons@5.7.0(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: ^0.19.0
+        version: 0.19.0(@devmoods/forms@0.19.0(react@19.3.1))(@devmoods/ui@2.26.0(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-icons@5.7.0(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@devmoods/ui':
         specifier: ^2.26.0
         version: 2.26.0(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-icons@5.7.0(react@19.3.1))(react@19.3.1)
@@ -755,16 +755,16 @@ packages:
     resolution: {integrity: sha512-57TlMem5Ot6p3S2T0MSLTxZN0fVQBJEgDCQkL7JQrB1vEzlOjP4o7EewkNERe+gCt10TWRY1dsNL8hpbhJSgKQ==}
     engines: {node: '>=22.0.0'}
 
-  '@devmoods/forms-ui@0.18.1':
-    resolution: {integrity: sha512-0nS1LcmDq7CTrqmuh0aOgaqFTS+TRJEPjHCU8JiiA2vkOc+2GYKZvEZIeZBQya9wLtDFS+oGL+iEQ4qsA8DwIA==}
+  '@devmoods/forms-ui@0.19.0':
+    resolution: {integrity: sha512-9NuvQN8EVktl02b4otaQdJKWEKyyxr0sMoI7m8EQAdsfuGe9NLGR6swAzIgUB+IopC4THVBfx68i1gk816S2pA==}
     peerDependencies:
-      '@devmoods/forms': ^0.18.1
+      '@devmoods/forms': ^0.19.0
       '@devmoods/ui': ^2.19.0
       react: '>=19.3.0'
       react-dom: '>=19.3.0'
 
-  '@devmoods/forms@0.18.1':
-    resolution: {integrity: sha512-wX5vEB1CYV+lFiBu/b9uoa6wW/b9kWMP0e7lDIxQanjAhStT4Zb/WeDEv3E1HCQXX3eHTzFhr6LYfnOyVI+UoQ==}
+  '@devmoods/forms@0.19.0':
+    resolution: {integrity: sha512-eWTNVUc6oD3eqTHlwm3GYa48iSO0I3S25O/kVB6bsoTLeP2Tn+oCAnIWnZmUebC8iK1l6Fgy9ltc6V4CFDGUkA==}
     peerDependencies:
       react: '>=19.3.0'
 
@@ -3504,14 +3504,14 @@ snapshots:
     dependencies:
       '@standard-schema/spec': 1.1.0
 
-  '@devmoods/forms-ui@0.18.1(@devmoods/forms@0.18.1(react@19.3.1))(@devmoods/ui@2.26.0(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-icons@5.7.0(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@devmoods/forms-ui@0.19.0(@devmoods/forms@0.19.0(react@19.3.1))(@devmoods/ui@2.26.0(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-icons@5.7.0(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
-      '@devmoods/forms': 0.18.1(react@19.3.1)
+      '@devmoods/forms': 0.19.0(react@19.3.1)
       '@devmoods/ui': 2.26.0(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-icons@5.7.0(react@19.3.1))(react@19.3.1)
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
 
-  '@devmoods/forms@0.18.1(react@19.3.1)':
+  '@devmoods/forms@0.19.0(react@19.3.1)':
     dependencies:
       react: 19.3.1
       react-fast-compare: 3.2.4
