@@ -1,7 +1,8 @@
 # Redis
 
 `createRedis()` makes a client for `REDIS_URL`. `connectRedis(redis)` connects
-it, and gives up after `timeoutMs` (default 5 seconds). In an app, use
+it, and gives up after `timeoutMs` (default 5 seconds) with a `TimeoutError`
+like `Redis did not connect in 5000 ms`. In an app, use
 `resources.redis(redis)` to connect at start and close at shutdown (see
 [Start, health and shutdown](app.md)).
 

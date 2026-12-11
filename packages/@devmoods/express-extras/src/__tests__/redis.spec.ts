@@ -31,9 +31,14 @@ test('connectRedis() connects', async () => {
 test('connectRedis() gives up and closes the client when Redis is down', async () => {
   const redis = createRedis({ url: 'redis://127.0.0.1:1' });
 
-  await expect(connectRedis(redis, { timeoutMs: 50 })).rejects.toBeInstanceOf(
-    TimeoutError,
+  const error = await connectRedis(redis, { timeoutMs: 50 }).then(
+    () => undefined,
+    (reason: unknown) => reason,
   );
+  expect(error).toBeInstanceOf(TimeoutError);
+  expect(error).toHaveProperty('message', 'Redis did not connect in 50 ms');
+  // The URL can hold a password.
+  expect(String(error)).not.toContain('127.0.0.1');
   expect(redis.isOpen).toBe(false);
 });
 
@@ -63,9 +68,9 @@ test('connectRedis() rejects with TimeoutError even if destroy() throws', async 
     },
   };
 
-  await expect(
-    connectRedis(client as any, { timeoutMs: 20 }),
-  ).rejects.toBeInstanceOf(TimeoutError);
+  const connecting = connectRedis(client as any, { timeoutMs: 20 });
+  await expect(connecting).rejects.toBeInstanceOf(TimeoutError);
+  await expect(connecting).rejects.toThrow('Redis did not connect in 20 ms');
 });
 
 /**

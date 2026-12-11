@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 
 import { config } from '@devmoods/config';
-import { withTimeout } from '@devmoods/fetch';
+import { TimeoutError, withTimeout } from '@devmoods/fetch';
 import { createClient } from 'redis';
 
 export interface RedisOptions {
@@ -50,11 +50,24 @@ export function createRedis({
 /**
  * `client.connect()` retries forever and takes no signal. This gives up and
  * closes the client after `timeoutMs`, so a bad Redis fails startup right away.
+ * Then it rejects with a `TimeoutError` that says Redis did not connect.
  */
 export async function connectRedis(
   client: RedisClient,
   { timeoutMs = 5000 }: { timeoutMs?: number } = {},
 ) {
+  try {
+    await connectWithTimeout(client, timeoutMs);
+  } catch (error) {
+    // Not the URL: it can hold a password.
+    if (error instanceof TimeoutError) {
+      throw new TimeoutError(`Redis did not connect in ${timeoutMs} ms`);
+    }
+    throw error;
+  }
+}
+
+async function connectWithTimeout(client: RedisClient, timeoutMs: number) {
   await withTimeout(
     (signal) =>
       new Promise<void>((resolve, reject) => {

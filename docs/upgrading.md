@@ -44,6 +44,12 @@ shutdown (see [Server-side rendering](ssr.md)).
 - Redis jobs added by older versions have no `job_lag_seconds`.
 - Redis jobs that failed with older versions have `lastError: null`.
 
+### Redis connect timeout
+
+`connectRedis()` and `resources.redis()` now give up with the message
+`Redis did not connect in <ms> ms`, not `Timed out after <ms> ms`. It is still
+a `TimeoutError`. Update code or alerts that match the old message.
+
 ## 0.80.0
 
 - `healthCheck()` now has a deadline, `healthCheckTimeoutMs` (default 2
