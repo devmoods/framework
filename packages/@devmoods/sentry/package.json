@@ -39,6 +39,6 @@
     "@devmoods/config": "workspace:^"
   },
   "peerDependencies": {
-    "@devmoods/config": "workspace:^"
+    "@devmoods/config": ">=0.4.0 <1"
   }
 }

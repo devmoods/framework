@@ -58,7 +58,7 @@
     "sql-formatter": "^15.10.0"
   },
   "peerDependencies": {
-    "@devmoods/config": "workspace:^"
+    "@devmoods/config": ">=0.4.0 <1"
   },
   "engines": {
     "node": ">=26 <27"

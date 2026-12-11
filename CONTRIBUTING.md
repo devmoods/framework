@@ -29,10 +29,11 @@ README says how they work, and how to set up a repo.
    the other package in the same run or before.
 
    `express-extras`, `postgres` and `sentry` have `@devmoods/config` as a
-   peer dependency with `workspace:^`, so the app and the libraries share
-   one copy. It is published as `^` and the version, like `^0.4.0`. On 0.x
-   a minor bump of `config` changes that range, and apps must upgrade
-   `@devmoods/config` too. Say so in `docs/upgrading.md`.
+   peer dependency with a plain range, like `>=0.4.0 <1`, so the app and
+   the libraries share one copy. A release of `config` does not change it,
+   so apps can keep their version. Raise the lowest version by hand when
+   they need something new from `config`, and say so in
+   `docs/upgrading.md`.
 
 3. Merge the PR when CI passes. The Publish workflow runs when a
    `packages/@devmoods/*/package.json` changes on `main`. It publishes the

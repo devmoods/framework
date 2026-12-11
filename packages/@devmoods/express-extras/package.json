@@ -104,7 +104,7 @@
     "tough-cookie": "^6.1.0"
   },
   "peerDependencies": {
-    "@devmoods/config": "workspace:^",
+    "@devmoods/config": ">=0.4.0 <1",
     "@hey-api/openapi-ts": "^0.99.0",
     "@rolldown/plugin-babel": "^0.3.0",
     "@vitejs/plugin-react": ">=6.0.1",
