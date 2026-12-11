@@ -1,0 +1,134 @@
+# Auth
+
+The built-in providers are `EmailAndPasswordAuthProvider`,
+`PasswordlessAuthProvider` and `GoogleAuthProvider`. See
+[`examples/cabins/src/api/auth.ts`](../examples/cabins/src/api/auth.ts) for all
+three, and [`examples/trips/src/api/auth.ts`](../examples/trips/src/api/auth.ts)
+for login with only an email.
+
+## Check the config at start
+
+`AUTH_JWT_SECRET` and `CSRF_SECRET` are only read when they are used. A server
+without them starts, and gives `500` on the first login or page. Call
+`auth.assertConfig()` and `assertCsrfConfig()` in `onStart` to fail at start
+instead:
+
+```ts
+const app = impress({
+  onStart() {
+    auth.assertConfig(); // throws "AUTH_JWT_SECRET is not set"
+    assertCsrfConfig(); // throws "CSRF_SECRET is not set"
+  },
+});
+```
+
+`manage` commands do not run `onStart`, so they work without the secrets.
+
+An empty `AUTH_JWT_SECRET` throws when a token is made or checked.
+
+## Sessions
+
+A login starts a session. It is stored in the `tokenStorage`, and lives until
+logout, or until it is not used for `AUTH_TOKEN_EXPIRES` seconds.
+
+`POST /logout` redirects to `loginUrl` when the client asks for HTML, like a
+form post does. Other clients, like `fetch`, get `204`. With the default CSRF
+strategy, use `fetch`: a form can not send the `X-CSRF-Token` header. With
+`strategy: 'fetch-metadata'` a plain form works (see [CSRF](csrf.md)).
+
+### End all sessions of a user
+
+`auth.endSessions(userId)` ends all sessions of one user. Use it when the
+credentials of a user change, or for "log out everywhere":
+
+```ts
+await updateUser(user.id, { email: newEmail });
+await auth.endSessions(user.id);
+```
+
+`EmailAndPasswordAuthProvider` does this by default. After
+`POST /change-password` has called `onPasswordChanged` (also when it throws),
+all sessions of the user are ended, so a stolen session does not survive a
+password reset. The user must log in again with the new password. Pass
+`endSessionsOnPasswordChange: false` to keep the sessions.
+
+Good to know:
+
+- With an ended session, a request gets `401`, and `POST /token/refresh`
+  answers `{ token: null, user: null }`.
+- Temporary tokens and OTP challenges are not touched.
+- It works with any `TokenStorage`, without a scan. `endSessions` stores a new
+  "session epoch" for the user under `session-epoch:<userId>`, and a session is
+  only valid in the epoch it was started in. The keys of ended sessions are
+  removed when they are used the next time, or when they expire.
+- The auth middleware reads the epoch on every request with a token, so it does
+  one more `tokenStorage.get`. It reads the epoch and the session at the same
+  time, so it does not wait longer for the storage.
+- A small race is left: a login that has checked the old password, but has not
+  started its session yet when the password changes, still gets a session.
+
+## Unverified accounts
+
+Somebody can sign up with the email of another person and a password, and wait
+for the real owner to log in. If your app has password signup, take the account
+back when the owner proves the address:
+
+```ts
+async function claimAccount(user: User): Promise<void> {
+  if (user.isEmailVerified) {
+    return;
+  }
+  // In this order: no new sessions with the old password, then end the ones
+  // that are there. Verified last, so a failure is done again next time.
+  await updateUser(user.id, { password: '' });
+  await auth.endSessions(user.id);
+  await markUserEmailAsVerified(user.id);
+}
+
+PasswordlessAuthProvider({
+  onEmailProved: claimAccount,
+  // ...
+});
+```
+
+- `PasswordlessAuthProvider` calls `onEmailProved` after the token or OTP is
+  checked, and before the session is made, so `endSessions` does not end the
+  new one. The user is loaded again after it.
+- `GoogleAuthProvider` has no such hook. Call `claimAccount` in
+  `getOrCreateUserFromUserIdentifier` when you connect an account that has the
+  same email.
+- A password reset also proves the address. Mark the email as verified in
+  `onPasswordChanged`, after you have saved the password and called
+  `endSessions`. Else the next login by email removes the new password.
+- The link for `POST /verify-email` keeps the password and the sessions, and
+  `claimAccount` does nothing after it. Ask the user to confirm that they made
+  the account before you send the request. This is also needed when your app
+  requires email verification.
+- Tokens and codes that are already sent still work when the email of a user
+  changes. Do not change it before the new address is proved, or an old token
+  proves the wrong address.
+
+## Temporary tokens
+
+`auth.createTemporaryToken(user, { purpose })` makes a token for one thing. It
+only works where the same purpose is asked for:
+
+```ts
+const token = await auth.createTemporaryToken(user, { purpose: 'invite' });
+await auth.verifyTemporaryToken(token, user, { purpose: 'invite' });
+```
+
+The built-in providers use these purposes:
+
+- `password-reset`: `POST /change-password`
+- `verify-email`: `POST /verify-email`
+- `passwordless-login`: `POST /passwordless/login`
+- `google-login`: the `state` of the Google login
+
+A token without a purpose works for all of them, so a link with it can also
+change the password. Always set a purpose on tokens you make yourself.
+
+Without `purpose`, `verifyTemporaryToken` only takes tokens without one.
+`verifyTemporaryToken(token, user, false)` is the same as `{ consume: false }`.
+
+The routes take tokens up to 512 characters.

@@ -1,0 +1,116 @@
+# Router and routes
+
+`@devmoods/express-extras` has its own fast router, built on `node:http`. It
+does not need `express`. Normal Connect middleware, `(req, res, next)`, works:
+`helmet`, `cookie-parser`, `serve-static`, `body-parser` and
+`vite.middlewares`.
+
+## Apps and routers
+
+`impress()` makes an app and `createRouter()` makes a router. Both are a
+callable `TypedRouter`. Mount a router with `use()`:
+
+```typescript
+const app = impress();
+
+const api = createRouter();
+app.use('/api/v1', api);
+api.use('/users', usersRouter);
+```
+
+A router has `get()`, `post()`, `put()`, `patch()`, `delete()` and `all()`.
+
+## Paths
+
+Paths use the Express 5 syntax:
+
+- `/:id` is a param.
+- `{/:id}` is an optional part.
+- `/*path` is a named wildcard. The param is a `string[]`.
+- `/{*path}` is the same, but also matches `/`.
+
+## Typed routes
+
+Give a schema for the request and the response, and the handler gets a typed
+`req.body`. Leave out `{}` when you need no schema. Return the response body:
+
+```typescript
+router.put(
+  '/posts/:id',
+  {
+    request: type({ title: 'string' }),
+    response: type({ id: 'string', title: 'string' }),
+  },
+  async (req) => {
+    return { id: req.params.id, ...req.body };
+  },
+);
+```
+
+The schemas are [Standard Schema](https://github.com/standard-schema/standard-schema),
+like [arktype](https://arktype.io/), or JSON Schema with
+[`jsonSchema()`](https://json-schema.org/). A request that does not match gets
+`400`. The body has one key per invalid field, like `"a.b"`, and `"/"` for
+the root.
+
+- Return `[status, body]` or `[status, body, headers]` to set the status. It
+  is only read like this when `status` is an integer from 100 to 599, and
+  `headers` is a plain object. Other arrays, like `[200, 201]`, are sent as
+  JSON.
+- Final handlers on `app.get()`, `app.post()` and the others are always wrapped
+  in `asyncMiddleware()`. Their return value is sent, and CSRF is checked.
+- `before()` sets `req.body` to `{}` when a body parser is on.
+- `route()` params are `string | string[]` unless you type them.
+
+## Errors
+
+`errorHandler()` answers with
+[RFC 7807 Problem Details](https://tools.ietf.org/html/rfc7807). A 4xx error
+that is safe to show (`expose === true`), like bad JSON from `body-parser`,
+gets its own status, and is logged at `warn`. Other errors give `500` and are
+logged at `error`.
+
+## Files
+
+`sendFile(req, res, filePath, options?)` streams a file, with `send`:
+
+```typescript
+app.get('/{*splat}', async (req, res) => {
+  await sendFile(req, res, 'index.html', { root: 'dist/client' });
+});
+```
+
+`staticMiddleware()` serves a folder, and `rawParser()` gives the raw body.
+
+## Routes and OpenAPI
+
+`parseRoutes()`, `toOpenAPISpec()`, `createDocsRouter()` and the `routes`
+management command list the routes of an app or a router. They find mounted
+routers by themselves:
+
+```typescript
+api.use('/docs', createDocsRouter(app, { version: 1 }));
+```
+
+```bash
+bin/server manage routes
+bin/server manage routes --openapi > openapi.json
+```
+
+The OpenAPI spec has the routes with paths under `/api/`. An optional part,
+like `{/:id}`, gives two paths: one with it and one without. You can also pass
+one router in place of the app. The paths are then relative to it.
+
+## Not like Express 5
+
+- Routes are case-sensitive.
+- A wildcard (`/*name`) must be last in the path.
+- Express 4 syntax (`/:id?`, `*`, regex groups) is read as plain text, and
+  does not throw.
+- No automatic `OPTIONS` and `Allow` responses.
+- No `next('route')` or `next('router')`.
+- No ETag or `304` in `res.send()`.
+- Changing `req.url` in a middleware does not match later routes again.
+- Do not set `req.query`.
+
+Moving from Express? See "No more `express`" in [Upgrading](upgrading.md).

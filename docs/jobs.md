@@ -1,0 +1,259 @@
+# Jobs
+
+Jobs run in another process, or in the same one. There are three backends:
+
+| Backend              | Good for                                                                  |
+| -------------------- | ------------------------------------------------------------------------- |
+| `PostgresJobBackend` | Apps with only PostgreSQL. A job added in a transaction is saved with it. |
+| `RedisJobBackend`    | Many jobs a second.                                                       |
+| `FaktoryJobBackend`  | The default. Needs a [Faktory](https://contribsys.com/faktory/) server.   |
+
+Give the same backend to `createJobs()` and `createJobWorker()`:
+
+```typescript
+import {
+  createJobWorker,
+  createJobs,
+  createRedis,
+  RedisJobBackend,
+} from '@devmoods/express-extras';
+
+const redis = createRedis();
+await redis.connect();
+const backend = new RedisJobBackend(redis);
+const jobs = createJobs({ queues: ['default'], backend });
+const sendEmail = jobs.job(async function sendEmail(address: string) {
+  // Send the email here.
+});
+
+// In a worker process, import the same job definitions and use their backend.
+const worker = createJobWorker({
+  backend: jobs.backend,
+  queues: jobs.queues,
+  jobs: [sendEmail],
+});
+await worker.start();
+await sendEmail.delay('person@example.com');
+// On shutdown: await worker.stop(); await redis.close();
+```
+
+In an app, give the worker to `impress()` with `resources.worker(worker)`. It
+then starts and stops with the app (see [Start, health and shutdown](app.md)).
+The Faktory worker adds its `SIGTERM` and `SIGINT` listeners in `start()`.
+
+## Options
+
+All backends take queue, priority, schedule (`at`) and retry options. Set them
+on the job definition, or for one job in `delay()`, where they replace the
+options of the definition:
+
+```typescript
+const sendReminder = jobs.job(async function sendReminder(bookingId: string) {
+  // Send the reminder here.
+});
+
+await sendReminder.delay(booking.id, {
+  // The day before check-in.
+  at: new Date(booking.checkIn.getTime() - 24 * 60 * 60 * 1000),
+  priority: 10,
+});
+```
+
+- An option that is `undefined` in `delay()` keeps the one of the definition.
+- A `queue` in `delay()` that is not one of the queues throws.
+- `at` is a `Date` or an ISO 8601 string.
+- Faktory runs the highest `priority` from 1 to 9 first, default 5. Redis and
+  Postgres take any number, default 0.
+- `delay()` returns the job id.
+
+With Redis and Postgres, delivery is at least once, so a job must be fine to
+run twice.
+
+## Add a job only once
+
+Give a `key` to add a job only once, for example for a webhook that can come
+twice. While a job of the same name with the same key waits, runs or waits to
+retry, `delay()` adds nothing:
+
+```typescript
+await processStripeWebhookJob.delay(event, { key: event.id });
+```
+
+- The job id is then `<jobName>:<key>`, and `delay()` returns it also when it
+  added nothing.
+- The job that waits keeps its own options, also `at`.
+- The key is free again when the job is done or has used up its retries, so a
+  job that comes later runs again. Postgres replaces a failed job with the new
+  one. Redis keeps the failed one in its `failed` set.
+- A retried failed job takes its key again, and stays failed when another job
+  holds the key (see [Failed jobs](#failed-jobs)).
+- Redis holds the key in `<prefix>key:<jobName>:<key>`. Delete it if you delete
+  a job by hand.
+- A key is 1 to 1000 bytes.
+- Faktory does not take keys: `delay()` with a key throws.
+
+## PostgreSQL
+
+`PostgresJobBackend` keeps the jobs in a PostgreSQL table, so an app with jobs
+needs only PostgreSQL. Write the table to a new migration:
+
+```bash
+bin/server manage jobs-migration > db/migrations/4_jobs.sql
+```
+
+Keep the SQL in the file, and do not import `postgresJobsTableSql()` in a
+migration: a migration must do the same thing after you upgrade. When an
+upgrade changes the table, a test finds it, and you add a migration for the
+change:
+
+```typescript
+import { postgresJobsTableDiff } from '@devmoods/express-extras';
+
+test('the jobs table is what this version of express-extras needs', async () => {
+  // One line per column, index or constraint that differs.
+  expect(await postgresJobsTableDiff(postgres)).toEqual([]);
+});
+```
+
+`--table` and `{ table }` choose another table name. The check makes the table
+in a schema of its own and rolls it back, so it needs the CREATE privilege on
+the database. See [`examples/trips`](../examples/trips) for both.
+
+```typescript
+const backend = new PostgresJobBackend(postgres, { concurrency: 5 });
+const jobs = createJobs({ queues: ['default'], backend });
+
+await postgres.transaction(async () => {
+  await postgres.query(sql`INSERT INTO bookings ${sql.spreadInsert(booking)}`);
+  // Saved with the booking, or not at all.
+  await sendConfirmation.delay(booking.id);
+});
+```
+
+A job added inside `postgres.transaction()` is saved when the transaction
+commits, and dropped when it rolls back. So there is no job for data that was
+not saved, and no data without its job.
+
+Workers take jobs with `FOR UPDATE SKIP LOCKED`, the highest `priority` first,
+from all their queues. An idle worker does not poll: `enqueue()` sends a
+`NOTIFY`, and the worker listens on a connection of its own, outside the pool.
+Between wakeups it waits for the next scheduled job or lease, but at most
+`idleMs` (default 5 seconds). While it can not listen, it polls every second,
+and tries to listen again after `idleMs`, then twice as long each time, up to 1
+minute. Give `listenConnectionString` when queries go through PgBouncer in
+transaction mode.
+
+Retries, leases and `concurrency` work as for Redis. A job that is done is
+deleted. A job that used up its retries stays in the table with `failed_at` and
+`last_error` (see [Failed jobs](#failed-jobs)). The backend also takes `table`
+(default `express_extras_jobs`) and `leaseMs`. `worker.stop()` waits for
+Postgres without a limit, so set `query_timeout` on `createPostgres()` if it
+must not.
+
+A table in PostgreSQL is fine for hundreds of jobs a second. For many more, the
+updates and deletes give autovacuum a lot of work. Use Redis for such queues.
+
+## Redis
+
+The Redis worker runs one job at a time by default, retries failures with
+exponential backoff, and takes back jobs when the lease of a worker ends. Jobs
+that used up their retries stay in the `failed` sorted set of the queue, with
+the last error in `lastError` (see [Failed jobs](#failed-jobs)).
+
+Options: `keyPrefix`, `leaseMs`, `stopTimeoutMs`, `concurrency` and `idleMs`.
+The default prefix is `REDIS_KEY_PREFIX` followed by `jobs:`.
+
+An idle Redis worker does not poll. `enqueue()` publishes a wakeup on
+`<prefix><queue>:wakeup`, and the worker listens on its own connection
+(`redis.duplicate()`). Between wakeups it waits for the next scheduled job or
+lease, but at most `idleMs` (default 5 seconds), so jobs added without a wakeup
+are still found. While the wakeup connection is down, the worker polls every
+100 ms. If it cannot subscribe, it tries again after `idleMs`, then twice as
+long each time, up to 1 minute.
+
+Set `concurrency` to run more jobs at the same time in one worker, for example
+jobs that wait on email or HTTP. Jobs can then end in another order than they
+started:
+
+```typescript
+const backend = new RedisJobBackend(redis, { concurrency: 5 });
+```
+
+`worker.stop()` lets the running jobs finish. If Redis does not answer, it gives
+up on each command after `stopTimeoutMs` (default 5 seconds). A job that was
+taken or done at that time can run again when its lease ends. When the command
+that ends a job times out, the worker logs it and does not count the job as
+failed.
+
+`redis.close()` also waits for Redis to answer, without a limit. Use
+`closeRedis(redis)` after `worker.stop()`. It destroys the client when Redis
+does not answer in time.
+
+## Faktory
+
+Jobs added at the same time, or soon after each other, share one Faktory
+client. It closes when no job was added for `keepAliveMs` (default 1 second),
+so a script that adds a job still exits. `await backend.close()` closes it at
+once:
+
+```typescript
+const backend = new FaktoryJobBackend({ keepAliveMs: 5000 });
+```
+
+Faktory has its own web UI for failed jobs.
+
+## Failed jobs
+
+`PostgresJobBackend` and `RedisJobBackend` keep the jobs that used up their
+retries. When you have fixed the cause, run them again:
+
+```typescript
+// The last to fail first, at most `limit` (default 100).
+const failed = await backend.listFailedJobs({ queue: 'default', limit: 20 });
+// { id, jobName, queue, args, attempts, failedAt, lastError }
+
+await backend.retryFailedJob(failed[0].id); // false when it is not failed
+await backend.retryFailedJobs({ jobName: 'sendEmail' }); // how many
+await backend.deleteFailedJobs({ before: new Date('2026-12-01') }); // how many
+```
+
+- A retried job runs now, and gets all its retries again.
+- A Redis job with a `key` stays failed while another job with the key waits or
+  runs. In Postgres that job replaced the failed one.
+- `queue` and `jobName` are optional filters. Without `queue`, the Redis backend
+  looks for queues with `SCAN`.
+- These need Redis 6.2 or newer.
+
+The same as management commands:
+
+```typescript
+registerJobCommands(jobs.backend);
+// Or, for a RedisJobBackend: the client must be connected, so give it as a
+// resource. Each command connects it first and closes it after.
+registerJobCommands(backend, { resources: [resources.redis(redis)] });
+```
+
+```bash
+bin/server manage jobs failed --queue default --limit 20 # --json for the whole error
+bin/server manage jobs retry <id>
+bin/server manage jobs retry --all --job-name sendEmail # also --queue
+bin/server manage jobs delete-failed --before 2026-12-01 # default: now
+```
+
+## Metrics
+
+All three backends record metrics with `metrics` from
+`@devmoods/observability`, like `http_request_duration_seconds`:
+
+- `jobs_enqueued_total` (counter) with `job` and `queue`, when `delay()` added
+  the job. So not when a job with the same `key` waits or runs. A job added in
+  a Postgres transaction that rolls back is counted too.
+- `job_duration_seconds` (distribution) with `job`, `queue` and `outcome`:
+  `succeeded`, `retried`, or `failed` when the job will not run again. That is
+  when it is out of retries, or, with Redis and Postgres, unknown to the worker.
+- `job_lag_seconds` (distribution) with `job` and `queue`: how long a job
+  waited for a worker after it was due. Alert when it grows. A job that runs
+  again after its lease ended counts from when it was due, and a failed job you
+  retry counts from the retry.
+
+`job` is the name of the job function.

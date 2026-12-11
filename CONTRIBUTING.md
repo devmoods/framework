@@ -32,6 +32,9 @@ README says how they work, and how to set up a repo.
    new versions to npm, each after the packages it uses, and creates a tag
    (`@devmoods/config@1.2.3`) and a GitHub release for each.
 
+When you release `express-extras`, push a commit to the bump PR that renames
+"After <last version>" in `docs/upgrading.md` to the new version.
+
 Merge one bump PR before you run Release for other packages. Two open bump
 PRs can bump the same package.
 
