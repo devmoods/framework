@@ -30,8 +30,9 @@ An `AppResource` has a `name` and any of these:
 
 - `start()`: in list order, before `onStart()`. When one fails, or `onStart()`
   or `listen` fails, the ones that started are stopped again, and `start()`
-  rejects. A resource that fails to start is logged as
-  `start of <name> failed`, and `start()` rejects with its error. Calling `start()` again does not start them twice.
+  rejects with the same error. A resource that fails to start is also logged
+  as `start of <name> failed`. Calling `start()` again does not start them
+  twice.
 - `healthCheck(type)`: all at the same time, with `healthCheck()`, inside
   `healthCheckTimeoutMs` (default 2 seconds). One that fails gives `503`.
 - `beforeShutdown()`: after the `beforeShutdown()` of the app, before the
