@@ -21,6 +21,15 @@ does not belong in Postgres. Background jobs run on PostgreSQL, Redis or
   [RFC 7807](https://tools.ietf.org/html/rfc7807) errors and
   [Sentry](https://sentry.io/). Follows [The Twelve-Factor App](https://12factor.net/).
 
+## Install
+
+```sh
+pnpm add @devmoods/express-extras @devmoods/config
+```
+
+Install `@devmoods/config` in your app too. It is a peer dependency, since the
+app and the library must share one copy (see [Config](docs/config.md)).
+
 ## A small app
 
 ```typescript

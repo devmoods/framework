@@ -351,9 +351,6 @@ importers:
 
   packages/@devmoods/express-extras:
     dependencies:
-      '@devmoods/config':
-        specifier: workspace:*
-        version: link:../config
       '@devmoods/fetch':
         specifier: ^4.3.2
         version: 4.3.2
@@ -433,6 +430,9 @@ importers:
         specifier: ^6.1.0
         version: 6.1.0
     devDependencies:
+      '@devmoods/config':
+        specifier: workspace:^
+        version: link:../config
       '@hey-api/openapi-ts':
         specifier: ^0.99.0
         version: 0.99.0(magicast@0.5.5)(typescript@6.0.3)
@@ -480,9 +480,6 @@ importers:
 
   packages/@devmoods/postgres:
     dependencies:
-      '@devmoods/config':
-        specifier: workspace:*
-        version: link:../config
       '@devmoods/observability':
         specifier: workspace:*
         version: link:../observability
@@ -505,6 +502,9 @@ importers:
         specifier: ^15.10.0
         version: 15.10.0
     devDependencies:
+      '@devmoods/config':
+        specifier: workspace:^
+        version: link:../config
       dotenv:
         specifier: ^18.0.10
         version: 18.0.10
@@ -593,9 +593,6 @@ importers:
 
   packages/@devmoods/sentry:
     dependencies:
-      '@devmoods/config':
-        specifier: workspace:*
-        version: link:../config
       '@devmoods/observability':
         specifier: workspace:*
         version: link:../observability
@@ -608,6 +605,10 @@ importers:
       '@sentry/profiling-node':
         specifier: ^11.24.0
         version: 11.24.0(rollup@4.70.1)
+    devDependencies:
+      '@devmoods/config':
+        specifier: workspace:^
+        version: link:../config
 
   packages/@devmoods/sync-engine:
     dependencies:

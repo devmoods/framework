@@ -8,6 +8,21 @@ first. For `@devmoods/postgres`, see
 
 Not released yet.
 
+### `@devmoods/config` is a peer dependency
+
+`@devmoods/express-extras`, `@devmoods/postgres` and `@devmoods/sentry` no
+longer install their own `@devmoods/config`. Add it to the dependencies of
+your app, with a version they accept (the package managers warn or fail when
+it does not fit):
+
+```sh
+pnpm add @devmoods/config
+```
+
+Before, an app with another version of `@devmoods/config` got two copies.
+`loadConfig()` filled one, and the library read the other, so the app failed
+at start with `@devmoods/config: access before init`.
+
 ### Trailing slashes
 
 The [router](router.md) now takes at most one trailing slash, like Express 5.

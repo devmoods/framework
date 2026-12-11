@@ -44,11 +44,11 @@
   ],
   "license": "ISC",
   "devDependencies": {
+    "@devmoods/config": "workspace:^",
     "dotenv": "^18.0.10",
     "vitest-fail-on-console": "^0.10.1"
   },
   "dependencies": {
-    "@devmoods/config": "workspace:*",
     "@devmoods/observability": "workspace:*",
     "@types/pg": "^8.23.1",
     "chalk": "^6.0.1",
@@ -56,6 +56,9 @@
     "pg": "^8.23.1",
     "pg-structure": "^7.15.3",
     "sql-formatter": "^15.10.0"
+  },
+  "peerDependencies": {
+    "@devmoods/config": ">=0.4.0 <1"
   },
   "engines": {
     "node": ">=26 <27"

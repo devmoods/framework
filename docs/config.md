@@ -3,6 +3,17 @@
 Config comes from environment variables. Put them in `.env` for development,
 and in `.env.test` for tests.
 
+Install `@devmoods/config` in your app:
+
+```sh
+pnpm add @devmoods/config
+```
+
+`@devmoods/express-extras`, `@devmoods/postgres` and `@devmoods/sentry` have
+it as a peer dependency. They read the config that your app loads, so there
+must be one copy only. Use a version all of them accept. `npm ls
+@devmoods/config` shows the copies.
+
 Define the config of your app with `@devmoods/config`, and load it before
 anything else runs. Start with the config of the library:
 
@@ -43,6 +54,11 @@ Use `bin/server manage show-config` to see the config.
 empty value, and throws when the value is not a finite number.
 
 ## Errors
+
+Reading `config` before `loadConfig()` throws
+`@devmoods/config: access before init`. When `loadConfig()` was called on
+another copy of `@devmoods/config`, the error says so. Install one copy (see
+above).
 
 `loadConfig()` checks every variable before it throws. When more than one is
 invalid, it throws an `AggregateError` that lists all of them, one per line

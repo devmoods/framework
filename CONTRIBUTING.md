@@ -27,6 +27,14 @@ README says how they work, and how to set up a repo.
    the lowest version in a plain range right by hand: when a package starts
    to need something new from another package, raise its range, and release
    the other package in the same run or before.
+
+   `express-extras`, `postgres` and `sentry` have `@devmoods/config` as a
+   peer dependency with a plain range, like `>=0.4.0 <1`, so the app and
+   the libraries share one copy. A release of `config` does not change it,
+   so apps can keep their version. Raise the lowest version by hand when
+   they need something new from `config`, and say so in
+   `docs/upgrading.md`.
+
 3. Merge the PR when CI passes. The Publish workflow runs when a
    `packages/@devmoods/*/package.json` changes on `main`. It publishes the
    new versions to npm, each after the packages it uses, and creates a tag
