@@ -6,6 +6,25 @@ type Resolved<T> = { readonly [K in keyof T]: T[K] };
 let _loaded = false;
 let _config: any = null;
 
+// Every copy of this module that is loaded in the process adds itself here,
+// so the "access before init" error can say when loadConfig() was called on
+// another copy. Two copies get installed when a library has its own
+// @devmoods/config instead of the app's.
+const copies: Set<() => boolean> = ((globalThis as any)[
+  Symbol.for('@devmoods/config/copies')
+] ??= new Set());
+copies.add(() => _loaded);
+
+function accessBeforeInit(prop: string | symbol) {
+  const otherLoaded = [...copies].some((isLoaded) => isLoaded());
+  const hint = otherLoaded
+    ? 'loadConfig() was called on another copy of @devmoods/config. Install one copy only: add @devmoods/config to the dependencies of your app with a version the libraries accept (see "npm ls @devmoods/config").'
+    : 'Call loadConfig() first. If you do, two copies of @devmoods/config may be installed (see "npm ls @devmoods/config").';
+  return new Error(
+    `@devmoods/config: access before init (tried "${String(prop)}"). ${hint}`,
+  );
+}
+
 export type Parser<T> = (raw: string | undefined) => T;
 export interface Def<T> {
   parse: Parser<T>;
@@ -137,9 +156,7 @@ export const config: Readonly<Resolved<Config>> = new Proxy(
   {
     get(_, prop: string) {
       if (!_loaded) {
-        throw new Error(
-          `@devmoods/config: access before init (tried "${prop}")`,
-        );
+        throw accessBeforeInit(prop);
       }
       return _config[prop];
     },

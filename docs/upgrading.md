@@ -4,9 +4,26 @@ What to change in your app when you upgrade `@devmoods/express-extras`, newest
 first. For `@devmoods/postgres`, see
 [its README](../packages/@devmoods/postgres/README.md).
 
-## After 0.82.0
+## After 0.83.0
 
 Not released yet.
+
+### `@devmoods/config` is a peer dependency
+
+`@devmoods/express-extras`, `@devmoods/postgres` and `@devmoods/sentry` no
+longer install their own `@devmoods/config`. Add it to the dependencies of
+your app, with a version they accept (the package managers warn or fail when
+it does not fit):
+
+```sh
+pnpm add @devmoods/config
+```
+
+Before, an app with another version of `@devmoods/config` got two copies.
+`loadConfig()` filled one, and the library read the other, so the app failed
+at start with `@devmoods/config: access before init`.
+
+## 0.83.0
 
 ### No more `express`
 

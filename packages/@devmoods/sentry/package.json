@@ -30,10 +30,15 @@
     "prepublishOnly": "pnpm run clean && pnpm run build"
   },
   "dependencies": {
-    "@devmoods/config": "workspace:*",
     "@devmoods/observability": "workspace:*",
     "@sentry/node": "^11.24.0",
     "@sentry/node-native": "^11.24.0",
     "@sentry/profiling-node": "^11.24.0"
+  },
+  "devDependencies": {
+    "@devmoods/config": "workspace:^"
+  },
+  "peerDependencies": {
+    "@devmoods/config": "workspace:^"
   }
 }

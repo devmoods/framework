@@ -202,3 +202,27 @@ test('overrideConfig', () => {
   reset();
   expect(config.NODE_ENV).toEqual('test');
 });
+
+test('access before init says what to do', () => {
+  expect(() => config.PORT).toThrow(
+    '@devmoods/config: access before init (tried "PORT"). Call loadConfig() first. If you do, two copies of @devmoods/config may be installed (see "npm ls @devmoods/config").',
+  );
+});
+
+test('access before init says when another copy is loaded', async () => {
+  // A new instance of the module, like a second installed copy
+  vi.resetModules();
+  const other = await import('../index.js');
+  expect(other.config === config).toBe(false);
+
+  other.loadConfig(cfg, {});
+  try {
+    expect(() => config.PORT).toThrow(
+      'access before init (tried "PORT"). loadConfig() was called on another copy of @devmoods/config. Install one copy only',
+    );
+    expect(other.config.PORT).toEqual(3000);
+  } finally {
+    other.resetConfig();
+  }
+  expect(() => config.PORT).toThrow('Call loadConfig() first.');
+});
