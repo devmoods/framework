@@ -146,14 +146,16 @@ function compileVariantSegments(tokens: FlatPathToken[]): SegmentSpec[] {
   });
 }
 
+/**
+ * Split a pathname into segments. Like Express 5, at most one trailing slash
+ * is ignored: `/b/` is `/b`, but `/b//` keeps an empty segment, which only a
+ * wildcard matches.
+ */
 function splitPathname(pathname: string): string[] {
-  if (pathname === '/' || pathname === '') {
-    return [];
-  }
   /* v8 ignore next -- @preserve */
   const start = pathname.charCodeAt(0) === 47 ? 1 : 0;
   let end = pathname.length;
-  while (end > start && pathname.charCodeAt(end - 1) === 47) {
+  if (end > start && pathname.charCodeAt(end - 1) === 47) {
     end--;
   }
   if (start >= end) {
@@ -461,8 +463,8 @@ export class TrieRouter {
         }
       }
 
-      // 3. Param match (:name)
-      if (node.params) {
+      // 3. Param match (:name), never an empty segment (`/users//`)
+      if (node.params && rawSegment !== '') {
         for (const [name, paramNode] of node.params) {
           visit(paramNode, index + 1, { ...params, [name]: rawSegment });
         }
