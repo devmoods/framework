@@ -626,7 +626,9 @@ describe('res.redirect', () => {
       `/${'%20'.repeat(3000)}${'%25'.repeat(3000)}`,
     ],
     // Characters encodeurl keeps.
-    ['/[]\\^|#x', '/[]\\^|#x'],
+    ['/[]^|#x', '/[]^|#x'],
+    // Unlike encodeurl, \ is encoded, since browsers read it as /.
+    ['/\\evil.com', '/%5Cevil.com'],
     ['', ''],
   ];
 

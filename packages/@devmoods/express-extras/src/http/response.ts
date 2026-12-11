@@ -87,11 +87,13 @@ export function serializeCookie(
   return str;
 }
 
-// Same as encodeurl 2.0.3, which Express uses. Encodes the characters that
+// Like encodeurl 2.0.3, which Express uses. Encodes the characters that
 // are not allowed in a URL, and a % that does not start a %XX escape. A
-// valid %XX escape is kept, so an already encoded URL is sent as is.
+// valid %XX escape is kept, so an already encoded URL is sent as is. Unlike
+// encodeurl, \ is encoded: browsers read it as /, so /\evil.com would go to
+// another site.
 const ENCODE_CHARS_REGEXP =
-  /(?:[^\x21\x23-\x3B\x3D\x3F-\x5F\x61-\x7A\x7C\x7E]+|%+(?![0-9A-Fa-f]{2})){1,1024}/g;
+  /(?:[^\x21\x23-\x3B\x3D\x3F-\x5B\x5D-\x5F\x61-\x7A\x7C\x7E]+|%+(?![0-9A-Fa-f]{2})){1,1024}/g;
 
 // A surrogate pair, or a lone surrogate. encodeURI() throws on a lone one.
 const SURROGATE_REGEXP = /([\uD800-\uDBFF][\uDC00-\uDFFF])|[\uD800-\uDFFF]/g;
