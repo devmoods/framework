@@ -37,8 +37,10 @@ slash in your links.
 `@types/qs` either. If your app uses one of these types itself, add the
 package to your own dev dependencies.
 
-The types of `faktory-worker` import `koa-compose`. With `skipLibCheck: false`,
-add `@types/koa-compose` to type check them.
+If your app calls `faktory-worker` itself, for example `worker.use(async (ctx,
+next) => {})`, add `@types/koa-compose`. The types of `faktory-worker` need it,
+and without it `ctx` and `next` are implicitly `any`. Apps that use Faktory only
+through `@devmoods/express-extras` need nothing.
 
 ## 0.83.0
 
