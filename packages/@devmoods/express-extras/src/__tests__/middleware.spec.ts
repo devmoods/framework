@@ -717,3 +717,47 @@ test('before() logs the http response when the client goes away first', async ()
   info.mockRestore();
   distribution.mockRestore();
 });
+
+test('before() logs the full path when a mounted router ends the response', async () => {
+  const info = vi.spyOn(getLogger('http'), 'info');
+
+  const router = createRouter();
+  router.get('/me', (req, res) => {
+    res.status(204).end();
+  });
+  router.get('/login', (req, res) => {
+    res.redirect('/');
+  });
+  const app = createRouter();
+  app.use(before());
+  app.use('/api/auth', router);
+
+  const client = await createTestClient(app);
+  await expect(client.get('/api/auth/me?x=1')).resolves.toMatchResponse(204);
+  await expect(client.get('/api/auth/login')).resolves.toMatchResponse(302);
+  await client.close();
+
+  expect(
+    info.mock.calls.filter(([message]) => message === 'http response'),
+  ).toEqual([
+    [
+      'http response',
+      expect.objectContaining({
+        url: '/api/auth/me?x=1',
+        path: '/api/auth/me',
+        route: '/api/auth/me',
+        status: 204,
+      }),
+    ],
+    [
+      'http response',
+      expect.objectContaining({
+        url: '/api/auth/login',
+        path: '/api/auth/login',
+        route: '/api/auth/login',
+        status: 302,
+      }),
+    ],
+  ]);
+  info.mockRestore();
+});

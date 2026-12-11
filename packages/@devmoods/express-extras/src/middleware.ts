@@ -30,6 +30,7 @@ import {
   type CsrfMiddlewareOptions,
 } from './csrf.js';
 import { NotFound } from './errors.js';
+import { extractPathname } from './http/request.js';
 import {
   type ConnectMiddleware,
   type NextFunction,
@@ -267,6 +268,9 @@ function logResponse(): RequestHandler {
     }
     const timer = startTimer();
     setRequestContext(REQUEST_TIMER_KEY, timer);
+    // req.path is relative to the router that has the request when it
+    // closes, so take the full path from originalUrl.
+    const path = extractPathname(req.originalUrl);
 
     // 'close' can come from the socket, so keep the request context for the
     // log line.
@@ -279,7 +283,7 @@ function logResponse(): RequestHandler {
         logger.info('http response', {
           method: req.method,
           url: req.originalUrl,
-          path: req.path,
+          path,
           route,
           duration,
           // Node's default 200 is not a response the client got
