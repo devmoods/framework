@@ -30,6 +30,7 @@ import {
   type CsrfMiddlewareOptions,
 } from './csrf.js';
 import { NotFound } from './errors.js';
+import { extractPathname } from './http/request.js';
 import {
   type ConnectMiddleware,
   type NextFunction,
@@ -240,8 +241,16 @@ const LOG_REQUEST_FILTERED_PATHS = [
   '/analytics.js',
 ];
 
-function isLogFilteredPath(req: Request) {
-  return LOG_REQUEST_FILTERED_PATHS.some((p) => req.path.startsWith(p));
+function isLogFilteredPath(path: string) {
+  return LOG_REQUEST_FILTERED_PATHS.some((p) => path.startsWith(p));
+}
+
+/**
+ * The path without the query string. Not `req.path`, which is relative to
+ * the router that has the request, also when `before()` is mounted.
+ */
+function getFullPath(req: Request): string {
+  return extractPathname(req.originalUrl);
 }
 
 /**
@@ -262,7 +271,8 @@ function getRouteLabel(req: Request): string {
  */
 function logResponse(): RequestHandler {
   return function logResponseMiddleware(req, res, next) {
-    if (isLogFilteredPath(req)) {
+    const path = getFullPath(req);
+    if (isLogFilteredPath(path)) {
       return next();
     }
     const timer = startTimer();
@@ -279,7 +289,7 @@ function logResponse(): RequestHandler {
         logger.info('http response', {
           method: req.method,
           url: req.originalUrl,
-          path: req.path,
+          path,
           route,
           duration,
           // Node's default 200 is not a response the client got
@@ -313,7 +323,7 @@ function logRequest(level: 'info' | 'debug'): RequestHandler {
     logger[level]('http request', {
       method: req.method,
       url: req.originalUrl,
-      path: req.path,
+      path: getFullPath(req),
       query: req.query,
       ip: req.ip,
       /* v8 ignore start -- @preserve */
