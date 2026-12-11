@@ -5,6 +5,7 @@ import {
   type OutgoingHttpHeaders,
   type ServerResponse,
 } from 'node:http';
+import * as querystring from 'node:querystring';
 
 import { config } from '@devmoods/config';
 import { metrics, startTimer } from '@devmoods/observability';
@@ -101,6 +102,16 @@ export interface BeforeMiddlewareOptions {
    */
   logRequestStart?: boolean;
   /**
+   * Query params to hide in the request log. Their values are logged as
+   * `[redacted]`, in both `url` and `query`. The names are not case-sensitive.
+   *
+   * Replaces the default list. To add to it, spread
+   * `DEFAULT_REDACTED_QUERY_PARAMS`. Pass `[]` to log all query params.
+   *
+   * Defaults to `DEFAULT_REDACTED_QUERY_PARAMS`.
+   */
+  redactQuery?: readonly string[];
+  /**
    * Enable helmet security headers
    *
    * https://github.com/helmetjs/helmet
@@ -149,12 +160,26 @@ export function useCspNonce() {
 export interface BeforeMiddleware extends RequestHandler {}
 
 /**
+ * The query params `before()` hides in the request log when `redactQuery` is
+ * not set. OAuth and magic link callbacks have secrets in these.
+ */
+export const DEFAULT_REDACTED_QUERY_PARAMS: readonly string[] = Object.freeze([
+  'code',
+  'state',
+  'token',
+  'access_token',
+  'id_token',
+  'refresh_token',
+]);
+
+/**
  * Register middleware that must come before the app routes.
  */
 export function before({
   cookies = true,
   anonymousCookie = cookies,
   logRequestStart = true,
+  redactQuery = DEFAULT_REDACTED_QUERY_PARAMS,
   helmet: useHelmet = true,
   json: useJson = true,
   csrf: useCsrf = false,
@@ -163,15 +188,16 @@ export function before({
   cspDirectives = (x) => x,
   auth,
 }: BeforeMiddlewareOptions = {}): BeforeMiddleware {
+  const redacted = new Set(redactQuery.map((name) => name.toLowerCase()));
   const middleware: BeforeMiddleware = compose(
     [
       withRequestContext(),
-      logResponse(),
+      logResponse(redacted),
       (cookies || anonymousCookie || useCsrf) && cookieParser(),
       anonymousCookie && setAnonymousCookie(),
       useCsrf && configureCsrf(useCsrf === true ? {} : useCsrf),
       auth && auth.middleware(false),
-      logRequest(logRequestStart ? 'info' : 'debug'),
+      logRequest(logRequestStart ? 'info' : 'debug', redacted),
       setCspNonce(),
       useHelmet &&
         helmet({
@@ -253,6 +279,44 @@ function getFullPath(req: Request): string {
   return extractPathname(req.originalUrl);
 }
 
+const REDACTED = '[redacted]';
+
+/**
+ * The URL with the values of the `redacted` query params replaced. The other
+ * params are kept as they came, so the URL is still the one that was sent.
+ */
+function redactUrl(url: string, redacted: ReadonlySet<string>): string {
+  const qIndex = url.indexOf('?');
+  if (qIndex === -1 || redacted.size === 0) {
+    return url;
+  }
+  const params = url
+    .slice(qIndex + 1)
+    .split('&')
+    .map((param) => {
+      const eqIndex = param.indexOf('=');
+      const name = eqIndex === -1 ? param : param.slice(0, eqIndex);
+      // Decoded like the query parser does, so `%63ode` is `code` too
+      const decoded = querystring.unescape(name.replaceAll('+', ' '));
+      return redacted.has(decoded.toLowerCase())
+        ? `${name}=${REDACTED}`
+        : param;
+    });
+  return `${url.slice(0, qIndex + 1)}${params.join('&')}`;
+}
+
+function redactQueryValues(
+  query: Request['query'],
+  redacted: ReadonlySet<string>,
+): Request['query'] {
+  return Object.fromEntries(
+    Object.entries(query).map(([name, value]) => [
+      name,
+      redacted.has(name.toLowerCase()) ? REDACTED : value,
+    ]),
+  );
+}
+
 /**
  * Derive a low-cardinality route label (e.g. `/users/:id`) for metrics.
  * Falls back to `unknown` when no route matched (e.g. 404).
@@ -269,7 +333,7 @@ function getRouteLabel(req: Request): string {
  * The `http response` line is logged on `close`, so it is also logged when
  * a middleware after this one fails, or the client goes away first.
  */
-function logResponse(): RequestHandler {
+function logResponse(redacted: ReadonlySet<string>): RequestHandler {
   return function logResponseMiddleware(req, res, next) {
     const path = getFullPath(req);
     if (isLogFilteredPath(path)) {
@@ -288,7 +352,7 @@ function logResponse(): RequestHandler {
         const finished = res.writableFinished;
         logger.info('http response', {
           method: req.method,
-          url: req.originalUrl,
+          url: redactUrl(req.originalUrl, redacted),
           path,
           route,
           duration,
@@ -314,7 +378,10 @@ function logResponse(): RequestHandler {
 /**
  * Log the `http request` line. After auth, so the log context has the user.
  */
-function logRequest(level: 'info' | 'debug'): RequestHandler {
+function logRequest(
+  level: 'info' | 'debug',
+  redacted: ReadonlySet<string>,
+): RequestHandler {
   return function logRequestMiddleware(req, res, next) {
     if (!requestContext.getStore()?.has(REQUEST_TIMER_KEY)) {
       return next();
@@ -322,9 +389,9 @@ function logRequest(level: 'info' | 'debug'): RequestHandler {
 
     logger[level]('http request', {
       method: req.method,
-      url: req.originalUrl,
+      url: redactUrl(req.originalUrl, redacted),
       path: getFullPath(req),
-      query: req.query,
+      query: redactQueryValues(req.query, redacted),
       ip: req.ip,
       /* v8 ignore start -- @preserve */
       userAgent: req.headers['user-agent'] ?? 'unknown',

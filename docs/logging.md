@@ -40,6 +40,17 @@ sent, and no `http_request_duration_seconds` metric is recorded.
 - `anonymousCookie: false` turns off the `aid` cookie. It is a random id, set
   on every request without one, and read with `useAnonymousSession()`. It
   defaults to `cookies`.
+- `redactQuery` lists the query params whose values are logged as
+  `[redacted]`, in both `url` and `query`. The names are not case-sensitive.
+  It defaults to `DEFAULT_REDACTED_QUERY_PARAMS`: `code`, `state`, `token`,
+  `access_token`, `id_token` and `refresh_token`. A list replaces the
+  defaults, so spread them to add to them:
+
+  ```typescript
+  before({ redactQuery: [...DEFAULT_REDACTED_QUERY_PARAMS, 'signature'] });
+  ```
+
+  The app still gets the values in `req.query`.
 
 The defaults may change in the next major version.
 
