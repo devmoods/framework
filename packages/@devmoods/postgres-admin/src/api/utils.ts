@@ -11,7 +11,9 @@ export function parseOrderBy(order: string | null | undefined) {
   return { direction, column };
 }
 
-export function queryParamToArray(queryParam: qs.ParsedQs[string]): string[] {
+export function queryParamToArray(
+  queryParam: string | string[] | undefined,
+): string[] {
   if (Array.isArray(queryParam)) {
     return queryParam.filter((value) => typeof value === 'string');
   }

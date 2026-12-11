@@ -30,6 +30,18 @@ The [router](router.md) now takes at most one trailing slash, like Express 5.
 matches an empty segment, so `/users//` does not match `/users/:id`. Use one
 slash in your links.
 
+### No more `@types/express`
+
+`@devmoods/express-extras` no longer installs `@types/cookie-parser` and
+`@types/koa-compose`, and so no longer `@types/express`, `@types/koa` and
+`@types/qs` either. If your app uses one of these types itself, add the
+package to your own dev dependencies.
+
+If your app calls `faktory-worker` itself, for example `worker.use(async (ctx,
+next) => {})`, add `@types/koa-compose`. The types of `faktory-worker` need it,
+and without it `ctx` and `next` are implicitly `any`. Apps that use Faktory only
+through `@devmoods/express-extras` need nothing.
+
 ## 0.83.0
 
 ### No more `express`
