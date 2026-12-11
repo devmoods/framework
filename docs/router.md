@@ -105,6 +105,8 @@ one router in place of the app. The paths are then relative to it.
 
 - Routes are case-sensitive.
 - A wildcard (`/*name`) must be last in the path.
+- A wildcard does not keep a trailing slash: `/files/a/` gives `['a']`, not
+  `['a', '']`.
 - Express 4 syntax (`/:id?`, `*`, regex groups) is read as plain text, and
   does not throw.
 - No automatic `OPTIONS` and `Allow` responses.

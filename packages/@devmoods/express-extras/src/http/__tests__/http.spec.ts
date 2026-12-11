@@ -636,7 +636,8 @@ describe('TrieRouter & Response helpers', () => {
     expect(await status('/health//')).toBe(404);
     expect(await status('/health/live//')).toBe(404);
 
-    // Like Express 5, a wildcard takes the empty segment.
+    // A wildcard takes the empty segment. (Express 5 also keeps the last
+    // slash in the value; see "Not like Express 5" in docs/router.md.)
     await expect(client.get('/files/a//')).resolves.toMatchResponse(200, {
       path: ['a', ''],
     });
