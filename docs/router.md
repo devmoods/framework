@@ -112,5 +112,8 @@ one router in place of the app. The paths are then relative to it.
 - No ETag or `304` in `res.send()`.
 - Changing `req.url` in a middleware does not match later routes again.
 - Do not set `req.query`.
+- `res.redirect()` encodes `\` as `%5C`, since browsers read it as `/`. It
+  does not check that the URL stays on your site: check a URL from the user
+  yourself.
 
 Moving from Express? See "No more `express`" in [Upgrading](upgrading.md).
