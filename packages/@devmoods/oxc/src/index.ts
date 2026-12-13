@@ -308,9 +308,7 @@ export const oxlintConfig = defineOxlintConfig({
     {
       files: ['**/*.{js,jsx,mjs,ts,tsx,mts}'],
       rules: {
-        // An interface is not a `Record<string, unknown>`, which some
-        // libraries need, so `type` is allowed too.
-        '@typescript-eslint/consistent-type-definitions': 'off',
+        '@typescript-eslint/consistent-type-definitions': 'error',
         '@typescript-eslint/consistent-type-imports': [
           'error',
           { fixStyle: 'inline-type-imports' },
