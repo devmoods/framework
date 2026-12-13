@@ -156,7 +156,7 @@ test.each([
 
 `isolate.db` drops the database after the `onTestFinished` hooks of the test. So a hook can stop something that has its own connection, like a `LISTEN`. The hooks run outside the pool of the test, so a query in a hook does not go to the database of the test.
 
-**Migration:** `isolate.db` used to drop the database before the hooks ran, so a connection that a hook closed was ended with `terminating connection due to administrator command`. The function from `isolate.db(fn)` and `isolate.transaction(fn)` now takes the same arguments as `fn`, so calling it by hand with the test context needs a `fn` that takes it.
+**Migration:** `isolate.db` used to drop the database before the hooks ran, so a connection that a hook closed was ended with `terminating connection due to administrator command`. The function from `isolate.db(fn)` and `isolate.transaction(fn)` now takes the same arguments as `fn`, so calling it by hand with the test context needs a `fn` that takes it. Call the function from `isolate.db(fn)` inside a test, not in `beforeAll`: it adds an `onTestFinished` hook, and Vitest throws outside a test.
 
 Postgres can not copy a database that something is connected to. `isolate.db` waits up to 3 seconds for it to leave, and then fails with an error that tells what it is.
 

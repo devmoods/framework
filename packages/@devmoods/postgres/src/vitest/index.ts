@@ -67,6 +67,7 @@ export const withIsolatedDb = (postgres: ReturnType<typeof createPostgres>) => {
       // added to this test also when tests run at the same time.
       // `test.each()` gives no context, so then use the global hook.
       const context = args.find(isTestContext);
+      const database = createTestPostgres();
       (context?.onTestFinished ?? onTestFinished)(async () => {
         // If the copy failed, the test already fails with that error.
         await database.then(
@@ -75,7 +76,6 @@ export const withIsolatedDb = (postgres: ReturnType<typeof createPostgres>) => {
         );
       });
 
-      const database = createTestPostgres();
       const { connectionString } = await database;
       await postgres.newPool(connectionString, async () => {
         await run(...args);
