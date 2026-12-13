@@ -378,12 +378,13 @@ describe('createLoggerFactory', () => {
 
   test('defaults to JSON on stdout at LOG_LEVEL', async () => {
     const { overrideConfig } = await import('@devmoods/config');
+    // Made before the override: LOG_LEVEL is read when a line is logged
+    const logger = createLoggerFactory().getLogger();
     const reset = overrideConfig({ LOG_LEVEL: 'warn' });
     const write = vi
       .spyOn(process.stdout, 'write')
       .mockImplementation(() => true);
     try {
-      const logger = createLoggerFactory().getLogger();
       logger.info('below the level');
       logger.warn('to stdout');
     } finally {

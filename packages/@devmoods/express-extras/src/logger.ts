@@ -293,7 +293,8 @@ export interface LoggerFactoryOptions {
   outputs?: LoggerAdapter[];
 
   /**
-   * Log lines below this level are ignored. Defaults to `LOG_LEVEL`.
+   * Log lines below this level are ignored. Defaults to `LOG_LEVEL`, read
+   * when a line is logged.
    */
   level?: string;
 
@@ -324,13 +325,13 @@ export interface LoggerFactory {
  */
 export function createLoggerFactory({
   outputs = [new JsonStreamAdapter(process.stdout)],
-  level = config.LOG_LEVEL,
+  level,
   getContext,
 }: LoggerFactoryOptions = {}): LoggerFactory {
   const state: FactoryState = {
     outputs: [...outputs],
     contextFns: getContext ? [getContext] : [],
-    level: parseLevel(level),
+    level: level === undefined ? undefined : parseLevel(level),
   };
   const loggers = new Map<string, Logger>();
 

@@ -30,8 +30,10 @@ test.each([
 test('a logger reads LOG_LEVEL when it logs', async () => {
   resetConfig();
   vi.resetModules();
-  const { getLogger } = await import('../logger.js');
+  const { createLoggerFactory, getLogger } = await import('../logger.js');
   const logger = getLogger('import-spec');
+  const factoryLogger = createLoggerFactory().getLogger();
 
   expect(() => logger.info('hello')).toThrow('access before init');
+  expect(() => factoryLogger.info('hello')).toThrow('access before init');
 });
