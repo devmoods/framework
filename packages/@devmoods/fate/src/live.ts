@@ -48,6 +48,11 @@ export interface SharedLiveBusOptions {
   logger?: LiveBusLogger;
   /** How long to wait before subscribing again, in ms. Defaults to 1000. */
   retryDelayMs?: number;
+  /**
+   * How long `resource.stop()` waits for the events being sent, in ms. Then
+   * the app shuts down without them. Defaults to 5000.
+   */
+  stopTimeoutMs?: number;
 }
 
 type ConnectionHandle = ReturnType<LiveEventBus['connection']>;
@@ -130,6 +135,7 @@ export function createSharedLiveBus(
     channel = 'fate',
     logger = console,
     retryDelayMs = 1000,
+    stopTimeoutMs = 5000,
   }: SharedLiveBusOptions,
 ) {
   if (typeof afterCommit !== 'function') {
@@ -321,6 +327,7 @@ export function createSharedLiveBus(
         current?.close();
       },
       stop: flush,
+      stopTimeoutMs,
     },
   };
 }

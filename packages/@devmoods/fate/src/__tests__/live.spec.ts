@@ -342,6 +342,17 @@ describe('the shared live bus', () => {
     );
   });
 
+  test('gives up on the events at shutdown after stopTimeoutMs', () => {
+    const backend = new MemoryEventStreamBackend();
+    expect(
+      createSharedLiveBus(backend, { afterCommit: now }).resource,
+    ).toMatchObject({ stopTimeoutMs: 5000 });
+    expect(
+      createSharedLiveBus(backend, { afterCommit: now, stopTimeoutMs: 100 })
+        .resource,
+    ).toMatchObject({ stopTimeoutMs: 100 });
+  });
+
   test('needs afterCommit', () => {
     expect(() =>
       createSharedLiveBus(new MemoryEventStreamBackend(), {

@@ -159,7 +159,8 @@ await postgres.transaction(async () => {
 - `live.resource` subscribes at start. At shutdown it stops listening before
   the server drains, and waits in `stop()` for the events that are being
   sent, also from requests that commit while the server drains. List it after
-  the Postgres resource, as above: resources stop in reverse order. When the
+  the Postgres resource, as above: resources stop in reverse order. After
+  `stopTimeoutMs` (5000) the app shuts down without the events. When the
   subscription is lost, it subscribes again after `retryDelayMs` (1000).
   Events sent while it is down are lost: live views show the old data until
   the next change.
