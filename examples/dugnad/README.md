@@ -83,6 +83,7 @@ log in as somebody else, and take a task: the first browser shows it.
   `db/migrations/2_projects.sql`.
 
 ```bash
-# Emails that used up their retries, and why
+# Invites and task emails that used up their retries, and why. Login codes
+# are sent at once, not as jobs, so the job table does not keep them.
 bin/server manage jobs failed
 ```

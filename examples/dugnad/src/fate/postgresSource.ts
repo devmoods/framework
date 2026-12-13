@@ -61,8 +61,12 @@ export interface TableConfig<Context> {
   /** Field name to column, for every field that is a column. */
   columns: Record<string, string>;
   relations?: Record<string, ManyRelation | OneRelation>;
-  /** The rows the viewer may read. The table is `t`. */
-  scope?: (ctx: Context) => SqlStatement;
+  /**
+   * The rows the viewer may read. The table is `t`. Required, so a new table
+   * is not readable by everybody by mistake. Use sql`true` for a table that
+   * is.
+   */
+  scope: (ctx: Context) => SqlStatement;
 }
 
 type Source<Context> = SourceDefinition<AnyRecord, TableConfig<Context>>;
@@ -214,7 +218,7 @@ export function createPostgresSourceAdapter<Context>({
   }
 
   function scopeOf(config: TableConfig<Context>, ctx: Context) {
-    return config.scope ? sql`(${config.scope(ctx)})` : sql`true`;
+    return sql`(${config.scope(ctx)})`;
   }
 
   function orderList(

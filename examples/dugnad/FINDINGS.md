@@ -1,6 +1,6 @@
 # What was hard
 
-Notes from building this app with fate 2.5.2, express-extras 0.84,
+Notes from building this app with fate 2.5, express-extras 0.84,
 `@devmoods/postgres` 0.13 and `@devmoods/ui` 2.26. Each point says what
 happened and what the app does about it. The issues on the trackers have
 the details and a suggestion each.
@@ -133,8 +133,12 @@ These go to the fate project, not to our trackers.
 - The live control endpoint does not check that the caller owns the
   connection id. The data is read with the owner's access, so this only
   lets someone add events to another stream, if they know its random id.
-- Releases come out most days, so the repo's minimum release age needed an
-  exception.
+- A live connection keeps the user it had when it was opened. Logging out
+  on another device does not close it. Access is checked on each read, so a
+  removed member gets no new data.
+- Releases come out most days, without npm provenance. The app pins 2.5.0,
+  which is older than the repo's minimum release age, instead of adding an
+  exception for each new version.
 
 ## What worked well
 

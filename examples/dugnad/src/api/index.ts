@@ -34,7 +34,11 @@ export const loginRateLimits: ReturnType<typeof rateLimit>[] = [
     namespace: 'login-email',
     max: 5,
     windowSizeInSeconds: 900,
-    getKey: (req) => String(req.body?.email).trim().toLowerCase(),
+    getKey: (req) =>
+      typeof req.body?.email === 'string'
+        ? req.body.email.trim().toLowerCase()
+        : // No email: the request fails anyway, but not in a shared bucket
+          `ip:${req.ip}`,
   }),
 ];
 

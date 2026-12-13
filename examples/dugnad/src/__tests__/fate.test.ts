@@ -5,8 +5,10 @@ import type * as JobsModule from '../api/jobs.js';
 
 import { createApp, createProject, createUser } from './utils.js';
 
+import { loginRateLimits } from '../api/index.js';
 import { sendEmailJob } from '../api/jobs.js';
-import { postgres } from '../api/setup.js';
+import { seed } from '../api/seed.js';
+import { email, postgres } from '../api/setup.js';
 import { toFateError } from '../fate/errors.js';
 import { live } from '../fate/live.js';
 import { INVITES_PER_DAY } from '../fate/server.js';
@@ -22,7 +24,7 @@ vi.mock('../api/jobs.js', async (importOriginal) => {
 const isolate = testIsolation(postgres);
 
 const sentEmails = () =>
-  vi.mocked(sendEmailJob.delay).mock.calls.map(([email]) => email!);
+  vi.mocked(sendEmailJob.delay).mock.calls.map(([sent]) => sent!);
 
 /** Ola owns a project, Kari is on it, and Nils is not. */
 async function setUp() {
@@ -783,3 +785,47 @@ describe('at the same time', () => {
     }),
   );
 });
+
+test(
+  'the login code is sent now, and not kept in the job table',
+  isolate.transaction(async () => {
+    const app = await createApp();
+    const browser = await app.open();
+    vi.mocked(sendEmailJob.delay).mockClear();
+    const send = vi.spyOn(email, 'send').mockResolvedValue();
+    onTestFinished(() => send.mockRestore());
+
+    const response = await browser.client
+      .post('/api/v1/auth/passwordless/request-token', {
+        headers: browser.headers,
+        body: JSON.stringify({ email: 'a@example.com' }),
+      })
+      .finally(async () => {
+        // Here, not in onTestFinished: Redis is closed after each test
+        for (const limit of loginRateLimits) {
+          await limit.clearAll();
+        }
+      });
+    expect(response.status).toBe(202);
+    expect(send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        to: 'a@example.com',
+        subject: expect.stringMatching(/^\d+ is your code for Dugnad$/),
+      }),
+    );
+    expect(sendEmailJob.delay).not.toHaveBeenCalled();
+  }),
+);
+
+test(
+  'the seed adds the demo dugnad once',
+  isolate.transaction(async () => {
+    await seed();
+    await seed();
+    const { count } = await postgres.get<{ count: number }>(sql`
+      SELECT count(*)::int AS count FROM projects
+      WHERE title = 'Spring dugnad in Solbakken'
+    `);
+    expect(count).toBe(1);
+  }),
+);

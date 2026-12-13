@@ -5,8 +5,7 @@ import {
   RedisTokenStorage,
 } from '@devmoods/express-extras';
 
-import { sendEmailJob } from './jobs.js';
-import { redis } from './setup.js';
+import { email, redis } from './setup.js';
 import {
   getOrCreateUserByEmail,
   getUserById,
@@ -23,7 +22,10 @@ export const auth = createAuth<User>({
     PasswordlessAuthProvider<User>({
       getUserByEmail: getOrCreateUserByEmail,
       async onLoginRequest(user, challengeId, temporaryToken, otp) {
-        await sendEmailJob.delay({
+        // Sent now, not as a job: the job table would keep the code and the
+        // link in plain text, also in failed jobs. A code is only good for
+        // minutes, so when sending fails, the user asks for a new one.
+        await email.send({
           to: user.email,
           subject: `${otp} is your code for Dugnad`,
           message: `

@@ -17,7 +17,9 @@ registerJobCommands(jobBackend);
 
 registerManagementCommand((command, cli) => {
   command('seed')
-    .description('Add a demo dugnad for ola@example.com and kari@example.com')
+    .description(
+      'Add a demo dugnad for ola@example.com and kari@example.com, once',
+    )
     .action(cli.wrap(() => seed()));
 });
 

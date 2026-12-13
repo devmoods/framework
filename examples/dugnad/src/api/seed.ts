@@ -3,9 +3,20 @@ import { sql } from '@devmoods/express-extras';
 import { postgres } from './setup.js';
 import { getOrCreateUserByEmail } from './users.js';
 
-/** A spring dugnad for `ola@example.com`, `kari@example.com` and Nils. */
+const TITLE = 'Spring dugnad in Solbakken';
+
+/**
+ * A spring dugnad for `ola@example.com`, `kari@example.com` and Nils. Does
+ * nothing when it is there already.
+ */
 export async function seed() {
   const ola = (await getOrCreateUserByEmail('ola@example.com'))!;
+  const seeded = await postgres.first(
+    sql`SELECT 1 FROM projects WHERE created_by = ${ola.id} AND title = ${TITLE}`,
+  );
+  if (seeded) {
+    return;
+  }
   const kari = (await getOrCreateUserByEmail('kari@example.com'))!;
   const nils = (await getOrCreateUserByEmail('nils@example.com'))!;
 
@@ -21,7 +32,7 @@ export async function seed() {
 
     const project = await postgres.get<{ id: string }>(sql`
       INSERT INTO projects ${sql.spreadInsert({
-        title: 'Spring dugnad in Solbakken',
+        title: TITLE,
         description:
           'Coffee and waffles at 10 in the yard. Bring gloves. We stop at 15.',
         happens_on: nextSaturday(),
