@@ -132,6 +132,11 @@ export function createSharedLiveBus(
     retryDelayMs = 1000,
   }: SharedLiveBusOptions,
 ) {
+  if (typeof afterCommit !== 'function') {
+    throw new TypeError(
+      'createSharedLiveBus() needs afterCommit, like (send) => postgres.onCommit(send), or (send) => send() without transactions',
+    );
+  }
   const local = createLiveEventBus();
   let subscriber: Awaited<
     ReturnType<LiveBusBackend['createSubscriber']>

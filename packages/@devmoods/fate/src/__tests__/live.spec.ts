@@ -338,6 +338,18 @@ describe('the shared live bus', () => {
     );
   });
 
+  test('needs afterCommit', () => {
+    expect(() =>
+      createSharedLiveBus(new MemoryEventStreamBackend(), {
+        afterCommit: undefined as never,
+      }),
+    ).toThrow(
+      new TypeError(
+        'createSharedLiveBus() needs afterCommit, like (send) => postgres.onCommit(send), or (send) => send() without transactions',
+      ),
+    );
+  });
+
   test('uses its own channel', async () => {
     const backend = new MemoryEventStreamBackend();
     const one = await startProcess(backend, { channel: 'app-one' });
