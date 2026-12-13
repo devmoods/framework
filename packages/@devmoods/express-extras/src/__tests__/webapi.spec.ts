@@ -93,7 +93,7 @@ describe('createFetchRequest body', () => {
         captured.body =
           fetchRequest.body === null ? null : await fetchRequest.text();
       }
-      res.sendStatus(204);
+      res.status(204).end();
     });
     return createTestClient(app);
   }

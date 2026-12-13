@@ -279,7 +279,7 @@ describe('createFetchRequest() after a body parser', () => {
         ],
         headers: first.headers,
       };
-      res.sendStatus(204);
+      res.status(204).end();
     });
     const server = http.createServer(app);
     await new Promise<void>((resolve) =>
@@ -287,7 +287,11 @@ describe('createFetchRequest() after a body parser', () => {
     );
     try {
       const { port } = server.address() as AddressInfo;
-      await fetch(`http://127.0.0.1:${port}/`, { method: 'POST', ...init });
+      const response = await fetch(`http://127.0.0.1:${port}/`, {
+        method: 'POST',
+        ...init,
+      });
+      expect(response.status).toEqual(204);
     } finally {
       server.closeAllConnections();
       server.close();
