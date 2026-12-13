@@ -65,10 +65,43 @@ the root.
 ## Errors
 
 `errorHandler()` answers with
-[RFC 7807 Problem Details](https://tools.ietf.org/html/rfc7807). A 4xx error
-that is safe to show (`expose === true`), like bad JSON from `body-parser`,
-gets its own status, and is logged at `warn`. Other errors give `500` and are
-logged at `error`.
+[RFC 7807 Problem Details](https://tools.ietf.org/html/rfc7807):
+
+- An `ApiError`, like `NotFound()` or `makeError(418)`, gets its own status.
+- `DoesNotExistError` gives `404`, `IntegrityError` `409` and `InvalidToken`
+  `401`.
+- A 4xx error that is safe to show (`expose === true`), like bad JSON from
+  `body-parser`, gets its own status.
+- Other errors give `500` with an empty `detail`.
+
+4xx errors are logged at `warn`. Other errors are logged at `error`, which also
+sends them to Sentry when `SentryLoggerAdapter` from `@devmoods/sentry` is a
+logger output. `onError` replaces this logging.
+
+### Errors in other protocols
+
+`toProblem(error)` gives the problem `errorHandler()` would answer with, and
+`logError(error)` logs the error like `errorHandler()` does. Use them to
+answer errors in another protocol, like JSON-RPC, in the same way:
+
+```typescript
+import { logError, toProblem } from '@devmoods/express-extras';
+
+try {
+  result = await method(params);
+} catch (error) {
+  logError(error);
+  const { status, title, detail } = toProblem(error);
+  return {
+    jsonrpc: '2.0',
+    id,
+    error: { code: status, message: detail || title },
+  };
+}
+```
+
+The log lines have the request context, like the request id, when it runs
+inside a request.
 
 ## Files
 
