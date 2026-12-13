@@ -638,8 +638,16 @@ describe('the tables', () => {
     });
 
   test('must have one table per view', () => {
-    expect(create({ people: { view: userView } })).toThrow(
+    expect(create({ people: { view: userView, scope: null } })).toThrow(
       'tables.people and tables.users have the same fate view',
+    );
+  });
+
+  test('must say who may read them', () => {
+    expect(
+      create({ labels: { ...tables().labels, scope: undefined } }),
+    ).toThrow(
+      'tables.labels has no scope. Give the rows the viewer may read, or scope: null for a table everybody may read.',
     );
   });
 

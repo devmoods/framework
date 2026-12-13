@@ -5,7 +5,9 @@ import {
   type Postgres,
 } from '@devmoods/postgres';
 import {
+  dataView,
   FateRequestError,
+  list,
   type CountSelection,
   type DataViewOrderBy,
   type MemoSelection,
@@ -79,9 +81,10 @@ export interface PostgresTable<Context> {
   /**
    * The rows the viewer may read, like
    * ``(ctx) => sql`t.owner_id = ${ctx.user?.id ?? null}` ``. The table is
-   * `t`. It is in every read of the table.
+   * `t`. It is in every read of the table. `null` for a table everybody may
+   * read in full. It must be given, so a scope is not forgotten.
    */
-  scope?: (ctx: Context) => SqlStatement;
+  scope: ((ctx: Context) => SqlStatement) | null;
   /**
    * Which ids can be the id of a row. Other ids, from the client, find no
    * row, without a query: a text that is not a uuid would make Postgres
@@ -112,7 +115,7 @@ interface TableConfig<Context> {
   table: SqlStatement;
   columns: Record<string, string>;
   relations: Record<string, PostgresManyRelation | PostgresOneRelation>;
-  scope?: (ctx: Context) => SqlStatement;
+  scope: ((ctx: Context) => SqlStatement) | null;
   isId: (id: string) => boolean;
 }
 
@@ -161,6 +164,19 @@ function listOrder(view: DataView): DataViewOrderBy | undefined {
   return options?.orderBy;
 }
 
+let listOrdersReadable: boolean | undefined;
+
+/** False when a new version of fate keeps the order of `list()` elsewhere. */
+function canReadListOrders() {
+  listOrdersReadable ??=
+    listOrder(
+      list(dataView<{ id: string }>('Probe')({ id: true }), {
+        orderBy: { id: 'asc' },
+      }),
+    ) !== undefined;
+  return listOrdersReadable;
+}
+
 const tableName = (name: string) =>
   joinStatements(
     name.split('.').map((part) => sql`${sql.identifier(part)}`),
@@ -173,21 +189,28 @@ export function createPostgresSources<Context>({
   mapError = (error) => error,
 }: PostgresSourcesOptions<Context>) {
   const sources = Object.entries(tables).map(
-    ([name, config]): Source<Context> => ({
-      adapter: {
-        name,
+    ([name, config]): Source<Context> => {
+      if (config.scope === undefined) {
+        throw new Error(
+          `tables.${name} has no scope. Give the rows the viewer may read, or scope: null for a table everybody may read.`,
+        );
+      }
+      return {
+        adapter: {
+          name,
+          view: config.view,
+          table: tableName(config.table ?? name),
+          columns: config.columns ?? {},
+          relations: config.relations ?? {},
+          scope: config.scope,
+          isId: config.isId ?? isUuid,
+        },
+        id: 'id',
+        // The cursors of nested lists are in the SQL, see `loadRelation`
+        nestedCursorApplied: true,
         view: config.view,
-        table: tableName(config.table ?? name),
-        columns: config.columns ?? {},
-        relations: config.relations ?? {},
-        scope: config.scope,
-        isId: config.isId ?? isUuid,
-      },
-      id: 'id',
-      // The cursors of nested lists are in the SQL, see `loadRelation`
-      nestedCursorApplied: true,
-      view: config.view,
-    }),
+      };
+    },
   );
   const byFields = new Map<unknown, Source<Context>>();
   for (const source of sources) {
@@ -245,23 +268,28 @@ export function createPostgresSources<Context>({
         );
       }
       const target = getSource(fieldView as DataView);
-      relations[field] =
-        relation.kind === 'one'
-          ? {
-              kind: 'one',
-              localKey: relation.localKey,
-              foreignKey: relation.foreignKey ?? 'id',
-              source: target,
-            }
-          : {
-              kind: 'many',
-              localKey: relation.localKey ?? 'id',
-              foreignKey: relation.foreignKey,
-              orderBy: toSourceOrder(
-                relation.orderBy ?? listOrder(fieldView as DataView),
-              ),
-              source: target,
-            };
+      if (relation.kind === 'one') {
+        relations[field] = {
+          kind: 'one',
+          localKey: relation.localKey,
+          foreignKey: relation.foreignKey ?? 'id',
+          source: target,
+        };
+        continue;
+      }
+      const orderBy = relation.orderBy ?? listOrder(fieldView as DataView);
+      if (orderBy === undefined && !canReadListOrders()) {
+        throw new Error(
+          `${where}.relations.${field}: this version of fate keeps the order of list() where @devmoods/fate can not read it. Give the relation an orderBy, or update @devmoods/fate.`,
+        );
+      }
+      relations[field] = {
+        kind: 'many',
+        localKey: relation.localKey ?? 'id',
+        foreignKey: relation.foreignKey,
+        orderBy: toSourceOrder(orderBy),
+        source: target,
+      };
     }
     source.relations = relations as Source<Context>['relations'];
   }
@@ -514,9 +542,9 @@ export function createPostgresSources<Context>({
     const byParent = new Map<unknown, AnyRecord[]>();
     for (const row of found) {
       const parent = row[relation.foreignKey];
-      const list = byParent.get(parent);
-      if (list) {
-        list.push(row);
+      const siblings = byParent.get(parent);
+      if (siblings) {
+        siblings.push(row);
       } else {
         byParent.set(parent, [row]);
       }

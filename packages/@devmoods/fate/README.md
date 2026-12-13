@@ -15,8 +15,9 @@ pnpm add @devmoods/fate @nkzw/fate @devmoods/postgres
 ```
 
 `@nkzw/fate` and `@devmoods/postgres` are peer dependencies. fate has a
-release most days, and its source types can change in a minor version. This
-package is tested with the version in its `devDependencies`.
+release most days, and its source types can change in a minor version, so the
+peer range takes patch versions only (`~2.5.0`). This package is tested with
+the version in its `devDependencies`.
 
 ## Sources
 
@@ -71,12 +72,15 @@ A table takes:
     row, like `assigneeId`. `foreignKey` defaults to `id`.
   - `{ kind: 'many', foreignKey, localKey?, orderBy?, where? }`: `foreignKey`
     is the field of the child that points to the row. `orderBy` defaults to
-    the one given to `list()` in the view. `where` is a filter, with the child
-    table as `t`.
+    the one given to `list()` in the view. fate keeps that order where it
+    does not export it, so if a new version of fate moves it, this throws
+    and asks for an `orderBy`. `where` is a filter, with the child table as
+    `t`.
 - `scope(ctx)`: the rows the viewer may read, with the table as `t`. It is in
   every read of the table: by id, lists, relations, counts, and the reads fate
   does for live views. A row out of scope is not found, also not as a
-  relation.
+  relation. It must be given, so it is not forgotten: `scope: null` is a
+  table everybody may read in full.
 - `isId(id)`: which ids can be ids of the table. Other ids, from the client,
   find nothing, without a query. Defaults to uuids, so a bad id does not make
   Postgres throw and abort the transaction. Give it for other id types, like
@@ -144,18 +148,22 @@ await postgres.transaction(async () => {
 });
 ```
 
-- With `afterCommit`, events are sent after the transaction commits, and
-  dropped when it is rolled back. A live view never shows a change that was
-  not saved. Without it, events are sent at once. With Postgres, give it:
-  a `NOTIFY` in a transaction would be a second query at the same time.
-- A process sends its events one at a time, in the order they are made.
+- `afterCommit` must be given. With `postgres.onCommit()`, events are sent
+  after the transaction commits, and dropped when it is rolled back. A live
+  view never shows a change that was not saved. `(send) => send()` sends at
+  once, for apps without transactions. Do not use it with Postgres: a
+  `NOTIFY` in a transaction would be a second query at the same time.
+- A process sends its events one at a time, in the order they are made. The
+  commit does not wait for them, so a slow publish does not slow down the
+  transactions.
 - `live.resource` subscribes at start, and waits for the events that are
   being sent at shutdown. When the subscription is lost, it subscribes again
   after `retryDelayMs` (1000). Events sent while it is down are lost: live
   views show the old data until the next change.
-- A message it can not read is logged and dropped. A publish that fails is
-  logged, not thrown: the data is saved, so the change shows at the next
-  event. `logger` defaults to `console`.
+- A message it can not read is logged and dropped. A publish that fails, or
+  an error in fate or a live view when an event comes in, is logged, not
+  thrown: the data is saved, so the change shows at the next event. `logger`
+  defaults to `console`.
 - Postgres `NOTIFY` takes less than 8000 bytes. Send ids and changed fields,
   not whole rows in `data`.
 - `live.flush()` resolves when the events sent so far are published. Handy in

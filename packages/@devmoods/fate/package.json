@@ -36,11 +36,11 @@
     "@devmoods/config": "workspace:^",
     "@devmoods/express-extras": "workspace:*",
     "@devmoods/postgres": "workspace:*",
-    "@nkzw/fate": "2.5.2"
+    "@nkzw/fate": "2.5.0"
   },
   "peerDependencies": {
     "@devmoods/postgres": ">=0.13.0 <1",
-    "@nkzw/fate": "^2.5.2"
+    "@nkzw/fate": "~2.5.0"
   },
   "engines": {
     "node": ">=26 <27"

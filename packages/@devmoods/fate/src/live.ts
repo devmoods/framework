@@ -9,7 +9,8 @@ import { createLiveEventBus, type LiveEventBus } from '@nkzw/fate/server';
  *
  * With `afterCommit`, the events are sent after the transaction they are made
  * in commits, and dropped when it is rolled back. So a live view never shows
- * a change that was not saved.
+ * a change that was not saved. They are sent one at a time, in order, and
+ * the commit does not wait for them.
  */
 
 /** What the bus needs of an `EventStreamBackend` from express-extras. */
@@ -34,11 +35,13 @@ export interface LiveBusLogger {
 
 export interface SharedLiveBusOptions {
   /**
-   * Runs `send` after the current transaction commits, or now without one.
-   * Use `(send) => postgres.onCommit(send)`. Without it, events are sent at
-   * once, also from a transaction that is rolled back later.
+   * Runs `send` after the current transaction commits, or now without one:
+   * `(send) => postgres.onCommit(send)`. With `PostgresEventStreamBackend`
+   * it must wait for the commit: a `NOTIFY` in the transaction would be a
+   * second query at the same time on its connection. `(send) => send()`
+   * sends at once, for apps without transactions.
    */
-  afterCommit?: (send: () => Promise<void>) => Promise<void> | void;
+  afterCommit: (send: () => void) => Promise<void> | void;
   /** The channel on the backend. Defaults to `fate`. */
   channel?: string;
   /** Defaults to `console`. */
@@ -123,11 +126,11 @@ function parse(raw: string): LiveMessage | null {
 export function createSharedLiveBus(
   backend: LiveBusBackend,
   {
-    afterCommit = (send) => send(),
+    afterCommit,
     channel = 'fate',
     logger = console,
     retryDelayMs = 1000,
-  }: SharedLiveBusOptions = {},
+  }: SharedLiveBusOptions,
 ) {
   const local = createLiveEventBus();
   let subscriber: Awaited<
@@ -136,7 +139,8 @@ export function createSharedLiveBus(
   let stopped = true;
   let retry: ReturnType<typeof setTimeout> | undefined;
   // The events are sent one at a time, in order: two queries at once could
-  // arrive in the other order. A shutdown waits for the last one.
+  // arrive in the other order. `flush()` and a shutdown wait for the last
+  // one.
   let last: Promise<void> = Promise.resolve();
 
   function deliver(raw: string) {
@@ -147,14 +151,20 @@ export function createSharedLiveBus(
       });
       return;
     }
-    if (message.kind === 'connection') {
-      const handle = local.connection(message.procedure, message.args);
-      (handle[message.method] as (...params: unknown[]) => void)(
-        ...message.params,
-      );
-      return;
+    // fate and the live views it calls run in the listener of the backend.
+    // An error there would skip the other listeners, or crash the process.
+    try {
+      if (message.kind === 'connection') {
+        const handle = local.connection(message.procedure, message.args);
+        (handle[message.method] as (...params: unknown[]) => void)(
+          ...message.params,
+        );
+      } else {
+        local[message.kind](message.type, message.id, message.options);
+      }
+    } catch (error) {
+      logger.error(asError(error), 'fate live: could not deliver an event');
     }
-    local[message.kind](message.type, message.id, message.options);
   }
 
   function publish(message: LiveMessage) {
@@ -170,7 +180,8 @@ export function createSharedLiveBus(
             logger.error(asError(error), 'fate live: could not publish');
           },
         );
-      return last;
+      // Not `last`: the commit does not wait for the events, so a slow
+      // publish does not make every transaction slow
     };
     // `afterCommit` may throw, like `onCommit()` in a transaction that is
     // over. The change is still saved, so it is only logged.

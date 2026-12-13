@@ -461,8 +461,8 @@ importers:
         specifier: workspace:*
         version: link:../postgres
       '@nkzw/fate':
-        specifier: 2.5.2
-        version: 2.5.2(@trpc/client@11.36.13(@trpc/server@11.36.13(@types/ws@8.18.2)(typescript@6.0.3))(typescript@6.0.3))(@trpc/server@11.36.13(@types/ws@8.18.2)(typescript@6.0.3))(vite@8.4.2(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.108.2)(tsx@4.23.15))
+        specifier: 2.5.0
+        version: 2.5.0(@trpc/client@11.36.13(@trpc/server@11.36.13(@types/ws@8.18.2)(typescript@6.0.3))(typescript@6.0.3))(@trpc/server@11.36.13(@types/ws@8.18.2)(typescript@6.0.3))(vite@8.4.2(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.108.2)(tsx@4.23.15))
 
   packages/@devmoods/observability: {}
 
@@ -1004,8 +1004,8 @@ packages:
     resolution: {integrity: sha512-9I2Zn6+NJLfaGoz9jN3lpwDgAYvfGeNYdbAIjJOqzs4Tpc+VU3Jqq4IofSUBKajiDS8k9fZIg18/z13mpk1bsA==}
     engines: {node: '>=8'}
 
-  '@nkzw/fate@2.5.2':
-    resolution: {integrity: sha512-mV/P2FipbmuinIv4P1LuuicWV6gVwG3x3S6rPk0lcqqSaX6BOmu3j9IqPmqJ9dvee1A5/ZEHAy+vcsN5wQX7jQ==}
+  '@nkzw/fate@2.5.0':
+    resolution: {integrity: sha512-V3OtEfWRlE8nBF0dIzx/1OpSi+sA50lLMGoU8HtwHJgdiK1G9KvPPSPb/BLG23d/rZCHjSMLYD7oWJPcm5N5wA==}
     hasBin: true
     peerDependencies:
       '@trpc/client': ^11.6.0
@@ -3718,7 +3718,7 @@ snapshots:
 
   '@lukeed/ms@2.0.2': {}
 
-  '@nkzw/fate@2.5.2(@trpc/client@11.36.13(@trpc/server@11.36.13(@types/ws@8.18.2)(typescript@6.0.3))(typescript@6.0.3))(@trpc/server@11.36.13(@types/ws@8.18.2)(typescript@6.0.3))(vite@8.4.2(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.108.2)(tsx@4.23.15))':
+  '@nkzw/fate@2.5.0(@trpc/client@11.36.13(@trpc/server@11.36.13(@types/ws@8.18.2)(typescript@6.0.3))(typescript@6.0.3))(@trpc/server@11.36.13(@types/ws@8.18.2)(typescript@6.0.3))(vite@8.4.2(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.108.2)(tsx@4.23.15))':
     dependencies:
       '@trpc/client': 11.36.13(@trpc/server@11.36.13(@types/ws@8.18.2)(typescript@6.0.3))(typescript@6.0.3)
       superjson: 2.2.7

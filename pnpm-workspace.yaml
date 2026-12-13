@@ -26,5 +26,3 @@ update:
 
 minimumReleaseAgeExclude:
   - '@devmoods/*'
-  # @devmoods/fate is tested with this version. fate has a release most days.
-  - '@nkzw/fate@2.5.2'

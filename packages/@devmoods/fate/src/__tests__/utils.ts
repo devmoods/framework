@@ -176,6 +176,8 @@ export function tables(): PostgresSourcesOptions<Context>['tables'] {
     },
     labels: {
       view: labelView,
+      // Everybody may read the labels
+      scope: null,
       isId: (id) => /^\d+$/.test(id),
     },
   };

@@ -46,12 +46,26 @@ function collectConnection(
   return events;
 }
 
+/** A promise and its resolve, like `Promise.withResolvers()`. */
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => (resolve = done));
+  return { promise, resolve };
+}
+
+/** Sends at once, like an app without transactions. */
+const now = (send: () => void) => send();
+
 /** One app process, sharing `backend` with the others. */
 async function startProcess(
   backend: LiveBusBackend,
-  options: SharedLiveBusOptions = {},
+  options: Partial<SharedLiveBusOptions> = {},
 ) {
-  const shared = createSharedLiveBus(backend, { logger: logger(), ...options });
+  const shared = createSharedLiveBus(backend, {
+    afterCommit: now,
+    logger: logger(),
+    ...options,
+  });
   await shared.resource.start();
   onTestFinished(() => shared.resource.beforeShutdown());
   return shared;
@@ -206,7 +220,10 @@ describe('the shared live bus', () => {
 
   test('waits for the events being sent at shutdown', async () => {
     const backend = new MemoryEventStreamBackend();
-    const shared = createSharedLiveBus(backend, { logger: logger() });
+    const shared = createSharedLiveBus(backend, {
+      afterCommit: now,
+      logger: logger(),
+    });
     await shared.resource.start();
     let release!: () => void;
     const publish = vi
@@ -236,13 +253,17 @@ describe('the shared live bus', () => {
     const seen = collect(process.bus, 'Task', 't1');
     const publish = backend.publish.bind(backend);
     // The first one is slow
+    const slow = deferred<void>();
     vi.spyOn(backend, 'publish').mockImplementationOnce(async (...args) => {
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await slow.promise;
       return publish(...args);
     });
 
     process.bus.update('Task', 't1');
     process.bus.delete('Task', 't1');
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(seen).toEqual([]);
+    slow.resolve();
     await process.flush();
 
     expect(seen).toEqual([
@@ -254,27 +275,57 @@ describe('the shared live bus', () => {
   test('does not make the commit fail when an event can not be sent', async () => {
     const backend = new MemoryEventStreamBackend();
     const log = logger();
-    const sends: Array<Promise<void>> = [];
     const process = await startProcess(backend, {
       logger: log,
       afterCommit: (send) => {
-        sends.push(send());
+        expect(() => send()).not.toThrow();
       },
     });
 
     // JSON has no bigint
     process.bus.update('Task', 't1', { data: { count: 1n } });
+    await process.flush();
 
-    await expect(sends[0]).resolves.toBeUndefined();
     expect(log.error).toHaveBeenCalledWith(
       expect.any(TypeError),
       'fate live: could not publish',
     );
   });
 
+  test('logs an error of fate or a live view, and goes on', async () => {
+    const backend = new MemoryEventStreamBackend();
+    const log = logger();
+    const process = await startProcess(backend, { logger: log });
+    const failure = new Error('a live view broke');
+    const controller = new AbortController();
+    onTestFinished(() => controller.abort());
+    let calls = 0;
+    process.bus.listen!(
+      'Task',
+      't1',
+      () => {
+        calls++;
+        if (calls === 1) {
+          throw failure;
+        }
+      },
+      { signal: controller.signal },
+    );
+
+    process.bus.update('Task', 't1');
+    process.bus.update('Task', 't1');
+    await process.flush();
+
+    expect(log.error).toHaveBeenCalledWith(
+      failure,
+      'fate live: could not deliver an event',
+    );
+    expect(calls).toBe(2);
+  });
+
   test('logs to the console by default', async () => {
     const backend = new MemoryEventStreamBackend();
-    const shared = createSharedLiveBus(backend);
+    const shared = createSharedLiveBus(backend, { afterCommit: now });
     await shared.resource.start();
     onTestFinished(() => shared.resource.beforeShutdown());
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -345,6 +396,7 @@ describe('the subscription', () => {
     const backend = new MemoryEventStreamBackend();
     const log = logger();
     const shared = createSharedLiveBus(backend, {
+      afterCommit: now,
       logger: log,
       retryDelayMs: 50,
     });
@@ -360,7 +412,7 @@ describe('the subscription', () => {
 
     // Lost after shutdown: nothing to do
     const other = new MemoryEventStreamBackend();
-    const again = createSharedLiveBus(other, { logger: log });
+    const again = createSharedLiveBus(other, { afterCommit: now, logger: log });
     await again.resource.start();
     let lose!: (error: Error) => void;
     vi.spyOn(other, 'createSubscriber').mockImplementation(async (options) => {
@@ -376,7 +428,10 @@ describe('the subscription', () => {
 
   test('stops trying when it is shut down while it tries', async () => {
     const backend = new MemoryEventStreamBackend();
-    const shared = createSharedLiveBus(backend, { logger: logger() });
+    const shared = createSharedLiveBus(backend, {
+      afterCommit: now,
+      logger: logger(),
+    });
     await shared.resource.start();
     await backend.close();
     vi.spyOn(backend, 'createSubscriber').mockRejectedValue(new Error('down'));
@@ -398,7 +453,10 @@ describe('the subscription', () => {
 
   test('is closed when it is shut down while it subscribes', async () => {
     const backend = new MemoryEventStreamBackend();
-    const shared = createSharedLiveBus(backend, { logger: logger() });
+    const shared = createSharedLiveBus(backend, {
+      afterCommit: now,
+      logger: logger(),
+    });
     const close = vi.fn();
     let created!: () => void;
     vi.spyOn(backend, 'createSubscriber').mockImplementation(
@@ -429,7 +487,10 @@ describe('the subscription', () => {
 
   test('throws at start when it can not subscribe, and can start again', async () => {
     const backend = new MemoryEventStreamBackend();
-    const shared = createSharedLiveBus(backend, { logger: logger() });
+    const shared = createSharedLiveBus(backend, {
+      afterCommit: now,
+      logger: logger(),
+    });
     const close = vi.fn();
     vi.spyOn(backend, 'createSubscriber').mockResolvedValueOnce({
       subscribe: async () => {
@@ -461,6 +522,23 @@ describe('the subscription', () => {
 describe('with Postgres', () => {
   const postgres = createTestPostgres();
   afterAll(() => postgres.end());
+
+  test('does not make the commit wait for the events', async () => {
+    const backend = new MemoryEventStreamBackend();
+    const held = deferred<number>();
+    vi.spyOn(backend, 'publish').mockReturnValueOnce(held.promise);
+    const process = await startProcess(backend, {
+      afterCommit: (send) => postgres.onCommit(send),
+    });
+
+    // Would wait for ever if the commit hook waited for the publish
+    await postgres.transaction(async () => {
+      process.bus.update('Task', 't1');
+    });
+
+    held.resolve(1);
+    await process.flush();
+  });
 
   test('sends the events of a transaction when it commits, and not before', async () => {
     const namespace = `fate_${randomUUID().slice(0, 8)}`;
