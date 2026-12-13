@@ -594,7 +594,7 @@ describe('createSsrMiddleware when render() returns a Response', () => {
     await expect(response.text()).rejects.toThrow();
     expect(error).toHaveBeenCalledWith(
       expect.objectContaining({ message: 'the page broke' }),
-      'SSR: the page stream failed',
+      'The response stream failed',
     );
   });
 

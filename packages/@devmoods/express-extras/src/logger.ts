@@ -180,12 +180,17 @@ interface OwnOptions {
   outputs?: LoggerAdapter[];
 }
 
+// Read LOG_LEVEL when a line is logged, not when the logger is made. Modules
+// make their loggers at import, and tools (Vite plugins, code generators)
+// import server code without loading the config.
+function configLevel() {
+  return parseLevel(config.LOG_LEVEL);
+}
+
 function makeLogger(
   name: string,
   getState: () => FactoryState,
   { getContext, level, outputs }: OwnOptions,
-  // Used when neither the logger nor the factory has a level
-  fallbackLevel: number,
 ): Logger {
   function getFinalContext(state: FactoryState, context: LoggerContext) {
     return Object.assign(baseContext(state), getContext?.(), context);
@@ -212,7 +217,7 @@ function makeLogger(
   }
 
   function isEnabled(state: FactoryState, lineLevel: number) {
-    return lineLevel >= (level ?? state.level ?? fallbackLevel);
+    return lineLevel >= (level ?? state.level ?? configLevel());
   }
 
   // Check the level first, so skipped lines do not build the context
@@ -295,16 +300,11 @@ export function createLogger({
     throw new Error(`A logger named ${name} already exists`);
   }
 
-  const logger = makeLogger(
-    name,
-    currentState,
-    {
-      getContext,
-      level: level === undefined ? undefined : parseLevel(level),
-      outputs,
-    },
-    parseLevel(config.LOG_LEVEL),
-  );
+  const logger = makeLogger(name, currentState, {
+    getContext,
+    level: level === undefined ? undefined : parseLevel(level),
+    outputs,
+  });
 
   _loggers.set(name, logger);
   return logger;
@@ -333,7 +333,8 @@ export interface LoggerFactoryOptions {
   outputs?: LoggerAdapter[];
 
   /**
-   * Log lines below this level are ignored. Defaults to `LOG_LEVEL`.
+   * Log lines below this level are ignored. Defaults to `LOG_LEVEL`, read
+   * when a line is logged.
    */
   level?: string;
 
@@ -364,14 +365,13 @@ export interface LoggerFactory {
  */
 export function createLoggerFactory({
   outputs = [new JsonStreamAdapter(process.stdout)],
-  level = config.LOG_LEVEL,
+  level,
   getContext,
 }: LoggerFactoryOptions = {}): LoggerFactory {
-  const parsedLevel = parseLevel(level);
   const state: FactoryState = {
     outputs: [...outputs],
     contextFns: getContext ? [getContext] : [],
-    level: parsedLevel,
+    level: level === undefined ? undefined : parseLevel(level),
   };
   const loggers = new Map<string, Logger>();
 
@@ -379,7 +379,7 @@ export function createLoggerFactory({
     getLogger(name = 'default') {
       let logger = loggers.get(name);
       if (!logger) {
-        logger = makeLogger(name, () => state, {}, parsedLevel);
+        logger = makeLogger(name, () => state, {});
         loggers.set(name, logger);
       }
       return logger;

@@ -12,6 +12,10 @@ logger.info('hello world', { foo: 'bar', baz: 10 });
 Fields in the context can not overwrite `level`, `name`, `message`, `time` or
 `v`.
 
+Lines below `LOG_LEVEL` are skipped (default `info`). The logger reads
+`LOG_LEVEL` when it logs a line, not when it is made, so a module can call
+`getLogger()` at the top. Logging before `loadConfig()` throws.
+
 ## Context
 
 Each request has its own context, with

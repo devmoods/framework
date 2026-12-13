@@ -2,9 +2,6 @@ import { randomBytes } from 'node:crypto';
 import * as fs from 'node:fs/promises';
 import { type Server } from 'node:http';
 import * as path from 'node:path';
-import { Readable } from 'node:stream';
-import { pipeline } from 'node:stream/promises';
-import { type ReadableStream as NodeReadableStream } from 'node:stream/web';
 import { pathToFileURL } from 'node:url';
 
 // Must be `import type`: inline type specifiers leave `import {} from 'vite'`
@@ -29,11 +26,7 @@ import {
 import { type AppFetch, createAppFetch } from '../appFetch.js';
 import { type Middleware } from '../composeMiddleware.js';
 import { generateCsrfToken } from '../csrf.js';
-import {
-  type Application,
-  type RequestHandler,
-  type Response as HttpResponse,
-} from '../http/types.js';
+import { type Application, type RequestHandler } from '../http/types.js';
 import { importOptional } from '../importOptional.js';
 import { getLogger } from '../logger.js';
 import {
@@ -42,7 +35,7 @@ import {
   staticMiddleware,
   useCspNonce,
 } from '../middleware.js';
-import { createFetchRequest } from '../webapi.js';
+import { createFetchRequest, sendFetchResponse } from '../webapi.js';
 
 export interface SsrMiddlewareOptions<InitialData = unknown> {
   /**
@@ -221,7 +214,7 @@ export function createSsrMiddleware<InitialData = unknown>({
           } satisfies SsrRenderOptions);
 
           if (rendered instanceof Response) {
-            await sendResponse(res, rendered);
+            await sendFetchResponse(res, rendered);
             return;
           }
 
@@ -399,38 +392,6 @@ async function getDevStyles(vite: ViteDevServer, entry: string) {
     visit(root);
   }
   return [...styles];
-}
-
-/**
- * Sends a `Response` from `render()`, and streams its body.
- */
-async function sendResponse(res: HttpResponse, response: Response) {
-  res.status(response.status);
-  for (const [name, value] of response.headers) {
-    if (name !== 'set-cookie') {
-      res.setHeader(name, value);
-    }
-  }
-  for (const cookie of response.headers.getSetCookie()) {
-    res.append('Set-Cookie', cookie);
-  }
-  if (!response.body) {
-    res.end();
-    return;
-  }
-  try {
-    await pipeline(Readable.fromWeb(response.body as NodeReadableStream), res);
-  } catch (error) {
-    // The browser went away, which also stops the stream.
-    if (
-      (error as NodeJS.ErrnoException).code === 'ERR_STREAM_PREMATURE_CLOSE'
-    ) {
-      return;
-    }
-    // The status is sent, so all there is to do is to cut the response.
-    getLogger().error(error as Error, 'SSR: the page stream failed');
-    res.destroy();
-  }
 }
 
 /**

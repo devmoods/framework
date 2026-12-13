@@ -4,12 +4,15 @@ import {
   MultipleRowsReturnedError,
 } from '@devmoods/postgres';
 
+import { InvalidToken } from '../auth/errors.js';
 import {
   ApiError,
   Forbidden,
   errorHandler,
   makeError,
   mapToProblem,
+  logError,
+  toProblem,
 } from '../errors.js';
 import { getLogger } from '../logger.js';
 import { jsonParser, route } from '../middleware.js';
@@ -111,7 +114,7 @@ test.each([
   async (error, level) => {
     const logger = getLogger();
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
-    const logError = vi.spyOn(logger, 'error').mockImplementation(() => {});
+    const errorSpy = vi.spyOn(logger, 'error').mockImplementation(() => {});
 
     const app = createRouter();
     app.use(
@@ -123,11 +126,11 @@ test.each([
     const client = await createTestClient(app);
     await client.get('/');
 
-    expect(level === 'warn' ? warn : logError).toHaveBeenCalledOnce();
-    expect(level === 'warn' ? logError : warn).not.toHaveBeenCalled();
+    expect(level === 'warn' ? warn : errorSpy).toHaveBeenCalledOnce();
+    expect(level === 'warn' ? errorSpy : warn).not.toHaveBeenCalled();
 
     warn.mockRestore();
-    logError.mockRestore();
+    errorSpy.mockRestore();
   },
 );
 
@@ -210,7 +213,7 @@ test('errorHandler delegates to Express when headers are already sent', async ()
 test('errorHandler converts malformed JSON body-parser errors to 400 and warns instead of erroring', async () => {
   const logger = getLogger();
   const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
-  const logError = vi.spyOn(logger, 'error').mockImplementation(() => {});
+  const errorSpy = vi.spyOn(logger, 'error').mockImplementation(() => {});
 
   const app = createRouter();
   app.use(jsonParser());
@@ -232,16 +235,16 @@ test('errorHandler converts malformed JSON body-parser errors to 400 and warns i
     }),
   );
   expect(warn).toHaveBeenCalledOnce();
-  expect(logError).not.toHaveBeenCalled();
+  expect(errorSpy).not.toHaveBeenCalled();
 
   warn.mockRestore();
-  logError.mockRestore();
+  errorSpy.mockRestore();
 });
 
 test('errorHandler default logger warns on converted 4xx errors and handles non-Error throws', async () => {
   const logger = getLogger();
   const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
-  const logError = vi.spyOn(logger, 'error').mockImplementation(() => {});
+  const errorSpy = vi.spyOn(logger, 'error').mockImplementation(() => {});
 
   const app = createRouter();
   app.get(
@@ -258,11 +261,89 @@ test('errorHandler default logger warns on converted 4xx errors and handles non-
   const client = await createTestClient(app);
   await expect(client.get('/missing')).resolves.toMatchResponse(404);
   expect(warn).toHaveBeenCalledOnce();
-  expect(logError).not.toHaveBeenCalled();
+  expect(errorSpy).not.toHaveBeenCalled();
 
   await expect(client.get('/string-error')).resolves.toMatchResponse(500);
-  expect(logError).toHaveBeenCalledOnce();
+  expect(errorSpy).toHaveBeenCalledOnce();
 
   warn.mockRestore();
-  logError.mockRestore();
+  errorSpy.mockRestore();
+});
+
+test.each([
+  [new IntegrityError('Duplicate'), 409, 'Conflict', 'Duplicate'],
+  [new DoesNotExistError('Gone'), 404, 'Not Found', 'Gone'],
+  [new InvalidToken('Expired'), 401, 'Unauthorized', 'Expired'],
+  [Forbidden('No'), 403, 'Forbidden', 'No'],
+  [
+    Object.assign(new Error('Too big'), { status: 413, expose: true }),
+    413,
+    'Payload Too Large',
+    'Too big',
+  ],
+  [
+    Object.assign(new Error('Secret'), { status: 413, expose: false }),
+    500,
+    'Internal Server Error',
+    '',
+  ],
+  [new Error('Secret'), 500, 'Internal Server Error', ''],
+  ['raw string', 500, 'Internal Server Error', ''],
+  [undefined, 500, 'Internal Server Error', ''],
+])('toProblem(%o)', (error, status, title, detail) => {
+  expect(toProblem(error)).toEqual({
+    status,
+    title,
+    detail,
+    type: expect.any(String),
+  });
+});
+
+test.each([
+  [new DoesNotExistError('Gone'), 'warn'],
+  [makeError(500, 'Broken'), 'error'],
+  [new IntegrityError('Duplicate'), 'warn'],
+  [new Error('Broken'), 'error'],
+] as const)('logError() logs %o at %s', (error, level) => {
+  const logger = getLogger();
+  const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+  const errorSpy = vi.spyOn(logger, 'error').mockImplementation(() => {});
+
+  logError(error);
+
+  if (level === 'warn') {
+    expect(warn).toHaveBeenCalledOnce();
+    expect(errorSpy).not.toHaveBeenCalled();
+  } else {
+    expect(errorSpy).toHaveBeenCalledExactlyOnceWith(error);
+    expect(warn).not.toHaveBeenCalled();
+  }
+
+  warn.mockRestore();
+  errorSpy.mockRestore();
+});
+
+test('logError() logs a 4xx error with its payload', () => {
+  const logger = getLogger();
+  const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+
+  logError(makeError(400, 'Bad', { field: 'name' }));
+
+  expect(warn).toHaveBeenCalledExactlyOnceWith('400: Bad', {
+    reason: { field: 'name' },
+  });
+  warn.mockRestore();
+});
+
+test('logError() wraps a value that is not an Error', () => {
+  const logger = getLogger();
+  const errorSpy = vi.spyOn(logger, 'error').mockImplementation(() => {});
+
+  logError('raw string');
+
+  const [logged] = errorSpy.mock.calls[0]!;
+  expect(logged).toBeInstanceOf(Error);
+  expect(logged!.message).toBe('raw string');
+  expect(logged!.cause).toBe('raw string');
+  errorSpy.mockRestore();
 });

@@ -213,29 +213,29 @@ test('logger preserves envelope fields and serializes circular references, share
   const { overrideConfig } = await import('@devmoods/config');
   const output = createMockStdout();
   const loggerName = `safe-${randomUUID()}`;
-  const reset = overrideConfig({ LOG_LEVEL: undefined as any });
-  let logger: ReturnType<typeof createLogger>;
-  try {
-    logger = createLogger({
-      name: loggerName,
-      outputs: [new JsonStreamAdapter(output)],
-    });
-  } finally {
-    reset();
-  }
+  const logger = createLogger({
+    name: loggerName,
+    outputs: [new JsonStreamAdapter(output)],
+  });
 
   const shared = { id: 42n };
   const circular: Record<string, unknown> = { label: 'loop' };
   circular.self = circular;
 
-  logger.info('kept message', {
-    name: 'user-name',
-    level: 'custom',
-    message: 'user-message',
-    first: shared,
-    second: shared,
-    circular,
-  });
+  // LOG_LEVEL is read when the line is logged
+  const reset = overrideConfig({ LOG_LEVEL: undefined as any });
+  try {
+    logger.info('kept message', {
+      name: 'user-name',
+      level: 'custom',
+      message: 'user-message',
+      first: shared,
+      second: shared,
+      circular,
+    });
+  } finally {
+    reset();
+  }
 
   const parsed = JSON.parse(output.getOutput());
   expect(parsed).toMatchObject({
@@ -438,12 +438,13 @@ describe('createLoggerFactory', () => {
 
   test('defaults to JSON on stdout at LOG_LEVEL', async () => {
     const { overrideConfig } = await import('@devmoods/config');
+    // Made before the override: LOG_LEVEL is read when a line is logged
+    const logger = createLoggerFactory().getLogger();
     const reset = overrideConfig({ LOG_LEVEL: 'warn' });
     const write = vi
       .spyOn(process.stdout, 'write')
       .mockImplementation(() => true);
     try {
-      const logger = createLoggerFactory().getLogger();
       logger.info('below the level');
       logger.warn('to stdout');
     } finally {

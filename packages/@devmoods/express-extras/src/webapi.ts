@@ -1,9 +1,14 @@
 import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import { type ReadableStream as NodeReadableStream } from 'node:stream/web';
 
+import { getRawBody } from './http/rawBody.js';
 import {
+  type NextFunction,
   type Request as HttpRequest,
   type Response as HttpResponse,
 } from './http/types.js';
+import { getLogger } from './logger.js';
 
 export function createFetchHeaders(
   requestHeaders: HttpRequest['headers'],
@@ -88,10 +93,18 @@ export function createFetchRequest(
   const method = req.method.toUpperCase();
   if (method !== 'GET' && method !== 'HEAD') {
     if (req.readableDidRead) {
-      // A body parser (e.g. express.json()) already consumed the stream, so
-      // the raw body is gone. Send none rather than a lossy reconstruction.
-      headers.delete('content-length');
+      // A body parser read the stream. Ours keep the bytes, after undoing
+      // `Content-Encoding`. Another parser (like `express.json()`) does not,
+      // and then the body is sent empty, not rebuilt from `req.body`.
       headers.delete('content-encoding');
+      const rawBody = getRawBody(req);
+      if (rawBody) {
+        // `Request` copies the bytes, so each one gets its own body.
+        init.body = rawBody as Uint8Array<ArrayBuffer>;
+        headers.set('content-length', String(rawBody.byteLength));
+      } else {
+        headers.delete('content-length');
+      }
     } else {
       init.body = Readable.toWeb(req) as ReadableStream<Uint8Array>;
       init.duplex = 'half';
@@ -99,4 +112,89 @@ export function createFetchRequest(
   }
 
   return new Request(url.href, init);
+}
+
+/**
+ * Sends a Fetch `Response`: the status, the headers (every `Set-Cookie` too)
+ * and the body. A body that is a stream is sent as it comes, like server-sent
+ * events. When the client goes away, the body is cancelled, and nothing is
+ * logged at error level.
+ */
+export async function sendFetchResponse(
+  res: HttpResponse,
+  response: Response,
+): Promise<void> {
+  res.statusCode = response.status;
+  if (response.statusText) {
+    res.statusMessage = response.statusText;
+  }
+  for (const [name, value] of response.headers) {
+    if (name !== 'set-cookie' && !HOP_BY_HOP_HEADERS.includes(name)) {
+      res.setHeader(name, value);
+    }
+  }
+  // Appended, so cookies set before (like the CSRF cookie) are kept.
+  for (const cookie of response.headers.getSetCookie()) {
+    res.append('Set-Cookie', cookie);
+  }
+
+  const { body } = response;
+  if (!body || res.req.method === 'HEAD') {
+    // Lets the handler clean up a body that is not sent.
+    await body?.cancel().catch(() => {});
+    res.end();
+    return;
+  }
+
+  // Sends the headers now, and not with the first chunk of the body, so an
+  // event stream opens in the browser before the first event.
+  res.flushHeaders();
+  try {
+    await pipeline(Readable.fromWeb(body as NodeReadableStream), res);
+  } catch (error) {
+    // The client went away. `pipeline()` has cancelled the body.
+    if (
+      (error as NodeJS.ErrnoException).code === 'ERR_STREAM_PREMATURE_CLOSE'
+    ) {
+      getLogger().debug('The client closed the response stream');
+      return;
+    }
+    // The status is sent, so all there is to do is to cut the response.
+    getLogger().error(error as Error, 'The response stream failed');
+    res.destroy();
+  }
+}
+
+/**
+ * A handler that takes a Fetch `Request` and gives a `Response`, like
+ * Hono's `app.fetch`.
+ */
+export type FetchHandler = (request: Request) => Response | Promise<Response>;
+
+/**
+ * Mounts a Fetch handler. The handler gets the request as a `Request`, also
+ * the body when `before()` has parsed it, and its `Response` is sent with
+ * `sendFetchResponse()`.
+ *
+ * The `Request` has the full URL, so a handler mounted on a path must know
+ * that path (like `basePath` in Hono).
+ *
+ * ```ts
+ * router.all('/fate{/*rest}', fetchHandler((request) => fate.handleRequest(request)));
+ * ```
+ */
+export function fetchHandler(handler: FetchHandler) {
+  return async (req: HttpRequest, res: HttpResponse, next: NextFunction) => {
+    try {
+      const response = await handler(createFetchRequest(req, res));
+      if (!(response instanceof Response)) {
+        throw new TypeError(
+          `fetchHandler(): the handler must give a Response, not ${typeof response}`,
+        );
+      }
+      await sendFetchResponse(res, response);
+    } catch (error) {
+      next(error);
+    }
+  };
 }

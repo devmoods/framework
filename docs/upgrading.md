@@ -8,6 +8,17 @@ first. For `@devmoods/postgres`, see
 
 Not released yet.
 
+### Config is not read at import
+
+Importing `@devmoods/express-extras` (and `vite/ssr`) no longer reads
+`LOG_LEVEL`, so it works before `loadConfig()`. If you import your config
+first only to make a Vite plugin, a code generator or a script work, you can
+remove that import.
+
+Loggers from `getLogger()`, `createLogger()` and `createLoggerFactory()` now
+read `LOG_LEVEL` when they log, not when they are made. A change with `overrideConfig()` applies to
+loggers made before it.
+
 ### No `dotenv` dependency
 
 `@devmoods/express-extras` no longer depends on `dotenv`. It never used it,
@@ -22,6 +33,18 @@ Node, like the examples (see [Config](config.md)).
 make it an `Error` if it is not one. Without an error, give the message
 first: `logger.error('message', context)`. `logger.error(null, 'message')`
 still works. `Logger` is now an interface. See [Logging](logging.md).
+
+### `createFetchRequest()` gives the body after a body parser
+
+`jsonParser()`, `urlencodedParser()` and `rawParser()` (and so `before()`)
+now keep the bytes they read. `createFetchRequest()` gives them to the
+`Request`, with the `Content-Encoding` undone. Before, the `Request` had no
+body when a body parser had read it. If your app put `req.body` back with
+`JSON.stringify()`, remove that code, or use `fetchHandler()` (see
+[Router and routes](router.md)).
+
+When a streamed SSR page fails, the error is now logged as
+`The response stream failed`, not `SSR: the page stream failed`.
 
 ## 0.84.0
 

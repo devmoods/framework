@@ -77,8 +77,8 @@ await app.start();
 
 The app:
 
-- [Router and routes](docs/router.md): paths, validation, responses, OpenAPI,
-  and how it differs from Express
+- [Router and routes](docs/router.md): paths, validation, responses, Fetch
+  handlers, OpenAPI, and how it differs from Express
 - [Start, health and shutdown](docs/app.md)
 - [Config](docs/config.md)
 - [Management commands](docs/management-commands.md)
@@ -118,6 +118,7 @@ your version, open its tag, like `@devmoods/express-extras@0.82.0`.
 | `@devmoods/express-extras`                                          | The main package. The docs above are about this one. |
 | [`@devmoods/postgres`](packages/@devmoods/postgres/README.md)       | PostgreSQL: queries, transactions, locks, migrations |
 | [`@devmoods/sync-engine`](packages/@devmoods/sync-engine/README.md) | Offline-first sync between Postgres and the browser  |
+| [`@devmoods/fate`](packages/@devmoods/fate/README.md)               | A fate source for Postgres, and a shared live bus    |
 | [`@devmoods/config`](docs/config.md)                                | Typed config from environment variables              |
 | `@devmoods/observability`                                           | Logs and metrics                                     |
 | `@devmoods/sentry`                                                  | Sentry setup                                         |
@@ -126,12 +127,15 @@ your version, open its tag, like `@devmoods/express-extras@0.82.0`.
 
 ## Examples
 
-Two complete apps show how it all fits together:
+Three complete apps show how it all fits together:
 
 - [examples/cabins](examples/cabins): a site for booking cabins, with
   **server-side rendering**.
 - [examples/trips](examples/trips): a trip planner that is **offline-first**,
   with `@devmoods/sync-engine`.
+- [examples/dugnad](examples/dugnad): shared work for a housing co-op, with
+  the [fate](https://fate.technology) data client, **live updates** and
+  `@devmoods/ui`.
 
 ## Goals
 
