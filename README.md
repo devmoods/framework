@@ -118,6 +118,7 @@ your version, open its tag, like `@devmoods/express-extras@0.82.0`.
 | `@devmoods/express-extras`                                          | The main package. The docs above are about this one. |
 | [`@devmoods/postgres`](packages/@devmoods/postgres/README.md)       | PostgreSQL: queries, transactions, locks, migrations |
 | [`@devmoods/sync-engine`](packages/@devmoods/sync-engine/README.md) | Offline-first sync between Postgres and the browser  |
+| [`@devmoods/fate`](packages/@devmoods/fate/README.md)               | A fate source for Postgres, and a shared live bus    |
 | [`@devmoods/config`](docs/config.md)                                | Typed config from environment variables              |
 | `@devmoods/observability`                                           | Logs and metrics                                     |
 | `@devmoods/sentry`                                                  | Sentry setup                                         |

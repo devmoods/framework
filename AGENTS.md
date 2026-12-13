@@ -14,6 +14,7 @@ Current workspace packages:
 
 - `packages/@devmoods/config`
 - `packages/@devmoods/express-extras`
+- `packages/@devmoods/fate`
 - `packages/@devmoods/observability`
 - `packages/@devmoods/oxc`
 - `packages/@devmoods/postgres`
