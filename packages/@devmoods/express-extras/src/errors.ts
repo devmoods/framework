@@ -103,7 +103,7 @@ export function mapToProblem(error: unknown): APIProblem {
 export interface ErrorHandlerOptions {
   /**
    * Intended for side-effects such as reporting to an external service.
-   * Replaces the default, `reportError()`, so call it from here to keep the
+   * Replaces the default, `logError()`, so call it from here to keep the
    * logs.
    */
   onError?: (error: Error) => void;
@@ -157,7 +157,7 @@ export function toProblem(error: unknown): APIProblem {
  * and the rest at `error`, which also sends it to the logger outputs that
  * capture errors, like Sentry.
  */
-export function reportError(error: unknown): void {
+export function logError(error: unknown): void {
   const logger = getLogger();
   const apiError = convertToAPIError(error);
   if (apiError instanceof ApiError && getErrorStatus(apiError) < 500) {
@@ -193,10 +193,8 @@ function _errorHandler(onError: (error: Error) => void) {
 
 /**
  * Generic error handler for JSON-based apps. Without `onError`, it logs
- * with `reportError()`.
+ * with `logError()`.
  */
-export function errorHandler({
-  onError = reportError,
-}: ErrorHandlerOptions = {}) {
+export function errorHandler({ onError = logError }: ErrorHandlerOptions = {}) {
   return errors([_errorHandler(onError)] as ErrorHandler<any, any>[]);
 }

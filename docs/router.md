@@ -81,16 +81,16 @@ logger output. `onError` replaces this logging.
 ### Errors in other protocols
 
 `toProblem(error)` gives the problem `errorHandler()` would answer with, and
-`reportError(error)` logs the error like `errorHandler()` does. Use them to
+`logError(error)` logs the error like `errorHandler()` does. Use them to
 answer errors in another protocol, like JSON-RPC, in the same way:
 
 ```typescript
-import { reportError, toProblem } from '@devmoods/express-extras';
+import { logError, toProblem } from '@devmoods/express-extras';
 
 try {
   result = await method(params);
 } catch (error) {
-  reportError(error);
+  logError(error);
   const { status, title, detail } = toProblem(error);
   return {
     jsonrpc: '2.0',
