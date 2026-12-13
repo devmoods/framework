@@ -213,29 +213,29 @@ test('logger preserves envelope fields and serializes circular references, share
   const { overrideConfig } = await import('@devmoods/config');
   const output = createMockStdout();
   const loggerName = `safe-${randomUUID()}`;
-  const reset = overrideConfig({ LOG_LEVEL: undefined as any });
-  let logger: ReturnType<typeof createLogger>;
-  try {
-    logger = createLogger({
-      name: loggerName,
-      outputs: [new JsonStreamAdapter(output)],
-    });
-  } finally {
-    reset();
-  }
+  const logger = createLogger({
+    name: loggerName,
+    outputs: [new JsonStreamAdapter(output)],
+  });
 
   const shared = { id: 42n };
   const circular: Record<string, unknown> = { label: 'loop' };
   circular.self = circular;
 
-  logger.info('kept message', {
-    name: 'user-name',
-    level: 'custom',
-    message: 'user-message',
-    first: shared,
-    second: shared,
-    circular,
-  });
+  // LOG_LEVEL is read when the line is logged
+  const reset = overrideConfig({ LOG_LEVEL: undefined as any });
+  try {
+    logger.info('kept message', {
+      name: 'user-name',
+      level: 'custom',
+      message: 'user-message',
+      first: shared,
+      second: shared,
+      circular,
+    });
+  } finally {
+    reset();
+  }
 
   const parsed = JSON.parse(output.getOutput());
   expect(parsed).toMatchObject({

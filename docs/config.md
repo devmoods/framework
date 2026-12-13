@@ -81,6 +81,10 @@ Reading `config` before `loadConfig()` throws
 another copy of `@devmoods/config`, the error says so. Install one copy (see
 above).
 
+The packages do not read `config` when they are imported, only when they are
+used. Tools that import server code without the config, like Vite plugins and
+code generators, do not need `loadConfig()` first.
+
 `loadConfig()` checks every variable before it throws. When more than one is
 invalid, it throws an `AggregateError` that lists all of them, one per line
 (`Config KEY (ENV_NAME): message`).

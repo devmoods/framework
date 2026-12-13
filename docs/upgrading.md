@@ -8,6 +8,17 @@ first. For `@devmoods/postgres`, see
 
 Not released yet.
 
+### Config is not read at import
+
+Importing `@devmoods/express-extras` (and `vite/ssr`) no longer reads
+`LOG_LEVEL`, so it works before `loadConfig()`. If you import your config
+first only to make a Vite plugin, a code generator or a script work, you can
+remove that import.
+
+Loggers from `getLogger()` and `createLogger()` now read `LOG_LEVEL` when they
+log, not when they are made. A change with `overrideConfig()` applies to
+loggers made before it.
+
 ### No `dotenv` dependency
 
 `@devmoods/express-extras` no longer depends on `dotenv`. It never used it,
