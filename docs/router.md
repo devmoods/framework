@@ -75,8 +75,8 @@ the root.
 - Other errors give `500` with an empty `detail`.
 
 4xx errors are logged at `warn`. Other errors are logged at `error`, which also
-sends them to Sentry when you use `@devmoods/sentry`. `onError` replaces this
-logging.
+sends them to Sentry when `SentryLoggerAdapter` from `@devmoods/sentry` is a
+logger output. `onError` replaces this logging.
 
 ### Errors in other protocols
 

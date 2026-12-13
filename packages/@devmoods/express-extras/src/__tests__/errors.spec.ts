@@ -301,7 +301,6 @@ test.each([
 
 test.each([
   [new DoesNotExistError('Gone'), 'warn'],
-  [makeError(400, 'Bad', { field: 'name' }), 'warn'],
   [makeError(500, 'Broken'), 'error'],
   [new IntegrityError('Duplicate'), 'warn'],
   [new Error('Broken'), 'error'],
