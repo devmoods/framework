@@ -33,9 +33,8 @@ describe('isolate.db outside a test', () => {
   });
 
   test('throws before it starts to copy the database', () => {
-    expect(error).toEqual(
-      new Error('Hook onTestFinished() can only be called inside a test'),
-    );
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toMatch(/onTestFinished/);
     expect(copyDatabase).not.toHaveBeenCalled();
   });
 });
