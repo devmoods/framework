@@ -5,6 +5,7 @@ import {
   type SqlStatement,
 } from '@devmoods/postgres';
 import {
+  FateRequestError,
   type SourceDefinition,
   type SourceOrder,
   type SourcePlan,
@@ -26,7 +27,8 @@ import {
  * - Loads relations with one query per relation and level, not one per row.
  *   A list relation with `first` reads at most `first + 1` rows per parent,
  *   with `row_number()`.
- * - Root lists use keyset pagination on the list's `orderBy`.
+ * - Lists, also nested ones, use keyset pagination on the list's `orderBy`.
+ *   fate's cursor is the id of a row, so the row must still be there.
  * - `scope` is added to every read of a table, also nested ones and the ones
  *   fate makes for live views. That is the access control.
  */
@@ -80,6 +82,12 @@ const isCount = (value: unknown): value is CountSelection =>
   value !== null &&
   (value as { kind?: unknown }).kind === 'count';
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Ids that are not uuids match no row, and would make the cast fail. */
+const uuids = (ids: readonly unknown[]) =>
+  ids.filter((id): id is string => typeof id === 'string' && UUID.test(id));
+
 const isField = (value: unknown): value is { kind: 'field'; path: string } =>
   typeof value === 'object' &&
   value !== null &&
@@ -107,8 +115,8 @@ export function createPostgresSourceAdapter<Context>({
   const sources = tables.map((config): Source<Context> => ({
     adapter: config,
     id: 'id',
-    // Nested cursors are applied by fate, after the rows are read
-    nestedCursorApplied: false,
+    // The cursors of nested lists are in the SQL, see `loadRelation`
+    nestedCursorApplied: true,
     view: config.view,
   }));
   const byFields = new Map<unknown, Source<Context>>(
@@ -223,15 +231,51 @@ export function createPostgresSourceAdapter<Context>({
     );
   }
 
-  /** Rows that come after (or before) the row with the id `cursor`. */
+  /**
+   * The values of the cursor row for the fields of `orderBy`. Read with the
+   * scope, so a cursor does not tell if a row you can not see is there.
+   */
+  async function cursorRow(
+    ctx: Context,
+    config: TableConfig<Context>,
+    orderBy: SourceOrder,
+    cursor: unknown,
+  ) {
+    const [id] = uuids([cursor]);
+    const row = id
+      ? await postgres.first<AnyRecord>(sql`
+          SELECT ${joinStatements(
+            // As text: a JS Date has no microseconds, and the row would
+            // then come after itself
+            orderBy.map(
+              ({ field }) =>
+                sql`${column(config, field)}::text AS ${sql.identifier(field)}`,
+            ),
+            ', ',
+          )}
+          FROM ${sql.identifier(config.table)} t
+          WHERE t.id = ${id} AND ${scopeOf(config, ctx)}
+        `)
+      : undefined;
+    if (!row) {
+      // fate's cursor is an id. When that row is gone, there is no way to
+      // know where the page starts.
+      throw new FateRequestError(
+        'BAD_REQUEST',
+        'The list has changed. Load the page again.',
+      );
+    }
+    return row;
+  }
+
+  /** Rows that come after (or before) `cursor` in `orderBy`. */
   function keyset(
     config: TableConfig<Context>,
     orderBy: SourceOrder,
-    cursor: string,
+    cursor: AnyRecord,
     direction: 'forward' | 'backward',
   ) {
-    const value = (field: string) =>
-      sql`(SELECT ${sql.identifier(config.columns[field]!)} FROM ${sql.identifier(config.table)} WHERE id::text = ${cursor})`;
+    const value = (field: string) => sql`${cursor[field] as string}`;
     const alternatives = orderBy.map((entry, index) => {
       const equal = orderBy
         .slice(0, index)
@@ -318,16 +362,25 @@ export function createPostgresSourceAdapter<Context>({
     const last = positiveInt(args.last);
     const cursor = args.after ?? args.before;
     // fate takes the page from these rows. One more than the page tells it
-    // that there are more. With a cursor, fate looks for it in the rows, so
-    // read them all.
-    const limit = cursor ? null : first ? first + 1 : last ? last + 1 : null;
+    // that there are more.
+    const limit = first ? first + 1 : last ? last + 1 : null;
     const select = selectList(child, [
       ...new Set([...fields, relation.foreignKey]),
     ]);
+    // A cursor is for "show more" on one parent, like the tasks of a project
+    const after = cursor
+      ? keyset(
+          child,
+          orderBy,
+          await cursorRow(ctx, child, orderBy, cursor),
+          args.before !== undefined || last ? 'backward' : 'forward',
+        )
+      : null;
     const where = sql`
       ${column(child, relation.foreignKey)} = ANY(${keys})
       AND ${scopeOf(child, ctx)}
       ${relation.where ? sql`AND (${relation.where})` : sql``}
+      ${after ? sql`AND ${after}` : sql``}
     `;
     const found =
       limit === null
@@ -424,13 +477,13 @@ export function createPostgresSourceAdapter<Context>({
 
   async function byIds(ctx: Context, ids: string[], plan: Plan) {
     const config = configOf(plan.source);
-    if (ids.length === 0) {
+    if (uuids(ids).length === 0) {
       return [];
     }
     const rows = await postgres.all<AnyRecord>(sql`
       SELECT ${selectList(config, fieldsToRead(config, plan.root))}
       FROM ${sql.identifier(config.table)} t
-      WHERE t.id::text = ANY(${ids}) AND ${scopeOf(config, ctx)}
+      WHERE t.id = ANY(${uuids(ids)}::uuid[]) AND ${scopeOf(config, ctx)}
     `);
     return hydrate(ctx, config, plan.root, rows);
   }
@@ -454,7 +507,14 @@ export function createPostgresSourceAdapter<Context>({
     const orderBy = plan.root.orderBy;
     const filters = [scopeOf(config, ctx)];
     if (cursor) {
-      filters.push(keyset(config, orderBy, cursor, direction));
+      filters.push(
+        keyset(
+          config,
+          orderBy,
+          await cursorRow(ctx, config, orderBy, cursor),
+          direction,
+        ),
+      );
     }
     if (extra && typeof extra === 'object' && 'where' in extra) {
       filters.push(sql`(${(extra as { where: SqlStatement }).where})`);

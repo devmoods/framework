@@ -71,6 +71,11 @@ log in as somebody else, and take a task: the first browser shows it.
 
 - Everybody on a dugnad can change the tasks and the dugnad. Only the owner
   can delete it or remove others, and the owner can not leave.
+- One person can invite 50 people a day, so the app can not be used to send
+  spam.
+- The access checks of a change run in its transaction, and lock the
+  membership. A member who is removed at the same time as they get a task
+  does not keep it.
 - `.fate/client.generated.ts` is written by the fate Vite plugin, when Vite
   or Vitest starts. `pnpm run build` builds the client first for that
   reason. Run `pnpm run build:client` (or start Vite) once before `tsc`.

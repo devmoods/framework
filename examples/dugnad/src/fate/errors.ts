@@ -38,8 +38,15 @@ export function toFateError(error: unknown): unknown {
     return new FateRequestError('NOT_FOUND', error.message);
   }
   if (error instanceof IntegrityError) {
+    // The text of PostgreSQL names tables and constraints. Log it, and tell
+    // the user what to do.
+    logger.warn(`409: ${error.message}`);
     // fate has no code for 409
-    return new FateRequestError('BAD_REQUEST', error.message, { status: 409 });
+    return new FateRequestError(
+      'BAD_REQUEST',
+      'Somebody changed this at the same time. Load the page again.',
+      { status: 409 },
+    );
   }
   if (error instanceof ApiError && error.status && error.status < 500) {
     logger.warn(`${error.status}: ${error.message}`, {

@@ -72,11 +72,21 @@ function requireUser(ctx: Context) {
   return ctx.user;
 }
 
-/** The role of the viewer on the project. Not found when not a member. */
+/** Invites one person may send in 24 hours, so nobody can send spam. */
+export const INVITES_PER_DAY = 50;
+
+/**
+ * The role of the user on the project. Not found when not a member.
+ *
+ * Call it in the transaction of the write. It locks the membership until the
+ * commit, so a member who is removed at the same time is removed after the
+ * write, not before.
+ */
 async function requireRole(projectId: string, userId: string) {
   const member = await postgres.first<{ role: 'owner' | 'member' }>(sql`
     SELECT role FROM project_members
     WHERE project_id = ${projectId} AND user_id = ${userId}
+    FOR KEY SHARE
   `);
   if (!member) {
     throw new FateRequestError('NOT_FOUND', 'There is no such project');
@@ -84,9 +94,10 @@ async function requireRole(projectId: string, userId: string) {
   return member.role;
 }
 
+/** Call it in the transaction: the task is not deleted before the commit. */
 async function projectOfTask(taskId: string) {
   const task = await postgres.first<{ project_id: string }>(
-    sql`SELECT project_id FROM tasks WHERE id = ${taskId}`,
+    sql`SELECT project_id FROM tasks WHERE id = ${taskId} FOR KEY SHARE`,
   );
   if (!task) {
     throw new FateRequestError('NOT_FOUND', 'There is no such task');
@@ -221,7 +232,6 @@ export const fate = createFateServer({
       resolve: ({ ctx, input, select }) =>
         guard(async () => {
           const user = requireUser(ctx);
-          await requireRole(input.id, user.id);
           const changes = {
             title: input.title,
             description: input.description,
@@ -234,16 +244,17 @@ export const fate = createFateServer({
           })
             .filter(([, value]) => value !== undefined)
             .map(([field]) => field);
-          if (changed.length > 0) {
-            await write(async () => {
+          await write(async () => {
+            await requireRole(input.id, user.id);
+            if (changed.length > 0) {
               await postgres.query(sql`
                 UPDATE projects
                 SET ${sql.spreadUpdate(changes)}, updated_at = now()
                 WHERE id = ${input.id}
               `);
               live.bus.update('Project', input.id, { changed });
-            });
-          }
+            }
+          });
           return read(projectDataView, ctx, input.id, select);
         }),
     }),
@@ -254,17 +265,24 @@ export const fate = createFateServer({
       resolve: ({ ctx, input }) =>
         guard(async () => {
           const user = requireUser(ctx);
-          if ((await requireRole(input.id, user.id)) !== 'owner') {
-            throw new FateRequestError(
-              'FORBIDDEN',
-              'Only the owner can delete the project',
-            );
-          }
           await write(async () => {
+            if ((await requireRole(input.id, user.id)) !== 'owner') {
+              throw new FateRequestError(
+                'FORBIDDEN',
+                'Only the owner can delete the project',
+              );
+            }
+            const tasks = await postgres.all<{ id: string }>(
+              sql`SELECT id FROM tasks WHERE project_id = ${input.id}`,
+            );
             await postgres.query(
               sql`DELETE FROM projects WHERE id = ${input.id}`,
             );
             live.bus.delete('Project', input.id);
+            // An open task page of the project shows that it is gone
+            for (const task of tasks) {
+              live.bus.delete('Task', task.id);
+            }
           });
           return { id: input.id };
         }),
@@ -276,8 +294,24 @@ export const fate = createFateServer({
       resolve: ({ ctx, input, select }) =>
         guard(async () => {
           const user = requireUser(ctx);
-          await requireRole(input.projectId, user.id);
           const membership = await write(async () => {
+            await requireRole(input.projectId, user.id);
+            // One invite of this user at a time, so the count is right
+            await postgres.query(
+              sql`SELECT pg_advisory_xact_lock(hashtext(${`invite:${user.id}`}))`,
+            );
+            const { sent } = await postgres.get<{ sent: number }>(sql`
+              SELECT count(*)::int AS sent FROM project_members
+              WHERE invited_by = ${user.id}
+                AND joined_at > now() - interval '1 day'
+            `);
+            if (sent >= INVITES_PER_DAY) {
+              throw new FateRequestError(
+                'BAD_REQUEST',
+                `You have invited ${INVITES_PER_DAY} people today. Try again tomorrow.`,
+                { status: 429 },
+              );
+            }
             // In the transaction: no user is left behind if this fails
             const invited = await getOrCreateUserByEmail(input.email);
             if (!invited) {
@@ -297,6 +331,7 @@ export const fate = createFateServer({
                 project_id: input.projectId,
                 user_id: invited.id,
                 role: 'member',
+                invited_by: user.id,
               })}
               -- Changes nothing, but returns the row that is there
               ON CONFLICT (project_id, user_id) DO UPDATE SET role = project_members.role
@@ -334,30 +369,39 @@ ${config.PUBLIC_URL}/projects/${input.projectId}
       resolve: ({ ctx, input }) =>
         guard(async () => {
           const user = requireUser(ctx);
-          const membership = await postgres.first<{
-            project_id: string;
-            user_id: string;
-            role: string;
-          }>(
-            sql`SELECT project_id, user_id, role FROM project_members WHERE id = ${input.id}`,
-          );
-          if (!membership) {
-            throw new FateRequestError('NOT_FOUND', 'There is no such member');
-          }
-          const role = await requireRole(membership.project_id, user.id);
-          if (membership.user_id !== user.id && role !== 'owner') {
-            throw new FateRequestError(
-              'FORBIDDEN',
-              'Only the owner can remove others',
-            );
-          }
-          if (membership.role === 'owner') {
-            throw new FateRequestError(
-              'BAD_REQUEST',
-              'The owner can not leave. Delete the project instead.',
-            );
-          }
           await write(async () => {
+            const membership = await postgres.first<{
+              project_id: string;
+              user_id: string;
+              role: string;
+            }>(
+              sql`SELECT project_id, user_id, role FROM project_members WHERE id = ${input.id}`,
+            );
+            if (!membership) {
+              throw new FateRequestError(
+                'NOT_FOUND',
+                'There is no such member',
+              );
+            }
+            const role = await requireRole(membership.project_id, user.id);
+            if (membership.user_id !== user.id && role !== 'owner') {
+              throw new FateRequestError(
+                'FORBIDDEN',
+                'Only the owner can remove others',
+              );
+            }
+            if (membership.role === 'owner') {
+              throw new FateRequestError(
+                'BAD_REQUEST',
+                'The owner can not leave. Delete the project instead.',
+              );
+            }
+            // Delete first: it waits for writes that have checked that they
+            // are a member (`requireRole`), so the update below sees a task
+            // they were given at the same time.
+            await postgres.query(
+              sql`DELETE FROM project_members WHERE id = ${input.id}`,
+            );
             // Their tasks are up for grabs again
             const tasks = await postgres.all<{ id: string }>(sql`
               UPDATE tasks
@@ -366,9 +410,6 @@ ${config.PUBLIC_URL}/projects/${input.projectId}
                 AND assignee_id = ${membership.user_id}
               RETURNING id
             `);
-            await postgres.query(
-              sql`DELETE FROM project_members WHERE id = ${input.id}`,
-            );
             for (const task of tasks) {
               live.bus.update('Task', task.id, { changed: ['assignee'] });
             }
@@ -390,8 +431,8 @@ ${config.PUBLIC_URL}/projects/${input.projectId}
       resolve: ({ ctx, input, select }) =>
         guard(async () => {
           const user = requireUser(ctx);
-          await requireRole(input.projectId, user.id);
           const task = await write(async () => {
+            await requireRole(input.projectId, user.id);
             const created = await postgres.get<{ id: string }>(sql`
               INSERT INTO tasks ${sql.spreadInsert({
                 project_id: input.projectId,
@@ -425,17 +466,6 @@ ${config.PUBLIC_URL}/projects/${input.projectId}
       resolve: ({ ctx, input, select }) =>
         guard(async () => {
           const user = requireUser(ctx);
-          const projectId = await projectOfTask(input.id);
-          await requireRole(projectId, user.id);
-          if (input.assigneeId) {
-            // Not found, as for a user who is not on the project
-            await requireRole(projectId, input.assigneeId).catch(() => {
-              throw new FateRequestError(
-                'VALIDATION_ERROR',
-                'They are not on this dugnad',
-              );
-            });
-          }
           const changes = {
             title: input.title,
             notes: input.notes,
@@ -450,8 +480,19 @@ ${config.PUBLIC_URL}/projects/${input.projectId}
           })
             .filter(([, value]) => value !== undefined)
             .map(([field]) => field);
-          if (changed.length > 0) {
-            await write(async () => {
+          await write(async () => {
+            const projectId = await projectOfTask(input.id);
+            await requireRole(projectId, user.id);
+            if (input.assigneeId) {
+              // Not found, as for a user who is not on the project
+              await requireRole(projectId, input.assigneeId).catch(() => {
+                throw new FateRequestError(
+                  'VALIDATION_ERROR',
+                  'They are not on this dugnad',
+                );
+              });
+            }
+            if (changed.length > 0) {
               const before = await postgres.get<{ assignee_id: string | null }>(
                 sql`SELECT assignee_id FROM tasks WHERE id = ${input.id} FOR UPDATE`,
               );
@@ -496,8 +537,8 @@ ${taskLink(projectId, input.id)}
                     .invalidate();
                 }
               }
-            });
-          }
+            }
+          });
           return read(taskDataView, ctx, input.id, select);
         }),
     }),
@@ -508,9 +549,9 @@ ${taskLink(projectId, input.id)}
       resolve: ({ ctx, input }) =>
         guard(async () => {
           const user = requireUser(ctx);
-          const projectId = await projectOfTask(input.id);
-          await requireRole(projectId, user.id);
           await write(async () => {
+            const projectId = await projectOfTask(input.id);
+            await requireRole(projectId, user.id);
             await postgres.query(sql`DELETE FROM tasks WHERE id = ${input.id}`);
             live.bus.delete('Task', input.id);
             live.bus.update('Project', projectId, { changed: ['taskCount'] });
@@ -528,8 +569,8 @@ ${taskLink(projectId, input.id)}
       resolve: ({ ctx, input, select }) =>
         guard(async () => {
           const user = requireUser(ctx);
-          await requireRole(await projectOfTask(input.taskId), user.id);
           const comment = await write(async () => {
+            await requireRole(await projectOfTask(input.taskId), user.id);
             const created = await postgres.get<{ id: string }>(sql`
               INSERT INTO comments ${sql.spreadInsert({
                 task_id: input.taskId,
@@ -556,23 +597,26 @@ ${taskLink(projectId, input.id)}
       resolve: ({ ctx, input }) =>
         guard(async () => {
           const user = requireUser(ctx);
-          const comment = await postgres.first<{
-            task_id: string;
-            author_id: string | null;
-          }>(
-            sql`SELECT task_id, author_id FROM comments WHERE id = ${input.id}`,
-          );
-          if (!comment) {
-            throw new FateRequestError('NOT_FOUND', 'There is no such comment');
-          }
-          await requireRole(await projectOfTask(comment.task_id), user.id);
-          if (comment.author_id !== user.id) {
-            throw new FateRequestError(
-              'FORBIDDEN',
-              'You can only delete your own comments',
-            );
-          }
           await write(async () => {
+            const comment = await postgres.first<{
+              task_id: string;
+              author_id: string | null;
+            }>(
+              sql`SELECT task_id, author_id FROM comments WHERE id = ${input.id}`,
+            );
+            if (!comment) {
+              throw new FateRequestError(
+                'NOT_FOUND',
+                'There is no such comment',
+              );
+            }
+            await requireRole(await projectOfTask(comment.task_id), user.id);
+            if (comment.author_id !== user.id) {
+              throw new FateRequestError(
+                'FORBIDDEN',
+                'You can only delete your own comments',
+              );
+            }
             await postgres.query(
               sql`DELETE FROM comments WHERE id = ${input.id}`,
             );

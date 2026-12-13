@@ -20,11 +20,14 @@ CREATE TABLE project_members (
   project_id uuid not null references projects (id) on delete cascade,
   user_id uuid not null references users (id) on delete cascade,
   role text not null check (role in ('owner', 'member')),
+  -- Who sent the invite, for the limit on invites per day
+  invited_by uuid references users (id) on delete set null,
   joined_at timestamptz not null default clock_timestamp(),
   primary key (project_id, user_id)
 );
 
 CREATE INDEX project_members_user_id ON project_members (user_id);
+CREATE INDEX project_members_invited_by ON project_members (invited_by, joined_at);
 
 CREATE TABLE tasks (
   id uuid primary key default gen_random_uuid(),

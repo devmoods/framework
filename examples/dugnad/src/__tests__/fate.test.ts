@@ -1,4 +1,4 @@
-import { sql } from '@devmoods/postgres';
+import { IntegrityError, sql } from '@devmoods/postgres';
 import { testIsolation } from '@devmoods/postgres/vitest';
 
 import type * as JobsModule from '../api/jobs.js';
@@ -7,6 +7,9 @@ import { createApp, createProject, createUser } from './utils.js';
 
 import { sendEmailJob } from '../api/jobs.js';
 import { postgres } from '../api/setup.js';
+import { toFateError } from '../fate/errors.js';
+import { live } from '../fate/live.js';
+import { INVITES_PER_DAY } from '../fate/server.js';
 
 vi.mock('../api/jobs.js', async (importOriginal) => {
   const original = await importOriginal<typeof JobsModule>();
@@ -180,6 +183,19 @@ describe('reading', () => {
         titles.slice(1, 4),
       );
       expect(back.pagination).toMatchObject({ hasPrevious: true });
+
+      // The row of the cursor is gone: say so, and do not start over
+      const gone = first.items.at(-1).node.id;
+      await ola.mutate('project.delete', { id: gone });
+      await expect(
+        ola.list('projects', ['title'], {
+          first: 4,
+          after: first.pagination.nextCursor,
+        }),
+      ).rejects.toMatchObject({
+        code: 'BAD_REQUEST',
+        message: 'The list has changed. Load the page again.',
+      });
     }),
   );
 
@@ -207,6 +223,45 @@ describe('reading', () => {
         'T2',
       ]);
       expect(project.tasks.pagination).toMatchObject({ hasNext: true });
+
+      const more = async (after: string) => {
+        const page = await ola.fate({
+          kind: 'byId',
+          type: 'Project',
+          ids: [projectId],
+          select: ['tasks.title'],
+          args: { tasks: { first: 2, after } },
+        });
+        return page.jsonData!.results[0]!;
+      };
+      const cursor = project.tasks.pagination.nextCursor;
+      const next = await more(cursor);
+      expect(next).toMatchObject({ ok: true });
+      const tasks = (next as { data: any[] }).data[0].tasks;
+      expect(tasks.items.map(({ node }: any) => node.title)).toEqual(['T3']);
+      expect(tasks.pagination).toMatchObject({
+        hasNext: false,
+        hasPrevious: true,
+      });
+
+      await ola.mutate('task.delete', { id: cursor });
+      expect(await more(cursor)).toMatchObject({
+        ok: false,
+        error: { message: 'The list has changed. Load the page again.' },
+      });
+    }),
+  );
+
+  test(
+    'finds the people on your projects by id, and nobody else',
+    isolate.transaction(async () => {
+      const { kari, users } = await setUp();
+      const people = await kari.byId(
+        'User',
+        [users.ola.id, users.nils.id, 'not-an-id'],
+        ['name'],
+      );
+      expect(people).toEqual([{ id: users.ola.id, name: 'Ola' }]);
     }),
   );
 });
@@ -280,8 +335,21 @@ describe('projects', () => {
         kari.mutate('project.delete', { id: projectId }),
       ).rejects.toMatchObject({ code: 'FORBIDDEN' });
 
+      const { id: taskId } = await ola.mutate(
+        'task.create',
+        { projectId, title: 'Rake' },
+        ['id'],
+      );
+      const deleted = vi.spyOn(live.bus, 'delete');
+      onTestFinished(() => deleted.mockRestore());
+
       await ola.mutate('project.delete', { id: projectId });
       expect(await ola.byId('Project', [projectId], ['title'])).toEqual([]);
+      // Open pages of its tasks hear of it too
+      expect(deleted.mock.calls).toEqual([
+        ['Project', projectId],
+        ['Task', taskId],
+      ]);
     }),
   );
 });
@@ -320,6 +388,43 @@ describe('people', () => {
         message: `${users.kari.email} is in this dugnad already`,
       });
       expect(sentEmails()).toEqual([]);
+    }),
+  );
+
+  test(
+    `are not invited more than ${INVITES_PER_DAY} a day by one person`,
+    isolate.transaction(async () => {
+      const { ola, projectId, users } = await setUp();
+      // Kari, invited in setUp, and the rest of the day's invites
+      await postgres.query(sql`
+        WITH invited AS (
+          INSERT INTO users (name, email)
+          SELECT 'Spam', 'spam' || n || '@example.com'
+          FROM generate_series(2, ${INVITES_PER_DAY}) AS n
+          RETURNING id
+        )
+        INSERT INTO project_members (project_id, user_id, role, invited_by)
+        SELECT ${projectId}, id, 'member', ${users.ola.id} FROM invited
+      `);
+
+      await expect(
+        ola.mutate('project.invite', { projectId, email: users.nils.email }),
+      ).rejects.toMatchObject({
+        code: 'BAD_REQUEST',
+        message: `You have invited ${INVITES_PER_DAY} people today. Try again tomorrow.`,
+      });
+      expect(sentEmails()).toEqual([]);
+
+      // Invites from yesterday do not count
+      await postgres.query(sql`
+        UPDATE project_members SET joined_at = now() - interval '25 hours'
+        WHERE invited_by = ${users.ola.id}
+      `);
+      await ola.mutate('project.invite', {
+        projectId,
+        email: users.nils.email,
+      });
+      expect(sentEmails()).toHaveLength(1);
     }),
   );
 
@@ -546,3 +651,130 @@ test(
     expect(response.status).toBe(400);
   }),
 );
+
+test('database conflicts do not show the text of PostgreSQL', () => {
+  const error = toFateError(
+    new IntegrityError(
+      'insert or update on table "comments" violates foreign key constraint "comments_task_id_fkey"',
+    ),
+  );
+  expect(error).toMatchObject({
+    code: 'BAD_REQUEST',
+    message: 'Somebody changed this at the same time. Load the page again.',
+  });
+});
+
+describe('at the same time', () => {
+  /** Waits until a query of the app waits for a lock, or `request` is done. */
+  async function blocked(request: Promise<unknown>) {
+    let done = false;
+    void request.then(
+      () => (done = true),
+      () => (done = true),
+    );
+    for (let tries = 0; tries < 100 && !done; tries++) {
+      const { waiting } = await postgres.get<{ waiting: number }>(sql`
+        SELECT count(*)::int AS waiting FROM pg_stat_activity
+        WHERE datname = current_database() AND wait_event_type = 'Lock'
+      `);
+      if (waiting > 0) {
+        return;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+  }
+
+  /** Runs `change` in a transaction, and commits when `commit` is called. */
+  async function holding(change: () => Promise<void>) {
+    let commit!: () => void;
+    const committed = new Promise<void>((resolve) => (commit = resolve));
+    let ready!: () => void;
+    const isReady = new Promise<void>((resolve) => (ready = resolve));
+    const transaction = postgres.transaction(async () => {
+      await change();
+      ready();
+      await committed;
+    });
+    await isReady;
+    return async () => {
+      commit();
+      await transaction;
+    };
+  }
+
+  /** Real commits, so the locks are real. */
+  const withLive = (run: () => Promise<void>) =>
+    isolate.db(async () => {
+      await live.resource.start!();
+      try {
+        await run();
+      } finally {
+        await live.resource.beforeShutdown!();
+      }
+    });
+
+  async function kariOnTask() {
+    const setup = await setUp();
+    const { id: taskId } = await setup.ola.mutate(
+      'task.create',
+      { projectId: setup.projectId, title: 'Rake' },
+      ['id'],
+    );
+    const { id: membershipId } = await postgres.get<{ id: string }>(sql`
+      SELECT id FROM project_members
+      WHERE project_id = ${setup.projectId} AND user_id = ${setup.users.kari.id}
+    `);
+    return { ...setup, taskId, membershipId };
+  }
+
+  test(
+    'a member who is removed while given a task does not keep it',
+    withLive(async () => {
+      const { ola, taskId, membershipId, users } = await kariOnTask();
+      // Somebody gives Kari the task, and has not committed yet
+      const commit = await holding(async () => {
+        await postgres.query(sql`
+          SELECT 1 FROM project_members
+          WHERE id = ${membershipId} FOR KEY SHARE
+        `);
+        await postgres.query(
+          sql`UPDATE tasks SET assignee_id = ${users.kari.id} WHERE id = ${taskId}`,
+        );
+      });
+      const removing = ola.mutate('member.remove', { id: membershipId });
+      await blocked(removing);
+      await commit();
+      await removing;
+
+      const task = await postgres.get<{ assignee_id: string | null }>(
+        sql`SELECT assignee_id FROM tasks WHERE id = ${taskId}`,
+      );
+      expect(task.assignee_id).toBeNull();
+    }),
+  );
+
+  test(
+    'a task is not given to a member who is removed at the same time',
+    withLive(async () => {
+      const { ola, taskId, membershipId, users } = await kariOnTask();
+      // Somebody removes Kari, and has not committed yet
+      const commit = await holding(async () => {
+        await postgres.query(
+          sql`DELETE FROM project_members WHERE id = ${membershipId}`,
+        );
+      });
+      const assigning = ola.mutate('task.update', {
+        id: taskId,
+        assigneeId: users.kari.id,
+      });
+      await blocked(assigning);
+      await commit();
+
+      await expect(assigning).rejects.toMatchObject({
+        code: 'VALIDATION_ERROR',
+        message: 'They are not on this dugnad',
+      });
+      expect(sentEmails()).toEqual([]);
+    }),
+  );
+});

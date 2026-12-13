@@ -115,6 +115,19 @@ These go to the fate project, not to our trackers.
 - The generated client must exist before `tsc`. Extending
   `.fate/tsconfig.json`, as the docs say, breaks a clean build: the plugin
   reads `tsconfig.json` before it writes that file.
+- Two data views of one type (`User` and the viewer with more fields): fate
+  reads every `User` by id, also for live views, with the one that has the
+  most fields. With a stricter scope on the viewer, others came back as
+  `null`, and a live view would delete them. Both now have the same scope.
+- A cursor is the id of a row. When that row is deleted, or moved by a
+  change to the field the list is ordered by, the next page can not be
+  found. The source says "The list has changed. Load the page again." A
+  cursor with the values of the row would not need the row.
+- For nested lists fate looks for the cursor in all the rows, unless the
+  source sets `nestedCursorApplied`. That is not in the docs.
+- A live subscription is not checked when it is made: anyone who knows an
+  id can subscribe. The data is read with their access, so nothing leaks,
+  but delete events and timing do.
 - Composite keys are not supported: `project_members` has an extra `id`.
 - Dates are typed `Date` but sent as strings, so the row types say string.
 - The live control endpoint does not check that the caller owns the

@@ -31,6 +31,15 @@ const myProjects = (ctx: Context) =>
 
 const userColumns = { id: 'id', name: 'name', email: 'email' };
 
+/** Yourself, and the people on your projects. */
+const peopleYouKnow = (ctx: Context) => sql`
+  t.id = ${ctx.user?.id ?? null}
+  OR t.id IN (
+    SELECT user_id FROM project_members
+    WHERE project_id IN (${myProjects(ctx)})
+  )
+`;
+
 /**
  * One entry per table, with who may read which rows. The scopes are on every
  * read, so a task in a project you are not on is not found, also not as a
@@ -44,14 +53,7 @@ export const sources = createPostgresSourceAdapter<Context>({
       view: userDataView,
       table: 'users',
       columns: userColumns,
-      // Yourself, and the people on your projects
-      scope: (ctx) => sql`
-        t.id = ${ctx.user?.id ?? null}
-        OR t.id IN (
-          SELECT user_id FROM project_members
-          WHERE project_id IN (${myProjects(ctx)})
-        )
-      `,
+      scope: peopleYouKnow,
     },
     {
       view: viewerDataView,
@@ -65,7 +67,10 @@ export const sources = createPostgresSourceAdapter<Context>({
           where: sql`t.status <> 'done'`,
         },
       },
-      scope: (ctx) => sql`t.id = ${ctx.user?.id ?? null}`,
+      // The same as for `User`, not only yourself. Both views are `User`,
+      // and fate reads every `User` by id (live views too) with the one
+      // that has the most fields, which is this one.
+      scope: peopleYouKnow,
     },
     {
       view: projectDataView,
