@@ -42,6 +42,18 @@ test(
 );
 
 test(
+  'isolate.transaction runs queries started at the same time',
+  isolate.transaction(async () => {
+    // The whole test is one transaction, and the queries share its connection
+    const results = await Promise.all([
+      postgres.get('SELECT 1 AS n FROM pg_sleep(0.02)'),
+      postgres.get('SELECT 2 AS n'),
+    ]);
+    expect(results).toEqual([{ n: 1 }, { n: 2 }]);
+  }),
+);
+
+test(
   'isolate.db works while isolate.transaction is connected',
   isolate.transaction(async (context) => {
     const transactionDatabase = await currentDatabase();

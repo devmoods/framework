@@ -159,9 +159,7 @@ export class Connection {
     } catch (error: any) {
       const mappedError = mapPostgresError(error);
       if (!(mappedError instanceof PostgresError)) {
-        if (!this.isBroken) {
-          this.brokenError = mappedError;
-        }
+        this.brokenError ??= mappedError;
         this.isBroken = true;
       }
       throw mappedError;
@@ -257,6 +255,11 @@ function formatSavepointName(savepointName: string): string {
 
 export type CommitHook = () => unknown;
 
+/** Where a query in a transaction comes from: the transaction itself, or a nested transaction. */
+export interface QueryScope {
+  isClosed: boolean;
+}
+
 export class Transaction extends Connection {
   savepoints: string[] = [];
   /**
@@ -272,31 +275,54 @@ export class Transaction extends Connection {
    * queries after it, until a rollback to a savepoint.
    */
   abortError: unknown = null;
-  private activeQuery: Promise<unknown> | null = null;
+  /** Settles when the last queued query is done. It never rejects. */
+  private queue: Promise<unknown> = Promise.resolve();
+  private pendingQueries = 0;
+  private scopeStorage = new AsyncLocalStorage<QueryScope>();
+  private rootScope: QueryScope = { isClosed: false };
+  /** The open scopes, the innermost last. Only it can run queries. */
+  private scopes: QueryScope[] = [this.rootScope];
   private isFinishing = false;
   private allowFinalQuery = false;
 
+  /**
+   * Queries that start while another one runs wait for it, so they run one
+   * by one on the connection, like when each is awaited.
+   */
   override async query<T extends QueryResultRow>(
     text: string | SqlStatement,
     values?: QueryValue[],
   ): Promise<QueryResult<T>> {
     const isFinalQuery = this.allowFinalQuery;
     this.allowFinalQuery = false;
-    if (this.isReleased || (this.isFinishing && !isFinalQuery)) {
-      throw new TransactionFinishedError(
-        'The transaction is already finished. Await all queries before the transaction callback returns.',
-      );
-    }
-    if (this.activeQuery) {
-      throw new ConcurrentTransactionQueryError(
-        'Concurrent queries are not allowed inside a transaction. Await each query before starting the next one.',
-      );
+    if (!isFinalQuery) {
+      this.assertCanQuery();
     }
 
-    const query = super.query<T>(text, values);
-    this.activeQuery = query;
+    this.pendingQueries++;
+    const result = this.queue
+      .then(() => this.runQuery<T>(text, values))
+      .finally(() => {
+        this.pendingQueries--;
+      });
+    this.queue = result.catch(() => {});
+    return await result;
+  }
+
+  private async runQuery<T extends QueryResultRow>(
+    text: string | SqlStatement,
+    values?: QueryValue[],
+  ): Promise<QueryResult<T>> {
+    if (this.isBroken) {
+      // The failed statement may still run on the server, so a query sent
+      // now would wait behind it, and the transaction is rolled back anyway.
+      throw new TransactionAbortedError(
+        'The transaction will be rolled back, because its connection failed during an earlier query.',
+        { cause: this.brokenError },
+      );
+    }
     try {
-      return await query;
+      return await super.query<T>(text, values);
     } catch (error) {
       // Only a Postgres server error aborts the transaction; 25P02 is the
       // error for a query that was ignored after the abort.
@@ -308,19 +334,62 @@ export class Transaction extends Connection {
         this.abortError = error;
       }
       throw error;
-    } finally {
-      this.activeQuery = null;
+    }
+  }
+
+  private assertCanQuery(): void {
+    if (this.isReleased || this.isFinishing) {
+      throw new TransactionFinishedError(
+        'The transaction is already finished. Await all queries before the transaction callback returns.',
+      );
+    }
+    const scope = this.scopeStorage.getStore() ?? this.rootScope;
+    if (scope.isClosed) {
+      throw new TransactionFinishedError(
+        'The nested transaction is already finished. Await all queries before its callback returns.',
+      );
+    }
+    if (scope !== this.scopes.at(-1)) {
+      throw new ConcurrentTransactionQueryError(
+        'A query started outside of a nested transaction while it runs. Await the nested postgres.transaction() before you start other queries in the same transaction.',
+      );
+    }
+  }
+
+  /**
+   * Start the scope of a nested transaction. Until it is closed, only
+   * queries started inside `runInScope()` can run, so no query from outside
+   * ends up in the savepoint.
+   */
+  openScope(): QueryScope {
+    this.assertCanQuery();
+    if (this.pendingQueries > 0) {
+      throw new ConcurrentTransactionQueryError(
+        'A nested postgres.transaction() can not start while other queries in the same transaction run. Await them first.',
+      );
+    }
+    const scope: QueryScope = { isClosed: false };
+    this.scopes.push(scope);
+    return scope;
+  }
+
+  runInScope<R>(scope: QueryScope, callback: () => R): R {
+    return this.scopeStorage.run(scope, callback);
+  }
+
+  /** Close the scope, and the scopes of nested transactions not awaited in it. */
+  closeScope(scope: QueryScope): void {
+    const index = this.scopes.indexOf(scope);
+    if (index > 0) {
+      for (const closed of this.scopes.splice(index)) {
+        closed.isClosed = true;
+      }
     }
   }
 
   async waitForIdle(): Promise<void> {
-    while (this.activeQuery) {
-      try {
-        await this.activeQuery;
-        /* c8 ignore next 2 */
-      } catch {
-        // Ignore query errors while waiting for the connection to become idle.
-      }
+    while (this.pendingQueries > 0) {
+      await this.queue;
     }
   }
 
@@ -582,11 +651,28 @@ export function createPostgres({
     if (existingTxContext) {
       // We're already in a transaction, create a savepoint for nested transaction
       const txConnection = existingTxContext.connection;
-      const savepointName = await txConnection.createSavepoint();
+      // The scope opens before SAVEPOINT, so a query started at the same time
+      // outside of it can not run inside the savepoint.
+      const scope = txConnection.openScope();
+      let savepointName: string;
+      try {
+        savepointName = await txConnection.runInScope(scope, () =>
+          txConnection.createSavepoint(),
+        );
+      } catch (error) {
+        txConnection.closeScope(scope);
+        throw error;
+      }
       let isReleasing = false;
 
       try {
-        const result = await callback();
+        let result: T;
+        try {
+          result = await txConnection.runInScope(scope, callback);
+        } finally {
+          // Queries started from now on in the callback are strays.
+          txConnection.closeScope(scope);
+        }
         await txConnection.waitForIdle();
         if (txConnection.isBroken) {
           throw new TransactionAbortedError(
