@@ -31,6 +31,7 @@ import {
   type CsrfMiddlewareOptions,
 } from './csrf.js';
 import { NotFound } from './errors.js';
+import { keepRawBody } from './http/rawBody.js';
 import { extractPathname } from './http/request.js';
 import {
   type ConnectMiddleware,
@@ -41,20 +42,29 @@ import {
 } from './http/types.js';
 import { getLogger } from './logger.js';
 
+// The parsers keep the bytes they read, so `createFetchRequest()` and
+// `fetchHandler()` can still give the body to a `Request`.
+
 export function jsonParser(
   options?: bodyParser.OptionsJson,
 ): ConnectMiddleware {
-  return bodyParser.json(options);
+  return bodyParser.json({
+    ...options,
+    verify: keepRawBody(options?.verify),
+  });
 }
 
 export function urlencodedParser(
   options?: bodyParser.OptionsUrlencoded,
 ): ConnectMiddleware {
-  return bodyParser.urlencoded(options);
+  return bodyParser.urlencoded({
+    ...options,
+    verify: keepRawBody(options?.verify),
+  });
 }
 
 export function rawParser(options?: bodyParser.Options): ConnectMiddleware {
-  return bodyParser.raw(options);
+  return bodyParser.raw({ ...options, verify: keepRawBody(options?.verify) });
 }
 
 export function staticMiddleware(

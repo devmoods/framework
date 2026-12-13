@@ -16,6 +16,18 @@ only its tests did. If your app imports `dotenv/config` and does not have
 hoisted it. Add `dotenv` to your app, or use `process.loadEnvFile()` from
 Node, like the examples (see [Config](config.md)).
 
+### `createFetchRequest()` gives the body after a body parser
+
+`jsonParser()`, `urlencodedParser()` and `rawParser()` (and so `before()`)
+now keep the bytes they read. `createFetchRequest()` gives them to the
+`Request`, with the `Content-Encoding` undone. Before, the `Request` had no
+body when a body parser had read it. If your app put `req.body` back with
+`JSON.stringify()`, remove that code, or use `fetchHandler()` (see
+[Router and routes](router.md)).
+
+When a streamed SSR page fails, the error is now logged as
+`The response stream failed`, not `SSR: the page stream failed`.
+
 ## 0.84.0
 
 ### Query params hidden in the request log
