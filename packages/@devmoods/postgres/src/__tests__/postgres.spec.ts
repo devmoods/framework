@@ -849,6 +849,44 @@ test('postgres.transaction keeps queries from outside out of a nested transactio
   ]);
 });
 
+test('postgres.transaction keeps queries from outside out of a nested transaction while it rolls back', async () => {
+  await using handle = await createTestPostgres();
+  const { postgres } = handle;
+
+  await postgres.query('CREATE TABLE posts (title text)');
+  const insert = (title: string) =>
+    postgres.query(sql`INSERT INTO posts (title) VALUES (${title})`);
+
+  await postgres.transaction(async () => {
+    const failed = deferred();
+    const [nested, outside] = await Promise.allSettled([
+      postgres.transaction(async () => {
+        try {
+          // The error rejects Promise.all while the queries still run
+          await Promise.all([
+            postgres.query('SELECT pg_sleep(0.1)'),
+            Promise.reject(new Error('Not a query error')),
+            insert('Inside'),
+          ]);
+        } finally {
+          failed.resolve();
+        }
+      }),
+      (async () => {
+        await failed.promise;
+        await new Promise((resolve) => setImmediate(resolve));
+        await insert('Outside');
+      })(),
+    ]);
+    expect(nested).toMatchObject({ reason: { message: 'Not a query error' } });
+    expect(outside).toMatchObject({
+      reason: expect.any(ConcurrentTransactionQueryError),
+    });
+  });
+
+  expect(await postgres.all('SELECT title FROM posts')).toEqual([]);
+});
+
 test('postgres.transaction rejects queries after a nested transaction is finished', async () => {
   await using handle = await createTestPostgres();
   const { postgres } = handle;

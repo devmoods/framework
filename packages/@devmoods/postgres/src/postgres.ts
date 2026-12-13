@@ -255,7 +255,12 @@ function formatSavepointName(savepointName: string): string {
 
 export type CommitHook = () => unknown;
 
-/** Where a query in a transaction comes from: the transaction itself, or a nested transaction. */
+/**
+ * Where a query in a transaction comes from: the transaction itself, or a
+ * nested transaction.
+ *
+ * @internal
+ */
 export interface QueryScope {
   isClosed: boolean;
 }
@@ -360,6 +365,9 @@ export class Transaction extends Connection {
    * Start the scope of a nested transaction. Until it is closed, only
    * queries started inside `runInScope()` can run, so no query from outside
    * ends up in the savepoint.
+   *
+   * @internal Used by `postgres.transaction()`. A scope that is not closed
+   * blocks every other query in the transaction.
    */
   openScope(): QueryScope {
     this.assertCanQuery();
@@ -373,11 +381,16 @@ export class Transaction extends Connection {
     return scope;
   }
 
+  /** @internal */
   runInScope<R>(scope: QueryScope, callback: () => R): R {
     return this.scopeStorage.run(scope, callback);
   }
 
-  /** Close the scope, and the scopes of nested transactions not awaited in it. */
+  /**
+   * Close the scope, and the scopes of nested transactions not awaited in it.
+   *
+   * @internal
+   */
   closeScope(scope: QueryScope): void {
     const index = this.scopes.indexOf(scope);
     if (index > 0) {
@@ -385,6 +398,24 @@ export class Transaction extends Connection {
         closed.isClosed = true;
       }
     }
+  }
+
+  /**
+   * Close the scope when the callback of its nested transaction is done, and
+   * put a new one in its place for the queries that end the savepoint. Until
+   * those are done, queries from outside must still be refused. Returns the
+   * closed scope when it was already closed.
+   *
+   * @internal
+   */
+  replaceScope(scope: QueryScope): QueryScope {
+    if (scope.isClosed) {
+      return scope;
+    }
+    this.closeScope(scope);
+    const cleanupScope: QueryScope = { isClosed: false };
+    this.scopes.push(cleanupScope);
+    return cleanupScope;
   }
 
   async waitForIdle(): Promise<void> {
@@ -664,6 +695,8 @@ export function createPostgres({
         throw error;
       }
       let isReleasing = false;
+      // Runs the queries that end the savepoint
+      let cleanupScope = scope;
 
       try {
         let result: T;
@@ -671,7 +704,7 @@ export function createPostgres({
           result = await txConnection.runInScope(scope, callback);
         } finally {
           // Queries started from now on in the callback are strays.
-          txConnection.closeScope(scope);
+          cleanupScope = txConnection.replaceScope(scope);
         }
         await txConnection.waitForIdle();
         if (txConnection.isBroken) {
@@ -681,7 +714,9 @@ export function createPostgres({
           );
         }
         isReleasing = true;
-        await txConnection.releaseSavepoint(savepointName);
+        await txConnection.runInScope(cleanupScope, () =>
+          txConnection.releaseSavepoint(savepointName),
+        );
         return result;
       } catch (error) {
         if (txConnection.isBroken) {
@@ -699,10 +734,12 @@ export function createPostgres({
             : error;
         try {
           await txConnection.waitForIdle();
-          await txConnection.rollbackToSavepoint(savepointName);
-          // The savepoint is not used again. Without the release, every
-          // failed nested transaction leaves one more open subtransaction.
-          await txConnection.releaseSavepoint(savepointName);
+          await txConnection.runInScope(cleanupScope, async () => {
+            await txConnection.rollbackToSavepoint(savepointName);
+            // The savepoint is not used again. Without the release, every
+            // failed nested transaction leaves one more open subtransaction.
+            await txConnection.releaseSavepoint(savepointName);
+          });
         } catch (rollbackError) {
           throw createTransactionCleanupError(
             'Nested transaction failed and rollback to savepoint also failed.',
@@ -711,6 +748,8 @@ export function createPostgres({
           );
         }
         throw originalError;
+      } finally {
+        txConnection.closeScope(cleanupScope);
       }
     }
 
