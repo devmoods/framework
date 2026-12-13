@@ -64,6 +64,8 @@ jobs:
           createdb express_extras_cabins_test
           createdb express_extras_trips
           createdb express_extras_trips_test
+          createdb express_extras_dugnad
+          createdb express_extras_dugnad_test
 
       - name: Install dependencies
         run: pnpm install
@@ -77,7 +79,7 @@ jobs:
 
       - name: Migrate and seed examples
         run: |
-          for app in cabins trips; do
+          for app in cabins trips dugnad; do
             cp examples/$app/.env.example examples/$app/.env
             pnpm --dir examples/$app run manage migrate up
             pnpm --dir examples/$app run manage seed

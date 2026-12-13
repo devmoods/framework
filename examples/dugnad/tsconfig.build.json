@@ -1,0 +1,11 @@
+{
+  "//": "The server only. The client is built by Vite, and tsconfig.json checks it with the code fate generates in .fate/.",
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "rootDir": "./src",
+    "outDir": "dist"
+  },
+  "include": ["src/**/*"],
+  "exclude": ["dist", "node_modules", "src/frontend", "src/entry-client.tsx"]
+}

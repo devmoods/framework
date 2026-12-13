@@ -1,0 +1,27 @@
+:root {
+  --theme-body-background: var(--colors-surface);
+}
+
+.login {
+  max-width: 400px;
+  margin: 0 auto;
+  padding: 12vh 16px 32px;
+}
+
+.login img {
+  border-radius: var(--border-radius-m);
+}
+
+.board-column {
+  background: color-mix(
+    in srgb,
+    var(--colors-primary) 5%,
+    var(--colors-surface)
+  );
+  border-radius: var(--border-radius-m);
+}
+
+.notes {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

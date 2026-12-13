@@ -127,12 +127,15 @@ your version, open its tag, like `@devmoods/express-extras@0.82.0`.
 
 ## Examples
 
-Two complete apps show how it all fits together:
+Three complete apps show how it all fits together:
 
 - [examples/cabins](examples/cabins): a site for booking cabins, with
   **server-side rendering**.
 - [examples/trips](examples/trips): a trip planner that is **offline-first**,
   with `@devmoods/sync-engine`.
+- [examples/dugnad](examples/dugnad): shared work for a housing co-op, with
+  the [fate](https://fate.technology) data client, **live updates** and
+  `@devmoods/ui`.
 
 ## Goals
 
