@@ -818,6 +818,37 @@ test(
 );
 
 test(
+  'a login code that can not be sent gives a clear answer',
+  isolate.transaction(async () => {
+    const app = await createApp();
+    const browser = await app.open();
+    const send = vi
+      .spyOn(email, 'send')
+      .mockRejectedValue(new Error('connect ECONNREFUSED'));
+    onTestFinished(() => send.mockRestore());
+
+    const response = await browser.client
+      .post('/api/v1/auth/passwordless/request-token', {
+        headers: browser.headers,
+        body: JSON.stringify({ email: 'a@example.com' }),
+      })
+      .catch(
+        (error: { response: Response & { jsonData?: unknown } }) =>
+          error.response,
+      )
+      .finally(async () => {
+        for (const limit of loginRateLimits) {
+          await limit.clearAll();
+        }
+      });
+    expect(response.status).toBe(503);
+    expect(response.jsonData).toMatchObject({
+      detail: 'Could not send the code just now. Try again in a minute.',
+    });
+  }),
+);
+
+test(
   'the seed adds the demo dugnad once',
   isolate.transaction(async () => {
     await seed();
