@@ -92,7 +92,9 @@ Databases created in CI:
 Practical advice:
 
 - If a test touches Postgres, Redis, jobs, auth, or the example apps, expect environment/setup requirements.
-- Package test scripts often load `.env.test` automatically via `DOTENV_CONFIG_PATH=.env.test`.
+- Tests load `.env.test` with `process.loadEnvFile()`, not `dotenv`: in
+  `vitest.config.ts` (or `vite.config.ts`) in the packages, and in `src/loadEnv.ts`
+  in the examples. Variables set in the shell win over the file.
 - Prefer running the narrowest relevant test/package first before the full workspace test suite.
 
 ## Example app notes

@@ -15,7 +15,7 @@
     "build:client": "NODE_ENV=production vite build",
     "lint": "oxlint .",
     "format": "oxfmt .",
-    "test": "DOTENV_CONFIG_PATH=.env.test vitest",
+    "test": "vitest",
     "generate-types": "pnpm run manage generate-db && pnpm run format"
   },
   "license": "ISC",
@@ -27,7 +27,6 @@
     "@devmoods/sync-engine": "workspace:*",
     "@devmoods/ui": "^2.26.0",
     "arktype": "^3.0.5",
-    "dotenv": "^18.0.10",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-icons": "^5.7.0",

@@ -1,7 +1,6 @@
 // Vite does not put .env in process.env, and VITE_PORT and PORT are read
 // from there
-import 'dotenv/config';
-
+import './src/loadEnv.ts';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 

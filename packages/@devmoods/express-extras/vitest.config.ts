@@ -1,5 +1,9 @@
 import { defineConfig } from 'vitest/config';
 
+// The config runs in the main process, before the test workers start, and
+// they get its process.env. Variables that are set already win.
+process.loadEnvFile('.env.test');
+
 export default defineConfig({
   test: {
     setupFiles: ['./src/setupTests.ts'],
