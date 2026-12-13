@@ -59,7 +59,19 @@ export {
 };
 
 const id = type('string.uuid');
-const title = type('string.trim').to('1 <= string <= 200');
+/**
+ * One line of text. Titles and names go into the subject of emails, where a
+ * line break would start a new header.
+ */
+const line = (max: number) =>
+  type('string.trim')
+    .to(`1 <= string <= ${max}`)
+    .narrow(
+      (value, ctx) =>
+        !Array.from(value).some((char) => char < ' ' || char === '\u007f') ||
+        ctx.mustBe('one line'),
+    );
+const title = line(200);
 const day = type('string').narrow(
   (value, ctx) => isDay(value) || ctx.mustBe('a day like 2026-05-30'),
 );
@@ -176,7 +188,7 @@ export const fate = createFateServer({
   mutations: {
     'user.rename': mutation({
       type: 'User',
-      input: type({ name: type('string.trim').to('1 <= string <= 60') }),
+      input: type({ name: line(60) }),
       resolve: ({ ctx, input, select }) =>
         guard(async () => {
           const user = requireUser(ctx);

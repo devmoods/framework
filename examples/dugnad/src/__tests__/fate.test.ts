@@ -294,6 +294,8 @@ describe('projects', () => {
         { title: '' },
         { title: '   ' },
         { title: 'x'.repeat(201) },
+        // Titles go into email subjects
+        { title: 'Ok\r\nBcc: everybody@example.com' },
         { title: 'Ok', happensOn: '2026-02-31' },
         { title: 'Ok', happensOn: '30.05.2026' },
         { title: 'Ok', description: 'x'.repeat(2001) },
@@ -303,6 +305,9 @@ describe('projects', () => {
           JSON.stringify(input),
         ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
       }
+      await expect(
+        nils.mutate('user.rename', { name: 'Nils\nBcc: x@example.com' }),
+      ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
     }),
   );
 
