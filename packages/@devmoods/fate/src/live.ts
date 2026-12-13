@@ -135,8 +135,9 @@ export function createSharedLiveBus(
   > | null = null;
   let stopped = true;
   let retry: ReturnType<typeof setTimeout> | undefined;
-  // The events that are being sent, so a shutdown can wait for them
-  const sending = new Set<Promise<void>>();
+  // The events are sent one at a time, in order: two queries at once could
+  // arrive in the other order. A shutdown waits for the last one.
+  let last: Promise<void> = Promise.resolve();
 
   function deliver(raw: string) {
     const message = parse(raw);
@@ -157,20 +158,19 @@ export function createSharedLiveBus(
   }
 
   function publish(message: LiveMessage) {
-    const send = async () => {
-      const sent = backend
-        .publish(channel, JSON.stringify(message))
+    const send = () => {
+      last = last
+        .then(() => backend.publish(channel, JSON.stringify(message)))
         .then(
           () => {},
           (error: unknown) => {
             // The data is saved. A lost event only makes live views wait
-            // for the next change.
+            // for the next change. It is not thrown, since a commit hook
+            // that throws makes `postgres.transaction()` throw.
             logger.error(asError(error), 'fate live: could not publish');
           },
-        )
-        .finally(() => sending.delete(sent));
-      sending.add(sent);
-      await sent;
+        );
+      return last;
     };
     // `afterCommit` may throw, like `onCommit()` in a transaction that is
     // over. The change is still saved, so it is only logged.
@@ -265,9 +265,11 @@ export function createSharedLiveBus(
 
   /** Resolves when the events sent so far are published, or failed. */
   async function flush() {
-    while (sending.size > 0) {
-      await Promise.all(sending);
-    }
+    let current: Promise<void>;
+    do {
+      current = last;
+      await current;
+    } while (current !== last);
   }
 
   return {

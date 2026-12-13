@@ -146,7 +146,9 @@ await postgres.transaction(async () => {
 
 - With `afterCommit`, events are sent after the transaction commits, and
   dropped when it is rolled back. A live view never shows a change that was
-  not saved. Without it, events are sent at once.
+  not saved. Without it, events are sent at once. With Postgres, give it:
+  a `NOTIFY` in a transaction would be a second query at the same time.
+- A process sends its events one at a time, in the order they are made.
 - `live.resource` subscribes at start, and waits for the events that are
   being sent at shutdown. When the subscription is lost, it subscribes again
   after `retryDelayMs` (1000). Events sent while it is down are lost: live

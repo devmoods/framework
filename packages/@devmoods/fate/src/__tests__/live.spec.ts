@@ -209,20 +209,67 @@ describe('the shared live bus', () => {
     const shared = createSharedLiveBus(backend, { logger: logger() });
     await shared.resource.start();
     let release!: () => void;
-    vi.spyOn(backend, 'publish').mockImplementationOnce(
-      () => new Promise<number>((resolve) => (release = () => resolve(1))),
-    );
+    const publish = vi
+      .spyOn(backend, 'publish')
+      .mockImplementationOnce(
+        () => new Promise<number>((resolve) => (release = () => resolve(1))),
+      );
 
     shared.bus.update('Task', 't1');
     let stopped = false;
     const stopping = shared.resource.beforeShutdown().then(() => {
       stopped = true;
     });
+    // Sent while it waits: it waits for this one too
+    shared.bus.update('Task', 't2');
     await new Promise((resolve) => setImmediate(resolve));
     expect(stopped).toBe(false);
     release();
     await stopping;
     expect(stopped).toBe(true);
+    expect(publish).toHaveBeenCalledTimes(2);
+  });
+
+  test('sends the events in order', async () => {
+    const backend = new MemoryEventStreamBackend();
+    const process = await startProcess(backend);
+    const seen = collect(process.bus, 'Task', 't1');
+    const publish = backend.publish.bind(backend);
+    // The first one is slow
+    vi.spyOn(backend, 'publish').mockImplementationOnce(async (...args) => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      return publish(...args);
+    });
+
+    process.bus.update('Task', 't1');
+    process.bus.delete('Task', 't1');
+    await process.flush();
+
+    expect(seen).toEqual([
+      expect.objectContaining({ type: 'update' }),
+      expect.objectContaining({ type: 'delete' }),
+    ]);
+  });
+
+  test('does not make the commit fail when an event can not be sent', async () => {
+    const backend = new MemoryEventStreamBackend();
+    const log = logger();
+    const sends: Array<Promise<void>> = [];
+    const process = await startProcess(backend, {
+      logger: log,
+      afterCommit: (send) => {
+        sends.push(send());
+      },
+    });
+
+    // JSON has no bigint
+    process.bus.update('Task', 't1', { data: { count: 1n } });
+
+    await expect(sends[0]).resolves.toBeUndefined();
+    expect(log.error).toHaveBeenCalledWith(
+      expect.any(TypeError),
+      'fate live: could not publish',
+    );
   });
 
   test('logs to the console by default', async () => {
