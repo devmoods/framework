@@ -1,6 +1,6 @@
 import * as crypto from 'node:crypto';
 
-import { inject, type TestFunction } from 'vitest';
+import { inject, onTestFinished, type TestContext } from 'vitest';
 
 import { copyDatabase, withDatabase } from './database.js';
 
@@ -47,17 +47,42 @@ export async function createTestPostgres() {
   };
 }
 
+/**
+ * A test function. `test()` gives it the test context, `test.each()` the
+ * values of the case and `test.for()` both. The wrappers pass them all on.
+ */
+type TestFn<A extends unknown[]> = (...args: A) => unknown;
+
+function isTestContext(value: unknown): value is TestContext {
+  const context = value as Partial<TestContext> | null | undefined;
+  return typeof context?.onTestFinished === 'function';
+}
+
 export const withIsolatedDb = (postgres: ReturnType<typeof createPostgres>) => {
-  const wrap = <T>(run: TestFunction<T>): TestFunction<T> => {
-    return async (context) => {
-      const { connectionString, destroy } = await createTestPostgres();
-      try {
-        return await postgres.newPool(connectionString, async () => {
-          await run(context);
-        });
-      } finally {
-        await destroy();
-      }
+  const wrap = <A extends unknown[]>(run: TestFn<A>) => {
+    return async (...args: A): Promise<void> => {
+      // Drop the database in an `onTestFinished` hook. They run in reverse
+      // order, so this one runs after the hooks of the test, which can still
+      // be connected (e.g. a LISTEN). Added before the first await, so it is
+      // added to this test also when tests run at the same time.
+      // `test.each()` gives no context, so then use the global hook.
+      // The hook is added before the copy starts, so outside a test it throws
+      // before there is a database to leave behind. It reads `database` only
+      // when it runs, at the end of the test.
+      const context = args.find(isTestContext);
+      (context?.onTestFinished ?? onTestFinished)(async () => {
+        // If the copy failed, the test already fails with that error.
+        await database.then(
+          ({ destroy }) => destroy(),
+          () => {},
+        );
+      });
+
+      const database = createTestPostgres();
+      const { connectionString } = await database;
+      await postgres.newPool(connectionString, async () => {
+        await run(...args);
+      });
     };
   };
 
@@ -69,12 +94,12 @@ class RollbackError extends Error {}
 export function withIsolatedTransaction(
   postgres: ReturnType<typeof createPostgres>,
 ) {
-  const wrapTransaction = <T>(run: TestFunction<T>): TestFunction<T> => {
-    return async (context) => {
+  const wrapTransaction = <A extends unknown[]>(run: TestFn<A>) => {
+    return async (...args: A): Promise<void> => {
       try {
         await postgres.newPool(inject('connectionString'), async () => {
           await postgres.transaction(async () => {
-            await run(context);
+            await run(...args);
             throw new RollbackError();
           });
         });

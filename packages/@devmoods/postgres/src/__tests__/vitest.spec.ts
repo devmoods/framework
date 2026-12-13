@@ -55,12 +55,12 @@ test(
 
 test(
   'isolate.db works while isolate.transaction is connected',
-  isolate.transaction(async (context) => {
+  isolate.transaction(async () => {
     const transactionDatabase = await currentDatabase();
 
     await isolate.db(async () => {
       expect(await currentDatabase()).not.toEqual(transactionDatabase);
-    })(context);
+    })();
   }),
 );
 
@@ -188,3 +188,69 @@ test(
     }, 50);
   }),
 );
+
+describe('isolate.db and onTestFinished', () => {
+  test(
+    'runs the hooks of the test before it drops the database',
+    isolate.db(async ({ onTestFinished }) => {
+      // Like a LISTEN, a connection of its own that a hook closes.
+      const client = await postgres.connectClient();
+      onTestFinished(async () => {
+        await client.query('SELECT 1');
+        await client.end();
+      });
+    }),
+  );
+
+  test('drops the database after the test', async ({ onTestFinished }) => {
+    let name = '';
+    // Added first, so it runs last.
+    onTestFinished(async () => {
+      const databases = await postgres.all(
+        sql`SELECT 1 FROM pg_database WHERE datname = ${name}`,
+      );
+      expect(databases).toEqual([]);
+    });
+
+    await isolate.db(async () => {
+      name = await currentDatabase();
+    })();
+    expect(name).not.toEqual('');
+  });
+});
+
+describe('test.each and test.for get their values', () => {
+  test.each([
+    [1, 'one'],
+    [2, 'two'],
+  ])(
+    'isolate.transaction with test.each %i',
+    isolate.transaction(async (number, word) => {
+      const row = await postgres.get<{ number: number; word: string }>(
+        sql`SELECT ${number}::int AS number, ${word}::text AS word`,
+      );
+      expect(row).toEqual({ number, word });
+    }),
+  );
+
+  test.each([[null, 'one']])(
+    'isolate.db with test.each %s %s',
+    isolate.db(async (nothing, word) => {
+      expect(nothing).toBeNull();
+      expect(word).toEqual('one');
+      expect(await currentDatabase()).not.toEqual(
+        decodeURIComponent(
+          new URL(inject('connectionString')).pathname.slice(1),
+        ),
+      );
+    }),
+  );
+
+  test.for(['one'])(
+    'isolate.db with test.for %s',
+    isolate.db(async (word, { task }) => {
+      expect(word).toEqual('one');
+      expect(task.name).toEqual('isolate.db with test.for one');
+    }),
+  );
+});

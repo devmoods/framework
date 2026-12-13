@@ -198,7 +198,12 @@ export const oxlintConfig = defineOxlintConfig({
     'react/no-danger-with-children': 'error',
     'react/no-unknown-property': 'error',
     // A component defined in another loses its state on every render.
-    'react/no-unstable-nested-components': 'error',
+    // Render props like `renderItem` and an error boundary's `fallback` are
+    // called as functions, not mounted, so they are allowed.
+    'react/no-unstable-nested-components': [
+      'error',
+      { propNamePattern: '{render*,fallback}' },
+    ],
     'react/void-dom-elements-no-children': 'error',
 
     'jsx-a11y/alt-text': 'error',

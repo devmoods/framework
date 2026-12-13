@@ -376,6 +376,66 @@ describe('createLoggerFactory', () => {
     ]);
   });
 
+  test('error() and fatal() take the message first when there is no error', () => {
+    const output = new CaptureAdapter();
+    const logger = createLoggerFactory({
+      outputs: [output],
+      level: 'debug',
+    }).getLogger();
+
+    logger.error('no error', { orderId: 1 });
+    logger.fatal('no context');
+
+    expect(output.errors).toEqual([
+      [null, expect.objectContaining({ orderId: 1 })],
+      [null, expect.any(Object)],
+    ]);
+    expect(output.lines).toEqual([
+      expect.objectContaining({
+        level: 'error',
+        message: 'no error',
+        orderId: 1,
+        err: undefined,
+      }),
+      expect.objectContaining({ level: 'fatal', message: 'no context' }),
+    ]);
+  });
+
+  test('error() makes a value that is not an Error one', () => {
+    const output = new CaptureAdapter();
+    const logger = createLoggerFactory({
+      outputs: [output],
+      level: 'debug',
+    }).getLogger();
+    const thrown = { code: 42 };
+
+    logger.error('a thrown string', 'failed', { orderId: 1 });
+    logger.error(thrown);
+    logger.error(undefined, 'nothing was thrown');
+    logger.error('another thrown string', undefined, { orderId: 2 });
+
+    const [[fromString], [fromObject], [fromUndefined]] = output.errors;
+    expect(fromString).toEqual(new Error('a thrown string'));
+    expect(fromString?.cause).toBe('a thrown string');
+    expect(fromObject).toEqual(new Error('{ code: 42 }'));
+    expect(fromObject?.cause).toBe(thrown);
+    expect(fromUndefined).toBeNull();
+    expect(output.lines).toEqual([
+      expect.objectContaining({
+        message: 'failed',
+        orderId: 1,
+        err: expect.stringContaining('Error: a thrown string'),
+      }),
+      expect.objectContaining({ message: '{ code: 42 }' }),
+      expect.objectContaining({ message: 'nothing was thrown' }),
+      expect.objectContaining({
+        message: 'another thrown string',
+        orderId: 2,
+        err: expect.stringContaining('Error: another thrown string'),
+      }),
+    ]);
+  });
+
   test('defaults to JSON on stdout at LOG_LEVEL', async () => {
     const { overrideConfig } = await import('@devmoods/config');
     // Made before the override: LOG_LEVEL is read when a line is logged

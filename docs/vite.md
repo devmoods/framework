@@ -6,6 +6,26 @@
 like Vite itself. Asset paths are then absolute, so nested URLs like `/trips/1`
 work in a client-only app. For an app on a sub path, set `base: '/my-path/'`.
 
+## Plugins that write code
+
+`defineViteConfig()` returns a normal Vite config. Add your own plugins to
+its `plugins`:
+
+```ts
+const config = defineViteConfig({ ssr: true });
+
+export default {
+  ...config,
+  plugins: [...(config.plugins ?? []), myPlugin()],
+} satisfies UserConfig;
+```
+
+A plugin can write code that your other code imports, like the `.fate/`
+folder of the fate plugin. `tsc` then fails until the plugin has run, so run
+`vite build` before `tsc` in the `build` script. If the server code does not
+use the generated code, a `tsconfig.build.json` for the server that leaves it
+out also works.
+
 ## Build tools are optional
 
 The running server does not need Vite or the OpenAPI generator, so they are
