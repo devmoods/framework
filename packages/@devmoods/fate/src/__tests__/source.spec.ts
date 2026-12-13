@@ -1,0 +1,709 @@
+import { sql } from '@devmoods/postgres';
+import { testIsolation } from '@devmoods/postgres/vitest';
+import {
+  count,
+  dataView,
+  FateRequestError,
+  list,
+  memo,
+  resolveSourceById,
+  resolveSourceConnection,
+  type SourceDefinition,
+} from '@nkzw/fate/server';
+
+import {
+  createServer,
+  createSources,
+  createTestPostgres,
+  labelView,
+  nodes,
+  seed,
+  tables,
+  taskView,
+  userView,
+  type Context,
+} from './utils.js';
+
+import { createPostgresSources, isUuid } from '../source.js';
+
+type View = SourceDefinition['view'];
+
+const postgres = createTestPostgres();
+const isolate = testIsolation(postgres);
+
+afterAll(() => postgres.end());
+
+async function setUp() {
+  const data = await seed(postgres);
+  const sources = createSources(postgres);
+  const open = createServer(sources);
+  return {
+    ...data,
+    sources,
+    ola: open(data.users.ola),
+    kari: open(data.users.kari),
+    nils: open(data.users.nils),
+    nobody: open(null),
+  };
+}
+
+describe('reading by id', () => {
+  test(
+    'reads the selected fields of the rows the viewer may see',
+    isolate.transaction(async () => {
+      const { ola, nils, projects, users } = await setUp();
+
+      expect(
+        await ola.byId(
+          'Project',
+          [projects.spring, projects.secret],
+          ['title'],
+        ),
+      ).toEqual([{ id: projects.spring, title: 'Spring' }]);
+      expect(await nils.byId('Project', [projects.spring], ['title'])).toEqual(
+        [],
+      );
+      // The people on your projects, and nobody else. Your own email only.
+      expect(
+        await ola.byId(
+          'User',
+          [users.ola, users.kari, users.nils],
+          ['name', 'email'],
+        ),
+      ).toEqual(
+        expect.arrayContaining([
+          { id: users.ola, name: 'Ola', email: 'ola@example.com' },
+          { id: users.kari, name: 'Kari', email: null },
+        ]),
+      );
+      expect(await ola.byId('User', [users.nils], ['name'])).toEqual([]);
+    }),
+  );
+
+  test(
+    'finds nothing for ids that can not be ids, without a query',
+    isolate.transaction(async () => {
+      const { ola } = await setUp();
+      const query = vi.spyOn(postgres, 'all');
+
+      expect(await ola.byId('Project', ['not-a-uuid', '1'], ['title'])).toEqual(
+        [],
+      );
+      expect(query).not.toHaveBeenCalled();
+    }),
+  );
+
+  test(
+    'reads tables with other ids, in other schemas',
+    isolate.transaction(async () => {
+      const { ola, task, projects, comment, users } = await setUp();
+      const { id } = await postgres.get<{ id: number }>(
+        sql`INSERT INTO labels (name) VALUES ('Urgent') RETURNING id`,
+      );
+      expect(await ola.byId('Label', [String(id), 'x'], ['name'])).toEqual([
+        { id, name: 'Urgent' },
+      ]);
+
+      const taskId = await task(projects.spring, 'Rake');
+      const commentId = await comment(taskId, users.kari, 'On it');
+      expect(
+        await ola.byId(
+          'Comment',
+          [commentId],
+          ['body', 'author.name', 'byline'],
+        ),
+      ).toEqual([
+        {
+          id: commentId,
+          body: 'On it',
+          author: { id: users.kari, name: 'Kari' },
+          byline: 'by Kari',
+        },
+      ]);
+    }),
+  );
+});
+
+describe('relations', () => {
+  test(
+    'reads one-to-one relations in one query, with their scope',
+    isolate.transaction(async () => {
+      const { ola, task, projects, users } = await setUp();
+      const mine = await task(projects.spring, 'Rake', {
+        assigneeId: users.kari,
+      });
+      const nobodys = await task(projects.spring, 'Paint');
+      // Nils is not on the project. Ola can not see him.
+      const theirs = await task(projects.spring, 'Mow', {
+        assigneeId: users.nils,
+      });
+
+      const rows = await ola.byId(
+        'Task',
+        [mine, nobodys, theirs],
+        ['title', 'assignee.name'],
+      );
+      const byTitle = Object.fromEntries(
+        rows.map((row: any) => [row.title, row.assignee]),
+      );
+      expect(byTitle).toEqual({
+        Rake: { id: users.kari, name: 'Kari' },
+        Paint: null,
+        Mow: null,
+      });
+    }),
+  );
+
+  test(
+    'reads lists of children, in the order of the list',
+    isolate.transaction(async () => {
+      const { ola, task, projects, users } = await setUp();
+      for (const title of ['B', 'A', 'C']) {
+        await task(projects.spring, title);
+      }
+      await task(projects.spring, 'Old', { status: 'archived' });
+
+      const [project] = await ola.byId(
+        'Project',
+        [projects.spring],
+        [
+          'kind',
+          'tasks.title',
+          'tasks.assignee.name',
+          'openTasks.title',
+          'members.role',
+          'members.user.name',
+        ],
+      );
+      expect(project.kind).toBe('project');
+      expect(project.tasks.items[0].node.assignee).toBeNull();
+      // `tasks` in the order of `list()`, `openTasks` in its own
+      expect(nodes(project.tasks)).toEqual(['B', 'A', 'C', 'Old']);
+      expect(nodes(project.openTasks)).toEqual(['C', 'B', 'A']);
+      // No order given: by id
+      expect(
+        project.members.items.map(({ node }: any) => node.user.name).sort(),
+      ).toEqual(['Kari', 'Ola']);
+      expect(users).toBeDefined();
+    }),
+  );
+
+  test(
+    'reads at most `first` children per parent, and pages through them',
+    isolate.transaction(async () => {
+      const { ola, task, projects } = await setUp();
+      for (const title of ['T1', 'T2', 'T3', 'T4', 'T5']) {
+        await task(projects.spring, title);
+      }
+      const page = async (args: Record<string, unknown>) => {
+        const [project] = await ola.byId(
+          'Project',
+          [projects.spring],
+          ['tasks.title'],
+          { tasks: args },
+        );
+        return project.tasks;
+      };
+
+      const first = await page({ first: 2 });
+      expect(nodes(first)).toEqual(['T1', 'T2']);
+      expect(first.pagination).toMatchObject({ hasNext: true });
+
+      const second = await page({
+        first: 2,
+        after: first.pagination.nextCursor,
+      });
+      expect(nodes(second)).toEqual(['T3', 'T4']);
+      expect(second.pagination).toMatchObject({
+        hasNext: true,
+        hasPrevious: true,
+      });
+
+      const end = await page({ first: 2, after: second.pagination.nextCursor });
+      expect(nodes(end)).toEqual(['T5']);
+      expect(end.pagination).toMatchObject({ hasNext: false });
+
+      expect(nodes(await page({ last: 2 }))).toEqual(['T4', 'T5']);
+      const before = await page({ last: 2, before: end.items[0].cursor });
+      expect(nodes(before)).toEqual(['T3', 'T4']);
+      expect(before.pagination).toMatchObject({ hasPrevious: true });
+      // Without a size: all of them before the cursor
+      expect(nodes(await page({ before: end.items[0].cursor }))).toEqual([
+        'T1',
+        'T2',
+        'T3',
+        'T4',
+      ]);
+    }),
+  );
+
+  test(
+    'limits each parent on its own',
+    isolate.transaction(async () => {
+      const { ola, task, projects, users } = await setUp();
+      const one = await task(projects.spring, 'One');
+      const two = await task(projects.spring, 'Two');
+      for (const body of ['a', 'b', 'c']) {
+        await setComment(one, users.ola, body);
+        await setComment(two, users.ola, body.toUpperCase());
+      }
+
+      const rows = await ola.byId(
+        'Task',
+        [one, two],
+        ['title', 'comments.body', 'comments.author.name', 'commentCount'],
+        { comments: { first: 2 } },
+      );
+      const byTitle = Object.fromEntries(
+        rows.map((row: any) => [
+          row.title,
+          [nodes(row.comments, 'body'), row.commentCount],
+        ]),
+      );
+      expect(byTitle).toEqual({
+        One: [['a', 'b'], 3],
+        Two: [['A', 'B'], 3],
+      });
+    }),
+  );
+
+  test(
+    'says when the row of a cursor is gone, or not one',
+    isolate.transaction(async () => {
+      const { ola, task, projects } = await setUp();
+      const first = await task(projects.spring, 'T1');
+      await task(projects.spring, 'T2');
+      const page = (after: unknown) =>
+        ola.send({
+          kind: 'byId',
+          type: 'Project',
+          ids: [projects.spring],
+          select: ['tasks.title'],
+          args: { tasks: { first: 1, after } },
+        });
+      expect(await page(first)).toMatchObject({ ok: true });
+
+      await postgres.query(sql`DELETE FROM tasks WHERE id = ${first}`);
+      for (const cursor of [first, 'not-an-id', 5]) {
+        expect(await page(cursor)).toMatchObject({
+          ok: false,
+          error: {
+            code: 'BAD_REQUEST',
+            message: 'The list has changed. Load the page again.',
+          },
+        });
+      }
+    }),
+  );
+
+  test(
+    'counts children, with filters',
+    isolate.transaction(async () => {
+      const { ola, task, projects } = await setUp();
+      await task(projects.spring, 'One', { status: 'done' });
+      await task(projects.spring, 'Two', { status: 'done' });
+      await task(projects.spring, 'Three');
+      await task(projects.spring, 'Old', { status: 'archived' });
+
+      const [project] = await ola.byId(
+        'Project',
+        [projects.spring],
+        ['taskCount', 'doneCount'],
+      );
+      expect(project).toMatchObject({ taskCount: 4, doneCount: 2 });
+    }),
+  );
+});
+
+async function setComment(taskId: string, authorId: string, body: string) {
+  await postgres.query(sql`
+    INSERT INTO app.comments (task_id, author_id, body)
+    VALUES (${taskId}, ${authorId}, ${body})
+  `);
+}
+
+describe('lists', () => {
+  test(
+    'pages through the rows the viewer may see, both ways',
+    isolate.transaction(async () => {
+      const { ola, nils, users } = await setUp();
+      for (const n of [1, 2, 3, 4, 5]) {
+        const { id } = await postgres.get<{ id: string }>(
+          sql`INSERT INTO projects (title) VALUES (${`P${n}`}) RETURNING id`,
+        );
+        await postgres.query(sql`
+          INSERT INTO project_members (project_id, user_id) VALUES (${id}, ${users.ola})
+        `);
+      }
+      // The same time for all, so the id decides
+      await postgres.query(sql`UPDATE projects SET created_at = '2026-01-01'`);
+
+      const all = await ola.list('projects', ['title'], { first: 10 });
+      const titles = nodes(all);
+      expect(titles).toHaveLength(6);
+      expect(titles).not.toContain('Secret');
+
+      const first = await ola.list('projects', ['title'], { first: 4 });
+      expect(nodes(first)).toEqual(titles.slice(0, 4));
+      expect(first.pagination).toMatchObject({ hasNext: true });
+
+      const second = await ola.list('projects', ['title'], {
+        first: 4,
+        after: first.pagination.nextCursor,
+      });
+      expect(nodes(second)).toEqual(titles.slice(4));
+      expect(second.pagination).toMatchObject({ hasNext: false });
+
+      const back = await ola.list('projects', ['title'], {
+        last: 3,
+        before: second.items[0].cursor,
+      });
+      expect(nodes(back)).toEqual(titles.slice(1, 4));
+      expect(back.pagination).toMatchObject({ hasPrevious: true });
+
+      // A cursor of a row the viewer can not see is like one that is gone
+      await expect(
+        nils.list('projects', ['title'], {
+          first: 1,
+          after: first.items[0].cursor,
+        }),
+      ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+    }),
+  );
+
+  test(
+    'gives nobody nothing',
+    isolate.transaction(async () => {
+      const { nobody } = await setUp();
+      expect((await nobody.list('projects', ['title'])).items).toEqual([]);
+    }),
+  );
+
+  test(
+    'takes more filters, and other orders',
+    isolate.transaction(async () => {
+      const { sources, task, projects, users } = await setUp();
+      await task(projects.spring, 'Late', { dueOn: '2026-06-01' });
+      await task(projects.spring, 'Soon', { dueOn: '2026-05-01' });
+      await task(projects.spring, 'Done', {
+        status: 'done',
+        dueOn: '2026-04-01',
+      });
+      const ctx: Context = { userId: users.ola };
+      const read = (cursor?: string) =>
+        resolveSourceConnection({
+          ctx,
+          cursor,
+          direction: 'forward',
+          extra: { where: sql`t.status = 'todo'` },
+          input: { select: ['title'] },
+          orderBy: [{ field: 'dueOn', direction: 'asc' }],
+          registry: sources.registry,
+          source: sources.getSource(taskView),
+          take: 1,
+        });
+
+      const [soon] = await read();
+      expect(soon).toEqual({ id: expect.any(String), title: 'Soon' });
+      expect(await read(soon!.id as string)).toEqual([
+        { id: expect.any(String), title: 'Late' },
+      ]);
+
+      // Rows with no value can not be a cursor
+      const none = await task(projects.spring, 'Some day');
+      await expect(read(none)).rejects.toThrow(
+        'Task.dueOn is null in the row of the cursor. Order lists by columns that are not null.',
+      );
+    }),
+  );
+
+  test(
+    'pages through a table with other ids',
+    isolate.transaction(async () => {
+      const { ola } = await setUp();
+      await postgres.query(
+        sql`INSERT INTO labels (name) VALUES ('a'), ('b'), ('c')`,
+      );
+      const first = await ola.list('labels', ['name'], { first: 2 });
+      expect(nodes(first, 'name')).toEqual(['a', 'b']);
+      const next = await ola.list('labels', ['name'], {
+        first: 2,
+        after: first.pagination.nextCursor,
+      });
+      expect(nodes(next, 'name')).toEqual(['c']);
+    }),
+  );
+});
+
+test('reads at the same time outside a transaction', async () => {
+  const data = await seed(postgres);
+  const sources = createSources(postgres);
+  const ola = createServer(sources)(data.users.ola);
+  const taskId = await data.task(data.projects.spring, 'Rake', {
+    assigneeId: data.users.kari,
+  });
+  const query = vi.spyOn(postgres, 'all');
+
+  const [task] = await ola.byId(
+    'Task',
+    [taskId],
+    ['title', 'assignee.name', 'comments.body', 'commentCount'],
+  );
+  expect(task).toMatchObject({
+    title: 'Rake',
+    assignee: { name: 'Kari' },
+    comments: { items: [] },
+    commentCount: 0,
+  });
+  // The task, then the assignee, the comments and the count at once
+  expect(query).toHaveBeenCalledTimes(4);
+});
+
+/** The sources, with another view of projects with only the task lists. */
+function withProjectView(view: View) {
+  const { tasks, openTasks } = tables().projects!.relations!;
+  return createPostgresSources<Context>({
+    postgres,
+    tables: {
+      ...tables(),
+      projects: {
+        ...tables().projects!,
+        view,
+        relations: { tasks, openTasks },
+      },
+    },
+  });
+}
+
+describe('errors', () => {
+  test(
+    'go through mapError',
+    isolate.transaction(async () => {
+      const data = await seed(postgres);
+      const mapError = vi.fn(
+        () => new FateRequestError('FORBIDDEN', 'Not today'),
+      );
+      const sources = createSources(postgres, { mapError });
+      vi.spyOn(postgres, 'all').mockRejectedValueOnce(new Error('boom'));
+
+      await expect(
+        resolveSourceById({
+          ctx: { userId: data.users.ola },
+          id: data.projects.spring,
+          input: { select: ['title'] },
+          registry: sources.registry,
+          source: sources.getSource(sources.getSource(userView)),
+        }),
+      ).rejects.toThrow('Not today');
+      expect(mapError).toHaveBeenCalledWith(new Error('boom'));
+    }),
+  );
+
+  test(
+    'are thrown as they are without mapError',
+    isolate.transaction(async () => {
+      const data = await seed(postgres);
+      const sources = createSources(postgres);
+      const ctx = { userId: data.users.ola };
+      const read = (id: string) =>
+        resolveSourceById({
+          ctx,
+          id,
+          input: { select: ['title'] },
+          registry: sources.registry,
+          source: sources.getSource(taskView),
+        });
+      expect(await read(data.projects.spring)).toBeNull();
+      vi.spyOn(postgres, 'all').mockRejectedValueOnce(new Error('boom'));
+      await expect(read(data.projects.spring)).rejects.toThrow('boom');
+    }),
+  );
+
+  test(
+    'say which counts are not supported',
+    isolate.transaction(async () => {
+      const data = await seed(postgres);
+      const read = async (countView: View, select: string[]) => {
+        const sources = withProjectView(countView);
+        return resolveSourceById({
+          ctx: { userId: data.users.ola },
+          id: data.projects.spring,
+          input: { select },
+          registry: sources.registry,
+          source: sources.getSource(countView),
+        });
+      };
+      const base = {
+        id: true as const,
+        tasks: list(taskView),
+        openTasks: list(taskView),
+      };
+
+      const twice = dataView<any>('Project')({
+        ...base,
+        a: memo({
+          select: { n: count('tasks', { where: { status: 'done' } }) },
+          resolve: (_row: any, { n }) => n,
+        }),
+        b: memo({
+          select: { n: count('tasks') },
+          resolve: (_row: any, { n }) => n,
+        }),
+      });
+      await expect(read(twice, ['a', 'b'])).rejects.toThrow(
+        "Only one count('tasks') per view is supported on Project",
+      );
+
+      const notMany = dataView<any>('Project')({
+        ...base,
+        a: memo({
+          select: { n: count('title') },
+          resolve: (_row: any, { n }) => n,
+        }),
+      });
+      await expect(read(notMany, ['a'])).rejects.toThrow(
+        "count('title') on Project needs a many relation",
+      );
+
+      const drizzle = dataView<any>('Project')({
+        ...base,
+        a: memo({
+          select: { n: count('tasks', { where: () => undefined }) },
+          resolve: (_row: any, { n }) => n,
+        }),
+      });
+      await expect(read(drizzle, ['a'])).rejects.toThrow(
+        "count('tasks') on Project: where must be an object of fields and values, or sql``",
+      );
+    }),
+  );
+});
+
+describe('counts with filters', () => {
+  test(
+    'take null, sql and nothing',
+    isolate.transaction(async () => {
+      const { task, projects, users } = await setUp();
+      await task(projects.spring, 'Mine', { assigneeId: users.ola });
+      await task(projects.spring, 'Free');
+      await task(projects.spring, 'Done', { status: 'done' });
+      const countView = dataView<any>('Project')({
+        id: true,
+        tasks: list(taskView),
+        openTasks: list(taskView),
+        free: memo({
+          select: { n: count('tasks', { where: { assigneeId: null } }) },
+          resolve: (_row: any, { n }) => n,
+        }),
+        done: memo({
+          select: {
+            n: count('openTasks', { where: sql`t.status = 'done'` as never }),
+          },
+          resolve: (_row: any, { n }) => n,
+        }),
+      });
+      const allView = dataView<any>('Project')({
+        id: true,
+        tasks: list(taskView),
+        openTasks: list(taskView),
+        all: memo({
+          select: { n: count('tasks', { where: {} }) },
+          resolve: (_row: any, { n }) => n,
+        }),
+      });
+      for (const [view, select, expected] of [
+        [countView, ['free', 'done'], { free: 2, done: 1 }],
+        [allView, ['all'], { all: 3 }],
+      ] as const) {
+        const sources = withProjectView(view);
+        expect(
+          await resolveSourceById({
+            ctx: { userId: users.ola },
+            id: projects.spring,
+            input: { select: [...select] },
+            registry: sources.registry,
+            source: sources.getSource(view),
+          }),
+        ).toMatchObject(expected);
+      }
+    }),
+  );
+});
+
+describe('the tables', () => {
+  const create = (overrides: Record<string, unknown>) => () =>
+    createPostgresSources<Context>({
+      postgres,
+      tables: { ...tables(), ...overrides } as never,
+    });
+
+  test('must have one table per view', () => {
+    expect(create({ people: { view: userView } })).toThrow(
+      'tables.people and tables.users have the same fate view',
+    );
+  });
+
+  test('must say how every relation is stored', () => {
+    expect(create({ tasks: { ...tables().tasks, relations: {} } })).toThrow(
+      'Task.assignee is a data view. Add it to tables.tasks.relations.',
+    );
+    expect(
+      create({
+        tasks: {
+          ...tables().tasks,
+          relations: {
+            ...tables().tasks!.relations,
+            title: { kind: 'one', localKey: 'titleId' },
+          },
+        },
+      }),
+    ).toThrow('tables.tasks.relations.title: Task.title is not a data view');
+    expect(
+      create({
+        tasks: {
+          ...tables().tasks,
+          relations: {
+            ...tables().tasks!.relations,
+            assignee: { kind: 'many', foreignKey: 'id' },
+          },
+        },
+      }),
+    ).toThrow(
+      'tables.tasks.relations.assignee: Task.assignee is not a list. Use kind: one.',
+    );
+    expect(
+      create({
+        tasks: {
+          ...tables().tasks,
+          relations: {
+            ...tables().tasks!.relations,
+            comments: { kind: 'one', localKey: 'id' },
+          },
+        },
+      }),
+    ).toThrow(
+      'tables.tasks.relations.comments: Task.comments is a list. Use kind: many.',
+    );
+  });
+
+  test('must have the views of all relations', () => {
+    const { comments: _, ...rest } = tables();
+    expect(() =>
+      createPostgresSources<Context>({ postgres, tables: rest }),
+    ).toThrow('No table is registered for the fate view Comment');
+  });
+
+  test('give the source of a view, or the source given', () => {
+    const sources = createSources(postgres);
+    const source = sources.getSource(labelView);
+    expect(source.view).toBe(labelView);
+    expect(sources.getSource(source)).toBe(source);
+  });
+});
+
+test('isUuid', () => {
+  expect(isUuid('7f1d6f5e-3b8a-4c1e-9f0a-2b3c4d5e6f70')).toBe(true);
+  expect(isUuid('7F1D6F5E-3B8A-4C1E-9F0A-2B3C4D5E6F70')).toBe(true);
+  expect(isUuid('7f1d6f5e-3b8a-4c1e-9f0a-2b3c4d5e6f7')).toBe(false);
+  expect(isUuid("' OR 1=1 --")).toBe(false);
+});
