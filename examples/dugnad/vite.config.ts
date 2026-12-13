@@ -5,6 +5,11 @@ import { defineViteConfig } from '@devmoods/express-extras/vite';
 import { fate } from 'react-fate/vite';
 import { type UserConfig } from 'vite';
 
+// The fate plugin imports the server, and createEmail() needs a sender. The
+// build does not send email, so it builds without a .env too.
+process.env.EMAIL_SENDER_NAME ??= 'Dugnad';
+process.env.EMAIL_SENDER_ADDRESS ??= 'dugnad@example.com';
+
 // Absolute URLs to the files, since all pages are the same file
 const config: UserConfig = defineViteConfig({ base: '/' });
 
