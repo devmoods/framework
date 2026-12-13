@@ -4,12 +4,15 @@ import {
   MultipleRowsReturnedError,
 } from '@devmoods/postgres';
 
+import { InvalidToken } from '../auth/errors.js';
 import {
   ApiError,
   Forbidden,
   errorHandler,
   makeError,
   mapToProblem,
+  reportError,
+  toProblem,
 } from '../errors.js';
 import { getLogger } from '../logger.js';
 import { jsonParser, route } from '../middleware.js';
@@ -264,5 +267,84 @@ test('errorHandler default logger warns on converted 4xx errors and handles non-
   expect(logError).toHaveBeenCalledOnce();
 
   warn.mockRestore();
+  logError.mockRestore();
+});
+
+test.each([
+  [new IntegrityError('Duplicate'), 409, 'Conflict', 'Duplicate'],
+  [new DoesNotExistError('Gone'), 404, 'Not Found', 'Gone'],
+  [new InvalidToken('Expired'), 401, 'Unauthorized', 'Expired'],
+  [Forbidden('No'), 403, 'Forbidden', 'No'],
+  [
+    Object.assign(new Error('Too big'), { status: 413, expose: true }),
+    413,
+    'Payload Too Large',
+    'Too big',
+  ],
+  [
+    Object.assign(new Error('Secret'), { status: 413, expose: false }),
+    500,
+    'Internal Server Error',
+    '',
+  ],
+  [new Error('Secret'), 500, 'Internal Server Error', ''],
+  ['raw string', 500, 'Internal Server Error', ''],
+  [undefined, 500, 'Internal Server Error', ''],
+])('toProblem(%o)', (error, status, title, detail) => {
+  expect(toProblem(error)).toEqual({
+    status,
+    title,
+    detail,
+    type: expect.any(String),
+  });
+});
+
+test.each([
+  [new DoesNotExistError('Gone'), 'warn'],
+  [makeError(400, 'Bad', { field: 'name' }), 'warn'],
+  [makeError(500, 'Broken'), 'error'],
+  [new IntegrityError('Duplicate'), 'warn'],
+  [new Error('Broken'), 'error'],
+] as const)('reportError() logs %o at %s', (error, level) => {
+  const logger = getLogger();
+  const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+  const logError = vi.spyOn(logger, 'error').mockImplementation(() => {});
+
+  reportError(error);
+
+  if (level === 'warn') {
+    expect(warn).toHaveBeenCalledOnce();
+    expect(logError).not.toHaveBeenCalled();
+  } else {
+    expect(logError).toHaveBeenCalledExactlyOnceWith(error);
+    expect(warn).not.toHaveBeenCalled();
+  }
+
+  warn.mockRestore();
+  logError.mockRestore();
+});
+
+test('reportError() logs a 4xx error with its payload', () => {
+  const logger = getLogger();
+  const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+
+  reportError(makeError(400, 'Bad', { field: 'name' }));
+
+  expect(warn).toHaveBeenCalledExactlyOnceWith('400: Bad', {
+    reason: { field: 'name' },
+  });
+  warn.mockRestore();
+});
+
+test('reportError() wraps a value that is not an Error', () => {
+  const logger = getLogger();
+  const logError = vi.spyOn(logger, 'error').mockImplementation(() => {});
+
+  reportError('raw string');
+
+  const [logged] = logError.mock.calls[0]!;
+  expect(logged).toBeInstanceOf(Error);
+  expect(logged!.message).toBe('raw string');
+  expect(logged!.cause).toBe('raw string');
   logError.mockRestore();
 });

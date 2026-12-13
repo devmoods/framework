@@ -75,7 +75,7 @@ function getErrorStatus(error: ApiError): number {
     : 500;
 }
 
-export function mapToProblem(error: Error): APIProblem {
+export function mapToProblem(error: unknown): APIProblem {
   if (error instanceof ApiError) {
     const status = getErrorStatus(error);
     const statusMessage =
@@ -102,8 +102,9 @@ export function mapToProblem(error: Error): APIProblem {
 
 export interface ErrorHandlerOptions {
   /**
-   * Intended for side-effects such as reporting
-   * to an external service.
+   * Intended for side-effects such as reporting to an external service.
+   * Replaces the default, `reportError()`, so call it from here to keep the
+   * logs.
    */
   onError?: (error: Error) => void;
 }
@@ -124,7 +125,7 @@ function isClientHttpError(
   );
 }
 
-function convertToAPIError(error: Error) {
+function convertToAPIError(error: unknown): unknown {
   if (error instanceof IntegrityError) {
     return Conflict(error.message, { cause: error });
   }
@@ -140,45 +141,62 @@ function convertToAPIError(error: Error) {
   return error;
 }
 
-function _errorHandler({ onError }: ErrorHandlerOptions) {
+/**
+ * Maps any error to the problem `errorHandler()` answers with:
+ * `DoesNotExistError` is 404, `IntegrityError` 409, `InvalidToken` 401, an
+ * `ApiError` or a 4xx error with `expose === true` has its own status, and
+ * the rest is 500 with an empty `detail`. Use it to answer errors in other
+ * protocols than REST.
+ */
+export function toProblem(error: unknown): APIProblem {
+  return mapToProblem(convertToAPIError(error));
+}
+
+/**
+ * Logs an error like `errorHandler()` does by default: a 4xx error at `warn`,
+ * and the rest at `error`, which also sends it to the logger outputs that
+ * capture errors, like Sentry.
+ */
+export function reportError(error: unknown): void {
+  const logger = getLogger();
+  const apiError = convertToAPIError(error);
+  if (apiError instanceof ApiError && getErrorStatus(apiError) < 500) {
+    logger.warn(`${apiError.status}: ${apiError.message}`, {
+      reason: apiError.payload,
+    });
+  } else {
+    logger.error(
+      error instanceof Error
+        ? error
+        : new Error(String(error), { cause: error }),
+    );
+  }
+}
+
+function _errorHandler(onError: (error: Error) => void) {
   return (
     err: Error | ApiError,
     req: Request,
     res: Response,
     next: NextFunction,
   ) => {
-    onError?.(err);
+    onError(err);
 
     if (res.headersSent) {
       return next(err);
     }
 
-    const apiError = convertToAPIError(err);
-    const problem = mapToProblem(apiError);
+    const problem = toProblem(err);
     res.status(problem.status).json(problem);
   };
 }
 
 /**
- * Generic error handler for JSON-based apps.
+ * Generic error handler for JSON-based apps. Without `onError`, it logs
+ * with `reportError()`.
  */
-export function errorHandler({ onError }: ErrorHandlerOptions = {}) {
-  const logger = getLogger();
-
-  const _defaultErrorHandler = (error: Error) => {
-    const apiError = convertToAPIError(error);
-    if (apiError instanceof ApiError && getErrorStatus(apiError) < 500) {
-      logger.warn(`${apiError.status}: ${apiError.message}`, {
-        reason: apiError.payload,
-      });
-    } else {
-      logger.error(error);
-    }
-  };
-
-  return errors([
-    _errorHandler({
-      onError: onError || _defaultErrorHandler,
-    }),
-  ] as ErrorHandler<any, any>[]);
+export function errorHandler({
+  onError = reportError,
+}: ErrorHandlerOptions = {}) {
+  return errors([_errorHandler(onError)] as ErrorHandler<any, any>[]);
 }
