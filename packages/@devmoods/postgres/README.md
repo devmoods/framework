@@ -56,6 +56,28 @@ await postgres.transaction(async () => {
 
 **Migration:** `postgres.transaction()` used to resolve in this case, with nothing saved. It now throws (including for nested transactions whose savepoint was aborted). Wrap a query that is allowed to fail in a nested `postgres.transaction()`. Note that savepoints only isolate PostgreSQL server errors; a client-side connection failure (such as `query_timeout` or a dropped socket) breaks the connection and aborts the entire transaction. When a connection is lost or times out mid-transaction and the error is not caught, `postgres.transaction()` now destroys the client and rejects with that error directly instead of sending `ROLLBACK` and wrapping it in `TransactionCleanupError`.
 
+### Queries at the same time
+
+A transaction has one connection. A query that starts while another one runs waits for it, so `Promise.all()` works in a transaction too, and in tests with `isolate.transaction`. The queries run one by one, in the order they started, like when you await each one. When one fails, the others fail too, as PostgreSQL ignores the queries after it.
+
+```ts
+await postgres.transaction(async () => {
+  const [project, tasks] = await Promise.all([
+    postgres.get(sql`SELECT * FROM projects WHERE id = ${id}`),
+    postgres.all(sql`SELECT * FROM tasks WHERE project_id = ${id}`),
+  ]);
+});
+```
+
+A nested `postgres.transaction()` can not run at the same time as other queries in the same transaction. Its savepoint would roll back their changes too. These throw a `ConcurrentTransactionQueryError`:
+
+- a nested transaction that starts while other queries run
+- a query, or another nested transaction, that starts outside of a nested transaction while it runs
+
+A query that starts after the callback of its transaction has returned throws a `TransactionFinishedError`, also in a nested transaction. Await all queries before the callback returns.
+
+**Migration:** queries that started at the same time in a transaction used to throw a `ConcurrentTransactionQueryError`. They now wait for each other. A query that starts outside of a nested transaction while it runs now always throws, also when no query runs in the nested transaction at that moment. Before, it ran inside the savepoint. A query that starts after the callback of a nested transaction has returned now throws a `TransactionFinishedError`. After a query failed because of the connection (such as `query_timeout`), the next queries in the transaction throw a `TransactionAbortedError` and are not sent.
+
 ### After the commit
 
 `postgres.onCommit(hook)` runs `hook` after the current transaction commits, and right away when there is no transaction. Use it for what must only happen when the data is saved: live updates, emails, jobs, cache invalidation.

@@ -725,18 +725,237 @@ test('postgres.transaction preserves the original error when savepoint rollback 
   });
 });
 
-test('postgres.transaction rejects concurrent queries with a clear error', async () => {
+test('postgres.transaction queues concurrent queries', async () => {
   await using handle = await createTestPostgres();
   const { postgres } = handle;
 
+  await postgres.query(
+    'CREATE TABLE posts (id serial primary key, title text)',
+  );
+
+  const insert = (title: string, sleep = 0) =>
+    postgres.get<{ title: string }>(
+      sql`INSERT INTO posts (title) SELECT ${title} FROM pg_sleep(${sleep}) RETURNING title`,
+    );
+
+  const result = await postgres.transaction(async () => {
+    return await Promise.all([
+      insert('First', 0.05),
+      insert('Second'),
+      postgres.transaction(async () => {
+        // Inside of a nested transaction too
+        return await Promise.all([insert('Third', 0.02), insert('Fourth')]);
+      }),
+    ]).catch((error) => error);
+  });
+
+  // The nested transaction started while the inserts ran
+  expect(result).toBeInstanceOf(ConcurrentTransactionQueryError);
+  expect(await postgres.all('SELECT title FROM posts ORDER BY id')).toEqual([
+    { title: 'First' },
+    { title: 'Second' },
+  ]);
+
+  await postgres.query('TRUNCATE posts');
+  await postgres.transaction(async () => {
+    expect(
+      await Promise.all([insert('First', 0.05), insert('Second')]),
+    ).toEqual([{ title: 'First' }, { title: 'Second' }]);
+    await postgres.transaction(async () => {
+      await Promise.all([insert('Third', 0.02), insert('Fourth')]);
+    });
+  });
+  // They run in the order they started
+  expect(await postgres.all('SELECT id, title FROM posts ORDER BY id')).toEqual(
+    [
+      { id: 3, title: 'First' },
+      { id: 4, title: 'Second' },
+      { id: 5, title: 'Third' },
+      { id: 6, title: 'Fourth' },
+    ],
+  );
+
+  // A failed query aborts the transaction, like when each is awaited
   await expect(
     postgres.transaction(async () => {
       await Promise.all([
-        postgres.query('SELECT pg_sleep(0.05)'),
+        insert('Saved?'),
+        postgres.query('SELECT 1 / 0'),
+        insert('Ignored'),
+      ]);
+    }),
+  ).rejects.toThrow('division by zero');
+  expect(await postgres.all('SELECT title FROM posts')).toHaveLength(4);
+});
+
+test('postgres.transaction keeps queries from outside out of a nested transaction', async () => {
+  await using handle = await createTestPostgres();
+  const { postgres } = handle;
+
+  await postgres.query('CREATE TABLE posts (title text)');
+  const insert = (title: string) =>
+    postgres.query(sql`INSERT INTO posts (title) VALUES (${title})`);
+
+  await postgres.transaction(async () => {
+    const nested = deferred();
+    // A query that starts while a nested transaction runs is refused, also
+    // while the nested transaction waits for something else.
+    const [outside, inside] = await Promise.allSettled([
+      (async () => {
+        await nested.promise;
+        await insert('Outside');
+      })(),
+      postgres.transaction(async () => {
+        await insert('Inside');
+        nested.resolve();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        throw new Error('Roll back the nested transaction');
+      }),
+    ]);
+    expect(outside).toMatchObject({
+      reason: expect.any(ConcurrentTransactionQueryError),
+    });
+    expect(inside).toMatchObject({
+      reason: { message: 'Roll back the nested transaction' },
+    });
+
+    // Two nested transactions can not run at the same time
+    const [first, second] = await Promise.allSettled([
+      postgres.transaction(() => insert('First')),
+      postgres.transaction(() => insert('Second')),
+    ]);
+    expect(first.status).toEqual('fulfilled');
+    expect(second).toMatchObject({
+      reason: expect.any(ConcurrentTransactionQueryError),
+    });
+
+    // Not even when it waits for the other one
+    const [, waiting] = await Promise.allSettled([
+      postgres.transaction(() => insert('Third')),
+      postgres.transaction(() => insert('Fourth')),
+    ]);
+    expect(waiting).toMatchObject({
+      reason: expect.any(ConcurrentTransactionQueryError),
+    });
+
+    // The transaction still works afterwards
+    await insert('After');
+  });
+
+  expect(await postgres.all('SELECT title FROM posts')).toEqual([
+    { title: 'First' },
+    { title: 'Third' },
+    { title: 'After' },
+  ]);
+});
+
+test('postgres.transaction keeps queries from outside out of a nested transaction while it rolls back', async () => {
+  await using handle = await createTestPostgres();
+  const { postgres } = handle;
+
+  await postgres.query('CREATE TABLE posts (title text)');
+  const insert = (title: string) =>
+    postgres.query(sql`INSERT INTO posts (title) VALUES (${title})`);
+
+  await postgres.transaction(async () => {
+    const failed = deferred();
+    const [nested, outside] = await Promise.allSettled([
+      postgres.transaction(async () => {
+        try {
+          // The error rejects Promise.all while the queries still run
+          await Promise.all([
+            postgres.query('SELECT pg_sleep(0.1)'),
+            Promise.reject(new Error('Not a query error')),
+            insert('Inside'),
+          ]);
+        } finally {
+          failed.resolve();
+        }
+      }),
+      (async () => {
+        await failed.promise;
+        await new Promise((resolve) => setImmediate(resolve));
+        await insert('Outside');
+      })(),
+    ]);
+    expect(nested).toMatchObject({ reason: { message: 'Not a query error' } });
+    expect(outside).toMatchObject({
+      reason: expect.any(ConcurrentTransactionQueryError),
+    });
+  });
+
+  expect(await postgres.all('SELECT title FROM posts')).toEqual([]);
+});
+
+test('postgres.transaction rejects queries after a nested transaction is finished', async () => {
+  await using handle = await createTestPostgres();
+  const { postgres } = handle;
+
+  await postgres.transaction(async () => {
+    const finished = deferred();
+    let strayQuery!: Promise<unknown>;
+    let strayTransaction!: Promise<unknown>;
+    await postgres.transaction(async () => {
+      strayQuery = finished.promise.then(() => postgres.query('SELECT 1'));
+      // Not awaited, so it ends after the transaction around it
+      strayTransaction = postgres.transaction(async () => {
+        await finished.promise;
+        await postgres.query('SELECT 1');
+      });
+    });
+    finished.resolve();
+
+    await expect(strayQuery).rejects.toThrow(TransactionFinishedError);
+    await expect(strayTransaction).rejects.toMatchObject({
+      originalError: expect.any(TransactionFinishedError),
+    });
+    expect(postgres.getCurrentTransaction()?.savepoints).toEqual([]);
+    expect(await postgres.get('SELECT 1 AS n')).toEqual({ n: 1 });
+  });
+});
+
+test('postgres.transaction can run queries after a savepoint failed to start', async () => {
+  await using handle = await createTestPostgres();
+  const { postgres } = handle;
+
+  await postgres.transaction(async () => {
+    const tx = postgres.getCurrentTransaction()!;
+    vi.spyOn(tx, 'createSavepoint').mockRejectedValueOnce(
+      new Error('No savepoint'),
+    );
+    await expect(postgres.transaction(async () => {})).rejects.toThrow(
+      'No savepoint',
+    );
+    expect(await postgres.get('SELECT 1 AS n')).toEqual({ n: 1 });
+  });
+});
+
+test('postgres.transaction does not send queued queries after a query_timeout', async () => {
+  await using handle = await createTestPostgres({ max: 1, query_timeout: 50 });
+  const { postgres } = handle;
+
+  const onLogStatement = vi.fn();
+  let queued!: PromiseSettledResult<unknown>;
+  await expect(
+    postgres.transaction(async () => {
+      const tx = postgres.getCurrentTransaction()!;
+      tx.options.onLogStatement = onLogStatement;
+      [, queued] = await Promise.allSettled([
+        postgres.query('SELECT pg_sleep(0.2)'),
         postgres.query('SELECT 1'),
       ]);
     }),
-  ).rejects.toThrow(ConcurrentTransactionQueryError);
+  ).rejects.toThrow(TransactionAbortedError);
+
+  expect(queued).toMatchObject({
+    reason: expect.objectContaining({
+      name: 'TransactionAbortedError',
+      cause: expect.objectContaining({ message: 'Query read timeout' }),
+    }),
+  });
+  expect(onLogStatement.mock.calls.map(([text]) => text)).toEqual([
+    'SELECT pg_sleep(0.2)',
+  ]);
 });
 
 test('postgres.transaction rejects queries after the transaction is finished', async () => {
