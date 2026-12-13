@@ -67,7 +67,10 @@ async function startProcess(
     ...options,
   });
   await shared.resource.start();
-  onTestFinished(() => shared.resource.beforeShutdown());
+  onTestFinished(async () => {
+    await shared.resource.beforeShutdown();
+    await shared.resource.stop();
+  });
   return shared;
 }
 
@@ -218,7 +221,7 @@ describe('the shared live bus', () => {
     );
   });
 
-  test('waits for the events being sent at shutdown', async () => {
+  test('waits at stop for the events sent before and while the server drains', async () => {
     const backend = new MemoryEventStreamBackend();
     const shared = createSharedLiveBus(backend, {
       afterCommit: now,
@@ -233,12 +236,13 @@ describe('the shared live bus', () => {
       );
 
     shared.bus.update('Task', 't1');
+    await shared.resource.beforeShutdown();
+    // A request that commits while the server drains
+    shared.bus.update('Task', 't2');
     let stopped = false;
-    const stopping = shared.resource.beforeShutdown().then(() => {
+    const stopping = shared.resource.stop().then(() => {
       stopped = true;
     });
-    // Sent while it waits: it waits for this one too
-    shared.bus.update('Task', 't2');
     await new Promise((resolve) => setImmediate(resolve));
     expect(stopped).toBe(false);
     release();

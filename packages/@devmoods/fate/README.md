@@ -156,8 +156,10 @@ await postgres.transaction(async () => {
 - A process sends its events one at a time, in the order they are made. The
   commit does not wait for them, so a slow publish does not slow down the
   transactions.
-- `live.resource` subscribes at start, and waits for the events that are
-  being sent at shutdown. When the subscription is lost, it subscribes again
+- `live.resource` subscribes at start. At shutdown it stops listening before
+  the server drains, and waits in `stop()` for the events that are being
+  sent, also from requests that commit while the server drains. List it after
+  the Postgres resource, as above: resources stop in reverse order. When the subscription is lost, it subscribes again
   after `retryDelayMs` (1000). Events sent while it is down are lost: live
   views show the old data until the next change.
 - A message it can not read is logged and dropped. A publish that fails, or

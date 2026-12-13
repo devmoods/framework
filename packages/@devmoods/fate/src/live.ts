@@ -293,8 +293,11 @@ export function createSharedLiveBus(
     bus,
     flush,
     /**
-     * An `AppResource` for express-extras: it subscribes at start, and
-     * waits for the events that are being sent at shutdown.
+     * An `AppResource` for express-extras: it subscribes at start, stops
+     * listening before the server drains, and waits for the events that are
+     * being sent after it. Requests that commit while the server drains
+     * still send events, so list it after the Postgres resource: resources
+     * stop in reverse order.
      */
     resource: {
       name: 'fate-live',
@@ -316,8 +319,8 @@ export function createSharedLiveBus(
         const current = subscriber;
         subscriber = null;
         current?.close();
-        await flush();
       },
+      stop: flush,
     },
   };
 }
