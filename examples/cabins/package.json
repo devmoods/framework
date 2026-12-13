@@ -15,7 +15,7 @@
     "build:server": "NODE_ENV=production vite build --outDir dist/server --ssr src/entry-server.tsx",
     "lint": "oxlint .",
     "format": "oxfmt .",
-    "test": "DOTENV_CONFIG_PATH=.env.test vitest",
+    "test": "vitest",
     "openapi": "bin/server manage routes --openapi > openapi.json",
     "generate-types": "pnpm run openapi && pnpm run manage generate-api && pnpm run manage generate-db && pnpm run format"
   },
@@ -30,7 +30,6 @@
     "@devmoods/ui": "^2.26.0",
     "@zxcvbn-ts/core": "^4.3.0",
     "arktype": "^3.0.5",
-    "dotenv": "^18.0.10",
     "faktory-worker": "^4.7.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

@@ -1,4 +1,4 @@
-import 'dotenv/config';
+import './loadEnv.js';
 import { define, t, loadConfig } from '@devmoods/config';
 import { config } from '@devmoods/express-extras/config';
 import { sentryConfig } from '@devmoods/sentry';

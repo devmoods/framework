@@ -40,7 +40,7 @@ const app = define({
   EMAIL_SENDER_NAME: t.string(),
   EMAIL_SENDER_ADDRESS: t.string(),
   EMAIL_REQUIRE_TLS: {
-    // Read NODE_ENV when the config is loaded, dotenv may set it.
+    // Read NODE_ENV when the config is loaded, the .env file may set it.
     parse: (raw) => t.boolean(process.env.NODE_ENV === 'production').parse(raw),
   },
 

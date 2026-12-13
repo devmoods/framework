@@ -1,4 +1,3 @@
-import 'dotenv/config';
 import EventEmitter from 'node:events';
 
 import { loadConfig } from '@devmoods/config';

@@ -29,7 +29,7 @@
     "clean": "rm -rf dist",
     "lint": "oxlint .",
     "format": "oxfmt .",
-    "test": "NODE_ENV=test DOTENV_CONFIG_PATH=.env.test vitest",
+    "test": "NODE_ENV=test vitest",
     "test:coverage": "pnpm run test --coverage",
     "build": "pnpm run clean && tsc",
     "prepublishOnly": "pnpm run clean && pnpm run build"
@@ -45,7 +45,6 @@
   "license": "ISC",
   "devDependencies": {
     "@devmoods/config": "workspace:^",
-    "dotenv": "^18.0.10",
     "vitest-fail-on-console": "^0.10.1"
   },
   "dependencies": {

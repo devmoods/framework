@@ -4,9 +4,19 @@ What to change in your app when you upgrade `@devmoods/express-extras`, newest
 first. For `@devmoods/postgres`, see
 [its README](../packages/@devmoods/postgres/README.md).
 
-## After 0.83.0
+## After 0.84.0
 
 Not released yet.
+
+### No `dotenv` dependency
+
+`@devmoods/express-extras` no longer depends on `dotenv`. It never used it,
+only its tests did. If your app imports `dotenv/config` and does not have
+`dotenv` in its own dependencies, it worked only because the package manager
+hoisted it. Add `dotenv` to your app, or use `process.loadEnvFile()` from
+Node, like the examples (see [Config](config.md)).
+
+## 0.84.0
 
 ### Query params hidden in the request log
 
