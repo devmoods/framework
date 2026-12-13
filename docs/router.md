@@ -82,6 +82,34 @@ app.get('/{*splat}', async (req, res) => {
 
 `staticMiddleware()` serves a folder, and `rawParser()` gives the raw body.
 
+## Fetch handlers
+
+`fetchHandler()` mounts a handler that takes a Fetch `Request` and gives a
+`Response`, like Hono, tRPC's fetch adapter, GraphQL Yoga or Better Auth:
+
+```typescript
+router.all(
+  '/fate{/*rest}',
+  fetchHandler((request) => fate.handleRequest(request)),
+);
+```
+
+- The `Request` has the body, also when `before()` has parsed it.
+  `jsonParser()`, `urlencodedParser()` and `rawParser()` keep the bytes they
+  read. After another body parser, like `express.json()`, the body is empty.
+- `request.signal` is aborted when the client goes away.
+- The `Request` has the full URL, also when the handler is mounted on a path.
+  Tell the handler its path (like `basePath()` in Hono).
+- The status, the headers and every `Set-Cookie` of the `Response` are sent.
+  Cookies set before, like the CSRF cookie, are kept.
+- A body that is a stream is sent as it comes, like server-sent events. When
+  the client goes away, the stream is cancelled, and nothing is logged at
+  error level.
+- An error from the handler goes to `errorHandler()`.
+
+`createFetchRequest(req, res)` and `sendFetchResponse(res, response)` do each
+half, if you need more control.
+
 ## Routes and OpenAPI
 
 `parseRoutes()`, `toOpenAPISpec()`, `createDocsRouter()` and the `routes`

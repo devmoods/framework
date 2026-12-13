@@ -77,8 +77,8 @@ await app.start();
 
 The app:
 
-- [Router and routes](docs/router.md): paths, validation, responses, OpenAPI,
-  and how it differs from Express
+- [Router and routes](docs/router.md): paths, validation, responses, Fetch
+  handlers, OpenAPI, and how it differs from Express
 - [Start, health and shutdown](docs/app.md)
 - [Config](docs/config.md)
 - [Management commands](docs/management-commands.md)

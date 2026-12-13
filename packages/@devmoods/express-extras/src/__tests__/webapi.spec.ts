@@ -58,9 +58,9 @@ test('createFetchRequest', async () => {
   expect(fetchRequest.url).toEqual(expect.stringMatching('http://localhost:*'));
   expect(fetchRequest.headers.get('content-type')).toEqual('application/json');
   expect(fetchRequest.headers.get('authorization')).toEqual('Bearer 123456');
-  // jsonParser() in before() consumed the stream
-  expect(fetchRequest.body).toEqual(null);
-  expect(fetchRequest.headers.get('content-length')).toEqual(null);
+  // jsonParser() in before() read the stream, and kept the bytes
+  expect(await fetchRequest.json()).toEqual({ message: 'Hello world!' });
+  expect(fetchRequest.headers.get('content-length')).toEqual('26');
 });
 
 describe('createFetchRequest body', () => {
@@ -144,22 +144,22 @@ describe('createFetchRequest body', () => {
     expect(captured!.headers.get('content-length')).toEqual('5');
   });
 
-  test('omits bodies already consumed by a body parser', async () => {
+  test('relays bodies that our body parsers read', async () => {
     const client = await setup([
       jsonParser(),
       urlencodedParser({ extended: true }),
     ]);
     await client.post('/', { body: JSON.stringify({ a: 1 }) });
 
-    expect(captured!.body).toEqual(null);
-    expect(captured!.headers.get('content-length')).toEqual(null);
+    expect(captured!.body).toEqual('{"a":1}');
+    expect(captured!.headers.get('content-length')).toEqual('7');
 
     await client.post('/', {
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
       body: 'a=1',
     });
 
-    expect(captured!.body).toEqual(null);
+    expect(captured!.body).toEqual('a=1');
   });
 
   test('drops hop-by-hop headers', async () => {
