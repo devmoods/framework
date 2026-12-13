@@ -99,5 +99,8 @@ try {
 logger.error('The queue is full', { size: queue.length });
 ```
 
+A string alone is the message, so a thrown string passed alone is not
+reported as an error. Give it a message too.
+
 Use [Sentry](https://sentry.io/) for errors, with `@devmoods/sentry`. Close it
 last at shutdown (see [Start, health and shutdown](app.md)).

@@ -234,10 +234,12 @@ function makeLogger(
     second: unknown,
     third: LoggerContext | undefined,
   ) {
-    // `error('message', context)`. A thrown string followed by a message is
-    // `error(error, message)`.
+    // `error('message', context)`. A thrown string followed by a message or
+    // a context is `error(error, message, context)`.
     const messageFirst =
-      typeof first === 'string' && typeof second !== 'string';
+      typeof first === 'string' &&
+      typeof second !== 'string' &&
+      third === undefined;
     const error = messageFirst ? null : toError(first);
     const message = messageFirst ? first : (second as string | undefined);
     const context =

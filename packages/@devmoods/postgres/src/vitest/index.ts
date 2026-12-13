@@ -61,7 +61,6 @@ function isTestContext(value: unknown): value is TestContext {
 export const withIsolatedDb = (postgres: ReturnType<typeof createPostgres>) => {
   const wrap = <A extends unknown[]>(run: TestFn<A>) => {
     return async (...args: A): Promise<void> => {
-      const database = createTestPostgres();
       // Drop the database in an `onTestFinished` hook. They run in reverse
       // order, so this one runs after the hooks of the test, which can still
       // be connected (e.g. a LISTEN). Added before the first await, so it is
@@ -76,6 +75,7 @@ export const withIsolatedDb = (postgres: ReturnType<typeof createPostgres>) => {
         );
       });
 
+      const database = createTestPostgres();
       const { connectionString } = await database;
       await postgres.newPool(connectionString, async () => {
         await run(...args);

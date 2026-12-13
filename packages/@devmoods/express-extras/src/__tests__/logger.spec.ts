@@ -412,6 +412,7 @@ describe('createLoggerFactory', () => {
     logger.error('a thrown string', 'failed', { orderId: 1 });
     logger.error(thrown);
     logger.error(undefined, 'nothing was thrown');
+    logger.error('another thrown string', undefined, { orderId: 2 });
 
     const [[fromString], [fromObject], [fromUndefined]] = output.errors;
     expect(fromString).toEqual(new Error('a thrown string'));
@@ -427,6 +428,11 @@ describe('createLoggerFactory', () => {
       }),
       expect.objectContaining({ message: '{ code: 42 }' }),
       expect.objectContaining({ message: 'nothing was thrown' }),
+      expect.objectContaining({
+        message: 'another thrown string',
+        orderId: 2,
+        err: expect.stringContaining('Error: another thrown string'),
+      }),
     ]);
   });
 
