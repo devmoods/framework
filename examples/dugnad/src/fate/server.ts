@@ -1,0 +1,588 @@
+// The fate Vite plugin imports this module on its own, to make the client.
+// express-extras reads the config when it is imported (`getLogger()` at the
+// top of its modules), so the config must be loaded first.
+// oxlint-disable-next-line import/order
+import '../config.js';
+import { config } from '@devmoods/config';
+import { sql } from '@devmoods/postgres';
+import {
+  createFateServer,
+  FateRequestError,
+  resolveSourceById,
+  type SourceDefinition,
+} from '@nkzw/fate/server';
+import { type } from 'arktype';
+
+import { type Context } from './context.js';
+import { guard } from './errors.js';
+import { live } from './live.js';
+import { sources } from './sources.js';
+import {
+  commentDataView,
+  membershipDataView,
+  projectDataView,
+  Root,
+  taskDataView,
+  userDataView,
+  viewerDataView,
+} from './views.js';
+
+import { auth } from '../api/auth.js';
+import { sendEmailJob } from '../api/jobs.js';
+import { postgres } from '../api/setup.js';
+import { getOrCreateUserByEmail, updateUserName } from '../api/users.js';
+import { isDay } from '../shared/days.js';
+
+/**
+ * The fate server. The Vite plugin imports this module to make the typed
+ * client, so it must not connect to anything when it is imported.
+ */
+
+// The generated client imports the types of the objects from here
+export type {
+  Comment,
+  Membership,
+  Project,
+  Task,
+  User,
+  Viewer,
+} from './views.js';
+
+export {
+  commentDataView,
+  membershipDataView,
+  projectDataView,
+  Root,
+  taskDataView,
+  userDataView,
+  viewerDataView,
+};
+
+const id = type('string.uuid');
+const title = type('string.trim').to('1 <= string <= 200');
+const day = type('string').narrow(
+  (value, ctx) => isDay(value) || ctx.mustBe('a day like 2026-05-30'),
+);
+const status = type("'todo' | 'doing' | 'done'");
+
+function requireUser(ctx: Context) {
+  if (!ctx.user) {
+    throw new FateRequestError('UNAUTHORIZED', 'Log in first');
+  }
+  return ctx.user;
+}
+
+/** The role of the viewer on the project. Not found when not a member. */
+async function requireRole(projectId: string, userId: string) {
+  const member = await postgres.first<{ role: 'owner' | 'member' }>(sql`
+    SELECT role FROM project_members
+    WHERE project_id = ${projectId} AND user_id = ${userId}
+  `);
+  if (!member) {
+    throw new FateRequestError('NOT_FOUND', 'There is no such project');
+  }
+  return member.role;
+}
+
+async function projectOfTask(taskId: string) {
+  const task = await postgres.first<{ project_id: string }>(
+    sql`SELECT project_id FROM tasks WHERE id = ${taskId}`,
+  );
+  if (!task) {
+    throw new FateRequestError('NOT_FOUND', 'There is no such task');
+  }
+  return task.project_id;
+}
+
+/**
+ * The write in a transaction. The live events made in it are sent when it
+ * commits, and the emails are saved with it.
+ */
+function write<T>(change: () => Promise<T>) {
+  return postgres.transaction(change);
+}
+
+/** The object as the client asked for it, read with the viewer's access. */
+function read(
+  view: SourceDefinition['view'],
+  ctx: Context,
+  objectId: string,
+  select: string[],
+) {
+  return resolveSourceById({
+    ctx,
+    id: objectId,
+    input: { select },
+    registry: sources.registry,
+    source: sources.getSource(view),
+  });
+}
+
+/**
+ * fate does not export the type of a mutation, and does not infer the
+ * context from `context()`, so the resolvers would get `any`. This gives them
+ * the context and the input of the schema.
+ */
+function mutation<
+  Type extends string,
+  Schema extends { infer: unknown; '~standard': unknown },
+  Output,
+>(definition: {
+  type: Type;
+  input: Schema;
+  resolve: (options: {
+    ctx: Context;
+    input: Schema['infer'];
+    select: Array<string>;
+    mutationId?: string;
+  }) => Promise<Output>;
+}) {
+  return definition;
+}
+
+function taskLink(projectId: string, taskId: string) {
+  return `${config.PUBLIC_URL}/projects/${projectId}/tasks/${taskId}`;
+}
+
+export const fate = createFateServer({
+  context: ({ request }): Context => {
+    void request;
+    // `before({ auth })` has read the session for this request already
+    return { user: auth.useCurrentUser() ?? null };
+  },
+  live: live.bus,
+  roots: Root,
+  sources,
+  queries: {
+    viewer: {
+      type: 'User',
+      resolve: ({ ctx, select }: { ctx: Context; select: Array<string> }) =>
+        guard(async () =>
+          ctx.user ? read(viewerDataView, ctx, ctx.user.id, select) : null,
+        ),
+    },
+  },
+  mutations: {
+    'user.rename': mutation({
+      type: 'User',
+      input: type({ name: type('string.trim').to('1 <= string <= 60') }),
+      resolve: ({ ctx, input, select }) =>
+        guard(async () => {
+          const user = requireUser(ctx);
+          await write(async () => {
+            await updateUserName(user.id, input.name);
+            live.bus.update('User', user.id, { changed: ['name'] });
+          });
+          return read(userDataView, ctx, user.id, select);
+        }),
+    }),
+
+    'project.create': mutation({
+      type: 'Project',
+      input: type({
+        title,
+        'description?': '0 <= string <= 2000',
+        'happensOn?': day.or('null'),
+      }),
+      resolve: ({ ctx, input, select }) =>
+        guard(async () => {
+          const user = requireUser(ctx);
+          const project = await write(async () => {
+            const created = await postgres.get<{ id: string }>(sql`
+              INSERT INTO projects ${sql.spreadInsert({
+                title: input.title,
+                description: input.description ?? '',
+                happens_on: input.happensOn ?? null,
+                created_by: user.id,
+              })}
+              RETURNING id
+            `);
+            await postgres.query(sql`
+              INSERT INTO project_members ${sql.spreadInsert({
+                project_id: created.id,
+                user_id: user.id,
+                role: 'owner',
+              })}
+            `);
+            return created;
+          });
+          return read(projectDataView, ctx, project.id, select);
+        }),
+    }),
+
+    'project.update': mutation({
+      type: 'Project',
+      input: type({
+        id,
+        'title?': title,
+        'description?': '0 <= string <= 2000',
+        'happensOn?': day.or('null'),
+      }),
+      resolve: ({ ctx, input, select }) =>
+        guard(async () => {
+          const user = requireUser(ctx);
+          await requireRole(input.id, user.id);
+          const changes = {
+            title: input.title,
+            description: input.description,
+            happens_on: input.happensOn,
+          };
+          const changed = Object.entries({
+            title: input.title,
+            description: input.description,
+            happensOn: input.happensOn,
+          })
+            .filter(([, value]) => value !== undefined)
+            .map(([field]) => field);
+          if (changed.length > 0) {
+            await write(async () => {
+              await postgres.query(sql`
+                UPDATE projects
+                SET ${sql.spreadUpdate(changes)}, updated_at = now()
+                WHERE id = ${input.id}
+              `);
+              live.bus.update('Project', input.id, { changed });
+            });
+          }
+          return read(projectDataView, ctx, input.id, select);
+        }),
+    }),
+
+    'project.delete': mutation({
+      type: 'Project',
+      input: type({ id }),
+      resolve: ({ ctx, input }) =>
+        guard(async () => {
+          const user = requireUser(ctx);
+          if ((await requireRole(input.id, user.id)) !== 'owner') {
+            throw new FateRequestError(
+              'FORBIDDEN',
+              'Only the owner can delete the project',
+            );
+          }
+          await write(async () => {
+            await postgres.query(
+              sql`DELETE FROM projects WHERE id = ${input.id}`,
+            );
+            live.bus.delete('Project', input.id);
+          });
+          return { id: input.id };
+        }),
+    }),
+
+    'project.invite': mutation({
+      type: 'Membership',
+      input: type({ projectId: id, email: 'string' }),
+      resolve: ({ ctx, input, select }) =>
+        guard(async () => {
+          const user = requireUser(ctx);
+          await requireRole(input.projectId, user.id);
+          const membership = await write(async () => {
+            // In the transaction: no user is left behind if this fails
+            const invited = await getOrCreateUserByEmail(input.email);
+            if (!invited) {
+              throw new FateRequestError(
+                'VALIDATION_ERROR',
+                'That is not an email address',
+              );
+            }
+            const project = await postgres.get<{ title: string }>(
+              sql`SELECT title FROM projects WHERE id = ${input.projectId}`,
+            );
+            const row = await postgres.get<{
+              id: string;
+              created: boolean;
+            }>(sql`
+              INSERT INTO project_members ${sql.spreadInsert({
+                project_id: input.projectId,
+                user_id: invited.id,
+                role: 'member',
+              })}
+              -- Changes nothing, but returns the row that is there
+              ON CONFLICT (project_id, user_id) DO UPDATE SET role = project_members.role
+              RETURNING id, (xmax = 0) AS created
+            `);
+            if (!row.created) {
+              // fate has no CONFLICT code. The status says it.
+              throw new FateRequestError(
+                'BAD_REQUEST',
+                `${invited.email} is in this dugnad already`,
+                { status: 409 },
+              );
+            }
+            await sendEmailJob.delay({
+              to: invited.email,
+              subject: `${user.name} wants you on "${project.title}"`,
+              message: `${user.name} added you to the dugnad "${project.title}" in Dugnad.
+
+Log in with this email address to see it:
+${config.PUBLIC_URL}/projects/${input.projectId}
+`,
+            });
+            live.bus
+              .connection('Project.members', { id: input.projectId })
+              .appendNode('Membership', row.id);
+            return row;
+          });
+          return read(membershipDataView, ctx, membership.id, select);
+        }),
+    }),
+
+    'member.remove': mutation({
+      type: 'Membership',
+      input: type({ id }),
+      resolve: ({ ctx, input }) =>
+        guard(async () => {
+          const user = requireUser(ctx);
+          const membership = await postgres.first<{
+            project_id: string;
+            user_id: string;
+            role: string;
+          }>(
+            sql`SELECT project_id, user_id, role FROM project_members WHERE id = ${input.id}`,
+          );
+          if (!membership) {
+            throw new FateRequestError('NOT_FOUND', 'There is no such member');
+          }
+          const role = await requireRole(membership.project_id, user.id);
+          if (membership.user_id !== user.id && role !== 'owner') {
+            throw new FateRequestError(
+              'FORBIDDEN',
+              'Only the owner can remove others',
+            );
+          }
+          if (membership.role === 'owner') {
+            throw new FateRequestError(
+              'BAD_REQUEST',
+              'The owner can not leave. Delete the project instead.',
+            );
+          }
+          await write(async () => {
+            // Their tasks are up for grabs again
+            const tasks = await postgres.all<{ id: string }>(sql`
+              UPDATE tasks
+              SET assignee_id = NULL, updated_at = now()
+              WHERE project_id = ${membership.project_id}
+                AND assignee_id = ${membership.user_id}
+              RETURNING id
+            `);
+            await postgres.query(
+              sql`DELETE FROM project_members WHERE id = ${input.id}`,
+            );
+            for (const task of tasks) {
+              live.bus.update('Task', task.id, { changed: ['assignee'] });
+            }
+            live.bus
+              .connection('Project.members', { id: membership.project_id })
+              .deleteEdge('Membership', input.id);
+          });
+          return { id: input.id };
+        }),
+    }),
+
+    'task.create': mutation({
+      type: 'Task',
+      input: type({
+        projectId: id,
+        title,
+        'notes?': '0 <= string <= 5000',
+      }),
+      resolve: ({ ctx, input, select }) =>
+        guard(async () => {
+          const user = requireUser(ctx);
+          await requireRole(input.projectId, user.id);
+          const task = await write(async () => {
+            const created = await postgres.get<{ id: string }>(sql`
+              INSERT INTO tasks ${sql.spreadInsert({
+                project_id: input.projectId,
+                title: input.title,
+                notes: input.notes ?? '',
+                created_by: user.id,
+              })}
+              RETURNING id
+            `);
+            live.bus
+              .connection('Project.tasks', { id: input.projectId })
+              .appendNode('Task', created.id);
+            live.bus.update('Project', input.projectId, {
+              changed: ['taskCount'],
+            });
+            return created;
+          });
+          return read(taskDataView, ctx, task.id, select);
+        }),
+    }),
+
+    'task.update': mutation({
+      type: 'Task',
+      input: type({
+        id,
+        'title?': title,
+        'notes?': '0 <= string <= 5000',
+        'status?': status,
+        'assigneeId?': id.or('null'),
+      }),
+      resolve: ({ ctx, input, select }) =>
+        guard(async () => {
+          const user = requireUser(ctx);
+          const projectId = await projectOfTask(input.id);
+          await requireRole(projectId, user.id);
+          if (input.assigneeId) {
+            // Not found, as for a user who is not on the project
+            await requireRole(projectId, input.assigneeId).catch(() => {
+              throw new FateRequestError(
+                'VALIDATION_ERROR',
+                'They are not on this dugnad',
+              );
+            });
+          }
+          const changes = {
+            title: input.title,
+            notes: input.notes,
+            status: input.status,
+            assignee_id: input.assigneeId,
+          };
+          const changed = Object.entries({
+            title: input.title,
+            notes: input.notes,
+            status: input.status,
+            assignee: input.assigneeId,
+          })
+            .filter(([, value]) => value !== undefined)
+            .map(([field]) => field);
+          if (changed.length > 0) {
+            await write(async () => {
+              const before = await postgres.get<{ assignee_id: string | null }>(
+                sql`SELECT assignee_id FROM tasks WHERE id = ${input.id} FOR UPDATE`,
+              );
+              const task = await postgres.get<{ title: string }>(sql`
+                UPDATE tasks
+                SET ${sql.spreadUpdate(changes)},
+                  updated_at = now()
+                WHERE id = ${input.id}
+                RETURNING title
+              `);
+              const assignee = input.assigneeId;
+              if (
+                assignee &&
+                assignee !== before.assignee_id &&
+                assignee !== user.id
+              ) {
+                const to = await postgres.get<{ email: string }>(
+                  sql`SELECT email FROM users WHERE id = ${assignee}`,
+                );
+                await sendEmailJob.delay({
+                  to: to.email,
+                  subject: `${user.name} gave you "${task.title}"`,
+                  message: `${user.name} thinks you are the one for "${task.title}".
+
+${taskLink(projectId, input.id)}
+`,
+                });
+              }
+              live.bus.update('Task', input.id, {
+                changed: [...changed, 'updatedAt'],
+              });
+              if (
+                input.status !== undefined ||
+                input.assigneeId !== undefined
+              ) {
+                // "My tasks" of the old and the new assignee
+                for (const userId of new Set(
+                  [before.assignee_id, assignee].filter(Boolean),
+                )) {
+                  live.bus
+                    .connection('User.openTasks', { id: userId })
+                    .invalidate();
+                }
+              }
+            });
+          }
+          return read(taskDataView, ctx, input.id, select);
+        }),
+    }),
+
+    'task.delete': mutation({
+      type: 'Task',
+      input: type({ id }),
+      resolve: ({ ctx, input }) =>
+        guard(async () => {
+          const user = requireUser(ctx);
+          const projectId = await projectOfTask(input.id);
+          await requireRole(projectId, user.id);
+          await write(async () => {
+            await postgres.query(sql`DELETE FROM tasks WHERE id = ${input.id}`);
+            live.bus.delete('Task', input.id);
+            live.bus.update('Project', projectId, { changed: ['taskCount'] });
+          });
+          return { id: input.id };
+        }),
+    }),
+
+    'comment.add': mutation({
+      type: 'Comment',
+      input: type({
+        taskId: id,
+        body: type('string.trim').to('1 <= string <= 5000'),
+      }),
+      resolve: ({ ctx, input, select }) =>
+        guard(async () => {
+          const user = requireUser(ctx);
+          await requireRole(await projectOfTask(input.taskId), user.id);
+          const comment = await write(async () => {
+            const created = await postgres.get<{ id: string }>(sql`
+              INSERT INTO comments ${sql.spreadInsert({
+                task_id: input.taskId,
+                author_id: user.id,
+                body: input.body,
+              })}
+              RETURNING id
+            `);
+            live.bus
+              .connection('Task.comments', { id: input.taskId })
+              .appendNode('Comment', created.id);
+            live.bus.update('Task', input.taskId, {
+              changed: ['commentCount'],
+            });
+            return created;
+          });
+          return read(commentDataView, ctx, comment.id, select);
+        }),
+    }),
+
+    'comment.delete': mutation({
+      type: 'Comment',
+      input: type({ id }),
+      resolve: ({ ctx, input }) =>
+        guard(async () => {
+          const user = requireUser(ctx);
+          const comment = await postgres.first<{
+            task_id: string;
+            author_id: string | null;
+          }>(
+            sql`SELECT task_id, author_id FROM comments WHERE id = ${input.id}`,
+          );
+          if (!comment) {
+            throw new FateRequestError('NOT_FOUND', 'There is no such comment');
+          }
+          await requireRole(await projectOfTask(comment.task_id), user.id);
+          if (comment.author_id !== user.id) {
+            throw new FateRequestError(
+              'FORBIDDEN',
+              'You can only delete your own comments',
+            );
+          }
+          await write(async () => {
+            await postgres.query(
+              sql`DELETE FROM comments WHERE id = ${input.id}`,
+            );
+            live.bus.delete('Comment', input.id);
+            live.bus.update('Task', comment.task_id, {
+              changed: ['commentCount'],
+            });
+          });
+          return { id: input.id };
+        }),
+    }),
+  },
+});

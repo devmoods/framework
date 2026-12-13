@@ -1,0 +1,188 @@
+import {
+  type AppResource,
+  type EventStreamBackend,
+  type EventStreamSubscriber,
+  getLogger,
+  PostgresEventStreamBackend,
+} from '@devmoods/express-extras';
+import { createLiveEventBus, type LiveEventBus } from '@nkzw/fate/server';
+
+import { postgres } from '../api/setup.js';
+
+const logger = getLogger();
+
+/**
+ * fate's event bus is in memory, so an update made in one process only
+ * reaches the live views connected to that process. This sends every event
+ * through PostgreSQL `NOTIFY` first, and each process gives the ones it gets
+ * to its own fate bus.
+ *
+ * The events are sent after the transaction they are made in commits, and
+ * dropped if it is rolled back, so a live view never shows a change that was
+ * not saved. fate's bus has no way to wait, so this is done with
+ * `postgres.onCommit()`.
+ */
+
+type LiveMessage =
+  | {
+      kind: 'update' | 'emit' | 'delete';
+      type: string;
+      id: string | number;
+      options?: Record<string, unknown>;
+    }
+  | {
+      kind: 'connection';
+      procedure: string;
+      args?: Record<string, unknown>;
+      method: string;
+      params: unknown[];
+    };
+
+const CHANNEL = 'fate';
+
+const asError = (error: unknown) =>
+  error instanceof Error ? error : new Error(String(error));
+
+export function createSharedLiveEventBus(
+  backend: EventStreamBackend,
+  {
+    afterCommit,
+  }: {
+    /** Runs the hook after the current transaction, or now without one. */
+    afterCommit: (hook: () => Promise<void>) => Promise<void>;
+  },
+) {
+  const local = createLiveEventBus();
+  let subscriber: EventStreamSubscriber | null = null;
+  let stopped = false;
+  // Kept in order, so a test or a shutdown can wait for all of them
+  let pending: Promise<unknown> = Promise.resolve();
+
+  function deliver(raw: string) {
+    let message: LiveMessage;
+    try {
+      message = JSON.parse(raw) as LiveMessage;
+    } catch {
+      logger.warn('fate live: dropped a message that is not JSON');
+      return;
+    }
+    if (message.kind === 'connection') {
+      const handle = local.connection(message.procedure, message.args);
+      const method = handle[message.method as keyof typeof handle] as
+        | ((...params: unknown[]) => void)
+        | undefined;
+      if (typeof method !== 'function') {
+        logger.warn('fate live: unknown connection event', {
+          method: message.method,
+        });
+        return;
+      }
+      method(...message.params);
+      return;
+    }
+    local[message.kind](message.type, message.id, message.options as never);
+  }
+
+  function publish(message: LiveMessage) {
+    const send = async () => {
+      const sent = backend
+        .publish(CHANNEL, JSON.stringify(message))
+        .then(() => {})
+        .catch((error: unknown) => {
+          // The data is saved. A lost event only makes live views wait for
+          // the next change.
+          logger.error(asError(error), 'fate live: could not publish');
+        });
+      pending = Promise.all([pending, sent]);
+      await sent;
+    };
+    void afterCommit(send).catch((error: unknown) => {
+      logger.error(asError(error), 'fate live: could not publish');
+    });
+  }
+
+  async function connect() {
+    subscriber = await backend.createSubscriber({
+      onError(error) {
+        logger.warn('fate live: lost the subscription, connecting again', {
+          error,
+        });
+        subscriber = null;
+        // Events sent while it was down are lost. Live views stay as they
+        // are until the next change, or until the client connects again.
+        if (!stopped) {
+          setTimeout(() => void connect().catch(retry), 1000);
+        }
+      },
+    });
+    await subscriber.subscribe([CHANNEL], deliver);
+  }
+
+  function retry(error: unknown) {
+    logger.error(asError(error), 'fate live: could not subscribe');
+    if (!stopped) {
+      setTimeout(() => void connect().catch(retry), 5000);
+    }
+  }
+
+  const connectionHandle = (
+    procedure: string,
+    args?: Record<string, unknown>,
+  ): ReturnType<LiveEventBus['connection']> => {
+    const send =
+      (method: string) =>
+      (...params: unknown[]) =>
+        publish({ kind: 'connection', procedure, args, method, params });
+    return {
+      appendEdge: send('appendEdge'),
+      appendNode: send('appendNode'),
+      deleteEdge: send('deleteEdge'),
+      emit: send('emit'),
+      insertEdgeAfter: send('insertEdgeAfter'),
+      insertEdgeBefore: send('insertEdgeBefore'),
+      invalidate: send('invalidate'),
+      prependEdge: send('prependEdge'),
+      prependNode: send('prependNode'),
+    };
+  };
+
+  const bus: LiveEventBus = {
+    // Subscriptions are local: the events come in through `deliver`
+    subscribe: local.subscribe,
+    subscribeConnection: local.subscribeConnection,
+    listen: local.listen,
+    listenConnection: local.listenConnection,
+    update: (type, id, options) =>
+      publish({ kind: 'update', type, id, options }),
+    emit: (type, id, options) => publish({ kind: 'emit', type, id, options }),
+    delete: (type, id, options) =>
+      publish({ kind: 'delete', type, id, options }),
+    connection: connectionHandle,
+  };
+
+  const resource: AppResource = {
+    name: 'fate-live',
+    async start() {
+      stopped = false;
+      await connect();
+    },
+    async beforeShutdown() {
+      stopped = true;
+      subscriber?.close();
+      subscriber = null;
+      await pending;
+    },
+  };
+
+  return {
+    bus,
+    resource,
+    /** Resolves when the events sent so far are published. */
+    flush: () => pending,
+  };
+}
+
+export const live = createSharedLiveEventBus(
+  new PostgresEventStreamBackend(postgres, { namespace: 'dugnad' }),
+  { afterCommit: (hook) => postgres.onCommit(hook) },
+);

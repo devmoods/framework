@@ -1,0 +1,136 @@
+# What was hard
+
+Notes from building this app with fate 2.5.2, express-extras 0.84,
+`@devmoods/postgres` 0.13 and `@devmoods/ui` 2.26. Each point says what
+happened and what the app does about it. The issues on the trackers have
+the details and a suggestion each.
+
+About 3700 lines in all. About 800 of them are glue that the frameworks
+could give: the fate source for postgres (500), the live bridge (190), the
+Express to Fetch bridge (66) and the error mapping (59).
+
+## express-extras
+
+1. **No way to mount a Fetch handler.** fate, Hono, tRPC's fetch adapter and
+   most new libraries take a Fetch `Request` and give a `Response`.
+   `createFetchRequest()` does the first half. The second half,
+   `sendResponse()` in `src/vite/ssr.ts`, is private. The app copies the
+   status, the headers and the body stream itself (`src/api/fate.ts`).
+2. **`before()` reads JSON bodies, and then `createFetchRequest()` sends an
+   empty body.** The app puts `req.body` back as JSON. A body that is not
+   JSON would be lost.
+3. **A closed stream is logged as an error.** When the browser closes a live
+   view, `pipeline()` rejects with `ERR_STREAM_PREMATURE_CLOSE`, and the
+   error handler logs it. The app catches it.
+4. **Modules read the config when they are imported.** Most modules do
+   `const logger = getLogger()` at the top, and that reads `LOG_LEVEL`. The
+   fate Vite plugin imports the server module to write the client, in Vite
+   and in Vitest. That throws "access before init" unless the module imports
+   `config.js` first (`src/fate/server.ts` does, with a comment).
+5. **The error mapping is only for REST.** `errorHandler()` turns
+   `DoesNotExistError`, `IntegrityError` and `ApiError` into the right
+   status, but `convertToAPIError()` is private. Other protocols need the same
+   mapping (`src/fate/errors.ts`). Errors that fate catches never reach the
+   error handler, so they are not logged and do not go to Sentry: fate only
+   says "Internal server error".
+6. **No live bridge.** fate's live bus is in memory. The event stream
+   backends have what is needed to share it between processes, but each app
+   would write `src/fate/live.ts` again.
+
+## @devmoods/postgres
+
+7. **`Promise.all` in a transaction throws, and often only in the tests.**
+   Two queries at once in a transaction throw
+   `ConcurrentTransactionQueryError`. fate runs the parts of a request at
+   the same time. That works on the pool, but inside a test with
+   `isolate.transaction` it is all one transaction, so it fails there first.
+   The source runs the queries one by one when there is a transaction.
+8. **No fate source.** fate ships sources for Prisma and Drizzle. Plain SQL
+   needs a source with keyset paging, limits per parent for nested lists,
+   counts and access rules for every path (`src/fate/postgresSource.ts`).
+   fate's own helpers for this are not exported.
+9. **`testIsolation` papercuts.** `isolate.transaction()` takes the test
+   context, so it does not work with `test.each`. `isolate.db()` drops the
+   database when the test function returns, before `onTestFinished` hooks,
+   so a resource that holds a connection (a `LISTEN`) must be stopped inside
+   the test. No example used `isolate.db()` before this one.
+10. **`now()` orders rows made in one transaction at random.** A list ordered
+    by `created_at DEFAULT now()` falls back to the random id for rows made
+    in one transaction, like a seed or a test. The tables use
+    `clock_timestamp()`. A note in the docs would help.
+
+## @devmoods/ui
+
+11. **`formatDate()` does not read `LocaleProvider`.** It gives `2026-12-19`
+    unless the locale is passed. `DatePicker` and `RelativeTime` do read it.
+    The app has a `Day` component for this.
+12. **The calendar mixes languages.** With `nb-NO`, the dates are Norwegian
+    but the labels "today" and "outside current month" are English.
+13. **The app header puts its children on a second row on phones.** With the
+    default 120px that fits, but takes a lot of a phone screen. With 64px the
+    row ends up on top of the content. The app sets
+    `headerHeight={['120px', '64px', '64px']}`. A one-row header with a user
+    menu is a common need.
+14. **`ErrorBoundary`'s `fallback` as a function trips the shared lint
+    config** (`react/no-unstable-nested-components`). Passing a component
+    defined outside works.
+15. **A toast needs a `description`.** A title alone is a common toast.
+
+## Tooling
+
+16. **The shared oxlint config wants `interface`, and fate wants
+    `Record<string, unknown>`.** An interface is not one, so the row types of
+    the data views must be `type`, with the rule turned off for them.
+17. **The example `tsconfig.json` has `declaration: true`.** fate's types can
+    not be named in a `.d.ts` (TS2883), so the app turns it off. An app does
+    not need declarations.
+18. **`logger.error()` takes the error first, `logger.warn()` the message.**
+    So it is `logger.error(null, 'message')` without an error, and an
+    unknown `catch` value must be made an `Error` first.
+
+## fate (not ours, for the record)
+
+These go to the fate project, not to our trackers.
+
+- An entity type from `Entity<typeof view, 'Name'>` has relations without
+  `__typename`, so a client view of them is `never`, with no error until it
+  is used. The fix is the third type argument (`Entity<..., { author: User }>`).
+- Relations must be on the row type, or they are `never` too.
+- `...userDataView.fields` loses the types of the fields.
+- A list selection without `args` does not type-check. `true` must stay
+  `true`, so list selections need `as const`.
+- A view only sees its own fields: a spread view must be read with its own
+  `useView`. Easy to get wrong, but the error message says what to do.
+- `useView` does not subscribe. Each live card needs its own `useLiveView`,
+  so a board of 200 tasks is 200 subscriptions.
+- A live view is read again only when a field it shows changed. A member who
+  is removed keeps what is on the screen until then. No data leaks.
+- fate keeps live connections in memory: sticky sessions are needed with
+  more than one process.
+- Errors that are not `FateRequestError` become "Internal server error",
+  with no log and no hook. There is no `CONFLICT` code, and the status of an
+  error is not sent to the client.
+- The context type is not inferred from `context()`, and
+  `MutationDefinition` is not exported, so the app has a typing helper.
+- The generated client must exist before `tsc`. Extending
+  `.fate/tsconfig.json`, as the docs say, breaks a clean build: the plugin
+  reads `tsconfig.json` before it writes that file.
+- Composite keys are not supported: `project_members` has an extra `id`.
+- Dates are typed `Date` but sent as strings, so the row types say string.
+- The live control endpoint does not check that the caller owns the
+  connection id. The data is read with the owner's access, so this only
+  lets someone add events to another stream, if they know its random id.
+- Releases come out most days, so the repo's minimum release age needed an
+  exception.
+
+## What worked well
+
+- `useRequest` with views in the components gave one request per page.
+- Optimistic inserts and changes, with live appends from others, gave no
+  doubles.
+- `postgres.onCommit()` was the right tool to send live events and emails
+  only for saved changes.
+- `PostgresEventStreamBackend` made the multi-process live bus short.
+- Passwordless auth, CSRF and the job queue worked with fate unchanged.
+- `@devmoods/ui` covered every screen: app shell, dark mode, `OtpInput`,
+  `DatePicker`, `Picker`, `useConfirm`, toasts, empty states.

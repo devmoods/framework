@@ -1,0 +1,83 @@
+# Dugnad
+
+Share the work of a dugnad: a day when the people of a housing co-op clean,
+paint and rake together. Make a dugnad, add the neighbours by email, put up
+the tasks, and let people take one each. Everybody sees the changes of the
+others at once.
+
+This example tries out [fate](https://fate.technology) on express-extras,
+`@devmoods/postgres` and `@devmoods/ui`. fate is a data client in the style
+of Relay: each component says which fields it needs, fate gets them in one
+request, keeps them in a cache, and keeps the screen up to date. What was
+hard is in [FINDINGS.md](FINDINGS.md).
+
+## What it shows
+
+| What                                                                 | Where                                         |
+| -------------------------------------------------------------------- | --------------------------------------------- |
+| fate's native HTTP protocol, mounted in an express-extras router     | `src/api/fate.ts`                             |
+| Data views: what the client may ask for, with a hidden email         | `src/fate/views.ts`                           |
+| A fate source for `@devmoods/postgres` (fate has Prisma and Drizzle) | `src/fate/postgresSource.ts`                  |
+| Access per project, in the source and in the mutations               | `src/fate/sources.ts`, `src/fate/server.ts`   |
+| Mutations with arktype input, in a transaction                       | `src/fate/server.ts`                          |
+| The errors of express-extras and postgres as fate errors             | `src/fate/errors.ts`                          |
+| Live views in more than one process, over PostgreSQL `NOTIFY`        | `src/fate/live.ts`                            |
+| Live events and emails sent only when the transaction commits        | `write()` in `src/fate/server.ts`, `live.ts`  |
+| Views in the components, optimistic changes, live lists              | `src/frontend/views.ts`, `src/frontend/pages` |
+| The fate client with the CSRF token of express-extras                | `src/frontend/fate.ts`, `src/frontend/api.ts` |
+| Login with only an email, and a fate client per login                | `src/frontend/session.tsx`, `App.tsx`         |
+| `@devmoods/ui`: app shell, dark mode, `OtpInput`, `DatePicker`       | `src/frontend`                                |
+| Tests of the protocol, access, paging and live views over SSE        | `src/__tests__`                               |
+
+## Run it
+
+You need PostgreSQL and Redis. The login code comes by email, so also run
+[Mailpit](https://mailpit.axllent.org), with SMTP on port 1025.
+
+```bash
+pnpm install && pnpm run build # in the repo root, once
+cd examples/dugnad
+
+createdb express_extras_dugnad
+cp .env.example .env
+bin/server manage migrate up
+bin/server manage seed
+
+# The API and the client, on http://localhost:5175
+pnpm run start
+```
+
+Log in as `ola@example.com`, `kari@example.com` or `nils@example.com` to see
+the demo dugnad. Any other email makes a new account. Open a second browser,
+log in as somebody else, and take a task: the first browser shows it.
+
+## How it fits together
+
+- The client sends fate requests to `POST /api/v1/fate`, with the CSRF token
+  and the session cookie of express-extras. fate's server answers a Fetch
+  `Request` with a Fetch `Response`, and `src/api/fate.ts` turns the Express
+  request into one and back.
+- The live views are server-sent events from `GET /api/v1/fate/live`. A
+  mutation tells fate what changed (`live.bus.update('Task', id)`), and fate
+  reads the object again for each viewer, with their access, and sends it.
+- fate keeps the live connections in memory. `src/fate/live.ts` sends each
+  event through PostgreSQL `NOTIFY` first, so a change made in one process
+  reaches the viewers in the others. A browser still needs to talk to the
+  same process for its whole live connection: use sticky sessions behind a
+  load balancer.
+- Who is logged in comes from express-extras (`/auth/me`), not from fate.
+
+## Good to know
+
+- Everybody on a dugnad can change the tasks and the dugnad. Only the owner
+  can delete it or remove others, and the owner can not leave.
+- `.fate/client.generated.ts` is written by the fate Vite plugin, when Vite
+  or Vitest starts. `pnpm run build` builds the client first for that
+  reason. Run `pnpm run build:client` (or start Vite) once before `tsc`.
+- A day (`happensOn`) is a `YYYY-MM-DD` string, not a `date` column: see
+  `db/migrations/2_projects.sql`.
+
+```bash
+# Emails that used up their retries, and why
+bin/server manage jobs failed
+```

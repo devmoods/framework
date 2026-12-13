@@ -26,3 +26,6 @@ update:
 
 minimumReleaseAgeExclude:
   - '@devmoods/*'
+  # examples/dugnad pins fate, which has a release most days
+  - '@nkzw/fate@2.5.2'
+  - react-fate@2.5.2

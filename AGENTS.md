@@ -7,7 +7,7 @@ Tips and tricks for coding agents working in this monorepo.
 - Package manager: `pnpm`
 - Workspace file: `pnpm-workspace.yaml`
 - Monorepo packages live under `packages/@devmoods/*`
-- Runnable example apps live in `examples/`: `cabins` (SSR) and `trips` (offline-first, sync-engine)
+- Runnable example apps live in `examples/`: `cabins` (SSR), `trips` (offline-first, sync-engine) and `dugnad` (fate, live updates, `@devmoods/ui`)
 - Main library package: `packages/@devmoods/express-extras`
 
 Current workspace packages:
@@ -22,6 +22,7 @@ Current workspace packages:
 - `packages/@devmoods/sync-engine`
 - `examples/cabins`
 - `examples/trips`
+- `examples/dugnad`
 
 ## High-signal commands
 
@@ -38,6 +39,7 @@ Run these from the repo root unless noted otherwise:
 - Start the SSR example in watch mode: `pnpm run start`
 - Start its worker: `pnpm run start:worker`
 - Start the offline-first example: `pnpm run start:trips`
+- Start the fate example: `pnpm run start:dugnad`
 
 Useful per-package patterns:
 
@@ -88,6 +90,7 @@ Databases created in CI:
 
 - `express_extras_cabins` and `express_extras_cabins_test`
 - `express_extras_trips` and `express_extras_trips_test`
+- `express_extras_dugnad` and `express_extras_dugnad_test`
 
 Practical advice:
 
@@ -104,8 +107,11 @@ together. Pick the one that uses what you change:
   Stripe, Faktory jobs, event streams, `postgres-admin`, generated API types.
 - `examples/trips`: `sync-engine`, service worker, passwordless auth,
   PostgreSQL jobs, a client-only Vite app.
+- `examples/dugnad`: the fate data client and server on express-extras, a
+  fate source for `@devmoods/postgres`, live views over PostgreSQL
+  `NOTIFY`, `@devmoods/ui`. `FINDINGS.md` lists what was hard.
 
-Key commands (the same in both, except `openapi` and `start:worker`):
+Key commands (the same in all, except `openapi` and `start:worker`):
 
 - `pnpm --dir examples/cabins run start`
 - `pnpm --dir examples/cabins run start:worker`
@@ -167,6 +173,9 @@ When making code changes:
 - Most other packages build with `tsc`.
 - `examples/cabins` builds three pieces: `build:tsc`, `build:client` and
   `build:server`. `examples/trips` has no `build:server`.
+- `examples/dugnad` builds the client first: the fate Vite plugin writes
+  `.fate/client.generated.ts`, which the client types need. The server is
+  built with `tsconfig.build.json`.
 
 ## Releases
 

@@ -7,6 +7,7 @@
     "start": "pnpm --dir examples/cabins run start --watch",
     "start:worker": "pnpm --dir examples/cabins run start:worker",
     "start:trips": "pnpm --dir examples/trips run start",
+    "start:dugnad": "pnpm --dir examples/dugnad run start",
     "clean": "pnpm run -r clean",
     "build": "pnpm run -r build",
     "test": "pnpm run build && pnpm run -r test --run --coverage",
