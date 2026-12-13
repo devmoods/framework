@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import * as os from 'node:os';
 import { type Writable } from 'node:stream';
+import { inspect } from 'node:util';
 
 import { config } from '@devmoods/config';
 import { type LoggerAdapter } from '@devmoods/observability';
@@ -132,7 +133,35 @@ function baseContext(state: FactoryState) {
   return globalContext;
 }
 
-export type Logger = ReturnType<typeof makeLogger>;
+export interface LogErrorFn {
+  /** Log a message without an error. */
+  (message: string, context?: LoggerContext): void;
+  /**
+   * Log an error. A value that is not an `Error`, like a thrown string, is
+   * made one, so a `catch` value can be passed as it is.
+   */
+  (error: unknown, message?: string, context?: LoggerContext): void;
+}
+
+export interface Logger {
+  debug(message: string, context?: LoggerContext): void;
+  info(message: string, context?: LoggerContext): void;
+  warn(message: string, context?: LoggerContext): void;
+  error: LogErrorFn;
+  fatal: LogErrorFn;
+}
+
+function toError(value: unknown): Error | null {
+  if (value == null) {
+    return null;
+  }
+  if (value instanceof Error) {
+    return value;
+  }
+  return new Error(typeof value === 'string' ? value : inspect(value), {
+    cause: value,
+  });
+}
 
 export function addDefaultLoggerOutput(output: LoggerAdapter) {
   if (defaultState.outputs.includes(output)) {
@@ -157,7 +186,7 @@ function makeLogger(
   { getContext, level, outputs }: OwnOptions,
   // Used when neither the logger nor the factory has a level
   fallbackLevel: number,
-) {
+): Logger {
   function getFinalContext(state: FactoryState, context: LoggerContext) {
     return Object.assign(baseContext(state), getContext?.(), context);
   }
@@ -201,10 +230,19 @@ function makeLogger(
 
   function logError(
     lineLevel: number,
-    error: Error | null,
-    message: string | undefined,
-    context: LoggerContext,
+    first: unknown,
+    second: unknown,
+    third: LoggerContext | undefined,
   ) {
+    // `error('message', context)`. A thrown string followed by a message is
+    // `error(error, message)`.
+    const messageFirst =
+      typeof first === 'string' && typeof second !== 'string';
+    const error = messageFirst ? null : toError(first);
+    const message = messageFirst ? first : (second as string | undefined);
+    const context =
+      (messageFirst ? (second as LoggerContext | undefined) : third) ?? {};
+
     const state = getState();
     const finalContext = getFinalContext(state, context);
 
@@ -231,11 +269,11 @@ function makeLogger(
     warn(message: string, context: LoggerContext = {}) {
       return logWithContext(LEVELS.WARN, message, context);
     },
-    error(error: Error | null, message?: string, context: LoggerContext = {}) {
-      return logError(LEVELS.ERROR, error, message, context);
+    error(first: unknown, second?: unknown, third?: LoggerContext) {
+      return logError(LEVELS.ERROR, first, second, third);
     },
-    fatal(error: Error | null, message?: string, context: LoggerContext = {}) {
-      return logError(LEVELS.FATAL, error, message, context);
+    fatal(first: unknown, second?: unknown, third?: LoggerContext) {
+      return logError(LEVELS.FATAL, first, second, third);
     },
   };
 }

@@ -84,5 +84,20 @@ them in any factory. Its own `getContext` is added to the one of the factory.
 
 ## Errors
 
+`logger.error()` and `logger.fatal()` take the error first, so the outputs
+can report it, and log its stack as `err`. A value that is not an `Error`,
+like a thrown string, is made one, so a `catch` value can be passed as it is.
+Without an error, give the message first:
+
+```typescript
+try {
+  await chargeCard(order);
+} catch (error) {
+  logger.error(error, 'Could not charge the card', { orderId: order.id });
+}
+
+logger.error('The queue is full', { size: queue.length });
+```
+
 Use [Sentry](https://sentry.io/) for errors, with `@devmoods/sentry`. Close it
 last at shutdown (see [Start, health and shutdown](app.md)).

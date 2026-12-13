@@ -16,6 +16,13 @@ only its tests did. If your app imports `dotenv/config` and does not have
 hoisted it. Add `dotenv` to your app, or use `process.loadEnvFile()` from
 Node, like the examples (see [Config](config.md)).
 
+### `logger.error()` takes any value
+
+`logger.error()` and `logger.fatal()` now take a `catch` value as it is, and
+make it an `Error` if it is not one. Without an error, give the message
+first: `logger.error('message', context)`. `logger.error(null, 'message')`
+still works. `Logger` is now an interface. See [Logging](logging.md).
+
 ## 0.84.0
 
 ### Query params hidden in the request log

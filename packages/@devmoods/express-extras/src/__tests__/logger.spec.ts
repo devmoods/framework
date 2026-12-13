@@ -376,6 +376,60 @@ describe('createLoggerFactory', () => {
     ]);
   });
 
+  test('error() and fatal() take the message first when there is no error', () => {
+    const output = new CaptureAdapter();
+    const logger = createLoggerFactory({
+      outputs: [output],
+      level: 'debug',
+    }).getLogger();
+
+    logger.error('no error', { orderId: 1 });
+    logger.fatal('no context');
+
+    expect(output.errors).toEqual([
+      [null, expect.objectContaining({ orderId: 1 })],
+      [null, expect.any(Object)],
+    ]);
+    expect(output.lines).toEqual([
+      expect.objectContaining({
+        level: 'error',
+        message: 'no error',
+        orderId: 1,
+        err: undefined,
+      }),
+      expect.objectContaining({ level: 'fatal', message: 'no context' }),
+    ]);
+  });
+
+  test('error() makes a value that is not an Error one', () => {
+    const output = new CaptureAdapter();
+    const logger = createLoggerFactory({
+      outputs: [output],
+      level: 'debug',
+    }).getLogger();
+    const thrown = { code: 42 };
+
+    logger.error('a thrown string', 'failed', { orderId: 1 });
+    logger.error(thrown);
+    logger.error(undefined, 'nothing was thrown');
+
+    const [[fromString], [fromObject], [fromUndefined]] = output.errors;
+    expect(fromString).toEqual(new Error('a thrown string'));
+    expect(fromString?.cause).toBe('a thrown string');
+    expect(fromObject).toEqual(new Error('{ code: 42 }'));
+    expect(fromObject?.cause).toBe(thrown);
+    expect(fromUndefined).toBeNull();
+    expect(output.lines).toEqual([
+      expect.objectContaining({
+        message: 'failed',
+        orderId: 1,
+        err: expect.stringContaining('Error: a thrown string'),
+      }),
+      expect.objectContaining({ message: '{ code: 42 }' }),
+      expect.objectContaining({ message: 'nothing was thrown' }),
+    ]);
+  });
+
   test('defaults to JSON on stdout at LOG_LEVEL', async () => {
     const { overrideConfig } = await import('@devmoods/config');
     const reset = overrideConfig({ LOG_LEVEL: 'warn' });
