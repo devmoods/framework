@@ -11,3 +11,4 @@ coverage
 coverage
 *.tsbuildinfo
 plans
+.hagos

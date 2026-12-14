@@ -66,6 +66,8 @@ Examples:
   - `verbatimModuleSyntax: true`
   - `rewriteRelativeImportExtensions: true`
 - Prefer valid ESM imports with explicit relative paths/extensions when needed.
+- Use TypeScript to the full for a good developer experience: precise
+  types and inference in public APIs, not `any` or loose casts.
 - The repo targets modern Node. CI runs on Node `26.x` only.
 - `@devmoods/express-extras`, `@devmoods/postgres`, and related packages declare `node >=26 <27`.
 
@@ -170,6 +172,9 @@ When making code changes:
   wildcards (`/{*name}` also matches `/`), no `:x?`, `*` or `(regex)`.
   `req.query` is parsed once, so changing `req.url` does not change it.
   `route()` params are `string | string[]` unless typed.
+- express-extras routers: bare `.use()` must always work. Do not add
+  `mount()`-like helpers (it was removed as a hack). Always use
+  `TypedRouter` (`createRouter()`).
 - `@devmoods/postgres-admin` has a different build setup:
   - client: `vite build`
   - server: `tsup-node src/index.ts --format esm --dts`
@@ -187,6 +192,8 @@ workflow opens a PR that bumps versions, and the Publish workflow publishes
 the new versions from `main` and tags them `@devmoods/<name>@<version>`.
 
 - Do not bump versions or run `npm publish` by hand.
+- A failed Publish run is not retried by itself. Fix it on `main` if
+  needed, then run Publish by hand (`workflow_dispatch`) on `main`.
 - `release.yml` and `publish.yml` call the reusable workflows in
   devmoods/actions. The release logic is there, see its README. Pin them
   to a commit SHA, both to the same one.
@@ -222,6 +229,8 @@ For realistic usage patterns:
 - Check existing tests before inventing patterns.
 - Prefer minimal, source-level edits over broad rewrites.
 - Do not commit incidental edits to `dist`, `coverage`, or lockstep-generated files unless required.
+- Do not post on GitHub yourself (no `gh pr comment`, `gh pr edit`):
+  `hagos ship` pushes, posts the replies and updates the PR text.
 - If a change affects shared package APIs, inspect the example apps for downstream breakage.
 - If a command is expensive, run the narrow package command first and report what you verified.
 
@@ -253,3 +262,40 @@ pnpm --dir packages/@devmoods/express-extras run build
   the release. Do not link to that heading: it is renamed at the release (see
   `CONTRIBUTING.md`).
 - The docs follow `main`, not the last release.
+- Code examples get copied as they are. Each must run, and be safe to run:
+  - Show alternatives as alternatives (`// Or, for a RedisJobBackend:`),
+    not as lines that read like calls in a row.
+  - Check every case the text seems to cover, not only the one you tried.
+    In `@devmoods/oxc`, a rule set in `overrides` is not turned off from the
+    top-level `rules`.
+  - Do not suggest commands with bad side effects for the data at hand,
+    like `retry --all` on failed login-code emails.
+
+## Notes on this repo
+
+- A fresh worktree has no `node_modules` and no `dist/`. Run
+  `pnpm install && pnpm run build` before a per-package build, lint, test
+  or `oxfmt`. `oxlint.config.ts` and `oxfmt.config.ts` import
+  `@devmoods/oxc` from `dist/`, so build it first at least.
+- `pnpm run format` also rewrites files that are not formatted on `main`
+  (`packages/@devmoods/postgres-admin/src/web/*`). Format only your own
+  files: `pnpm exec oxfmt <files>`.
+- Postgres tests use `POSTGRES_URL` (from `.env.test`) and the `PG*`
+  variables. Some tests in `packages/@devmoods/postgres/src/__tests__/postgres.spec.ts`
+  hardcode `localhost:5432` and fail on another port.
+- If the local Postgres is down, run a throwaway one:
+  `initdb -D <scratch>/pg -U postgres --auth=trust` and
+  `pg_ctl -D <scratch>/pg -o "-p 5499 -k <scratch>/pg" start`, then run
+  the tests with `PGPORT=5499 PGUSER=postgres` and a `POSTGRES_URL` on port 5499.
+- Without Postgres or Faktory the full coverage run fails. Add
+  `--coverage.reportOnFailure` to still see coverage per file, or limit it
+  with `--coverage.include=src/<file>.ts <spec files>`.
+- These express-extras tests can fail under full-suite load and pass
+  alone: `redis.spec.ts` (late reply of a timed-out command),
+  `postgresJobs.spec.ts` (an idle Postgres worker does not poll) and
+  `resources.spec.ts`. Rerun them alone before you blame your change.
+- express-extras modules must not read the config at import: tools import
+  them without `loadConfig()` (see `src/__tests__/import.spec.ts`). Scripts
+  call `loadConfig(config)` before they use them. To test without a config:
+  `resetConfig(); vi.resetModules(); await import(...)`, and `loadConfig(config)`
+  in `afterEach`.
