@@ -105,14 +105,14 @@ function Shell() {
         <ResponsiveSidebarAppHeader
           logo={<strong>Dugnad</strong>}
           actions={
-            <Stack horizontal inline spacing="s" alignItems="center">
+            <>
               <DarkModeSwitch />
               <DropdownMenu
                 label={user.name}
                 buttonProps={{ variant: 'text' }}
                 items={[{ label: 'Log out', action: () => void logOut() }]}
               />
-            </Stack>
+            </>
           }
         />
       }
