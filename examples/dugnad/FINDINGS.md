@@ -61,20 +61,23 @@ Express to Fetch bridge (66) and the error mapping (59).
 
 ## @devmoods/ui
 
-11. **`formatDate()` does not read `LocaleProvider`.** It gives `2026-12-19`
-    unless the locale is passed. `DatePicker` and `RelativeTime` do read it.
-    The app has a `Day` component for this.
-12. **The calendar mixes languages.** With `nb-NO`, the dates are Norwegian
-    but the labels "today" and "outside current month" are English.
-13. **The app header puts its children on a second row on phones.** With the
-    default 120px that fits, but takes a lot of a phone screen. With 64px the
-    row ends up on top of the content. The app sets
-    `headerHeight={['120px', '64px', '64px']}`. A one-row header with a user
-    menu is a common need.
+All five were fixed in 2.27, and the app uses the fixes.
+
+11. **`formatDate()` does not read `LocaleProvider`.** It gave `2026-12-19`
+    unless the locale was passed. Now `useFormat()` gives the format
+    functions with the locale from `LocaleProvider`, which `Day` uses.
+12. **The calendar mixes languages.** With `nb-NO`, the dates were Norwegian
+    but the labels "today" and "outside current month" English. Now the
+    words follow the locale.
+13. **The app header puts its children on a second row on phones.** Now
+    `ResponsiveSidebarAppHeader` takes `actions`, which stay on the row with
+    the menu button and the logo. The user menu is in `actions`. Actions
+    wider than the row still go to a second row on phones, with a long user
+    name (devmoods/ui, being fixed).
 14. **`ErrorBoundary`'s `fallback` as a function trips the shared lint
-    config** (`react/no-unstable-nested-components`). Passing a component
-    defined outside works.
-15. **A toast needs a `description`.** A title alone is a common toast.
+    config** (`react/no-unstable-nested-components`). Now there is
+    `FallbackComponent`, which the app uses.
+15. **A toast needs a `description`.** Now a title alone type-checks.
 
 ## Tooling
 

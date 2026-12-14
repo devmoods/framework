@@ -53,9 +53,8 @@ export function App() {
                 {title}
               </Link>
             }
-          >
-            <DarkModeSwitch />
-          </ResponsiveSidebarAppHeader>
+            actions={<DarkModeSwitch />}
+          />
         }
         sidebar={<Sidebar />}
       >
