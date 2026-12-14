@@ -171,7 +171,8 @@ When making code changes:
   and HTTP layer on `node:http`, and Connect middleware works. Do not add
   `express` or count on Express-only APIs; see "Not like Express 5" in
   `docs/router.md`. Use the Express 5 path syntax: `{/:id}` for optional
-  parts, `/*name` for wildcards (`/{*name}` also matches `/`), no `:x?`, `*` or `(regex)`.
+  parts, `/*name` for wildcards (`/{*name}` also matches `/`). No `:x?`,
+  `*` or `(regex)`: they are read as plain text and do not throw.
   `req.query` is parsed once, so changing `req.url` does not change it.
   `route()` params are `string | string[]` unless typed.
 - express-extras routers: bare `.use()` must always work. Do not add
