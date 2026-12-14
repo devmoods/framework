@@ -18,7 +18,7 @@ export function toDay(date: Date) {
   return `${date.getFullYear()}-${month}-${dayOfMonth}`;
 }
 
-/** Local midnight of the day, for `DatePicker` and `formatDate`. */
+/** Local midnight of the day, for `DatePicker`. */
 export function fromDay(day: string) {
   const [year, month, dayOfMonth] = day.split('-').map(Number);
   return new Date(year!, month! - 1, dayOfMonth);

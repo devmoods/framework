@@ -1,13 +1,7 @@
-import { useLocale } from '@devmoods/ui';
-import { formatDate } from '@devmoods/ui/format';
+import { useFormat } from '@devmoods/ui';
 
-import { fromDay } from '../../shared/days.js';
-
-/**
- * A `YYYY-MM-DD` day, as the locale writes it. `formatDate` does not read
- * the locale from `LocaleProvider`, so it is passed here.
- */
+/** A `YYYY-MM-DD` day, as the locale from `LocaleProvider` writes it. */
 export function Day({ day }: { day: string }) {
-  const locale = useLocale();
-  return <>{formatDate(fromDay(day), { locale, dateStyle: 'long' })}</>;
+  const { formatDate } = useFormat();
+  return <time dateTime={day}>{formatDate(day, { dateStyle: 'long' })}</time>;
 }

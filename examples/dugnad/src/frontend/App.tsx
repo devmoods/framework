@@ -10,6 +10,7 @@ import {
   DarkModeSwitch,
   DropdownMenu,
   ErrorBoundary,
+  type ErrorBoundaryFallbackProps,
   Loader,
   LocaleProvider,
   ResponsiveSidebarAppHeader,
@@ -77,10 +78,7 @@ function ErrorView({ error, retry }: { error: unknown; retry?: () => void }) {
 function BoundaryFallback({
   error,
   resetErrorBoundary,
-}: {
-  error: Error;
-  resetErrorBoundary: () => void;
-}) {
+}: ErrorBoundaryFallbackProps) {
   return <ErrorView error={error} retry={resetErrorBoundary} />;
 }
 
@@ -91,7 +89,7 @@ function BoundaryFallback({
 function Boundary({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
   return (
-    <ErrorBoundary key={pathname} fallback={BoundaryFallback}>
+    <ErrorBoundary key={pathname} FallbackComponent={BoundaryFallback}>
       <Suspense fallback={<Spinner />}>{children}</Suspense>
     </ErrorBoundary>
   );
@@ -101,19 +99,22 @@ function Shell() {
   const { user, logOut } = useSession();
   return (
     <ResponsiveSidebarAppLayout
-      // On phones the header puts its children under the logo
-      headerHeight={['120px', '64px', '64px']}
+      // One row on every screen. On phones it has room for the menu button.
+      headerHeight={['76px', '64px', '64px']}
       header={
-        <ResponsiveSidebarAppHeader logo={<strong>Dugnad</strong>}>
-          <Stack horizontal inline spacing="s" alignItems="center">
-            <DarkModeSwitch />
-            <DropdownMenu
-              label={user.name}
-              buttonProps={{ variant: 'text' }}
-              items={[{ label: 'Log out', action: () => void logOut() }]}
-            />
-          </Stack>
-        </ResponsiveSidebarAppHeader>
+        <ResponsiveSidebarAppHeader
+          logo={<strong>Dugnad</strong>}
+          actions={
+            <>
+              <DarkModeSwitch />
+              <DropdownMenu
+                label={user.name}
+                buttonProps={{ variant: 'text' }}
+                items={[{ label: 'Log out', action: () => void logOut() }]}
+              />
+            </>
+          }
+        />
       }
       sidebar={
         <ResponsiveSidebarAppSidebarSection title="Dugnad">
