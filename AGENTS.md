@@ -167,9 +167,11 @@ When making code changes:
 
 ## Package-specific gotchas
 
-- `@devmoods/express-extras` supports Express 5 only (`^5.3.0`). Use the
-  Express 5 path syntax: `{/:id}` for optional parts, `/*name` for
-  wildcards (`/{*name}` also matches `/`), no `:x?`, `*` or `(regex)`.
+- `@devmoods/express-extras` does not use `express`. It has its own router
+  and HTTP layer on `node:http`, and Connect middleware works. Do not add
+  `express` or count on Express-only APIs; see "Not like Express 5" in
+  `docs/router.md`. Use the Express 5 path syntax: `{/:id}` for optional
+  parts, `/*name` for wildcards (`/{*name}` also matches `/`), no `:x?`, `*` or `(regex)`.
   `req.query` is parsed once, so changing `req.url` does not change it.
   `route()` params are `string | string[]` unless typed.
 - express-extras routers: bare `.use()` must always work. Do not add
