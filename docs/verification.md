@@ -1,0 +1,144 @@
+# Verification
+
+Beyond the normal unit and integration tests, some parts of the framework are
+checked in more ways:
+
+1. Models: [Quint](https://quint-lang.org) models of code with state and
+   concurrency, in `specs/`. They are checked for every order of steps and
+   faults within small bounds.
+2. Property tests: [fast-check](https://fast-check.dev) runs the real code
+   with random inputs, and compares it with a simple version that is easy to
+   trust.
+3. Type tests: `expectTypeOf` and `@ts-expect-error` check what the public
+   types allow and refuse.
+4. Lint rules: our own rules in `@devmoods/oxc` report code that breaks a rule
+   of the framework.
+
+A model checks a model, not the code. So when you change code that has a
+model, change the model the same way (see [Change a model](#change-a-model)).
+
+## What is checked
+
+### Models
+
+Each model has a README with what it has in it, what it leaves out, the
+bounds, and what it found.
+
+| Code                                                                                   | Model                                                         | Properties, in short                                                                                     |
+| -------------------------------------------------------------------------------------- | ------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `postgres.transaction()` in `packages/@devmoods/postgres/src/postgres.ts`              | [specs/postgres-transactions](../specs/postgres-transactions) | `onCommit()` hooks run once, and only on commit; savepoints match the server; a client goes back clean   |
+| `PostgresJobBackend` and `RedisJobBackend` in `packages/@devmoods/express-extras/src`  | [specs/jobs](../specs/jobs)                                   | no lost jobs; lease fencing; one job per key; no missed wakeups; every job ends (liveness)               |
+| `PostgresListenSession` and `RedisSubscribeSession` in `channels.ts` in express-extras | [specs/lifecycle](../specs/lifecycle)                         | one open session; no leaked connections; the server listens to what subscribers have; a lost one is told |
+
+### Property tests
+
+| Test                                                                         | What it checks                                                                                                                                                                |
+| ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/@devmoods/express-extras/src/http/__tests__/trie.property.spec.ts` | `TrieRouter` finds the same route and params as a simple matcher that tries each route in turn, and does not hang on long paths                                               |
+| `packages/@devmoods/postgres/src/__tests__/sql.property.spec.ts`             | values in a `sql` template only go in as parameters; after `append()`, the text and values are the same as for a new statement; `joinStatements()` does not change its inputs |
+| `packages/@devmoods/fate/src/__tests__/source.property.spec.ts`              | keyset pages, forward and back, give the same rows as one `ORDER BY`, also with ties; every query has the scope of its table. Needs Postgres.                                 |
+
+### Type tests
+
+`*.spec-d.ts` files, and `*.test-d.ts` in express-extras. Vitest checks them
+with `tsc` in the normal test run.
+
+- `express-extras/src/__tests__/router.test-d.ts`: route params from the path,
+  and what `use()` takes
+- `postgres/src/__tests__/sql.spec-d.ts`: the columns `spreadInsert()` and
+  `spreadUpdate()` take
+- `sync-engine/src/__tests__/client.spec-d.ts` and `server.spec-d.ts`: entity
+  types, and the context from `authorize`
+- `fate/src/__tests__/source.spec-d.ts`: a table must have a `scope`
+
+### Lint rules
+
+See [`@devmoods/oxc`](../packages/@devmoods/oxc/README.md#our-own-rules):
+
+- `devmoods/sql-raw-literal`: `sql.raw()` only takes string literals
+- `devmoods/no-config-at-import`: no reads of `config` when a module is
+  imported. On for `packages/*/src` in this repo, see `oxlint.config.ts`.
+
+## Run the checks
+
+The property tests, type tests and lint rules run in CI on each push, as part
+of `pnpm run test` and `pnpm run lint`. To run one of them:
+
+```sh
+pnpm --dir packages/@devmoods/express-extras run test --run src/http/__tests__/trie.property.spec.ts
+pnpm --dir packages/@devmoods/postgres run test --run --typecheck.only
+```
+
+The models take some minutes, so CI does not check them on push. Run the
+`check.sh` of the model:
+
+```sh
+specs/jobs/check.sh
+specs/jobs/check.sh typecheck test simulate
+```
+
+It uses Quint from npm, with `npx`. `verify` and `liveness` run TLC, which
+needs Java 17 or newer. For a PR that changes a model, or the code it models,
+run the Specs workflow by hand (`workflow_dispatch`) on the branch too.
+
+## When a check fails
+
+A property test prints the seed and path of the input that failed, and the
+smallest such input it found:
+
+```
+Property failed after 5 tests
+{ seed: -583155418, path: "4:1:0:0", endOnFailure: true }
+Counterexample: [10]
+```
+
+To run that input again, give the object to `fc.assert()`, next to
+`numRuns`. Do not commit it.
+
+A random run of a model (`simulate`) prints the seed:
+
+```
+Use --seed=0xc780e10917165ad8 --backend=rust to reproduce.
+```
+
+Run the `quint run` line from `check.sh` for the model that failed, from the
+folder of the model (`check.sh` does `cd` there first), with that seed,
+`--max-samples=1`, and `--verbosity=3` to see each step. For the Pub/Sub
+model:
+
+```sh
+cd specs/lifecycle
+npx --yes @informalsystems/quint@0.35.0 run pubsub.qnt \
+  --init=simulationInit --invariant=allInvariants --max-steps=40 \
+  --backend=rust --max-samples=1 --verbosity=3 --seed=0xc780e10917165ad8
+```
+
+`verify` prints the steps itself. Add the case to the `*_test.qnt` file of
+the model, so it stays checked.
+
+Then find out where the fault is: in the code, or in the model. The model is
+wrong when it does something the code can not do, or misses something the
+code does.
+
+## Change a model
+
+When you change code that has a model:
+
+1. Change the model the same way: one step in the model is one thing that can
+   happen next in the event loop, or one statement or command on the server.
+2. Add a run to the `*_test.qnt` file for a new case.
+3. Run `check.sh`, and the Specs workflow on the branch.
+4. When the model found a bug, fix it in the code with a test, and add it to
+   "What it found" in the README of the model.
+
+A new model goes in its own folder in `specs/`, with a `check.sh` and a README
+like the others. Add the folder to the `matrix` in
+`.github/workflows/specs.yml`.
+
+## What is not checked
+
+The models leave out how long things take, and a model is only as right as
+its match with the code: nothing checks that the code does what the model
+does. The stream backpressure in `streams.ts`, `createSharedLiveBus()` in
+`@devmoods/fate`, the resources in `resources.ts`, the sync protocol of
+`@devmoods/sync-engine`, and auth have no model. They only have normal tests.

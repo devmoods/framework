@@ -18,6 +18,8 @@ Tips and tricks for coding agents working in this monorepo.
   `channels.ts` in express-extras. CI does not check the models on push: run
   the `check.sh`, and the Specs workflow (`workflow_dispatch`) for a PR that
   changes them
+- `docs/verification.md` lists the models, property tests, type tests and
+  lint rules, and how to rerun a failing seed
 
 Current workspace packages:
 

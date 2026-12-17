@@ -65,3 +65,9 @@ update the list (`pnpm pack` shows what it packs).
 
 Publish it once by hand, tag it, and set up trusted publishing on npmjs.com.
 See "Publish a new package the first time" in the README of devmoods/actions.
+
+## Change code that has a model
+
+`specs/` has models of `postgres.transaction()`, the job backends and the
+Pub/Sub sessions. When you change that code, change the model the same way,
+and run its `check.sh`. See [Verification](docs/verification.md).
