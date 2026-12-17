@@ -84,3 +84,22 @@ jobs:
             pnpm --dir examples/$app run manage migrate up
             pnpm --dir examples/$app run manage seed
           done
+
+  # The model of postgres.transaction(), see specs/postgres-transactions
+  specs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26.x
+
+      # TLC runs on Java
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Check the model
+        run: specs/postgres-transactions/check.sh

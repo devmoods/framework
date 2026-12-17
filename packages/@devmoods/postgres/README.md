@@ -76,7 +76,9 @@ A nested `postgres.transaction()` can not run at the same time as other queries 
 
 A query that starts after the callback of its transaction has returned throws a `TransactionFinishedError`, also in a nested transaction. Await all queries before the callback returns.
 
-**Migration:** queries that started at the same time in a transaction used to throw a `ConcurrentTransactionQueryError`. They now wait for each other. A query that starts outside of a nested transaction while it runs now always throws, also when no query runs in the nested transaction at that moment. Before, it ran inside the savepoint. A query that starts after the callback of a nested transaction has returned now throws a `TransactionFinishedError`. After a query failed because of the connection (such as `query_timeout`), the next queries in the transaction throw a `TransactionAbortedError` and are not sent.
+When the callback returns while a nested transaction in it still runs, because it was not awaited, the transaction (or the savepoint, when it is nested itself) is rolled back, and `postgres.transaction()` throws a `ConcurrentTransactionQueryError`. A commit would save what the nested transaction did so far, also when it fails later. Await every nested `postgres.transaction()`.
+
+**Migration:** queries that started at the same time in a transaction used to throw a `ConcurrentTransactionQueryError`. They now wait for each other. A query that starts outside of a nested transaction while it runs now always throws, also when no query runs in the nested transaction at that moment. Before, it ran inside the savepoint. A query that starts after the callback of a nested transaction has returned now throws a `TransactionFinishedError`. After a query failed because of the connection (such as `query_timeout`), the next queries in the transaction throw a `TransactionAbortedError` and are not sent. A transaction whose callback returns while a nested transaction in it still runs is now rolled back. Before, it was committed (or released) with what the nested transaction had done so far.
 
 ### After the commit
 
@@ -90,8 +92,11 @@ await postgres.transaction(async () => {
 ```
 
 - a hook added in a nested transaction is dropped if that one is rolled back
+- like a query, `onCommit()` throws a `ConcurrentTransactionQueryError` outside of a nested transaction while it runs, and a `TransactionFinishedError` after the callback of its transaction has returned
 - the hooks run in order, after the connection is back in the pool
 - if a hook throws, the others still run, and `postgres.transaction()` throws a `CommitHookError` after the commit. It is an `AggregateError` with the errors of the hooks. The data is saved, so do not retry the transaction for it. `withTransaction()` in express-extras logs it and sends the response
+
+**Migration:** `onCommit()` used to take a hook outside of a nested transaction while it ran. The hook then went to the nested transaction, and was dropped if that one rolled back. It also took a hook after the callback had returned, until `COMMIT` was done. Both now throw. Call `onCommit()` in the callback, and await nested transactions first.
 
 Tests with `isolate.transaction` roll back, so their hooks never run. Use `isolate.db` for tests that need them.
 

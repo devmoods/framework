@@ -894,24 +894,105 @@ test('postgres.transaction rejects queries after a nested transaction is finishe
   await postgres.transaction(async () => {
     const finished = deferred();
     let strayQuery!: Promise<unknown>;
-    let strayTransaction!: Promise<unknown>;
+    let strayHook!: Promise<unknown>;
     await postgres.transaction(async () => {
       strayQuery = finished.promise.then(() => postgres.query('SELECT 1'));
-      // Not awaited, so it ends after the transaction around it
-      strayTransaction = postgres.transaction(async () => {
-        await finished.promise;
-        await postgres.query('SELECT 1');
-      });
+      strayHook = finished.promise.then(() => postgres.onCommit(() => {}));
     });
     finished.resolve();
 
     await expect(strayQuery).rejects.toThrow(TransactionFinishedError);
-    await expect(strayTransaction).rejects.toMatchObject({
+    await expect(strayHook).rejects.toThrow(
+      'The nested transaction is already finished. Call onCommit() before its callback returns.',
+    );
+
+    let strayTransaction!: Promise<unknown>;
+    await expect(
+      postgres.transaction(async () => {
+        // Not awaited, so it ends after the transaction around it
+        strayTransaction = postgres
+          .transaction(async () => {
+            await finished.promise;
+            await postgres.query('SELECT 1');
+          })
+          .catch((error: unknown) => error);
+      }),
+    ).rejects.toThrow(ConcurrentTransactionQueryError);
+    expect(await strayTransaction).toMatchObject({
       originalError: expect.any(TransactionFinishedError),
     });
     expect(postgres.getCurrentTransaction()?.savepoints).toEqual([]);
     expect(await postgres.get('SELECT 1 AS n')).toEqual({ n: 1 });
   });
+});
+
+test('postgres.transaction rolls back when a nested transaction still runs as its callback returns', async () => {
+  await using handle = await createTestPostgres();
+  const { postgres } = handle;
+
+  await postgres.query('CREATE TABLE posts (title text)');
+  const insert = (title: string) =>
+    postgres.query(sql`INSERT INTO posts (title) VALUES (${title})`);
+  const hook = vi.fn();
+
+  // COMMIT would save the first insert of the nested transaction, and run
+  // its hook, also when it fails later.
+  const wrote = deferred();
+  const later = deferred();
+  let stray!: Promise<unknown>;
+  await expect(
+    postgres.transaction(async () => {
+      await insert('Outer');
+      stray = postgres.transaction(async () => {
+        await insert('Nested');
+        await postgres.onCommit(hook);
+        wrote.resolve();
+        await later.promise;
+        await insert('Nested, later');
+      });
+      await wrote.promise;
+    }),
+  ).rejects.toThrow(
+    'A nested postgres.transaction() still ran when the callback around it returned, so it was rolled back. Await every nested postgres.transaction().',
+  );
+  later.resolve();
+  await expect(stray).rejects.toMatchObject({
+    originalError: expect.any(TransactionFinishedError),
+  });
+  expect(hook).not.toHaveBeenCalled();
+  expect(await postgres.all('SELECT title FROM posts')).toEqual([]);
+
+  // The same in a nested transaction: its savepoint is rolled back, not
+  // released with the other one in it.
+  const outerHook = vi.fn();
+  await postgres.transaction(async () => {
+    const wroteDeeper = deferred();
+    const laterDeeper = deferred();
+    let deeper!: Promise<unknown>;
+    await expect(
+      postgres.transaction(async () => {
+        await insert('Nested');
+        deeper = postgres.transaction(async () => {
+          await insert('Deeper');
+          await postgres.onCommit(hook);
+          wroteDeeper.resolve();
+          await laterDeeper.promise;
+        });
+        await wroteDeeper.promise;
+      }),
+    ).rejects.toThrow(ConcurrentTransactionQueryError);
+    laterDeeper.resolve();
+    await expect(deeper).rejects.toBeInstanceOf(TransactionCleanupError);
+    expect(postgres.getCurrentTransaction()?.savepoints).toEqual([]);
+
+    await insert('Outer');
+    await postgres.onCommit(outerHook);
+  });
+  expect(hook).not.toHaveBeenCalled();
+  expect(outerHook).toHaveBeenCalledOnce();
+  expect(await postgres.all('SELECT title FROM posts')).toEqual([
+    { title: 'Outer' },
+  ]);
 });
 
 test('postgres.transaction can run queries after a savepoint failed to start', async () => {
@@ -1246,6 +1327,54 @@ test('postgres.onCommit refuses hooks after the transaction is finished', async 
 
   await expect(strayHook).rejects.toThrow(TransactionFinishedError);
   expect(hook).not.toHaveBeenCalled();
+
+  // Also while COMMIT waits for the last queries
+  let lateHook!: Promise<unknown>;
+  await postgres.transaction(async () => {
+    const slow = postgres.query('SELECT pg_sleep(0.05)');
+    lateHook = slow
+      .then(() => postgres.onCommit(hook))
+      .catch((error: unknown) => error);
+  });
+  expect(await lateHook).toMatchObject({
+    name: 'TransactionFinishedError',
+    message:
+      'The transaction is already finished. Call onCommit() before the transaction callback returns.',
+  });
+  expect(hook).not.toHaveBeenCalled();
+});
+
+test('postgres.onCommit refuses hooks from outside of a nested transaction while it runs', async () => {
+  await using handle = await createTestPostgres();
+  const { postgres } = handle;
+
+  const hook = vi.fn();
+  await postgres.transaction(async () => {
+    const started = deferred();
+    const [outside, nested] = await Promise.allSettled([
+      (async () => {
+        await started.promise;
+        // In the savepoint, the hook would be dropped with it
+        await postgres.onCommit(hook);
+      })(),
+      postgres.transaction(async () => {
+        started.resolve();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        throw new Error('Roll back the nested transaction');
+      }),
+    ]);
+    expect(outside).toMatchObject({
+      reason: expect.objectContaining({
+        name: 'ConcurrentTransactionQueryError',
+        message:
+          'onCommit() was called outside of a nested transaction while it runs. Await the nested postgres.transaction() first.',
+      }),
+    });
+    expect(nested.status).toEqual('rejected');
+
+    await postgres.onCommit(hook);
+  });
+  expect(hook).toHaveBeenCalledOnce();
 });
 
 test('postgres.onCommit belongs to the transaction of its own instance', async () => {
