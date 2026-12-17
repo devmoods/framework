@@ -20,9 +20,9 @@ module transactions {
   // ---------------------------------------------------------------------
 
   /** The top-level transaction and the nested ones, in all. */
-  pure val MAX_FRAMES = 3
+  pure val MAX_FRAMES = 4
   /** Queries, onCommit() calls and nested transactions that user code starts. */
-  pure val MAX_ACTIONS = 4
+  pure val MAX_ACTIONS = 5
   /** Lost connections, client errors and failing internal statements. */
   pure val MAX_FAULTS = 1
 
@@ -385,7 +385,7 @@ module transactions {
 
   var s: State
 
-  action init = initWith(0)
+  action init = s' = initialState(0)
 
   /**
    * For `quint run`: half of the runs have no faults. Faults otherwise come
@@ -393,11 +393,11 @@ module transactions {
    */
   action simulationInit = {
     nondet faults = Set(0, MAX_FAULTS).oneOf()
-    initWith(faults)
+    s' = initialState(faults)
   }
 
   /** `faults` faults are already used up. */
-  action initWith(faults: int): bool = s' = {
+  pure def initialState(faults: int): State = {
     // checkout(), new Transaction() and query('BEGIN')
     queue: [{ kind: "BEGIN", frame: 0, name: 0 }],
     scopes: [0],

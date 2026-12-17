@@ -38,9 +38,10 @@ What it leaves out:
 - The manual savepoint methods, `withConnection()` and advisory locks.
 - More than one connection.
 
-The bounds are at the top of `transactions.qnt`: 3 transactions (so 2 levels
-of nesting, or 2 nested ones next to each other), 4 user calls, and 1 fault
-(a lost connection, a client error, or an internal statement that fails).
+The bounds are at the top of `transactions.qnt`: 4 transactions (so up to 3
+levels of nesting, or nested ones next to each other), 5 user calls, and 1
+fault (a lost connection, a client error, or an internal statement that
+fails). TLC then checks about 1.7 million states, in a few minutes.
 
 ## Properties
 
