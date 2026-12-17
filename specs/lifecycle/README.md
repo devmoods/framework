@@ -37,13 +37,13 @@ channel that is being unsubscribed, so a new `SUBSCRIBE` is sent for it (see
 
 The backends differ here, and the model has both:
 
-|                                      | Postgres                             | Redis                                      |
-| ------------------------------------ | ------------------------------------ | ------------------------------------------ |
-| `subscribe()`                        | one channel at a time                | all channels, then `Promise.all`           |
-| A failed connect                     | no `onError`; `ready` rejects        | `onError`, and `ready` rejects             |
-| It connects after the session closed | the client is ended, `ready` rejects | `ready` resolves, the subscriber is closed |
-| Error events                         | after it connected                   | at once                                    |
-| A query that fails on the client     | closes the session                   | (a connection error)                       |
+|                                      | Postgres                             | Redis                                                                    |
+| ------------------------------------ | ------------------------------------ | ------------------------------------------------------------------------ |
+| `subscribe()`                        | one channel at a time                | all channels, then `Promise.all`                                         |
+| A failed connect                     | no `onError`; `ready` rejects        | `onError`, and `ready` rejects                                           |
+| It connects after the session closed | the client is ended, `ready` rejects | `ready` resolves or rejects; the subscriber is closed, and got `onError` |
+| Error events                         | after it connected                   | at once                                                                  |
+| A query that fails on the client     | closes the session                   | (a connection error)                                                     |
 
 What it leaves out:
 
