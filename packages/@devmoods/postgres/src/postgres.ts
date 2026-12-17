@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
+import * as diagnosticsChannel from 'node:diagnostics_channel';
 import { inspect } from 'node:util';
 
 import { config } from '@devmoods/config';
@@ -44,6 +45,88 @@ export {
   TransactionFinishedError,
   UniqueViolationError,
 } from './errors.js';
+
+/**
+ * Each step of a `postgres.transaction()`, for tests that check runs of the
+ * code against the model in `specs/postgres-transactions`. The events are
+ * only published while the channel has a subscriber.
+ *
+ * @internal The events follow the model, and can change in any version.
+ */
+export const transactionTraceChannel = diagnosticsChannel.channel(
+  'devmoods:postgres:transaction',
+);
+
+/** A query of `postgres.transaction()`. USER is a query from user code. */
+export type TransactionTraceQueryKind =
+  | 'BEGIN'
+  | 'USER'
+  | 'SAVEPOINT'
+  | 'RELEASE'
+  | 'ROLLBACK_TO'
+  | 'COMMIT'
+  | 'ROLLBACK';
+
+/**
+ * How a query ended: `rollback` is a COMMIT that rolled back, `aborted` a
+ * 25P02 error, `error` another Postgres error, `transport` any other error,
+ * and `notSent` a query that was not sent, as the connection is broken.
+ */
+export type TransactionTraceResult =
+  | 'ok'
+  | 'rollback'
+  | 'aborted'
+  | 'error'
+  | 'transport'
+  | 'notSent';
+
+/**
+ * One step of the model. A frame is the top-level transaction (0) or a
+ * nested one (1 and up, in the order they start).
+ */
+export type TransactionTraceStep =
+  | { step: 'begin' }
+  | {
+      step: 'queryDone';
+      kind: TransactionTraceQueryKind;
+      result: TransactionTraceResult;
+    }
+  | {
+      step:
+        | 'userQuery'
+        | 'onCommit'
+        | 'callbackReturns'
+        | 'callbackThrows'
+        | 'continues';
+      frame: number;
+    }
+  | { step: 'nested'; frame: number; child: number }
+  | { step: 'clientError' }
+  | { step: 'end' }
+  /** User code did something that is not in the model, like a manual savepoint. */
+  | { step: 'outOfModel'; reason: string };
+
+/** The state of the transaction just before the step. */
+export interface TransactionTraceState {
+  /** Queries that are queued or run. */
+  queue: number;
+  savepoints: string[];
+  /** The number of hooks in each list of `commitHooks`. */
+  commitHooks: number[];
+  /** The open query scopes. */
+  scopes: number;
+  isBroken: boolean;
+  abortError: boolean;
+  isFinishing: boolean;
+  isReleased: boolean;
+  isCommitted: boolean;
+  isRolledBack: boolean;
+}
+
+export type TransactionTraceEvent = TransactionTraceStep & {
+  transaction: Transaction;
+  state: TransactionTraceState;
+};
 
 export const escapePostgresIdentifier = pg.escapeIdentifier;
 export const escapePostgresLiteral = pg.escapeLiteral;
@@ -271,6 +354,8 @@ export type CommitHook = () => unknown;
  */
 export interface QueryScope {
   isClosed: boolean;
+  /** The transaction it belongs to, for the trace: 0 for the top-level one. */
+  frame: number;
 }
 
 export class Transaction extends Connection {
@@ -292,11 +377,54 @@ export class Transaction extends Connection {
   private queue: Promise<unknown> = Promise.resolve();
   private pendingQueries = 0;
   private scopeStorage = new AsyncLocalStorage<QueryScope>();
-  private rootScope: QueryScope = { isClosed: false };
+  private rootScope: QueryScope = { isClosed: false, frame: 0 };
   /** The open scopes, the innermost last. Only it can run queries. */
   private scopes: QueryScope[] = [this.rootScope];
   private isFinishing = false;
   private allowFinalQuery = false;
+  /** Set by `queryAs()` for the next call of `query()`. */
+  private nextQuery: {
+    kind: TransactionTraceQueryKind;
+    onDone?: () => void;
+  } | null = null;
+  private frameCount = 1;
+
+  /**
+   * Publish a step on `transactionTraceChannel`, with the state before it.
+   *
+   * @internal
+   */
+  trace(
+    step: TransactionTraceStep,
+    state: Partial<TransactionTraceState> = {},
+  ): void {
+    if (!transactionTraceChannel.hasSubscribers) {
+      return;
+    }
+    const event: TransactionTraceEvent = {
+      ...step,
+      transaction: this,
+      state: {
+        queue: this.pendingQueries,
+        savepoints: [...this.savepoints],
+        commitHooks: this.commitHooks.map((hooks) => hooks.length),
+        scopes: this.scopes.length,
+        isBroken: this.isBroken,
+        abortError: this.abortError !== null,
+        isFinishing: this.isFinishing,
+        isReleased: this.isReleased,
+        isCommitted: this.isCommitted,
+        isRolledBack: this.isRolledBack,
+        ...state,
+      },
+    };
+    transactionTraceChannel.publish(event);
+  }
+
+  /** The frame of the code that runs now, for the trace. */
+  private get currentFrame(): number {
+    return (this.scopeStorage.getStore() ?? this.rootScope).frame;
+  }
 
   /**
    * Queries that start while another one runs wait for it, so they run one
@@ -306,15 +434,21 @@ export class Transaction extends Connection {
     text: string | SqlStatement,
     values?: QueryValue[],
   ): Promise<QueryResult<T>> {
+    const { kind, onDone } = this.nextQuery ?? { kind: 'USER' };
+    this.nextQuery = null;
     const isFinalQuery = this.allowFinalQuery;
     this.allowFinalQuery = false;
     if (!isFinalQuery) {
       this.assertCanQuery();
     }
+    // currentFrame reads the AsyncLocalStorage, so only when it is traced
+    if (kind === 'USER' && transactionTraceChannel.hasSubscribers) {
+      this.trace({ step: 'userQuery', frame: this.currentFrame });
+    }
 
     this.pendingQueries++;
     const result = this.queue
-      .then(() => this.runQuery<T>(text, values))
+      .then(() => this.runQuery<T>(text, values, kind, onDone))
       .finally(() => {
         this.pendingQueries--;
       });
@@ -322,11 +456,40 @@ export class Transaction extends Connection {
     return await result;
   }
 
+  /**
+   * A query that `postgres.transaction()` runs itself. `onDone` runs when it
+   * works, before any other code can run.
+   *
+   * @internal
+   */
+  async queryAs(
+    kind: Exclude<TransactionTraceQueryKind, 'USER'>,
+    text: string,
+    onDone?: () => void,
+  ): Promise<QueryResult<any>> {
+    const next = { kind, onDone };
+    this.nextQuery = next;
+    const result = this.query(text);
+    // query() has taken it, unless it is mocked in a test
+    const isTaken = this.nextQuery !== next;
+    this.nextQuery = null;
+    if (isTaken) {
+      return await result;
+    }
+    // A mock did not pass the call on at once: do the bookkeeping after it
+    const value = await result;
+    onDone?.();
+    return value;
+  }
+
   private async runQuery<T extends QueryResultRow>(
     text: string | SqlStatement,
-    values?: QueryValue[],
+    values: QueryValue[] | undefined,
+    kind: TransactionTraceQueryKind,
+    onDone: (() => void) | undefined,
   ): Promise<QueryResult<T>> {
     if (this.isBroken) {
+      this.trace({ step: 'queryDone', kind, result: 'notSent' });
       // The failed statement may still run on the server, so a query sent
       // now would wait behind it, and the transaction is rolled back anyway.
       throw new TransactionAbortedError(
@@ -334,9 +497,33 @@ export class Transaction extends Connection {
         { cause: this.brokenError },
       );
     }
+    // A failed query changes these before the trace can see it
+    const hadAbortError = this.abortError !== null;
     try {
-      return await super.query<T>(text, values);
+      const result = await super.query<T>(text, values);
+      this.trace({
+        step: 'queryDone',
+        kind,
+        result:
+          kind === 'COMMIT' && result.command === 'ROLLBACK'
+            ? 'rollback'
+            : 'ok',
+      });
+      onDone?.();
+      return result;
     } catch (error) {
+      this.trace(
+        {
+          step: 'queryDone',
+          kind,
+          result: !(error instanceof PostgresError)
+            ? 'transport'
+            : error.code === '25P02'
+              ? 'aborted'
+              : 'error',
+        },
+        { isBroken: false, abortError: hadAbortError },
+      );
       // Only a Postgres server error aborts the transaction; 25P02 is the
       // error for a query that was ignored after the abort.
       if (
@@ -394,7 +581,14 @@ export class Transaction extends Connection {
         'A nested postgres.transaction() can not start while other queries in the same transaction run. Await them first.',
       );
     }
-    const scope: QueryScope = { isClosed: false };
+    const scope: QueryScope = { isClosed: false, frame: this.frameCount++ };
+    if (transactionTraceChannel.hasSubscribers) {
+      this.trace({
+        step: 'nested',
+        frame: this.currentFrame,
+        child: scope.frame,
+      });
+    }
     this.scopes.push(scope);
     return scope;
   }
@@ -442,7 +636,7 @@ export class Transaction extends Connection {
       return scope;
     }
     this.closeScope(scope);
-    const cleanupScope: QueryScope = { isClosed: false };
+    const cleanupScope: QueryScope = { isClosed: false, frame: scope.frame };
     this.scopes.push(cleanupScope);
     return cleanupScope;
   }
@@ -457,12 +651,13 @@ export class Transaction extends Connection {
    * Run COMMIT or ROLLBACK once the callback has exited, blocking any stray
    * user queries from racing with transaction finalization.
    */
-  async runFinalQuery(text: string): Promise<QueryResult<any>> {
+  async runFinalQuery(text: 'COMMIT' | 'ROLLBACK'): Promise<QueryResult<any>> {
     this.isFinishing = true;
     await this.waitForIdle();
+    this.trace({ step: 'continues', frame: 0 });
     this.allowFinalQuery = true;
     try {
-      return await this.query(text);
+      return await this.queryAs(text, text);
     } finally {
       this.allowFinalQuery = false;
     }
@@ -476,6 +671,9 @@ export class Transaction extends Connection {
     // Like a query: outside of a nested transaction that runs, the hook
     // would end up in its savepoint, and be dropped with it.
     this.assertCanQuery('onCommit');
+    if (transactionTraceChannel.hasSubscribers) {
+      this.trace({ step: 'onCommit', frame: this.currentFrame });
+    }
     this.commitHooks.at(-1)!.push(hook);
   }
 
@@ -487,11 +685,8 @@ export class Transaction extends Connection {
   }
 
   async createSavepoint(): Promise<string> {
-    const savepointName = `sp_${this.savepoints.length + 1}`;
-    await this.query(`SAVEPOINT ${savepointName}`);
-    this.savepoints.push(savepointName);
-    this.commitHooks.push([]);
-    return savepointName;
+    this.trace({ step: 'outOfModel', reason: 'createSavepoint()' });
+    return await this.runSavepoint();
   }
 
   /**
@@ -499,31 +694,77 @@ export class Transaction extends Connection {
    * like in Postgres, so release it when it is not needed anymore.
    */
   async rollbackToSavepoint(savepointName: string): Promise<void> {
-    await this.query(
-      `ROLLBACK TO SAVEPOINT ${formatSavepointName(savepointName)}`,
-    );
-    this.abortError = null;
-    const index = this.savepoints.indexOf(savepointName);
-    /* v8 ignore next -- @preserve */
-    if (index !== -1) {
-      // Postgres destroys the savepoints created after this one.
-      this.savepoints.splice(index + 1);
-      // The savepoint's hooks are at index + 1, as the transaction has 0.
-      this.commitHooks.splice(index + 1, Infinity, []);
-    }
+    this.trace({ step: 'outOfModel', reason: 'rollbackToSavepoint()' });
+    await this.runRollbackToSavepoint(savepointName);
   }
 
   async releaseSavepoint(savepointName: string): Promise<void> {
-    await this.query(`RELEASE SAVEPOINT ${formatSavepointName(savepointName)}`);
-    const index = this.savepoints.indexOf(savepointName);
-    /* v8 ignore next -- @preserve */
-    if (index !== -1) {
-      // Postgres also destroys the savepoints created after this one.
-      this.savepoints.splice(index);
-      // Their hooks now commit with the savepoint or transaction around them.
-      const hooks = this.commitHooks.splice(index + 1).flat();
-      this.commitHooks[index].push(...hooks);
-    }
+    this.trace({ step: 'outOfModel', reason: 'releaseSavepoint()' });
+    await this.runReleaseSavepoint(savepointName);
+  }
+
+  /**
+   * `createSavepoint()`, for `postgres.transaction()`.
+   *
+   * @internal
+   */
+  async runSavepoint(): Promise<string> {
+    const savepointName = `sp_${this.savepoints.length + 1}`;
+    // The bookkeeping runs in the same tick as the result. Other code that
+    // waits for the query, like `waitForIdle()`, can run before this
+    // function goes on, and must see the savepoint.
+    await this.queryAs('SAVEPOINT', `SAVEPOINT ${savepointName}`, () => {
+      this.savepoints.push(savepointName);
+      this.commitHooks.push([]);
+    });
+    return savepointName;
+  }
+
+  /**
+   * `rollbackToSavepoint()`, for `postgres.transaction()`.
+   *
+   * @internal
+   */
+  async runRollbackToSavepoint(savepointName: string): Promise<void> {
+    await this.queryAs(
+      'ROLLBACK_TO',
+      `ROLLBACK TO SAVEPOINT ${formatSavepointName(savepointName)}`,
+      () => {
+        this.abortError = null;
+        const index = this.savepoints.indexOf(savepointName);
+        /* v8 ignore next -- @preserve */
+        if (index !== -1) {
+          // Postgres destroys the savepoints created after this one.
+          this.savepoints.splice(index + 1);
+          // The savepoint's hooks are at index + 1, as the transaction has 0.
+          this.commitHooks.splice(index + 1, Infinity, []);
+        }
+      },
+    );
+  }
+
+  /**
+   * `releaseSavepoint()`, for `postgres.transaction()`.
+   *
+   * @internal
+   */
+  async runReleaseSavepoint(savepointName: string): Promise<void> {
+    await this.queryAs(
+      'RELEASE',
+      `RELEASE SAVEPOINT ${formatSavepointName(savepointName)}`,
+      () => {
+        const index = this.savepoints.indexOf(savepointName);
+        /* v8 ignore next -- @preserve */
+        if (index !== -1) {
+          // Postgres also destroys the savepoints created after this one.
+          this.savepoints.splice(index);
+          // Their hooks now commit with the savepoint or transaction around
+          // them.
+          const hooks = this.commitHooks.splice(index + 1).flat();
+          this.commitHooks[index].push(...hooks);
+        }
+      },
+    );
   }
 }
 
@@ -715,7 +956,7 @@ export function createPostgres({
       let savepointName: string;
       try {
         savepointName = await txConnection.runInScope(scope, () =>
-          txConnection.createSavepoint(),
+          txConnection.runSavepoint(),
         );
       } catch (error) {
         txConnection.closeScope(scope);
@@ -728,9 +969,15 @@ export function createPostgres({
       try {
         let result: T;
         let isNestedRunning = false;
+        let callbackThrew = true;
         try {
           result = await txConnection.runInScope(scope, callback);
+          callbackThrew = false;
         } finally {
+          txConnection.trace({
+            step: callbackThrew ? 'callbackThrows' : 'callbackReturns',
+            frame: scope.frame,
+          });
           isNestedRunning = txConnection.hasNestedScope(scope);
           // Queries started from now on in the callback are strays.
           cleanupScope = txConnection.replaceScope(scope);
@@ -739,6 +986,7 @@ export function createPostgres({
           throw new ConcurrentTransactionQueryError(NESTED_RUNNING_MESSAGE);
         }
         await txConnection.waitForIdle();
+        txConnection.trace({ step: 'continues', frame: scope.frame });
         if (txConnection.isBroken) {
           throw new TransactionAbortedError(
             'The transaction was rolled back instead of committed, because its connection failed during a query.',
@@ -747,7 +995,7 @@ export function createPostgres({
         }
         isReleasing = true;
         await txConnection.runInScope(cleanupScope, () =>
-          txConnection.releaseSavepoint(savepointName),
+          txConnection.runReleaseSavepoint(savepointName),
         );
         return result;
       } catch (error) {
@@ -766,11 +1014,13 @@ export function createPostgres({
             : error;
         try {
           await txConnection.waitForIdle();
+          txConnection.trace({ step: 'continues', frame: scope.frame });
           await txConnection.runInScope(cleanupScope, async () => {
-            await txConnection.rollbackToSavepoint(savepointName);
+            await txConnection.runRollbackToSavepoint(savepointName);
+            txConnection.trace({ step: 'continues', frame: scope.frame });
             // The savepoint is not used again. Without the release, every
             // failed nested transaction leaves one more open subtransaction.
-            await txConnection.releaseSavepoint(savepointName);
+            await txConnection.runReleaseSavepoint(savepointName);
           });
         } catch (rollbackError) {
           throw createTransactionCleanupError(
@@ -804,19 +1054,38 @@ export function createPostgres({
       txConnection.isRolledBack = true;
       txContext.isRolledBack = true;
     };
+    // checkout() handles the 'error' event. This only adds it to the trace.
+    let hadClientError = false;
+    const traceClientError = () => {
+      if (!hadClientError) {
+        hadClientError = true;
+        txConnection.trace({ step: 'clientError' });
+      }
+    };
+    const isTraced = transactionTraceChannel.hasSubscribers;
+    if (isTraced) {
+      client.on('error', traceClientError);
+    }
     let isBegun = false;
     let isCommitting = false;
     let isFinished = false;
     let destroyClient = false;
     let result: T;
     try {
-      await txConnection.query('BEGIN');
+      txConnection.trace({ step: 'begin' });
+      await txConnection.queryAs('BEGIN', 'BEGIN');
       isBegun = true;
 
-      // Run the callback within the transaction context
-      result = await transactionStorage.run(txContext, async () => {
-        return await callback();
-      });
+      try {
+        // Run the callback within the transaction context
+        result = await transactionStorage.run(txContext, async () => {
+          return await callback();
+        });
+      } catch (error) {
+        txConnection.trace({ step: 'callbackThrows', frame: 0 });
+        throw error;
+      }
+      txConnection.trace({ step: 'callbackReturns', frame: 0 });
 
       if (txConnection.isBroken) {
         // A client-side failure (e.g. query_timeout) may leave the failed
@@ -894,7 +1163,11 @@ export function createPostgres({
       /* c8 ignore next 2*/
     } finally {
       txConnection.isReleased = true;
+      if (isTraced) {
+        client.off('error', traceClientError);
+      }
       release(destroyClient || txConnection.isBroken);
+      txConnection.trace({ step: 'end' });
     }
 
     // After the release, so the hooks do not hold on to the connection.

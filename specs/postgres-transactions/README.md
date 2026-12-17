@@ -8,6 +8,8 @@ hand.
 
 - `transactions.qnt`: the model, and the properties
 - `transactions_test.qnt`: runs through known cases, step by step
+- `traces.qnt` and `check-traces.ts`: check runs of the real code against
+  the model, see [Traces of the code](#traces-of-the-code)
 - `check.sh`: runs the checks
 
 ## What is in the model
@@ -34,12 +36,14 @@ savepoints, and what each transaction wrote.
 What it leaves out:
 
 - The code after a query (like `savepoints.push()` after `SAVEPOINT`) runs in
-  the same step as the query. In Node, other code can run between them, but
-  no other query can finish, and user code can not change the savepoints.
+  the same step as the query. The code does this bookkeeping in the same
+  tick as the result, before other code can run (`onDone` in `queryAs()`).
+  What `postgres.transaction()` does after that, like closing a scope, can
+  wait for other code, but user code is refused until then.
 - The manual savepoint methods, `withConnection()` and advisory locks.
 - More than one connection.
 
-The bounds are at the top of `transactions.qnt`: 4 transactions (so up to 3
+The bounds are in the module `bounded` at the end of `transactions.qnt`: 4 transactions (so up to 3
 levels of nesting, or nested ones next to each other), 5 user calls, and 1
 fault (a lost connection, a client error, or an internal statement that
 fails). TLC then checks about 1.7 million states, in a few minutes.
@@ -86,10 +90,69 @@ time. The steps:
 
 Run one or more of them with `check.sh test simulate`.
 
+## Traces of the code
+
+The model checks a model, not the code. The trace check closes some of that
+gap: it runs the postgres tests, and checks that each
+`postgres.transaction()` in them is a run of the model.
+
+```sh
+specs/postgres-transactions/check.sh traces
+```
+
+CI runs it on each push. It needs Postgres and the packages built, like the
+tests. How it works:
+
+1. `postgres.ts` publishes each step of a transaction on the
+   `devmoods:postgres:transaction` diagnostics channel
+   (`transactionTraceChannel`), with the state of the code before the step.
+   It only does that while the channel has a subscriber.
+2. With `POSTGRES_TRACE_DIR` set, the postgres tests write the steps to NDJSON
+   files there (`src/__tests__/traceCollector.ts`).
+3. `check-traces.ts` turns each transaction into a `run` of the steps in
+   `traces.qnt`, and runs them with `quint test`. Each step must be one the
+   model can take. Before each step, the state of the model must be the state
+   of the code (`agrees()` in `traces.qnt`), and every property must hold.
+   The bounds are higher than for the model checker.
+
+When a transaction does not follow the model, it prints the test, the step,
+the steps before it, and the state of the code and of the model before it.
+Then find out if the code or the model is wrong, like for a failed check of
+the model.
+
+What it can not check:
+
+- When the connection fails, the code does not know if the server ran the
+  query. The trace check takes that it did not.
+- The code closes the query scope of a nested transaction some ticks after
+  its last query, and other code can run first. The model closes it in the
+  same step. So the code may have more open scopes than the model, not
+  fewer. In that time, it only refuses more queries.
+- A test that mocks `query()`, or uses the manual savepoint methods, is not in
+  the model. The code adds an `outOfModel` step for the manual savepoint
+  methods, and such tests call `tx.trace({ step: 'outOfModel', ... })`. The
+  check skips these transactions, and says how many.
+- Only the transactions in the postgres tests are checked, not the ones in
+  the other packages or the examples.
+
+`fixtures/commit-when-broken.ndjson` is the trace of a test when
+`postgres.transaction()` sent `COMMIT` on a broken connection. The check must
+fail on it (`--expect-failure`), so a check that passes everything is found.
+
 When you change the transaction code in `postgres.ts`, change the model the
 same way, and add a run to `transactions_test.qnt` for a new case.
 
 ## What it found
+
+The trace check found this, and it is fixed:
+
+- The bookkeeping after `SAVEPOINT`, `ROLLBACK TO SAVEPOINT` and `RELEASE
+  SAVEPOINT` ran some ticks after the result, and other code of the
+  transaction could run first. When a nested transaction ended while one it
+  did not await created its savepoint, it saw a list of savepoints without
+  the new one. That did no harm there, as `ROLLBACK TO SAVEPOINT` removed it
+  later, but the model took them as one step. The bookkeeping now runs in the
+  same tick as the result.
 
 The model found these in the code, and they are fixed:
 
