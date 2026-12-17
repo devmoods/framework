@@ -403,7 +403,7 @@ export class TrieRouter {
     const variants =
       path === '' || path === '/'
         ? [[]]
-        : expandPathTokens(parsePath(path)).map(compileVariantSegments);
+        : expandPathTokens(parsePath(path), path).map(compileVariantSegments);
 
     const normalizedMount =
       path === '' || path === '/' ? '' : path.replace(/\/+$/, '');
@@ -430,7 +430,7 @@ export class TrieRouter {
       }
     }
     const upperMethod = method.toUpperCase();
-    const variants = expandPathTokens(parsePath(path)).map(
+    const variants = expandPathTokens(parsePath(path), path).map(
       compileVariantSegments,
     );
 

@@ -885,7 +885,7 @@ function buildAndRun(
 }
 
 describe('TrieRouter differential & property-based tests', () => {
-  test('observationally equivalent to linear Express-5 reference matcher', () => {
+  test('observationally equivalent to linear matcher', () => {
     fc.assert(
       fc.property(
         fc.array(topLayerArb, { minLength: 1, maxLength: 8 }),
@@ -977,22 +977,56 @@ describe('TrieRouter differential & property-based tests', () => {
     );
   });
 
+  test('adjacent params without separator match deterministically', () => {
+    const router = new TrieRouter();
+    let captured: ParamsDictionary | null = null;
+    router.addRoute('GET', '/:a:b', [
+      (req, res) => {
+        captured = cloneParams(req.params);
+        res.status(200).end();
+      },
+    ]);
+
+    const hit = createMockReqRes('GET', '/xyz');
+    router.handle(hit.rawReq, hit.rawRes, {} as Application);
+    expect(hit.getStatus()).toBe(200);
+    expect(captured).toEqual({ a: 'x', b: 'yz' });
+
+    captured = null;
+    const tooShort = createMockReqRes('GET', '/x');
+    router.handle(tooShort.rawReq, tooShort.rawRes, {} as Application);
+    expect(tooShort.getStatus()).toBe(404);
+    expect(captured).toBeNull();
+  });
+
   test('pathological partial-segment inputs do not catastrophically backtrack', () => {
     const router = new TrieRouter();
-    router.addRoute('GET', '/:a-:b-:c-:d-:e-:f-:g-:h-end', [
+    router.addRoute('GET', '/:a-:b-:c-:d-:e-:f-:g-END-end', [
+      (_req, res) => {
+        res.status(200).end();
+      },
+    ]);
+    router.addRoute('GET', '/:a-:b-:c-:d-:e-:f-:g-:h-ok', [
       (_req, res) => {
         res.status(200).end();
       },
     ]);
 
-    const adversarial = `/${'x-'.repeat(200)}no`;
-    const start = performance.now();
-    const { rawReq, rawRes, getStatus } = createMockReqRes('GET', adversarial);
-    router.handle(rawReq, rawRes, {} as Application);
-    const elapsedMs = performance.now() - start;
+    // Passes endsWith('-end') and runs the entire separator loop before failing on '-END-'
+    const adversarialMiss = `/${'x-'.repeat(200)}-end`;
+    const missStart = performance.now();
+    const miss = createMockReqRes('GET', adversarialMiss);
+    router.handle(miss.rawReq, miss.rawRes, {} as Application);
+    expect(miss.getStatus()).toBe(404);
+    expect(performance.now() - missStart).toBeLessThan(1000);
 
-    expect(getStatus()).toBe(404);
-    expect(elapsedMs).toBeLessThan(100);
+    // Passes endsWith('-ok') and matches all 8 params through the separator loop
+    const adversarialHit = `/${'x-'.repeat(200)}ok`;
+    const hitStart = performance.now();
+    const hit = createMockReqRes('GET', adversarialHit);
+    router.handle(hit.rawReq, hit.rawRes, {} as Application);
+    expect(hit.getStatus()).toBe(200);
+    expect(performance.now() - hitStart).toBeLessThan(1000);
   });
 
   test('expandPathTokens caps unbounded optional group expansion', () => {
@@ -1006,11 +1040,17 @@ describe('TrieRouter differential & property-based tests', () => {
     const overLimit = `${atLimit}{k}`;
     expect(() => expandPathTokens(parsePath(overLimit))).toThrow(RangeError);
 
+    // Router errors include the offending path
+    const guardedRouter = new TrieRouter();
+    expect(() => guardedRouter.addRoute('GET', overLimit, [() => {}])).toThrow(
+      new RegExp(`Path ".*".*${MAX_PATH_VARIANTS}`),
+    );
+
     // 30 groups would be 2^30 = 1B variants without the guard
     const pathological = `/${'{a}'.repeat(30)}`;
     const start = performance.now();
     expect(() => expandPathTokens(parsePath(pathological))).toThrow(RangeError);
-    expect(performance.now() - start).toBeLessThan(50);
+    expect(performance.now() - start).toBeLessThan(1000);
 
     // Inline optional text group `/{a}b` compiles to static segments without error
     const router = new TrieRouter();

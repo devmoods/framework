@@ -388,12 +388,13 @@ describe('@devmoods/fate universal scope enforcement', () => {
 
       // Wrap every table's scope with a unique marker comment identifying that table
       const baseTables = tables();
-      const scopeMarkerBySqlTable: Record<string, string> = {
+      const scopeMarkerBySqlTable: Record<string, string | null> = {
         '"users"': '/*SCOPE:users*/',
         '"projects"': '/*SCOPE:projects*/',
         '"project_members"': '/*SCOPE:members*/',
         '"tasks"': '/*SCOPE:tasks*/',
         '"app"."comments"': '/*SCOPE:comments*/',
+        '"labels"': null,
       };
 
       const instrumentedTables = Object.fromEntries(
@@ -414,18 +415,20 @@ describe('@devmoods/fate universal scope enforcement', () => {
         }),
       );
 
+      const queryMethods = new Set(['all', 'first', 'get', 'query']);
       const recordedQueries: string[] = [];
       const spyPostgres = new Proxy(postgres, {
         get(target, prop, receiver) {
-          if (prop === 'all' || prop === 'first') {
+          if (typeof prop === 'string' && queryMethods.has(prop)) {
             return (statement: SqlStatement | string, ...rest: unknown[]) => {
               const text =
                 typeof statement === 'string' ? statement : statement.text;
               recordedQueries.push(text);
-              return (target[prop] as (...args: unknown[]) => unknown)(
-                statement,
-                ...rest,
-              );
+              return (
+                target[prop as 'all' | 'first' | 'get' | 'query'] as (
+                  ...args: unknown[]
+                ) => unknown
+              )(statement, ...rest);
             };
           }
           return Reflect.get(target, prop, receiver);
@@ -446,8 +449,9 @@ describe('@devmoods/fate universal scope enforcement', () => {
           const match = /FROM\s+((?:"[^"]+"\.)?"[^"]+")\s+t\b/.exec(query);
           expect(match).not.toBeNull();
           const sqlTable = match![1];
+          expect(Object.hasOwn(scopeMarkerBySqlTable, sqlTable)).toBe(true);
           const expectedMarker = scopeMarkerBySqlTable[sqlTable];
-          if (expectedMarker) {
+          if (expectedMarker !== null) {
             expect(query).toContain(expectedMarker);
           }
         }
