@@ -33,6 +33,7 @@ test('exports', () => {
     'TransactionCleanupError',
     'TransactionFinishedError',
     'transactionStorage',
+    'transactionTraceChannel',
     'UniqueViolationError',
   ]);
 });

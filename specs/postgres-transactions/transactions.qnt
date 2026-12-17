@@ -17,14 +17,15 @@
 module transactions {
   // ---------------------------------------------------------------------
   // Bounds. Every run ends, so the model checker can check all of them.
+  // The module `bounded` at the end of this file sets them.
   // ---------------------------------------------------------------------
 
   /** The top-level transaction and the nested ones, in all. */
-  pure val MAX_FRAMES = 4
+  const MAX_FRAMES: int
   /** Queries, onCommit() calls and nested transactions that user code starts. */
-  pure val MAX_ACTIONS = 5
+  const MAX_ACTIONS: int
   /** Lost connections, client errors and failing internal statements. */
-  pure val MAX_FAULTS = 1
+  const MAX_FAULTS: int
 
   // ---------------------------------------------------------------------
   // Types
@@ -706,4 +707,12 @@ module transactions {
     abortErrorTracksServer,
     dataAtomicity,
   }
+}
+
+/**
+ * The model with the bounds that check.sh checks. The trace check in
+ * traces.qnt uses higher ones, as a test can do more.
+ */
+module bounded {
+  import transactions(MAX_FRAMES = 4, MAX_ACTIONS = 5, MAX_FAULTS = 1).*
 }
