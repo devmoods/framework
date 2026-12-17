@@ -195,7 +195,7 @@ describe('@devmoods/fate keyset pagination properties', () => {
       );
 
       await fc.assert(
-        fc.asyncProperty(
+        fc.property(
           fc.array(taskRowArb, { minLength: 0, maxLength: 14 }),
           sortOrderArb,
           fc.integer({ min: 1, max: 5 }),
@@ -284,7 +284,7 @@ describe('@devmoods/fate keyset pagination properties', () => {
       );
 
       await fc.assert(
-        fc.asyncProperty(
+        fc.property(
           fc.array(taskRowArb, { minLength: 0, maxLength: 12 }),
           sortOrderArb,
           fc.integer({ min: 1, max: 4 }),
@@ -522,7 +522,7 @@ describe('@devmoods/fate universal scope enforcement', () => {
       );
 
       await fc.assert(
-        fc.asyncProperty(actionArb, async (action) => {
+        fc.property(actionArb, async (action) => {
           recordedQueries.length = 0;
 
           if (action.kind === 'byIdProject') {

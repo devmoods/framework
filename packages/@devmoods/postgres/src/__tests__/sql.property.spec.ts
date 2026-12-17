@@ -306,8 +306,8 @@ const sqlTreeArb: fc.Arbitrary<TreeResult> = fc.letrec<{
 }).node;
 
 describe('SqlStatement property-based tests', () => {
-  test('non-interference: non-RawSql values appear exclusively in .values and placeholders match 1-to-1', () => {
-    fc.assert(
+  test('non-interference: non-RawSql values appear exclusively in .values and placeholders match 1-to-1', async () => {
+    await fc.assert(
       fc.property(sqlTreeArb, ({ statement, expectedValues, sentinels }) => {
         // Every interpolated non-RawSql value appears in .values in order
         expect(statement.values).toEqual(expectedValues);
@@ -329,7 +329,7 @@ describe('SqlStatement property-based tests', () => {
     );
   });
 
-  test('cached .text and .values after append() mutations always equal freshly computed results', () => {
+  test('cached .text and .values after append() mutations always equal freshly computed results', async () => {
     const appendOpArb = fc.oneof(
       fc
         .tuple(
@@ -347,7 +347,7 @@ describe('SqlStatement property-based tests', () => {
       })),
     );
 
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.array(appendOpArb, { minLength: 1, maxLength: 18 }),
         (ops) => {
@@ -388,8 +388,8 @@ describe('SqlStatement property-based tests', () => {
     );
   });
 
-  test('joinStatements() never mutates any input SqlStatement', () => {
-    fc.assert(
+  test('joinStatements() never mutates any input SqlStatement', async () => {
+    await fc.assert(
       fc.property(
         fc.array(sqlTreeArb, { minLength: 0, maxLength: 6 }),
         fc.constantFrom(', ', ' AND ', ' OR ', '; '),
@@ -421,8 +421,8 @@ describe('SqlStatement property-based tests', () => {
     );
   });
 
-  test('sql.identifier() and sql.literal() never add parameter values', () => {
-    fc.assert(
+  test('sql.identifier() and sql.literal() never add parameter values', async () => {
+    await fc.assert(
       fc.property(
         adversarialStringArb,
         fc.option(adversarialStringArb, { nil: null }),
