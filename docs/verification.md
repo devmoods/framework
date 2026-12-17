@@ -101,9 +101,20 @@ A random run of a model (`simulate`) prints the seed:
 Use --seed=0xc780e10917165ad8 --backend=rust to reproduce.
 ```
 
-Run the `quint run` line from `check.sh` for the model that failed, with
-that seed, `--max-samples=1`, and `--verbosity=3` to see each step. `verify` prints the steps itself. Add the
-case to the `*_test.qnt` file of the model, so it stays checked.
+Run the `quint run` line from `check.sh` for the model that failed, from the
+folder of the model (`check.sh` does `cd` there first), with that seed,
+`--max-samples=1`, and `--verbosity=3` to see each step. For the Pub/Sub
+model:
+
+```sh
+cd specs/lifecycle
+npx --yes @informalsystems/quint@0.35.0 run pubsub.qnt \
+  --init=simulationInit --invariant=allInvariants --max-steps=40 \
+  --backend=rust --max-samples=1 --verbosity=3 --seed=0xc780e10917165ad8
+```
+
+`verify` prints the steps itself. Add the case to the `*_test.qnt` file of
+the model, so it stays checked.
 
 Then find out where the fault is: in the code, or in the model. The model is
 wrong when it does something the code can not do, or misses something the
