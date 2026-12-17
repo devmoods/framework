@@ -122,8 +122,11 @@ const maxErrorLength = 10_000;
 export function jobErrorText(error: unknown) {
   let text: string;
   try {
+    // `stack` can be set to anything, like a number.
     text =
-      error instanceof Error ? (error.stack ?? String(error)) : String(error);
+      error instanceof Error && typeof error.stack === 'string'
+        ? error.stack
+        : String(error);
   } catch {
     // A value that String() can not make text of, like Object.create(null).
     // The run must still end as failed.

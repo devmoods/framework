@@ -315,18 +315,23 @@ test('an unknown Postgres job fails at once, also for what is not an Error', asy
     // String() throws for it
     throw Object.create(null);
   });
+  const oddStack = jobs.job({ retry: 0 }, async function oddStack() {
+    throw Object.assign(new Error('odd stack'), { stack: 42 });
+  });
   await unknown.delay();
   await throwsText.delay();
   await noStack.delay();
   await noText.delay();
+  await oddStack.delay();
   await startWorker(backend, {
     queues: [queue],
-    jobs: [throwsText, noStack, noText],
+    jobs: [throwsText, noStack, noText, oddStack],
   });
 
   await vi.waitFor(async () => {
     const all = await rows(queue);
     expect(all.map((row) => row.failed_at !== null)).toEqual([
+      true,
       true,
       true,
       true,
@@ -338,6 +343,7 @@ test('an unknown Postgres job fails at once, also for what is not an Error', asy
     'just text',
     'Error: no stack',
     '[object Object]',
+    'Error: odd stack',
   ]);
 });
 

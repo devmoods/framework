@@ -626,11 +626,20 @@ export class RedisJobBackend implements JobBackend {
       });
 
     const run = (claimed: { job: RedisJob; raw: string; lockId: string }) => {
-      const job = processJob(claimed).finally(() => {
-        inFlight.delete(job);
-        // A failed job is scheduled again, maybe before the next wakeup.
-        onJobsChanged();
-      });
+      const job = processJob(claimed)
+        // processJob() handles the errors of the job and of Redis. This is in
+        // case it has a bug: a rejection here would stop the process.
+        .catch((error: unknown) => {
+          logger.error(error as Error, 'redis job worker error', {
+            jobName: claimed.job.jobName,
+            jobId: claimed.job.jid,
+          });
+        })
+        .finally(() => {
+          inFlight.delete(job);
+          // A failed job is scheduled again, maybe before the next wakeup.
+          onJobsChanged();
+        });
       inFlight.add(job);
     };
 
@@ -691,7 +700,8 @@ export class RedisJobBackend implements JobBackend {
         const finished = await finish(raw, job, lockId);
         if (finished === false) {
           warnReservationLost();
-        } else {
+        } else if (finished) {
+          // Like PostgresJobBackend: only when Redis confirmed it.
           logger.info('job succeeded', {
             ...log,
             duration: timer.getDuration(),

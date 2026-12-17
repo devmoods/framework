@@ -165,4 +165,5 @@ Writing and checking the models found these in the code. They are fixed:
 - Postgres and Redis: a job that threw a value `String()` can not make text of,
   like `Object.create(null)`, never ended as failed: `jobErrorText()` threw.
   The model says a run that throws always ends, which made us look. Now it
-  fails with `[object Object]`.
+  fails with `[object Object]`. The same for an `Error` whose `stack` is not
+  text; with Redis, that one could stop the process.

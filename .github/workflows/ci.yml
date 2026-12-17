@@ -88,6 +88,8 @@ jobs:
   # The Quint models in specs/: postgres.transaction() and the job backends
   specs:
     runs-on: ubuntu-latest
+    # The jobs model takes about 10 minutes
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -104,6 +106,15 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+
+      # Quint, and the Apalache and Rust tools it downloads the first time
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.npm/_npx
+            ~/.quint
+          key: quint-${{ hashFiles('specs/*/check.sh') }}
+          restore-keys: quint-
 
       - name: Check the model
         run: specs/${{ matrix.spec }}/check.sh

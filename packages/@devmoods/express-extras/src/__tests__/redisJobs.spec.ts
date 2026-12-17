@@ -521,6 +521,7 @@ describe('when Redis does not answer', () => {
 test('a done Redis job whose finish fails is not failed', async () => {
   const distribution = vi.spyOn(metrics, 'distribution');
   const logError = vi.spyOn(getLogger('redis-jobs'), 'error');
+  const logInfo = vi.spyOn(getLogger('redis-jobs'), 'info');
   const jobs = createJobs({ queues: ['finish-error'], backend });
   const evalSpy = vi.spyOn(redis, 'evalSha');
   const task = jobs.job({ retry: 0 }, async function task() {
@@ -551,30 +552,74 @@ test('a done Redis job whose finish fails is not failed', async () => {
         .filter(([metric]) => metric === 'job_duration_seconds')
         .map(([, , attributes]) => attributes?.outcome),
     ).toEqual(['succeeded']);
+    // Redis did not confirm it, so it is not logged as done.
+    expect(logInfo).not.toHaveBeenCalledWith(
+      'job succeeded',
+      expect.anything(),
+    );
   } finally {
     await worker.stop();
   }
 });
 
-test('a Redis job that throws what String() can not make text of fails', async () => {
-  const queue = `no-text-${randomUUID()}`;
-  const jobs = createJobs({ queues: [queue], backend });
-  const noText = jobs.job({ retry: 0 }, async function noText() {
-    // String() throws for it
-    throw Object.create(null);
+test.each([
+  // String() throws for it
+  { name: 'no text', thrown: Object.create(null), text: '[object Object]' },
+  {
+    name: 'a stack that is not text',
+    thrown: Object.assign(new Error('odd stack'), { stack: 42 }),
+    text: 'Error: odd stack',
+  },
+])(
+  'a Redis job that throws a value with $name fails',
+  async ({ thrown, text }) => {
+    const queue = `odd-error-${randomUUID()}`;
+    const jobs = createJobs({ queues: [queue], backend });
+    const odd = jobs.job({ retry: 0 }, async function odd() {
+      throw thrown;
+    });
+    await odd.delay();
+    const worker = createJobWorker({ backend, queues: [queue], jobs: [odd] });
+    try {
+      await worker.start();
+      await vi.waitFor(async () =>
+        expect(await redis.zCard(`${prefix}${queue}:failed`)).toBe(1),
+      );
+    } finally {
+      await worker.stop();
+    }
+    const [failed] = await backend.listFailedJobs({ queue });
+    expect(failed?.lastError).toBe(text);
+  },
+);
+
+test('a bug in the Redis worker is logged, and does not stop the process', async () => {
+  const queue = `worker-bug-${randomUUID()}`;
+  const logger = getLogger('redis-jobs');
+  const logError = vi.spyOn(logger, 'error');
+  // A bug where the worker handles a failed run
+  logError.mockImplementationOnce(() => {
+    throw new Error('bug');
   });
-  await noText.delay();
-  const worker = createJobWorker({ backend, queues: [queue], jobs: [noText] });
+  const jobs = createJobs({ queues: [queue], backend });
+  const fails = jobs.job({ retry: 0 }, async function fails() {
+    throw new Error('job error');
+  });
+  await fails.delay();
+  const worker = createJobWorker({ backend, queues: [queue], jobs: [fails] });
   try {
     await worker.start();
-    await vi.waitFor(async () =>
-      expect(await redis.zCard(`${prefix}${queue}:failed`)).toBe(1),
+    await vi.waitFor(() =>
+      expect(logError).toHaveBeenCalledWith(
+        expect.objectContaining({ message: 'bug' }),
+        'redis job worker error',
+        { jobName: 'fails', jobId: expect.any(String) },
+      ),
     );
   } finally {
     await worker.stop();
   }
-  const [failed] = await backend.listFailedJobs({ queue });
-  expect(failed?.lastError).toBe('[object Object]');
+  expect(logError.mock.calls[0]?.[1]).toBe('job failed');
 });
 
 test('Redis worker finishes and retries cleanly when handler mutates args', async () => {
@@ -1072,8 +1117,14 @@ describe('an idle Redis worker', () => {
         'redis job wakeup connection error',
       );
 
-      // Subscribed again after the reconnect.
-      expect((await redis.pubSubNumSub(channel))[channel]).toBe(1);
+      // Subscribed again after the reconnect, and it does not poll any more.
+      await vi.waitFor(async () =>
+        expect((await redis.pubSubNumSub(channel))[channel]).toBe(1),
+      );
+      await sleep(200);
+      const claims = evalSpy.mock.calls.length;
+      await sleep(500);
+      expect(evalSpy.mock.calls.length).toBe(claims);
       await task.delay();
       await vi.waitFor(() => expect(worked).toHaveBeenCalledTimes(2), {
         timeout: 1000,

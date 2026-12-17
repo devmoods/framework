@@ -171,8 +171,8 @@ An idle Redis worker does not poll. `enqueue()` publishes a wakeup on
 (`redis.duplicate()`). Between wakeups it waits for the next scheduled job or
 lease, but at most `idleMs` (default 5 seconds), so jobs added without a wakeup
 are still found. While the wakeup connection is down, the worker polls every
-100 ms, from the moment it gets the error. If it cannot subscribe, it tries again after `idleMs`, then twice as
-long each time, up to 1 minute.
+100 ms, from the moment it gets the error. If it cannot subscribe, it tries
+again after `idleMs`, then twice as long each time, up to 1 minute.
 
 Set `concurrency` to run more jobs at the same time in one worker, for example
 jobs that wait on email or HTTP. Jobs can then end in another order than they
@@ -186,7 +186,9 @@ const backend = new RedisJobBackend(redis, { concurrency: 5 });
 up on each command after `stopTimeoutMs` (default 5 seconds). A job that was
 taken or done at that time can run again when its lease ends. When the command
 that ends a job fails or times out, the worker logs it, and the job runs again
-when its lease ends. A job that was done is not counted as failed.
+when its lease ends. A job that was done is not counted as failed. When that
+command fails every time, like on a Redis replica that is read-only, the job
+runs again after each lease and never ends as failed: look for the log.
 
 `redis.close()` also waits for Redis to answer, without a limit. Use
 `closeRedis(redis)` after `worker.stop()`. It destroys the client when Redis
