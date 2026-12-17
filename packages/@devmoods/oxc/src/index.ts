@@ -3,8 +3,6 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig as defineOxfmtConfig } from 'oxfmt';
 import { defineConfig as defineOxlintConfig } from 'oxlint';
 
-export { plugin, type Rule } from './plugin.js';
-
 export const oxfmtConfig = defineOxfmtConfig({
   singleQuote: true,
   printWidth: 80,

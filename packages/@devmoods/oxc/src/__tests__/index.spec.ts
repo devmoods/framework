@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 
-import { oxlintConfig, plugin } from '../index.js';
+import { oxlintConfig } from '../index.js';
+import { plugin } from '../plugin.js';
 
 test('the lint config loads the devmoods plugin from next to it', () => {
   expect(oxlintConfig.jsPlugins).toContainEqual({
