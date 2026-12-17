@@ -8,6 +8,19 @@ first. For `@devmoods/postgres`, see
 
 Not released yet.
 
+### `RedisJobBackend` fences job leases per claim
+
+`RedisJobBackend` now gives each claimed job its own lock ID in a
+`<prefix><queue>:locks` hash, and checks it on heartbeat renewals and when a
+job finishes. A stalled worker whose reservation was taken back by another
+worker no longer extends, completes, retries or fails the job, or frees its
+`key`; it logs `job lost its reservation, it can run twice` instead, matching
+`PostgresJobBackend`.
+
+- During a rolling deploy, workers still on the old version are not fenced.
+- A rollback can leave stale fields in `<prefix><queue>:locks`. They are
+  harmless and are cleaned up when the same payload is claimed again.
+
 ### Config is not read at import
 
 Importing `@devmoods/express-extras` (and `vite/ssr`) no longer reads

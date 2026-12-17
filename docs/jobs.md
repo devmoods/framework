@@ -156,9 +156,11 @@ updates and deletes give autovacuum a lot of work. Use Redis for such queues.
 ## Redis
 
 The Redis worker runs one job at a time by default, retries failures with
-exponential backoff, and takes back jobs when the lease of a worker ends. Jobs
-that used up their retries stay in the `failed` sorted set of the queue, with
-the last error in `lastError` (see [Failed jobs](#failed-jobs)).
+exponential backoff, and takes back jobs when the lease of a worker ends. Each
+claim gets its own lock ID in `<prefix><queue>:locks`, so a stalled worker
+cannot extend or finish a reservation that another worker took back. Jobs that
+used up their retries stay in the `failed` sorted set of the queue, with the
+last error in `lastError` (see [Failed jobs](#failed-jobs)).
 
 Options: `keyPrefix`, `leaseMs`, `stopTimeoutMs`, `concurrency` and `idleMs`.
 The default prefix is `REDIS_KEY_PREFIX` followed by `jobs:`.

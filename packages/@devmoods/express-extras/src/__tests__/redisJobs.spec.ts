@@ -1695,12 +1695,29 @@ describe('Redis lease fencing', () => {
       queues: [queue],
       jobs: [task],
     });
+    const releaseRenew = Promise.withResolvers<void>();
+    let evalSpy: ReturnType<typeof vi.spyOn> | undefined;
     try {
       await workerA.start();
       await startedA.promise;
 
       // Expire worker A's reservation so worker B reclaims the same payload.
+      // Hold A's heartbeat renewals until B has claimed the job, so A cannot
+      // extend the lease in the window between zAdd and B's first claim.
       const [payload] = await redis.zRange(processingKey, 0, -1);
+      const lockIdA = await redis.hGet(locksKey, payload);
+      expect(lockIdA).toBeTruthy();
+      const originalEvalSha = redis.evalSha.bind(redis);
+      evalSpy = vi.spyOn(redis, 'evalSha').mockImplementation(((
+        sha,
+        options,
+      ) => {
+        if (options?.keys?.length === 2 && options.arguments?.[2] === lockIdA) {
+          return releaseRenew.promise.then(() => originalEvalSha(sha, options));
+        }
+        return originalEvalSha(sha, options);
+      }) as typeof redis.evalSha);
+
       await redis.zAdd(processingKey, {
         score: Date.now() - 1,
         value: payload,
@@ -1711,6 +1728,10 @@ describe('Redis lease fencing', () => {
 
       const scoreB = await redis.zScore(processingKey, payload);
       expect(scoreB).toBeGreaterThan(Date.now() + 2000);
+
+      // Release A's heartbeats now that B owns the reservation.
+      evalSpy.mockRestore();
+      releaseRenew.resolve();
 
       // Worker A's heartbeat notices it lost the reservation and leaves B's lease alone.
       await vi.waitFor(() =>
@@ -1747,6 +1768,8 @@ describe('Redis lease fencing', () => {
       // Warning was logged once (heartbeat already cleared itself).
       expect(logWarn).toHaveBeenCalledTimes(1);
     } finally {
+      evalSpy?.mockRestore();
+      releaseRenew.resolve();
       releaseA.resolve();
       releaseB.resolve();
       await Promise.all([workerA.stop(), workerB.stop()]);
