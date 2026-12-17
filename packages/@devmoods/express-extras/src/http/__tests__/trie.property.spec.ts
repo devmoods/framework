@@ -1001,29 +1001,37 @@ describe('TrieRouter differential & property-based tests', () => {
 
   test('pathological partial-segment inputs do not catastrophically backtrack', () => {
     const router = new TrieRouter();
-    router.addRoute('GET', '/:a-:b-:c-:d-:e-:f-:g-END-end', [
-      (_req, res) => {
-        res.status(200).end();
-      },
-    ]);
-    router.addRoute('GET', '/:a-:b-:c-:d-:e-:f-:g-:h-ok', [
+    router.addRoute('GET', '/:a-:b-:c-:d-:e-:f-:g-:h-end', [
       (_req, res) => {
         res.status(200).end();
       },
     ]);
 
-    // Passes endsWith('-end') and runs the entire separator loop before failing on '-END-'
-    const adversarialMiss = `/${'x-'.repeat(200)}-end`;
-    const missStart = performance.now();
-    const miss = createMockReqRes('GET', adversarialMiss);
-    router.handle(miss.rawReq, miss.rawRes, {} as Application);
-    expect(miss.getStatus()).toBe(404);
-    expect(performance.now() - missStart).toBeLessThan(1000);
+    // Guards against regressing to a backtracking (.+?) regex (exponential on mismatch)
+    const regexBacktrackInput = `/${'x-'.repeat(200)}no`;
+    const backtrackStart = performance.now();
+    const backtrackMiss = createMockReqRes('GET', regexBacktrackInput);
+    router.handle(
+      backtrackMiss.rawReq,
+      backtrackMiss.rawRes,
+      {} as Application,
+    );
+    expect(backtrackMiss.getStatus()).toBe(404);
+    expect(performance.now() - backtrackStart).toBeLessThan(1000);
 
-    // Passes endsWith('-ok') and matches all 8 params through the separator loop
-    const adversarialHit = `/${'x-'.repeat(200)}ok`;
+    // Passes endsWith('-end') with only 5 of 7 inner separators, so the separator
+    // loop scans the long run and fails inside the loop (idx + sep.length >= end)
+    const loopMissInput = `/${'x-'.repeat(5)}${'x'.repeat(5000)}-end`;
+    const loopMissStart = performance.now();
+    const loopMiss = createMockReqRes('GET', loopMissInput);
+    router.handle(loopMiss.rawReq, loopMiss.rawRes, {} as Application);
+    expect(loopMiss.getStatus()).toBe(404);
+    expect(performance.now() - loopMissStart).toBeLessThan(1000);
+
+    // Passes endsWith('-end') and matches all 8 params through the separator loop
+    const hitInput = `/${'x-'.repeat(200)}end`;
     const hitStart = performance.now();
-    const hit = createMockReqRes('GET', adversarialHit);
+    const hit = createMockReqRes('GET', hitInput);
     router.handle(hit.rawReq, hit.rawRes, {} as Application);
     expect(hit.getStatus()).toBe(200);
     expect(performance.now() - hitStart).toBeLessThan(1000);
