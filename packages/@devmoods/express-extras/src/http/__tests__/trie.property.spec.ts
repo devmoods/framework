@@ -885,8 +885,8 @@ function buildAndRun(
 }
 
 describe('TrieRouter differential & property-based tests', () => {
-  test('observationally equivalent to linear matcher', async () => {
-    await fc.assert(
+  test('observationally equivalent to linear matcher', () => {
+    fc.assert(
       fc.property(
         fc.array(topLayerArb, { minLength: 1, maxLength: 8 }),
         reqMethodArb,
@@ -915,11 +915,11 @@ describe('TrieRouter differential & property-based tests', () => {
     );
   });
 
-  test('partial-segment patterns match lazy regex semantics without backtracking', async () => {
+  test('partial-segment patterns match lazy regex semantics without backtracking', () => {
     const literalArb = fc.stringMatching(/^[a-z.-]{0,3}$/);
     const segmentArb = fc.stringMatching(/^[a-z0-9.-]{0,20}$/);
 
-    await fc.assert(
+    fc.assert(
       fc.property(
         fc.array(literalArb, { minLength: 2, maxLength: 5 }),
         segmentArb,

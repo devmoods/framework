@@ -26,4 +26,3 @@ update:
 
 minimumReleaseAgeExclude:
   - '@devmoods/*'
-  - fast-check@5.0.1
