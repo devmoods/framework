@@ -557,6 +557,26 @@ test('Redis backend keeps the wire channel prefix and shares SUBSCRIBE between s
   logError.mockRestore();
 });
 
+test('a Redis listener can close another subscriber of the same channel', async () => {
+  const { backend, connections } = createFakeRedis();
+  const first = await backend.createSubscriber();
+  const second = await backend.createSubscriber();
+  const third = await backend.createSubscriber();
+  const secondListener = vi.fn();
+  const thirdListener = vi.fn();
+  await first.subscribe(['shared'], () => second.close());
+  await second.subscribe(['shared'], secondListener);
+  await third.subscribe(['shared'], thirdListener);
+  const [connection] = connections;
+
+  deliver(connection, `${config.REDIS_KEY_PREFIX}events:shared`, 'once');
+  expect(secondListener).not.toHaveBeenCalled();
+  expect(thirdListener).toHaveBeenCalledExactlyOnceWith('once');
+  first.close();
+  third.close();
+  expect(connection.close).toHaveBeenCalledOnce();
+});
+
 test('Redis subscriber handles closing during and after subscribe', async () => {
   const { backend, connections } = createFakeRedis();
   const subscriber = await backend.createSubscriber();

@@ -144,6 +144,20 @@ interface SharedSubscriber {
 
 const subscriberClosedError = () => new Error('Subscriber is closed');
 
+/** Gives a message to the subscribers of a wire channel. */
+function deliver(
+  channels: Map<string, Set<SharedSubscriber>>,
+  channel: string,
+  message: string,
+) {
+  for (const subscriber of [...(channels.get(channel) ?? [])]) {
+    // A listener before it may have closed it, which clears its subscriptions.
+    for (const listener of [...(subscriber.subscriptions.get(channel) ?? [])]) {
+      listener(message);
+    }
+  }
+}
+
 /** One Redis connection in subscriber mode, shared by all open subscribers of a backend. */
 class RedisSubscribeSession {
   readonly ready: Promise<void>;
@@ -172,11 +186,7 @@ class RedisSubscribeSession {
   }
 
   private onMessage = (message: string, channel: string) => {
-    for (const subscriber of [...(this.channels.get(channel) ?? [])]) {
-      for (const listener of [...subscriber.subscriptions.get(channel)!]) {
-        listener(message);
-      }
-    }
+    deliver(this.channels, channel, message);
   };
 
   /**
@@ -418,15 +428,7 @@ class PostgresListenSession {
     channel: string;
     payload?: string;
   }) => {
-    for (const subscriber of [
-      ...(this.channels.get(notification.channel) ?? []),
-    ]) {
-      for (const listener of [
-        ...subscriber.subscriptions.get(notification.channel)!,
-      ]) {
-        listener(notification.payload ?? '');
-      }
-    }
+    deliver(this.channels, notification.channel, notification.payload ?? '');
   };
 
   private onError = (error: Error) => {
