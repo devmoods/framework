@@ -3,8 +3,8 @@
 [Quint](https://quint-lang.org) models of `PostgresJobBackend` and
 `RedisJobBackend` in `packages/@devmoods/express-extras/src/postgres-jobs.ts`
 and `redis-jobs.ts`: what is stored, the workers and their loop, leases and
-heartbeats, keys, retries, and the wakeups over `LISTEN` and `SUBSCRIBE`. CI
-checks them in the `specs` job.
+heartbeats, keys, retries, and the wakeups over `LISTEN` and `SUBSCRIBE`. The
+Specs workflow checks them; run it by hand.
 
 - `common.qnt`: the bounds, the worker, and what the two loops share
 - `postgres_jobs.qnt`: the Postgres backend, and its properties

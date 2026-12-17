@@ -84,37 +84,3 @@ jobs:
             pnpm --dir examples/$app run manage migrate up
             pnpm --dir examples/$app run manage seed
           done
-
-  # The Quint models in specs/: postgres.transaction() and the job backends
-  specs:
-    runs-on: ubuntu-latest
-    # The jobs model takes about 10 minutes
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        spec: [postgres-transactions, jobs]
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 26.x
-
-      # TLC runs on Java
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: 21
-
-      # Quint, and the Apalache and Rust tools it downloads the first time
-      - uses: actions/cache@v6
-        with:
-          path: |
-            ~/.npm/_npx
-            ~/.quint
-          key: quint-${{ hashFiles('specs/*/check.sh') }}
-          restore-keys: quint-
-
-      - name: Check the model
-        run: specs/${{ matrix.spec }}/check.sh
