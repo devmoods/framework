@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import { config } from '@devmoods/config';
 import { startTimer } from '@devmoods/observability';
 import { TimeoutError, TimeoutReadError } from 'redis';
@@ -40,13 +42,17 @@ interface RedisJob extends JobSubmission {
 const scanCount = 100;
 
 // One atomic claim moves due or abandoned jobs to the ready set, then reserves
-// the highest priority job. A worker renews its reservation while it runs.
-// Without a job, it returns when the next scheduled job or lease is due.
+// the highest priority job with a per-claim lock id. A worker renews its
+// reservation while it runs. Without a job, it returns when the next scheduled
+// job or lease is due.
 const claimScript = defineLuaScript(`
 for _, source in ipairs({KEYS[2], KEYS[3]}) do
   local due = redis.call('ZRANGEBYSCORE', source, '-inf', ARGV[1], 'LIMIT', 0, 100)
   for _, job in ipairs(due) do
     if redis.call('ZREM', source, job) == 1 then
+      if source == KEYS[3] then
+        redis.call('HDEL', KEYS[4], job)
+      end
       redis.call('ZADD', KEYS[1], tonumber(cjson.decode(job).priority) or 0, job)
     end
   end
@@ -63,20 +69,40 @@ if #claimed == 0 then
   return nextAt
 end
 redis.call('ZADD', KEYS[3], ARGV[2], claimed[1])
+redis.call('HSET', KEYS[4], claimed[1], ARGV[3])
 return claimed[1]
 `);
 
-// KEYS[3], when given, is the key of a job that is done or failed: it frees
-// the key for the next job.
+// Extends a reservation only while this claim still owns it.
+const renewScript = defineLuaScript(`
+if redis.call('HGET', KEYS[2], ARGV[1]) ~= ARGV[3] then
+  return 0
+end
+if not redis.call('ZSCORE', KEYS[1], ARGV[1]) then
+  redis.call('HDEL', KEYS[2], ARGV[1])
+  return 0
+end
+redis.call('ZADD', KEYS[1], 'XX', ARGV[2], ARGV[1])
+return 1
+`);
+
+// Ends a reservation only while this claim still owns it. KEYS[4], when given,
+// is the key of a job that is done or failed: it frees the key for the next job.
 const finishScript = defineLuaScript(`
+if redis.call('HGET', KEYS[3], ARGV[1]) ~= ARGV[4] then
+  return 0
+end
+redis.call('HDEL', KEYS[3], ARGV[1])
 if redis.call('ZREM', KEYS[1], ARGV[1]) == 1 then
   if ARGV[2] ~= '' then
     redis.call('ZADD', KEYS[2], ARGV[3], ARGV[2])
   end
-  if KEYS[3] then
-    redis.call('DEL', KEYS[3])
+  if KEYS[4] then
+    redis.call('DEL', KEYS[4])
   end
+  return 1
 end
+return 0
 `);
 
 // Adds a job with a key, unless a job with the same key waits or runs.
@@ -378,26 +404,37 @@ export class RedisJobBackend implements JobBackend {
   /** Returns the claimed job, or when the next job is due (null: no jobs). */
   private async claim(
     queue: string,
-  ): Promise<{ job: RedisJob; raw: string } | number | null> {
+  ): Promise<{ job: RedisJob; raw: string; lockId: string } | number | null> {
     const now = Date.now();
+    const lockId = randomUUID();
     const value = await runLuaScript(this.redis, claimScript, {
       keys: [
         this.key(queue, 'ready'),
         this.key(queue, 'scheduled'),
         this.key(queue, 'processing'),
+        this.key(queue, 'locks'),
       ],
-      arguments: [String(now), String(now + this.leaseMs)],
+      arguments: [String(now), String(now + this.leaseMs), lockId],
     });
     if (value == null || typeof value === 'number') {
       return value as number | null;
     }
     const raw = String(value);
-    return { job: JSON.parse(raw) as RedisJob, raw };
+    return { job: JSON.parse(raw) as RedisJob, raw, lockId };
+  }
+
+  private async renew(queue: string, raw: string, lockId: string) {
+    const result = await runLuaScript(this.redis, renewScript, {
+      keys: [this.key(queue, 'processing'), this.key(queue, 'locks')],
+      arguments: [raw, String(Date.now() + this.leaseMs), lockId],
+    });
+    return result === 1;
   }
 
   private async finish(
     raw: string,
     job: RedisJob,
+    lockId: string,
     next?: RedisJob,
     failed = false,
   ) {
@@ -413,15 +450,17 @@ export class RedisJobBackend implements JobBackend {
     const keys = [
       this.key(queue, 'processing'),
       this.key(queue, failed ? 'failed' : 'scheduled'),
+      this.key(queue, 'locks'),
     ];
     // A job that runs again keeps its key.
     if (job.key !== undefined && (!next || failed)) {
       keys.push(this.jobKey(job.jid));
     }
-    await runLuaScript(this.redis, finishScript, {
+    const result = await runLuaScript(this.redis, finishScript, {
       keys,
-      arguments: [raw, nextValue, String(score)],
+      arguments: [raw, nextValue, String(score), lockId],
     });
+    return result === 1;
   }
 
   createWorker<GlobalContext>({
@@ -488,11 +527,12 @@ export class RedisJobBackend implements JobBackend {
     const finish = async (
       raw: string,
       job: RedisJob,
+      lockId: string,
       next?: RedisJob,
       failed?: boolean,
     ) => {
       try {
-        await answer(this.finish(raw, job, next, failed));
+        return await answer(this.finish(raw, job, lockId, next, failed));
       } catch (error) {
         // Also a command timeout from `createRedis({ commandTimeoutMs })`.
         if (!(
@@ -509,6 +549,7 @@ export class RedisJobBackend implements JobBackend {
           'Redis did not confirm that the job ended, it can run again',
           { jobName: job.jobName, jobId: job.jid },
         );
+        return undefined;
       }
     };
 
@@ -575,7 +616,7 @@ export class RedisJobBackend implements JobBackend {
         void until?.then(wake);
       });
 
-    const run = (claimed: { job: RedisJob; raw: string }) => {
+    const run = (claimed: { job: RedisJob; raw: string; lockId: string }) => {
       const job = processJob(claimed)
         .catch((error: unknown) => {
           logger.error(error as Error, 'redis job worker error');
@@ -588,9 +629,18 @@ export class RedisJobBackend implements JobBackend {
       inFlight.add(job);
     };
 
-    const processJob = async ({ job, raw }: { job: RedisJob; raw: string }) => {
+    const processJob = async ({
+      job,
+      raw,
+      lockId,
+    }: {
+      job: RedisJob;
+      raw: string;
+      lockId: string;
+    }) => {
       const registered = availableJobs.get(job.jobName);
       const timer = startTimer();
+      const log = { jobName: job.jobName, jobId: job.jid };
       if (typeof job.runAt === 'number') {
         recordJobLag(job.jobName, job.queue, (Date.now() - job.runAt) / 1000);
       }
@@ -600,39 +650,50 @@ export class RedisJobBackend implements JobBackend {
         outcome = ended;
         recordJobRun(job.jobName, job.queue, ended, timer.getDuration());
       };
+      let reservationLost = false;
+      const warnReservationLost = () => {
+        if (reservationLost) {
+          return;
+        }
+        reservationLost = true;
+        clearInterval(heartbeat);
+        logger.warn('job lost its reservation, it can run twice', log);
+      };
       const heartbeat = setInterval(() => {
-        void this.redis
-          .zAdd(
-            this.key(job.queue, 'processing'),
-            {
-              score: Date.now() + this.leaseMs,
-              value: raw,
-            },
-            { condition: 'XX' },
-          )
-          .catch((error) => logger.error(error));
+        this.renew(job.queue, raw, lockId).then(
+          (renewed) => {
+            if (!renewed) {
+              warnReservationLost();
+            }
+          },
+          (error: Error) => logger.error(error),
+        );
       }, this.leaseMs / 3);
       try {
-        if (!registered) {
-          throw new Error(`Unknown job: ${job.jobName}`);
+        try {
+          if (!registered) {
+            throw new Error(`Unknown job: ${job.jobName}`);
+          }
+          logger.info('job started', log);
+          await requestContext.run(new Map(), async () => {
+            setRequestContext(JOB_ID_CONTEXT_KEY, job.jid);
+            await registered.execute(job.args, jobContext ?? {});
+          });
+        } finally {
+          clearInterval(heartbeat);
         }
-        logger.info('job started', { jobName: job.jobName, jobId: job.jid });
-        await requestContext.run(new Map(), async () => {
-          setRequestContext(JOB_ID_CONTEXT_KEY, job.jid);
-          await registered.execute(job.args, jobContext ?? {});
-        });
         record('succeeded');
-        await finish(raw, job);
-        logger.info('job succeeded', {
-          jobName: job.jobName,
-          jobId: job.jid,
-          duration: timer.getDuration(),
-        });
+        const finished = await finish(raw, job, lockId);
+        if (finished === false) {
+          warnReservationLost();
+        } else {
+          logger.info('job succeeded', {
+            ...log,
+            duration: timer.getDuration(),
+          });
+        }
       } catch (error) {
-        logger.error(error as Error, 'job failed', {
-          jobName: job.jobName,
-          jobId: job.jid,
-        });
+        logger.error(error as Error, 'job failed', log);
         // Re-parse from raw so mutations to `job.args` during a failed run do
         // not corrupt the payload of subsequent retries.
         const originalJob = JSON.parse(raw) as RedisJob;
@@ -645,9 +706,10 @@ export class RedisJobBackend implements JobBackend {
         if (!outcome) {
           record(failed ? 'failed' : 'retried');
         }
-        await finish(raw, originalJob, next, failed);
-      } finally {
-        clearInterval(heartbeat);
+        const finished = await finish(raw, originalJob, lockId, next, failed);
+        if (finished === false) {
+          warnReservationLost();
+        }
       }
     };
 

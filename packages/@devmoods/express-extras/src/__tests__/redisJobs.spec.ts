@@ -225,6 +225,7 @@ test('Redis worker handles missing jobs, repeated starts and transient Redis fai
 
 test('Redis worker renews its reservation during a long job', async () => {
   vi.spyOn(console, 'error').mockImplementation(() => {});
+  const logError = vi.spyOn(getLogger('redis-jobs'), 'error');
   const shortLeaseBackend = new RedisJobBackend(redis, {
     keyPrefix: prefix,
     leaseMs: 60,
@@ -233,13 +234,18 @@ test('Redis worker renews its reservation during a long job', async () => {
     queues: ['heartbeat'],
     backend: shortLeaseBackend,
   });
+  const evalSpy = vi.spyOn(redis, 'evalSha');
+  let initialScore: number | null = null;
+  let renewedScore: number | null = null;
   const task = jobs.job(async function heartbeat() {
+    const processingKey = `${prefix}heartbeat:processing`;
+    const [payload] = await redis.zRange(processingKey, 0, -1);
+    initialScore = await redis.zScore(processingKey, payload);
+    evalSpy.mockRejectedValueOnce(new Error('heartbeat failure'));
     await new Promise((resolve) => setTimeout(resolve, 120));
+    renewedScore = await redis.zScore(processingKey, payload);
   });
   await task.delay();
-  const zAddSpy = vi
-    .spyOn(redis, 'zAdd')
-    .mockRejectedValueOnce(new Error('heartbeat failure'));
   const worker = createJobWorker({
     backend: shortLeaseBackend,
     queues: ['heartbeat'],
@@ -249,11 +255,15 @@ test('Redis worker renews its reservation during a long job', async () => {
     await worker.start();
     await vi.waitFor(async () => {
       expect(await redis.zCard(`${prefix}heartbeat:processing`)).toBe(0);
-      expect(zAddSpy).toHaveBeenCalled();
     });
+    expect(await redis.exists(`${prefix}heartbeat:locks`)).toBe(0);
+    expect(logError).toHaveBeenCalledWith(
+      expect.objectContaining({ message: 'heartbeat failure' }),
+    );
+    expect(renewedScore).toBeGreaterThan(initialScore!);
   } finally {
     await worker.stop();
-    zAddSpy.mockRestore();
+    evalSpy.mockRestore();
   }
 });
 
@@ -1641,4 +1651,344 @@ test('a retried Redis job with a key takes the key again, unless another job hol
   } finally {
     await worker.stop();
   }
+});
+
+describe('Redis lease fencing', () => {
+  test('a stalled worker cannot extend or finish a reclaimed keyed job', async () => {
+    const logWarn = vi.spyOn(getLogger('redis-jobs'), 'warn');
+    const queue = `fence-succeed-${randomUUID()}`;
+    const workerABackend = new RedisJobBackend(redis, {
+      keyPrefix: prefix,
+      leaseMs: 300,
+    });
+    const workerBBackend = new RedisJobBackend(redis, {
+      keyPrefix: prefix,
+      leaseMs: 5000,
+    });
+    const jobs = createJobs({ queues: [queue], backend: workerABackend });
+    const startedA = Promise.withResolvers<void>();
+    const releaseA = Promise.withResolvers<void>();
+    const startedB = Promise.withResolvers<void>();
+    const releaseB = Promise.withResolvers<void>();
+    let runs = 0;
+    const task = jobs.job(async function fencedTask() {
+      const run = ++runs;
+      if (run === 1) {
+        startedA.resolve();
+        await releaseA.promise;
+      } else {
+        startedB.resolve();
+        await releaseB.promise;
+      }
+    });
+
+    await task.delay(undefined, { key: 'k' });
+    const processingKey = `${prefix}${queue}:processing`;
+    const locksKey = `${prefix}${queue}:locks`;
+    const jobKey = `${prefix}key:fencedTask:k`;
+
+    const workerA = workerABackend.createWorker({
+      queues: [queue],
+      jobs: [task],
+    });
+    const workerB = workerBBackend.createWorker({
+      queues: [queue],
+      jobs: [task],
+    });
+    const releaseRenew = Promise.withResolvers<void>();
+    let evalSpy: ReturnType<typeof vi.spyOn> | undefined;
+    try {
+      await workerA.start();
+      await startedA.promise;
+
+      // Expire worker A's reservation so worker B reclaims the same payload.
+      // Hold A's heartbeat renewals until B has claimed the job, so A cannot
+      // extend the lease in the window between zAdd and B's first claim.
+      const [payload] = await redis.zRange(processingKey, 0, -1);
+      const lockIdA = await redis.hGet(locksKey, payload);
+      expect(lockIdA).toBeTruthy();
+      const originalEvalSha = redis.evalSha.bind(redis);
+      evalSpy = vi.spyOn(redis, 'evalSha').mockImplementation(((
+        sha,
+        options,
+      ) => {
+        if (options?.keys?.length === 2 && options.arguments?.[2] === lockIdA) {
+          return releaseRenew.promise.then(() => originalEvalSha(sha, options));
+        }
+        return originalEvalSha(sha, options);
+      }) as typeof redis.evalSha);
+
+      await redis.zAdd(processingKey, {
+        score: Date.now() - 1,
+        value: payload,
+      });
+
+      await workerB.start();
+      await startedB.promise;
+
+      const scoreB = await redis.zScore(processingKey, payload);
+      expect(scoreB).toBeGreaterThan(Date.now() + 2000);
+
+      // Release A's heartbeats now that B owns the reservation.
+      evalSpy.mockRestore();
+      releaseRenew.resolve();
+
+      // Worker A's heartbeat notices it lost the reservation and leaves B's lease alone.
+      await vi.waitFor(() =>
+        expect(logWarn).toHaveBeenCalledWith(
+          'job lost its reservation, it can run twice',
+          { jobName: 'fencedTask', jobId: 'fencedTask:k' },
+        ),
+      );
+      expect(await redis.zScore(processingKey, payload)).toBe(scoreB);
+
+      // Worker A finishing must not drop B's reservation or free the dedup key.
+      releaseA.resolve();
+      await workerA.stop();
+      expect(await redis.zCard(processingKey)).toBe(1);
+      expect(await redis.exists(jobKey)).toBe(1);
+      // Key is still held by B, so a duplicate enqueue does nothing.
+      expect(
+        await workerABackend.enqueue({
+          jid: 'fencedTask:k',
+          key: 'k',
+          jobName: 'fencedTask',
+          args: undefined,
+          queue,
+        }),
+      ).toBe(false);
+
+      // Once B finishes, processing, locks, and the dedup key are all cleaned up.
+      releaseB.resolve();
+      await vi.waitFor(async () =>
+        expect(await redis.zCard(processingKey)).toBe(0),
+      );
+      expect(await redis.exists(locksKey)).toBe(0);
+      expect(await redis.exists(jobKey)).toBe(0);
+      // Warning was logged once (heartbeat already cleared itself).
+      expect(logWarn).toHaveBeenCalledTimes(1);
+    } finally {
+      evalSpy?.mockRestore();
+      releaseRenew.resolve();
+      releaseA.resolve();
+      releaseB.resolve();
+      await Promise.all([workerA.stop(), workerB.stop()]);
+    }
+  });
+
+  test('a stalled worker that fails after reclaim does not fail the job or free its key', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const logWarn = vi.spyOn(getLogger('redis-jobs'), 'warn');
+    const queue = `fence-fail-${randomUUID()}`;
+    const longLease = new RedisJobBackend(redis, {
+      keyPrefix: prefix,
+      leaseMs: 60_000,
+    });
+    const jobs = createJobs({ queues: [queue], backend: longLease });
+    const startedA = Promise.withResolvers<void>();
+    const releaseA = Promise.withResolvers<void>();
+    const startedB = Promise.withResolvers<void>();
+    const releaseB = Promise.withResolvers<void>();
+    let runs = 0;
+    const task = jobs.job({ retry: 0 }, async function failingFenced() {
+      const run = ++runs;
+      if (run === 1) {
+        startedA.resolve();
+        await releaseA.promise;
+        throw new Error('stale worker failed');
+      }
+      startedB.resolve();
+      await releaseB.promise;
+    });
+
+    await task.delay(undefined, { key: 'k' });
+    const processingKey = `${prefix}${queue}:processing`;
+    const locksKey = `${prefix}${queue}:locks`;
+    const failedKey = `${prefix}${queue}:failed`;
+    const jobKey = `${prefix}key:failingFenced:k`;
+
+    const workerA = longLease.createWorker({ queues: [queue], jobs: [task] });
+    const workerB = longLease.createWorker({ queues: [queue], jobs: [task] });
+    try {
+      await workerA.start();
+      await startedA.promise;
+
+      const [payload] = await redis.zRange(processingKey, 0, -1);
+      await redis.zAdd(processingKey, {
+        score: Date.now() - 1,
+        value: payload,
+      });
+
+      await workerB.start();
+      await startedB.promise;
+
+      // Worker A fails without heartbeat firing first; finish must be a fenced no-op.
+      releaseA.resolve();
+      await workerA.stop();
+      expect(logWarn).toHaveBeenCalledWith(
+        'job lost its reservation, it can run twice',
+        { jobName: 'failingFenced', jobId: 'failingFenced:k' },
+      );
+      expect(await redis.zCard(processingKey)).toBe(1);
+      expect(await redis.zCard(`${prefix}${queue}:scheduled`)).toBe(0);
+      expect(await redis.zCard(failedKey)).toBe(0);
+      expect(await redis.exists(jobKey)).toBe(1);
+
+      releaseB.resolve();
+      await vi.waitFor(async () =>
+        expect(await redis.zCard(processingKey)).toBe(0),
+      );
+      expect(await redis.zCard(failedKey)).toBe(0);
+      expect(await redis.exists(locksKey)).toBe(0);
+      expect(await redis.exists(jobKey)).toBe(0);
+    } finally {
+      releaseA.resolve();
+      releaseB.resolve();
+      await Promise.all([workerA.stop(), workerB.stop()]);
+    }
+  });
+
+  test('a stalled worker that succeeds without heartbeat detects lost reservation on finish', async () => {
+    const logWarn = vi.spyOn(getLogger('redis-jobs'), 'warn');
+    const queue = `fence-finish-${randomUUID()}`;
+    const longLease = new RedisJobBackend(redis, {
+      keyPrefix: prefix,
+      leaseMs: 60_000,
+    });
+    const jobs = createJobs({ queues: [queue], backend: longLease });
+    const startedA = Promise.withResolvers<void>();
+    const releaseA = Promise.withResolvers<void>();
+    const startedB = Promise.withResolvers<void>();
+    const releaseB = Promise.withResolvers<void>();
+    let runs = 0;
+    const task = jobs.job(async function quietFenced() {
+      const run = ++runs;
+      if (run === 1) {
+        startedA.resolve();
+        await releaseA.promise;
+      } else {
+        startedB.resolve();
+        await releaseB.promise;
+      }
+    });
+
+    await task.delay();
+    const processingKey = `${prefix}${queue}:processing`;
+    const locksKey = `${prefix}${queue}:locks`;
+
+    const workerA = longLease.createWorker({ queues: [queue], jobs: [task] });
+    const workerB = longLease.createWorker({ queues: [queue], jobs: [task] });
+    try {
+      await workerA.start();
+      await startedA.promise;
+
+      const [payload] = await redis.zRange(processingKey, 0, -1);
+      await redis.zAdd(processingKey, {
+        score: Date.now() - 1,
+        value: payload,
+      });
+
+      await workerB.start();
+      await startedB.promise;
+
+      releaseA.resolve();
+      await workerA.stop();
+      expect(logWarn).toHaveBeenCalledWith(
+        'job lost its reservation, it can run twice',
+        expect.objectContaining({ jobName: 'quietFenced' }),
+      );
+      expect(await redis.zCard(processingKey)).toBe(1);
+
+      releaseB.resolve();
+      await vi.waitFor(async () =>
+        expect(await redis.zCard(processingKey)).toBe(0),
+      );
+      expect(await redis.exists(locksKey)).toBe(0);
+    } finally {
+      releaseA.resolve();
+      releaseB.resolve();
+      await Promise.all([workerA.stop(), workerB.stop()]);
+    }
+  });
+
+  test('cleans up an orphaned lock entry if an older worker finished the job', async () => {
+    const logWarn = vi.spyOn(getLogger('redis-jobs'), 'warn');
+    const queue = `fence-legacy-${randomUUID()}`;
+    const shortLease = new RedisJobBackend(redis, {
+      keyPrefix: prefix,
+      leaseMs: 120,
+    });
+    const jobs = createJobs({ queues: [queue], backend: shortLease });
+    const started = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const task = jobs.job(async function legacyTask() {
+      started.resolve();
+      await release.promise;
+    });
+
+    await task.delay();
+    const processingKey = `${prefix}${queue}:processing`;
+    const locksKey = `${prefix}${queue}:locks`;
+
+    const worker = shortLease.createWorker({ queues: [queue], jobs: [task] });
+    try {
+      await worker.start();
+      await started.promise;
+
+      // Simulate an older worker removing the job from processing without HDEL locks.
+      const [payload] = await redis.zRange(processingKey, 0, -1);
+      await redis.zRem(processingKey, payload);
+
+      await vi.waitFor(() =>
+        expect(logWarn).toHaveBeenCalledWith(
+          'job lost its reservation, it can run twice',
+          expect.objectContaining({ jobName: 'legacyTask' }),
+        ),
+      );
+      expect(await redis.exists(locksKey)).toBe(0);
+    } finally {
+      release.resolve();
+      await worker.stop();
+    }
+  });
+
+  test('finish cleans up an orphaned lock entry if an older worker finished before heartbeat', async () => {
+    const logWarn = vi.spyOn(getLogger('redis-jobs'), 'warn');
+    const queue = `fence-legacy-finish-${randomUUID()}`;
+    const longLease = new RedisJobBackend(redis, {
+      keyPrefix: prefix,
+      leaseMs: 60_000,
+    });
+    const jobs = createJobs({ queues: [queue], backend: longLease });
+    const started = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const task = jobs.job(async function legacyFinishTask() {
+      started.resolve();
+      await release.promise;
+    });
+
+    await task.delay();
+    const processingKey = `${prefix}${queue}:processing`;
+    const locksKey = `${prefix}${queue}:locks`;
+
+    const worker = longLease.createWorker({ queues: [queue], jobs: [task] });
+    try {
+      await worker.start();
+      await started.promise;
+
+      const [payload] = await redis.zRange(processingKey, 0, -1);
+      await redis.zRem(processingKey, payload);
+
+      release.resolve();
+      await worker.stop();
+      expect(logWarn).toHaveBeenCalledWith(
+        'job lost its reservation, it can run twice',
+        expect.objectContaining({ jobName: 'legacyFinishTask' }),
+      );
+      expect(await redis.exists(locksKey)).toBe(0);
+    } finally {
+      release.resolve();
+      await worker.stop();
+    }
+  });
 });
