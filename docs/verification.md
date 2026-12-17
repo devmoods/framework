@@ -101,8 +101,8 @@ A random run of a model (`simulate`) prints the seed:
 Use --seed=0xc780e10917165ad8 --backend=rust to reproduce.
 ```
 
-Run the `quint run` line from `check.sh` with that seed, and with
-`--verbosity=3` to see each step. `verify` prints the steps itself. Add the
+Run the `quint run` line from `check.sh` for the model that failed, with
+that seed, `--max-samples=1`, and `--verbosity=3` to see each step. `verify` prints the steps itself. Add the
 case to the `*_test.qnt` file of the model, so it stays checked.
 
 Then find out where the fault is: in the code, or in the model. The model is
