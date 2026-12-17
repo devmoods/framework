@@ -441,7 +441,8 @@ export class Transaction extends Connection {
     if (!isFinalQuery) {
       this.assertCanQuery();
     }
-    if (kind === 'USER') {
+    // currentFrame reads the AsyncLocalStorage, so only when it is traced
+    if (kind === 'USER' && transactionTraceChannel.hasSubscribers) {
       this.trace({ step: 'userQuery', frame: this.currentFrame });
     }
 
@@ -573,11 +574,13 @@ export class Transaction extends Connection {
       );
     }
     const scope: QueryScope = { isClosed: false, frame: this.frameCount++ };
-    this.trace({
-      step: 'nested',
-      frame: this.currentFrame,
-      child: scope.frame,
-    });
+    if (transactionTraceChannel.hasSubscribers) {
+      this.trace({
+        step: 'nested',
+        frame: this.currentFrame,
+        child: scope.frame,
+      });
+    }
     this.scopes.push(scope);
     return scope;
   }
@@ -660,7 +663,9 @@ export class Transaction extends Connection {
     // Like a query: outside of a nested transaction that runs, the hook
     // would end up in its savepoint, and be dropped with it.
     this.assertCanQuery('onCommit');
-    this.trace({ step: 'onCommit', frame: this.currentFrame });
+    if (transactionTraceChannel.hasSubscribers) {
+      this.trace({ step: 'onCommit', frame: this.currentFrame });
+    }
     this.commitHooks.at(-1)!.push(hook);
   }
 

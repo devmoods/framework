@@ -189,6 +189,28 @@ test('the trace has a query that is not sent, and one client error', async () =>
   ).not.toContain('traceClientError');
 });
 
+test('the savepoints are up to date when a query of a nested transaction is done', async () => {
+  await using handle = await createTestPostgres();
+  const { postgres } = handle;
+
+  const events = await traceSteps(() =>
+    postgres.transaction(async () => {
+      await postgres
+        .transaction(async () => {
+          // Not awaited: its SAVEPOINT is done while the one around it waits
+          // to roll back
+          void postgres.transaction(async () => {}).catch(() => {});
+        })
+        .catch(() => {});
+    }),
+  );
+  const waited = events.find(
+    (event) => event.step === 'continues' && event.frame === 1,
+  );
+  expect(waited?.state.savepoints).toEqual(['sp_1', 'sp_2']);
+  expect(waited?.state.commitHooks).toEqual([0, 0, 0]);
+});
+
 test('the trace says when the savepoint methods are used by hand', async () => {
   await using handle = await createTestPostgres();
   const { postgres } = handle;

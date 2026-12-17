@@ -35,7 +35,10 @@ module traces {
     // and the code just after the end of the trace.
     (st.isCommitted and st.isReleased) or
       st.commitHooks.foldl([], (acc, hooks) => acc.append(hooks.length())) == c.commitHooks,
-    st.scopes.length() == c.scopes,
+    // The code closes the scope of a nested transaction in a `finally`, some
+    // ticks after its last query. The model does it in that step. In
+    // between, the code refuses more, not less.
+    st.scopes.length() <= c.scopes,
     st.isBroken == c.isBroken,
     st.abortError == c.abortError,
     st.isFinishing == c.isFinishing,

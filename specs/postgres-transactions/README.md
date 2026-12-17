@@ -124,6 +124,10 @@ What it can not check:
 
 - When the connection fails, the code does not know if the server ran the
   query. The trace check takes that it did not.
+- The code closes the query scope of a nested transaction some ticks after
+  its last query, and other code can run first. The model closes it in the
+  same step. So the code may have more open scopes than the model, not
+  fewer. In that time, it only refuses more queries.
 - A test that mocks `query()`, or uses the manual savepoint methods, is not in
   the model. The code adds an `outOfModel` step for the manual savepoint
   methods, and such tests call `tx.trace({ step: 'outOfModel', ... })`. The

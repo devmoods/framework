@@ -44,7 +44,10 @@ run_step() {
       local dir
       dir="$(mktemp -d)"
       POSTGRES_TRACE_DIR="$dir" pnpm --dir ../../packages/@devmoods/postgres run test --run
-      node check-traces.ts "$dir"
+      node check-traces.ts "$dir" || {
+        echo "The traces are in $dir." >&2
+        exit 1
+      }
       rm -rf "$dir"
       # A trace of a bug that is fixed, so the check must fail on it
       node check-traces.ts fixtures --expect-failure
