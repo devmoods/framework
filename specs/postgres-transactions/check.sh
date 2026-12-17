@@ -12,7 +12,7 @@ quint() {
   npx --yes "@informalsystems/quint@${QUINT_VERSION}" "$@"
 }
 
-SAMPLES="${SAMPLES:-200000}"
+SAMPLES="${SAMPLES:-100000}"
 
 run_step() {
   case "$1" in

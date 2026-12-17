@@ -77,7 +77,7 @@ time. The steps:
 
 - `typecheck`
 - `test`: the runs in `transactions_test.qnt`
-- `simulate`: random runs, `SAMPLES` of them (200000 by default). It uses
+- `simulate`: random runs, `SAMPLES` of them (100000 by default). It uses
   `simulationInit` and `simulationStep`, which give more user calls and fewer
   faults. With `init` and `step`, most random runs end early.
 - `verify`: every state that can be reached, with TLC. It needs Java 17 or

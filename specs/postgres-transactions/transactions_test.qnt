@@ -9,8 +9,6 @@ module transactions_test {
   /** The next query is done, like the server would do it. */
   action ok = runQueryWith("normal")
 
-  action checked(a: bool): bool = all { a, allInvariants }
-
   /** A nested transaction is rolled back, and the outer one commits. */
   run nestedRollbackThenCommitTest =
     init
