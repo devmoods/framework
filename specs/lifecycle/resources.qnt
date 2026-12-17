@@ -295,7 +295,7 @@ module resources {
 
   pure def exited(s: State): bool = s.shutdown.phase == "exited"
 
-  /** A step fails: within the bounds. */
+  /** How a step can end: true is ok, false fails, while faults are left. */
   pure def canFail(s: State): Set[bool] =
     if (s.faults < s.bounds.maxFaults) Set(true, false) else Set(true)
 
