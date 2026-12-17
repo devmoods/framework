@@ -71,16 +71,18 @@ export class MemoryEventStreamBackend implements EventStreamBackend {
   private closed = false;
 
   async publish(channel: string, message: string): Promise<number> {
-    const deliveries = [...this.subscribers].map((subscriptions) => [
-      ...(subscriptions.get(channel) ?? []),
-    ]);
     let count = 0;
-    for (const listeners of deliveries) {
+    for (const subscriptions of [...this.subscribers]) {
+      const listeners = [...(subscriptions.get(channel) ?? [])];
       if (listeners.length > 0) {
         count++;
-        for (const listener of listeners) {
-          listener(message);
+      }
+      for (const listener of listeners) {
+        // A listener may have closed it, which clears its subscriptions.
+        if (subscriptions.size === 0) {
+          break;
         }
+        listener(message);
       }
     }
     return count;
@@ -151,8 +153,11 @@ function deliver(
   message: string,
 ) {
   for (const subscriber of [...(channels.get(channel) ?? [])]) {
-    // A listener before it may have closed it, which clears its subscriptions.
     for (const listener of [...(subscriber.subscriptions.get(channel) ?? [])]) {
+      // A listener may have closed it: it gets no more messages.
+      if (subscriber.closed) {
+        break;
+      }
       listener(message);
     }
   }
