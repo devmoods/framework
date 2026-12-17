@@ -74,6 +74,11 @@ jobs:
       - name: Build and test
         run: pnpm run test
 
+      # Each postgres.transaction() in the postgres tests, checked against
+      # the model in specs/postgres-transactions
+      - name: Check transaction traces
+        run: specs/postgres-transactions/check.sh traces
+
       - name: Lint
         run: pnpm run lint
 

@@ -14,3 +14,5 @@ plans
 .hagos
 # Written by Quint when it runs Apalache or TLC
 _apalache-out
+# Written by specs/postgres-transactions/check-traces.ts
+.traces

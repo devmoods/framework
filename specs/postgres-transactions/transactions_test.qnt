@@ -4,7 +4,8 @@
  * checks all the properties after every step.
  */
 module transactions_test {
-  import transactions.* from "./transactions"
+  // The bounds of the module `bounded` in transactions.qnt
+  import transactions(MAX_FRAMES = 4, MAX_ACTIONS = 5, MAX_FAULTS = 1).* from "./transactions"
 
   /** The next query is done, like the server would do it. */
   action ok = runQueryWith("normal")

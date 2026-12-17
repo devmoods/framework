@@ -6,16 +6,20 @@ checked in more ways:
 1. Models: [Quint](https://quint-lang.org) models of code with state and
    concurrency, in `specs/`. They are checked for every order of steps and
    faults within small bounds.
-2. Property tests: [fast-check](https://fast-check.dev) runs the real code
+2. Traces: the steps of `postgres.transaction()` in the tests are checked
+   against its model.
+3. Property tests: [fast-check](https://fast-check.dev) runs the real code
    with random inputs, and compares it with a simple version that is easy to
    trust.
-3. Type tests: `expectTypeOf` and `@ts-expect-error` check what the public
+4. Type tests: `expectTypeOf` and `@ts-expect-error` check what the public
    types allow and refuse.
-4. Lint rules: our own rules in `@devmoods/oxc` report code that breaks a rule
+5. Lint rules: our own rules in `@devmoods/oxc` report code that breaks a rule
    of the framework.
 
 A model checks a model, not the code. So when you change code that has a
 model, change the model the same way (see [Change a model](#change-a-model)).
+For `postgres.transaction()`, the trace check finds code that does not do
+what the model does.
 
 ## What is checked
 
@@ -29,6 +33,14 @@ bounds, and what it found.
 | `postgres.transaction()` in `packages/@devmoods/postgres/src/postgres.ts`              | [specs/postgres-transactions](../specs/postgres-transactions) | `onCommit()` hooks run once, and only on commit; savepoints match the server; a client goes back clean   |
 | `PostgresJobBackend` and `RedisJobBackend` in `packages/@devmoods/express-extras/src`  | [specs/jobs](../specs/jobs)                                   | no lost jobs; lease fencing; one job per key; no missed wakeups; every job ends (liveness)               |
 | `PostgresListenSession` and `RedisSubscribeSession` in `channels.ts` in express-extras | [specs/lifecycle](../specs/lifecycle)                         | one open session; no leaked connections; the server listens to what subscribers have; a lost one is told |
+
+### Traces
+
+`specs/postgres-transactions/check.sh traces` runs the postgres tests, with
+each step of every `postgres.transaction()` written to a file. Each
+transaction must then be a run of the model, with the same state as the code
+before each step. CI runs it on each push. See
+[Traces of the code](../specs/postgres-transactions/README.md#traces-of-the-code).
 
 ### Property tests
 
@@ -62,7 +74,8 @@ See [`@devmoods/oxc`](../packages/@devmoods/oxc/README.md#our-own-rules):
 ## Run the checks
 
 The property tests, type tests and lint rules run in CI on each push, as part
-of `pnpm run test` and `pnpm run lint`. To run one of them:
+of `pnpm run test` and `pnpm run lint`. So does the trace check, after the
+tests. To run one of them:
 
 ```sh
 pnpm --dir packages/@devmoods/express-extras run test --run src/http/__tests__/trie.property.spec.ts
@@ -116,6 +129,9 @@ npx --yes @informalsystems/quint@0.35.0 run pubsub.qnt \
 `verify` prints the steps itself. Add the case to the `*_test.qnt` file of
 the model, so it stays checked.
 
+When the trace check fails, it prints the test, the step that failed, the
+steps before it, and the state of the code and of the model before it.
+
 Then find out where the fault is: in the code, or in the model. The model is
 wrong when it does something the code can not do, or misses something the
 code does.
@@ -127,7 +143,9 @@ When you change code that has a model:
 1. Change the model the same way: one step in the model is one thing that can
    happen next in the event loop, or one statement or command on the server.
 2. Add a run to the `*_test.qnt` file for a new case.
-3. Run `check.sh`, and the Specs workflow on the branch.
+3. Run `check.sh`, and the Specs workflow on the branch. For
+   `postgres.transaction()`, run `check.sh traces` too, and change
+   `traces.qnt` and the steps in `postgres.ts` when a step changes.
 4. When the model found a bug, fix it in the code with a test, and add it to
    "What it found" in the README of the model.
 
@@ -138,7 +156,9 @@ like the others. Add the folder to the `matrix` in
 ## What is not checked
 
 The models leave out how long things take, and a model is only as right as
-its match with the code: nothing checks that the code does what the model
-does. The stream backpressure in `streams.ts`, `createSharedLiveBus()` in
+its match with the code. Only `postgres.transaction()` has a trace check, and
+only for the transactions in the postgres tests: nothing checks that the code
+of the job backends and the Pub/Sub sessions does what their models do. The
+stream backpressure in `streams.ts`, `createSharedLiveBus()` in
 `@devmoods/fate`, the resources in `resources.ts`, the sync protocol of
 `@devmoods/sync-engine`, and auth have no model. They only have normal tests.
