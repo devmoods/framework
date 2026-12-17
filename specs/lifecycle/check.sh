@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Checks the model of the shared Pub/Sub sessions. See README.md.
+# Checks the models of the shared Pub/Sub sessions and of the resources of
+# the app. See README.md.
 #
 # Usage: specs/lifecycle/check.sh [typecheck|test|simulate|verify]...
 # Without arguments, it runs all of them. `verify` needs Java 17 or newer.
@@ -19,9 +20,12 @@ run_step() {
     typecheck)
       quint typecheck pubsub.qnt
       quint typecheck pubsub_test.qnt
+      quint typecheck resources.qnt
+      quint typecheck resources_test.qnt
       ;;
     test)
       quint test pubsub_test.qnt --main=pubsub_test --max-samples=1
+      quint test resources_test.qnt --main=resources_test --max-samples=1
       ;;
     simulate)
       quint run pubsub.qnt \
@@ -29,6 +33,13 @@ run_step() {
         --invariant=allInvariants \
         --max-samples="$SAMPLES" \
         --max-steps=40 \
+        --backend=rust \
+        --verbosity=1
+      quint run resources.qnt \
+        --init=simulationInit \
+        --invariant=allInvariants \
+        --max-samples="$SAMPLES" \
+        --max-steps=60 \
         --backend=rust \
         --verbosity=1
       ;;
@@ -39,6 +50,9 @@ run_step() {
         quint verify pubsub.qnt --backend=tlc --init="$init" \
           --invariant=allInvariants
       done
+      echo "-- resources"
+      quint verify resources.qnt --backend=tlc --init=initTlc --step=tlcStep \
+        --invariant=allInvariants
       ;;
     *)
       echo "Unknown step: $1. Use typecheck, test, simulate or verify." >&2

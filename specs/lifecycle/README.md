@@ -1,20 +1,28 @@
-# A model of the shared Pub/Sub sessions
+# Models of the shared Pub/Sub sessions and of the app resources
 
-A [Quint](https://quint-lang.org) model of `PostgresListenSession` and
-`RedisSubscribeSession` in `packages/@devmoods/express-extras/src/channels.ts`,
-with `createSubscriber()` and `close()` of `PostgresEventStreamBackend` and
-`RedisEventStreamBackend`. All subscribers of a backend share one connection,
-open while any of them is open. The Specs workflow checks it; run it by hand.
+[Quint](https://quint-lang.org) models of two parts of
+`@devmoods/express-extras` where things run at the same time. The Specs
+workflow checks them; run them by hand.
 
-- `pubsub.qnt`: the model, and the properties
-- `pubsub_test.qnt`: runs through known cases, step by step
+- `pubsub.qnt`: the shared Pub/Sub sessions, and the properties
+- `resources.qnt`: how the app starts and stops its resources, and the
+  properties
+- `pubsub_test.qnt`, `resources_test.qnt`: runs through known cases, step by
+  step
 - `check.sh`: runs the checks
 
-This is the first part of #238. The stream backpressure in `streams.ts`,
-`createSharedLiveBus()` in `@devmoods/fate` and the resources in
-`resources.ts` are not in it yet.
+They are part of #238. The stream backpressure in `streams.ts` and
+`createSharedLiveBus()` in `@devmoods/fate` are not in them yet.
 
-## What is in the model
+## Pub/Sub sessions
+
+`PostgresListenSession` and `RedisSubscribeSession` in
+`packages/@devmoods/express-extras/src/channels.ts`, with `createSubscriber()`
+and `close()` of `PostgresEventStreamBackend` and `RedisEventStreamBackend`.
+All subscribers of a backend share one connection, open while any of them is
+open.
+
+### What is in the model
 
 Each step is one thing that can happen next in the event loop:
 
@@ -69,7 +77,7 @@ TLC checks about 800 000 states for Postgres and 540 000 for Redis, in about
 20 seconds each. With 3 subscribers it takes much longer, so only the
 random runs have 3.
 
-## Properties
+### Properties
 
 `allInvariants` has all of them:
 
@@ -95,27 +103,7 @@ random runs have 3.
 - `rejectedIsClosed`: a `createSubscriber()` that rejected leaves no open
   subscriber.
 
-## Run it
-
-```sh
-specs/lifecycle/check.sh
-```
-
-It uses Quint from npm, with `npx`. The steps:
-
-- `typecheck`
-- `test`: the runs in `pubsub_test.qnt`
-- `simulate`: random runs, `SAMPLES` of them (100000 by default)
-- `verify`: every state that can be reached, with TLC, for each backend. It
-  needs Java 17 or newer. Quint downloads Apalache, which has TLC, the first
-  time.
-
-Run one or more of them with `check.sh test simulate`.
-
-When you change the sessions in `channels.ts`, change the model the same way,
-and add a run to `pubsub_test.qnt` for a new case.
-
-## What it found
+### What it found
 
 The model found no bug in the sessions. Reading the code for it found one in
 how they give out messages, which the model leaves out. It is fixed:
@@ -126,3 +114,121 @@ how they give out messages, which the model leaves out. It is fixed:
   more. It now skips a subscriber that is closed. The memory backend now does
   the same, and a subscriber that a listener closes also gets nothing from its
   own listeners after that one.
+
+## Resources of the app
+
+`start()` and `onSignal()` of `createExpressServer()` in
+`packages/@devmoods/express-extras/src/listen.ts`, with `startResource()` and
+`stopResource()` in `resources.ts`. `start()` starts the resources in list
+order, calls `onStart()` and listens. When a step fails, the resources that
+started are stopped, last first. A signal runs the shutdown hooks and exits.
+
+### What is in the model
+
+Each step is one thing that can happen next in the event loop:
+
+- user code calls `start()`
+- a signal comes: `SIGTERM`, `SIGINT` or `terminate()`
+- a promise the code awaits settles, and the code goes on to its next
+  `await`: `start()` of a resource, `onStart()`, listen (`ctl.start()`),
+  `stop()` of a resource (or its deadline), a shutdown hook of the app or of a
+  resource, and the delay and the drain of the shutdown
+
+All of them can fail, except the delay and the drain. A hook that never
+settles is a run that stops there.
+
+What it leaves out:
+
+- `withResources()`. It does one step at a time, and nothing runs next to
+  it, so a model finds nothing that `resources.spec.ts` does not test.
+- `start()` when the server listens, or after a signal. An app calls
+  `start()` at boot, and again when it failed. A `start()` on an app that
+  listens calls `onStart()` again, and then fails to listen. If a signal
+  comes while it runs, it can listen again after the drain.
+- `app.stop()` and `/health`.
+- A signal when the handlers are not added: before `start()`, or while
+  `start()` rolls back after a failure. Node ends the process at once.
+- A `stop()` that times out goes on after its deadline. The model counts it
+  as a `stop()` that failed.
+
+The bounds are at the top of `resources.qnt`:
+
+| Init action      | Resources | `start()` calls | Faults | Used by    |
+| ---------------- | --------- | --------------- | ------ | ---------- |
+| `simulationInit` | 3         | 3               | 3      | `simulate` |
+| `initTlc`        | 3         | 2               | 2      | `verify`   |
+
+### Properties
+
+`allInvariants` has all of them:
+
+- `startedMatchesUp`: the `started` array has the resources that are up, in
+  list order.
+- `stopOnlyStarted`: `stop()` is only called for a resource whose `start()`
+  resolved, once for each. A resource is not started again while it is up.
+- `oneStopAtATime`: one `stop()` runs at a time.
+- `reverseStopOrder`: when a `stop()` runs, no resource after it in the list
+  is up.
+- `destroyWhenStopFails`: `destroy()` is called for each `stop()` that failed
+  or timed out.
+- `startsInOrder`: a resource starts when the ones before it are up.
+  `onStart()` and listen run when all are up.
+- `hooksOnlyForStarted`: `beforeShutdown()` and `afterShutdown()` of a
+  resource run at most once, and only when it had started when the signal
+  came.
+- `shutdownStopsAll`: after a signal that comes when the app listens, every
+  resource is stopped, and each `stop()` is done (or past its deadline),
+  before the process exits.
+- `exitCodeTells`: the process exits with 1 when a hook or a `stop()` failed,
+  and else with 0.
+
+### A signal before the app listens
+
+These do not hold, so they are not in `allInvariants`:
+
+- `allStoppedAtExit`: every resource that started is stopped before the
+  process exits.
+- `noAfterShutdownDuringStop`: `afterShutdown()` is not called while a
+  `stop()` runs.
+- `noListenAfterSignal`: the server does not start to listen after a signal.
+
+When the signal comes before the server listens, `onSignal()` skips
+`beforeShutdown()`, the drain, `onShutdown()` and the stops. It calls
+`afterShutdown()` of the app and of the resources that had started, and
+exits. It does not stop `start()`: until the exit, `start()` can start more
+resources, call `onStart()` and listen. When `start()` fails, its rollback can
+stop a resource while `onSignal()` calls the `afterShutdown()` of it.
+`signalBeforeListenTest` and `afterShutdownDuringRollbackTest` in
+`resources_test.qnt` go through it.
+
+This is on purpose: `resources.spec.ts` tests it ("a signal before the app
+listens skips the stops"). It keeps the old behaviour of `onShutdown()`, which
+could wait for connections that `onStart()` still waits for. The process
+exits, so its connections close anyway. A clean `stop()` is what is lost: a
+job worker that had started cuts off its jobs, and they run again later.
+
+### What it found
+
+The rollback of a failed start, and a shutdown that comes when the app
+listens, hold every property. The only gap is the one above.
+
+## Run it
+
+```sh
+specs/lifecycle/check.sh
+```
+
+It uses Quint from npm, with `npx`. The steps, for both models:
+
+- `typecheck`
+- `test`: the runs in `pubsub_test.qnt` and `resources_test.qnt`
+- `simulate`: random runs, `SAMPLES` of them (100000 by default)
+- `verify`: every state that can be reached, with TLC: for each backend, and
+  for the resources. It needs Java 17 or newer. Quint downloads Apalache,
+  which has TLC, the first time.
+
+Run one or more of them with `check.sh test simulate`.
+
+When you change the sessions in `channels.ts`, or `start()` and `onSignal()`
+in `listen.ts`, change the model the same way, and add a run to the test file
+for a new case.
