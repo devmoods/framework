@@ -15,12 +15,13 @@ Tips and tricks for coding agents working in this monorepo.
   `specs/jobs` models `PostgresJobBackend` and `RedisJobBackend`: change it
   with `postgres-jobs.ts` and `redis-jobs.ts` in express-extras.
   `specs/lifecycle` models the shared `LISTEN` and `SUBSCRIBE` sessions in
-  `channels.ts` in express-extras. CI does not check the models on push: run
-  the `check.sh`, and the Specs workflow (`workflow_dispatch`) for a PR that
-  changes them. CI does run `specs/postgres-transactions/check.sh traces`: it
-  checks each `postgres.transaction()` in the postgres tests against the
-  model. A test that mocks `query()` must call
-  `tx.trace({ step: 'outOfModel', reason })`
+  `channels.ts` in express-extras, and how `start()` and the signal handler
+  in `listen.ts` start and stop the resources. CI does not check the models
+  on push: run the `check.sh`, and the Specs workflow (`workflow_dispatch`)
+  for a PR that changes them. CI does run
+  `specs/postgres-transactions/check.sh traces`: it checks each
+  `postgres.transaction()` in the postgres tests against the model. A test
+  that mocks `query()` must call `tx.trace({ step: 'outOfModel', reason })`
 - `docs/verification.md` lists the models, property tests, type tests and
   lint rules, and how to rerun a failing seed
 

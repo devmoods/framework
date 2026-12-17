@@ -28,11 +28,12 @@ what the model does.
 Each model has a README with what it has in it, what it leaves out, the
 bounds, and what it found.
 
-| Code                                                                                   | Model                                                         | Properties, in short                                                                                     |
-| -------------------------------------------------------------------------------------- | ------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `postgres.transaction()` in `packages/@devmoods/postgres/src/postgres.ts`              | [specs/postgres-transactions](../specs/postgres-transactions) | `onCommit()` hooks run once, and only on commit; savepoints match the server; a client goes back clean   |
-| `PostgresJobBackend` and `RedisJobBackend` in `packages/@devmoods/express-extras/src`  | [specs/jobs](../specs/jobs)                                   | no lost jobs; lease fencing; one job per key; no missed wakeups; every job ends (liveness)               |
-| `PostgresListenSession` and `RedisSubscribeSession` in `channels.ts` in express-extras | [specs/lifecycle](../specs/lifecycle)                         | one open session; no leaked connections; the server listens to what subscribers have; a lost one is told |
+| Code                                                                                   | Model                                                         | Properties, in short                                                                                                                             |
+| -------------------------------------------------------------------------------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `postgres.transaction()` in `packages/@devmoods/postgres/src/postgres.ts`              | [specs/postgres-transactions](../specs/postgres-transactions) | `onCommit()` hooks run once, and only on commit; savepoints match the server; a client goes back clean                                           |
+| `PostgresJobBackend` and `RedisJobBackend` in `packages/@devmoods/express-extras/src`  | [specs/jobs](../specs/jobs)                                   | no lost jobs; lease fencing; one job per key; no missed wakeups; every job ends (liveness)                                                       |
+| `PostgresListenSession` and `RedisSubscribeSession` in `channels.ts` in express-extras | [specs/lifecycle](../specs/lifecycle)                         | one open session; no leaked connections; the server listens to what subscribers have; a lost one is told                                         |
+| `start()` and the signal handler in `listen.ts` in express-extras, with the resources  | [specs/lifecycle](../specs/lifecycle)                         | resources start in order and stop last first, one at a time; a failed start stops the ones that started; a signal when the app listens stops all |
 
 ### Traces
 
@@ -158,7 +159,8 @@ like the others. Add the folder to the `matrix` in
 The models leave out how long things take, and a model is only as right as
 its match with the code. Only `postgres.transaction()` has a trace check, and
 only for the transactions in the postgres tests: nothing checks that the code
-of the job backends and the Pub/Sub sessions does what their models do. The
-stream backpressure in `streams.ts`, `createSharedLiveBus()` in
-`@devmoods/fate`, the resources in `resources.ts`, the sync protocol of
+of the job backends, the Pub/Sub sessions and the app resources does what
+their models do. The stream backpressure in `streams.ts`,
+`createSharedLiveBus()` in `@devmoods/fate`, `withResources()`, the sync
+protocol of
 `@devmoods/sync-engine`, and auth have no model. They only have normal tests.
