@@ -139,7 +139,8 @@ export const sql = (strings: TemplateStringsArray, ...values: unknown[]) => {
  * Give the type of the table to check the keys: `spreadUpdate<NewDB['users']>()`.
  */
 function spreadUpdate<TData extends Record<string, any> = Record<string, any>>(
-  data: Partial<TData>,
+  // `& object`: a string would fit `Partial<Record<string, any>>`.
+  data: Partial<TData> & object,
 ): SqlStatement {
   const entries = Object.entries(data).filter(
     ([, value]) => typeof value !== 'undefined',

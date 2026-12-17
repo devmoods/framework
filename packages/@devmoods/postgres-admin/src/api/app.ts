@@ -221,6 +221,7 @@ export function createAdminRouter({
               const column = definition.columnNames.includes(o.column)
                 ? sql`${sql.identifier('__source')}.${sql.identifier(o.column)}`
                 : sql`${sql.identifier(o.column)}`;
+              // oxlint-disable-next-line devmoods/sql-raw-literal -- parseOrderBy() gives 'ASC' or 'DESC'
               return sql`${column} ${sql.raw(o.direction)}`;
             }),
             ', ',

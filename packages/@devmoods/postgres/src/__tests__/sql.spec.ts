@@ -123,6 +123,7 @@ test('sql', () => {
     statement.append(
       joinStatements(
         orderBy.map(
+          // oxlint-disable-next-line devmoods/sql-raw-literal -- 'ASC' or 'DESC'
           (o) => sql`${sql.identifier(o.column)} ${sql.raw(o.direction)}`,
         ),
         ', ',
