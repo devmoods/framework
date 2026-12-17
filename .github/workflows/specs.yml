@@ -1,0 +1,39 @@
+name: Specs
+# The Quint models in specs/: postgres.transaction() and the job backends.
+# They take some minutes, so they do not run on each push. Run them by hand on
+# main from time to time, and on a branch that changes a model or the code
+# it models.
+on: workflow_dispatch
+jobs:
+  specs:
+    runs-on: ubuntu-latest
+    # The jobs model takes 6.5 minutes on 6 cores, more on a runner
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        spec: [postgres-transactions, jobs]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26.x
+
+      # TLC runs on Java
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      # Quint, and the Apalache and Rust tools it downloads the first time
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.npm/_npx
+            ~/.quint
+          key: quint-${{ hashFiles('specs/*/check.sh') }}
+          restore-keys: quint-
+
+      - name: Check the model
+        run: specs/${{ matrix.spec }}/check.sh

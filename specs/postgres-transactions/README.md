@@ -3,7 +3,8 @@
 A [Quint](https://quint-lang.org) model of the transactions in
 `packages/@devmoods/postgres/src/postgres.ts`: a top-level transaction,
 nested transactions with savepoints, the query scopes, `onCommit()` hooks,
-and failing queries and connections. CI checks it in the `specs` job.
+and failing queries and connections. The Specs workflow checks it; run it by
+hand.
 
 - `transactions.qnt`: the model, and the properties
 - `transactions_test.qnt`: runs through known cases, step by step

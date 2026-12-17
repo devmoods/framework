@@ -447,6 +447,8 @@ describe('when Redis does not answer', () => {
   test.each([
     { name: 'TimeoutReadError', error: new TimeoutReadError(50) },
     { name: 'TimeoutError', error: new TimeoutError('timed out') },
+    // Like a connection that closes. Redis may not have run the finish.
+    { name: 'another error', error: new Error('Socket closed unexpectedly') },
   ])(
     'a done job whose finish fails with $name is not retried',
     async ({ error }) => {
@@ -516,8 +518,10 @@ describe('when Redis does not answer', () => {
   });
 });
 
-test('Redis worker retries a job when finish fails', async () => {
+test('a done Redis job whose finish fails is not failed', async () => {
   const distribution = vi.spyOn(metrics, 'distribution');
+  const logError = vi.spyOn(getLogger('redis-jobs'), 'error');
+  const logInfo = vi.spyOn(getLogger('redis-jobs'), 'info');
   const jobs = createJobs({ queues: ['finish-error'], backend });
   const evalSpy = vi.spyOn(redis, 'evalSha');
   const task = jobs.job({ retry: 0 }, async function task() {
@@ -531,18 +535,91 @@ test('Redis worker retries a job when finish fails', async () => {
   });
   try {
     await worker.start();
-    await vi.waitFor(async () => {
-      expect(await redis.zCard(`${prefix}finish-error:failed`)).toBe(1);
-    });
+    await vi.waitFor(() =>
+      expect(logError).toHaveBeenCalledWith(
+        expect.objectContaining({ message: 'transient' }),
+        'Redis did not confirm that the job ended, it can run again',
+        { jobName: 'task', jobId: expect.any(String) },
+      ),
+    );
+    // Still reserved, so it runs again when its lease ends. Not failed: it
+    // used up its retries, but it did not fail.
+    expect(await redis.zCard(`${prefix}finish-error:processing`)).toBe(1);
+    expect(await redis.zCard(`${prefix}finish-error:failed`)).toBe(0);
     // The run is counted once, as it ended.
     expect(
       distribution.mock.calls
         .filter(([metric]) => metric === 'job_duration_seconds')
         .map(([, , attributes]) => attributes?.outcome),
     ).toEqual(['succeeded']);
+    // Redis did not confirm it, so it is not logged as done.
+    expect(logInfo).not.toHaveBeenCalledWith(
+      'job succeeded',
+      expect.anything(),
+    );
   } finally {
     await worker.stop();
   }
+});
+
+test.each([
+  // String() throws for it
+  { name: 'no text', thrown: Object.create(null), text: '[object Object]' },
+  {
+    name: 'a stack that is not text',
+    thrown: Object.assign(new Error('odd stack'), { stack: 42 }),
+    text: 'Error: odd stack',
+  },
+])(
+  'a Redis job that throws a value with $name fails',
+  async ({ thrown, text }) => {
+    const queue = `odd-error-${randomUUID()}`;
+    const jobs = createJobs({ queues: [queue], backend });
+    const odd = jobs.job({ retry: 0 }, async function odd() {
+      throw thrown;
+    });
+    await odd.delay();
+    const worker = createJobWorker({ backend, queues: [queue], jobs: [odd] });
+    try {
+      await worker.start();
+      await vi.waitFor(async () =>
+        expect(await redis.zCard(`${prefix}${queue}:failed`)).toBe(1),
+      );
+    } finally {
+      await worker.stop();
+    }
+    const [failed] = await backend.listFailedJobs({ queue });
+    expect(failed?.lastError).toBe(text);
+  },
+);
+
+test('a bug in the Redis worker is logged, and does not stop the process', async () => {
+  const queue = `worker-bug-${randomUUID()}`;
+  const logger = getLogger('redis-jobs');
+  const logError = vi.spyOn(logger, 'error');
+  // A bug where the worker handles a failed run
+  logError.mockImplementationOnce(() => {
+    throw new Error('bug');
+  });
+  const jobs = createJobs({ queues: [queue], backend });
+  const fails = jobs.job({ retry: 0 }, async function fails() {
+    throw new Error('job error');
+  });
+  await fails.delay();
+  const worker = createJobWorker({ backend, queues: [queue], jobs: [fails] });
+  try {
+    await worker.start();
+    await vi.waitFor(() =>
+      expect(logError).toHaveBeenCalledWith(
+        expect.objectContaining({ message: 'bug' }),
+        'redis job worker error',
+        { jobName: 'fails', jobId: expect.any(String) },
+      ),
+    );
+  } finally {
+    await worker.stop();
+  }
+  expect(logError.mock.calls[0]?.[1]).toBe('job failed');
 });
 
 test('Redis worker finishes and retries cleanly when handler mutates args', async () => {
@@ -826,36 +903,44 @@ test('Redis worker stop() waits for all running jobs', async () => {
 
 test('Redis worker logs a job it could not finish and goes on', async () => {
   const logError = vi.spyOn(getLogger('redis-jobs'), 'error');
-  const jobs = createJobs({ queues: ['finish-fails-twice'], backend });
+  const jobs = createJobs({ queues: ['finish-fails'], backend });
   const evalSpy = vi.spyOn(redis, 'evalSha');
   const calls: string[] = [];
-  const task = jobs.job(
-    { retry: 0 },
-    async function finishFailsTwice(name: string) {
-      calls.push(name);
-      if (name === 'first') {
-        evalSpy
-          .mockRejectedValueOnce(new Error('transient'))
-          .mockRejectedValueOnce(new Error('still down'));
-      }
-    },
-  );
+  const task = jobs.job({ retry: 0 }, async function finishFails(name: string) {
+    calls.push(name);
+    evalSpy.mockRejectedValueOnce(new Error(name));
+    if (name === 'second') {
+      throw new Error('failed');
+    }
+  });
   await task.delay('first');
   const worker = createJobWorker({
     backend,
-    queues: ['finish-fails-twice'],
+    queues: ['finish-fails'],
     jobs: [task],
   });
   try {
     await worker.start();
     await vi.waitFor(() =>
       expect(logError).toHaveBeenCalledWith(
-        expect.objectContaining({ message: 'still down' }),
-        'redis job worker error',
+        expect.objectContaining({ message: 'first' }),
+        'Redis did not confirm that the job ended, it can run again',
+        { jobName: 'finishFails', jobId: expect.any(String) },
       ),
     );
+    // A failed job that can not be finished is logged too.
     await task.delay('second');
-    await vi.waitFor(() => expect(calls).toEqual(['first', 'second']));
+    await vi.waitFor(() =>
+      expect(logError).toHaveBeenCalledWith(
+        expect.objectContaining({ message: 'second' }),
+        'Redis did not confirm that the job ended, it can run again',
+        { jobName: 'finishFails', jobId: expect.any(String) },
+      ),
+    );
+    expect(calls).toEqual(['first', 'second']);
+    // Both are still reserved, so they run again when their leases end.
+    expect(await redis.zCard(`${prefix}finish-fails:processing`)).toBe(2);
+    expect(await redis.zCard(`${prefix}finish-fails:failed`)).toBe(0);
   } finally {
     await worker.stop();
     evalSpy.mockRestore();
@@ -915,10 +1000,12 @@ describe('an idle Redis worker', () => {
     // Remembers the id of the wakeup connection, before it subscribes.
     const duplicate = redis.duplicate.bind(redis);
     let wakeupId: number | undefined;
+    let wakeups: ReturnType<typeof redis.duplicate> | undefined;
     const duplicateSpy = vi
       .spyOn(redis, 'duplicate')
       .mockImplementationOnce(() => {
         const connection = duplicate();
+        wakeups = connection;
         const connect = connection.connect.bind(connection);
         vi.spyOn(connection, 'connect').mockImplementationOnce(async () => {
           await connect();
@@ -934,7 +1021,9 @@ describe('an idle Redis worker', () => {
       expect((await redis.pubSubNumSub(channel))[channel]).toBe(1),
     );
     const killWakeups = () => redis.clientKill({ filter: 'ID', id: wakeupId! });
-    return { task, worked, worker, evalSpy, killWakeups };
+    // An error, as before a reconnect, but the connection stays as it is.
+    const wakeupsFail = () => wakeups!.emit('error', new Error('lost'));
+    return { task, worked, worker, evalSpy, killWakeups, wakeupsFail };
   }
 
   test('does not poll, and wakes up when a job is added', async () => {
@@ -1028,10 +1117,47 @@ describe('an idle Redis worker', () => {
         'redis job wakeup connection error',
       );
 
-      // Subscribed again after the reconnect.
-      expect((await redis.pubSubNumSub(channel))[channel]).toBe(1);
+      // Subscribed again after the reconnect, and it does not poll any more.
+      await vi.waitFor(async () =>
+        expect((await redis.pubSubNumSub(channel))[channel]).toBe(1),
+      );
+      await sleep(200);
+      const claims = evalSpy.mock.calls.length;
+      await sleep(500);
+      expect(evalSpy.mock.calls.length).toBe(claims);
       await task.delay();
       await vi.waitFor(() => expect(worked).toHaveBeenCalledTimes(2), {
+        timeout: 1000,
+      });
+    } finally {
+      await worker.stop();
+      evalSpy.mockRestore();
+    }
+  });
+
+  test('polls at once when its wakeup connection fails', async () => {
+    const queue = `wakeup-${randomUUID()}`;
+    const { worked, worker, evalSpy, wakeupsFail } =
+      await startIdleWorker(queue);
+    try {
+      const logError = vi.spyOn(getLogger('redis-jobs'), 'error');
+      // Waits for a wakeup, up to idleMs.
+      await sleep(50);
+      wakeupsFail();
+      wakeupsFail();
+      expect(logError).toHaveBeenCalledTimes(2);
+      // Added without a wakeup, as one would be lost while it reconnects.
+      await redis.zAdd(`${prefix}${queue}:ready`, {
+        score: 0,
+        value: JSON.stringify({
+          jid: 'unheard',
+          jobName: 'task',
+          args: [],
+          queue,
+          attempt: 0,
+        }),
+      });
+      await vi.waitFor(() => expect(worked).toHaveBeenCalledOnce(), {
         timeout: 1000,
       });
     } finally {
@@ -1269,6 +1395,40 @@ test('a Redis job with a key that waits keeps its schedule', async () => {
     -1,
   );
   expect(scheduled.map(({ score }) => score)).toEqual([at.getTime()]);
+});
+
+test('a Redis job with a key wakes the workers after it is added', async () => {
+  const queue = `keyed-wakeup-${randomUUID()}`;
+  const sent: string[] = [];
+  const evalScript = redis.eval.bind(redis) as typeof redis.eval;
+  const publish = redis.publish.bind(redis) as typeof redis.publish;
+  // Redis does not have the script, as after a restart: EVAL comes after it.
+  const evalShaSpy = vi
+    .spyOn(redis, 'evalSha')
+    .mockRejectedValueOnce(new Error('NOSCRIPT No matching script'));
+  const evalSpy = vi.spyOn(redis, 'eval').mockImplementation(((...args) => {
+    sent.push('add');
+    return evalScript(...args);
+  }) as typeof redis.eval);
+  const publishSpy = vi.spyOn(redis, 'publish').mockImplementation(((
+    ...args
+  ) => {
+    sent.push('wakeup');
+    return publish(...args);
+  }) as typeof redis.publish);
+  const job = { jid: 'task:once', key: 'once', jobName: 'task', args: null };
+  try {
+    expect(await backend.enqueue({ ...job, queue })).toBe(true);
+    expect(sent).toEqual(['add', 'wakeup']);
+    // Not added, so no wakeup.
+    expect(await backend.enqueue({ ...job, queue })).toBe(false);
+    expect(sent).toEqual(['add', 'wakeup']);
+  } finally {
+    evalShaSpy.mockRestore();
+    evalSpy.mockRestore();
+    publishSpy.mockRestore();
+  }
+  expect(await redis.zCard(`${prefix}${queue}:ready`)).toBe(1);
 });
 
 test('a Redis job with a key is added once while it waits or runs', async () => {
