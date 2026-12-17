@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 
 import { config } from '@devmoods/config';
 import { startTimer } from '@devmoods/observability';
-import { TimeoutError, TimeoutReadError } from 'redis';
 
 import {
   JOB_ID_CONTEXT_KEY,
@@ -16,7 +15,6 @@ import {
   type JobBackend,
   jobErrorText,
   type JobSubmission,
-  type JobOutcome,
   type JobWorkerOptions,
   recordJobLag,
   recordJobRun,
@@ -377,17 +375,10 @@ export class RedisJobBackend implements JobBackend {
     const scheduled = at > Date.now();
     const set = this.key(job.queue, scheduled ? 'scheduled' : 'ready');
     const score = scheduled ? at : (job.priority ?? 0);
-    // Wakes idle workers, also for a scheduled job, so they wait for it. Sent
-    // in the same tick, so it reaches Redis after the ZADD. Without the wakeup,
-    // a worker still finds the job within `idleMs`, so it does not fail here.
-    // With a key, the job may not be added, and the wakeup does no harm.
-    const [added] = await Promise.all([
-      job.key === undefined
-        ? this.redis.zAdd(set, { score, value: payload })
-        : runLuaScript(this.redis, enqueueKeyScript, {
-            keys: [set, this.jobKey(job.jid)],
-            arguments: [String(score), payload, job.jid],
-          }),
+    // Wakes idle workers, also for a scheduled job, so they wait for it.
+    // Without the wakeup, a worker still finds the job within `idleMs`, so it
+    // does not fail here.
+    const wakeUp = () =>
       this.redis
         .publish(this.key(job.queue, 'wakeup'), '')
         .catch((error: Error) =>
@@ -395,10 +386,28 @@ export class RedisJobBackend implements JobBackend {
             jobName: job.jobName,
             jobId: job.jid,
           }),
-        ),
-    ]);
+        );
+    if (job.key === undefined) {
+      // Sent in the same tick, so it reaches Redis after the ZADD.
+      await Promise.all([
+        this.redis.zAdd(set, { score, value: payload }),
+        wakeUp(),
+      ]);
+      return true;
+    }
+    // Not in the same tick: when Redis does not have the script, the EVAL
+    // that adds the job comes after a wakeup sent with the EVALSHA, and a
+    // worker that wakes up then finds nothing.
+    const added = await runLuaScript(this.redis, enqueueKeyScript, {
+      keys: [set, this.jobKey(job.jid)],
+      arguments: [String(score), payload, job.jid],
+    });
     // 0: a job with the same key waits or runs.
-    return job.key === undefined || added === 1;
+    if (added !== 1) {
+      return false;
+    }
+    await wakeUp();
+    return true;
   }
 
   /** Returns the claimed job, or when the next job is due (null: no jobs). */
@@ -534,18 +543,12 @@ export class RedisJobBackend implements JobBackend {
       try {
         return await answer(this.finish(raw, job, lockId, next, failed));
       } catch (error) {
-        // Also a command timeout from `createRedis({ commandTimeoutMs })`.
-        if (!(
-          error instanceof NoAnswerError ||
-          error instanceof TimeoutError ||
-          error instanceof TimeoutReadError
-        )) {
-          throw error;
-        }
-        // Do not throw: a job that is done must not be retried as failed. It is
-        // still reserved, so without the finish it runs again after its lease.
+        // Any error, also a timeout or a lost connection: Redis may or may not
+        // have run it. Do not throw: a job that is done must not be finished
+        // again as failed. Without the finish, it is still reserved, and runs
+        // again after its lease, like in PostgresJobBackend.
         logger.error(
-          error,
+          error as Error,
           'Redis did not confirm that the job ended, it can run again',
           { jobName: job.jobName, jobId: job.jid },
         );
@@ -559,8 +562,14 @@ export class RedisJobBackend implements JobBackend {
       // Stays attached after stop(), so a late error is never unhandled.
       connection.on('error', (error: Error) => {
         if (wakeups === connection) {
+          const wasListening = listening;
           listening = false;
           logger.error(error, 'redis job wakeup connection error');
+          // An idle worker waits up to idleMs for a wakeup that can not come
+          // now, so it looks again, and then polls until it is ready again.
+          if (wasListening) {
+            wake?.();
+          }
         }
       });
       // Ready again after a reconnect, also subscribed again. Jobs added in
@@ -617,15 +626,11 @@ export class RedisJobBackend implements JobBackend {
       });
 
     const run = (claimed: { job: RedisJob; raw: string; lockId: string }) => {
-      const job = processJob(claimed)
-        .catch((error: unknown) => {
-          logger.error(error as Error, 'redis job worker error');
-        })
-        .finally(() => {
-          inFlight.delete(job);
-          // A failed job is scheduled again, maybe before the next wakeup.
-          onJobsChanged();
-        });
+      const job = processJob(claimed).finally(() => {
+        inFlight.delete(job);
+        // A failed job is scheduled again, maybe before the next wakeup.
+        onJobsChanged();
+      });
       inFlight.add(job);
     };
 
@@ -644,12 +649,6 @@ export class RedisJobBackend implements JobBackend {
       if (typeof job.runAt === 'number') {
         recordJobLag(job.jobName, job.queue, (Date.now() - job.runAt) / 1000);
       }
-      // Set once, so a finish that fails after the run does not count it twice.
-      let outcome: JobOutcome | undefined;
-      const record = (ended: JobOutcome) => {
-        outcome = ended;
-        recordJobRun(job.jobName, job.queue, ended, timer.getDuration());
-      };
       let reservationLost = false;
       const warnReservationLost = () => {
         if (reservationLost) {
@@ -669,20 +668,26 @@ export class RedisJobBackend implements JobBackend {
           (error: Error) => logger.error(error),
         );
       }, this.leaseMs / 3);
+      let jobError: unknown;
+      let succeeded = false;
       try {
-        try {
-          if (!registered) {
-            throw new Error(`Unknown job: ${job.jobName}`);
-          }
-          logger.info('job started', log);
-          await requestContext.run(new Map(), async () => {
-            setRequestContext(JOB_ID_CONTEXT_KEY, job.jid);
-            await registered.execute(job.args, jobContext ?? {});
-          });
-        } finally {
-          clearInterval(heartbeat);
+        if (!registered) {
+          throw new Error(`Unknown job: ${job.jobName}`);
         }
-        record('succeeded');
+        logger.info('job started', log);
+        await requestContext.run(new Map(), async () => {
+          setRequestContext(JOB_ID_CONTEXT_KEY, job.jid);
+          await registered.execute(job.args, jobContext ?? {});
+        });
+        succeeded = true;
+      } catch (error) {
+        jobError = error;
+        logger.error(error as Error, 'job failed', log);
+      } finally {
+        clearInterval(heartbeat);
+      }
+      if (succeeded) {
+        recordJobRun(job.jobName, job.queue, 'succeeded', timer.getDuration());
         const finished = await finish(raw, job, lockId);
         if (finished === false) {
           warnReservationLost();
@@ -692,24 +697,26 @@ export class RedisJobBackend implements JobBackend {
             duration: timer.getDuration(),
           });
         }
-      } catch (error) {
-        logger.error(error as Error, 'job failed', log);
-        // Re-parse from raw so mutations to `job.args` during a failed run do
-        // not corrupt the payload of subsequent retries.
-        const originalJob = JSON.parse(raw) as RedisJob;
-        const next = {
-          ...originalJob,
-          attempt: originalJob.attempt + 1,
-          lastError: jobErrorText(error),
-        };
-        const failed = next.attempt > (originalJob.retry ?? 25) || !registered;
-        if (!outcome) {
-          record(failed ? 'failed' : 'retried');
-        }
-        const finished = await finish(raw, originalJob, lockId, next, failed);
-        if (finished === false) {
-          warnReservationLost();
-        }
+        return;
+      }
+      // Re-parse from raw so mutations to `job.args` during a failed run do
+      // not corrupt the payload of subsequent retries.
+      const originalJob = JSON.parse(raw) as RedisJob;
+      const next = {
+        ...originalJob,
+        attempt: originalJob.attempt + 1,
+        lastError: jobErrorText(jobError),
+      };
+      const failed = next.attempt > (originalJob.retry ?? 25) || !registered;
+      recordJobRun(
+        job.jobName,
+        job.queue,
+        failed ? 'failed' : 'retried',
+        timer.getDuration(),
+      );
+      const finished = await finish(raw, originalJob, lockId, next, failed);
+      if (finished === false) {
+        warnReservationLost();
       }
     };
 

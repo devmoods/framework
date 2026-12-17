@@ -120,8 +120,15 @@ const maxErrorLength = 10_000;
 
 /** The text a backend saves for a failed run: the stack, or the value. */
 export function jobErrorText(error: unknown) {
-  const text =
-    error instanceof Error ? (error.stack ?? String(error)) : String(error);
+  let text: string;
+  try {
+    text =
+      error instanceof Error ? (error.stack ?? String(error)) : String(error);
+  } catch {
+    // A value that String() can not make text of, like Object.create(null).
+    // The run must still end as failed.
+    text = Object.prototype.toString.call(error);
+  }
   return text.slice(0, maxErrorLength);
 }
 

@@ -21,6 +21,26 @@ worker no longer extends, completes, retries or fails the job, or frees its
 - A rollback can leave stale fields in `<prefix><queue>:locks`. They are
   harmless and are cleaned up when the same payload is claimed again.
 
+### Job workers: finish errors and lost wakeup connections
+
+The model of the job backends in `specs/jobs` found the first three:
+
+- `RedisJobBackend`: when the command that ends a job that was done fails with
+  an error that is not a timeout, like a connection that closes, the job is no
+  longer finished again as failed. It is logged with `Redis did not confirm
+  that the job ended, it can run again`, and it runs again when its lease ends,
+  as with `PostgresJobBackend`. Before, it got a retry, or with `retry: 0` it
+  went to the failed set. If you look for `redis job worker error` in your logs
+  for this, look for the new message.
+- `RedisJobBackend`: `enqueue()` with a `key` sends the wakeup after the job is
+  added, and only when it was added.
+- `PostgresJobBackend` and `RedisJobBackend`: an idle worker whose `LISTEN` or
+  `SUBSCRIBE` connection fails looks for jobs at once, and then polls. Before,
+  it could wait up to `idleMs` first.
+- A job that throws a value `String()` can not make text of, like
+  `Object.create(null)`, now fails with `last_error` `[object Object]`. Before,
+  the run never ended as failed, and the job ran again after each lease.
+
 ### Config is not read at import
 
 Importing `@devmoods/express-extras` (and `vite/ssr`) no longer reads

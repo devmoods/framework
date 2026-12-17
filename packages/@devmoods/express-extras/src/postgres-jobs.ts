@@ -553,12 +553,18 @@ export class PostgresJobBackend implements JobBackend {
           return;
         }
         listenAttempt = undefined;
+        const wasListening = listening;
         listening = false;
         subscriber?.close();
         subscriber = undefined;
         logger.error(error, 'postgres job worker polls, listens again later');
         listenLater = setTimeout(listen, listenDelay);
         listenDelay = Math.min(listenDelay * 2, maxListenDelay);
+        // An idle worker waits up to idleMs for a wakeup that can not come
+        // now, so it looks again, and then polls.
+        if (wasListening) {
+          wake?.();
+        }
       };
       events
         .createSubscriber({ onError: failed })

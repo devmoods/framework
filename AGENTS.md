@@ -11,7 +11,9 @@ Tips and tricks for coding agents working in this monorepo.
 - Main library package: `packages/@devmoods/express-extras`
 - Formal models (Quint) live in `specs/`. `specs/postgres-transactions`
   models `postgres.transaction()`: change it with the transaction code in
-  `packages/@devmoods/postgres/src/postgres.ts`, and run its `check.sh`
+  `packages/@devmoods/postgres/src/postgres.ts`, and run its `check.sh`.
+  `specs/jobs` models `PostgresJobBackend` and `RedisJobBackend`: change it
+  with `postgres-jobs.ts` and `redis-jobs.ts` in express-extras
 
 Current workspace packages:
 

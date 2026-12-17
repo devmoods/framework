@@ -311,14 +311,23 @@ test('an unknown Postgres job fails at once, also for what is not an Error', asy
   const noStack = jobs.job({ retry: 0 }, async function noStack() {
     throw Object.assign(new Error('no stack'), { stack: undefined });
   });
+  const noText = jobs.job({ retry: 0 }, async function noText() {
+    // String() throws for it
+    throw Object.create(null);
+  });
   await unknown.delay();
   await throwsText.delay();
   await noStack.delay();
-  await startWorker(backend, { queues: [queue], jobs: [throwsText, noStack] });
+  await noText.delay();
+  await startWorker(backend, {
+    queues: [queue],
+    jobs: [throwsText, noStack, noText],
+  });
 
   await vi.waitFor(async () => {
     const all = await rows(queue);
     expect(all.map((row) => row.failed_at !== null)).toEqual([
+      true,
       true,
       true,
       true,
@@ -328,6 +337,7 @@ test('an unknown Postgres job fails at once, also for what is not an Error', asy
     expect.stringContaining('Unknown job: unknown'),
     'just text',
     'Error: no stack',
+    '[object Object]',
   ]);
 });
 
@@ -589,6 +599,29 @@ test('a Postgres worker polls while it can not listen, and listens again later',
   await vi.waitFor(() => expect(connect).toHaveBeenCalledTimes(4));
   await task.delay();
   await vi.waitFor(() => expect(worked).toHaveBeenCalledTimes(2));
+});
+
+test('an idle Postgres worker polls at once when it can not listen any more', async () => {
+  const queue = newQueue();
+  const backend = newBackend({ idleMs: 60_000 });
+  const jobs = createJobs({ queues: [queue], backend });
+  const worked = vi.fn();
+  const task = jobs.job(async function task() {
+    worked();
+  });
+  const connect = vi.spyOn(postgres, 'connectClient');
+  await startWorker(backend, { queues: [queue], jobs: [task] });
+  await vi.waitFor(() => expect(connect).toHaveBeenCalledOnce());
+  const client = await connect.mock.results[0]!.value;
+  // It listens, and waits for a wakeup, up to idleMs.
+  await sleep(300);
+
+  client.emit('error', new Error('connection lost'));
+  // The NOTIFY is not heard any more, so it finds the job when it polls.
+  await task.delay();
+  await vi.waitFor(() => expect(worked).toHaveBeenCalledOnce(), {
+    timeout: 3000,
+  });
 });
 
 test('a Postgres worker can stop before it listens, and start again', async () => {

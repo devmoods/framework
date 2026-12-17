@@ -85,9 +85,13 @@ jobs:
             pnpm --dir examples/$app run manage seed
           done
 
-  # The model of postgres.transaction(), see specs/postgres-transactions
+  # The Quint models in specs/: postgres.transaction() and the job backends
   specs:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        spec: [postgres-transactions, jobs]
     steps:
       - uses: actions/checkout@v7
 
@@ -102,4 +106,4 @@ jobs:
           java-version: 21
 
       - name: Check the model
-        run: specs/postgres-transactions/check.sh
+        run: specs/${{ matrix.spec }}/check.sh
