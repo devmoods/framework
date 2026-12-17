@@ -12,3 +12,5 @@ coverage
 *.tsbuildinfo
 plans
 .hagos
+# Written by Quint when it runs Apalache or TLC
+_apalache-out

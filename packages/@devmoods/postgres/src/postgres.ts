@@ -247,6 +247,14 @@ function createTransactionCleanupError(
   });
 }
 
+/**
+ * A savepoint, or the transaction, is rolled back when a nested transaction
+ * in it still runs. RELEASE or COMMIT would save what that one did so far,
+ * also when it fails later.
+ */
+const NESTED_RUNNING_MESSAGE =
+  'A nested postgres.transaction() still ran when the callback around it returned, so it was rolled back. Await every nested postgres.transaction().';
+
 function formatSavepointName(savepointName: string): string {
   return /^[a-z_][a-z0-9_]*$/.test(savepointName)
     ? savepointName
@@ -342,21 +350,31 @@ export class Transaction extends Connection {
     }
   }
 
-  private assertCanQuery(): void {
+  /**
+   * Check that a query, or `onCommit()`, can start in the current scope.
+   */
+  private assertCanQuery(call: 'query' | 'onCommit' = 'query'): void {
+    const isQuery = call === 'query';
     if (this.isReleased || this.isFinishing) {
       throw new TransactionFinishedError(
-        'The transaction is already finished. Await all queries before the transaction callback returns.',
+        isQuery
+          ? 'The transaction is already finished. Await all queries before the transaction callback returns.'
+          : 'The transaction is already finished. Call onCommit() before the transaction callback returns.',
       );
     }
     const scope = this.scopeStorage.getStore() ?? this.rootScope;
     if (scope.isClosed) {
       throw new TransactionFinishedError(
-        'The nested transaction is already finished. Await all queries before its callback returns.',
+        isQuery
+          ? 'The nested transaction is already finished. Await all queries before its callback returns.'
+          : 'The nested transaction is already finished. Call onCommit() before its callback returns.',
       );
     }
     if (scope !== this.scopes.at(-1)) {
       throw new ConcurrentTransactionQueryError(
-        'A query started outside of a nested transaction while it runs. Await the nested postgres.transaction() before you start other queries in the same transaction.',
+        isQuery
+          ? 'A query started outside of a nested transaction while it runs. Await the nested postgres.transaction() before you start other queries in the same transaction.'
+          : 'onCommit() was called outside of a nested transaction while it runs. Await the nested postgres.transaction() first.',
       );
     }
   }
@@ -398,6 +416,17 @@ export class Transaction extends Connection {
         closed.isClosed = true;
       }
     }
+  }
+
+  /**
+   * True when a nested transaction started in the scope still runs. Without
+   * a scope, in the transaction itself.
+   *
+   * @internal
+   */
+  hasNestedScope(scope: QueryScope = this.rootScope): boolean {
+    const index = this.scopes.indexOf(scope);
+    return index !== -1 && index < this.scopes.length - 1;
   }
 
   /**
@@ -444,11 +473,9 @@ export class Transaction extends Connection {
    * transaction, or the savepoint it was added in, is rolled back.
    */
   onCommit(hook: CommitHook): void {
-    if (this.isReleased) {
-      throw new TransactionFinishedError(
-        'The transaction is already finished. Call onCommit() before the transaction callback returns.',
-      );
-    }
+    // Like a query: outside of a nested transaction that runs, the hook
+    // would end up in its savepoint, and be dropped with it.
+    this.assertCanQuery('onCommit');
     this.commitHooks.at(-1)!.push(hook);
   }
 
@@ -700,11 +727,16 @@ export function createPostgres({
 
       try {
         let result: T;
+        let isNestedRunning = false;
         try {
           result = await txConnection.runInScope(scope, callback);
         } finally {
+          isNestedRunning = txConnection.hasNestedScope(scope);
           // Queries started from now on in the callback are strays.
           cleanupScope = txConnection.replaceScope(scope);
+        }
+        if (isNestedRunning) {
+          throw new ConcurrentTransactionQueryError(NESTED_RUNNING_MESSAGE);
         }
         await txConnection.waitForIdle();
         if (txConnection.isBroken) {
@@ -797,6 +829,9 @@ export function createPostgres({
           'The transaction was rolled back instead of committed, because its connection failed during a query.',
           { cause: txConnection.brokenError },
         );
+      }
+      if (txConnection.hasNestedScope()) {
+        throw new ConcurrentTransactionQueryError(NESTED_RUNNING_MESSAGE);
       }
 
       isCommitting = true;

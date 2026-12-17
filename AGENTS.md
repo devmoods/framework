@@ -9,6 +9,9 @@ Tips and tricks for coding agents working in this monorepo.
 - Monorepo packages live under `packages/@devmoods/*`
 - Runnable example apps live in `examples/`: `cabins` (SSR), `trips` (offline-first, sync-engine) and `dugnad` (fate, live updates, `@devmoods/ui`)
 - Main library package: `packages/@devmoods/express-extras`
+- Formal models (Quint) live in `specs/`. `specs/postgres-transactions`
+  models `postgres.transaction()`: change it with the transaction code in
+  `packages/@devmoods/postgres/src/postgres.ts`, and run its `check.sh`
 
 Current workspace packages:
 
