@@ -145,4 +145,6 @@ Not a goal: support for many databases and job systems.
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md). [Verification](docs/verification.md)
+says how the models, property tests, type tests and lint rules check the
+framework.
