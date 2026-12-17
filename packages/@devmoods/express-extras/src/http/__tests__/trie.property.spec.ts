@@ -42,7 +42,7 @@ interface DispatchResult {
     url: string;
     path: string;
     params: ParamsDictionary;
-  };
+  } | null;
 }
 
 function cloneParams(params: ParamsDictionary): ParamsDictionary {
@@ -607,34 +607,33 @@ const behaviorArb: fc.Arbitrary<HandlerBehavior> = fc.oneof(
 const routeMethodArb = fc.constantFrom('GET', 'POST', 'HEAD', 'DELETE', '*');
 const reqMethodArb = fc.constantFrom('GET', 'POST', 'HEAD', 'DELETE');
 
-const leafLayerArb = (prefix: string): fc.Arbitrary<LayerSpec> =>
-  fc
-    .tuple(
-      fc.constantFrom<'route' | 'middleware'>('route', 'middleware'),
-      routeMethodArb,
-      routePathArb,
-      middlewarePathArb,
-      behaviorArb,
-    )
-    .map(([kind, method, rPath, mPath, behavior], idx) => ({
-      id: `${prefix}-${idx}`,
-      kind,
-      method,
-      path: kind === 'route' ? rPath : mPath,
-      behavior,
-    }));
+const leafLayerArb: fc.Arbitrary<LayerSpec> = fc
+  .tuple(
+    fc.constantFrom<'route' | 'middleware'>('route', 'middleware'),
+    routeMethodArb,
+    routePathArb,
+    middlewarePathArb,
+    behaviorArb,
+  )
+  .map(([kind, method, rPath, mPath, behavior]) => ({
+    id: '',
+    kind,
+    method,
+    path: kind === 'route' ? rPath : mPath,
+    behavior,
+  }));
 
 const topLayerArb: fc.Arbitrary<LayerSpec> = fc.oneof(
-  { weight: 4, arbitrary: leafLayerArb('top') },
+  { weight: 4, arbitrary: leafLayerArb },
   {
     weight: 2,
     arbitrary: fc
       .tuple(
         middlewarePathArb,
-        fc.array(leafLayerArb('sub'), { minLength: 1, maxLength: 4 }),
+        fc.array(leafLayerArb, { minLength: 1, maxLength: 4 }),
       )
       .map(([path, children]) => ({
-        id: 'sub',
+        id: '',
         kind: 'subrouter' as const,
         method: '*',
         path,
@@ -772,12 +771,7 @@ function buildAndRun(
 
   const trieMock = createMockReqRes(method, url);
   let trieOuterErr: unknown = null;
-  let trieRestored = {
-    baseUrl: '',
-    url: '',
-    path: '',
-    params: {} as ParamsDictionary,
-  };
+  let trieRestored: DispatchResult['restored'] = null;
   trieRouter.handle(
     trieMock.rawReq,
     trieMock.rawRes,
@@ -848,12 +842,7 @@ function buildAndRun(
     },
   }) as Response;
   let refOuterErr: unknown = null;
-  let refRestored = {
-    baseUrl: '',
-    url: '',
-    path: '',
-    params: {} as ParamsDictionary,
-  };
+  let refRestored: DispatchResult['restored'] = null;
   refRouter.handle(refReq, refRes, (err?: unknown) => {
     refOuterErr = err ?? null;
     refRestored = {
@@ -911,7 +900,7 @@ describe('TrieRouter differential & property-based tests', () => {
           expect(trie.finalErrMessage).toBe(ref.finalErrMessage);
 
           // Complete restoration of req.* when dispatch exits the router
-          if (trie.restored.url !== '') {
+          if (trie.restored !== null) {
             expect(trie.restored).toEqual({
               baseUrl: '',
               url,
