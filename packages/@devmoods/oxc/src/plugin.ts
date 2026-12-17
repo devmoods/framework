@@ -1,4 +1,7 @@
-import { type RuleTester } from 'oxlint/plugins-dev';
+// `import type`: with an inline `type`, `import {} from 'oxlint/plugins-dev'`
+// stays in the output, and every lint run would load the RuleTester.
+// oxlint-disable-next-line import/consistent-type-specifier-style
+import type { RuleTester } from 'oxlint/plugins-dev';
 
 /** A lint rule, as oxlint's JS plugins take it. */
 export type Rule = Parameters<RuleTester['run']>[1];
