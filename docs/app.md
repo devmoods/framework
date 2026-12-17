@@ -46,6 +46,11 @@ The shutdown hooks run in reverse list order, and only for resources that
 `start()` started. A shutdown hook that fails, of a resource or of the app, is
 logged. The rest still run, and the process exits with code 1.
 
+A signal before the app listens does not drain or stop anything: only the
+`afterShutdown()` hooks run, of the app and of the resources that had
+started, and the process exits. `beforeShutdown()`, `onShutdown()` and `stop()`
+do not run, and `start()` is not stopped.
+
 Ready-made resources:
 
 - `resources.postgres(postgres)` checks with `SELECT 1` and ends the pools.

@@ -134,17 +134,23 @@ Each step is one thing that can happen next in the event loop:
   `stop()` of a resource (or its deadline), a shutdown hook of the app or of a
   resource, and the delay and the drain of the shutdown
 
-All of them can fail, except the delay and the drain. A hook that never
-settles is a run that stops there.
+All of them can fail, except the delay and the drain. The drain
+(`ctl.stop()`) can fail in the code, but only when `server.close()` gives an
+error: when `app.stop()` closed the server already, and `app.stop()` is left
+out. `onSignal()` then exits with 1 at once, without `onShutdown()`, the stops
+or `afterShutdown()`. A hook that never settles is a run that stops there.
 
 What it leaves out:
 
 - `withResources()`. It does one step at a time, and nothing runs next to
   it, so a model finds nothing that `resources.spec.ts` does not test.
 - `start()` when the server listens, or after a signal. An app calls
-  `start()` at boot, and again when it failed. A `start()` on an app that
-  listens calls `onStart()` again, and then fails to listen. If a signal
-  comes while it runs, it can listen again after the drain.
+  `start()` at boot, and again when it failed. So each call in the model is
+  the one that starts the resources and adds the signal handlers, and
+  `start()` calls only check a retry after a failure. The code for a
+  `start()` that finds the resources started is not in it. A `start()` on an
+  app that listens calls `onStart()` again, and then fails to listen. If a
+  signal comes while it runs, it can listen again after the drain.
 - `app.stop()` and `/health`.
 - A signal when the handlers are not added: before `start()`, or while
   `start()` rolls back after a failure. Node ends the process at once.

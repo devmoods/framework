@@ -89,8 +89,11 @@ module resources {
    * - `onStart`, `listen`: for `onStart()`, or for `ctl.start()`
    * - `rollback`: in `catch`, for the `stopResources()` call `loop`
    * - `resolved`, `rejected`: it is done
+   *
+   * In `start()`, `first` and `added` are always true here: see
+   * `startCall`. So the model has no fields for them.
    */
-  type Call = { pc: str, first: bool, added: bool, runId: int, loop: int }
+  type Call = { pc: str, runId: int, loop: int }
 
   /**
    * The shutdown of `onSignal()`. `phase` is the step it waits for: none
@@ -219,17 +222,16 @@ module resources {
     callStart(s1, 0)
   }
 
-  /** The `catch` of `start()`. */
+  /**
+   * The `catch` of `start()`. The call added the handlers, and started the
+   * resources (`added` and `first`, see `startCall`).
+   */
   pure def startFails(s: State, k: int): State = {
     val c = s.calls[k]
-    val s1 = if (c.added and not(s.stopping)) { ...s, handlers: false } else s
-    if (c.first) {
-      val id = s1.loops.keys().size()
-      val s2 = newLoop({ ...s1, starting: NONE })
-      setCall(s2, k, { ...c, pc: "rollback", loop: id })
-    } else {
-      setCall(s1, k, { ...c, pc: "rejected" })
-    }
+    val s1 = if (not(s.stopping)) { ...s, handlers: false } else s
+    val id = s1.loops.keys().size()
+    val s2 = newLoop({ ...s1, starting: NONE })
+    setCall(s2, k, { ...c, pc: "rollback", loop: id })
   }
 
   /** `onSignal()` calls `beforeShutdown()` of `order[i]`, or drains. */
@@ -241,7 +243,9 @@ module resources {
       setShutdown(s1, { ...sd, phase: "beforeRes", i: i })
     } else {
       // ctl.stop(): server.close() stops listening at once, and the drain
-      // waits for the connections
+      // waits for the connections. It does not fail here: it rejects only
+      // when the server was closed already, by `app.stop()`, which is left
+      // out.
       setShutdown({ ...s, listening: false }, { ...sd, phase: "drain" })
     }
   }
@@ -307,6 +311,11 @@ module resources {
    * User code calls `start()`, after the calls before it are done, when the
    * server does not listen, and not after a signal: an app calls it at boot,
    * and again when it failed. Runs to the first `await`.
+   *
+   * So each call is `first` and `added` in the code: the call before it
+   * failed, which set `starting` to NONE and removed the handlers (a signal
+   * while it ran does not get here). `maxStarts` checks a retry after a
+   * failure, not a `start()` on an app that runs: see README.md.
    */
   action startCall: bool = all {
     not(exited(s)),
@@ -315,11 +324,8 @@ module resources {
     s.calls.length() < s.bounds.maxStarts,
     s.calls.foldl(true, (acc, c) => acc and (c.pc == "resolved" or c.pc == "rejected")),
     {
-      val added = not(s.handlers)
-      val first = s.starting == NONE
-      val s1 = { ...s, handlers: true }
-      val s2 = if (first) newRun(s1) else s1
-      val c: Call = { pc: "run", first: first, added: added, runId: s2.starting, loop: NONE }
+      val s2 = newRun({ ...s, handlers: true })
+      val c: Call = { pc: "run", runId: s2.starting, loop: NONE }
       s' = { ...s2, calls: s2.calls.append(c) }
     },
   }
@@ -415,12 +421,9 @@ module resources {
     } else if (c.pc == "onStart") {
       s' = if (ok) setCall(s, k, { ...c, pc: "listen" }) else startFails(fault(s, ok), k)
     } else if (c.pc == "listen") {
-      // ctl.start() rejects when the server listens already
-      if (ok and not(s.listening)) {
+      if (ok) {
         val s1 = { ...s, listening: true, listenedWithoutAll: s.listenedWithoutAll or not(allUp(s)) }
         s' = setCall(s1, k, { ...c, pc: "resolved" })
-      } else if (s.listening) {
-        all { ok, s' = startFails(s, k) }
       } else {
         s' = startFails(fault(s, ok), k)
       }
