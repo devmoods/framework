@@ -50,7 +50,7 @@ interface Layer {
 }
 
 interface PatternEdge {
-  regex: RegExp;
+  literals: string[];
   paramNames: string[];
   node: TrieNode;
 }
@@ -76,10 +76,42 @@ type SegmentSpec =
   | { kind: 'static'; value: string }
   | { kind: 'param'; name: string }
   | { kind: 'wildcard'; name: string }
-  | { kind: 'pattern'; regex: RegExp; paramNames: string[] };
+  | { kind: 'pattern'; literals: string[]; paramNames: string[] };
 
-function escapeRegex(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/**
+ * Linear-time matcher for partial-segment patterns like `/:file.:ext`.
+ * Equivalent to `^lit0(.+?)lit1...(.+?)litK$` without regex backtracking.
+ */
+function matchSegmentPattern(
+  segment: string,
+  literals: string[],
+): string[] | null {
+  const first = literals[0];
+  if (!segment.startsWith(first)) {
+    return null;
+  }
+  const last = literals[literals.length - 1];
+  if (!segment.endsWith(last)) {
+    return null;
+  }
+  let pos = first.length;
+  const end = segment.length - last.length;
+  if (pos >= end) {
+    return null;
+  }
+
+  const values: string[] = [];
+  for (let i = 1; i < literals.length - 1; i++) {
+    const sep = literals[i];
+    const idx = sep.length === 0 ? pos + 1 : segment.indexOf(sep, pos + 1);
+    if (idx === -1 || idx + sep.length >= end) {
+      return null;
+    }
+    values.push(segment.slice(pos, idx));
+    pos = idx + sep.length;
+  }
+  values.push(segment.slice(pos, end));
+  return values;
 }
 
 /**
@@ -128,19 +160,21 @@ function compileVariantSegments(tokens: FlatPathToken[]): SegmentSpec[] {
 
     // Partial-segment pattern such as `/:file.:ext`
     const paramNames: string[] = [];
-    let source = '^';
+    const literals: string[] = [''];
     for (const token of group) {
       if (token.type === 'text') {
-        source += escapeRegex(token.value);
+        literals[literals.length - 1] += token.value;
       } else {
         paramNames.push(token.name);
-        source += '(.+?)';
+        literals.push('');
       }
     }
-    source += '$';
+    if (paramNames.length === 0) {
+      return { kind: 'static', value: literals[0] };
+    }
     return {
       kind: 'pattern',
-      regex: new RegExp(source),
+      literals,
       paramNames,
     };
   });
@@ -336,15 +370,17 @@ export class TrieRouter {
         node.patterns ??= [];
         const existing = node.patterns.find(
           (p) =>
-            p.regex.source === seg.regex.source &&
-            p.paramNames.join(',') === seg.paramNames.join(','),
+            p.literals.length === seg.literals.length &&
+            p.literals.every((lit, i) => lit === seg.literals[i]) &&
+            p.paramNames.length === seg.paramNames.length &&
+            p.paramNames.every((name, i) => name === seg.paramNames[i]),
         );
         if (existing) {
           node = existing.node;
         } else {
           const next = createNode();
           node.patterns.push({
-            regex: seg.regex,
+            literals: seg.literals,
             paramNames: seg.paramNames,
             node: next,
           });
@@ -449,14 +485,14 @@ export class TrieRouter {
         visit(staticNext, index + 1, params);
       }
 
-      // 2. Partial-segment regex patterns (e.g. /:file.:ext)
+      // 2. Partial-segment patterns (e.g. /:file.:ext)
       if (node.patterns) {
         for (const edge of node.patterns) {
-          const match = edge.regex.exec(rawSegment);
+          const match = matchSegmentPattern(rawSegment, edge.literals);
           if (match) {
             const nextParams: ParamsDictionary = { ...params };
             for (let i = 0; i < edge.paramNames.length; i++) {
-              nextParams[edge.paramNames[i]] = match[i + 1];
+              nextParams[edge.paramNames[i]] = match[i];
             }
             visit(edge.node, index + 1, nextParams);
           }

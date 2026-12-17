@@ -71,6 +71,8 @@ export type FlatPathToken =
   | { type: 'param'; name: string }
   | { type: 'wildcard'; name: string };
 
+export const MAX_PATH_VARIANTS = 1024;
+
 /**
  * Expand optional `{...}` groups into every concrete token sequence.
  * E.g. `/health{/:type}` -> `['/health', '/health/:type']`.
@@ -80,6 +82,11 @@ export function expandPathTokens(tokens: PathToken[]): FlatPathToken[][] {
     (variants, token) => {
       if (token.type === 'group') {
         const groupVariants = expandPathTokens(token.tokens);
+        if (variants.length * (1 + groupVariants.length) > MAX_PATH_VARIANTS) {
+          throw new RangeError(
+            `Path expands to more than ${MAX_PATH_VARIANTS} variants`,
+          );
+        }
         return variants.flatMap((variant) => [
           variant,
           ...groupVariants.map((part) => [...variant, ...part]),
