@@ -433,3 +433,27 @@ test('Postgres subscriber releases its session when the connection ends', async 
   subscriber.close();
   expectClosed(client);
 });
+
+test('a Postgres subscriber that a listener closes gets no more messages', async () => {
+  const { backend, client, query } = setup();
+  const first = await backend.createSubscriber();
+  const second = await backend.createSubscriber();
+  const third = await backend.createSubscriber();
+  const secondListener = vi.fn();
+  const thirdListener = vi.fn();
+  const afterClose = vi.fn();
+  await first.subscribe(['shared'], () => second.close());
+  await second.subscribe(['shared'], secondListener);
+  await third.subscribe(['shared'], thirdListener);
+  await third.subscribe(['shared'], () => third.close());
+  await third.subscribe(['shared'], afterClose);
+  await backend.publish('shared', '');
+  const [[, [channel]]] = query.mock.calls;
+
+  client.emit('notification', { channel, payload: 'once' });
+  expect(secondListener).not.toHaveBeenCalled();
+  expect(thirdListener).toHaveBeenCalledExactlyOnceWith('once');
+  expect(afterClose).not.toHaveBeenCalled();
+  first.close();
+  expectClosed(client);
+});

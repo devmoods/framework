@@ -459,6 +459,28 @@ test('memory subscribers can be closed repeatedly, including before subscribing'
   expect(await backend.publish('one', 'ignored')).toBe(0);
 });
 
+test('a memory subscriber that a listener closes gets no more messages', async () => {
+  const backend = new MemoryEventStreamBackend();
+  const first = await backend.createSubscriber();
+  const second = await backend.createSubscriber();
+  const third = await backend.createSubscriber();
+  const secondListener = vi.fn();
+  const thirdListener = vi.fn();
+  const afterClose = vi.fn();
+  await first.subscribe(['shared'], () => second.close());
+  await second.subscribe(['shared'], secondListener);
+  await third.subscribe(['shared'], thirdListener);
+  await third.subscribe(['shared'], () => third.close());
+  await third.subscribe(['shared'], afterClose);
+
+  // The second one was closed before its turn, so it does not count.
+  expect(await backend.publish('shared', 'once')).toBe(2);
+  expect(secondListener).not.toHaveBeenCalled();
+  expect(thirdListener).toHaveBeenCalledExactlyOnceWith('once');
+  expect(afterClose).not.toHaveBeenCalled();
+  expect(await backend.publish('shared', 'twice')).toBe(1);
+});
+
 const createFakeRedis = () => {
   const connections: (EventEmitter & {
     connect: Mock;
@@ -555,6 +577,29 @@ test('Redis backend keeps the wire channel prefix and shares SUBSCRIBE between s
   await backend.createSubscriber();
   expect(redis.duplicate).toHaveBeenCalledTimes(2);
   logError.mockRestore();
+});
+
+test('a Redis subscriber that a listener closes gets no more messages', async () => {
+  const { backend, connections } = createFakeRedis();
+  const first = await backend.createSubscriber();
+  const second = await backend.createSubscriber();
+  const third = await backend.createSubscriber();
+  const secondListener = vi.fn();
+  const thirdListener = vi.fn();
+  const afterClose = vi.fn();
+  await first.subscribe(['shared'], () => second.close());
+  await second.subscribe(['shared'], secondListener);
+  await third.subscribe(['shared'], thirdListener);
+  await third.subscribe(['shared'], () => third.close());
+  await third.subscribe(['shared'], afterClose);
+  const [connection] = connections;
+
+  deliver(connection, `${config.REDIS_KEY_PREFIX}events:shared`, 'once');
+  expect(secondListener).not.toHaveBeenCalled();
+  expect(thirdListener).toHaveBeenCalledExactlyOnceWith('once');
+  expect(afterClose).not.toHaveBeenCalled();
+  first.close();
+  expect(connection.close).toHaveBeenCalledOnce();
 });
 
 test('Redis subscriber handles closing during and after subscribe', async () => {

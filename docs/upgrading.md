@@ -21,6 +21,15 @@ worker no longer extends, completes, retries or fails the job, or frees its
 - A rollback can leave stale fields in `<prefix><queue>:locks`. They are
   harmless and are cleaned up when the same payload is claimed again.
 
+### Event stream listeners can close subscribers
+
+A subscriber that a listener closes, while a message is given out, gets no more
+messages, also not from its own listeners that come after. This is the same in
+`MemoryEventStreamBackend`, `PostgresEventStreamBackend` and
+`RedisEventStreamBackend`. Before, Postgres and Redis threw a `TypeError` in the
+handler of the connection when a listener closed another subscriber of the same
+channel, and the memory backend still gave it the message.
+
 ### Job workers: finish errors and lost wakeup connections
 
 The model of the job backends in `specs/jobs` found these, or led to them:

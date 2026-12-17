@@ -13,9 +13,11 @@ Tips and tricks for coding agents working in this monorepo.
   models `postgres.transaction()`: change it with the transaction code in
   `packages/@devmoods/postgres/src/postgres.ts`, and run its `check.sh`.
   `specs/jobs` models `PostgresJobBackend` and `RedisJobBackend`: change it
-  with `postgres-jobs.ts` and `redis-jobs.ts` in express-extras. CI does not
-  check the models on push: run the `check.sh`, and the Specs workflow
-  (`workflow_dispatch`) for a PR that changes them
+  with `postgres-jobs.ts` and `redis-jobs.ts` in express-extras.
+  `specs/lifecycle` models the shared `LISTEN` and `SUBSCRIBE` sessions in
+  `channels.ts` in express-extras. CI does not check the models on push: run
+  the `check.sh`, and the Specs workflow (`workflow_dispatch`) for a PR that
+  changes them
 
 Current workspace packages:
 

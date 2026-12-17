@@ -71,16 +71,18 @@ export class MemoryEventStreamBackend implements EventStreamBackend {
   private closed = false;
 
   async publish(channel: string, message: string): Promise<number> {
-    const deliveries = [...this.subscribers].map((subscriptions) => [
-      ...(subscriptions.get(channel) ?? []),
-    ]);
     let count = 0;
-    for (const listeners of deliveries) {
+    for (const subscriptions of [...this.subscribers]) {
+      const listeners = [...(subscriptions.get(channel) ?? [])];
       if (listeners.length > 0) {
         count++;
-        for (const listener of listeners) {
-          listener(message);
+      }
+      for (const listener of listeners) {
+        // A listener may have closed it, which clears its subscriptions.
+        if (subscriptions.size === 0) {
+          break;
         }
+        listener(message);
       }
     }
     return count;
@@ -144,6 +146,23 @@ interface SharedSubscriber {
 
 const subscriberClosedError = () => new Error('Subscriber is closed');
 
+/** Gives a message to the subscribers of a wire channel. */
+function deliver(
+  channels: Map<string, Set<SharedSubscriber>>,
+  channel: string,
+  message: string,
+) {
+  for (const subscriber of [...(channels.get(channel) ?? [])]) {
+    for (const listener of [...(subscriber.subscriptions.get(channel) ?? [])]) {
+      // A listener may have closed it: it gets no more messages.
+      if (subscriber.closed) {
+        break;
+      }
+      listener(message);
+    }
+  }
+}
+
 /** One Redis connection in subscriber mode, shared by all open subscribers of a backend. */
 class RedisSubscribeSession {
   readonly ready: Promise<void>;
@@ -172,11 +191,7 @@ class RedisSubscribeSession {
   }
 
   private onMessage = (message: string, channel: string) => {
-    for (const subscriber of [...(this.channels.get(channel) ?? [])]) {
-      for (const listener of [...subscriber.subscriptions.get(channel)!]) {
-        listener(message);
-      }
-    }
+    deliver(this.channels, channel, message);
   };
 
   /**
@@ -418,15 +433,7 @@ class PostgresListenSession {
     channel: string;
     payload?: string;
   }) => {
-    for (const subscriber of [
-      ...(this.channels.get(notification.channel) ?? []),
-    ]) {
-      for (const listener of [
-        ...subscriber.subscriptions.get(notification.channel)!,
-      ]) {
-        listener(notification.payload ?? '');
-      }
-    }
+    deliver(this.channels, notification.channel, notification.payload ?? '');
   };
 
   private onError = (error: Error) => {
