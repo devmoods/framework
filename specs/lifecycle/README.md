@@ -123,6 +123,6 @@ how they give out messages, which the model leaves out. It is fixed:
 - Postgres and Redis: when a listener closed another subscriber of the same
   channel, the session threw a `TypeError` in the `'notification'` or message
   handler of the client, since the closed subscriber had no subscriptions any
-  more. It now skips a subscriber that is closed. The memory backend now does the same,
-  and a subscriber that a listener closes also gets nothing from its own
-  listeners after that one.
+  more. It now skips a subscriber that is closed. The memory backend now does
+  the same, and a subscriber that a listener closes also gets nothing from its
+  own listeners after that one.
