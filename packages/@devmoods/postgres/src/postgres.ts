@@ -467,11 +467,19 @@ export class Transaction extends Connection {
     text: string,
     onDone?: () => void,
   ): Promise<QueryResult<any>> {
-    this.nextQuery = { kind, onDone };
+    const next = { kind, onDone };
+    this.nextQuery = next;
     const result = this.query(text);
     // query() has taken it, unless it is mocked in a test
+    const isTaken = this.nextQuery !== next;
     this.nextQuery = null;
-    return await result;
+    if (isTaken) {
+      return await result;
+    }
+    // A mock did not pass the call on at once: do the bookkeeping after it
+    const value = await result;
+    onDone?.();
+    return value;
   }
 
   private async runQuery<T extends QueryResultRow>(

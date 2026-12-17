@@ -997,6 +997,36 @@ test('postgres.transaction rolls back when a nested transaction still runs as it
   ]);
 });
 
+test('postgres.transaction keeps the savepoints when query() is wrapped', async () => {
+  await using handle = await createTestPostgres();
+  const { postgres } = handle;
+
+  const hook = vi.fn();
+  let inNested: string[] = [];
+  let after: string[] = [];
+  await postgres.transaction(async () => {
+    const tx = postgres.getCurrentTransaction()!;
+    tx.trace({ step: 'outOfModel', reason: 'query() is mocked' });
+    const originalQuery = tx.query.bind(tx);
+    // Awaits before it passes the call on
+    vi.spyOn(tx, 'query').mockImplementation(async (...args) => {
+      await Promise.resolve();
+      return await originalQuery(...args);
+    });
+    await expect(
+      postgres.transaction(async () => {
+        inNested = [...tx.savepoints];
+        await postgres.onCommit(hook);
+        throw new Error('Nested');
+      }),
+    ).rejects.toThrow('Nested');
+    after = [...tx.savepoints];
+  });
+  expect(inNested).toEqual(['sp_1']);
+  expect(after).toEqual([]);
+  expect(hook).not.toHaveBeenCalled();
+});
+
 test('postgres.transaction can run queries after a savepoint failed to start', async () => {
   await using handle = await createTestPostgres();
   const { postgres } = handle;
