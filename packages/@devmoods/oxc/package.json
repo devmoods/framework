@@ -27,12 +27,13 @@
     "clean": "rm -rf dist",
     "lint": "oxlint .",
     "format": "oxfmt .",
+    "test": "vitest",
     "build": "pnpm run clean && tsc",
     "prepublishOnly": "pnpm run clean && pnpm run build"
   },
   "peerDependencies": {
     "oxfmt": ">=0.68.0",
-    "oxlint": ">=1.83.0",
+    "oxlint": ">=1.97.0",
     "oxlint-tsgolint": ">=7.0.2003"
   },
   "license": "MIT"

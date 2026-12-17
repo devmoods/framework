@@ -359,6 +359,7 @@ describe('SqlStatement property-based tests', () => {
             void mutated.values;
 
             if (op.kind === 'stmt') {
+              // oxlint-disable-next-line devmoods/sql-raw-literal -- test text
               mutated.append(sql`${sql.raw(op.prefix)}${op.val}`);
             } else {
               mutated.append(op.raw);
@@ -375,6 +376,7 @@ describe('SqlStatement property-based tests', () => {
           const fresh = sql`SELECT 1 WHERE true`;
           for (const op of ops) {
             if (op.kind === 'stmt') {
+              // oxlint-disable-next-line devmoods/sql-raw-literal -- test text
               fresh.append(sql`${sql.raw(op.prefix)}${op.val}`);
             } else {
               fresh.append(op.raw);

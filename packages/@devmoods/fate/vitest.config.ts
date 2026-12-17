@@ -6,6 +6,12 @@ export default defineConfig({
     globalSetup: ['./src/setupTests.global.ts'],
     globals: true,
     restoreMocks: true,
+    // Vitest only strips types from the other tests. These are checked.
+    typecheck: {
+      enabled: true,
+      include: ['src/**/*.spec-d.ts'],
+      tsconfig: './tsconfig.types.json',
+    },
     coverage: {
       include: ['src/**/*.ts'],
       exclude: ['src/setupTests*.ts', 'src/__tests__/**'],

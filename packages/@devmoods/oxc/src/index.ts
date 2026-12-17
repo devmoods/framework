@@ -1,5 +1,9 @@
+import { fileURLToPath } from 'node:url';
+
 import { defineConfig as defineOxfmtConfig } from 'oxfmt';
 import { defineConfig as defineOxlintConfig } from 'oxlint';
+
+export { plugin, type Rule } from './plugin.js';
 
 export const oxfmtConfig = defineOxfmtConfig({
   singleQuote: true,
@@ -43,6 +47,13 @@ export const oxlintConfig = defineOxlintConfig({
     typeAware: true,
   },
   plugins: ['typescript', 'jsx-a11y', 'react', 'oxc', 'unicorn', 'promise'],
+  // Our own rules, from ./plugin.ts.
+  jsPlugins: [
+    {
+      name: 'devmoods',
+      specifier: fileURLToPath(new URL('./plugin.js', import.meta.url)),
+    },
+  ],
   categories: {
     correctness: 'off',
   },
@@ -126,6 +137,10 @@ export const oxlintConfig = defineOxlintConfig({
     '@typescript-eslint/prefer-namespace-keyword': 'error',
     '@typescript-eslint/triple-slash-reference': 'error',
     '@typescript-eslint/no-deprecated': 'error',
+
+    // sql.raw() with anything but a string literal can let user input into
+    // the SQL.
+    'devmoods/sql-raw-literal': 'error',
 
     // Promises: a rejection nobody handles crashes the process or is lost,
     // and an async assertion without await can fail after the test passed.

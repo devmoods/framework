@@ -409,6 +409,7 @@ describe('@devmoods/fate universal scope enforcement', () => {
             {
               ...cfg,
               scope: (ctx: Context) =>
+                // oxlint-disable-next-line devmoods/sql-raw-literal -- a comment with a table name
                 sql`${sql.raw(marker)} ${originalScope(ctx)}`,
             },
           ];

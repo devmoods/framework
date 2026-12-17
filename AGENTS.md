@@ -102,6 +102,10 @@ Practical advice:
   `vitest.config.ts` (or `vite.config.ts`) in the packages, and in `src/loadEnv.ts`
   in the examples. Variables set in the shell win over the file.
 - Prefer running the narrowest relevant test/package first before the full workspace test suite.
+- Type tests are `*.spec-d.ts` (`*.test-d.ts` in express-extras), with
+  `expectTypeOf` and `@ts-expect-error`. Vitest checks them with `tsc` in
+  the normal test run. Our own lint rules are in
+  `packages/@devmoods/oxc/src/plugin.ts`.
 
 ## Example app notes
 
@@ -298,7 +302,8 @@ pnpm --dir packages/@devmoods/express-extras run build
   `postgresJobs.spec.ts` (an idle Postgres worker does not poll) and
   `resources.spec.ts`. Rerun them alone before you blame your change.
 - express-extras modules must not read the config at import: tools import
-  them without `loadConfig()` (see `src/__tests__/import.spec.ts`). Scripts
+  them without `loadConfig()` (see `src/__tests__/import.spec.ts`). The lint
+  rule `devmoods/no-config-at-import` reports it in `packages/*/src`. Scripts
   call `loadConfig(config)` before they use them. To test without a config:
   `resetConfig(); vi.resetModules(); await import(...)`, and `loadConfig(config)`
   in `afterEach`.

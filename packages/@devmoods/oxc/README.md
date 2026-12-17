@@ -53,6 +53,40 @@ oxlint only accepts `options.typeAware` in the root config. In a monorepo that
 lints from the root and also has configs in its packages, lint from the root
 with `oxlint --disable-nested-config .`.
 
+## Our own rules
+
+The config loads a JS plugin, `devmoods`, with rules of our own. JS plugins
+are new in oxlint, so this needs `oxlint` 1.97.0 or newer.
+
+- `devmoods/sql-raw-literal` is on. `sql.raw()` puts its text in the SQL as it
+  is, so it only takes a string literal, or `a ? 'DESC' : 'ASC'` with literals.
+  Put values in the `sql` template, or use `sql.identifier()` or
+  `sql.literal()`. If the text is safe, disable the rule on that line and say
+  why:
+
+  ```ts
+  // oxlint-disable-next-line devmoods/sql-raw-literal -- parseOrderBy() gives 'ASC' or 'DESC'
+  sql`ORDER BY id ${sql.raw(order.direction)}`;
+  ```
+
+- `devmoods/no-config-at-import` is off. It reports reads of `config` from
+  `@devmoods/config` that run when the module is imported, outside of a
+  function. Tools like Vite plugins and code generators import code without
+  `loadConfig()`, and such a read throws. Turn it on where that matters:
+
+  ```ts
+  export default defineConfig({
+    ...oxlintConfig,
+    overrides: [
+      ...(oxlintConfig.overrides ?? []),
+      {
+        files: ['src/**'],
+        rules: { 'devmoods/no-config-at-import': 'error' },
+      },
+    ],
+  });
+  ```
+
 ## Upgrading
 
 A new version can turn on more rules, so `oxlint .` can give new errors after

@@ -225,3 +225,53 @@ test('ExtractParams skips escaped characters', () => {
 test('ExtractParams of a plain string has no params', () => {
   expectTypeOf<ExtractParams<string>>().toEqualTypeOf<{}>();
 });
+
+test('ExtractParams of a static path has no params', () => {
+  expectTypeOf<ExtractParams<'/'>>().toEqualTypeOf<{}>();
+  expectTypeOf<ExtractParams<'/users/me'>>().toEqualTypeOf<{}>();
+  expectTypeOf<ExtractParams<''>>().toEqualTypeOf<{}>();
+  router.get('/health', {}, (req) => {
+    expectTypeOf(req.params).toEqualTypeOf<{}>();
+    // @ts-expect-error a static path has no params
+    void req.params.id;
+    return 200;
+  });
+});
+
+test('TypedRouter handlers only have the params of their path', () => {
+  router.get('/users/:id', {}, (req) => {
+    // @ts-expect-error not in the path
+    void req.params.userId;
+    return 200;
+  });
+  router.get('/users{/:id}', {}, (req) => {
+    // @ts-expect-error an optional param can be undefined
+    const id: string = req.params.id;
+    void id;
+    return 200;
+  });
+  router.get('/files/*path', {}, (req) => {
+    // @ts-expect-error a wildcard is a list of segments
+    const path: string = req.params.path;
+    void path;
+    return 200;
+  });
+});
+
+test('a router mounted on a path only has the params of its own paths', () => {
+  const posts = createRouter();
+  posts.get('/:postId', {}, (req) => {
+    // The params of the mount path are there at run time, but not in the
+    // type, since a router can be mounted on more than one path.
+    expectTypeOf(req.params).toEqualTypeOf<{ postId: string }>();
+    // @ts-expect-error from the mount path
+    void req.params.userId;
+    return 200;
+  });
+
+  const users = createRouter();
+  users.use('/:userId/posts', posts);
+  router.use('/users', users);
+  router.use('/users/:userId/posts', middleware, posts);
+  expectTypeOf(router.use('/users', users)).toEqualTypeOf(router);
+});
