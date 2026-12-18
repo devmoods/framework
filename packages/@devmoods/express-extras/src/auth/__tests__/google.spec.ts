@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
 import { overrideConfig } from '@devmoods/config';
 
@@ -12,7 +12,7 @@ import { createExpressServer } from '../../listen.js';
 import { after, before } from '../../middleware.js';
 import { createRedis } from '../../redis.js';
 import { createRouter } from '../../router.js';
-import { createTestClient } from '../../vitest/index.js';
+import { createTestClient, type TestClient } from '../../vitest/index.js';
 import * as googleClient from '../google-client.js';
 
 interface User {
@@ -31,6 +31,13 @@ afterEach(() => {
 });
 
 const acceptTypes = ['application/json', 'text/html', '*/*'] as const;
+
+/** Starts a login like a browser does, and returns its `state`. */
+async function startLogin(client: TestClient) {
+  const response = await client.get('/auth/google/login');
+  await expect(response).toMatchResponse(302);
+  return new URL(response.headers.get('location')!).searchParams.get('state')!;
+}
 
 test.each(acceptTypes)('auth/google', async (accept) => {
   resetConfig = overrideConfig({ AUTH_JWT_SECRET: 'test-secret' });
@@ -153,7 +160,7 @@ test.each(acceptTypes)('auth/google', async (accept) => {
 
   exchangeSpy.mockRejectedValue(new Error('test'));
 
-  let state = await auth.createTemporaryToken(null);
+  let state = await startLogin(client);
   response = await client.get(
     `/auth/google/callback?code=123&scope=email openid profile&state=${state}`,
   );
@@ -170,7 +177,7 @@ test.each(acceptTypes)('auth/google', async (accept) => {
   });
   verifySpy.mockRejectedValue(new Error('invalid payload'));
 
-  state = await auth.createTemporaryToken(null);
+  state = await startLogin(client);
   response = await client.get(
     `/auth/google/callback?code=123&scope=email openid profile&state=${state}`,
   );
@@ -191,7 +198,7 @@ test.each(acceptTypes)('auth/google', async (accept) => {
     email_verified: true,
   } as any);
 
-  state = await auth.createTemporaryToken(null);
+  state = await startLogin(client);
   response = await client.get(
     `/auth/google/callback?code=123&scope=email openid profile&state=${state}`,
   );
@@ -212,7 +219,7 @@ test.each(acceptTypes)('auth/google', async (accept) => {
     email_verified: true,
   } as any);
 
-  state = await auth.createTemporaryToken(null);
+  state = await startLogin(client);
   response = await client.get(
     `/auth/google/callback?code=123&scope=email openid profile&state=${state}`,
   );
@@ -230,7 +237,7 @@ test.each(acceptTypes)('auth/google', async (accept) => {
     email_verified: false,
   } as any);
 
-  state = await auth.createTemporaryToken(null);
+  state = await startLogin(client);
   response = await client.get(
     `/auth/google/callback?code=123&scope=email openid profile&state=${state}`,
   );
@@ -248,7 +255,7 @@ test.each(acceptTypes)('auth/google', async (accept) => {
     email_verified: true,
   } as any);
 
-  state = await auth.createTemporaryToken(null);
+  state = await startLogin(client);
   response = await client.get(
     `/auth/google/callback?code=123&scope=email openid profile&state=${state}`,
   );
@@ -320,7 +327,7 @@ test('auth/google validates hosted domain when configured', async () => {
   const client = await createTestClient(server, {
     headers: { accept: 'application/json' },
   });
-  const state = await auth.createTemporaryToken(null);
+  const state = await startLogin(client);
   const response = await client.get(
     `/auth/google/callback?code=123&scope=email openid profile&state=${state}`,
   );
@@ -392,7 +399,7 @@ test('auth/google defaults missing name to empty string', async () => {
   const client = await createTestClient(server, {
     headers: { accept: 'application/json' },
   });
-  const state = await auth.createTemporaryToken(null);
+  const state = await startLogin(client);
   const response = await client.get(
     `/auth/google/callback?code=123&scope=email openid profile&state=${state}`,
   );
@@ -407,4 +414,219 @@ test('auth/google defaults missing name to empty string', async () => {
     email: 'test@example.com',
     fullName: '',
   });
+});
+
+async function setupGoogleLogin({
+  redirectUri = '/auth/google/callback',
+}: { redirectUri?: string } = {}) {
+  resetConfig = overrideConfig({ AUTH_JWT_SECRET: 'test-secret' });
+
+  const redis = createRedis();
+  await redis.connect();
+
+  const user: User = {
+    id: randomUUID(),
+    email: 'test@example.com',
+    name: 'Test',
+    googleIdentifier: '123',
+  };
+
+  const auth = createAuth({
+    async getUserById() {
+      return user;
+    },
+    providers: [
+      GoogleAuthProvider({
+        clientId: 'test',
+        clientSecret: 'test',
+        redirectUri,
+        async getOrCreateUserFromUserIdentifier() {
+          return user;
+        },
+      }),
+    ],
+    tokenStorage: new RedisTokenStorage(redis),
+    filterUser: (u) => u,
+  });
+
+  const app = createRouter();
+  const server = createExpressServer(app);
+  app.use(before({ csrf: false }));
+  app.use('/auth', auth.createRouter());
+  app.use(after());
+  app.use(errorHandler());
+
+  const exchangeSpy = vi
+    .spyOn(googleClient, 'exchangeGoogleAuthorizationCode')
+    .mockResolvedValue({ id_token: 'test-id-token' });
+  vi.spyOn(googleClient, 'verifyGoogleIdToken').mockResolvedValue({
+    sub: '123',
+    name: 'Test',
+    email: 'test@example.com',
+    email_verified: true,
+  } as any);
+
+  const client = await createTestClient(server, {
+    headers: { accept: 'application/json' },
+  });
+
+  const callback = (browser: TestClient, state: string) =>
+    browser.get(
+      `/auth/google/callback?code=123&scope=email openid profile&state=${encodeURIComponent(state)}`,
+    );
+
+  return { auth, client, exchangeSpy, callback };
+}
+
+const loginCookie = (response: Response) =>
+  response.headers
+    .getSetCookie()
+    .find((cookie) => cookie.startsWith('google_login='));
+
+test('auth/google login binds the flow to the browser with PKCE', async () => {
+  const { client, exchangeSpy, callback } = await setupGoogleLogin();
+
+  const response = await client.get('/auth/google/login');
+  await expect(response).toMatchResponse(302);
+  const params = new URL(response.headers.get('location')!).searchParams;
+  expect(params.has('access_type')).toBe(false);
+  expect(params.get('code_challenge_method')).toBe('S256');
+
+  const cookie = loginCookie(response)!;
+  expect(cookie).toContain('HttpOnly');
+  expect(cookie).toContain('SameSite=Lax');
+  expect(cookie).toContain('Path=/auth/google/callback');
+  expect(cookie).toContain('Max-Age=3600');
+  expect(cookie).not.toContain('Secure');
+
+  const state = params.get('state')!;
+  await expect(await callback(client, state)).toMatchResponse(
+    201,
+    expect.objectContaining({ token: expect.any(String) }),
+  );
+
+  const { codeVerifier } = exchangeSpy.mock.calls[0]![0];
+  expect(codeVerifier).toMatch(/^[\w-]{43}$/);
+  expect(params.get('code_challenge')).toBe(
+    createHash('sha256').update(codeVerifier).digest('base64url'),
+  );
+});
+
+test('auth/google sets a Secure cookie in production', async () => {
+  const { client } = await setupGoogleLogin();
+  vi.stubEnv('NODE_ENV', 'production');
+  try {
+    const response = await client.get('/auth/google/login');
+    expect(loginCookie(response)).toContain('Secure');
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
+test('auth/google rejects a callback without the cookie', async () => {
+  const { client, exchangeSpy, callback } = await setupGoogleLogin();
+
+  // The attacker starts a login, and sends the callback URL to a victim.
+  const state = await startLogin(client);
+  const victim = await client.duplicate();
+
+  await expect(await callback(victim, state)).toMatchResponse(
+    401,
+    expect.objectContaining({ detail: 'Invalid state' }),
+  );
+  expect(exchangeSpy).not.toHaveBeenCalled();
+
+  // A victim with its own login running is not fooled either.
+  await startLogin(victim);
+  await expect(await callback(victim, state)).toMatchResponse(
+    401,
+    expect.objectContaining({ detail: 'Invalid state' }),
+  );
+  expect(exchangeSpy).not.toHaveBeenCalled();
+});
+
+test('auth/google rejects a state token that was not made by the login', async () => {
+  const { auth, client, exchangeSpy, callback } = await setupGoogleLogin();
+
+  await startLogin(client);
+  const state = await auth.createTemporaryToken(null, {
+    purpose: 'google-login',
+  });
+
+  await expect(await callback(client, state)).toMatchResponse(
+    401,
+    expect.objectContaining({ detail: 'Invalid state' }),
+  );
+  expect(exchangeSpy).not.toHaveBeenCalled();
+});
+
+test.each([
+  ['empty', ''],
+  ['without a code verifier', 'abc'],
+  ['with too many parts', 'a.b.c'],
+])('auth/google rejects a cookie that is %s', async (_, value) => {
+  const { client, exchangeSpy } = await setupGoogleLogin();
+
+  const state = await startLogin(client);
+  const other = await client.duplicate();
+  const response = await other.get(
+    `/auth/google/callback?code=123&scope=email openid profile&state=${state}`,
+    { headers: { cookie: `google_login=${value}` } },
+  );
+  await expect(response).toMatchResponse(
+    401,
+    expect.objectContaining({ detail: 'Invalid state' }),
+  );
+  expect(exchangeSpy).not.toHaveBeenCalled();
+});
+
+test('auth/google clears the cookie, so a callback only works once', async () => {
+  const { client, callback } = await setupGoogleLogin();
+
+  const state = await startLogin(client);
+  const response = await callback(client, state);
+  await expect(response).toMatchResponse(201);
+  expect(loginCookie(response)).toContain('Max-Age=0');
+
+  await expect(await callback(client, state)).toMatchResponse(
+    401,
+    expect.objectContaining({ detail: 'Invalid state' }),
+  );
+});
+
+test('auth/google clears the cookie when the login fails', async () => {
+  const { client, exchangeSpy, callback } = await setupGoogleLogin();
+
+  let state = await startLogin(client);
+  let response = await client.get('/auth/google/callback?error=access_denied');
+  expect(loginCookie(response)).toContain('Max-Age=0');
+  await expect(await callback(client, state)).toMatchResponse(
+    401,
+    expect.objectContaining({ detail: 'Invalid state' }),
+  );
+
+  exchangeSpy.mockRejectedValue(new Error('invalid_grant'));
+  state = await startLogin(client);
+  response = await callback(client, state);
+  await expect(response).toMatchResponse(
+    401,
+    expect.objectContaining({ detail: 'Invalid authorization code' }),
+  );
+  expect(loginCookie(response)).toContain('Max-Age=0');
+});
+
+test('auth/google still checks the state token when the cookie matches', async () => {
+  const { client, exchangeSpy } = await setupGoogleLogin();
+
+  const state = 'made-up-state';
+  const hash = createHash('sha256').update(state).digest('base64url');
+  const response = await client.get(
+    `/auth/google/callback?code=123&scope=email openid profile&state=${state}`,
+    { headers: { cookie: `google_login=${hash}.verifier` } },
+  );
+  await expect(response).toMatchResponse(
+    401,
+    expect.objectContaining({ detail: 'Invalid state' }),
+  );
+  expect(exchangeSpy).not.toHaveBeenCalled();
 });

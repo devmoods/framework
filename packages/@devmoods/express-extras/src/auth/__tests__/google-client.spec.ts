@@ -20,6 +20,7 @@ test('exchangeGoogleAuthorizationCode posts code exchange request', async () => 
 
   const response = await exchangeGoogleAuthorizationCode({
     code: 'code-123',
+    codeVerifier: 'verifier-456',
     clientId: 'client-id',
     clientSecret: 'client-secret',
     redirectUri: 'http://localhost/callback',
@@ -36,7 +37,7 @@ test('exchangeGoogleAuthorizationCode posts code exchange request', async () => 
     'application/x-www-form-urlencoded',
   );
   expect(await request.text()).toBe(
-    'code=code-123&client_id=client-id&client_secret=client-secret&redirect_uri=http%3A%2F%2Flocalhost%2Fcallback&grant_type=authorization_code',
+    'code=code-123&code_verifier=verifier-456&client_id=client-id&client_secret=client-secret&redirect_uri=http%3A%2F%2Flocalhost%2Fcallback&grant_type=authorization_code',
   );
 });
 
@@ -56,6 +57,7 @@ test('exchangeGoogleAuthorizationCode throws on non-ok response', async () => {
   await expect(
     exchangeGoogleAuthorizationCode({
       code: 'code-123',
+      codeVerifier: 'verifier-456',
       clientId: 'client-id',
       clientSecret: 'client-secret',
       redirectUri: 'http://localhost/callback',

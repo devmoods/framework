@@ -67,6 +67,24 @@ Good to know:
 - A small race is left: a login that has checked the old password, but has not
   started its session yet when the password changes, still gets a session.
 
+## Google login
+
+`GET /google/login` redirects to Google, and Google sends the browser back to
+`redirectUri` (default `${PUBLIC_URL}/api/v1/auth/google/callback`). The login
+only works in the browser that started it:
+
+- `/google/login` sets a `google_login` cookie (`HttpOnly`, `SameSite=Lax`,
+  `Secure` in production) on the path of `redirectUri`. It holds a hash of
+  `state` and the PKCE `code_verifier`, and lives for
+  `AUTH_TEMP_TOKEN_EXPIRES` seconds.
+- The callback clears the cookie, and gives `401 Invalid state` if the cookie
+  is missing or does not match `state`.
+
+So `redirectUri` must be on the same host as `/google/login`, and the cookie
+parser in `before()` must be on (`cookies: true`, the default). A login works
+once: start a new one after an error. If you start a login in two tabs, only
+the last one works.
+
 ## Unverified accounts
 
 Somebody can sign up with the email of another person and a password, and wait
@@ -123,7 +141,8 @@ The built-in providers use these purposes:
 - `password-reset`: `POST /change-password`
 - `verify-email`: `POST /verify-email`
 - `passwordless-login`: `POST /passwordless/login`
-- `google-login`: the `state` of the Google login
+- `google-login`: the `state` of the Google login (see
+  [Google login](#google-login))
 
 A token without a purpose works for all of them, so a link with it can also
 change the password. Always set a purpose on tokens you make yourself.
