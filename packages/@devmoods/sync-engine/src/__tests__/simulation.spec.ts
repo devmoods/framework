@@ -119,7 +119,7 @@ const sorted = <T extends Row>(rows: T[]) => [...rows].sort(byId);
 /** Errors from the faults the network makes, not from the client. */
 const isInjected = (error: unknown) =>
   error instanceof InjectedFault ||
-  (error instanceof SyncHttpError && error.status === 500);
+  (error instanceof SyncHttpError && error.status === 503);
 
 async function simulate(
   scheduler: fc.Scheduler,

@@ -8,7 +8,8 @@ import { localStorageStore, type SyncStore } from '../store.js';
  * What happens to a request on the way:
  *
  * - `refused`: it never reaches the server, the client gets a network error.
- * - `error500`: the server is in trouble and answers 500 without doing it.
+ * - `unavailable`: a proxy answers 503 without passing it on. Not 500: the
+ *   server answers 500 for its own bugs, and the test must see those.
  * - `tooLarge`: a proxy answers 413 to a push without passing it on.
  * - `lost`: the server does it, but the answer is lost: a network error.
  * - `twice`: the server gets it twice, e.g. retried by a proxy. The client
@@ -17,14 +18,14 @@ import { localStorageStore, type SyncStore } from '../store.js';
 export type Fault =
   | 'none'
   | 'refused'
-  | 'error500'
+  | 'unavailable'
   | 'tooLarge'
   | 'lost'
   | 'twice';
 
 export const faultArb: fc.Arbitrary<Fault> = fc.oneof(
   { weight: 2, arbitrary: fc.constant('none' as const) },
-  fc.constantFrom('refused', 'error500', 'tooLarge', 'lost', 'twice'),
+  fc.constantFrom('refused', 'unavailable', 'tooLarge', 'lost', 'twice'),
 );
 
 /** An error the network made, not the client. */
@@ -76,7 +77,7 @@ export function createNetwork(scheduler: fc.Scheduler) {
         await scheduler.schedule(Promise.resolve(), `${label}: send`);
         let fault = faults[sent++] ?? 'none';
         if (fault === 'tooLarge' && method !== 'POST') {
-          fault = 'error500';
+          fault = 'unavailable';
         }
         const request = () =>
           send(url, {
@@ -91,8 +92,8 @@ export function createNetwork(scheduler: fc.Scheduler) {
           switch (fault) {
             case 'refused':
               return { error: new InjectedFault(fault) };
-            case 'error500':
-              return { response: new Response(null, { status: 500 }) };
+            case 'unavailable':
+              return { response: new Response(null, { status: 503 }) };
             case 'tooLarge':
               return { response: new Response(null, { status: 413 }) };
             case 'lost':

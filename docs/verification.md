@@ -72,7 +72,7 @@ sync clients against a real server: two devices, and a third device with the
 app open in two tabs. They edit one space and sync, in an order that
 `fc.scheduler()` picks. Each request is a task for the scheduler, and so is
 each answer, each storage event between the tabs, and (in half of the runs)
-each read and write of the store. The network refuses requests, answers 500
+each read and write of the store. The network refuses requests, answers 503
 or 413, loses the answer after the server did the work, or sends a request
 twice. Scheduled syncs and retries run with fake timers. After the network is
 quiet again, every client must be synced, have the same rows as the server,
