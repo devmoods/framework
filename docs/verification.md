@@ -114,12 +114,16 @@ pnpm --dir packages/@devmoods/postgres run test --run --typecheck.only
 ```
 
 The models take some minutes, so CI does not check them on push. Run the
-`check.sh` of the model:
+`check.sh` of the model, or `pnpm run specs` for all of them:
 
 ```sh
 specs/jobs/check.sh
 specs/jobs/check.sh typecheck test simulate
+pnpm run specs
 ```
+
+`pnpm run specs:traces` builds the packages and runs the trace checks, like
+CI. It needs Postgres and Redis.
 
 It uses Quint from npm, with `npx`. `verify` and `liveness` run TLC, which
 needs Java 17 or newer. For a PR that changes a model, or the code it models,

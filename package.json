@@ -12,6 +12,8 @@
     "build": "pnpm run -r build",
     "test": "pnpm run build && pnpm run -r test --run --coverage",
     "lint": "oxlint --disable-nested-config .",
+    "specs": "specs/jobs/check.sh && specs/lifecycle/check.sh && specs/postgres-transactions/check.sh",
+    "specs:traces": "pnpm run build && specs/lifecycle/check.sh traces && specs/postgres-transactions/check.sh traces",
     "format": "oxfmt ."
   },
   "devDependencies": {
