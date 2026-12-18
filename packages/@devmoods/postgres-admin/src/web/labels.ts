@@ -16,3 +16,9 @@ export function formatRecordLabel(
     },
   );
 }
+
+/** "1 row", "12 rows", or "~120000 rows" for the planner's estimate. */
+export function formatRowCount(count: number, estimated = false): string {
+  const prefix = estimated ? '~' : '';
+  return count === 1 && !estimated ? '1 row' : `${prefix}${count} rows`;
+}

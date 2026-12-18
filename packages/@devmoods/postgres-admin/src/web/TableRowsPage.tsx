@@ -18,7 +18,7 @@ import { IoIosAddCircleOutline } from 'react-icons/io';
 import { IoSettingsOutline } from 'react-icons/io5';
 import { Link, Route, Routes, useParams } from 'react-router';
 
-import { formatRecordLabel } from './labels.js';
+import { formatRecordLabel, formatRowCount } from './labels.js';
 import {
   useDatabase,
   useDeleteTableRowMutation,
@@ -134,6 +134,7 @@ export function TableRowsPage() {
       key={tableId}
       table={table}
       rowCount={database.rowCounts[tableId]}
+      rowCountEstimated={database.estimatedRowCounts.has(tableId)}
     />
   );
 }
@@ -141,9 +142,11 @@ export function TableRowsPage() {
 function TableDetailsInner({
   table,
   rowCount,
+  rowCountEstimated,
 }: {
   table: TableDefinition;
   rowCount: number;
+  rowCountEstimated: boolean;
 }) {
   const tableConfig = useTableConfig();
   const state = tableConfig[table.tableId] ?? defaultConfig;
@@ -184,7 +187,7 @@ function TableDetailsInner({
           <div>
             <h1 className="dmk-text-title2">{state.displayName}</h1>
             <div className="dmk-text-subhead dmk-text-muted dmk-margin-top-xs tabular-nums">
-              {rowCount === 1 ? '1 row' : `${rowCount} rows`}
+              {formatRowCount(rowCount, rowCountEstimated)}
             </div>
           </div>
 

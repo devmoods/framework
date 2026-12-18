@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import * as diagnosticsChannel from 'node:diagnostics_channel';
 
 import { config } from '@devmoods/config';
 import { startTimer } from '@devmoods/observability';
@@ -10,12 +11,17 @@ import {
 } from './context.js';
 import {
   checkFailedJobsLimit,
+  type EnqueueTraceStep,
   type FailedJob,
   type Job,
   type JobBackend,
+  type JobClaimTrace,
   jobErrorText,
+  type JobsTraceState,
   type JobSubmission,
   type JobWorkerOptions,
+  type JobWorkerTraceState,
+  type JobWorkerTraceStep,
   recordJobLag,
   recordJobRun,
   type ListFailedJobsOptions,
@@ -156,6 +162,58 @@ export interface RedisJobBackendOptions {
   idleMs?: number;
 }
 
+/**
+ * Each step of `RedisJobBackend` and its workers, for tests that check runs
+ * of the code against the model in `specs/jobs/redis_jobs.qnt`. The events
+ * are only published while the channel has a subscriber.
+ *
+ * @internal The events follow the model, and can change in any version.
+ */
+export const redisJobsTraceChannel = diagnosticsChannel.channel(
+  'devmoods:express-extras:redis-jobs',
+);
+
+/** One step of the model. A step of a command is published when it is done. */
+export type RedisJobsTraceStep =
+  | JobWorkerTraceStep
+  | EnqueueTraceStep
+  | {
+      /** A PUBLISH of a wakeup returned. */
+      step: 'publish';
+      queue: string;
+    }
+  | {
+      /** The script of `retry()`: the jobs it got, and how many it moved. */
+      step: 'retryFailed';
+      queue: string;
+      jobs: string[];
+      moved: number;
+    }
+  | {
+      step: 'deleteFailed';
+      queue: string;
+      /** Without `before`: all failed jobs. */
+      all: boolean;
+      count: number;
+    }
+  | {
+      /** A claim returned. `job` is null when it took none. */
+      step: 'claimed';
+      worker: number;
+      job: JobClaimTrace | null;
+      /** Without a job: it calls `wait()`. */
+      sleeps: boolean;
+      /** Without a job: a job is due now, so the timer fires at once. */
+      now: boolean;
+    };
+
+export type RedisJobsTraceEvent = RedisJobsTraceStep & {
+  /** The backend object. */
+  source: object;
+  /** The workers just before the step. */
+  state: JobsTraceState;
+};
+
 class NoAnswerError extends Error {
   constructor() {
     super('Redis did not answer before the worker stopped');
@@ -166,6 +224,9 @@ class NoAnswerError extends Error {
 export class RedisJobBackend implements JobBackend {
   private redis: RedisClient;
   private options: RedisJobBackendOptions;
+  /** The state of each worker in the trace. */
+  private traceWorkers = new Set<() => JobWorkerTraceState>();
+  private workerCount = 0;
 
   constructor(redis: RedisClient, options: RedisJobBackendOptions = {}) {
     if (
@@ -196,6 +257,18 @@ export class RedisJobBackend implements JobBackend {
     }
     this.redis = redis;
     this.options = options;
+  }
+
+  private trace(step: RedisJobsTraceStep) {
+    if (!redisJobsTraceChannel.hasSubscribers) {
+      return;
+    }
+    const event: RedisJobsTraceEvent = {
+      ...step,
+      source: this,
+      state: { workers: [...this.traceWorkers].map((state) => state()) },
+    };
+    redisJobsTraceChannel.publish(event);
   }
 
   private get keyPrefix() {
@@ -281,14 +354,22 @@ export class RedisJobBackend implements JobBackend {
     return retried;
   }
 
-  async deleteFailedJobs({ before = new Date() }: { before?: Date } = {}) {
+  async deleteFailedJobs({ before }: { before?: Date } = {}) {
+    const until = (before ?? new Date()).getTime();
     let deleted = 0;
     for (const queue of await this.failedQueues(undefined)) {
-      deleted += await this.redis.zRemRangeByScore(
+      const count = await this.redis.zRemRangeByScore(
         this.key(queue, 'failed'),
         '-inf',
-        `(${before.getTime()}`,
+        `(${until}`,
       );
+      this.trace({
+        step: 'deleteFailed',
+        queue,
+        all: before === undefined,
+        count,
+      });
+      deleted += count;
     }
     return deleted;
   }
@@ -309,9 +390,11 @@ export class RedisJobBackend implements JobBackend {
     })) {
       const keys = [failedKey, this.key(queue, 'ready')];
       const moves: string[] = [];
+      const ids: string[] = [];
       for (const { value } of members) {
         const job = JSON.parse(value) as RedisJob;
         if (matches(job)) {
+          ids.push(job.jid);
           // The key was freed when the job failed: it takes it again.
           if (job.key !== undefined) {
             keys.push(this.jobKey(job.jid));
@@ -326,23 +409,27 @@ export class RedisJobBackend implements JobBackend {
         }
       }
       if (moves.length > 0) {
-        retried += Number(
+        const moved = Number(
           await runLuaScript(this.redis, retryScript, {
             keys,
             arguments: moves,
           }),
         );
+        this.trace({ step: 'retryFailed', queue, jobs: ids, moved });
+        retried += moved;
       }
       if (one && retried > 0) {
         break;
       }
     }
     if (retried > 0) {
-      await this.redis
-        .publish(this.key(queue, 'wakeup'), '')
-        .catch((error: Error) =>
-          logger.error(error, 'could not wake up redis job workers', { queue }),
-        );
+      await this.redis.publish(this.key(queue, 'wakeup'), '').then(
+        () => this.trace({ step: 'publish', queue }),
+        (error: Error) => {
+          this.trace({ step: 'outOfModel', reason: 'a PUBLISH failed' });
+          logger.error(error, 'could not wake up redis job workers', { queue });
+        },
+      );
     }
     return retried;
   }
@@ -379,18 +466,33 @@ export class RedisJobBackend implements JobBackend {
     // Without the wakeup, a worker still finds the job within `idleMs`, so it
     // does not fail here.
     const wakeUp = () =>
-      this.redis
-        .publish(this.key(job.queue, 'wakeup'), '')
-        .catch((error: Error) =>
+      this.redis.publish(this.key(job.queue, 'wakeup'), '').then(
+        () => this.trace({ step: 'publish', queue: job.queue }),
+        (error: Error) => {
+          this.trace({ step: 'outOfModel', reason: 'a PUBLISH failed' });
           logger.error(error, 'could not wake up redis job workers', {
             jobName: job.jobName,
             jobId: job.jid,
-          }),
-        );
+          });
+        },
+      );
+    const traceEnqueue = (added: boolean) =>
+      this.trace({
+        step: 'enqueue',
+        job: job.jid,
+        keyed: job.key !== undefined,
+        scheduled,
+        queue: job.queue,
+        jobName: job.jobName,
+        retry: job.retry ?? 25,
+        added,
+      });
     if (job.key === undefined) {
       // Sent in the same tick, so it reaches Redis after the ZADD.
       await Promise.all([
-        this.redis.zAdd(set, { score, value: payload }),
+        this.redis
+          .zAdd(set, { score, value: payload })
+          .then(() => traceEnqueue(true)),
         wakeUp(),
       ]);
       return true;
@@ -402,6 +504,7 @@ export class RedisJobBackend implements JobBackend {
       keys: [set, this.jobKey(job.jid)],
       arguments: [String(score), payload, job.jid],
     });
+    traceEnqueue(added === 1);
     // 0: a job with the same key waits or runs.
     if (added !== 1) {
       return false;
@@ -411,10 +514,20 @@ export class RedisJobBackend implements JobBackend {
   }
 
   /** Returns the claimed job, or when the next job is due (null: no jobs). */
-  private async claim(
-    queue: string,
-  ): Promise<{ job: RedisJob; raw: string; lockId: string } | number | null> {
+  private async claim(queue: string): Promise<
+    | {
+        job: RedisJob;
+        raw: string;
+        lockId: string;
+        /** The time the claim used, and when its lease ends. */
+        now: number;
+        leaseEnds: number;
+      }
+    | number
+    | null
+  > {
     const now = Date.now();
+    const leaseEnds = now + this.leaseMs;
     const lockId = randomUUID();
     const value = await runLuaScript(this.redis, claimScript, {
       keys: [
@@ -423,19 +536,25 @@ export class RedisJobBackend implements JobBackend {
         this.key(queue, 'processing'),
         this.key(queue, 'locks'),
       ],
-      arguments: [String(now), String(now + this.leaseMs), lockId],
+      arguments: [String(now), String(leaseEnds), lockId],
     });
     if (value == null || typeof value === 'number') {
       return value as number | null;
     }
     const raw = String(value);
-    return { job: JSON.parse(raw) as RedisJob, raw, lockId };
+    return { job: JSON.parse(raw) as RedisJob, raw, lockId, now, leaseEnds };
   }
 
-  private async renew(queue: string, raw: string, lockId: string) {
+  /** Renews the lease until `leaseEnds`. */
+  private async renew(
+    queue: string,
+    raw: string,
+    lockId: string,
+    leaseEnds: number,
+  ) {
     const result = await runLuaScript(this.redis, renewScript, {
       keys: [this.key(queue, 'processing'), this.key(queue, 'locks')],
-      arguments: [raw, String(Date.now() + this.leaseMs), lockId],
+      arguments: [raw, String(leaseEnds), lockId],
     });
     return result === 1;
   }
@@ -508,6 +627,23 @@ export class RedisJobBackend implements JobBackend {
       wake?.();
     };
 
+    // For the trace: what the loop does, and the runs, numbered.
+    const worker = this.workerCount++;
+    let phase: JobWorkerTraceState['phase'] = 'loop';
+    let timerKind: JobWorkerTraceState['timer'] = 'none';
+    let runCount = 0;
+    const traceState = (): JobWorkerTraceState => ({
+      worker,
+      running,
+      phase,
+      timer: timerKind,
+      jobsChanged,
+      listening,
+      inFlight: inFlight.size,
+    });
+    const trace = (step: RedisJobsTraceStep) => this.trace(step);
+    const { traceWorkers } = this;
+
     // Redis can be connected without answering, so a worker that stops gives up
     // on the answer. The command can still happen in Redis. A claimed job is
     // then taken again when its lease ends.
@@ -562,6 +698,7 @@ export class RedisJobBackend implements JobBackend {
       // Stays attached after stop(), so a late error is never unhandled.
       connection.on('error', (error: Error) => {
         if (wakeups === connection) {
+          trace({ step: 'listenFails', worker });
           const wasListening = listening;
           listening = false;
           logger.error(error, 'redis job wakeup connection error');
@@ -575,6 +712,7 @@ export class RedisJobBackend implements JobBackend {
       // Ready again after a reconnect, also subscribed again. Jobs added in
       // between were not heard, so look for them.
       const onReady = () => {
+        trace({ step: 'listenUp', worker });
         listening = wakeups === connection;
         onJobsChanged();
       };
@@ -583,7 +721,10 @@ export class RedisJobBackend implements JobBackend {
         .then(() =>
           connection.subscribe(
             queues.map((queue) => this.key(queue, 'wakeup')),
-            onJobsChanged,
+            () => {
+              trace({ step: 'deliver', worker });
+              onJobsChanged();
+            },
           ),
         )
         .then(
@@ -614,19 +755,53 @@ export class RedisJobBackend implements JobBackend {
       connection?.destroy();
     };
 
+    // How long wait() waits: until the timer of its kind, or a job is due.
+    const timeout = (kind: 'idle' | 'poll', dueMs: number) =>
+      Math.max(0, Math.min(kind === 'idle' ? idleMs : pollMs, dueMs));
+
     // Waits for `ms` or until a job is added, or for `until` when it is given.
-    const wait = (ms: number, until?: Promise<unknown>) =>
+    const wait = (
+      ms: number,
+      kind: JobWorkerTraceState['timer'],
+      until?: Promise<unknown>,
+    ) =>
       new Promise<void>((resolve) => {
-        const timer = until ? undefined : setTimeout(resolve, ms);
+        phase = 'sleep';
+        timerKind = kind;
+        let settled = false;
+        // `until` can settle after the next wait() started.
+        const done = () => {
+          if (settled) {
+            return;
+          }
+          settled = true;
+          phase = 'loop';
+          timerKind = 'none';
+          wake = undefined;
+          resolve();
+        };
+        const timer = until
+          ? undefined
+          : setTimeout(() => {
+              trace({ step: 'timerFires', worker });
+              done();
+            }, ms);
         wake = () => {
           clearTimeout(timer);
-          resolve();
+          done();
         };
         void until?.then(wake);
       });
 
-    const run = (claimed: { job: RedisJob; raw: string; lockId: string }) => {
-      const job = processJob(claimed)
+    const run = (
+      claimed: { job: RedisJob; raw: string; lockId: string },
+      number: number,
+    ) => {
+      let finished: boolean | undefined;
+      const job = processJob(claimed, number)
+        .then((result) => {
+          finished = result;
+        })
         // processJob() handles the errors of the job and of Redis. This is in
         // case it has a bug: a rejection here would stop the process.
         .catch((error: unknown) => {
@@ -636,6 +811,13 @@ export class RedisJobBackend implements JobBackend {
           });
         })
         .finally(() => {
+          trace({
+            step: 'finish',
+            worker,
+            run: number,
+            outcome: finished === undefined ? 'error' : 'ok',
+            applied: finished === true,
+          });
           inFlight.delete(job);
           // A failed job is scheduled again, maybe before the next wakeup.
           onJobsChanged();
@@ -643,15 +825,22 @@ export class RedisJobBackend implements JobBackend {
       inFlight.add(job);
     };
 
-    const processJob = async ({
-      job,
-      raw,
-      lockId,
-    }: {
-      job: RedisJob;
-      raw: string;
-      lockId: string;
-    }) => {
+    /**
+     * Runs the job, and ends it. Returns whether the end held the lease, or
+     * undefined when Redis did not answer.
+     */
+    const processJob = async (
+      {
+        job,
+        raw,
+        lockId,
+      }: {
+        job: RedisJob;
+        raw: string;
+        lockId: string;
+      },
+      number: number,
+    ) => {
       const registered = availableJobs.get(job.jobName);
       const timer = startTimer();
       const log = { jobName: job.jobName, jobId: job.jid };
@@ -668,8 +857,16 @@ export class RedisJobBackend implements JobBackend {
         logger.warn('job lost its reservation, it can run twice', log);
       };
       const heartbeat = setInterval(() => {
-        this.renew(job.queue, raw, lockId).then(
+        const leaseEnds = Date.now() + this.leaseMs;
+        this.renew(job.queue, raw, lockId, leaseEnds).then(
           (renewed) => {
+            trace({
+              step: 'heartbeat',
+              worker,
+              run: number,
+              renewed,
+              leaseEnds,
+            });
             if (!renewed) {
               warnReservationLost();
             }
@@ -695,6 +892,7 @@ export class RedisJobBackend implements JobBackend {
       } finally {
         clearInterval(heartbeat);
       }
+      trace({ step: 'jobReturns', worker, run: number, threw: !succeeded });
       if (succeeded) {
         recordJobRun(job.jobName, job.queue, 'succeeded', timer.getDuration());
         const finished = await finish(raw, job, lockId);
@@ -707,7 +905,7 @@ export class RedisJobBackend implements JobBackend {
             duration: timer.getDuration(),
           });
         }
-        return;
+        return finished;
       }
       // Re-parse from raw so mutations to `job.args` during a failed run do
       // not corrupt the payload of subsequent retries.
@@ -728,6 +926,7 @@ export class RedisJobBackend implements JobBackend {
       if (finished === false) {
         warnReservationLost();
       }
+      return finished;
     };
 
     return {
@@ -743,6 +942,8 @@ export class RedisJobBackend implements JobBackend {
           }
         }
         running = true;
+        trace({ step: 'start', worker, queues, concurrency });
+        traceWorkers.add(traceState);
         logger.info('redis job worker started', { queues });
         listen();
         const runId = ++loopId;
@@ -750,10 +951,12 @@ export class RedisJobBackend implements JobBackend {
           try {
             while (running) {
               if (inFlight.size >= concurrency) {
-                await wait(0, Promise.race(inFlight));
+                trace({ step: 'full', worker });
+                await wait(0, 'none', Promise.race(inFlight));
                 continue;
               }
               try {
+                trace({ step: 'claimStart', worker });
                 jobsChanged = false;
                 let found = false;
                 let nextAt = Infinity;
@@ -764,34 +967,62 @@ export class RedisJobBackend implements JobBackend {
                     nextAt = Math.min(nextAt, claimed);
                   } else if (claimed) {
                     found = true;
-                    run(claimed);
+                    const number = runCount++;
+                    trace({
+                      step: 'claimed',
+                      worker,
+                      job: {
+                        run: number,
+                        job: claimed.job.jid,
+                        attempts: claimed.job.attempt,
+                        registered: availableJobs.has(claimed.job.jobName),
+                        claimedAt: claimed.now,
+                        leaseEnds: claimed.leaseEnds,
+                      },
+                      sleeps: false,
+                      now: false,
+                    });
+                    run(claimed, number);
                     break;
                   }
                 }
-                if (!found && running && !jobsChanged) {
+                if (!found) {
                   // +1: the job is due when its score is at most now.
                   const dueMs = nextAt - Date.now() + 1;
-                  await wait(
-                    Math.max(0, Math.min(listening ? idleMs : pollMs, dueMs)),
-                  );
+                  const kind = listening ? 'idle' : 'poll';
+                  const ms = timeout(kind, dueMs);
+                  const sleeps = running && !jobsChanged;
+                  trace({
+                    step: 'claimed',
+                    worker,
+                    job: null,
+                    sleeps,
+                    now: ms === 0,
+                  });
+                  if (sleeps) {
+                    await wait(ms, kind);
+                  }
                 }
               } catch (error) {
+                trace({ step: 'loopFails', worker });
                 logger.error(error as Error, 'redis job worker error');
                 if (running) {
-                  await wait(pollMs);
+                  await wait(timeout('poll', Infinity), 'poll');
                 }
               }
             }
             await Promise.all(inFlight);
           } finally {
-            /* v8 ignore next 3 -- @preserve */
+            /* v8 ignore next 4 -- @preserve */
             if (loopId === runId) {
               loop = undefined;
+              traceWorkers.delete(traceState);
             }
           }
         })();
       },
       async stop() {
+        trace({ step: 'stop', worker });
         running = false;
         unlisten();
         wake?.();

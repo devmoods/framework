@@ -12,9 +12,9 @@ if (process.env.VITEST) {
 
 export default mergeConfig(
   defineViteConfig({
-    // Served under any path the app chooses, so asset paths must be relative.
-    // A reload on nested URLs like /users/edit/1 is still broken: it needs a
-    // <base href> with the mount path in _index.html.
+    // Served under any path the app chooses, so asset paths are relative.
+    // The <base href> in _index.html makes them resolve from the mount path,
+    // also on a reload of a nested URL like /admin/public.users/edit/1.
     base: '',
     ssr: false,
   }),

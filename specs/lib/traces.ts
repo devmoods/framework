@@ -1,8 +1,9 @@
 /**
  * Checks traces of the code against a Quint model: each trace becomes a
  * `run` of the steps of the model, and `quint test` runs them. Used by
- * check-traces.ts in specs/postgres-transactions and specs/lifecycle, and
- * check-resources-traces.ts in specs/lifecycle.
+ * check-traces.ts in specs/postgres-transactions and specs/lifecycle,
+ * check-resources-traces.ts in specs/lifecycle, and check-postgres-traces.ts
+ * and check-redis-traces.ts in specs/jobs.
  */
 // oxlint-disable no-console -- A command line tool, it prints the result
 

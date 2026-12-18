@@ -42,7 +42,6 @@ jobs:
       # - dist/ has one file per source file, so it is not a fixed list. The
       #   entry point must be there, and the rest of dist/ can only be .js
       #   and .d.ts files.
-      # - postgres-admin has no README.md.
       # - Only postgres-admin has dist/client/ (the built web app), and its
       #   asset names have a hash.
       # Update the list when files or exports in a package.json, or the

@@ -339,6 +339,83 @@ test('children need their parent in the space, and are deleted with it', async (
   ).toEqual({ revision: 7, rejected: [] });
 });
 
+test('a parent can be the entity itself or loop back, and deletes still end', async () => {
+  await postgres.query(`
+    create table if not exists folders (
+      id text primary key,
+      space_id text not null,
+      parent_id text,
+      note_id text,
+      updated_at timestamptz not null default now(),
+      deleted_at timestamptz
+    );
+    create table if not exists notes (
+      id text primary key,
+      space_id text not null,
+      folder_id text,
+      updated_at timestamptz not null default now(),
+      deleted_at timestamptz
+    );
+  `);
+  const nullable = type('string | null');
+  const folders = {
+    table: 'folders',
+    fields: { parentId: nullable, noteId: nullable },
+  };
+  const notes = { table: 'notes', fields: { folderId: nullable } };
+  // A tree: folders in folders.
+  const tree = createSyncEngine({
+    ...typed,
+    entities: {
+      folders: { ...folders, parent: { entity: 'folders', field: 'parentId' } },
+    },
+  });
+  // A loop over two entities: folders in notes in folders.
+  const loop = createSyncEngine({
+    ...typed,
+    entities: {
+      folders: { ...folders, parent: { entity: 'notes', field: 'noteId' } },
+      notes: { ...notes, parent: { entity: 'folders', field: 'folderId' } },
+    },
+  });
+  const space = id();
+  const [a, b, c] = [id(), id(), id()];
+  await tree.apply(
+    space,
+    [
+      insert('folders', a, { parentId: null }),
+      insert('folders', b, { parentId: a }),
+      insert('folders', c, { parentId: b }),
+      // The rows loop too: a is in c.
+      update('folders', a, { parentId: c }),
+    ],
+    alice,
+  );
+  await tree.apply(space, [remove('folders', b)], alice);
+  expect((await tree.pull(space, 4)).changes).toEqual([
+    { entity: 'folders', id: b, op: 'delete' },
+    { entity: 'folders', id: c, op: 'delete' },
+    { entity: 'folders', id: a, op: 'delete' },
+  ]);
+
+  const other = id();
+  const [note, folder] = [id(), id()];
+  await loop.apply(
+    other,
+    [
+      insert('notes', note, { folderId: null }),
+      insert('folders', folder, { noteId: note }),
+      update('notes', note, { folderId: folder }),
+    ],
+    alice,
+  );
+  await loop.apply(other, [remove('notes', note)], alice);
+  expect((await loop.pull(other, 3)).changes).toEqual([
+    { entity: 'notes', id: note, op: 'delete' },
+    { entity: 'folders', id: folder, op: 'delete' },
+  ]);
+});
+
 test('pulls page through changes and skip deletes when starting from scratch', async () => {
   const engine = createTestEngine({ pageSize: 2 });
   const space = id();

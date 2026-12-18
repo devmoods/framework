@@ -272,6 +272,38 @@ test('postgres.get', async () => {
   );
 });
 
+test('sql.spreadInsert inserts the default for a key a row leaves out', async () => {
+  await using handle = await createTestPostgres();
+  const { postgres } = handle;
+
+  await postgres.query(
+    "CREATE TABLE posts (id serial primary key, title text NOT NULL DEFAULT 'untitled', body text)",
+  );
+
+  const { rows } = await postgres.query<{
+    id: number;
+    title: string;
+    body: string | null;
+  }>(
+    sql`INSERT INTO posts ${sql.spreadInsert<{
+      title?: string;
+      body?: string | null;
+    }>([
+      { body: 'a' },
+      { title: 'B', body: null },
+      { title: undefined },
+      {},
+    ])} RETURNING *`,
+  );
+
+  expect(rows).toEqual([
+    { id: 1, title: 'untitled', body: 'a' },
+    { id: 2, title: 'B', body: null },
+    { id: 3, title: 'untitled', body: null },
+    { id: 4, title: 'untitled', body: null },
+  ]);
+});
+
 test('postgres.first', async () => {
   await using handle = await createTestPostgres();
   const { postgres } = handle;

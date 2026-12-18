@@ -26,7 +26,10 @@ Tips and tricks for coding agents working in this monorepo.
   event stream backend in the express-extras tests against `pubsub.qnt`,
   and each app (`start()` and the shutdown) against `resources.qnt`. A
   test whose fakes answer out of order calls `outOfModel(backend, reason)`
-  from `src/__tests__/pubsubOutOfModel.ts`
+  from `src/__tests__/pubsubOutOfModel.ts`. And `specs/jobs/check.sh traces`:
+  each `PostgresJobBackend` and `RedisJobBackend` in each express-extras test
+  against its model. A test that changes jobs by hand calls
+  `jobsOutOfModel(backend, reason)` from `src/__tests__/jobsOutOfModel.ts`
 - `docs/verification.md` lists the models, property tests, type tests and
   lint rules, and how to rerun a failing seed
 

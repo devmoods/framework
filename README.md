@@ -113,17 +113,17 @@ your version, open its tag, like `@devmoods/express-extras@0.82.0`.
 
 ## Packages
 
-| Package                                                             | What                                                 |
-| ------------------------------------------------------------------- | ---------------------------------------------------- |
-| `@devmoods/express-extras`                                          | The main package. The docs above are about this one. |
-| [`@devmoods/postgres`](packages/@devmoods/postgres/README.md)       | PostgreSQL: queries, transactions, locks, migrations |
-| [`@devmoods/sync-engine`](packages/@devmoods/sync-engine/README.md) | Offline-first sync between Postgres and the browser  |
-| [`@devmoods/fate`](packages/@devmoods/fate/README.md)               | A fate source for Postgres, and a shared live bus    |
-| [`@devmoods/config`](docs/config.md)                                | Typed config from environment variables              |
-| `@devmoods/observability`                                           | Logs and metrics                                     |
-| `@devmoods/sentry`                                                  | Sentry setup                                         |
-| `@devmoods/postgres-admin`                                          | An admin UI for the database                         |
-| [`@devmoods/oxc`](packages/@devmoods/oxc/README.md)                 | Shared Oxlint and Oxfmt config                       |
+| Package                                                                   | What                                                 |
+| ------------------------------------------------------------------------- | ---------------------------------------------------- |
+| `@devmoods/express-extras`                                                | The main package. The docs above are about this one. |
+| [`@devmoods/postgres`](packages/@devmoods/postgres/README.md)             | PostgreSQL: queries, transactions, locks, migrations |
+| [`@devmoods/sync-engine`](packages/@devmoods/sync-engine/README.md)       | Offline-first sync between Postgres and the browser  |
+| [`@devmoods/fate`](packages/@devmoods/fate/README.md)                     | A fate source for Postgres, and a shared live bus    |
+| [`@devmoods/config`](docs/config.md)                                      | Typed config from environment variables              |
+| `@devmoods/observability`                                                 | Logs and metrics                                     |
+| `@devmoods/sentry`                                                        | Sentry setup                                         |
+| [`@devmoods/postgres-admin`](packages/@devmoods/postgres-admin/README.md) | An admin UI for the database, for superusers         |
+| [`@devmoods/oxc`](packages/@devmoods/oxc/README.md)                       | Shared Oxlint and Oxfmt config                       |
 
 ## Examples
 

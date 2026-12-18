@@ -6,9 +6,9 @@ checked in more ways:
 1. Models: [Quint](https://quint-lang.org) models of code with state and
    concurrency, in `specs/`. They are checked for every order of steps and
    faults within small bounds.
-2. Traces: the steps of `postgres.transaction()`, the Pub/Sub sessions and
-   the start and shutdown of the app in the tests are checked against their
-   models.
+2. Traces: the steps of `postgres.transaction()`, the job backends, the
+   Pub/Sub sessions and the start and shutdown of the app in the tests are
+   checked against their models.
 3. Property tests: [fast-check](https://fast-check.dev) runs the real code
    with random inputs, and compares it with a simple version that is easy to
    trust. One of them, the simulation, runs sync clients on a bad network in
@@ -20,8 +20,9 @@ checked in more ways:
 
 A model checks a model, not the code. So when you change code that has a
 model, change the model the same way (see [Change a model](#change-a-model)).
-For `postgres.transaction()`, the Pub/Sub sessions and the app resources, the
-trace checks find code that does not do what the model does.
+For `postgres.transaction()`, the job backends, the Pub/Sub sessions and the
+app resources, the trace checks find code that does not do what the model
+does.
 
 ## What is checked
 
@@ -54,6 +55,17 @@ run of the model in
 runs it on each push too. See
 [Traces of the code](../specs/lifecycle/README.md#traces-of-the-code) and
 [Traces of the resources](../specs/lifecycle/README.md#traces-of-the-resources).
+
+`specs/jobs/check.sh traces` runs the express-extras tests that make a job
+backend, and each `PostgresJobBackend` and `RedisJobBackend` in each test, with
+its workers, must be a run of `postgres_jobs.qnt` or `redis_jobs.qnt`. The code
+only knows what its statements and commands returned, so the check is on that:
+whether `enqueue()` added the job, which jobs a claim took, and whether a
+heartbeat or the end of a run held the lease, and on the state of the workers.
+With the times in the trace, it also checks that a claim only takes a job
+whose lease has ended.
+CI runs it on each push too. See
+[Traces of the code](../specs/jobs/README.md#traces-of-the-code).
 
 All use `specs/lib/traces.ts`, which writes the runs and runs `quint test`.
 
@@ -178,11 +190,10 @@ When you change code that has a model:
 1. Change the model the same way: one step in the model is one thing that can
    happen next in the event loop, or one statement or command on the server.
 2. Add a run to the `*_test.qnt` file for a new case.
-3. Run `check.sh`, and the Specs workflow on the branch. For
-   `postgres.transaction()`, the Pub/Sub sessions and the app resources, run
-   `check.sh traces` too, and change `traces.qnt`, `pubsub_traces.qnt` or
-   `resources_traces.qnt`, and the steps in `postgres.ts`, `channels.ts` or
-   `listen.ts`, when a step changes.
+3. Run `check.sh`, and the Specs workflow on the branch. Run
+   `check.sh traces` too, and change the `*_traces.qnt` file of the model, and
+   the steps in `postgres.ts`, `postgres-jobs.ts`, `redis-jobs.ts`,
+   `channels.ts` or `listen.ts`, when a step changes.
 4. When the model found a bug, fix it in the code with a test, and add it to
    "What it found" in the README of the model.
 
@@ -193,10 +204,12 @@ like the others. Add the folder to the `matrix` in
 ## What is not checked
 
 The models leave out how long things take, and a model is only as right as
-its match with the code. Only `postgres.transaction()`, the Pub/Sub sessions
-and the app resources have a trace check, and only for the runs in the tests
-of their package: nothing checks that the code of the job backends does what
-their models do. The stream backpressure in `streams.ts`,
+its match with the code. The trace checks only check the runs in the tests of
+their package. For the job backends, a test that changes jobs by hand, or
+whose fakes do what the model does not, is left out, and so are workers with
+more than one queue (Redis) and jobs with more than one key or retry count:
+see [What the trace check leaves out](../specs/jobs/README.md#what-the-trace-check-leaves-out).
+The stream backpressure in `streams.ts`,
 `createSharedLiveBus()` in `@devmoods/fate`, `withResources()`, the sync
 protocol of `@devmoods/sync-engine`, and auth have no model. The sync protocol
 has the simulation above; the others only have normal tests.

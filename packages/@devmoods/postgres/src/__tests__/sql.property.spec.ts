@@ -161,10 +161,11 @@ const sqlTreeArb: fc.Arbitrary<TreeResult> = fc.letrec<{
           ...cols.map((col) =>
             fc
               .tuple(
-                fc.constantFrom<'val' | 'null' | 'undef'>(
+                fc.constantFrom<'val' | 'null' | 'undef' | 'missing'>(
                   'val',
                   'null',
                   'undef',
+                  'missing',
                 ),
                 adversarialStringArb,
               )
@@ -208,10 +209,11 @@ const sqlTreeArb: fc.Arbitrary<TreeResult> = fc.letrec<{
           ...cols.map((col) =>
             fc
               .tuple(
-                fc.constantFrom<'val' | 'null' | 'undef'>(
+                fc.constantFrom<'val' | 'null' | 'undef' | 'missing'>(
                   'val',
                   'null',
                   'undef',
+                  'missing',
                 ),
                 adversarialStringArb,
               )
@@ -228,6 +230,9 @@ const sqlTreeArb: fc.Arbitrary<TreeResult> = fc.letrec<{
       for (const spec of rowSpecs) {
         const row: Record<string, unknown> = Object.create(null);
         for (const { col, tag, adv } of spec) {
+          if (tag === 'missing') {
+            continue;
+          }
           if (tag === 'undef') {
             row[col] = undefined;
           } else if (tag === 'null') {
@@ -240,7 +245,12 @@ const sqlTreeArb: fc.Arbitrary<TreeResult> = fc.letrec<{
         }
         rows.push(row);
       }
-      const keyOrder = Object.keys(rows[0]);
+      // The columns are the keys of all the rows, in the order they show up
+      const keyOrder = [...new Set(rows.flatMap((row) => Object.keys(row)))];
+      if (keyOrder.length === 0) {
+        // No columns throws, so give the first row one
+        rows[0][rowSpecs[0][0].col] = undefined;
+      }
       for (const row of rows) {
         for (const key of keyOrder) {
           const value = row[key];

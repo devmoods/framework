@@ -8,6 +8,18 @@ first. For `@devmoods/postgres`, see
 
 Not released yet.
 
+### Auth failures are logged at `warn`
+
+`auth.middleware()` and `auth.protect()` log a `401` or `403` (an expired
+session, no user, permission denied) at `warn` on the `auth` logger, not at
+`error`, so they no longer go to Sentry. Other errors there are still logged
+at `error`. Change alerts that count on the old `error` lines.
+
+A `getUserById` that throws still gives `401`. It is logged at `error` too,
+unless it throws a `DoesNotExistError` (a user that is gone). If your
+`getUserById` throws another error for a missing user, throw
+`DoesNotExistError` from `@devmoods/postgres` instead.
+
 ### `@devmoods/config`: no `NaN`, and required variables
 
 In the next release of `@devmoods/config`:
@@ -39,6 +51,14 @@ without the cookie, so:
 
 It no longer asks for `access_type=offline`, so users are not asked for
 offline access, and Google sends no refresh token. The provider never used it.
+
+### `POST /passwordless/request-token` waits before it answers
+
+Like `POST /reset`, it now takes at least 0.5 s, for known and unknown emails
+(see [Unknown emails](auth.md#unknown-emails)). Before, an unknown email
+answered faster, so the time told if it had an account. Nothing to change,
+but an `onLoginRequest` that sends the email itself can still be slow enough
+to tell.
 
 ### CSRF token errors have a `code`
 
