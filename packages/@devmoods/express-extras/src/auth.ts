@@ -1,6 +1,7 @@
 import * as crypto from 'node:crypto';
 
 import { config } from '@devmoods/config';
+import { DoesNotExistError } from '@devmoods/postgres';
 import { decodeJwt } from 'jose';
 
 import { prefersHtml } from './auth/contentNegotiation.js';
@@ -447,14 +448,18 @@ export function createAuth<UserModel extends AnyUser>({
           throw new InvalidToken('session ended');
         }
 
-        let user: UserModel;
+        let user: UserModel | undefined;
         try {
           user = await getUserById(decoded.uid as string);
-          if (!user) {
-            throw new Error('getUserById returned an empty result');
-          }
         } catch (error) {
+          if (!(error instanceof DoesNotExistError)) {
+            // A broken lookup, like a database outage, is not a routine 401
+            logger.error(error, 'could not get the user of the session');
+          }
           throw new InvalidToken('User not found', { cause: error });
+        }
+        if (!user) {
+          throw new InvalidToken('User not found');
         }
 
         const tokenLifetimeMs = decoded.exp! * 1000 - decoded.iat! * 1000;

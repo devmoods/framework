@@ -1,6 +1,7 @@
 import * as crypto from 'node:crypto';
 
 import { overrideConfig } from '@devmoods/config';
+import { DoesNotExistError } from '@devmoods/postgres';
 
 import { createAppFetch } from '../appFetch.js';
 import {
@@ -1067,10 +1068,14 @@ test('a request made in the process for a logged-in request does not check the t
 });
 
 describe('auth failures are logged', () => {
-  async function setup() {
+  async function setup(
+    getUserById: (id: string) => Promise<{ id: string }> = async (id) => ({
+      id,
+    }),
+  ) {
     const tokenStorage = new MemoryTokenStorage();
     const auth = createAuth({
-      getUserById: async (id) => ({ id }),
+      getUserById,
       filterUser: (user) => user,
       tokenStorage,
       providers: [],
@@ -1125,6 +1130,43 @@ describe('auth failures are logged', () => {
       'authentication failed: session token expired',
     );
     expect(error).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ['throws DoesNotExistError', new DoesNotExistError('User 1 not found')],
+    ['returns nothing', undefined],
+  ])(
+    '401 for a user that is gone is a warning: getUserById %s',
+    async (_, thrown) => {
+      const { auth, warn, error, get } = await setup(async () => {
+        if (thrown) {
+          throw thrown;
+        }
+        return undefined as unknown as { id: string };
+      });
+      const { token } = await auth.createSession({ id: '1' });
+
+      await expect(get('/authenticated', token)).resolves.toBe(401);
+      expect(warn).toHaveBeenCalledWith(
+        'authentication failed: User not found',
+      );
+      expect(error).not.toHaveBeenCalled();
+    },
+  );
+
+  test('a getUserById that fails is an error, with the cause', async () => {
+    const lookupError = new Error('database unavailable');
+    const { auth, warn, error, get } = await setup(async () => {
+      throw lookupError;
+    });
+    const { token } = await auth.createSession({ id: '1' });
+
+    await expect(get('/authenticated', token)).resolves.toBe(401);
+    expect(error).toHaveBeenCalledWith(
+      lookupError,
+      'could not get the user of the session',
+    );
+    expect(warn).toHaveBeenCalledWith('authentication failed: User not found');
   });
 
   test('401 and 403 from protect() are warnings', async () => {
