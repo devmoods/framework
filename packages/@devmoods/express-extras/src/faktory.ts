@@ -241,9 +241,17 @@ export function createFaktoryWorker<GlobalContext>({
         }
         await faktory.work({ queues, ...workerOptions });
       } catch (error) {
-        // Rejects, so the app stops the resources that started. A failed
-        // work() closes its own client, and start() can be called again.
+        // Rejects, so the app stops the resources that started. Before
+        // faktory-worker 4.7.2, a failed work() keeps its client, which
+        // connects again and again, and a second work() throws. stop()
+        // closes it, so start() can be called again.
         removeSignalListeners();
+        await faktory.stop().catch((stopError: unknown) => {
+          logger.error(
+            stopError,
+            'failed to stop faktory after a failed start',
+          );
+        });
         throw error;
       }
     },
