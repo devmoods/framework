@@ -274,6 +274,12 @@ describe('TrieRouter & Response helpers', () => {
         res.setHeader('Content-Type', 'application/problem+json');
         res.json({ ok: true });
       });
+      app.get('/json-undefined', (_req, res) => {
+        res.json(undefined);
+      });
+      app.get('/send-function', (_req, res) => {
+        res.send(() => {});
+      });
       app.get('/text-charset', (_req, res) => {
         res.setHeader('Content-Type', 'text/plain; charset=iso-8859-1');
         res.send('hi');
@@ -441,6 +447,15 @@ describe('TrieRouter & Response helpers', () => {
       expect(jsonCt.headers.get('content-type')).toBe(
         'application/problem+json',
       );
+      for (const url of ['/json-undefined', '/send-function']) {
+        const emptyJson = await client.get(url, { json: false });
+        expect(emptyJson.status).toBe(200);
+        expect(emptyJson.headers.get('content-type')).toBe(
+          'application/json; charset=utf-8',
+        );
+        expect(emptyJson.headers.get('content-length')).toBe('0');
+        expect(await emptyJson.text()).toBe('');
+      }
       const textCharset = await client.get('/text-charset', { json: false });
       expect(textCharset.headers.get('content-type')).toBe(
         'text/plain; charset=iso-8859-1',
