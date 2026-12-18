@@ -8,6 +8,27 @@ first. For `@devmoods/postgres`, see
 
 Not released yet.
 
+### The Faktory worker's `start()` rejects
+
+When the Faktory worker can not start, for example when the server can not be
+reached, `start()` now rejects with the error. Before, it logged the error and
+called `process.exit(1)`. With `resources.worker()`, `app.start()` and
+`withResources()` now stop the resources that started and reject, and log the
+error. In a worker script, `await worker.start()` at the top level still ends
+the process with exit code 1, but Node prints the error itself: it does not go
+through the logger, so not to Sentry. Catch it and log it:
+
+```typescript
+import { getLogger } from '@devmoods/express-extras';
+
+try {
+  await worker.start();
+} catch (error) {
+  getLogger('worker').error(error, 'worker failed to start');
+  process.exitCode = 1;
+}
+```
+
 ### `RedisJobBackend` fences job leases per claim
 
 `RedisJobBackend` now gives each claimed job its own lock ID in a

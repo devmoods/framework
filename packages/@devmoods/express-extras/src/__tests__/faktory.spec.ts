@@ -11,6 +11,7 @@ import {
   FaktoryJobBackend,
 } from '../faktory.js';
 import { getLogger } from '../logger.js';
+import { resources, withResources } from '../resources.js';
 
 test('faktory', async () => {
   const jobs = createJobs({ queues: ['test'] });
@@ -202,16 +203,21 @@ test('faktory worker records how runs end, as the server retries them', async ()
   await worker.stop();
 });
 
-test('faktory worker work error', async () => {
+test('faktory worker work error rejects start(), and start() can run again', async () => {
   const exit = vi
     .spyOn(process, 'exit')
-    // @ts-expect-error issues with mock
-    .mockImplementation(() => {});
-
+    .mockImplementation((() => {}) as never);
+  const sigtermBefore = process.listenerCount('SIGTERM');
+  const sigintBefore = process.listenerCount('SIGINT');
   const jobs = createJobs({ queues: ['test'] });
-
   const fn = vi.fn();
   const ping = jobs.job(fn);
+  const connectError = new Error('Failed to connect');
+  const work = vi
+    .fn()
+    .mockRejectedValueOnce(connectError)
+    .mockResolvedValueOnce(undefined);
+  const stop = vi.fn().mockResolvedValue(undefined);
 
   const worker = createFaktoryWorker({
     queues: ['test'],
@@ -219,17 +225,69 @@ test('faktory worker work error', async () => {
     faktory: () =>
       ({
         register: vi.fn(),
-        connect: vi.fn().mockRejectedValue(new Error('Failed to connect')),
-        stop: vi.fn(),
+        use: vi.fn(),
+        work,
+        stop,
       }) as unknown as FaktoryControl,
   });
 
-  await worker.start();
-
-  expect(exit).toHaveBeenCalledWith(1);
+  await expect(worker.start()).rejects.toBe(connectError);
+  expect(exit).not.toHaveBeenCalled();
   expect(fn).not.toHaveBeenCalled();
+  // The failed start() leaves no signal listeners.
+  expect(process.listenerCount('SIGTERM')).toBe(sigtermBefore);
+  expect(process.listenerCount('SIGINT')).toBe(sigintBefore);
+  // Older faktory-worker versions keep the client of a failed work().
+  expect(stop).toHaveBeenCalledOnce();
+
+  await worker.start();
+  expect(work).toHaveBeenCalledTimes(2);
+  expect(process.listenerCount('SIGTERM')).toBe(sigtermBefore + 1);
 
   await worker.stop();
+  expect(process.listenerCount('SIGTERM')).toBe(sigtermBefore);
+});
+
+test('a faktory worker that fails to start stops the resources that started', async () => {
+  const exit = vi
+    .spyOn(process, 'exit')
+    .mockImplementation((() => {}) as never);
+  vi.spyOn(getLogger('resources'), 'error').mockImplementation(() => {});
+  const faktoryError = vi
+    .spyOn(getLogger('faktory'), 'error')
+    .mockImplementation(() => {});
+  const connectError = new Error('Failed to connect');
+  const stopError = new Error('Failed to stop');
+  const worker = createFaktoryWorker({
+    queues: ['test'],
+    jobs: [],
+    faktory: () =>
+      ({
+        register: vi.fn(),
+        use: vi.fn(),
+        work: vi.fn().mockRejectedValue(connectError),
+        stop: vi.fn().mockRejectedValue(stopError),
+      }) as unknown as FaktoryControl,
+  });
+  const events: string[] = [];
+  const db = {
+    name: 'db',
+    start: () => void events.push('db start'),
+    stop: () => void events.push('db stop'),
+  };
+  const fn = vi.fn();
+
+  await expect(withResources([db, resources.worker(worker)], fn)).rejects.toBe(
+    connectError,
+  );
+  expect(events).toEqual(['db start', 'db stop']);
+  // A failed stop() is logged, and start() rejects with the error of work().
+  expect(faktoryError).toHaveBeenCalledWith(
+    stopError,
+    'failed to stop faktory after a failed start',
+  );
+  expect(fn).not.toHaveBeenCalled();
+  expect(exit).not.toHaveBeenCalled();
 });
 
 test('faktory fail to submit job', async () => {
