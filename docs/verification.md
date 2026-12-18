@@ -11,7 +11,8 @@ checked in more ways:
    models.
 3. Property tests: [fast-check](https://fast-check.dev) runs the real code
    with random inputs, and compares it with a simple version that is easy to
-   trust.
+   trust. One of them, the simulation, runs sync clients on a bad network in
+   an order the test picks.
 4. Type tests: `expectTypeOf` and `@ts-expect-error` check what the public
    types allow and refuse.
 5. Lint rules: our own rules in `@devmoods/oxc` report code that breaks a rule
@@ -63,6 +64,22 @@ All use `specs/lib/traces.ts`, which writes the runs and runs `quint test`.
 | `packages/@devmoods/express-extras/src/http/__tests__/trie.property.spec.ts` | `TrieRouter` finds the same route and params as a simple matcher that tries each route in turn, and does not hang on long paths                                               |
 | `packages/@devmoods/postgres/src/__tests__/sql.property.spec.ts`             | values in a `sql` template only go in as parameters; after `append()`, the text and values are the same as for a new statement; `joinStatements()` does not change its inputs |
 | `packages/@devmoods/fate/src/__tests__/source.property.spec.ts`              | keyset pages, forward and back, give the same rows as one `ORDER BY`, also with ties; every query has the scope of its table. Needs Postgres.                                 |
+
+### Simulation
+
+`packages/@devmoods/sync-engine/src/__tests__/simulation.spec.ts` runs four
+sync clients against a real server: two devices, and a third device with the
+app open in two tabs. They edit one space and sync, in an order that
+`fc.scheduler()` picks. Each request is a task for the scheduler, and so is
+each answer, each storage event between the tabs, and (in half of the runs)
+each read and write of the store. The network refuses requests, answers 500
+or 413, loses the answer after the server did the work, or sends a request
+twice. Scheduled syncs and retries run with fake timers. After the network is
+quiet again, every client must be synced, have the same rows as the server,
+and have lost no insert or delete the server took. Needs Postgres.
+
+The server handles one request at a time, so a seed gives the same run each
+time. The helpers are in `simulation.ts` next to it.
 
 ### Type tests
 
@@ -177,5 +194,5 @@ and the app resources have a trace check, and only for the runs in the tests
 of their package: nothing checks that the code of the job backends does what
 their models do. The stream backpressure in `streams.ts`,
 `createSharedLiveBus()` in `@devmoods/fate`, `withResources()`, the sync
-protocol of
-`@devmoods/sync-engine`, and auth have no model. They only have normal tests.
+protocol of `@devmoods/sync-engine`, and auth have no model. The sync protocol
+has the simulation above; the others only have normal tests.
