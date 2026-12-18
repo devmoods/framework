@@ -309,7 +309,8 @@ export function createExpressServer(
   const started: AppResource[] = [];
   let starting: Promise<void> | undefined;
 
-  // Counts for the trace
+  // For the trace. The model tells the resources apart by their index.
+  const distinctResources = new Set(appResources).size === appResources.length;
   let startCount = 0;
   let runCount = 0;
   let loopCount = 0;
@@ -319,8 +320,7 @@ export function createExpressServer(
     }
     const indexOf = (resource: AppResource) => appResources.indexOf(resource);
     const event: ResourcesTraceEvent = {
-      // The model tells the resources apart by their index
-      ...(new Set(appResources).size === appResources.length
+      ...(distinctResources
         ? step
         : { step: 'outOfModel', reason: 'a resource is in the list twice' }),
       resources: appResources.length,
