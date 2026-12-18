@@ -452,11 +452,12 @@ export function createAuth<UserModel extends AnyUser>({
         try {
           user = await getUserById(decoded.uid as string);
         } catch (error) {
-          if (!(error instanceof DoesNotExistError)) {
-            // A broken lookup, like a database outage, is not a routine 401
-            logger.error(error, 'could not get the user of the session');
+          if (error instanceof DoesNotExistError) {
+            throw new InvalidToken('User not found', { cause: error });
           }
-          throw new InvalidToken('User not found', { cause: error });
+          // A broken lookup, like a database outage, is not a routine 401
+          logger.error(error, 'could not get the user of the session');
+          throw new InvalidToken('Could not get the user', { cause: error });
         }
         if (!user) {
           throw new InvalidToken('User not found');

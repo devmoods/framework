@@ -1166,7 +1166,9 @@ describe('auth failures are logged', () => {
       lookupError,
       'could not get the user of the session',
     );
-    expect(warn).toHaveBeenCalledWith('authentication failed: User not found');
+    expect(warn).toHaveBeenCalledWith(
+      'authentication failed: Could not get the user',
+    );
   });
 
   test('401 and 403 from protect() are warnings', async () => {
