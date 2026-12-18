@@ -147,7 +147,14 @@ sql`INSERT INTO users ${sql.spreadInsert<NewDB['users']>({ name, email })}`;
 sql`UPDATE users SET ${sql.spreadUpdate<NewDB['users']>({ name })} WHERE id = ${id}`;
 ```
 
-Without the type, they take any object, as before. `spreadInsert()` inserts `NULL` for a key that is missing or `undefined` in a row, not the default. To get the default, leave the column out of all the rows.
+Without the type, they take any object, as before. The columns of `spreadInsert()` are the keys of all the rows, so rows can leave out different optional columns. A key that a row leaves out, or sets to `undefined`, inserts `DEFAULT`. Give `null` to insert `NULL`:
+
+```ts
+sql`INSERT INTO users ${sql.spreadInsert<NewDB['users']>([{ name: 'a' }, { name: 'b', email: null }])}`;
+// INSERT INTO users ("name", "email") VALUES ($1, DEFAULT), ($2, NULL)
+```
+
+**Migration:** `spreadInsert()` inserted `NULL` for a missing or `undefined` key, and threw for a key that was not in the first row. Give `null` where you want `NULL` in a column with a default. In an upsert, `EXCLUDED.col` is the default for a row that leaves `col` out, so `ON CONFLICT ... DO UPDATE SET col = EXCLUDED.col` writes the default over the old value. Update only the columns every row has.
 
 **Migration:** array columns are now arrays (`text[]` was `string`), enums are a union of their values, and `timestamp`, `time` and `char(n)` are no longer `any`. Generate the types again and fix the type errors that show up.
 

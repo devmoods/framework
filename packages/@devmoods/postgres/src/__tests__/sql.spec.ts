@@ -58,20 +58,20 @@ test('sql.spreadInsert', () => {
   ).toThrow('Invalid SQL, no values to insert');
 
   expect(
-    () =>
-      sql`INSERT INTO users ${sql.spreadInsert([
-        { name: 'hanse', age: 10 },
-        {},
-      ])}`.text,
-  ).toThrow('Invalid SQL, row has no values to insert');
+    sql`INSERT INTO users ${sql.spreadInsert({ name: undefined })}`.text,
+  ).toEqual('INSERT INTO users ("name") VALUES (DEFAULT)');
 
-  expect(
-    () =>
-      sql`INSERT INTO users ${sql.spreadInsert([
-        { name: 'hanse' },
-        { name: 'john', age: 10 },
-      ])}`.text,
-  ).toThrow('Invalid SQL, row contains keys not present in first row: age');
+  // The columns are the keys of all the rows, and a missing key is DEFAULT
+  const differentKeys = sql`INSERT INTO users ${sql.spreadInsert([
+    { name: 'hanse' },
+    { name: 'john', age: 10 },
+    {},
+    { bio: null, age: 20 },
+  ])}`;
+  expect(differentKeys.text).toEqual(
+    'INSERT INTO users ("name", "age", "bio") VALUES ($1, DEFAULT, DEFAULT), ($2, $3, DEFAULT), (DEFAULT, DEFAULT, DEFAULT), (DEFAULT, $4, NULL)',
+  );
+  expect(differentKeys.values).toEqual(['hanse', 'john', 10, 20]);
 
   expect(
     sql`INSERT INTO users ${sql.spreadInsert({ name: 'hanse' })}`.text,
@@ -82,7 +82,7 @@ test('sql.spreadInsert', () => {
       { name: 'hanse', age: 10 },
       { name: 'john', age: undefined },
     ])}`.text,
-  ).toEqual('INSERT INTO users ("name", "age") VALUES ($1, $2), ($3, NULL)');
+  ).toEqual('INSERT INTO users ("name", "age") VALUES ($1, $2), ($3, DEFAULT)');
 
   const reorderedRows = sql`INSERT INTO users ${sql.spreadInsert([
     { name: 'hanse', age: 10 },
@@ -272,7 +272,7 @@ test('sql.spreadInsert ignores inherited prototype properties on rows', () => {
   ])}`;
 
   expect(statement.text).toEqual(
-    'INSERT INTO items ("name", "constructor") VALUES ($1, $2), ($3, NULL)',
+    'INSERT INTO items ("name", "constructor") VALUES ($1, $2), ($3, DEFAULT)',
   );
   expect(statement.values).toEqual(['a', 'custom', 'b']);
 });

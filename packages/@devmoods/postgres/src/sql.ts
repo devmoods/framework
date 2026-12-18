@@ -160,56 +160,45 @@ function spreadUpdate<TData extends Record<string, any> = Record<string, any>>(
 }
 
 /**
- * Columns and `VALUES` for an insert. The keys of the first row are the
- * columns. A missing key or `undefined` inserts `NULL`, not the default, so
- * leave a column out of every row to get its default. Give the type of the
- * table to check the keys: `spreadInsert<NewDB['users']>()`.
+ * Columns and `VALUES` for an insert. The columns are the keys of all the
+ * rows, in the order they first show up. A row that leaves a key out, or sets
+ * it to `undefined`, inserts `DEFAULT` there. Give `null` to insert `NULL`.
+ * Give the type of the table to check the keys:
+ * `spreadInsert<NewDB['users']>()`.
  */
 function spreadInsert<TData extends Record<string, any>>(
   data: TData | TData[],
 ): SqlStatement {
   const rows = Array.isArray(data) ? data : [data];
-  if (rows.length === 0) {
+
+  const columnSet = new Set<string>();
+  for (const row of rows) {
+    for (const key of Object.keys(row)) {
+      columnSet.add(key);
+    }
+  }
+  const columns = [...columnSet];
+  if (columns.length === 0) {
     throw new Error('Invalid SQL, no values to insert');
   }
 
   const statement = sql`(`;
-  const firstRowKeys = Object.keys(rows[0]);
-  if (firstRowKeys.length === 0) {
-    throw new Error('Invalid SQL, no values to insert');
-  }
-
-  statement.append(
-    firstRowKeys.map((k) => escapePostgresIdentifier(k)).join(', '),
-  );
+  statement.append(columns.map((k) => escapePostgresIdentifier(k)).join(', '));
   statement.append(sql`) VALUES `);
 
-  const firstRowKeySet = new Set(firstRowKeys);
-  const toInsert = [];
-  for (const row of rows) {
-    const rowKeys = Object.keys(row);
-
-    if (rowKeys.length === 0) {
-      throw new Error('Invalid SQL, row has no values to insert');
-    }
-
-    const unknownKeys = rowKeys.filter((key) => !firstRowKeySet.has(key));
-    if (unknownKeys.length > 0) {
-      throw new Error(
-        `Invalid SQL, row contains keys not present in first row: ${unknownKeys.join(', ')}`,
-      );
-    }
-
-    const values = firstRowKeys.map((key) =>
-      Object.hasOwn(row, key) ? row[key] : undefined,
-    );
-    toInsert.push(
+  const toInsert = rows.map(
+    (row) =>
       sql`(${joinStatements(
-        values.map((value) => sql`${value ?? sql.raw('NULL')}`),
+        columns.map((key) => {
+          const value = Object.hasOwn(row, key) ? row[key] : undefined;
+          if (value === undefined) {
+            return sql`${sql.raw('DEFAULT')}`;
+          }
+          return sql`${value === null ? sql.raw('NULL') : value}`;
+        }),
         ', ',
       )})`,
-    );
-  }
+  );
 
   statement.append(joinStatements(toInsert, ', '));
 
