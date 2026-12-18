@@ -198,13 +198,15 @@ Where the trace has more steps than the model:
   runs sets `jobsChanged` again in the code, and so in the trace.
 - Time passes when a claim takes a job: the job becomes due, or its lease
   ends, just before. The model does not have time, so the trace gives it:
-  a claim and a heartbeat that renewed give when their lease ends or later
-  (`leaseEnds`), and a claim gives when it took the job or later
+  a claim and a heartbeat that renewed give when their lease ends or
+  earlier (`leaseEnds`), and a claim gives when it took the job or later
   (`claimedAt`). A claim can only end a lease that a run of the trace took
   when `leaseEnds <= claimedAt` (`leaseOver` in `jobs-traces.ts`). Redis
   gets both times from the code, so they are exact. Postgres uses `now()`
   on the server: the code takes `Date.now()` before the statement and after
-  it, so it needs the same clock as the server, like in CI.
+  it, so it needs the same clock as the server, like in CI. Postgres in
+  Docker Desktop runs in a VM whose clock can drift, and then the check
+  can fail on code that is right.
 - `stop()` and `start()` again. The model has a worker that runs or dies;
   the trace has a worker that stopped, whose runs go on.
 - A wakeup can reach a worker before the statement or the PUBLISH that sent

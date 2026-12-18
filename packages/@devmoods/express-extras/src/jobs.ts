@@ -173,7 +173,10 @@ export interface JobClaimTrace {
    * ms since the epoch, like `leaseEnds`.
    */
   claimedAt: number;
-  /** When the lease the claim took ends, or later. */
+  /**
+   * When the lease the claim took ends, or earlier: never after it, or the
+   * trace check fails on code that is right.
+   */
   leaseEnds: number;
 }
 
@@ -210,7 +213,7 @@ export type JobWorkerTraceStep =
       worker: number;
       run: number;
       renewed: boolean;
-      /** When the lease ends after the renewal, or later. */
+      /** When the lease ends after the renewal, or earlier. */
       leaseEnds: number;
     }
   | {
