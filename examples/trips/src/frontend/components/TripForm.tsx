@@ -1,6 +1,14 @@
-import { Button, Input, Modal, Select, Stack } from '@devmoods/ui';
+import {
+  Button,
+  DateRangePicker,
+  Input,
+  Modal,
+  Select,
+  Stack,
+} from '@devmoods/ui';
 import { useState, type SubmitEvent } from 'react';
 
+import { fromDay, toDay } from '../../shared/days.js';
 import { type TripRow } from '../sync.js';
 import { templates } from '../templates.js';
 
@@ -67,21 +75,20 @@ export function TripFormModal({
           value={destination}
           onChange={(event) => setDestination(event.target.value)}
         />
-        <Stack horizontal>
-          <Input
-            type="date"
-            label="From"
-            value={startsOn}
-            onChange={(event) => setStartsOn(event.target.value)}
-          />
-          <Input
-            type="date"
-            label="To"
-            min={startsOn}
-            value={endsOn}
-            onChange={(event) => setEndsOn(event.target.value)}
-          />
-        </Stack>
+        <DateRangePicker
+          label="Dates"
+          clearable
+          // A trip with only a start is one day, like in the plan
+          value={
+            startsOn
+              ? { start: fromDay(startsOn), end: fromDay(endsOn || startsOn) }
+              : null
+          }
+          onChange={(range) => {
+            setStartsOn(range?.start ? toDay(range.start) : '');
+            setEndsOn(range?.end ? toDay(range.end) : '');
+          }}
+        />
         {withTemplate && (
           <Select
             label="Packing list"

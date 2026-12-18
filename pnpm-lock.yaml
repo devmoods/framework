@@ -237,8 +237,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/@devmoods/sentry
       '@devmoods/ui':
-        specifier: ^2.27.0
-        version: 2.27.0(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react-icons@5.7.0(react@19.3.1))(react@19.3.1)
+        specifier: ^2.28.0
+        version: 2.28.0(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react-icons@5.7.0(react@19.3.1))(react@19.3.1)
       '@zxcvbn-ts/core':
         specifier: ^4.3.0
         version: 4.3.0
@@ -301,8 +301,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/@devmoods/postgres
       '@devmoods/ui':
-        specifier: ^2.27.0
-        version: 2.27.0(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react-icons@5.7.0(react@19.3.1))(react@19.3.1)
+        specifier: ^2.28.0
+        version: 2.28.0(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react-icons@5.7.0(react@19.3.1))(react@19.3.1)
       '@nkzw/fate':
         specifier: 2.9.1
         version: 2.9.1(@trpc/client@11.36.13(@trpc/server@11.36.13(@types/ws@8.18.2)(typescript@6.0.3))(typescript@6.0.3))(@trpc/server@11.36.13(@types/ws@8.18.2)(typescript@6.0.3))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.108.2)(tsx@4.23.16))
@@ -362,8 +362,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/@devmoods/sync-engine
       '@devmoods/ui':
-        specifier: ^2.27.0
-        version: 2.27.0(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react-icons@5.7.0(react@19.3.1))(react@19.3.1)
+        specifier: ^2.28.0
+        version: 2.28.0(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react-icons@5.7.0(react@19.3.1))(react@19.3.1)
       arktype:
         specifier: ^3.0.10
         version: 3.0.10
@@ -596,10 +596,10 @@ importers:
         version: 0.19.0(react@19.3.1)
       '@devmoods/forms-ui':
         specifier: ^0.19.0
-        version: 0.19.0(@devmoods/forms@0.19.0(react@19.3.1))(@devmoods/ui@2.27.0(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react-icons@5.7.0(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.19.0(@devmoods/forms@0.19.0(react@19.3.1))(@devmoods/ui@2.28.0(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react-icons@5.7.0(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@devmoods/ui':
-        specifier: ^2.27.0
-        version: 2.27.0(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react-icons@5.7.0(react@19.3.1))(react@19.3.1)
+        specifier: ^2.28.0
+        version: 2.28.0(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react-icons@5.7.0(react@19.3.1))(react@19.3.1)
       '@tanstack/react-query':
         specifier: ^5.108.7
         version: 5.108.7(@types/react@19.3.4)(react@19.3.1)
@@ -827,8 +827,8 @@ packages:
     peerDependencies:
       react: '>=19.3.0'
 
-  '@devmoods/ui@2.27.0':
-    resolution: {integrity: sha512-pmCCs5a7lLfNUkaH62OSOI3/nHZIx4wGOYDddBrWMZS5rFuIQ3V7auC2YSWH3r3DLhTlRz7TZqb9kwN+cL0McA==}
+  '@devmoods/ui@2.28.0':
+    resolution: {integrity: sha512-TN/eEbUAQGMR0EmV+5vJdpRyV2rACg4vFuShKD+yTgLIfVEcfBehlQEBMqKIw3nY3zkIy0oReqZDFMvzluXwsQ==}
     peerDependencies:
       '@types/react': '>=19.2'
       '@types/react-dom': '>=19.2'
@@ -3594,10 +3594,10 @@ snapshots:
     dependencies:
       '@standard-schema/spec': 1.1.0
 
-  '@devmoods/forms-ui@0.19.0(@devmoods/forms@0.19.0(react@19.3.1))(@devmoods/ui@2.27.0(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react-icons@5.7.0(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@devmoods/forms-ui@0.19.0(@devmoods/forms@0.19.0(react@19.3.1))(@devmoods/ui@2.28.0(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react-icons@5.7.0(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@devmoods/forms': 0.19.0(react@19.3.1)
-      '@devmoods/ui': 2.27.0(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react-icons@5.7.0(react@19.3.1))(react@19.3.1)
+      '@devmoods/ui': 2.28.0(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react-icons@5.7.0(react@19.3.1))(react@19.3.1)
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
 
@@ -3606,7 +3606,7 @@ snapshots:
       react: 19.3.1
       react-fast-compare: 3.2.4
 
-  '@devmoods/ui@2.27.0(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react-icons@5.7.0(react@19.3.1))(react@19.3.1)':
+  '@devmoods/ui@2.28.0(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react-icons@5.7.0(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@ariakit/react': 0.4.44(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@dr.pogodin/react-helmet': 3.3.3(react@19.3.1)

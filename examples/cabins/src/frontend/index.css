@@ -269,7 +269,7 @@ p {
   transform: translateY(-3px);
 }
 
-.cabin-card h3 {
+.cabin-card :is(h2, h3) {
   font-weight: 400;
 }
 
