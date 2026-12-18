@@ -8,6 +8,12 @@ first. For `@devmoods/postgres`, see
 
 Not released yet.
 
+### `manage show-config` hides secrets
+
+`show-config` now shows `[redacted]` for secret values, also with `--json`
+(see [Management commands](management-commands.md)). A script that reads
+secrets from its output must add `--reveal`.
+
 ### `RedisJobBackend` fences job leases per claim
 
 `RedisJobBackend` now gives each claimed job its own lock ID in a

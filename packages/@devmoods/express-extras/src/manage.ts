@@ -1,4 +1,5 @@
 import { resolve } from 'node:path';
+import { unescape } from 'node:querystring';
 
 import { config } from '@devmoods/config';
 import { generateDatabaseTypes, asCli } from '@devmoods/postgres';
@@ -81,16 +82,19 @@ export function registerDefaultCommands(
 
   registerManagementCommand((command, cli) => {
     command('show-config')
+      .description('Print the config, with secret values redacted')
       .option('--json', 'Output JSON')
+      .option('--reveal', 'Show secret values too')
       .action(
-        cli.wrap(async (options: { json: boolean }) => {
+        cli.wrap(async (options: { json?: boolean; reveal?: boolean }) => {
+          const shown = options.reveal ? { ...config } : redactConfig(config);
           if (options.json) {
             // oxlint-disable-next-line no-console
-            console.log(JSON.stringify(config, null, 2));
+            console.log(JSON.stringify(shown, null, 2));
             return;
           }
 
-          for (const [key, value] of Object.entries(config)) {
+          for (const [key, value] of Object.entries(shown)) {
             cli.writeLine(`${key}=${value}\n`);
           }
         }),
@@ -344,4 +348,83 @@ export function registerJobCommands(
         }, wrapOptions),
       );
   }, program);
+}
+
+const REDACTED = '[redacted]';
+
+/** Config keys and query params whose values `show-config` hides. */
+const SECRET_NAME = /SECRET|PASS|TOKEN|KEY|PRIVATE|CREDENTIAL|WEBHOOK/i;
+
+/**
+ * The config with secret values replaced by `[redacted]`: strings and objects
+ * under a secret name, and the user info and secret query params in URLs.
+ * Numbers and booleans are not secrets, and an empty string shows that it is
+ * not set.
+ */
+function redactConfig(values: object): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(values).map(([key, value]) => [
+      key,
+      redact(value, SECRET_NAME.test(key)),
+    ]),
+  );
+}
+
+function redact(value: unknown, secret: boolean): unknown {
+  if (typeof value === 'string') {
+    if (value === '') {
+      return value;
+    }
+    return secret ? REDACTED : redactUrl(value);
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => redact(item, secret));
+  }
+  if (value === null || typeof value !== 'object') {
+    return value;
+  }
+  const proto = Object.getPrototypeOf(value);
+  if (proto !== Object.prototype && proto !== null) {
+    return secret ? REDACTED : value;
+  }
+  return Object.fromEntries(
+    Object.entries(value).map(([key, item]) => [
+      key,
+      redact(item, secret || SECRET_NAME.test(key)),
+    ]),
+  );
+}
+
+/**
+ * Hides the user info (the password, or the user name when there is no
+ * password: it may be a token) and the secret query params of a URL. The
+ * rest is kept as it is, not normalized.
+ */
+function redactUrl(value: string): string {
+  const scheme = /^[a-z][a-z0-9+.-]*:\/\//i.exec(value)?.[0];
+  if (!scheme) {
+    return value;
+  }
+  const rest = value.slice(scheme.length);
+  const end = rest.search(/[?#]/);
+  const head = end === -1 ? rest : rest.slice(0, end);
+  const tail = end === -1 ? '' : rest.slice(end);
+
+  // The last @, since a password may have one that is not escaped
+  const at = head.lastIndexOf('@');
+  let authority = head;
+  if (at !== -1) {
+    const colon = head.slice(0, at).indexOf(':');
+    const user = colon === -1 ? '' : `${head.slice(0, colon)}:`;
+    authority = `${user}${REDACTED}${head.slice(at)}`;
+  }
+
+  const params = tail.replace(
+    /([?&#])([^=&#]*)=([^&#]*)/g,
+    (param, separator: string, name: string) =>
+      SECRET_NAME.test(unescape(name))
+        ? `${separator}${name}=${REDACTED}`
+        : param,
+  );
+  return `${scheme}${authority}${params}`;
 }
