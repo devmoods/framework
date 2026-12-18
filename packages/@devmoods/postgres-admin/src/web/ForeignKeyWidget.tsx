@@ -1,5 +1,5 @@
-import { Select } from '@devmoods/ui';
 import { type FieldProps, type PrimitiveSchema } from '@devmoods/forms';
+import { Select } from '@devmoods/ui';
 
 import { formatRecordLabel } from './labels.js';
 import { useForeignKeyOptions } from './queries.js';

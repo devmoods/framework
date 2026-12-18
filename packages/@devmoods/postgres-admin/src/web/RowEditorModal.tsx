@@ -1,4 +1,3 @@
-import { CircularProgress, Modal } from '@devmoods/ui';
 import {
   Form,
   SubmissionError,
@@ -6,6 +5,7 @@ import {
   type SchemaValueType,
   type SubmitHandler,
 } from '@devmoods/forms';
+import { CircularProgress, Modal } from '@devmoods/ui';
 import { useNavigate, useParams } from 'react-router';
 
 import { FormRenderer } from './FormRenderer.js';

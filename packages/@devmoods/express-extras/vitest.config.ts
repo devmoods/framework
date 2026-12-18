@@ -6,10 +6,7 @@ process.loadEnvFile('.env.test');
 
 export default defineConfig({
   test: {
-    setupFiles: [
-      './src/setupTests.ts',
-      './src/__tests__/traceCollector.ts',
-    ],
+    setupFiles: ['./src/setupTests.ts', './src/__tests__/traceCollector.ts'],
     globalSetup: ['./src/setupTests.global.ts'],
     // A random free port. Test files run at the same time, and a PORT from
     // the shell (a dev server, a worktree) would make them clash.

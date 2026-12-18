@@ -1,4 +1,3 @@
-import { Modal } from '@devmoods/ui';
 import {
   defineSchema,
   Form,
@@ -6,6 +5,7 @@ import {
   type SchemaValueType,
   type SubmitHandler,
 } from '@devmoods/forms';
+import { Modal } from '@devmoods/ui';
 import { useCallback, useMemo } from 'react';
 import isDeepEqual from 'react-fast-compare';
 import { useNavigate } from 'react-router';
