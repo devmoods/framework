@@ -6,6 +6,8 @@ import { createPostgres, type Postgres } from '@devmoods/postgres';
 import { type } from 'arktype';
 import { type Mock } from 'vitest';
 
+import { outOfModel } from './pubsubOutOfModel.js';
+
 import {
   createEventStream,
   type EventStreamBackend,
@@ -604,6 +606,7 @@ test('a Redis subscriber that a listener closes gets no more messages', async ()
 
 test('Redis subscriber handles closing during and after subscribe', async () => {
   const { backend, connections } = createFakeRedis();
+  outOfModel(backend, 'the fake answers UNSUBSCRIBE before SUBSCRIBE');
   const subscriber = await backend.createSubscriber();
   const other = await backend.createSubscriber();
   const [connection] = connections;

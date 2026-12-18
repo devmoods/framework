@@ -9,6 +9,8 @@ workflow checks them; run them by hand.
   properties
 - `pubsub_test.qnt`, `resources_test.qnt`: runs through known cases, step by
   step
+- `pubsub_traces.qnt` and `check-traces.ts`: check runs of the real code
+  against the Pub/Sub model, see [Traces of the code](#traces-of-the-code)
 - `check.sh`: runs the checks
 
 They are part of #238. The stream backpressure in `streams.ts` and
@@ -26,7 +28,7 @@ open.
 
 Each step is one thing that can happen next in the event loop:
 
-- user code calls `createSubscriber()`, `subscribe()` with one or two
+- user code calls `createSubscriber()`, `subscribe()` with no, one or two
   channels, the `close()` of a subscriber, or `backend.close()`
 - a promise that code awaits settles, and the code goes on: `ready` in
   `createSubscriber()`, the `LISTEN` (Postgres, one channel at a time) or the
@@ -114,6 +116,60 @@ how they give out messages, which the model leaves out. It is fixed:
   more. It now skips a subscriber that is closed. The memory backend now does
   the same, and a subscriber that a listener closes also gets nothing from its
   own listeners after that one.
+
+### Traces of the code
+
+The trace check runs the express-extras tests that make a backend (the spec
+files that name `PostgresEventStreamBackend`, `RedisEventStreamBackend` or
+`PostgresJobBackend`), and checks that each backend in them is a run of the
+model.
+
+```sh
+specs/lifecycle/check.sh traces
+```
+
+CI runs it on each push. It needs Postgres, Redis and the packages built,
+like the tests. How it works:
+
+1. `channels.ts` publishes each step of the backend and its sessions on the
+   `devmoods:express-extras:pubsub` diagnostics channel
+   (`pubsubTraceChannel`), with the state before the step: the subscribers,
+   the `channels` and `listens` maps of the open session, and how many
+   commands it sent. It only does that while the channel has a subscriber.
+2. With `PUBSUB_TRACE_DIR` set, the express-extras tests write the steps to
+   NDJSON files there (`src/__tests__/pubsubTraceCollector.ts`).
+3. `check-traces.ts` turns each backend into a `run` of the steps in
+   `pubsub_traces.qnt`, and runs them with `quint test` (with
+   `specs/lib/traces.ts`, like the check of `postgres.transaction()`). Each
+   step must be one the model can take. Before each step, the state of the
+   model must be the state of the code (`agrees()`), and every property must
+   hold. A reply must be for the command at the head of the queue of the
+   model.
+
+What it can not check:
+
+- The server: what it listens to. The model has it, and the trace check
+  takes that the server answers the commands in the order they were sent.
+- A command that is still running when the session closes. The model fails
+  it in the step that closes the session, and the code leaves its reply out
+  of the trace.
+- What the model leaves out (see above). When an `UNLISTEN` or `UNSUBSCRIBE`
+  fails, the code adds an `outOfModel` step. A test whose fakes do what the
+  servers do not, like answering out of order, or calls `subscribe()` twice
+  at once on one subscriber, calls `outOfModel(backend, reason)` from
+  `src/__tests__/pubsubOutOfModel.ts`. The check skips these backends, and
+  says how many.
+- The state after the last step of a backend.
+- The memory backend, backends in other packages or the examples, and a
+  backend that a test gets without naming one of those classes.
+
+`fixtures/no-unlisten.ndjson` is the trace of a test when the Postgres
+session did not send `UNLISTEN` when the last subscriber of a channel left,
+but others stayed. The test passed. The check must fail on it
+(`--expect-failure`), so a check that passes everything is found.
+
+When you change the sessions in `channels.ts`, change the model the same
+way, and the steps in `pubsub_traces.qnt` when a step changes.
 
 ## Resources of the app
 

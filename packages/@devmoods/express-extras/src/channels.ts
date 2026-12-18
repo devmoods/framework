@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import * as diagnosticsChannel from 'node:diagnostics_channel';
 
 import { config } from '@devmoods/config';
 import { standardValidate, ValidationError } from '@devmoods/fetch';
@@ -134,9 +135,161 @@ export class MemoryEventStreamBackend implements EventStreamBackend {
   }
 }
 
+/**
+ * Each step of the shared Pub/Sub sessions of `RedisEventStreamBackend` and
+ * `PostgresEventStreamBackend`, for tests that check runs of the code
+ * against the model in `specs/lifecycle/pubsub.qnt`. The events are only
+ * published while the channel has a subscriber.
+ *
+ * @internal The events follow the model, and can change in any version.
+ */
+export const pubsubTraceChannel = diagnosticsChannel.channel(
+  'devmoods:express-extras:pubsub',
+);
+
+/**
+ * How a `LISTEN` or `SUBSCRIBE` (`listen`), or an `UNLISTEN` or
+ * `UNSUBSCRIBE` (`unlisten`), returned: `serverError` when the server
+ * refused it, and `clientError` when a Postgres query failed on the client.
+ */
+export type PubsubTraceResult = 'ok' | 'serverError' | 'clientError';
+
+/**
+ * One step of the model. Subscribers and sessions are numbered per backend,
+ * in the order they are made. The channels are the ones on the wire.
+ */
+export type PubsubTraceStep =
+  | {
+      step: 'createSubscriber' | 'createReturns' | 'resumes' | 'close';
+      subscriber: number;
+    }
+  | { step: 'subscribe'; subscriber: number; channels: string[] }
+  | { step: 'backendClose' }
+  | { step: 'connectSettles'; session: number; ok: boolean }
+  | { step: 'connectionFails'; session: number }
+  | {
+      step: 'commandReturns';
+      session: number;
+      command: 'listen' | 'unlisten';
+      channel: string;
+      result: PubsubTraceResult;
+    }
+  /** Something that is not in the model, like an UNLISTEN that fails. */
+  | { step: 'outOfModel'; reason: string };
+
+/** The state of the backend, and of its open session, just before the step. */
+export interface PubsubTraceState {
+  closed: boolean;
+  /** `backend.session`, or null. */
+  session: number | null;
+  /** The subscribers of the session. */
+  subscribers: number[];
+  /** The `channels` map of the session: channel and subscribers. */
+  channels: [string, number[]][];
+  /** The channels in the `listens` or `subscribes` map of the session. */
+  listens: string[];
+  /** The commands the session sent. */
+  commands: number;
+}
+
+export type PubsubTraceEvent = PubsubTraceStep & {
+  backend: 'postgres' | 'redis';
+  /** The backend object: one trace per backend. */
+  source: object;
+  state: PubsubTraceState;
+};
+
+type Trace = (step: PubsubTraceStep) => void;
+
+interface TracedSession {
+  readonly id: number;
+  traceState(): Omit<PubsubTraceState, 'closed' | 'session'>;
+}
+
+function publishTrace(
+  source: object,
+  backend: PubsubTraceEvent['backend'],
+  closed: boolean,
+  session: TracedSession | undefined,
+  step: PubsubTraceStep,
+) {
+  const event: PubsubTraceEvent = {
+    ...step,
+    backend,
+    source,
+    state: {
+      closed,
+      session: session?.id ?? null,
+      ...(session?.traceState() ?? {
+        subscribers: [],
+        channels: [],
+        listens: [],
+        commands: 0,
+      }),
+    },
+  };
+  pubsubTraceChannel.publish(event);
+}
+
+function sessionTraceState(
+  subscribers: Set<SharedSubscriber>,
+  channels: Map<string, Set<SharedSubscriber>>,
+  listens: Map<string, unknown>,
+  commands: number,
+): Omit<PubsubTraceState, 'closed' | 'session'> {
+  return {
+    commands,
+    subscribers: [...subscribers].map((subscriber) => subscriber.id),
+    channels: [...channels].map(([channel, channelSubscribers]) => [
+      channel,
+      [...channelSubscribers].map((subscriber) => subscriber.id),
+    ]),
+    listens: [...listens.keys()],
+  };
+}
+
+/**
+ * A command returned. One that runs when the session closes fails with the
+ * connection, which the model does in the step that closes it.
+ */
+function traceCommandReturns(
+  trace: Trace,
+  session: number,
+  closed: boolean,
+  command: 'listen' | 'unlisten',
+  channel: string,
+  result: PubsubTraceResult,
+) {
+  if (!pubsubTraceChannel.hasSubscribers || closed) {
+    return;
+  }
+  if (command === 'unlisten' && result !== 'ok') {
+    trace({ step: 'outOfModel', reason: 'UNLISTEN or UNSUBSCRIBE failed' });
+    return;
+  }
+  trace({ step: 'commandReturns', session, command, channel, result });
+}
+
+/** The channels of a `subscribe()` call, for the trace. */
+function traceSubscribe(
+  trace: Trace,
+  subscriber: SharedSubscriber,
+  channels: string[],
+) {
+  if (pubsubTraceChannel.hasSubscribers) {
+    trace({
+      step: 'subscribe',
+      subscriber: subscriber.id,
+      channels: [...new Set(channels)],
+    });
+  }
+}
+
 type Listener = (message: string) => void;
 
 interface SharedSubscriber {
+  /** For the trace. */
+  id: number;
   subscriptions: Map<string, Set<Listener>>;
   closed: boolean;
   /** Why the session closed this subscriber, if it did. */
@@ -164,7 +317,8 @@ function deliver(
 }
 
 /** One Redis connection in subscriber mode, shared by all open subscribers of a backend. */
-class RedisSubscribeSession {
+class RedisSubscribeSession implements TracedSession {
+  readonly id: number;
   readonly ready: Promise<void>;
   private connection: RedisClient;
   private subscribers = new Set<SharedSubscriber>();
@@ -175,19 +329,64 @@ class RedisSubscribeSession {
   private closed = false;
   private error?: Error;
   private onClose: () => void;
+  private trace: Trace;
+  /** For the trace. */
+  private commandCount = 0;
 
-  constructor(redis: RedisClient, onClose: () => void) {
+  constructor(
+    redis: RedisClient,
+    onClose: () => void,
+    id: number,
+    trace: Trace,
+  ) {
+    this.id = id;
     this.onClose = onClose;
+    this.trace = trace;
     this.connection = redis.duplicate();
     // Stays attached after close, so a late error is never unhandled.
     this.connection.on('error', this.onError);
     this.ready = this.connection.connect().then(
-      () => undefined,
+      () => {
+        this.trace({ step: 'connectSettles', session: this.id, ok: true });
+      },
       (error: Error) => {
+        this.trace({ step: 'connectSettles', session: this.id, ok: false });
         this.close(error);
         throw this.error;
       },
     );
+  }
+
+  traceState() {
+    return sessionTraceState(
+      this.subscribers,
+      this.channels,
+      this.subscribes,
+      this.commandCount,
+    );
+  }
+
+  /** A SUBSCRIBE or UNSUBSCRIBE, which the trace follows to its reply. */
+  private command(
+    command: 'listen' | 'unlisten',
+    channel: string,
+    reply: Promise<unknown>,
+  ) {
+    this.commandCount++;
+    if (pubsubTraceChannel.hasSubscribers) {
+      // Before the code that awaits it, as this is attached first.
+      const returns = (result: PubsubTraceResult) => () =>
+        traceCommandReturns(
+          this.trace,
+          this.id,
+          this.closed,
+          command,
+          channel,
+          result,
+        );
+      reply.then(returns('ok'), returns('serverError'));
+    }
+    return reply;
   }
 
   private onMessage = (message: string, channel: string) => {
@@ -203,12 +402,17 @@ class RedisSubscribeSession {
     if (this.closed) {
       return;
     }
+    this.trace({ step: 'connectionFails', session: this.id });
     logger.error(error);
     this.close(error);
   };
 
-  addSubscriber(onError?: (error: Error) => void): EventStreamSubscriber {
+  addSubscriber(
+    onError: ((error: Error) => void) | undefined,
+    id: number,
+  ): EventStreamSubscriber {
     const subscriber: SharedSubscriber = {
+      id,
       subscriptions: new Map(),
       closed: false,
       onError,
@@ -217,7 +421,10 @@ class RedisSubscribeSession {
     return {
       subscribe: (channels, listener) =>
         this.subscribe(subscriber, channels, listener),
-      close: () => this.removeSubscriber(subscriber),
+      close: () => {
+        this.trace({ step: 'close', subscriber: id });
+        this.removeSubscriber(subscriber);
+      },
     };
   }
 
@@ -226,6 +433,7 @@ class RedisSubscribeSession {
     channels: string[],
     listener: Listener,
   ) {
+    traceSubscribe(this.trace, subscriber, channels);
     if (subscriber.closed) {
       throw subscriber.error ?? subscriberClosedError();
     }
@@ -246,14 +454,20 @@ class RedisSubscribeSession {
 
       let subscribe = this.subscribes.get(channel);
       if (!subscribe) {
-        subscribe = this.connection.subscribe(channel, this.onMessage);
+        subscribe = this.command(
+          'listen',
+          channel,
+          this.connection.subscribe(channel, this.onMessage),
+        );
         this.subscribes.set(channel, subscribe);
       }
       pending.push(subscribe);
     }
     try {
       await Promise.all(pending);
+      this.trace({ step: 'resumes', subscriber: subscriber.id });
     } catch (error) {
+      this.trace({ step: 'resumes', subscriber: subscriber.id });
       if (!subscriber.closed) {
         this.removeSubscriber(subscriber);
         throw error;
@@ -279,11 +493,13 @@ class RedisSubscribeSession {
         this.subscribes.delete(channel);
         // The last subscriber closes the connection, so skip UNSUBSCRIBE then.
         if (!this.closed && this.subscribers.size > 0) {
-          this.connection
-            .unsubscribe(channel, this.onMessage)
-            .catch((unsubscribeError: Error) => {
-              logger.error(unsubscribeError);
-            });
+          this.command(
+            'unlisten',
+            channel,
+            this.connection.unsubscribe(channel, this.onMessage),
+          ).catch((unsubscribeError: Error) => {
+            logger.error(unsubscribeError);
+          });
         }
       }
     }
@@ -332,6 +548,9 @@ export class RedisEventStreamBackend implements EventStreamBackend {
   private keyPrefix: string;
   private session?: RedisSubscribeSession;
   private closed = false;
+  /** Counts for the trace. */
+  private sessionCount = 0;
+  private subscriberCount = 0;
 
   constructor(redis: RedisClient) {
     this.redis = redis;
@@ -343,18 +562,35 @@ export class RedisEventStreamBackend implements EventStreamBackend {
     return this.redis.publish(`${this.keyPrefix}${channel}`, message);
   }
 
+  private trace: Trace = (step) => {
+    if (pubsubTraceChannel.hasSubscribers) {
+      publishTrace(this, 'redis', this.closed, this.session, step);
+    }
+  };
+
   async createSubscriber({
     onError,
   }: EventStreamSubscriberOptions = {}): Promise<EventStreamSubscriber> {
+    const id = this.subscriberCount++;
+    this.trace({ step: 'createSubscriber', subscriber: id });
     if (this.closed) {
       throw backendClosedError();
     }
-    this.session ??= new RedisSubscribeSession(this.redis, () => {
-      this.session = undefined;
-    });
+    this.session ??= new RedisSubscribeSession(
+      this.redis,
+      () => {
+        this.session = undefined;
+      },
+      this.sessionCount++,
+      this.trace,
+    );
     const session = this.session;
-    const { subscribe, close } = session.addSubscriber(onError);
-    await session.ready;
+    const { subscribe, close } = session.addSubscriber(onError, id);
+    try {
+      await session.ready;
+    } finally {
+      this.trace({ step: 'createReturns', subscriber: id });
+    }
     return {
       subscribe: (channels, listener) =>
         subscribe(
@@ -367,6 +603,7 @@ export class RedisEventStreamBackend implements EventStreamBackend {
 
   /** Destroys the shared connection, so it never waits for Redis. */
   async close() {
+    this.trace({ step: 'backendClose' });
     this.closed = true;
     this.session?.close(backendClosedError());
   }
@@ -395,7 +632,8 @@ const isServerError = (error: unknown) =>
   mapPostgresError(error) instanceof PostgresError;
 
 /** One LISTEN connection shared by all open subscribers of a backend. */
-class PostgresListenSession {
+class PostgresListenSession implements TracedSession {
+  readonly id: number;
   readonly ready: Promise<void>;
   private client?: ListenClient;
   private subscribers = new Set<SharedSubscriber>();
@@ -407,11 +645,22 @@ class PostgresListenSession {
   /** Why the session closed. */
   private closeError = subscriberClosedError();
   private onClose: () => void;
+  private trace: Trace;
+  /** For the trace. */
+  private commandCount = 0;
 
-  constructor(connect: () => Promise<ListenClient>, onClose: () => void) {
+  constructor(
+    connect: () => Promise<ListenClient>,
+    onClose: () => void,
+    id: number,
+    trace: Trace,
+  ) {
+    this.id = id;
     this.onClose = onClose;
+    this.trace = trace;
     this.ready = connect().then(
       (client) => {
+        this.trace({ step: 'connectSettles', session: this.id, ok: true });
         // Closed while it connected, for example by `backend.close()`.
         if (this.closed) {
           client.end().catch(() => {});
@@ -423,9 +672,19 @@ class PostgresListenSession {
         client.on('end', this.onEnd);
       },
       (error) => {
+        this.trace({ step: 'connectSettles', session: this.id, ok: false });
         this.close();
         throw error;
       },
+    );
+  }
+
+  traceState() {
+    return sessionTraceState(
+      this.subscribers,
+      this.channels,
+      this.listens,
+      this.commandCount,
     );
   }
 
@@ -437,16 +696,22 @@ class PostgresListenSession {
   };
 
   private onError = (error: Error) => {
+    this.trace({ step: 'connectionFails', session: this.id });
     logger.error(error);
     this.close(error);
   };
 
   private onEnd = () => {
+    this.trace({ step: 'connectionFails', session: this.id });
     this.close(new Error('Postgres connection ended'));
   };
 
-  addSubscriber(onError?: (error: Error) => void): EventStreamSubscriber {
+  addSubscriber(
+    onError: ((error: Error) => void) | undefined,
+    id: number,
+  ): EventStreamSubscriber {
     const subscriber: SharedSubscriber = {
+      id,
       subscriptions: new Map(),
       closed: false,
       onError,
@@ -455,7 +720,10 @@ class PostgresListenSession {
     return {
       subscribe: (channels, listener) =>
         this.subscribe(subscriber, channels, listener),
-      close: () => this.removeSubscriber(subscriber),
+      close: () => {
+        this.trace({ step: 'close', subscriber: id });
+        this.removeSubscriber(subscriber);
+      },
     };
   }
 
@@ -464,6 +732,7 @@ class PostgresListenSession {
     channels: string[],
     listener: Listener,
   ) {
+    traceSubscribe(this.trace, subscriber, channels);
     if (subscriber.closed) {
       throw subscriberClosedError();
     }
@@ -484,10 +753,14 @@ class PostgresListenSession {
 
         let listen = this.listens.get(channel);
         if (!listen) {
-          listen = this.query(`LISTEN ${escapePostgresIdentifier(channel)}`);
+          listen = this.query('listen', channel);
           this.listens.set(channel, listen);
         }
-        await listen;
+        try {
+          await listen;
+        } finally {
+          this.trace({ step: 'resumes', subscriber: subscriber.id });
+        }
         if (subscriber.closed) {
           throw subscriberClosedError();
         }
@@ -500,11 +773,31 @@ class PostgresListenSession {
   }
 
   /** After a client-side failure the LISTEN state is unknown, so drop the session. */
-  private async query(text: string) {
+  private async query(command: 'listen' | 'unlisten', channel: string) {
+    const text = `${command === 'listen' ? 'LISTEN' : 'UNLISTEN'} ${escapePostgresIdentifier(channel)}`;
+    this.commandCount++;
     try {
-      return await this.client!.query(text);
+      const result = await this.client!.query(text);
+      traceCommandReturns(
+        this.trace,
+        this.id,
+        this.closed,
+        command,
+        channel,
+        'ok',
+      );
+      return result;
     } catch (error) {
-      if (!this.closed && !isServerError(error)) {
+      const serverError = isServerError(error);
+      traceCommandReturns(
+        this.trace,
+        this.id,
+        this.closed,
+        command,
+        channel,
+        serverError ? 'serverError' : 'clientError',
+      );
+      if (!this.closed && !serverError) {
         logger.error(error as Error);
         this.close(error as Error);
       }
@@ -527,13 +820,11 @@ class PostgresListenSession {
         this.listens.delete(channel);
         // The last subscriber destroys the connection, so skip UNLISTEN then.
         if (!this.closed && this.subscribers.size > 0) {
-          this.query(`UNLISTEN ${escapePostgresIdentifier(channel)}`).catch(
-            (unlistenError: Error) => {
-              if (isServerError(unlistenError)) {
-                logger.error(unlistenError);
-              }
-            },
-          );
+          this.query('unlisten', channel).catch((unlistenError: Error) => {
+            if (isServerError(unlistenError)) {
+              logger.error(unlistenError);
+            }
+          });
         }
       }
     }
@@ -589,6 +880,9 @@ export class PostgresEventStreamBackend implements EventStreamBackend {
   private listenConnectionString?: string;
   private session?: PostgresListenSession;
   private closed = false;
+  /** Counts for the trace. */
+  private sessionCount = 0;
+  private subscriberCount = 0;
 
   constructor(
     postgres: Postgres,
@@ -619,9 +913,17 @@ export class PostgresEventStreamBackend implements EventStreamBackend {
     ]);
   }
 
+  private trace: Trace = (step) => {
+    if (pubsubTraceChannel.hasSubscribers) {
+      publishTrace(this, 'postgres', this.closed, this.session, step);
+    }
+  };
+
   async createSubscriber({
     onError,
   }: EventStreamSubscriberOptions = {}): Promise<EventStreamSubscriber> {
+    const id = this.subscriberCount++;
+    this.trace({ step: 'createSubscriber', subscriber: id });
     if (this.closed) {
       throw backendClosedError();
     }
@@ -635,10 +937,16 @@ export class PostgresEventStreamBackend implements EventStreamBackend {
       () => {
         this.session = undefined;
       },
+      this.sessionCount++,
+      this.trace,
     );
     const session = this.session;
-    const subscriber = session.addSubscriber(onError);
-    await session.ready;
+    const subscriber = session.addSubscriber(onError, id);
+    try {
+      await session.ready;
+    } finally {
+      this.trace({ step: 'createReturns', subscriber: id });
+    }
     const { subscribe, close } = subscriber;
     return {
       subscribe: (channels, listener) =>
@@ -651,6 +959,7 @@ export class PostgresEventStreamBackend implements EventStreamBackend {
   }
 
   async close() {
+    this.trace({ step: 'backendClose' });
     this.closed = true;
     this.session?.close(backendClosedError());
   }

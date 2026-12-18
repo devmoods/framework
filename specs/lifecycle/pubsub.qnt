@@ -37,7 +37,7 @@ module pubsub {
   pure val CHANNELS = Set(0, 1)
 
   /** The channels of a `subscribe()` call, in order. */
-  pure val CALLS = Set([0], [1], [0, 1], [1, 0])
+  pure val CALLS = Set([], [0], [1], [0, 1], [1, 0])
 
   pure val NONE = -1
 
@@ -381,7 +381,8 @@ module pubsub {
   /**
    * `subscribe(channels)`. It rejects at once when the subscriber is
    * closed. Postgres takes the channels one at a time, and Redis all of
-   * them.
+   * them. With no channels, Postgres resolves at once, and Redis awaits an
+   * empty `Promise.all()`.
    */
   action subscribeStart(x: int, channels: List[int]): bool = {
     val sub = s.subs.get(x)
@@ -391,6 +392,7 @@ module pubsub {
       sub.calls < s.bounds.maxCalls,
       val sub1 = { ...sub, calls: sub.calls + 1 }
       if (sub.closed) s' = setSub(s, x, { ...sub1, rejected: true })
+      else if (isPostgres(s) and channels.length() == 0) s' = setSub(s, x, sub1)
       else {
         val call = { active: true, todo: channels, waiting: Set(), channels: toSet(channels) }
         val s1 = setSub(s, x, { ...sub1, call: call })
