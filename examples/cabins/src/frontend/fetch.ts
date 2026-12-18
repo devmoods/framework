@@ -72,7 +72,7 @@ export async function load<T>(request: Request, path: string): Promise<T> {
 /** A message for the user from a failed request. */
 export function getErrorMessage(error: unknown) {
   if (error instanceof HttpError) {
-    return getProblemMessage(error.response.jsonData) || 'Something went wrong';
+    return getProblemMessage(error.response.jsonData) ?? 'Something went wrong';
   }
   return 'Could not reach the server';
 }
