@@ -18,7 +18,7 @@ at `error`. Change alerts that count on the old `error` lines.
 A `getUserById` that throws still gives `401`. It is logged at `error` too,
 unless it throws a `DoesNotExistError` (a user that is gone). If your
 `getUserById` throws another error for a missing user, throw
-`DoesNotExistError` from `@devmoods/postgres` instead, or return nothing.
+`DoesNotExistError` from `@devmoods/postgres` instead.
 
 ### Google login uses a cookie and PKCE
 
