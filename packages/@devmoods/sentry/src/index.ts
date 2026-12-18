@@ -21,6 +21,11 @@ export const sentryConfig = define({
 
 export type { Sentry };
 
+type Integration = Extract<
+  NonNullable<Sentry.NodeOptions['integrations']>,
+  unknown[]
+>[number];
+
 export interface SentryOptions extends Sentry.NodeOptions {}
 
 export const HTTP_ROUTE_CHANNEL = 'devmoods:http:route';
@@ -110,14 +115,17 @@ export function devmoodsHttpIntegration() {
 export async function sentryOptions(
   options: SentryOptions = {},
 ): Promise<SentryOptions> {
-  const nativeIntegrations = await getNativeIntegrations();
+  const builtIn = [
+    ...(await getNativeIntegrations()),
+    devmoodsHttpIntegration(),
+  ];
 
   return {
     dsn: config.SENTRY_DSN,
     tracesSampleRate: config.SENTRY_TRACES_SAMPLE_RATE,
     profileSessionSampleRate: config.SENTRY_PROFILES_SAMPLE_RATE,
-    integrations: [...nativeIntegrations, devmoodsHttpIntegration()],
     ...options,
+    integrations: withBuiltInIntegrations(builtIn, options.integrations),
     dataCollection: {
       // Sentry sends request and response bodies by default. They hold
       // passwords, tokens and personal data, so they stay on the server
@@ -126,6 +134,22 @@ export async function sentryOptions(
       ...options.dataCollection,
     },
   };
+}
+
+/**
+ * Adds our integrations to the app's `integrations`, the way Sentry adds its
+ * defaults: before an array, so an app integration with the same name wins,
+ * and together with the defaults given to a function, so the app can remove
+ * them.
+ */
+function withBuiltInIntegrations(
+  builtIn: Integration[],
+  integrations: SentryOptions['integrations'],
+): SentryOptions['integrations'] {
+  if (typeof integrations === 'function') {
+    return (defaults) => integrations([...defaults, ...builtIn]);
+  }
+  return [...builtIn, ...(integrations ?? [])];
 }
 
 function getHttpStatusCode(error: unknown) {
