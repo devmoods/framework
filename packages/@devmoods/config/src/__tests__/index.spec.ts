@@ -51,12 +51,11 @@ test('config', () => {
 
   expect(config.NODE_ENV).toEqual('');
   expect(config.PORT).toEqual(3000);
-  expect(config.NUMBER).toEqual(NaN);
+  expect(config.NUMBER).toBeUndefined();
 
   expect(JSON.parse(JSON.stringify(config))).toEqual({
     NODE_ENV: '',
     PORT: 3000,
-    NUMBER: null,
     AUTH_COOKIE_SAME_SITE: 'none',
     HAS_FEATURE_A: false,
     HAS_FEATURE_B: true,
@@ -208,28 +207,279 @@ test('overrideConfig', () => {
   expect(config.NODE_ENV).toEqual('test');
 });
 
+test('overrideConfig freezes the config', () => {
+  loadConfig(cfg, {});
+  const reset = overrideConfig({ PORT: 4000 });
+  const state = (globalThis as any)[Symbol.for('@devmoods/config/state')];
+  expect(state.config.PORT).toEqual(4000);
+  expect(Object.isFrozen(state.config)).toBe(true);
+  expect(() => {
+    // @ts-expect-error config is read-only
+    config.PORT = 5000;
+  }).toThrow(TypeError);
+  expect(config.PORT).toEqual(4000);
+  reset();
+  expect(config.PORT).toEqual(3000);
+});
+
+test('overrideConfig throws before loadConfig', () => {
+  expect(() => overrideConfig({ PORT: 4000 })).toThrow(
+    '@devmoods/config: overrideConfig() before loadConfig(). Call loadConfig() first.',
+  );
+  expect(() => config.PORT).toThrow('access before init');
+});
+
+test('overrideConfig can be disposed in any order, and twice', () => {
+  loadConfig(cfg, {});
+  const values = { PORT: 4000 };
+  const first = overrideConfig(values);
+  const second = overrideConfig({ PORT: 5000, NODE_ENV: 'production' });
+  const third = overrideConfig(values);
+  expect(config.PORT).toEqual(4000);
+  expect(config.NODE_ENV).toEqual('production');
+
+  second();
+  expect(config.PORT).toEqual(4000);
+  expect(config.NODE_ENV).toEqual('');
+
+  first();
+  first();
+  expect(config.PORT).toEqual(4000);
+
+  third();
+  expect(config.PORT).toEqual(3000);
+  third();
+  expect(config.PORT).toEqual(3000);
+});
+
+test('loadConfig and resetConfig drop the overrides', () => {
+  loadConfig(cfg, {});
+  const reset = overrideConfig({ PORT: 4000 });
+  loadConfig(cfg, { PORT: '5000' });
+  expect(config.PORT).toEqual(5000);
+  reset();
+  expect(config.PORT).toEqual(5000);
+
+  const resetAgain = overrideConfig({ PORT: 4000 });
+  resetConfig();
+  resetAgain();
+  expect(() => config.PORT).toThrow('access before init');
+});
+
 test('access before init says what to do', () => {
   expect(() => config.PORT).toThrow(
-    '@devmoods/config: access before init (tried "PORT"). Call loadConfig() first. If you do, two copies of @devmoods/config may be installed (see "npm ls @devmoods/config").',
+    '@devmoods/config: access before init (tried "PORT"). Call loadConfig() first.',
   );
 });
 
-test('access before init says when another copy is loaded', async () => {
+test('two copies of the module share the config', async () => {
   // A new instance of the module, like a second installed copy
   vi.resetModules();
   const other = await import('../index.js');
   expect(other.config === config).toBe(false);
 
   other.loadConfig(cfg, {});
+  expect(config.PORT).toEqual(3000);
+
+  const reset = overrideConfig({ PORT: 4000 });
+  expect(other.config.PORT).toEqual(4000);
+  reset();
+  expect(other.config.PORT).toEqual(3000);
+
+  other.resetConfig();
+  expect(() => config.PORT).toThrow('Call loadConfig() first.');
+});
+
+test('access before init says when an old copy is loaded', () => {
+  // Copies of 0.5.0 and older add a function that says if they are loaded
+  const copies: Set<() => boolean> = (globalThis as any)[
+    Symbol.for('@devmoods/config/copies')
+  ];
+  const oldCopy = () => true;
+  copies.add(oldCopy);
   try {
     expect(() => config.PORT).toThrow(
-      'access before init (tried "PORT"). loadConfig() was called on another copy of @devmoods/config. Install one copy only',
+      'access before init (tried "PORT"). loadConfig() was called on an old copy of @devmoods/config (0.5.0 or older), which has its own config. Install one copy only',
     );
-    expect(other.config.PORT).toEqual(3000);
   } finally {
-    other.resetConfig();
+    copies.delete(oldCopy);
   }
-  expect(() => config.PORT).toThrow('Call loadConfig() first.');
+
+  // And this copy tells an old copy when it is loaded
+  expect([...copies].some((isLoaded) => isLoaded())).toBe(false);
+  loadConfig(cfg, {});
+  expect([...copies].some((isLoaded) => isLoaded())).toBe(true);
+});
+
+describe('parsers without a default', () => {
+  const defs = define({
+    NUMBER: t.number(),
+    MODE: t.enum(['a', 'b']),
+    NAME: t.string(),
+    FLAG: t.boolean(),
+  });
+
+  test.each([{}, { NUMBER: '', MODE: '', NAME: undefined, FLAG: undefined }])(
+    'give undefined for number and enum: %o',
+    (source) => {
+      expect(loadConfig(defs as any, source)).toEqual({
+        NUMBER: undefined,
+        MODE: undefined,
+        NAME: '',
+        FLAG: false,
+      });
+    },
+  );
+
+  test('a blank number is missing', () => {
+    expect(loadConfig(defs as any, { NUMBER: '  ' })).toMatchObject({
+      NUMBER: undefined,
+    });
+  });
+
+  test('parse values', () => {
+    expect(
+      loadConfig(defs as any, { NUMBER: '0', MODE: 'b', NAME: 'x', FLAG: '1' }),
+    ).toEqual({ NUMBER: 0, MODE: 'b', NAME: 'x', FLAG: true });
+  });
+});
+
+describe('t.required', () => {
+  const defs = define({
+    SECRET: t.required(t.string()),
+    PORT: t.required(t.number()),
+    MODE: t.required(t.enum(['a', 'b'])),
+    WITH_DEFAULT: t.required(t.number(3000)),
+  });
+  const valid = { SECRET: 's3cret', PORT: '0', MODE: 'a', WITH_DEFAULT: '1' };
+
+  test('parses present values', () => {
+    expect(loadConfig(defs as any, valid)).toEqual({
+      SECRET: 's3cret',
+      PORT: 0,
+      MODE: 'a',
+      WITH_DEFAULT: 1,
+    });
+    expect(defs.SECRET.required).toBe(true);
+  });
+
+  test.each([undefined, '', '   ', '\t\n'])(
+    'throws for a missing or blank value: %j',
+    (raw) => {
+      expect(() => loadConfig(defs as any, { ...valid, SECRET: raw })).toThrow(
+        'Config SECRET (SECRET): Required value is missing',
+      );
+    },
+  );
+
+  test('the default does not count', () => {
+    expect(() =>
+      loadConfig(defs as any, { ...valid, WITH_DEFAULT: undefined }),
+    ).toThrow('Config WITH_DEFAULT (WITH_DEFAULT): Required value is missing');
+  });
+
+  test('reports all missing and invalid variables in one error', () => {
+    let error: unknown;
+    try {
+      loadConfig(defs as any, { SECRET: ' ', MODE: 'c' });
+    } catch (e) {
+      error = e;
+    }
+    expect(error).toBeInstanceOf(AggregateError);
+    expect((error as Error).message).toEqual(
+      [
+        '4 config variables are invalid:',
+        'Config SECRET (SECRET): Required value is missing',
+        'Config PORT (PORT): Required value is missing',
+        'Config MODE (MODE): Expected one of a, b, got "c"',
+        'Config WITH_DEFAULT (WITH_DEFAULT): Required value is missing',
+      ].join('\n'),
+    );
+    expect(() => config.SECRET).toThrow('access before init');
+  });
+
+  test('uses the env name and keeps the other fields', () => {
+    const named = define({
+      SECRET: t.required({ ...t.string(), env: 'MY_SECRET', description: 'x' }),
+    });
+    expect(named.SECRET).toMatchObject({ env: 'MY_SECRET', description: 'x' });
+    expect(() => loadConfig(named as any, { SECRET: 'wrong' })).toThrow(
+      'Config SECRET (MY_SECRET): Required value is missing',
+    );
+    expect(loadConfig(named as any, { MY_SECRET: 'right' })).toEqual({
+      SECRET: 'right',
+    });
+  });
+
+  test('throws when the parser gives undefined for a value', () => {
+    const odd = define({
+      ODD: t.required<string | undefined>({ parse: () => undefined }),
+    });
+    expect(() => loadConfig(odd as any, { ODD: 'x' })).toThrow(
+      'Config ODD (ODD): Required value is missing',
+    );
+  });
+
+  test('takes a value that is not a string', () => {
+    const odd = define({ ODD: t.required({ parse: (raw) => raw }) });
+    expect(loadConfig(odd as any, { ODD: 1 } as any)).toEqual({ ODD: 1 });
+  });
+
+  describe('when', () => {
+    const when = vi.fn((env) => env.NODE_ENV === 'production');
+    const conditional = define({
+      SECRET: t.required(t.string(), { when }),
+      PORT: t.required(t.number(3000), { when }),
+    });
+
+    test('requires the value when it gives true', () => {
+      const source = { NODE_ENV: 'production', PORT: ' ' };
+      expect(() => loadConfig(conditional as any, source)).toThrow(
+        [
+          '2 config variables are invalid:',
+          'Config SECRET (SECRET): Required value is missing',
+          'Config PORT (PORT): Required value is missing',
+        ].join('\n'),
+      );
+      expect(when).toHaveBeenCalledWith(source);
+    });
+
+    test('gives the default when it gives false', () => {
+      expect(loadConfig(conditional as any, { NODE_ENV: 'test' })).toEqual({
+        SECRET: '',
+        PORT: 3000,
+      });
+    });
+
+    test('parses the value when it is there', () => {
+      expect(
+        loadConfig(conditional as any, {
+          NODE_ENV: 'production',
+          SECRET: 'x',
+          PORT: '1',
+        }),
+      ).toEqual({ SECRET: 'x', PORT: 1 });
+    });
+
+    test('an error from it is reported like a parser error', () => {
+      const failing = define({
+        SECRET: t.required(t.string(), {
+          when: () => {
+            throw new Error('Bad check');
+          },
+        }),
+      });
+      expect(() => loadConfig(failing as any, {})).toThrow(
+        'Config SECRET (SECRET): Bad check',
+      );
+    });
+  });
+});
+
+test('proxy has no inherited properties of its own', () => {
+  loadConfig(cfg, {});
+  expect(Object.getOwnPropertyDescriptor(config, 'toString')).toBeUndefined();
+  expect(Object.isFrozen(config)).toBe(false);
 });
 
 describe('loadEnvFiles', () => {
