@@ -24,7 +24,7 @@ done
 if [ "$NODE_ENV" = "production" ]; then
   exec node --import ./dist/config.js "dist/$SCRIPT.js" "$@"
 elif [ -n "$WATCH" ]; then
-  exec node_modules/.bin/tsx watch --ignore "vite.config.ts.timestamp-*.mjs" --import ./src/config.ts "src/$SCRIPT.ts" "$@"
+  node_modules/.bin/tsx watch --ignore "vite.config.ts.timestamp-*.mjs" --import ./src/config.ts "src/$SCRIPT.ts" "$@"
 else
-  exec node_modules/.bin/tsx --import ./src/config.ts "src/$SCRIPT.ts" "$@"
+  node_modules/.bin/tsx --import ./src/config.ts "src/$SCRIPT.ts" "$@"
 fi
