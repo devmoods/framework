@@ -192,8 +192,7 @@ async function simulate(
       return;
     }
     if (step.kind === 'sync') {
-      startSync(step.device);
-      return;
+      return clients[step.device].sync(space);
     }
     const client = clients[step.device];
     const projects = sorted(client.rows(space, 'projects'));
