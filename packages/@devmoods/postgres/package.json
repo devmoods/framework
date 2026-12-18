@@ -54,7 +54,7 @@
     "commander": "^15.1.0",
     "pg": "^8.23.1",
     "pg-structure": "^7.15.3",
-    "sql-formatter": "^15.10.0"
+    "sql-formatter": "^15.10.1"
   },
   "peerDependencies": {
     "@devmoods/config": ">=0.4.0 <1"

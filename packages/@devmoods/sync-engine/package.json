@@ -56,8 +56,8 @@
   "devDependencies": {
     "@devmoods/config": "workspace:*",
     "@devmoods/express-extras": "workspace:*",
-    "@types/react": "^19.3.3",
-    "arktype": "^3.0.5",
+    "@types/react": "^19.3.4",
+    "arktype": "^3.0.10",
     "fake-indexeddb": "^6.2.9",
     "happy-dom": "^21.0.4",
     "react": "^19.3.1",

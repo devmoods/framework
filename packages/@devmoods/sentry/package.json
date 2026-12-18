@@ -31,9 +31,9 @@
   },
   "dependencies": {
     "@devmoods/observability": "workspace:*",
-    "@sentry/node": "^11.24.0",
-    "@sentry/node-native": "^11.24.0",
-    "@sentry/profiling-node": "^11.24.0"
+    "@sentry/node": "^11.27.0",
+    "@sentry/node-native": "^11.27.0",
+    "@sentry/profiling-node": "^11.27.0"
   },
   "devDependencies": {
     "@devmoods/config": "workspace:^"
