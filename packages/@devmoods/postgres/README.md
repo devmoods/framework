@@ -4,7 +4,7 @@ PostgreSQL utilities for Node.js applications.
 
 It reads its settings, like `POSTGRES_URL`, with `@devmoods/config`. Install
 that in your app too: it is a peer dependency, so the app and this package
-share one copy. See [Config](https://github.com/devmoods/express-extras/blob/main/docs/config.md).
+share one copy. See [Config](https://github.com/devmoods/framework/blob/main/docs/config.md).
 
 ## Advisory locks
 
