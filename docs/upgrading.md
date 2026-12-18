@@ -29,6 +29,28 @@ try {
 }
 ```
 
+### A metrics adapter that throws no longer reaches your code
+
+`metrics` catches what an adapter throws, and still calls the other adapters.
+Before, the error went to the code that recorded the metric, and an error in
+`http_request_duration_seconds` could crash the process. The first error of
+each adapter is reported with `process.emitWarning()` as a
+`MetricsAdapterWarning`. Jobs no longer log `could not record job metrics`.
+To log the warnings with your logger, listen for them:
+
+```ts
+import { getLogger } from '@devmoods/express-extras';
+
+process.on('warning', (warning) => {
+  if (warning.name === 'MetricsAdapterWarning') {
+    getLogger('metrics').error(warning, 'metrics adapter failed');
+  }
+});
+```
+
+All copies of `@devmoods/observability` in the process now share the adapters
+of `metrics`, so metrics from a library with its own copy reach your adapters.
+
 ### `manage show-config` hides secrets
 
 `show-config` now shows `[redacted]` for secret values, also with `--json`
