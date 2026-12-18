@@ -138,6 +138,29 @@ export function loadConfig<T extends Config>(
   return _config as Resolved<T>;
 }
 
+/**
+ * Puts the variables from the env file in the current folder in
+ * `process.env`. Under Vitest (`VITEST` is set) it reads `.env.test`, and
+ * throws when it is missing. Else it reads `.env` if it is there: in
+ * production the variables come from the environment. Variables that are
+ * set already win, and `${VAR}` is not expanded, like with `dotenv`.
+ *
+ * Call it before `loadConfig()`.
+ */
+export function loadEnvFiles() {
+  if (process.env.VITEST) {
+    process.loadEnvFile('.env.test');
+    return;
+  }
+  try {
+    process.loadEnvFile('.env');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      throw error;
+    }
+  }
+}
+
 export function resetConfig() {
   _loaded = false;
   _config = null;

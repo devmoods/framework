@@ -100,8 +100,9 @@ export function registerDefaultCommands(
   registerManagementCommand((command, cli) => {
     command('generate-api')
       .option('--output <string>', 'Output directory', 'src/types/api-gen')
+      .option('--no-sdk', 'Only the types, without a client to call the API')
       .action(
-        cli.wrap(async (options: { output: string }) => {
+        cli.wrap(async (options: { output: string; sdk: boolean }) => {
           // Loaded here so that a running server does not need it installed
           const { createClient } = await importOptional(
             '@hey-api/openapi-ts',
@@ -124,15 +125,19 @@ export function registerDefaultCommands(
                 enums: 'javascript',
                 name: '@hey-api/typescript',
               },
-              {
-                name: '@hey-api/sdk',
-                operations: {
-                  strategy: 'byTags',
-                  nesting: 'operationId',
-                  containerName: '{{name}}Service',
-                },
-                responseStyle: 'data',
-              },
+              ...(options.sdk
+                ? [
+                    {
+                      name: '@hey-api/sdk' as const,
+                      operations: {
+                        strategy: 'byTags' as const,
+                        nesting: 'operationId' as const,
+                        containerName: '{{name}}Service',
+                      },
+                      responseStyle: 'data' as const,
+                    },
+                  ]
+                : []),
             ],
           });
         }),

@@ -1,18 +1,30 @@
 #!/usr/bin/env sh
+# Runs src/<script>.ts with the config loaded, or dist/<script>.js in
+# production. Paths are from the app folder, so it works from any folder.
+set -e
 
 SCRIPT=${1}
 
 if [ -z "$SCRIPT" ]; then
-  echo "Error: script name is required"
+  echo "Error: script name is required" >&2
   exit 1
 fi
 
 shift 1
 
+cd "$(dirname "$0")/.."
+
+WATCH=
+for arg in "$@"; do
+  if [ "$arg" = "--watch" ]; then
+    WATCH=1
+  fi
+done
+
 if [ "$NODE_ENV" = "production" ]; then
-  exec node --import ./dist/config.js --import ./dist/instrument-server.js dist/$SCRIPT.js $@
-elif echo "$*" | grep -q -- "--watch"; then
-  node_modules/.bin/tsx watch --ignore "vite.config.ts.timestamp-*.mjs" --import ./src/config.ts src/$SCRIPT.ts $@
+  exec node --import ./dist/config.js --import ./dist/instrument-server.js "dist/$SCRIPT.js" "$@"
+elif [ -n "$WATCH" ]; then
+  exec node_modules/.bin/tsx watch --ignore "vite.config.ts.timestamp-*.mjs" --import ./src/config.ts "src/$SCRIPT.ts" "$@"
 else
-  node_modules/.bin/tsx --import ./src/config.ts src/$SCRIPT.ts $@
+  exec node_modules/.bin/tsx --import ./src/config.ts "src/$SCRIPT.ts" "$@"
 fi

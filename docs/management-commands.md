@@ -44,7 +44,8 @@ bin/server manage hello
   `--json` gives JSON (see [Router](router.md#routes-and-openapi)).
 - `password-hash`: hash a password.
 - `show-config`: the config. `--json` gives JSON.
-- `generate-api`: TypeScript types from `openapi.json`. Needs
+- `generate-api`: TypeScript types and a client (SDK) from `openapi.json`,
+  in `src/types/api-gen`. `--no-sdk` gives only the types. Needs
   `@hey-api/openapi-ts` (see [Vite and build tools](vite.md)).
 - `generate-db`: TypeScript types from the database, in `src/types/db.gen.ts`.
 - `jobs-migration`: the SQL for the table of `PostgresJobBackend` (see

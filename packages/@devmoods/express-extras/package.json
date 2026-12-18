@@ -12,6 +12,12 @@
         "default": "./dist/index.js"
       }
     },
+    "./client": {
+      "import": {
+        "types": "./dist/client.d.ts",
+        "default": "./dist/client.js"
+      }
+    },
     "./config": {
       "import": {
         "types": "./dist/config.d.ts",

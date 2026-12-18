@@ -17,7 +17,7 @@
     "format": "oxfmt .",
     "test": "vitest",
     "openapi": "bin/server manage routes --openapi > openapi.json",
-    "generate-types": "pnpm run openapi && pnpm run manage generate-api && pnpm run manage generate-db && pnpm run format"
+    "generate-types": "pnpm run openapi && pnpm run manage generate-api --no-sdk && pnpm run manage generate-db && pnpm run format"
   },
   "license": "ISC",
   "dependencies": {

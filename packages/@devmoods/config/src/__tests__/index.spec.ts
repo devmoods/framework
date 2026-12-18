@@ -1,3 +1,7 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import {
   define,
   t,
@@ -7,6 +11,7 @@ import {
   resetConfig,
   merge,
   overrideConfig,
+  loadEnvFiles,
 } from '../index.js';
 
 declare module '../index.js' {
@@ -225,4 +230,70 @@ test('access before init says when another copy is loaded', async () => {
     other.resetConfig();
   }
   expect(() => config.PORT).toThrow('Call loadConfig() first.');
+});
+
+describe('loadEnvFiles', () => {
+  const cwd = process.cwd();
+  let dir: string;
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'devmoods-config-'));
+    process.chdir(dir);
+  });
+
+  afterEach(() => {
+    process.chdir(cwd);
+    rmSync(dir, { recursive: true, force: true });
+    vi.unstubAllEnvs();
+    delete process.env.LOAD_ENV_FILES_A;
+    delete process.env.LOAD_ENV_FILES_B;
+  });
+
+  test('reads .env.test under Vitest, and not .env', () => {
+    vi.stubEnv('VITEST', 'true');
+    writeFileSync('.env', 'LOAD_ENV_FILES_A=dev\n');
+    writeFileSync('.env.test', 'LOAD_ENV_FILES_B=test\n');
+    loadEnvFiles();
+    expect(process.env.LOAD_ENV_FILES_A).toBeUndefined();
+    expect(process.env.LOAD_ENV_FILES_B).toBe('test');
+  });
+
+  test('throws under Vitest when .env.test is missing', () => {
+    vi.stubEnv('VITEST', 'true');
+    writeFileSync('.env', 'LOAD_ENV_FILES_A=dev\n');
+    expect(() => loadEnvFiles()).toThrow(
+      expect.objectContaining({ code: 'ENOENT' }),
+    );
+    expect(process.env.LOAD_ENV_FILES_A).toBeUndefined();
+  });
+
+  test('reads .env outside Vitest, and not .env.test', () => {
+    vi.stubEnv('VITEST', undefined);
+    writeFileSync('.env', 'LOAD_ENV_FILES_A=dev\n');
+    writeFileSync('.env.test', 'LOAD_ENV_FILES_B=test\n');
+    loadEnvFiles();
+    expect(process.env.LOAD_ENV_FILES_A).toBe('dev');
+    expect(process.env.LOAD_ENV_FILES_B).toBeUndefined();
+  });
+
+  test('does nothing outside Vitest when .env is missing', () => {
+    vi.stubEnv('VITEST', undefined);
+    expect(() => loadEnvFiles()).not.toThrow();
+  });
+
+  test('throws other errors than a missing .env', () => {
+    vi.stubEnv('VITEST', undefined);
+    // A folder, so it is there but cannot be read
+    mkdirSync('.env');
+    expect(() => loadEnvFiles()).toThrow("'.env'");
+  });
+
+  test('keeps variables that are set already', () => {
+    vi.stubEnv('VITEST', undefined);
+    vi.stubEnv('LOAD_ENV_FILES_A', 'shell');
+    writeFileSync('.env', 'LOAD_ENV_FILES_A=dev\nLOAD_ENV_FILES_B=dev\n');
+    loadEnvFiles();
+    expect(process.env.LOAD_ENV_FILES_A).toBe('shell');
+    expect(process.env.LOAD_ENV_FILES_B).toBe('dev');
+  });
 });

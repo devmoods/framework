@@ -40,6 +40,40 @@ can choose another one for a part of the app.
 
 Cookies with a `__Host-` or `__Secure-` prefix always set `Secure`.
 
+In the browser, `createCsrfFetch()` from `@devmoods/express-extras/client`
+gives a `fetch` that sends the token with each change. It has no Node.js
+imports, so client code can use it. Get the token from a `/csrf` endpoint:
+
+```ts
+import { createCsrfFetch } from '@devmoods/express-extras/client';
+import { createFetch } from '@devmoods/fetch';
+
+// The server answers it with generateCsrfToken():
+// app.get('/api/v1/csrf', (req, res) => {
+//   res.json({ token: generateCsrfToken(req, res) });
+// });
+const csrfFetch = createCsrfFetch({ url: '/api/v1/csrf' });
+
+const apiFetch = createFetch({ fetch: csrfFetch, getRootUrl: () => '/api/v1' });
+```
+
+It fetches the token before the first change and keeps it. When the token
+can not be fetched (offline, for example), the change throws, and the next
+one tries again. When a change gets a `403`, it gets a new token and sends
+the change once more: the cookie of the token can be gone.
+
+Or give the token, like from the `<meta>` tag that SSR put in the page. Then
+a `403` is not tried again:
+
+```ts
+const csrfFetch = createCsrfFetch({
+  token: () =>
+    document
+      .querySelector('meta[name="csrf-token"]')
+      ?.getAttribute('content') ?? '',
+});
+```
+
 ### fetch-metadata
 
 ```ts
