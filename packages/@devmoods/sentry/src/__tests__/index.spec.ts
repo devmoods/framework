@@ -1,6 +1,11 @@
 import { overrideConfig } from '@devmoods/config';
 
-import { sentryOptions } from '../index.js';
+import { sentryOptions, type SentryOptions } from '../index.js';
+
+type SentryIntegration = Extract<
+  NonNullable<SentryOptions['integrations']>,
+  unknown[]
+>[number];
 
 async function loadModuleWithSentryMock(initialized = true) {
   vi.resetModules();
@@ -70,6 +75,59 @@ test('sentryOptions', async () => {
   );
 
   reset();
+});
+
+describe('sentryOptions integrations', () => {
+  const names = (integrations: SentryOptions['integrations']) => {
+    if (!Array.isArray(integrations)) {
+      throw new Error('Expected an array of integrations');
+    }
+    return integrations.map((integration) => integration.name);
+  };
+  const app = (name: string) => ({ name, setupOnce() {} });
+
+  async function builtInNames() {
+    return names((await sentryOptions()).integrations);
+  }
+
+  test('without integrations it sets up ours', async () => {
+    const builtIn = await builtInNames();
+
+    expect(builtIn).toContain('DevmoodsHttp');
+    expect(
+      names((await sentryOptions({ integrations: undefined })).integrations),
+    ).toEqual(builtIn);
+  });
+
+  test('an array of integrations is added after ours', async () => {
+    const builtIn = await builtInNames();
+
+    const options = await sentryOptions({ integrations: [app('App')] });
+
+    expect(names(options.integrations)).toEqual([...builtIn, 'App']);
+  });
+
+  test('a function gets the defaults and ours, and decides', async () => {
+    const builtIn = await builtInNames();
+    const integrations = vi.fn((all: SentryIntegration[]) => [
+      ...all.filter((integration) => integration.name !== 'DevmoodsHttp'),
+      app('App'),
+    ]);
+
+    const options = await sentryOptions({ integrations });
+
+    if (typeof options.integrations !== 'function') {
+      throw new Error('Expected a function');
+    }
+    const result = options.integrations([app('Http')]);
+    expect(integrations).toHaveBeenCalledOnce();
+    expect(names(integrations.mock.calls[0]![0])).toEqual(['Http', ...builtIn]);
+    expect(names(result)).toEqual([
+      'Http',
+      ...builtIn.filter((name) => name !== 'DevmoodsHttp'),
+      'App',
+    ]);
+  });
 });
 
 describe('HTTP integration', () => {

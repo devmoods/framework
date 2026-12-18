@@ -40,6 +40,8 @@ await sendEmail.delay('person@example.com');
 In an app, give the worker to `impress()` with `resources.worker(worker)`. It
 then starts and stops with the app (see [Start, health and shutdown](app.md)).
 The Faktory worker adds its `SIGTERM` and `SIGINT` listeners in `start()`.
+`start()` rejects when the worker can not start, for example when the Faktory
+server can not be reached. The app then stops the resources that started.
 
 ## Options
 
