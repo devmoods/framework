@@ -276,8 +276,9 @@ test('createCsrfFetch() works with csrf() and generateCsrfToken()', async () => 
   const app = createRouter();
   app.use(cookieParser());
   app.use(before({ csrf: true }));
+  // Like in docs/csrf.md
   app.get('/csrf', (req, res) => {
-    res.json({ token: generateCsrfToken(req, res) });
+    res.json({ token: generateCsrfToken(req, res, { replaceInvalid: true }) });
   });
   app.post('/change', (req, res) => {
     res.json({ changed: true });
@@ -320,6 +321,19 @@ test('createCsrfFetch() works with csrf() and generateCsrfToken()', async () => 
   expect(
     browserFetch.mock.calls.filter(([input]) => input === TOKEN_URL),
   ).toHaveLength(2);
+  // A cookie that is not ours, like after CSRF_SECRET is changed: the token
+  // route replaces it
+  const cookie = (await jar.getCookies(TOKEN_URL)).find(({ key }) =>
+    key.includes('csrf'),
+  )!;
+  const [token] = decodeURIComponent(cookie.value).split('|');
+  cookie.value = encodeURIComponent(`${token}|${'0'.repeat(64)}`);
+  await jar.setCookie(cookie, TOKEN_URL);
+  const fourth = await csrfFetch('http://localhost/change', {
+    method: 'POST',
+  });
+  expect(fourth.status).toBe(200);
+
   // A 403 from the app is not sent again
   const third = await csrfFetch('http://localhost/forbidden', {
     method: 'POST',
@@ -329,7 +343,7 @@ test('createCsrfFetch() works with csrf() and generateCsrfToken()', async () => 
   expect(forbidden).toHaveBeenCalledTimes(1);
   expect(
     browserFetch.mock.calls.filter(([input]) => input === TOKEN_URL),
-  ).toHaveLength(2);
+  ).toHaveLength(3);
 });
 
 describe('getProblemMessage', () => {

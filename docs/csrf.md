@@ -48,9 +48,11 @@ imports, so client code can use it. Get the token from a `/csrf` endpoint:
 import { createCsrfFetch } from '@devmoods/express-extras/client';
 import { createFetch } from '@devmoods/fetch';
 
-// The server answers it with generateCsrfToken():
+// The server answers it with generateCsrfToken(). replaceInvalid gives a
+// new token for a cookie that is not valid (e.g. after CSRF_SECRET is
+// changed): the client can not remove the cookie itself.
 // app.get('/api/v1/csrf', (req, res) => {
-//   res.json({ token: generateCsrfToken(req, res) });
+//   res.json({ token: generateCsrfToken(req, res, { replaceInvalid: true }) });
 // });
 const csrfFetch = createCsrfFetch({ url: '/api/v1/csrf' });
 

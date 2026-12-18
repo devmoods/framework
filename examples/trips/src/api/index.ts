@@ -78,15 +78,11 @@ app.use('/api/v1', api);
 
 // The page is the same for everybody (and stored on the device), so the
 // token can not be in it.
-api.get('/csrf', { response: type({ token: 'string' }) }, (req, res) => {
-  try {
-    return { token: generateCsrfToken(req, res) };
-  } catch {
-    // The cookie is not ours, e.g. because CSRF_SECRET is changed. The
-    // client can not remove it, so make a new one.
-    return { token: generateCsrfToken(req, res, { overwrite: true }) };
-  }
-});
+// A cookie that is not ours (e.g. because CSRF_SECRET is changed) gets a
+// new token: the client can not remove it.
+api.get('/csrf', { response: type({ token: 'string' }) }, (req, res) => ({
+  token: generateCsrfToken(req, res, { replaceInvalid: true }),
+}));
 
 api.use('/auth/passwordless/request-token', ...loginRateLimits);
 api.use('/auth', auth.createRouter());
