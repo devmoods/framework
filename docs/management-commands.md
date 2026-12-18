@@ -43,7 +43,12 @@ bin/server manage hello
 - `routes`: the routes of the app. `--openapi` gives the OpenAPI spec, and
   `--json` gives JSON (see [Router](router.md#routes-and-openapi)).
 - `password-hash`: hash a password.
-- `show-config`: the config. `--json` gives JSON.
+- `show-config`: the config. `--json` gives JSON. It shows `[redacted]` for
+  secret values: strings in keys with `SECRET`, `PASS`, `TOKEN`, `KEY`,
+  `PRIVATE`, `CREDENTIAL`, `WEBHOOK` or `SIGNATURE` in the name (also
+  `REDIS_KEY_PREFIX`), and in URLs the password (the user name when there is
+  no password) and such query params, and `sig` (`POSTGRES_URL`, `REDIS_URL`,
+  signed URLs). `--reveal` shows them.
 - `generate-api`: TypeScript types from `openapi.json`. Needs
   `@hey-api/openapi-ts` (see [Vite and build tools](vite.md)).
 - `generate-db`: TypeScript types from the database, in `src/types/db.gen.ts`.

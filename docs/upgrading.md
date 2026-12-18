@@ -51,6 +51,12 @@ process.on('warning', (warning) => {
 All copies of `@devmoods/observability` in the process now share the adapters
 of `metrics`, so metrics from a library with its own copy reach your adapters.
 
+### `manage show-config` hides secrets
+
+`show-config` now shows `[redacted]` for secret values, also with `--json`
+(see [Management commands](management-commands.md)). A script that reads
+secrets from its output must add `--reveal`.
+
 ### `RedisJobBackend` fences job leases per claim
 
 `RedisJobBackend` now gives each claimed job its own lock ID in a
