@@ -788,18 +788,16 @@ class PostgresListenSession implements TracedSession {
       );
       return result;
     } catch (error) {
-      if (pubsubTraceChannel.hasSubscribers) {
-        const result = isServerError(error) ? 'serverError' : 'clientError';
-        traceCommandReturns(
-          this.trace,
-          this.id,
-          this.closed,
-          command,
-          channel,
-          result,
-        );
-      }
-      if (!this.closed && !isServerError(error)) {
+      const serverError = isServerError(error);
+      traceCommandReturns(
+        this.trace,
+        this.id,
+        this.closed,
+        command,
+        channel,
+        serverError ? 'serverError' : 'clientError',
+      );
+      if (!this.closed && !serverError) {
         logger.error(error as Error);
         this.close(error as Error);
       }
