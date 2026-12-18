@@ -118,7 +118,12 @@ export const oxlintConfig = defineOxlintConfig({
     '@typescript-eslint/ban-ts-comment': 'error',
     'no-array-constructor': 'error',
     '@typescript-eslint/no-duplicate-enum-values': 'error',
-    '@typescript-eslint/no-empty-object-type': 'error',
+    // `interface Config extends ConfigFromDefs<typeof appConfig> {}` adds
+    // to an interface from another module, so one `extends` is allowed.
+    '@typescript-eslint/no-empty-object-type': [
+      'error',
+      { allowInterfaces: 'with-single-extends' },
+    ],
     '@typescript-eslint/no-explicit-any': 'error',
     '@typescript-eslint/no-extra-non-null-assertion': 'error',
     '@typescript-eslint/no-misused-new': 'error',
@@ -328,8 +333,6 @@ export const oxlintConfig = defineOxlintConfig({
         ],
         '@typescript-eslint/explicit-module-boundary-types': 'off',
         '@typescript-eslint/no-empty-interface': 'off',
-        '@typescript-eslint/no-empty-object-type': 'off',
-        '@typescript-eslint/no-explicit-any': 'off',
         '@typescript-eslint/no-inferrable-types': 'off',
         '@typescript-eslint/no-non-null-assertion': 'off',
         eqeqeq: ['error', 'always', { null: 'ignore' }],
@@ -377,6 +380,8 @@ export const oxlintConfig = defineOxlintConfig({
       files: ['**/*.gen*'],
       rules: {
         '@typescript-eslint/ban-ts-comment': 'off',
+        // The postgres type generator writes `Record<string, any>` for json.
+        '@typescript-eslint/no-explicit-any': 'off',
         'no-shadow': 'off',
       },
     },
