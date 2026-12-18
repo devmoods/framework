@@ -111,6 +111,14 @@ body when a body parser had read it. If your app put `req.body` back with
 When a streamed SSR page fails, the error is now logged as
 `The response stream failed`, not `SSR: the page stream failed`.
 
+### `sentryOptions()` keeps its integrations
+
+In `@devmoods/sentry`, `integrations` given to `initSentry()` or
+`sentryOptions()` no longer replace the integrations for profiling, blocked
+event loops and route names. They are added to them (see
+[Logging](logging.md)). To leave one of them out, give a function that filters
+it out.
+
 ## 0.84.0
 
 ### Query params hidden in the request log
