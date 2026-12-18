@@ -163,4 +163,29 @@ module resources_test {
       .expect(s.res.get(0).stopRunning)
       .then(shutdownResumes(true))
       .expect(and { s.res.get(0).afters == 1, allInvariants, not(noAfterShutdownDuringStop) })
+
+  /**
+   * An app without resources: `startResources()` resolves at once, and a
+   * shutdown has no hooks of resources and nothing to stop.
+   */
+  run noResourcesTest =
+    (s' = initialState({ ...SIMULATION, resources: 0 }))
+      .then(startCall)
+      .expect(and { s.runs.get(0).status == "resolved", s.started == [], allInvariants })
+      .then(callResumes(0, true))
+      .then(callResumes(0, true))
+      .then(callResumes(0, true))
+      .expect(and { s.listening, allInvariants })
+      // delay, beforeShutdown() of the app, drain, onShutdown(), the stops,
+      // afterShutdown() of the app
+      .then(signal)
+      .then(shutdownResumes(true))
+      .then(shutdownResumes(true))
+      .expect(s.shutdown.phase == "drain")
+      .then(shutdownResumes(true))
+      .then(shutdownResumes(true))
+      .expect(s.loops.get(0).done)
+      .then(shutdownResumes(true))
+      .then(shutdownResumes(true))
+      .expect(and { exited(s), s.exitCode == 0, allInvariants })
 }

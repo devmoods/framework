@@ -11,6 +11,8 @@ workflow checks them; run them by hand.
   step
 - `pubsub_traces.qnt` and `check-traces.ts`: check runs of the real code
   against the Pub/Sub model, see [Traces of the code](#traces-of-the-code)
+- `resources_traces.qnt` and `check-resources-traces.ts`: the same for the
+  resources model, see [Traces of the resources](#traces-of-the-resources)
 - `check.sh`: runs the checks
 
 They are part of #238. The stream backpressure in `streams.ts` and
@@ -137,7 +139,7 @@ like the tests. How it works:
    the `channels` and `listens` maps of the open session, and how many
    commands it sent. It only does that while the channel has a subscriber.
 2. With `PUBSUB_TRACE_DIR` set, the express-extras tests write the steps to
-   NDJSON files there (`src/__tests__/pubsubTraceCollector.ts`).
+   NDJSON files there (`src/__tests__/traceCollector.ts`).
 3. `check-traces.ts` turns each backend into a `run` of the steps in
    `pubsub_traces.qnt`, and runs them with `quint test` (with
    `specs/lib/traces.ts`, like the check of `postgres.transaction()`). Each
@@ -217,7 +219,7 @@ The bounds are at the top of `resources.qnt`:
 
 | Init action      | Resources | `start()` calls | Faults | Used by    |
 | ---------------- | --------- | --------------- | ------ | ---------- |
-| `simulationInit` | 3         | 3               | 3      | `simulate` |
+| `simulationInit` | 0 to 3    | 3               | 3      | `simulate` |
 | `initTlc`        | 3         | 2               | 2      | `verify`   |
 
 ### Properties
@@ -274,6 +276,50 @@ job worker that had started cuts off its jobs, and they run again later.
 The rollback of a failed start, and a shutdown that comes when the app
 listens, hold every property. The only gap is the one above.
 
+### Traces of the resources
+
+`check.sh traces` also runs the express-extras tests that make an app (the
+spec files that call `impress()` or `createExpressServer()`), and checks that
+each app in them is a run of the model. How it works:
+
+1. `listen.ts` publishes each step of `start()` and of the shutdown on the
+   `devmoods:express-extras:resources` diagnostics channel
+   (`resourcesTraceChannel`), with the state before the step: the `started`
+   array, if `starting` is set, the signal handlers, `stopping`, and
+   `server.listening`. It only does that while the channel has a subscriber.
+2. With `RESOURCES_TRACE_DIR` set, the tests write the steps to NDJSON files
+   there (`src/__tests__/traceCollector.ts`).
+3. `check-resources-traces.ts` turns each app into a `run` of the steps in
+   `resources_traces.qnt`, and runs them with `quint test`. Each step must be
+   one the model can take, and before each step the model must have the
+   state of the code, and every property must hold. When `start()` goes on,
+   it must be after what the model waits for; when the shutdown goes on, it
+   must be in the same phase, and at the same resource. The exit code must
+   be the one of the model.
+
+What it can not check:
+
+- What the model leaves out (see above). The code adds an `outOfModel` step
+  for a `start()` when the handlers are added or the resources started, a
+  signal without the handlers, a resource that is twice in the list, and a
+  shutdown that fails. The check also skips an app where `start()` is called
+  while another `start()` runs. It says how many it skipped.
+- The steps after `process.exit()`, which the tests mock, and after
+  `app.stop()`. The check ends there.
+- The server listens a little before `start()` goes on after `ctl.start()`.
+  The model takes both in one step, so while `start()` waits for it, the
+  check does not compare `listening`.
+- The calls of the hooks of each resource: only the steps say what the code
+  called.
+
+`fixtures/resources/stopped-stay-started.ndjson` is the trace of a test when
+`stopResources()` stopped a copy of `started`, and emptied it at the end. A
+signal while it stopped them would stop them again. The tests passed. The
+check must fail on it (`--expect-failure`).
+
+When you change `start()` or `onSignal()` in `listen.ts`, change the model
+the same way, and the steps in `resources_traces.qnt` when a step changes.
+
 ## Run it
 
 ```sh
@@ -288,6 +334,9 @@ It uses Quint from npm, with `npx`. The steps, for both models:
 - `verify`: every state that can be reached, with TLC: for each backend, and
   for the resources. It needs Java 17 or newer. Quint downloads Apalache,
   which has TLC, the first time.
+- `traces`: runs the tests, and checks the backends and the apps in them
+  against the models (see [Traces of the code](#traces-of-the-code) and
+  [Traces of the resources](#traces-of-the-resources)). Only when you name it.
 
 Run one or more of them with `check.sh test simulate`.
 

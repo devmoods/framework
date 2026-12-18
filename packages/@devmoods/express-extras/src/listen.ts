@@ -1,3 +1,4 @@
+import * as diagnosticsChannel from 'node:diagnostics_channel';
 import * as http from 'node:http';
 import { type RequestListener, type Server } from 'node:http';
 import { type Socket } from 'node:net';
@@ -17,7 +18,6 @@ import {
   assertTimeout,
   checkResources,
   runHook,
-  runResourceHooks,
   startResource,
   stopResource,
 } from './resources.js';
@@ -174,6 +174,82 @@ export function stoppable(server: Server, gracePeriodMs: number = Infinity) {
   };
 }
 
+/**
+ * Each step of `start()` and of the shutdown of the apps from
+ * `createExpressServer()` and `impress()`, for tests that check runs of the
+ * code against the model in `specs/lifecycle/resources.qnt`. The events are
+ * only published while the channel has a subscriber.
+ *
+ * @internal The events follow the model, and can change in any version.
+ */
+export const resourcesTraceChannel = diagnosticsChannel.channel(
+  'devmoods:express-extras:resources',
+);
+
+/** What the shutdown waited for when it goes on: the hook, or the step. */
+export type ShutdownTracePhase =
+  | 'delay'
+  | 'beforeApp'
+  | 'beforeRes'
+  | 'drain'
+  | 'onShutdown'
+  | 'stops'
+  | 'afterApp'
+  | 'afterRes';
+
+/**
+ * One step of the model. The `start()` calls, and the calls of
+ * `startResources()` (`run`) and `stopResources()` (`loop`), are numbered per
+ * app, in the order they are made. A resource is its index in `resources`.
+ */
+export type ResourcesTraceStep =
+  | { step: 'start'; call: number }
+  | { step: 'signal' }
+  | { step: 'resourceStartSettles'; run: number; ok: boolean }
+  | { step: 'runRejects'; run: number }
+  | { step: 'stopSettles'; loop: number; ok: boolean }
+  | {
+      step: 'callResumes';
+      call: number;
+      /** What the call waited for. */
+      at: 'run' | 'onStart' | 'listen' | 'rollback';
+      ok: boolean;
+    }
+  | {
+      step: 'shutdownResumes';
+      phase: ShutdownTracePhase;
+      /** The resource of a `beforeShutdown()` or `afterShutdown()`. */
+      resource?: number;
+      ok: boolean;
+    }
+  /** `process.exit()`. The steps after it are not in the model. */
+  | { step: 'exit'; code: number }
+  /** `app.stop()`, which is not in the model, nor the steps after it. */
+  | { step: 'stop' }
+  /** Something that is not in the model, like a second `start()`. */
+  | { step: 'outOfModel'; reason: string };
+
+/** The state of the app just before the step. */
+export interface ResourcesTraceState {
+  /** The `started` array. */
+  started: number[];
+  /** `starting` is set. */
+  starting: boolean;
+  /** The signal handlers are added. */
+  handlers: boolean;
+  stopping: boolean;
+  /** `server.listening`. */
+  listening: boolean;
+}
+
+export type ResourcesTraceEvent = ResourcesTraceStep & {
+  /** How many resources the app has. */
+  resources: number;
+  /** The app: one trace per app. */
+  source: object;
+  state: ResourcesTraceState;
+};
+
 export interface ExpressServerOptions {
   /**
    * Express' `trust proxy`. The default, `DEFAULT_TRUST_PROXY`, trusts
@@ -233,23 +309,57 @@ export function createExpressServer(
   const started: AppResource[] = [];
   let starting: Promise<void> | undefined;
 
+  // Counts for the trace
+  let startCount = 0;
+  let runCount = 0;
+  let loopCount = 0;
+  const trace = (step: ResourcesTraceStep) => {
+    if (!resourcesTraceChannel.hasSubscribers) {
+      return;
+    }
+    const indexOf = (resource: AppResource) => appResources.indexOf(resource);
+    const event: ResourcesTraceEvent = {
+      // The model tells the resources apart by their index
+      ...(new Set(appResources).size === appResources.length
+        ? step
+        : { step: 'outOfModel', reason: 'a resource is in the list twice' }),
+      resources: appResources.length,
+      source: enhanced,
+      state: {
+        started: started.map(indexOf),
+        starting: starting !== undefined,
+        handlers: signalHandlersAdded,
+        stopping,
+        listening: server.listening,
+      },
+    };
+    resourcesTraceChannel.publish(event);
+  };
+
   async function startResources() {
+    const run = runCount++;
     for (const resource of appResources) {
       try {
         await startResource(resource);
       } catch (error) {
+        trace({ step: 'resourceStartSettles', run, ok: false });
         await stopResources();
+        trace({ step: 'runRejects', run });
         throw error;
       }
+      trace({ step: 'resourceStartSettles', run, ok: true });
       started.push(resource);
     }
   }
 
   /** Stops the started resources, in reverse order. False if one failed. */
   async function stopResources() {
+    const loop = loopCount++;
     let ok = true;
     for (let resource = started.pop(); resource; resource = started.pop()) {
-      ok = (await stopResource(resource)) && ok;
+      const stopped = await stopResource(resource);
+      trace({ step: 'stopSettles', loop, ok: stopped });
+      ok = stopped && ok;
     }
     return ok;
   }
@@ -286,6 +396,11 @@ export function createExpressServer(
       return;
     }
 
+    trace(
+      signalHandlersAdded
+        ? { step: 'signal' }
+        : { step: 'outOfModel', reason: 'a signal without the handlers' },
+    );
     stopping = true;
     const timer = startTimer();
 
@@ -298,12 +413,34 @@ export function createExpressServer(
       // connections onStart is still waiting for.
       if (server.listening) {
         await delay(config.READINESS_PERIOD_MS + 1000);
+        trace({ step: 'shutdownResumes', phase: 'delay', ok: true });
         // A hook that fails is logged, and the rest still run.
         ok = await runHook('beforeShutdown', options.beforeShutdown);
-        ok = (await runResourceHooks(stopOrder, 'beforeShutdown')) && ok;
+        trace({ step: 'shutdownResumes', phase: 'beforeApp', ok });
+        for (const resource of stopOrder) {
+          const hookOk = await runHook(
+            `beforeShutdown of ${resource.name}`,
+            () => resource.beforeShutdown?.(),
+          );
+          trace({
+            step: 'shutdownResumes',
+            phase: 'beforeRes',
+            resource: appResources.indexOf(resource),
+            ok: hookOk,
+          });
+          ok = hookOk && ok;
+        }
         const gracefully = await ctl.stop();
-        ok = (await runHook('onShutdown', options.onShutdown)) && ok;
+        trace({ step: 'shutdownResumes', phase: 'drain', ok: true });
+        const onShutdownOk = await runHook('onShutdown', options.onShutdown);
+        trace({
+          step: 'shutdownResumes',
+          phase: 'onShutdown',
+          ok: onShutdownOk,
+        });
+        ok = onShutdownOk && ok;
         ok = (await stopResources()) && ok;
+        trace({ step: 'shutdownResumes', phase: 'stops', ok: true });
         logger.info('app shut down', {
           duration: timer.getDuration(),
           gracefully,
@@ -313,11 +450,35 @@ export function createExpressServer(
           duration: timer.getDuration(),
         });
       }
-      ok = (await runHook('afterShutdown', options.afterShutdown)) && ok;
-      ok = (await runResourceHooks(stopOrder, 'afterShutdown')) && ok;
+      const afterShutdownOk = await runHook(
+        'afterShutdown',
+        options.afterShutdown,
+      );
+      trace({
+        step: 'shutdownResumes',
+        phase: 'afterApp',
+        ok: afterShutdownOk,
+      });
+      ok = afterShutdownOk && ok;
+      for (const resource of stopOrder) {
+        const hookOk = await runHook(`afterShutdown of ${resource.name}`, () =>
+          resource.afterShutdown?.(),
+        );
+        trace({
+          step: 'shutdownResumes',
+          phase: 'afterRes',
+          resource: appResources.indexOf(resource),
+          ok: hookOk,
+        });
+        ok = hookOk && ok;
+      }
       removeSignalHandlers();
+      trace({ step: 'exit', code: ok ? 0 : 1 });
       process.exit(ok ? 0 : 1);
     } catch (error: any) {
+      // Also when process.exit() throws, as in a test: the check ends at
+      // the exit then.
+      trace({ step: 'outOfModel', reason: 'the shutdown failed' });
       logger.error(error, 'error during shutdown', {
         duration: timer.getDuration(),
       });
@@ -379,18 +540,34 @@ export function createExpressServer(
 
   enhanced.start = async function start() {
     const port = config.PORT;
+    const call = startCount++;
+    // The model has the start() that starts the resources and adds the
+    // handlers, and not one while another start() runs: see check-traces.ts.
+    trace(
+      signalHandlersAdded || starting
+        ? { step: 'outOfModel', reason: 'start() when it was started' }
+        : { step: 'start', call },
+    );
 
     // Before the resources and onStart(), so a signal during a slow start
     // still shuts down.
     const added = addSignalHandlers();
     // Resources start once, also when start() is called again.
     const first = starting == null;
+    // What the call waits for, for the trace
+    let at: 'run' | 'onStart' | 'listen' = 'run';
     try {
       starting ??= startResources();
       await starting;
+      trace({ step: 'callResumes', call, at, ok: true });
+      at = 'onStart';
       await options.onStart?.();
+      trace({ step: 'callResumes', call, at, ok: true });
+      at = 'listen';
       await ctl.start(port);
+      trace({ step: 'callResumes', call, at, ok: true });
     } catch (error) {
+      trace({ step: 'callResumes', call, at, ok: false });
       // Keep handlers an earlier start() added. A shutdown that is running
       // removes them when it is done.
       if (added && !stopping) {
@@ -401,6 +578,7 @@ export function createExpressServer(
       if (first) {
         starting = undefined;
         await stopResources();
+        trace({ step: 'callResumes', call, at: 'rollback', ok: true });
       }
       throw error;
     }
@@ -412,6 +590,7 @@ export function createExpressServer(
   };
 
   enhanced.stop = async () => {
+    trace({ step: 'stop' });
     try {
       return await ctl.stop();
     } finally {

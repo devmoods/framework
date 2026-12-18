@@ -80,8 +80,9 @@ jobs:
         run: specs/postgres-transactions/check.sh traces
 
       # Each Postgres and Redis event stream backend in the express-extras
-      # tests, checked against the model in specs/lifecycle/pubsub.qnt
-      - name: Check Pub/Sub traces
+      # tests, checked against the model in specs/lifecycle/pubsub.qnt, and
+      # each app against specs/lifecycle/resources.qnt
+      - name: Check Pub/Sub and resources traces
         run: specs/lifecycle/check.sh traces
 
       - name: Lint
