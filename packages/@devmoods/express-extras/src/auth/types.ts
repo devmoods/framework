@@ -45,6 +45,11 @@ export interface AuthLoginMetadata {
 }
 
 export interface AuthOptions<UserModel extends AnyUser> {
+  /**
+   * Throw a `DoesNotExistError` for a user that is gone: the request gets a
+   * `401`, logged at `warn`. Another error gives a `401` too, but is logged
+   * at `error`.
+   */
   getUserById(id: string): Promise<UserModel>;
   providers: AuthProvider<UserModel>[];
   tokenStorage: TokenStorage;
