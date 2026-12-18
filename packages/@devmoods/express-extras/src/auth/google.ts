@@ -190,13 +190,12 @@ export function GoogleAuthProvider<UserModel extends AnyUser>({
 
           const login = readLoginCookie(loginCookie, state);
           if (!login) {
-            throw Unauthorized('Invalid state', {
-              cause: new Error(
-                loginCookie === undefined
-                  ? `No ${GOOGLE_LOGIN_COOKIE} cookie: start the login in this browser`
-                  : `The ${GOOGLE_LOGIN_COOKIE} cookie does not match state`,
-              ),
-            });
+            const reason =
+              loginCookie === undefined
+                ? `No ${GOOGLE_LOGIN_COOKIE} cookie: the login was not started in this browser, or it expired`
+                : `The ${GOOGLE_LOGIN_COOKIE} cookie does not match state: another login was started after this one, or the callback URL came from another browser`;
+            logger.warn(reason);
+            throw Unauthorized('Invalid state', { cause: new Error(reason) });
           }
 
           try {
