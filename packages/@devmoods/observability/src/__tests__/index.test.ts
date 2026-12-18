@@ -132,3 +132,137 @@ test('Metrics: does not route to unsubscribed adapters', () => {
 test('metrics is a shared Metrics instance', () => {
   expect(metrics).toBeInstanceOf(Metrics);
 });
+
+function createAdapter() {
+  return {
+    increment: vi.fn(),
+    gauge: vi.fn(),
+    distribution: vi.fn(),
+    timing: vi.fn(),
+  };
+}
+
+test('metrics: copies of the package share the adapters', async () => {
+  vi.resetModules();
+  const copy = await import('../index.js?copy');
+  expect(copy.metrics).not.toBe(metrics);
+
+  const adapter = createAdapter();
+  const unsubscribe = copy.metrics.subscribe(adapter);
+  try {
+    expect(metrics.hasSubscribers()).toBe(true);
+    metrics.increment('req', 2, { status: '200' });
+    expect(adapter.increment).toHaveBeenCalledWith('req', 2, {
+      status: '200',
+    });
+  } finally {
+    unsubscribe();
+  }
+  expect(metrics.hasSubscribers()).toBe(false);
+});
+
+test('metrics: a new Metrics does not share the adapters', () => {
+  const adapter = createAdapter();
+  const unsubscribe = new Metrics().subscribe(adapter);
+  try {
+    expect(metrics.hasSubscribers()).toBe(false);
+  } finally {
+    unsubscribe();
+  }
+});
+
+test('Metrics: calls adapter methods with the adapter as this', () => {
+  const m = new Metrics();
+  const calls: unknown[] = [];
+  class Adapter {
+    increment() {
+      calls.push(this);
+    }
+    gauge() {}
+    distribution() {}
+    timing() {}
+  }
+  const adapter = new Adapter();
+  m.subscribe(adapter);
+  m.increment('req');
+  expect(calls).toEqual([adapter]);
+});
+
+test.each(['increment', 'gauge', 'distribution', 'timing'] as const)(
+  'Metrics: an adapter that throws in %s does not stop the others',
+  (method) => {
+    const emitWarning = vi
+      .spyOn(process, 'emitWarning')
+      .mockImplementation(() => {});
+    try {
+      const m = new Metrics();
+      const error = new Error('metrics are down');
+      class BrokenAdapter {
+        increment() {
+          throw error;
+        }
+        gauge() {
+          throw error;
+        }
+        distribution() {
+          throw error;
+        }
+        timing() {
+          throw error;
+        }
+      }
+      const after = createAdapter();
+      m.subscribe(new BrokenAdapter());
+      m.subscribe(after);
+
+      expect(() => m[method]('req', 1)).not.toThrow();
+      expect(after[method]).toHaveBeenCalledWith('req', 1, undefined);
+
+      expect(emitWarning).toHaveBeenCalledOnce();
+      const [warning] = emitWarning.mock.calls[0] as [Error];
+      expect(warning.name).toBe('MetricsAdapterWarning');
+      expect(warning.message).toBe(
+        `@devmoods/observability: metrics adapter BrokenAdapter threw in ${method}("req"): metrics are down. The metric was not recorded by this adapter. Later errors from it are not reported.`,
+      );
+      expect(warning.cause).toBe(error);
+    } finally {
+      emitWarning.mockRestore();
+    }
+  },
+);
+
+test('Metrics: reports only the first error of each adapter', () => {
+  const emitWarning = vi
+    .spyOn(process, 'emitWarning')
+    .mockImplementation(() => {});
+  try {
+    const m = new Metrics();
+    const fail = () => {
+      // oxlint-disable-next-line no-throw-literal
+      throw 'not an error';
+    };
+    const broken = {
+      increment: fail,
+      gauge: fail,
+      distribution: fail,
+      timing: fail,
+    };
+    const nullProto = Object.assign(Object.create(null), broken);
+    m.subscribe(broken);
+    m.subscribe(nullProto);
+
+    m.increment('a');
+    m.timing('b', 3);
+    m.subscribe(broken);
+    m.gauge('c', 1);
+
+    expect(
+      emitWarning.mock.calls.map(([warning]) => (warning as Error).message),
+    ).toEqual([
+      '@devmoods/observability: metrics adapter Object threw in increment("a"): not an error. The metric was not recorded by this adapter. Later errors from it are not reported.',
+      '@devmoods/observability: metrics adapter anonymous threw in increment("a"): not an error. The metric was not recorded by this adapter. Later errors from it are not reported.',
+    ]);
+  } finally {
+    emitWarning.mockRestore();
+  }
+});

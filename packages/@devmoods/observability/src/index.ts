@@ -2,20 +2,19 @@
  * Start a high resolution timer
  */
 export function startTimer() {
-  let start = process.hrtime();
+  let start = process.hrtime.bigint();
   return {
     /**
      * Reset the timer
      */
     reset() {
-      start = process.hrtime();
+      start = process.hrtime.bigint();
     },
     /**
      * Get duration in seconds
      */
     getDuration() {
-      const elapsed = process.hrtime(start);
-      return (elapsed[0] * 1e9 + elapsed[1]) / 1e9;
+      return Number(process.hrtime.bigint() - start) / 1e9;
     },
   };
 }
@@ -47,13 +46,53 @@ export interface MetricsAdapter {
   timing(name: string, value: number, attributes?: MetricAttributes): void;
 }
 
+type Method = keyof MetricsAdapter;
+
+// Adapters that threw once. Only the first error of each is reported, so a
+// broken adapter does not write a warning for every request.
+const reported = new WeakSet<MetricsAdapter>();
+
+function reportError(
+  adapter: MetricsAdapter,
+  method: Method,
+  name: string,
+  error: unknown,
+) {
+  if (reported.has(adapter)) {
+    return;
+  }
+  reported.add(adapter);
+  const adapterName = adapter.constructor?.name || 'anonymous';
+  const message = error instanceof Error ? error.message : String(error);
+  const warning = new Error(
+    `@devmoods/observability: metrics adapter ${adapterName} threw in ${method}("${name}"): ${message}. The metric was not recorded by this adapter. Later errors from it are not reported.`,
+    { cause: error },
+  );
+  warning.name = 'MetricsAdapterWarning';
+  process.emitWarning(warning);
+}
+
+let sharedMetrics: (adapters: Set<MetricsAdapter>) => Metrics;
+
 /**
  * A publish/subscribe metrics channel. Adapters register via `subscribe` and
  * receive all subsequent measurements. Unsubscribe by calling the returned
  * dispose function — the same pattern as `diagnostics_channel.subscribe`.
+ *
+ * An adapter that throws does not stop the other adapters, and the error does
+ * not reach the code that records the metric. The first error of each adapter
+ * is reported with `process.emitWarning()` as a `MetricsAdapterWarning`.
  */
 export class Metrics implements MetricsAdapter {
-  readonly #adapters = new Set<MetricsAdapter>();
+  #adapters = new Set<MetricsAdapter>();
+
+  static {
+    sharedMetrics = (adapters) => {
+      const instance = new Metrics();
+      instance.#adapters = adapters;
+      return instance;
+    };
+  }
 
   subscribe(adapter: MetricsAdapter): () => void {
     this.#adapters.add(adapter);
@@ -66,16 +105,30 @@ export class Metrics implements MetricsAdapter {
     return this.#adapters.size > 0;
   }
 
-  increment(name: string, value = 1, attributes?: MetricAttributes): void {
+  #dispatch(
+    method: Method,
+    name: string,
+    record: (adapter: MetricsAdapter) => void,
+  ): void {
     for (const adapter of this.#adapters) {
-      adapter.increment(name, value, attributes);
+      try {
+        record(adapter);
+      } catch (error) {
+        reportError(adapter, method, name, error);
+      }
     }
   }
 
+  increment(name: string, value = 1, attributes?: MetricAttributes): void {
+    this.#dispatch('increment', name, (adapter) =>
+      adapter.increment(name, value, attributes),
+    );
+  }
+
   gauge(name: string, value: number, attributes?: MetricAttributes): void {
-    for (const adapter of this.#adapters) {
-      adapter.gauge(name, value, attributes);
-    }
+    this.#dispatch('gauge', name, (adapter) =>
+      adapter.gauge(name, value, attributes),
+    );
   }
 
   distribution(
@@ -83,16 +136,29 @@ export class Metrics implements MetricsAdapter {
     value: number,
     attributes?: MetricAttributes,
   ): void {
-    for (const adapter of this.#adapters) {
-      adapter.distribution(name, value, attributes);
-    }
+    this.#dispatch('distribution', name, (adapter) =>
+      adapter.distribution(name, value, attributes),
+    );
   }
 
   timing(name: string, value: number, attributes?: MetricAttributes): void {
-    for (const adapter of this.#adapters) {
-      adapter.timing(name, value, attributes);
-    }
+    this.#dispatch('timing', name, (adapter) =>
+      adapter.timing(name, value, attributes),
+    );
   }
 }
 
-export const metrics = new Metrics();
+// The adapters of the default instance are kept on globalThis, so all copies
+// of this package in the process share them. Two copies get installed when
+// the versions that libraries ask for do not match. Without this, metrics
+// recorded on one copy would not reach adapters subscribed on the other.
+const sharedAdapters: Set<MetricsAdapter> = ((globalThis as any)[
+  Symbol.for('@devmoods/observability/metrics')
+] ??= new Set());
+
+/**
+ * The default metrics channel. Libraries record on it and apps subscribe
+ * their adapters to it. It is shared by all copies of
+ * `@devmoods/observability` in the process.
+ */
+export const metrics = sharedMetrics(sharedAdapters);
