@@ -45,7 +45,8 @@ tokens. So:
 The table list counts the rows in tables the planner thinks have fewer than
 10 000 rows, in one query. Bigger tables get the planner's estimate
 (`pg_class.reltuples`), shown as `~120000 rows`. The estimate is as fresh as
-the last `ANALYZE`.
+the last `ANALYZE`. A table that was never analyzed has no estimate, so it is
+counted, also when it is big.
 
 ## Limits
 
