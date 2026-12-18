@@ -1,4 +1,5 @@
 import { resolve } from 'node:path';
+import { unescape } from 'node:querystring';
 
 import { config } from '@devmoods/config';
 import { generateDatabaseTypes, asCli } from '@devmoods/postgres';
@@ -81,16 +82,19 @@ export function registerDefaultCommands(
 
   registerManagementCommand((command, cli) => {
     command('show-config')
+      .description('Print the config, with secret values redacted')
       .option('--json', 'Output JSON')
+      .option('--reveal', 'Show secret values too')
       .action(
-        cli.wrap(async (options: { json: boolean }) => {
+        cli.wrap(async (options: { json?: boolean; reveal?: boolean }) => {
+          const shown = options.reveal ? { ...config } : redactConfig(config);
           if (options.json) {
             // oxlint-disable-next-line no-console
-            console.log(JSON.stringify(config, null, 2));
+            console.log(JSON.stringify(shown, null, 2));
             return;
           }
 
-          for (const [key, value] of Object.entries(config)) {
+          for (const [key, value] of Object.entries(shown)) {
             cli.writeLine(`${key}=${value}\n`);
           }
         }),
@@ -349,4 +353,103 @@ export function registerJobCommands(
         }, wrapOptions),
       );
   }, program);
+}
+
+const REDACTED = '[redacted]';
+
+/** Config keys and query params whose values `show-config` hides. */
+const SECRET_NAME =
+  /SECRET|PASS|TOKEN|KEY|PRIVATE|CREDENTIAL|WEBHOOK|SIGNATURE/i;
+
+/**
+ * The config with secret values replaced by `[redacted]`: strings and objects
+ * under a secret name, and the user info and secret query params in URLs.
+ * Numbers and booleans are not secrets, and an empty string shows that it is
+ * not set.
+ */
+function redactConfig(values: object): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(values).map(([key, value]) => [
+      key,
+      redact(value, SECRET_NAME.test(key)),
+    ]),
+  );
+}
+
+function redact(value: unknown, secret: boolean): unknown {
+  if (typeof value === 'string') {
+    if (value === '') {
+      return value;
+    }
+    return secret ? REDACTED : redactUrl(value);
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => redact(item, secret));
+  }
+  if (value === null || typeof value !== 'object') {
+    return value;
+  }
+  if (value instanceof URL) {
+    return secret ? REDACTED : redactUrl(value.href);
+  }
+  const proto = Object.getPrototypeOf(value);
+  if (proto !== Object.prototype && proto !== null) {
+    return secret ? REDACTED : value;
+  }
+  return Object.fromEntries(
+    Object.entries(value).map(([key, item]) => [
+      key,
+      redact(item, secret || SECRET_NAME.test(key)),
+    ]),
+  );
+}
+
+/**
+ * Hides the user info (the password, or the user name when there is no
+ * password: it may be a token) and the secret query params of a URL. The
+ * rest is kept as it is, not normalized.
+ */
+function redactUrl(value: string): string {
+  const scheme = /^[a-z][a-z0-9+.-]*:\/\//i.exec(value)?.[0];
+  if (!scheme) {
+    return value;
+  }
+  const rest = value.slice(scheme.length);
+
+  // Like URL parsers: the authority ends at the first /, ? or #, and the user
+  // info at the last @ in it. A value that is not a valid URL may have a
+  // password with one of those in it, so there the user info ends at the
+  // last @.
+  const authorityEnd = rest.search(/[/?#]/);
+  const authority = authorityEnd === -1 ? rest : rest.slice(0, authorityEnd);
+  let at = authority.lastIndexOf('@');
+  if (at === -1 && !URL.canParse(value)) {
+    at = rest.lastIndexOf('@');
+  }
+  let user = '';
+  if (at !== -1) {
+    const colon = rest.slice(0, at).indexOf(':');
+    user = `${colon === -1 ? '' : rest.slice(0, colon + 1)}${REDACTED}`;
+  }
+
+  const afterUser = at === -1 ? rest : rest.slice(at);
+  const queryStart = afterUser.search(/[?#]/);
+  if (queryStart === -1) {
+    return `${scheme}${user}${afterUser}`;
+  }
+  const params = afterUser
+    .slice(queryStart)
+    .replace(
+      /([?&#])([^=&#]*)=([^&#]*)/g,
+      (param, separator: string, name: string) =>
+        isSecretParam(unescape(name))
+          ? `${separator}${name}=${REDACTED}`
+          : param,
+    );
+  return `${scheme}${user}${afterUser.slice(0, queryStart)}${params}`;
+}
+
+/** `sig` is the signature in Azure SAS URLs. */
+function isSecretParam(name: string): boolean {
+  return SECRET_NAME.test(name) || name.toLowerCase() === 'sig';
 }

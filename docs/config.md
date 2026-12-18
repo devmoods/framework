@@ -50,7 +50,8 @@ in `process.env`, so a `vite.config.ts` that reads it (like `PORT` for the
 proxy) calls `loadEnvFiles()` too. Then read it with
 `config.STRIPE_SECRET_KEY`, typed.
 
-Use `bin/server manage show-config` to see the config.
+Use `bin/server manage show-config` to see the config. It hides secret values;
+`--reveal` shows them (see [Management commands](management-commands.md)).
 
 ## Parsers
 

@@ -1,6 +1,8 @@
+import { define, loadConfig, t } from '@devmoods/config';
 import { createClient } from '@hey-api/openapi-ts';
 import { Command } from 'commander';
 
+import { config } from '../config.js';
 import { type FailedJob, type JobBackend } from '../jobs.js';
 import {
   registerDefaultCommands,
@@ -91,16 +93,171 @@ test.each([true, false])('runManagementCommands: routes', async (withApp) => {
   await runManagementCommands(program);
 });
 
-test('runManagementCommands: show-config', async () => {
-  const program = new Command();
-  program.exitOverride();
-  registerDefaultCommands(null, program);
+describe('show-config', () => {
+  const defs = define({
+    PORT: t.number(),
+    DEBUG: t.boolean(),
+    EMPTY_SECRET: t.string(),
+    PUBLIC_URL: t.string(),
+    AUTH_JWT_SECRET: t.string(),
+    EMAIL_PASS: t.string(),
+    SLACK_TOKEN: t.string(),
+    STRIPE_SECRET_KEY: t.string(),
+    AUTH_TOKEN_EXPIRES: t.number(),
+    POSTGRES_URL: t.string(),
+    REDIS_URL: t.string(),
+    SENTRY_DSN: t.string(),
+    SIGNED_URL: t.string(),
+    ODD_URL: t.string(),
+    PATH_URL: t.string(),
+    PORT_URL: t.string(),
+    HASH_URL: t.string(),
+    SLASH_URL: t.string(),
+    URL_OBJECT: {
+      parse: () => new URL('postgres://user:url-pass@host/db?token=url-token'),
+    },
+    PRIVATE_URL: { parse: () => new URL('https://host/private-path') },
+    LIST: { parse: () => ['https://token@example.com', 'plain'] },
+    NESTED: {
+      parse: () => ({ name: 'app', apiKey: 'k1', deep: { value: 'v' } }),
+    },
+    PRIVATE_KEYS: { parse: () => ({ main: 'k2' }) },
+    DATE: { parse: () => new Date('2026-12-01T10:00:00.000Z') },
+    SECRET_BUFFER: { parse: () => Buffer.from('k3') },
+    MISSING: { parse: () => null },
+  });
+  const source = {
+    PORT: '3000',
+    DEBUG: 'true',
+    EMPTY_SECRET: '',
+    PUBLIC_URL: 'https://example.com',
+    AUTH_JWT_SECRET: 'jwt-secret',
+    EMAIL_PASS: 'email-pass',
+    SLACK_TOKEN: 'slack-token',
+    STRIPE_SECRET_KEY: 'sk_test',
+    AUTH_TOKEN_EXPIRES: '3600',
+    POSTGRES_URL:
+      'postgres://user:p@ss@localhost:5432/db?sslmode=require&password=pg-pass',
+    REDIS_URL: 'redis://:redis-pass@localhost:6379',
+    SENTRY_DSN: 'https://public-key@o1.ingest.sentry.io/1',
+    SIGNED_URL:
+      'https://example.com/file?X-Amz-Date=1&X-Amz-Signature=amz-sig&sig=azure-sig&access%5Ftoken=a#id_token=i',
+    ODD_URL: 'https://example.com?flag&page=1',
+    PATH_URL: 'https://example.com/users/@alice?page=1',
+    PORT_URL: 'https://host:8080/a@b',
+    HASH_URL: 'redis://:hash#pass@host?db=1',
+    SLASH_URL: 'postgres://user:slash/pass@host/db',
+  };
+  const secrets = [
+    'jwt-secret',
+    'email-pass',
+    'slack-token',
+    'sk_test',
+    'p@ss',
+    'pg-pass',
+    'redis-pass',
+    'public-key',
+    'access%5Ftoken=a',
+    'id_token=i',
+    'amz-sig',
+    'azure-sig',
+    'hash#pass',
+    'slash/pass',
+    'url-pass',
+    'url-token',
+    'private-path',
+    'k1',
+    'k2',
+    'k3',
+  ];
+  const redacted = {
+    PORT: 3000,
+    DEBUG: true,
+    EMPTY_SECRET: '',
+    PUBLIC_URL: 'https://example.com',
+    AUTH_JWT_SECRET: '[redacted]',
+    EMAIL_PASS: '[redacted]',
+    SLACK_TOKEN: '[redacted]',
+    STRIPE_SECRET_KEY: '[redacted]',
+    AUTH_TOKEN_EXPIRES: 3600,
+    POSTGRES_URL:
+      'postgres://user:[redacted]@localhost:5432/db?sslmode=require&password=[redacted]',
+    REDIS_URL: 'redis://:[redacted]@localhost:6379',
+    SENTRY_DSN: 'https://[redacted]@o1.ingest.sentry.io/1',
+    SIGNED_URL:
+      'https://example.com/file?X-Amz-Date=1&X-Amz-Signature=[redacted]&sig=[redacted]&access%5Ftoken=[redacted]#id_token=[redacted]',
+    ODD_URL: 'https://example.com?flag&page=1',
+    PATH_URL: 'https://example.com/users/@alice?page=1',
+    PORT_URL: 'https://host:8080/a@b',
+    HASH_URL: 'redis://:[redacted]@host?db=1',
+    SLASH_URL: 'postgres://user:[redacted]@host/db',
+    URL_OBJECT: 'postgres://user:[redacted]@host/db?token=[redacted]',
+    PRIVATE_URL: '[redacted]',
+    LIST: ['https://[redacted]@example.com', 'plain'],
+    NESTED: { name: 'app', apiKey: '[redacted]', deep: { value: 'v' } },
+    PRIVATE_KEYS: { main: '[redacted]' },
+    DATE: '2026-12-01T10:00:00.000Z',
+    SECRET_BUFFER: '[redacted]',
+    MISSING: null,
+  };
 
-  process.argv = ['node', 'manage', 'show-config'];
-  await runManagementCommands(program);
+  beforeEach(() => {
+    loadConfig(defs, source);
+  });
 
-  process.argv = ['node', 'manage', 'show-config', '--json'];
-  await runManagementCommands(program);
+  afterEach(() => {
+    loadConfig(config);
+  });
+
+  async function showConfig(...args: string[]) {
+    const program = new Command();
+    program.exitOverride();
+    registerDefaultCommands(null, program);
+    const write = vi
+      .spyOn(process.stdout, 'write')
+      .mockImplementation(() => true);
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+
+    process.argv = ['node', 'manage', 'show-config', ...args];
+    await runManagementCommands(program);
+
+    return [...write.mock.calls, ...log.mock.calls]
+      .map(([text]) => text)
+      .join('');
+  }
+
+  test('redacts secrets', async () => {
+    const output = await showConfig();
+
+    const lines = { ...redacted, DATE: new Date(redacted.DATE) };
+    expect(output.split('\n')).toEqual([
+      ...Object.entries(lines).map(([key, value]) => `${key}=${value}`),
+      '',
+    ]);
+    for (const secret of secrets) {
+      expect(output).not.toContain(secret);
+    }
+  });
+
+  test('redacts secrets in JSON', async () => {
+    const output = await showConfig('--json');
+
+    expect(JSON.parse(output)).toEqual(redacted);
+    for (const secret of secrets) {
+      expect(output).not.toContain(secret);
+    }
+  });
+
+  test('--reveal shows the secrets', async () => {
+    const output = await showConfig('--json', '--reveal');
+
+    expect(JSON.parse(output)).toMatchObject({
+      AUTH_JWT_SECRET: 'jwt-secret',
+      POSTGRES_URL: source.POSTGRES_URL,
+      NESTED: { apiKey: 'k1' },
+    });
+    expect(await showConfig('--reveal')).toContain('EMAIL_PASS=email-pass\n');
+  });
 });
 
 test('runManagementCommands: generate-db', async () => {
