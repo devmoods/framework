@@ -378,9 +378,8 @@ test('a parent can be the entity itself or loop back, and deletes still end', as
       notes: { ...notes, parent: { entity: 'folders', field: 'folderId' } },
     },
   });
-  const [a, b, c] = [id(), id(), id()];
-
   const space = id();
+  const [a, b, c] = [id(), id(), id()];
   await tree.apply(
     space,
     [

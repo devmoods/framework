@@ -139,7 +139,7 @@ test('close stops syncing and lets go of the window', async () => {
   ]);
   release();
   await running;
-  expect(client.status('boat').status).not.toBe('syncing');
+  expect(client.status('boat').status).toBe('synced');
 
   // Nothing syncs any more, and nothing new starts.
   browser.window.dispatchEvent(new Event('focus'));
