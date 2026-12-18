@@ -999,6 +999,25 @@ describe('TrieRouter differential & property-based tests', () => {
     expect(captured).toBeNull();
   });
 
+  test('a partial-segment pattern needs a value for its param', () => {
+    const router = new TrieRouter();
+    router.addRoute('GET', '/v:version', [
+      (_req, res) => {
+        res.status(200).end();
+      },
+    ]);
+
+    const hit = createMockReqRes('GET', '/v1');
+    router.handle(hit.rawReq, hit.rawRes, {} as Application);
+    expect(hit.getStatus()).toBe(200);
+
+    // Starts and ends with the literals, with nothing left for the param.
+    // Only the property tests found this now and then, so coverage varied.
+    const empty = createMockReqRes('GET', '/v');
+    router.handle(empty.rawReq, empty.rawRes, {} as Application);
+    expect(empty.getStatus()).toBe(404);
+  });
+
   test('pathological partial-segment inputs do not catastrophically backtrack', () => {
     const router = new TrieRouter();
     router.addRoute('GET', '/:a-:b-:c-:d-:e-:f-:g-:h-end', [
