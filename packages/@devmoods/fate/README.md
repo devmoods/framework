@@ -16,7 +16,7 @@ pnpm add @devmoods/fate @nkzw/fate @devmoods/postgres
 
 `@nkzw/fate` and `@devmoods/postgres` are peer dependencies. fate has a
 release most days, and its source types can change in a minor version, so the
-peer range takes patch versions only (`~2.5.0`). This package is tested with
+peer range takes patch versions only (`~2.9.1`). This package is tested with
 the version in its `devDependencies`.
 
 ## Sources
@@ -163,7 +163,11 @@ await postgres.transaction(async () => {
   `stopTimeoutMs` (5000) the app shuts down without the events. When the
   subscription is lost, it subscribes again after `retryDelayMs` (1000).
   Events sent while it is down are lost: live views show the old data until
-  the next change.
+  the next change. The bus keeps no events, so when a client connects its
+  stream again, fate reads its live views again (`recoverOnReconnect`).
+- It works with `live: { bus: live.bus, authorize }` in `createFateServer()`.
+  A list whose broadcasts (`live.bus.connection('Project.tasks')`, with no
+  args) the policy refuses gets only its own events.
 - A message it can not read is logged and dropped. A publish that fails, or
   an error in fate or a live view when an event comes in, is logged, not
   thrown: the data is saved, so the change shows at the next event. `logger`

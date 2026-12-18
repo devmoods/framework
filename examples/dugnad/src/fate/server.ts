@@ -142,9 +142,9 @@ function read(
 }
 
 /**
- * fate does not export the type of a mutation, and does not infer the
- * context from `context()`, so the resolvers would get `any`. This gives them
- * the context and the input of the schema.
+ * fate gives the resolvers the context of `context()`, but the input is
+ * `any`, and it does not export the type of a mutation. This gives them the
+ * input of the schema.
  */
 function mutation<
   Type extends string,
@@ -173,7 +173,28 @@ export const fate = createFateServer({
     // `before({ auth })` has read the session for this request already
     return { user: auth.useCurrentUser() ?? null };
   },
-  live: live.bus,
+  live: {
+    bus: live.bus,
+    // Each stream gets a secret from the server. An old client that puts a
+    // connection id in the URL is refused: anyone with the URL could add
+    // subscriptions to its stream.
+    allowLegacyConnections: false,
+    // Checked when a live view subscribes, and again when it reconnects.
+    // The data of an event is read with the viewer's access anyway, but the
+    // event itself tells that a row changed or was deleted.
+    authorize({ canRead, ctx, topic }) {
+      if (!ctx.user) {
+        return false;
+      }
+      if (topic.kind === 'connection' && topic.procedure === 'User.openTasks') {
+        return topic.args.id === ctx.user.id;
+      }
+      // An object, or a list of the object (`Project.tasks` of the project),
+      // that the viewer can read. Root lists have no owner, and are refused.
+      // So are broadcasts to all lists of a kind: the app sends none.
+      return topic.kind !== 'global' && canRead();
+    },
+  },
   roots: Root,
   sources,
   queries: {

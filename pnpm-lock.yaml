@@ -304,8 +304,8 @@ importers:
         specifier: ^2.27.0
         version: 2.27.0(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react-icons@5.7.0(react@19.3.1))(react@19.3.1)
       '@nkzw/fate':
-        specifier: 2.5.0
-        version: 2.5.0(@trpc/client@11.36.13(@trpc/server@11.36.13(@types/ws@8.18.2)(typescript@6.0.3))(typescript@6.0.3))(@trpc/server@11.36.13(@types/ws@8.18.2)(typescript@6.0.3))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.108.2)(tsx@4.23.16))
+        specifier: 2.9.1
+        version: 2.9.1(@trpc/client@11.36.13(@trpc/server@11.36.13(@types/ws@8.18.2)(typescript@6.0.3))(typescript@6.0.3))(@trpc/server@11.36.13(@types/ws@8.18.2)(typescript@6.0.3))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.108.2)(tsx@4.23.16))
       arktype:
         specifier: ^3.0.10
         version: 3.0.10
@@ -319,8 +319,8 @@ importers:
         specifier: ^19.3.1
         version: 19.3.1(react@19.3.1)
       react-fate:
-        specifier: 2.5.0
-        version: 2.5.0(@trpc/client@11.36.13(@trpc/server@11.36.13(@types/ws@8.18.2)(typescript@6.0.3))(typescript@6.0.3))(@trpc/server@11.36.13(@types/ws@8.18.2)(typescript@6.0.3))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.108.2)(tsx@4.23.16))
+        specifier: 2.9.1
+        version: 2.9.1(@trpc/client@11.36.13(@trpc/server@11.36.13(@types/ws@8.18.2)(typescript@6.0.3))(typescript@6.0.3))(@trpc/server@11.36.13(@types/ws@8.18.2)(typescript@6.0.3))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.108.2)(tsx@4.23.16))
       react-icons:
         specifier: ^5.7.0
         version: 5.7.0(react@19.3.1)
@@ -525,8 +525,8 @@ importers:
         specifier: workspace:*
         version: link:../postgres
       '@nkzw/fate':
-        specifier: 2.5.0
-        version: 2.5.0(@trpc/client@11.36.13(@trpc/server@11.36.13(@types/ws@8.18.2)(typescript@6.0.3))(typescript@6.0.3))(@trpc/server@11.36.13(@types/ws@8.18.2)(typescript@6.0.3))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.108.2)(tsx@4.23.16))
+        specifier: 2.9.1
+        version: 2.9.1(@trpc/client@11.36.13(@trpc/server@11.36.13(@types/ws@8.18.2)(typescript@6.0.3))(typescript@6.0.3))(@trpc/server@11.36.13(@types/ws@8.18.2)(typescript@6.0.3))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.108.2)(tsx@4.23.16))
 
   packages/@devmoods/observability: {}
 
@@ -1068,8 +1068,8 @@ packages:
     resolution: {integrity: sha512-9I2Zn6+NJLfaGoz9jN3lpwDgAYvfGeNYdbAIjJOqzs4Tpc+VU3Jqq4IofSUBKajiDS8k9fZIg18/z13mpk1bsA==}
     engines: {node: '>=8'}
 
-  '@nkzw/fate@2.5.0':
-    resolution: {integrity: sha512-V3OtEfWRlE8nBF0dIzx/1OpSi+sA50lLMGoU8HtwHJgdiK1G9KvPPSPb/BLG23d/rZCHjSMLYD7oWJPcm5N5wA==}
+  '@nkzw/fate@2.9.1':
+    resolution: {integrity: sha512-FQIJFZ8g1khdCgONMuc5pFr5WnwI+nVMCd+IoFGfXzmRIUq6dXrv2ZNMgINFR5KE6ktoLJPQpSgXtom3WbgBNg==}
     hasBin: true
     peerDependencies:
       '@trpc/client': ^11.6.0
@@ -3002,8 +3002,8 @@ packages:
   react-fast-compare@3.2.4:
     resolution: {integrity: sha512-YbkgZfjvuokdt6zR8Oki8Bt4QXAZim/9HKSUr5J23GVyX2o8sYD/JlKSFrJvEFIPjotWvkGY7DgUS+udyr8cEw==}
 
-  react-fate@2.5.0:
-    resolution: {integrity: sha512-h4+pnonesIjcuqX0NNSN5oIXhoUIpKcIXhlZILmxmRXJHE4HzmpHGmY2oaOtRPJ9t7GRyQC0TGfuQ8dfws1ICA==}
+  react-fate@2.9.1:
+    resolution: {integrity: sha512-UL41ltdBXTOm8REiiEbr/1K0pxpLA0CTY7UCdeFI91crZdDVx6Hhh03+gD3Bqzkxiu18RJvDoOAOHxCCJYG43A==}
     hasBin: true
     peerDependencies:
       react: ^19.2.0
@@ -3801,7 +3801,7 @@ snapshots:
 
   '@lukeed/ms@2.0.2': {}
 
-  '@nkzw/fate@2.5.0(@trpc/client@11.36.13(@trpc/server@11.36.13(@types/ws@8.18.2)(typescript@6.0.3))(typescript@6.0.3))(@trpc/server@11.36.13(@types/ws@8.18.2)(typescript@6.0.3))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.108.2)(tsx@4.23.16))':
+  '@nkzw/fate@2.9.1(@trpc/client@11.36.13(@trpc/server@11.36.13(@types/ws@8.18.2)(typescript@6.0.3))(typescript@6.0.3))(@trpc/server@11.36.13(@types/ws@8.18.2)(typescript@6.0.3))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.108.2)(tsx@4.23.16))':
     dependencies:
       '@trpc/client': 11.36.13(@trpc/server@11.36.13(@types/ws@8.18.2)(typescript@6.0.3))(typescript@6.0.3)
       superjson: 2.2.7
@@ -5283,9 +5283,9 @@ snapshots:
 
   react-fast-compare@3.2.4: {}
 
-  react-fate@2.5.0(@trpc/client@11.36.13(@trpc/server@11.36.13(@types/ws@8.18.2)(typescript@6.0.3))(typescript@6.0.3))(@trpc/server@11.36.13(@types/ws@8.18.2)(typescript@6.0.3))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.108.2)(tsx@4.23.16)):
+  react-fate@2.9.1(@trpc/client@11.36.13(@trpc/server@11.36.13(@types/ws@8.18.2)(typescript@6.0.3))(typescript@6.0.3))(@trpc/server@11.36.13(@types/ws@8.18.2)(typescript@6.0.3))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.108.2)(tsx@4.23.16)):
     dependencies:
-      '@nkzw/fate': 2.5.0(@trpc/client@11.36.13(@trpc/server@11.36.13(@types/ws@8.18.2)(typescript@6.0.3))(typescript@6.0.3))(@trpc/server@11.36.13(@types/ws@8.18.2)(typescript@6.0.3))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.108.2)(tsx@4.23.16))
+      '@nkzw/fate': 2.9.1(@trpc/client@11.36.13(@trpc/server@11.36.13(@types/ws@8.18.2)(typescript@6.0.3))(typescript@6.0.3))(@trpc/server@11.36.13(@types/ws@8.18.2)(typescript@6.0.3))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.108.2)(tsx@4.23.16))
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
     transitivePeerDependencies:

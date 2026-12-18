@@ -113,8 +113,9 @@ These go to the fate project, not to our trackers.
 - Errors that are not `FateRequestError` become "Internal server error",
   with no log and no hook. There is no `CONFLICT` code, and the status of an
   error is not sent to the client.
-- The context type is not inferred from `context()`, and
-  `MutationDefinition` is not exported, so the app has a typing helper.
+- The input of a mutation is `any`, and `MutationDefinition` is not
+  exported, so the app has a typing helper. (Since 2.8 the context type is
+  inferred from `context()`.)
 - The generated client must exist before `tsc`. Extending
   `.fate/tsconfig.json`, as the docs say, breaks a clean build: the plugin
   reads `tsconfig.json` before it writes that file.
@@ -128,20 +129,24 @@ These go to the fate project, not to our trackers.
   cursor with the values of the row would not need the row.
 - For nested lists fate looks for the cursor in all the rows, unless the
   source sets `nestedCursorApplied`. That is not in the docs.
-- A live subscription is not checked when it is made: anyone who knows an
-  id can subscribe. The data is read with their access, so nothing leaks,
-  but delete events and timing do.
+- Up to 2.7, a live subscription was not checked when it was made: anyone
+  who knew an id could subscribe, and see delete events and timing. Since
+  2.8, `live.authorize` checks it, and the app uses it (`src/fate/server.ts`).
+  A bus of its own must then have `listenScopedConnection`: without it, fate
+  refuses every live list. And `recoverOnReconnect`, if it can not send the
+  events a client missed.
 - Composite keys are not supported: `project_members` has an extra `id`.
 - Dates are typed `Date` but sent as strings, so the row types say string.
-- The live control endpoint does not check that the caller owns the
-  connection id. The data is read with the owner's access, so this only
-  lets someone add events to another stream, if they know its random id.
+- Up to 2.7, the live control endpoint did not check that the caller owned
+  the connection id. Since 2.8 the server gives each stream a secret, and
+  the app refuses old clients that put an id in the URL
+  (`allowLegacyConnections: false`).
 - A live connection keeps the user it had when it was opened. Logging out
   on another device does not close it. Access is checked on each read, so a
   removed member gets no new data.
-- Releases come out most days, without npm provenance. The app pins 2.5.0,
-  which is older than the repo's minimum release age, instead of adding an
-  exception for each new version.
+- Releases come out most days, without npm provenance. The app pins a
+  version (2.9.1) that is older than the repo's minimum release age, instead
+  of adding an exception for each new version.
 
 ## What worked well
 
