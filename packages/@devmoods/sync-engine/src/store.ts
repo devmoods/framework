@@ -181,8 +181,18 @@ export function indexedDBStore(name: string): SyncStore {
       }
       if (!channel) {
         channel = new BroadcastChannel(database);
-        channel.onmessage = (event: MessageEvent<string>) =>
-          listeners.forEach((each) => each(event.data));
+        channel.onmessage = (event: MessageEvent<string>) => {
+          for (const each of listeners) {
+            try {
+              each(event.data);
+            } catch (error) {
+              // Reported as from an event listener, and the others still run.
+              queueMicrotask(() => {
+                throw error;
+              });
+            }
+          }
+        };
       }
       // Its own function, so the same listener twice is stopped one by one.
       const own = (spaceId?: string) => listener(spaceId);

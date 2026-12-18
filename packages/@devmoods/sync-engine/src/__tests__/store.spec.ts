@@ -221,6 +221,36 @@ test('with IndexedDB, a store shared by clients keeps hearing other tabs when on
   expect(closed.mock.contexts).toContain(posted.mock.contexts[0]);
 });
 
+test('with IndexedDB, a listener that throws does not stop the others', async () => {
+  stubBrowser();
+  stubIndexedDB();
+  const reported: unknown[] = [];
+  const queue = queueMicrotask;
+  vi.spyOn(globalThis, 'queueMicrotask').mockImplementation((callback) =>
+    queue(() => {
+      try {
+        callback();
+      } catch (error) {
+        reported.push(error);
+      }
+    }),
+  );
+  const store = indexedDBStore('alice');
+  const broken = new Error('Broken listener');
+  const stops = [
+    store.subscribe!(() => {
+      throw broken;
+    }),
+  ];
+  const heard = vi.fn();
+  stops.push(store.subscribe!(heard));
+
+  await indexedDBStore('alice').set('home', {});
+  await vi.waitFor(() => expect(heard).toHaveBeenCalledWith('home'));
+  await vi.waitFor(() => expect(reported).toEqual([broken]));
+  stops.forEach((stop) => stop?.());
+});
+
 test('indexedDBStore can be closed before it is opened, or when opening failed', async () => {
   stubBrowser();
   const factory = stubIndexedDB();
