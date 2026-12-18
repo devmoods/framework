@@ -251,7 +251,7 @@ test('morph schemas do not crash route registration', async () => {
   expect(response.status).toBe(400);
 });
 
-test('ArkType narrows and defaults JSON can not hold document their base type', () => {
+test('ArkType narrows and defaults that JSON can not hold document their base type', () => {
   const middleware = validateStandardSchema({
     body: type({
       name: type('string').narrow((value) => value.length > 1),
