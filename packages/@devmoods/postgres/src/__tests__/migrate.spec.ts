@@ -99,12 +99,21 @@ test('migrate.run', async () => {
   // @ts-expect-error test invalid value
   await expect(migrator.runMigrations('invalid')).rejects.toThrow();
 
-  // The lock should be acquired by one of the promises
-  let version = await Promise.any([
+  // One runs the migrations. The others wait for it, and find nothing to run.
+  const versions = await Promise.all([
     migrator.runMigrations('up'),
     migrator.runMigrations('up'),
-    migrator.runMigrations('up'),
+    new Migrator({
+      postgres,
+      pathToMigrations: defaultPathToMigrations,
+    }).runMigrations('up'),
   ]);
+  expect(versions).toEqual([5, 5, 5]);
+  expect(
+    await postgres.all(sql`SELECT version FROM migrations ORDER BY id`),
+  ).toEqual([1, 2, 3, 4, 5].map((version) => ({ version })));
+
+  let version = await migrator.runMigrations('up');
   expect(version).toEqual(5);
 
   // No-op when running two many ups
@@ -321,12 +330,33 @@ test('asCli', async () => {
     });
 
     program.exitOverride();
+    for (const command of program.commands) {
+      command.exitOverride().configureOutput({ writeErr: () => {} });
+    }
     expect(program.commands.length).toEqual(4);
 
     await program.parseAsync(['node', 'migrate', 'init']);
     await program.parseAsync(['node', 'migrate', 'init']);
     await program.parseAsync(['node', 'migrate', 'up']);
     await program.parseAsync(['node', 'migrate', 'down']);
+    await program.parseAsync(['node', 'migrate', 'up', '--lock-timeout', '0']);
+    await program.parseAsync([
+      'node',
+      'migrate',
+      'down',
+      '--lock-timeout',
+      '1000',
+    ]);
+    for (const value of ['-1', 'abc', '', 'Infinity']) {
+      await expect(
+        program.parseAsync(['node', 'migrate', 'up', '--lock-timeout', value]),
+      ).rejects.toMatchObject({
+        code: 'commander.invalidArgument',
+        message: expect.stringContaining(
+          'Give a number of milliseconds, 0 or more.',
+        ),
+      });
+    }
     await program.parseAsync(['node', 'migrate', 'create', 'foo']);
     await program.parseAsync([
       'node',
@@ -475,5 +505,140 @@ test('migrate rejects multiple ROLLBACK markers and missing down migration file'
   await migrator.init();
   await expect(migrator.executeMigration([], 5, 'down')).rejects.toThrow(
     'Migration file for current version 5 was not found',
+  );
+});
+
+test('migrate waits for the lock until lockTimeout, and says what to do', async () => {
+  await using handle = await createTestPostgres();
+  const { postgres } = handle;
+  await using directory = await fs.mkdtempDisposable('migrations');
+
+  for (const lockTimeout of [-1, Number.NaN, Infinity, '5' as any]) {
+    expect(
+      () =>
+        new Migrator({
+          postgres,
+          pathToMigrations: directory.path,
+          lockTimeout,
+        }),
+    ).toThrow(RangeError);
+  }
+  expect(new Migrator({ postgres }).lockTimeout).toEqual(10 * 60 * 1000);
+
+  const migrator = (lockTimeout: number) =>
+    new Migrator({
+      postgres,
+      pathToMigrations: directory.path,
+      verbose: false,
+      lockTimeout,
+    });
+
+  await postgres.advisoryLock('migration-lock', async () => {
+    for (const lockTimeout of [0, 50]) {
+      await expect(migrator(lockTimeout).runMigrations('up')).rejects.toSatisfy(
+        (error) => {
+          expect(error).toMatchObject({
+            message: `Another process has run migrations for more than ${lockTimeout}ms. Wait for it to finish and try again, or give a higher lockTimeout.`,
+            cause: expect.objectContaining({
+              message: expect.stringMatching(/^Advisory lock timeout/),
+            }),
+          });
+          return true;
+        },
+      );
+    }
+  });
+
+  // The waiting one runs when the other one is done
+  let release!: () => void;
+  const holding = postgres.advisoryLock(
+    'migration-lock',
+    () => new Promise<void>((resolve) => (release = resolve)),
+  );
+  await vi.waitFor(() => expect(release).toBeDefined());
+  const waiting = migrator(10_000).runMigrations('up');
+  setTimeout(() => release(), 100);
+  await holding;
+  expect(await waiting).toEqual(0);
+
+  // A bad lockTimeout set after the constructor is not read as a timeout
+  const badTimeout = migrator(0);
+  badTimeout.lockTimeout = Number.NaN;
+  await expect(badTimeout.runMigrations('up')).rejects.toThrow(
+    new RangeError(
+      'Advisory lock timeout must be a non-negative finite number',
+    ),
+  );
+
+  // Errors from the migrations are not changed
+  await fs.writeFile(
+    path.join(directory.path, '1_fails.sql'),
+    'SELECT * FROM missing;',
+  );
+  await expect(migrator(0).runMigrations('up')).rejects.toThrow(
+    'Migration failed: relation "missing" does not exist',
+  );
+});
+
+test('migrate throws instead of skipping a migration below the current version', async () => {
+  await using handle = await createTestPostgres();
+  const { postgres } = handle;
+  await using directory = await fs.mkdtempDisposable('migrations');
+
+  const migrator = new Migrator({
+    postgres,
+    pathToMigrations: directory.path,
+    verbose: false,
+  });
+  const write = (filename: string, table: string) =>
+    fs.writeFile(
+      path.join(directory.path, filename),
+      `CREATE TABLE ${table} (id int);\n-- ROLLBACK --\nDROP TABLE ${table};\n`,
+    );
+  const tables = async () =>
+    (
+      await postgres.all<{ name: string }>(
+        sql`SELECT tablename AS name FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'migrations' ORDER BY tablename`,
+      )
+    ).map(({ name }) => name);
+
+  await write('0001_a.sql', 'a');
+  await write('0003_c.sql', 'c');
+  expect(await migrator.runMigrations('up')).toEqual(3);
+
+  // A rollback and a new run store versions out of order, and that is fine
+  expect(await migrator.runMigrations('down')).toEqual(1);
+  expect(await migrator.runMigrations('up')).toEqual(3);
+
+  // Two branches: the one with 0003 was deployed before the one with 0002
+  await write('0002_b.sql', 'b');
+  const error =
+    'Migration "0002_b.sql" never ran, but the database is already at version 3. Give it a version above 3, in the filename, and run the migrations again.';
+  await expect(migrator.runMigrations('up')).rejects.toThrow(error);
+  // A rollback would store version 2, as if it ran
+  await expect(migrator.runMigrations('down')).rejects.toThrow(error);
+  expect(await migrator.getCurrentVersion()).toEqual(3);
+  expect(await tables()).toEqual(['a', 'c']);
+
+  await fs.rename(
+    path.join(directory.path, '0002_b.sql'),
+    path.join(directory.path, '0004_b.sql'),
+  );
+  expect(await migrator.runMigrations('up')).toEqual(4);
+  expect(await tables()).toEqual(['a', 'b', 'c']);
+
+  // Several are named
+  await write('0006_d.sql', 'd');
+  expect(await migrator.runMigrations('up')).toEqual(6);
+  await write('0002_x.sql', 'x');
+  await write('0005_y.sql', 'y');
+  await expect(migrator.runMigrations('up')).rejects.toThrow(
+    'Migrations "0002_x.sql", "0005_y.sql" never ran, but the database is already at version 6. Give them versions above 6, in the filename, and run the migrations again.',
+  );
+
+  // The file of the current version is gone
+  await fs.unlink(path.join(directory.path, '0006_d.sql'));
+  await expect(migrator.runMigrations('up')).rejects.toThrow(
+    'Give them versions above 6,',
   );
 });
