@@ -23,6 +23,7 @@ export interface Database {
   tables: Record<string, TableDefinition>;
   tableIds: string[];
   rowCounts: Record<string, number>;
+  estimatedRowCounts: Set<string>;
 }
 
 function updateCachedRowCount(
@@ -61,6 +62,9 @@ export function useDatabase() {
         tableIds,
         tables,
         rowCounts: response.jsonData?.rowCounts ?? {},
+        estimatedRowCounts: new Set(
+          response.jsonData?.estimatedRowCounts ?? [],
+        ),
         databaseName: response.jsonData?.databaseName ?? 'unknown',
       } as Database;
     },

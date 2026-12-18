@@ -32,6 +32,8 @@ export interface TableDefinition {
 export interface GetTablesApiResponse {
   tables: TableDefinition[];
   rowCounts: Record<string, number>;
+  /** Keys in rowCounts that hold the planner's estimate, not a count. */
+  estimatedRowCounts: string[];
   databaseName: string;
 }
 

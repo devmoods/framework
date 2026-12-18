@@ -1,9 +1,10 @@
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import {
   BadRequest,
-  createPostgres,
+  type createPostgres,
   generateCsrfToken,
   joinStatements,
   sql,
@@ -13,14 +14,25 @@ import {
 } from '@devmoods/express-extras';
 import { type } from 'arktype';
 
+import { countRows } from './rowCounts.js';
 import { getTable, readTables } from './structure.js';
-import { counter, parseOrderBy, queryParamToArray } from './utils.js';
+import {
+  counter,
+  escapeLike,
+  parseOrderBy,
+  qualifiedTable,
+  queryParamToArray,
+} from './utils.js';
 
 import { normalizeBasename } from '../basename.js';
-import { type TableDefinition, type UnknownTableRow } from '../types.js';
+import {
+  type GetTablesApiResponse,
+  type TableDefinition,
+  type UnknownTableRow,
+} from '../types.js';
 
 export interface AdminRouterOptions {
-  postgres?: ReturnType<typeof createPostgres>;
+  postgres: ReturnType<typeof createPostgres>;
   basename?: string;
   indexHtml?: string;
   uiOptions?: AdminUIOptions;
@@ -39,23 +51,35 @@ function escapeHtml(value: string) {
     .replaceAll("'", '&#39;');
 }
 
-function qualifiedTable(table: TableDefinition) {
-  return sql`${sql.identifier(table.schemaName)}.${sql.identifier(table.tableName)}`;
+// The server is bundled into dist/index.js, next to dist/client.
+const clientDir = fileURLToPath(new URL('./client/', import.meta.url));
+
+/** Compares a value from the request body with one read from the database. */
+function isSameValue(sent: unknown, current: unknown) {
+  if (current instanceof Date) {
+    return (
+      (typeof sent === 'string' || typeof sent === 'number') &&
+      new Date(sent).getTime() === current.getTime()
+    );
+  }
+  return sent === current;
 }
 
 export function createAdminRouter({
-  postgres: defaultPostgres,
+  postgres,
   basename = '/admin',
-  indexHtml = 'node_modules/@devmoods/postgres-admin/dist/client/_index.html',
+  indexHtml = path.join(clientDir, '_index.html'),
   uiOptions = {},
 }: AdminRouterOptions) {
-  const postgres = defaultPostgres ?? createPostgres();
   const router = createRouter();
 
   if (!basename.startsWith('/')) {
     throw new Error(`Option 'basename' must start with a slash /`);
   }
   const clientBasename = normalizeBasename(basename);
+  // Relative asset URLs must resolve from the mount path, also on a reload
+  // of a nested URL like /admin/public.users/edit/1.
+  const baseHref = clientBasename ? `/${clientBasename}/` : '/';
 
   const unknownTableRow = type('Record<string, unknown>');
 
@@ -63,31 +87,24 @@ export function createAdminRouter({
     const { databaseName, tables } = await readTables(
       postgres.connectionString,
     );
-    const tableCounts = await Promise.all(
-      tables.map(async (table) => {
-        return [
-          table,
-          await postgres
-            .get<{
-              count: string;
-            }>(sql`SELECT COUNT(*) FROM ${qualifiedTable(table)}`)
-            .then((r) => +r.count),
-        ] as const;
-      }),
-    );
-    const rowCounts = Object.fromEntries(
-      tableCounts.flatMap(([table, count]) => [
-        [table.tableId, count],
-        ...(table.schemaName === 'public'
-          ? ([[table.tableName, count]] as const)
-          : []),
-      ]),
-    );
+    const { rowCounts, estimated } = await countRows(postgres, tables);
+    // Public tables can also be named without the schema.
+    const keys = (table: TableDefinition) =>
+      table.schemaName === 'public'
+        ? [table.tableId, table.tableName]
+        : [table.tableId];
     return {
       databaseName,
       tables,
-      rowCounts,
-    };
+      rowCounts: Object.fromEntries(
+        tables.flatMap((table) =>
+          keys(table).map((key) => [key, rowCounts.get(table) ?? 0]),
+        ),
+      ),
+      estimatedRowCounts: tables
+        .filter((table) => estimated.has(table))
+        .flatMap(keys),
+    } satisfies GetTablesApiResponse;
   });
 
   router.get('/api/tables/:table/suggestions/:column', {}, async (req) => {
@@ -206,7 +223,7 @@ export function createAdminRouter({
           joinStatements(
             definition.columnNames.map(
               (c) =>
-                sql`${sql.identifier('__source')}.${sql.identifier(c)}::text ILIKE ${`%${search}%`}`,
+                sql`${sql.identifier('__source')}.${sql.identifier(c)}::text ILIKE ${`%${escapeLike(search)}%`}`,
             ),
             ' OR ',
           ),
@@ -317,7 +334,7 @@ export function createAdminRouter({
           !definition.columnMetadata[column].isIdentity,
       );
 
-      const data: Record<string, any> = {
+      const data: UnknownTableRow = {
         ...req.body,
       };
       delete data[primaryKey];
@@ -335,20 +352,23 @@ export function createAdminRouter({
         throw BadRequest(`Invalid columns: ${invalidColumns.join(', ')}`);
       }
 
-      for (const updateAtColumn of updatedAtColumns) {
-        data[updateAtColumn] = sql.raw('NOW()');
-      }
-
-      if (Object.keys(data).length === 0) {
+      if (Object.keys(data).length === 0 && updatedAtColumns.length === 0) {
         throw BadRequest('No values to update');
       }
 
       return await postgres.transaction(async () => {
-        await postgres.get(sql`
+        const current = await postgres.get<UnknownTableRow>(sql`
           SELECT * FROM ${qualifiedTable(definition)}
           WHERE ${sql.identifier(primaryKey)} = ${req.params.pk}
           FOR UPDATE
         `);
+
+        // A value the user changed is kept, else it is set to the time now.
+        for (const column of updatedAtColumns) {
+          if (!(column in data) || isSameValue(data[column], current[column])) {
+            data[column] = sql.raw('NOW()');
+          }
+        }
 
         return postgres.get(sql`
           UPDATE ${qualifiedTable(definition)}
@@ -380,11 +400,7 @@ export function createAdminRouter({
     return 204;
   });
 
-  router.use(
-    staticMiddleware(
-      path.resolve('node_modules/@devmoods/postgres-admin/dist/client'),
-    ),
-  );
+  router.use(staticMiddleware(clientDir));
 
   // Every other GET gets the client. '/{*splat}' also matches '/'.
   router.get('/{*splat}', {}, async (req, res) => {
@@ -396,6 +412,7 @@ export function createAdminRouter({
         generateCsrfToken(req, res, { replaceInvalid: true }),
       )
       .replace(/{{ basename }}/g, escapeHtml(clientBasename))
+      .replace(/{{ base_href }}/g, escapeHtml(baseHref))
       .replace(/{{ title }}/g, title);
   });
 
