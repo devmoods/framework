@@ -249,39 +249,55 @@ test('refused operations are rejected one by one, and the rest are applied', asy
   expect((await engine.pull(space, 0)).changes).toHaveLength(1);
 });
 
-test('rows in another space are off limits', async () => {
+test('rows in another space are off limits, and look like missing rows', async () => {
   const engine = createTestEngine();
+  const mine = id();
   const task = id();
   await engine.apply(
-    id(),
+    mine,
     [insert('tasks', task, { title: 'Mine', done: false })],
     alice,
   );
 
+  // An update or delete does nothing, as for a row that never existed, so
+  // the answer doesn't tell that another space has the ID.
   const other = id();
-  const result = await engine.apply(
-    other,
-    [
-      insert('tasks', task, { title: 'Yours' }),
-      update('tasks', task, { title: 'Yours' }),
-      remove('tasks', task),
-    ],
-    alice,
-  );
-  expect(result.rejected.map((item) => item.reason)).toEqual([
-    'The row belongs to another space',
-    'The row belongs to another space',
-    'The row belongs to another space',
-  ]);
-
-  // Rows that never existed: nothing happens.
+  const ghost = id();
   expect(
     await engine.apply(
       other,
-      [update('tasks', id(), { title: 'Ghost' }), remove('tasks', id())],
+      [update('tasks', task, { title: 'Yours' }), remove('tasks', task)],
       alice,
     ),
-  ).toEqual({ revision: 0, rejected: [] });
+  ).toEqual(
+    await engine.apply(
+      other,
+      [update('tasks', ghost, { title: 'Ghost' }), remove('tasks', ghost)],
+      alice,
+    ),
+  );
+  expect(await engine.pull(other, 0)).toEqual({
+    changes: [],
+    cursor: 0,
+    epoch: 0,
+    hasMore: false,
+  });
+
+  // IDs are unique across spaces, so an insert is rejected, without naming
+  // the space.
+  const result = await engine.apply(
+    other,
+    [insert('tasks', task, { title: 'Yours' })],
+    alice,
+  );
+  expect(result.rejected.map((item) => item.reason)).toEqual([
+    'The ID is already in use',
+  ]);
+  expect(
+    await postgres.get(
+      sql`select space_id, title, deleted_at from tasks where id = ${task}`,
+    ),
+  ).toEqual({ space_id: mine, title: 'Mine', deleted_at: null });
 });
 
 test('children need their parent in the space, and are deleted with it', async () => {
@@ -798,7 +814,7 @@ test('beforeWrite can refuse a write and add columns to it', async () => {
   ]);
 });
 
-test('beforeWrite supports delete columns, custom timestamps, undefined/protected columns, and skips cross-space rows', async () => {
+test('beforeWrite supports delete columns, custom timestamps, undefined/protected columns, and treats rows in another space as missing', async () => {
   const customTime = new Date('2026-01-01T00:00:00.000Z');
   const hook = vi.fn(({ op: kind }: { op: string }) =>
     kind === 'delete'
@@ -844,21 +860,28 @@ test('beforeWrite supports delete columns, custom timestamps, undefined/protecte
     ),
   ).toEqual({ revision: 2, rejected: [] });
 
-  // Cross-space writes reject before invoking beforeWrite.
+  // To beforeWrite, a row in another space doesn't exist, and it isn't
+  // written.
   hook.mockClear();
-  const crossSpace = await engine.apply(
-    otherSpace,
-    [
-      update('projects', project, { name: 'Hacked' }),
-      remove('projects', project),
-    ],
-    alice,
-  );
-  expect(crossSpace.rejected.map((item) => item.reason)).toEqual([
-    'The row belongs to another space',
-    'The row belongs to another space',
+  expect(
+    await engine.apply(
+      otherSpace,
+      [
+        update('projects', project, { name: 'Hacked' }),
+        remove('projects', project),
+      ],
+      alice,
+    ),
+  ).toEqual({ revision: 0, rejected: [] });
+  expect(hook.mock.calls.map(([args]) => args)).toMatchObject([
+    { spaceId: otherSpace, op: 'update', id: project, exists: false },
+    { spaceId: otherSpace, op: 'delete', id: project, exists: false },
   ]);
-  expect(hook).not.toHaveBeenCalled();
+  expect(
+    await postgres.get(
+      sql`select name, created_by from projects where id = ${project}`,
+    ),
+  ).toEqual({ name: 'B', created_by: 'hook' });
 
   // Delete applies columns returned by beforeWrite without duplicating timestamps.
   expect(
