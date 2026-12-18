@@ -575,6 +575,19 @@ importers:
 
   packages/@devmoods/postgres-admin:
     dependencies:
+      arktype:
+        specifier: ^3.0.10
+        version: 3.0.10
+      pg-structure:
+        specifier: ^7.15.3
+        version: 7.15.3
+    devDependencies:
+      '@devmoods/config':
+        specifier: workspace:*
+        version: link:../config
+      '@devmoods/express-extras':
+        specifier: workspace:*
+        version: link:../express-extras
       '@devmoods/fetch':
         specifier: ^4.3.2
         version: 4.3.2
@@ -590,40 +603,6 @@ importers:
       '@tanstack/react-query':
         specifier: ^5.108.7
         version: 5.108.7(@types/react@19.3.4)(react@19.3.1)
-      arktype:
-        specifier: ^3.0.10
-        version: 3.0.10
-      date-fns:
-        specifier: ^4.4.0
-        version: 4.4.0
-      pg-structure:
-        specifier: ^7.15.3
-        version: 7.15.3
-      react:
-        specifier: ^19.3.1
-        version: 19.3.1
-      react-dom:
-        specifier: ^19.3.1
-        version: 19.3.1(react@19.3.1)
-      react-fast-compare:
-        specifier: ^3.2.4
-        version: 3.2.4
-      react-icons:
-        specifier: ^5.7.0
-        version: 5.7.0(react@19.3.1)
-      react-router:
-        specifier: ^8.5.5
-        version: 8.5.5(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      zustand:
-        specifier: ^5.1.0
-        version: 5.1.0(@types/react@19.3.4)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))
-    devDependencies:
-      '@devmoods/config':
-        specifier: workspace:*
-        version: link:../config
-      '@devmoods/express-extras':
-        specifier: workspace:*
-        version: link:../express-extras
       '@types/react':
         specifier: ^19.3.4
         version: 19.3.4
@@ -639,6 +618,24 @@ importers:
       babel-plugin-react-compiler:
         specifier: ^1.0.0
         version: 1.0.0
+      date-fns:
+        specifier: ^4.4.0
+        version: 4.4.0
+      react:
+        specifier: ^19.3.1
+        version: 19.3.1
+      react-dom:
+        specifier: ^19.3.1
+        version: 19.3.1(react@19.3.1)
+      react-fast-compare:
+        specifier: ^3.2.4
+        version: 3.2.4
+      react-icons:
+        specifier: ^5.7.0
+        version: 5.7.0(react@19.3.1)
+      react-router:
+        specifier: ^8.5.5
+        version: 8.5.5(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       sass:
         specifier: ^1.108.2
         version: 1.108.2
@@ -648,6 +645,9 @@ importers:
       vite:
         specifier: ^8.4.4
         version: 8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.108.2)(tsx@4.23.16)
+      zustand:
+        specifier: ^5.1.0
+        version: 5.1.0(@types/react@19.3.4)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))
 
   packages/@devmoods/sentry:
     dependencies:

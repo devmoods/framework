@@ -9,6 +9,7 @@ import {
 } from '@devmoods/ui';
 import { Link } from 'react-router';
 
+import { formatRowCount } from './labels.js';
 import { useDatabase } from './queries.js';
 import { useTableConfig } from './state.js';
 
@@ -58,7 +59,10 @@ export function OverviewPage() {
                   description={displayName !== tableId ? tableId : undefined}
                   end={
                     <Text muted className="tabular-nums">
-                      {rowCount === 1 ? '1 row' : `${rowCount} rows`}
+                      {formatRowCount(
+                        rowCount,
+                        database.estimatedRowCounts.has(tableId),
+                      )}
                     </Text>
                   }
                 />

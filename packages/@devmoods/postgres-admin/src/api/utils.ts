@@ -1,3 +1,7 @@
+import { sql } from '@devmoods/express-extras';
+
+import { type TableDefinition } from '../types.js';
+
 export function stripIdentifier(tableName: string | undefined) {
   return (tableName ?? '').replace(/[^\w+]/g, '');
 }
@@ -36,4 +40,13 @@ export function counter() {
       return values[key];
     },
   };
+}
+
+export function qualifiedTable(table: TableDefinition) {
+  return sql`${sql.identifier(table.schemaName)}.${sql.identifier(table.tableName)}`;
+}
+
+/** Escapes % and _ so they match only themselves in LIKE and ILIKE. */
+export function escapeLike(value: string) {
+  return value.replace(/[\\%_]/g, '\\$&');
 }
