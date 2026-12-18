@@ -240,9 +240,11 @@ export function createFaktoryWorker<GlobalContext>({
           middlewareRegistered = true;
         }
         await faktory.work({ queues, ...workerOptions });
-      } catch (error: any) {
-        logger.error(error);
-        process.exit(1);
+      } catch (error) {
+        // Rejects, so the app stops the resources that started. A failed
+        // work() closes its own client, and start() can be called again.
+        removeSignalListeners();
+        throw error;
       }
     },
     async stop() {
