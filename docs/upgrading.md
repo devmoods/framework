@@ -8,6 +8,18 @@ first. For `@devmoods/postgres`, see
 
 Not released yet.
 
+### Auth failures are logged at `warn`
+
+`auth.middleware()` and `auth.protect()` log a `401` or `403` (an expired
+session, no user, permission denied) at `warn` on the `auth` logger, not at
+`error`, so they no longer go to Sentry. Other errors there are still logged
+at `error`. Change alerts that count on the old `error` lines.
+
+A `getUserById` that throws still gives `401`. It is logged at `error` too,
+unless it throws a `DoesNotExistError` (a user that is gone). If your
+`getUserById` throws another error for a missing user, throw
+`DoesNotExistError` from `@devmoods/postgres` instead.
+
 ### Google login uses a cookie and PKCE
 
 `GoogleAuthProvider` now binds the login to the browser that started it with
