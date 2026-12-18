@@ -204,9 +204,10 @@ Where the trace has more steps than the model:
   when `leaseEnds <= claimedAt` (`leaseOver` in `jobs-traces.ts`). Redis
   gets both times from the code, so they are exact. Postgres uses `now()`
   on the server: the code takes `Date.now()` before the statement and after
-  it, so it needs the same clock as the server, like in CI. Postgres in
-  Docker Desktop runs in a VM whose clock can drift, and then the check
-  can fail on code that is right.
+  it. Both times in a check come from Node, and the lease from Postgres, so
+  a fixed offset between the clocks does not matter. Only a clock that
+  drifts during one lease does, like Postgres in a Docker Desktop VM can:
+  then the check can fail on code that is right.
 - `stop()` and `start()` again. The model has a worker that runs or dies;
   the trace has a worker that stopped, whose runs go on.
 - A wakeup can reach a worker before the statement or the PUBLISH that sent

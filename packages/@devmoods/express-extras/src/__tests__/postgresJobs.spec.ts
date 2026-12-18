@@ -506,6 +506,8 @@ test('another Postgres worker takes a job when its lease ends, not before', asyn
         : query(text, values),
     );
   await task.delay();
+  // The lease starts after this, so it ends 300 ms after it at the earliest
+  const before = Date.now();
   await startWorker(backend, { queues: [queue], jobs: [task] });
   await vi.waitFor(() => expect(started).toHaveLength(1));
   await startWorker(backend, { queues: [queue], jobs: [task] });
@@ -513,8 +515,7 @@ test('another Postgres worker takes a job when its lease ends, not before', asyn
   // The lease is 300 ms, so give it time under load
   await vi.waitFor(() => expect(started).toHaveLength(2), { timeout: 5000 });
   stalled.mockRestore();
-  // The lease started before the first run, a few ms at most
-  expect(started[1] - started[0]).toBeGreaterThanOrEqual(250);
+  expect(started[1] - before).toBeGreaterThanOrEqual(300);
   release.resolve();
 });
 
