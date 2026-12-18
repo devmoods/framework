@@ -383,6 +383,9 @@ export function createSyncClient<E extends Entities<E>>({
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
   const connections = new Map<string, { count: number; close: () => void }>();
   const importing = new Set<string>();
+  /** Set by `close`: nothing more is sent or pulled. */
+  let closed = false;
+  let closing: Promise<void> | undefined;
 
   function notify(spaceId: string) {
     listeners.get(spaceId)?.forEach((listener) => listener());
@@ -406,7 +409,7 @@ export function createSyncClient<E extends Entities<E>>({
     listeners.has(spaceId);
 
   // Another tab wrote a space, or any space (no ID).
-  store.subscribe?.((spaceId) => {
+  const unsubscribeStore = store.subscribe?.((spaceId) => {
     const spaceIds =
       spaceId === undefined
         ? new Set([
@@ -431,23 +434,25 @@ export function createSyncClient<E extends Entities<E>>({
     }
   });
 
-  if (typeof window !== 'undefined') {
-    // Connected spaces sync by themselves. This is for edits made offline to
-    // spaces that aren't open any more, and to refresh status for subscribed
-    // spaces that aren't connected.
-    window.addEventListener('online', () => {
-      for (const spaceId of listeners.keys()) {
-        if (!connections.has(spaceId)) {
-          notify(spaceId);
-        }
-      }
-      sendPending();
-    });
-    window.addEventListener('offline', () => {
-      for (const spaceId of listeners.keys()) {
+  // Connected spaces sync by themselves. This is for edits made offline to
+  // spaces that aren't open any more, and to refresh status for subscribed
+  // spaces that aren't connected.
+  const onOnline = () => {
+    for (const spaceId of listeners.keys()) {
+      if (!connections.has(spaceId)) {
         notify(spaceId);
       }
-    });
+    }
+    sendPending();
+  };
+  const onOffline = () => {
+    for (const spaceId of listeners.keys()) {
+      notify(spaceId);
+    }
+  };
+  if (typeof window !== 'undefined') {
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
   }
 
   function parse(stored: unknown): LocalState {
@@ -1034,6 +1039,9 @@ export function createSyncClient<E extends Entities<E>>({
    * and show in the status until a later sync succeeds.
    */
   function sync(spaceId: string): Promise<void> {
+    if (closed) {
+      return Promise.resolve();
+    }
     const active = running.get(spaceId);
     if (active) {
       active.again = true;
@@ -1144,6 +1152,9 @@ export function createSyncClient<E extends Entities<E>>({
    * is connected. Call it to send what is left, e.g. at startup.
    */
   async function syncPending(): Promise<void> {
+    if (closed) {
+      return;
+    }
     await then(storedSpaces(), (spaceIds) =>
       all(
         spaceIds.map((spaceId) =>
@@ -1164,6 +1175,9 @@ export function createSyncClient<E extends Entities<E>>({
   }
 
   function schedule(spaceId: string, delay = scheduleDelay) {
+    if (closed) {
+      return;
+    }
     clearTimeout(timers.get(spaceId));
     timers.set(
       spaceId,
@@ -1342,6 +1356,9 @@ export function createSyncClient<E extends Entities<E>>({
    * and every 30 seconds. Connections to the same space are shared.
    */
   function connect(spaceId: string): () => void {
+    if (closed) {
+      return () => {};
+    }
     let connection = connections.get(spaceId);
     if (!connection) {
       connection = { count: 0, close: start(spaceId) };
@@ -1475,6 +1492,41 @@ export function createSyncClient<E extends Entities<E>>({
     return Promise.resolve(done);
   }
 
+  /**
+   * Stops syncing: closes the connections, stops running and scheduled
+   * syncs, and lets go of the window, the store and other tabs. Reads and
+   * edits still work on this device. Unsent edits are kept, for the next
+   * client to send. Resolves once the store is closed.
+   */
+  function close(): Promise<void> {
+    closing ??= stop();
+    return closing;
+  }
+
+  async function stop() {
+    closed = true;
+    for (const connection of connections.values()) {
+      connection.close();
+    }
+    connections.clear();
+    for (const timer of timers.values()) {
+      clearTimeout(timer);
+    }
+    timers.clear();
+    for (const run of running.values()) {
+      stopRun(run);
+    }
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    }
+    // Older stores return nothing, or whatever their own subscribe returns.
+    if (typeof unsubscribeStore === 'function') {
+      unsubscribeStore();
+    }
+    await store.close?.();
+  }
+
   return {
     rows,
     get,
@@ -1509,6 +1561,7 @@ export function createSyncClient<E extends Entities<E>>({
     sync,
     syncPending,
     clear,
+    close,
   };
 }
 

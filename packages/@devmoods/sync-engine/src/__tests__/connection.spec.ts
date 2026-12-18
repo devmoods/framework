@@ -21,13 +21,23 @@ afterEach(() => {
 /** A client whose server is a stub that counts pulls. */
 function setup({ events = false } = {}) {
   const browser = stubBrowser({ locks: false });
-  const server = { cursor: 5, pulls: 0, fail: false, failStatus: 503 };
+  const server = {
+    cursor: 5,
+    pulls: 0,
+    requests: 0,
+    fail: false,
+    failStatus: 503,
+    /** Holds the answers until it resolves. */
+    wait: undefined as Promise<void> | undefined,
+  };
   const client = createSyncClient<TestEntities>({
     name: 'connection',
     url: '/sync',
     events,
     onError: () => {},
     fetch: async (_input, init) => {
+      server.requests += 1;
+      await server.wait;
       if (server.fail) {
         return new Response(null, { status: server.failStatus });
       }
@@ -98,6 +108,54 @@ test('a connected space syncs now, on focus, when back online and every 30 secon
   await settle();
   expect(server.pulls).toBe(4);
   expect(sources()).toEqual([]);
+});
+
+test('close stops syncing and lets go of the window', async () => {
+  const { browser, server, client } = setup({ events: true });
+  const removed = vi.spyOn(browser.window, 'removeEventListener');
+  const disconnect = client.connect('home');
+  await settle();
+  expect(server.requests).toBe(1);
+  // A sync that is scheduled, and one that is running.
+  await client.insert('cabin', 'projects', { name: 'Cabin' });
+  let release!: () => void;
+  server.wait = new Promise((resolve) => {
+    release = resolve;
+  });
+  const running = client.sync('boat');
+  await settle();
+  expect(server.requests).toBe(2);
+
+  await client.close();
+  expect(sources()).toHaveLength(1);
+  expect(sources()[0].readyState).toBe(FakeEventSource.CLOSED);
+  expect(removed.mock.calls.map(([type]) => type).sort()).toEqual([
+    'focus',
+    'offline',
+    'online',
+    'online',
+    // From the store.
+    'storage',
+  ]);
+  release();
+  await running;
+  expect(client.status('boat').status).not.toBe('syncing');
+
+  // Nothing syncs any more, and nothing new starts.
+  browser.window.dispatchEvent(new Event('focus'));
+  browser.setOnline(false);
+  browser.setOnline(true);
+  client.connect('home')();
+  disconnect();
+  await client.sync('home');
+  await client.syncPending();
+  await client.insert('cabin', 'projects', { name: 'Shed' });
+  await vi.advanceTimersByTimeAsync(60_000);
+  await settle();
+  expect(server.requests).toBe(2);
+  expect(sources()).toHaveLength(1);
+  // The edits are kept for the next client.
+  expect(client.status('cabin')).toMatchObject({ pending: 2 });
 });
 
 test('edits sync after a short pause', async () => {
@@ -463,4 +521,22 @@ test('connect works without window or EventSource', async () => {
   expect(server.pulls).toBe(1);
   expect(sources()).toEqual([]);
   disconnect();
+});
+
+test('a client outside a browser can be closed', async () => {
+  vi.stubGlobal('window', undefined);
+  const client = createSyncClient<TestEntities>({ name: 'node', url: '/sync' });
+  await expect(client.close()).resolves.toBeUndefined();
+});
+
+test('a store whose subscribe returns something else than a function', async () => {
+  stubBrowser();
+  // Allowed, as subscribe returned void before.
+  const subscribe: (listener: () => void) => void = () => 1;
+  const client = createSyncClient<TestEntities>({
+    name: 'old',
+    url: '/sync',
+    store: { get() {}, set() {}, delete() {}, keys: () => [], subscribe },
+  });
+  await expect(client.close()).resolves.toBeUndefined();
 });

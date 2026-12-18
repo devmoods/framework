@@ -154,6 +154,63 @@ test('with IndexedDB, clear removes one space or all', async () => {
   expect(await store.keys()).toEqual([]);
 });
 
+test('with IndexedDB, a closed client lets go of the database and other tabs', async () => {
+  stubBrowser();
+  const factory = stubIndexedDB();
+  const open = vi.spyOn(factory, 'open');
+  const close = vi.spyOn(BroadcastChannel.prototype, 'close');
+  const first = tab();
+  const second = tab();
+  const space = id();
+  await loaded(first, space);
+
+  // At once twice: both wait for the store.
+  const closing = first.close();
+  expect(first.close()).toBe(closing);
+  await closing;
+  expect(close).toHaveBeenCalledTimes(1);
+  const db: IDBDatabase = await open.mock.results[0].value.result;
+  expect(() => db.transaction('spaces')).toThrow(
+    expect.objectContaining({ name: 'InvalidStateError' }),
+  );
+  // Closing again does nothing.
+  await first.close();
+  expect(close).toHaveBeenCalledTimes(1);
+
+  await second.insert(space, 'projects', { name: 'Home' });
+  await new Promise((resolve) => setImmediate(resolve));
+  expect(first.rows(space, 'projects')).toEqual([]);
+
+  // Edits still work on this device, and wait for the next client.
+  await first.insert(space, 'projects', { name: 'Cabin' });
+  await vi.runAllTimersAsync();
+  expect(first.requests).toEqual([]);
+  const next = tab();
+  await next.load(space);
+  expect(next.status(space)).toMatchObject({ pending: 2 });
+});
+
+test('indexedDBStore can be closed before it is opened, or when opening failed', async () => {
+  stubBrowser();
+  const factory = stubIndexedDB();
+  const store = indexedDBStore('unopened');
+  await store.close!();
+
+  vi.spyOn(factory, 'open').mockImplementationOnce(() => {
+    const request = {} as IDBOpenDBRequest;
+    queueMicrotask(() =>
+      Object.assign(request, { error: new Error('Blocked') }).onerror!(
+        new Event('error'),
+      ),
+    );
+    return request;
+  });
+  const failed = store.keys();
+  await store.close!();
+  await expect(failed).rejects.toThrow('Blocked');
+  expect(await store.keys()).toEqual([]);
+});
+
 test('without BroadcastChannel, other tabs are not told', async () => {
   stubBrowser();
   stubIndexedDB();
@@ -446,6 +503,24 @@ test('localStorageStore ignores storage events from other storage areas', async 
     }),
   );
   expect(listener).toHaveBeenCalledTimes(1);
+});
+
+test('a closed client no longer hears of writes in other tabs', async () => {
+  const browser = stubBrowser();
+  const alice = createTestClient({ name: 'alice', url: server.url });
+  const space = id();
+  const listener = vi.fn();
+  alice.subscribe(space, listener);
+  alice.rows(space, 'projects');
+
+  await alice.close();
+  browser.storageEvent(`alice:sync:${space}`);
+  browser.storageEvent(null);
+  expect(listener).not.toHaveBeenCalled();
+});
+
+test('localStorageStore has nothing to subscribe to outside a browser', () => {
+  expect(localStorageStore('server').subscribe!(() => {})).toBeUndefined();
 });
 
 test('indexedDBStore recovers from InvalidStateError and handles null abort errors', async () => {

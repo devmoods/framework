@@ -149,7 +149,8 @@ Options:
   `type('string.uuid')` if the column is a `uuid`.
 - `entities.*.parent`: `{ entity: 'projects', field: 'projectId' }`. Deleting a
   project deletes its rows here, and writes to a row of a deleted project are
-  dropped. Writes that point at a project in another space are rejected.
+  dropped. Writes that point at a project in another space are rejected. The
+  parent may be the entity itself, for a tree like folders in folders.
 - `entities.*.readonly`: columns clients can read but not write, e.g.
   `{ createdBy: type('string | null') }` for a `created_by` column. The
   validators only give the types. They are optional in the row type, since a
@@ -331,7 +332,10 @@ const store: SyncStore = {
   delete: (spaceId) => db.remove(spaceId),
   keys: () => db.list(),
   // Optional: tell the client when another tab or process wrote a space.
+  // Return a function that stops it.
   subscribe: (listener) => db.onChange((spaceId) => listener(spaceId)),
+  // Optional: called by `sync.close()`.
+  close: () => db.close(),
 };
 ```
 
@@ -397,6 +401,12 @@ writing to a space this tab hasn't read yet.
 Edits to a space that isn't open are sent too: when the device comes online,
 when any space is connected, and again every 30 seconds after a network or
 server error. `sync.syncPending()` does it on demand.
+
+`await sync.close()` stops the client, e.g. in tests or when an app makes a
+new one: it closes the connections, stops syncs that are running or
+scheduled, removes its `window` listeners and closes the store. Reads and
+edits still work, but nothing is sent. Unsent edits are kept for the next
+client.
 
 If the server can't take a push (400 or 413), the client sends it in smaller
 parts. An operation that is too large on its own (413) is dropped and

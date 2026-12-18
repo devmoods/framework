@@ -17,8 +17,15 @@ export interface SyncStore {
   /**
    * Calls `listener` when a space is changed somewhere else, e.g. in another
    * tab: with its ID, or without one when any space may have changed.
+   * Return a function that stops it: the client calls it when it is closed.
    */
-  subscribe?(listener: (spaceId?: string) => void): void;
+  subscribe?(listener: (spaceId?: string) => void): void | (() => void);
+  /**
+   * Lets go of what the store keeps open, e.g. a database connection. The
+   * client calls it when it is closed. A store that is used after opens it
+   * again.
+   */
+  close?(): void | Promise<void>;
 }
 
 /**
@@ -54,22 +61,22 @@ export function localStorageStore(name: string): SyncStore {
       return spaceIds;
     },
     subscribe(listener) {
-      // Another tab wrote, or cleared all of local storage (key is null).
-      if (typeof window !== 'undefined') {
-        window.addEventListener(
-          'storage',
-          ({ key, storageArea }: StorageEvent) => {
-            if (storageArea && storageArea !== localStorage) {
-              return;
-            }
-            if (key === null) {
-              listener();
-            } else if (key.startsWith(prefix)) {
-              listener(key.slice(prefix.length));
-            }
-          },
-        );
+      if (typeof window === 'undefined') {
+        return undefined;
       }
+      // Another tab wrote, or cleared all of local storage (key is null).
+      const onStorage = ({ key, storageArea }: StorageEvent) => {
+        if (storageArea && storageArea !== localStorage) {
+          return;
+        }
+        if (key === null) {
+          listener();
+        } else if (key.startsWith(prefix)) {
+          listener(key.slice(prefix.length));
+        }
+      };
+      window.addEventListener('storage', onStorage);
+      return () => window.removeEventListener('storage', onStorage);
     },
   };
 }
@@ -160,7 +167,18 @@ export function indexedDBStore(name: string): SyncStore {
     keys: () =>
       run('readonly', (store) => store.getAllKeys()) as Promise<string[]>,
     subscribe(listener) {
-      broadcast()?.addEventListener('message', (event) => listener(event.data));
+      const current = broadcast();
+      const onMessage = (event: MessageEvent) => listener(event.data);
+      current?.addEventListener('message', onMessage);
+      return () => current?.removeEventListener('message', onMessage);
+    },
+    async close() {
+      channel?.close();
+      channel = undefined;
+      const db = opened;
+      opened = undefined;
+      // Transactions that are going on still finish.
+      (await db?.catch(() => undefined))?.close();
     },
   };
 }
