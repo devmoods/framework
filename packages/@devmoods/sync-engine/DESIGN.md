@@ -51,6 +51,9 @@ it doesn't do.
 - **Relations are a single declarative `parent`.** Deleting a parent deletes
   its children (recursively, logged so clients get the deletes), and writes to
   a child of a deleted parent are dropped. The config is checked at startup.
+  Cycles are allowed, so an entity can be its own parent (a tree): the
+  cascade only takes rows that aren't deleted yet, so it ends also when the
+  rows loop.
 - **A failed notification doesn't fail the write.** Clients still pick it up
   on their next sync.
 - **Live updates use server-sent events, with fallbacks.** Clients also sync
