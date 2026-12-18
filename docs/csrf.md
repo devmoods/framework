@@ -59,8 +59,15 @@ const apiFetch = createFetch({ fetch: csrfFetch, getRootUrl: () => '/api/v1' });
 
 It fetches the token before the first change and keeps it. When the token
 can not be fetched (offline, for example), the change throws, and the next
-one tries again. When a change gets a `403`, it gets a new token and sends
-the change once more: the cookie of the token can be gone.
+one tries again. A failed request for the token throws `HttpError` from the
+`@devmoods/fetch` that express-extras uses. If your app has another major
+version of `@devmoods/fetch`, `instanceof HttpError` in the app is false for
+it.
+
+A `403` from the check of the token has `code: 'csrf_token'` in the problem.
+Then it gets a new token and sends the change once more: the cookie of the
+token can be gone. Other `403`s, like a `Forbidden()` from the app, are not
+sent again.
 
 Or give the token, like from the `<meta>` tag that SSR put in the page. Then
 a `403` is not tried again:

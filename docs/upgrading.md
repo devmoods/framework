@@ -8,6 +8,13 @@ first. For `@devmoods/postgres`, see
 
 Not released yet.
 
+### CSRF token errors have a `code`
+
+The `403` that `csrf()` answers for a missing or bad token now has
+`code: 'csrf_token'` in the problem, so `createCsrfFetch()` knows that a new
+token can help. A test that matches the whole body needs it. The
+cross-origin `403` of `fetch-metadata` has no `code`.
+
 ### Less to copy into your app
 
 Nothing breaks, but you can delete some code that the examples had to copy:

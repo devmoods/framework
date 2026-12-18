@@ -5,7 +5,8 @@ import * as tough from 'tough-cookie';
 import { createAppFetch } from '../appFetch.js';
 import { createCsrfFetch, getProblemMessage } from '../client.js';
 import { generateCsrfToken } from '../csrf.js';
-import { errorHandler } from '../errors.js';
+import { errorHandler, Forbidden } from '../errors.js';
+import { type RequestHandler } from '../http/types.js';
 import { after, before } from '../middleware.js';
 import { createRouter } from '../router.js';
 
@@ -50,7 +51,11 @@ function fakeFetch({
       token,
       body: await request.text(),
     });
-    return new Response(null, { status: status(token) });
+    const code = status(token);
+    // Like csrf(): a 403 for the token says so
+    return code === 403
+      ? Response.json({ code: 'csrf_token' }, { status: 403 })
+      : new Response(null, { status: code });
   });
   const tokenRequests = () =>
     fetch.mock.calls.filter(([input]) => input === TOKEN_URL).length;
@@ -131,6 +136,28 @@ describe('createCsrfFetch({ url })', () => {
     expect(response.status).toBe(403);
     expect(server.sent).toHaveLength(2);
     expect(server.tokenRequests()).toBe(2);
+  });
+
+  test.each([
+    [
+      'a problem from the app',
+      Response.json({ detail: 'Not yours' }, { status: 403 }),
+    ],
+    ['a body that is not JSON', new Response('Forbidden', { status: 403 })],
+    ['no body', new Response(null, { status: 403 })],
+  ])('gives a 403 with %s, and does not try again', async (_, forbidden) => {
+    const server = fakeFetch();
+    server.fetch.mockImplementation(async (input) =>
+      input === TOKEN_URL ? Response.json({ token: 't1' }) : forbidden,
+    );
+    const csrfFetch = createCsrfFetch({ url: TOKEN_URL, fetch: server.fetch });
+
+    const response = await csrfFetch('http://localhost/a', { method: 'POST' });
+
+    expect(response).toBe(forbidden);
+    // Its body can still be read
+    await expect(response.text()).resolves.toBeDefined();
+    expect(server.fetch).toHaveBeenCalledTimes(2);
   });
 
   test('changes that get 403 at once get one new token', async () => {
@@ -255,6 +282,10 @@ test('createCsrfFetch() works with csrf() and generateCsrfToken()', async () => 
   app.post('/change', (req, res) => {
     res.json({ changed: true });
   });
+  const forbidden = vi.fn<RequestHandler>(() => {
+    throw Forbidden('Not yours');
+  });
+  app.post('/forbidden', forbidden);
   app.use(after());
   app.use(errorHandler());
 
@@ -286,6 +317,16 @@ test('createCsrfFetch() works with csrf() and generateCsrfToken()', async () => 
     method: 'POST',
   });
   expect(second.status).toBe(200);
+  expect(
+    browserFetch.mock.calls.filter(([input]) => input === TOKEN_URL),
+  ).toHaveLength(2);
+  // A 403 from the app is not sent again
+  const third = await csrfFetch('http://localhost/forbidden', {
+    method: 'POST',
+  });
+  expect(third.status).toBe(403);
+  expect(getProblemMessage(await third.json())).toBe('Not yours');
+  expect(forbidden).toHaveBeenCalledTimes(1);
   expect(
     browserFetch.mock.calls.filter(([input]) => input === TOKEN_URL),
   ).toHaveLength(2);
@@ -321,6 +362,16 @@ describe('getProblemMessage', () => {
     ['nothing for an empty detail', { detail: '' }, undefined],
     ['nothing for a detail that is not a string', { detail: 1 }, undefined],
     ['nothing for a reason that is a number', { reason: 1 }, undefined],
+    [
+      'the detail, not a string in a custom payload',
+      { reason: { code: 'X' }, detail: 'Invalid Params' },
+      'Invalid Params',
+    ],
+    [
+      'a message in an array of other things',
+      { reason: { body: { name: [1, null, 'Too short'] } } },
+      'Too short',
+    ],
     ['nothing for an empty object', {}, undefined],
     ['nothing for null', null, undefined],
     ['nothing for undefined', undefined, undefined],

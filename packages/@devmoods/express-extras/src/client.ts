@@ -14,8 +14,10 @@ export type CsrfFetchOptions = (
        * A URL that answers `{ token: string }`, like a route that calls
        * `generateCsrfToken()`. The token is fetched before the first
        * change and kept. A failed request for it throws `HttpError` from
-       * `@devmoods/fetch`, and the next change tries again. When a change gets a 403 (the cookie of the token
-       * can be gone), a new token is fetched and the change sent once more.
+       * the `@devmoods/fetch` of express-extras, and the next change tries
+       * again. When `csrf()` answers a change with a 403 for the token (the
+       * cookie of the token can be gone), a new token is fetched and the
+       * change sent once more. Other 403s are given as they are.
        */
       url: string;
       token?: never;
@@ -33,6 +35,22 @@ export type CsrfFetchOptions = (
   /** The `fetch` to send with. Default: the global `fetch`. */
   fetch?: typeof globalThis.fetch;
 };
+
+/**
+ * A 403 from `csrf()` for a missing or bad token: its problem has
+ * `code: 'csrf_token'`. Other 403s come from the app, and a new token does
+ * not help.
+ */
+async function isTokenError(response: Response) {
+  if (response.status !== 403) {
+    return false;
+  }
+  const problem: unknown = await response
+    .clone()
+    .json()
+    .catch(() => undefined);
+  return (problem as { code?: unknown } | null)?.code === 'csrf_token';
+}
 
 /**
  * A `fetch` that adds the `X-CSRF-Token` header to changes (all methods but
@@ -91,7 +109,7 @@ export function createCsrfFetch(
       return send(request);
     }
     const { response, used } = await sendWithToken(request);
-    if (response.status !== 403 || options.url === undefined) {
+    if (options.url === undefined || !(await isTokenError(response))) {
       return response;
     }
     // Only forget the token the change was sent with: another change can
@@ -116,9 +134,12 @@ export interface Problem {
   reason?: unknown;
 }
 
+/** The first message in the validation errors: strings in arrays. */
 function firstMessage(value: unknown): string | undefined {
-  if (typeof value === 'string') {
-    return value || undefined;
+  if (Array.isArray(value)) {
+    return value.find(
+      (item): item is string => typeof item === 'string' && item !== '',
+    );
   }
   if (typeof value === 'object' && value !== null) {
     for (const item of Object.values(value)) {
@@ -147,7 +168,9 @@ export function getProblemMessage(problem: unknown): string | undefined {
   }
   const { reason, detail } = problem as Problem;
   return (
+    (typeof reason === 'string' && reason) ||
     firstMessage(reason) ||
-    (typeof detail === 'string' && detail ? detail : undefined)
+    (typeof detail === 'string' && detail) ||
+    undefined
   );
 }
