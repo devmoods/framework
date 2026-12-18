@@ -144,7 +144,9 @@ export function enhanceResponse(rawRes: ServerResponse): Response {
   };
 
   res.json = function json(body: unknown) {
-    const payload = JSON.stringify(body);
+    // JSON.stringify() gives undefined for undefined, a function or a
+    // symbol. Send an empty body then, like Express.
+    const payload = JSON.stringify(body) ?? '';
     if (!this.getHeader('content-type')) {
       this.setHeader('Content-Type', 'application/json; charset=utf-8');
     }
