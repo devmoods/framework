@@ -214,7 +214,16 @@ module redis_jobs {
     s.retryScans.keys().contains(call),
     val found = s.retryScans.get(call)
     val s0 = { ...s, retryScans: s.retryScans.keys().exclude(Set(call)).mapBy(c => s.retryScans.get(c)) }
-    val r = found.fold({ st: s0, moved: 0 }, (acc, raw) => {
+    val r = retryScript(s0, found)
+    s' = if (r.moved > 0) { ...r.st, publishes: r.st.publishes + 1 } else r.st,
+  }
+
+  /**
+   * The `retryScript`, of the payloads in `found`. `moved`: how many it
+   * moved.
+   */
+  pure def retryScript(s0: State, found: Set[int]): { st: State, moved: int } =
+    found.fold({ st: s0, moved: 0 }, (acc, raw) => {
       val t = acc.st
       if (t.failed.contains(raw) and (not(isKeyed(t, raw)) or not(t.keyHeld))) {
         val retried = rawOf(jobOf(raw), genOf(raw) + 1, 0)
@@ -228,8 +237,6 @@ module redis_jobs {
       }
       else acc
     })
-    s' = if (r.moved > 0) { ...r.st, publishes: r.st.publishes + 1 } else r.st,
-  }
 
   /** `deleteFailedJobs()`: ZREMRANGEBYSCORE on the failed set. */
   action deleteFailed: bool = all {

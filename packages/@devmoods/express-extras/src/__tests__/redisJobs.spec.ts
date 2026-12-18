@@ -1,14 +1,21 @@
 import { randomUUID } from 'node:crypto';
+import * as diagnosticsChannel from 'node:diagnostics_channel';
 import { type AddressInfo, createServer, type Socket } from 'node:net';
 
 import { config } from '@devmoods/config';
 import { metrics } from '@devmoods/observability';
 import { TimeoutError, TimeoutReadError } from 'redis';
 
+import { jobsOutOfModel } from './jobsOutOfModel.js';
+
 import { useJobId } from '../context.js';
 import { createJobWorker, createJobs } from '../jobs.js';
 import { getLogger } from '../logger.js';
-import { RedisJobBackend } from '../redis-jobs.js';
+import {
+  RedisJobBackend,
+  type RedisJobsTraceEvent,
+  redisJobsTraceChannel,
+} from '../redis-jobs.js';
 import { createRedis } from '../redis.js';
 
 const redis = createRedis();
@@ -108,6 +115,7 @@ test('Redis worker retries failures and recovers an expired reservation', async 
   const jid = await flaky.delay();
   const readyKey = `${prefix}retry:ready`;
   const processingKey = `${prefix}retry:processing`;
+  jobsOutOfModel(backend, 'a job moved by hand');
   const [payload] = await redis.zRange(readyKey, 0, -1);
   await redis.zRem(readyKey, payload);
   await redis.zAdd(processingKey, { score: Date.now() - 1, value: payload });
@@ -596,6 +604,7 @@ test.each([
 test('a bug in the Redis worker is logged, and does not stop the process', async () => {
   const queue = `worker-bug-${randomUUID()}`;
   const logger = getLogger('redis-jobs');
+  jobsOutOfModel(backend, 'a bug in the worker');
   const logError = vi.spyOn(logger, 'error');
   // A bug where the worker handles a failed run
   logError.mockImplementationOnce(() => {
@@ -684,6 +693,7 @@ test('Redis jobs record metrics for adds, runs and lag', async () => {
     ['jobs_enqueued_total', 1, { job: 'broken', queue }],
   ]);
   // Added by a version without runAt, so its lag is not known.
+  jobsOutOfModel(backend, 'a job added by hand');
   await redis.zAdd(`${prefix}${queue}:ready`, {
     score: 0,
     value: JSON.stringify({ jid: 'old', jobName: 'old', queue, attempt: 0 }),
@@ -789,6 +799,7 @@ test('Redis backend claims scheduled jobs with null priority without losing them
     priority: null,
     attempt: 0,
   });
+  jobsOutOfModel(backend, 'a job added by hand');
   await redis.zAdd(`${prefix}${queue}:scheduled`, {
     score: Date.now() - 10,
     value: payload,
@@ -1078,6 +1089,7 @@ describe('an idle Redis worker', () => {
         queue,
         attempt: 0,
       });
+      jobsOutOfModel(idle, 'a job added by hand');
       await redis.zAdd(`${prefix}${queue}:processing`, {
         score: Date.now() + 300,
         value: payload,
@@ -1102,6 +1114,7 @@ describe('an idle Redis worker', () => {
       vi.spyOn(console, 'error').mockImplementation(() => {});
       const logError = vi.spyOn(getLogger('redis-jobs'), 'error');
       // Added without a wakeup, so the worker does not hear about it.
+      jobsOutOfModel(idle, 'a job added by hand');
       await redis.zAdd(`${prefix}${queue}:ready`, {
         score: 0,
         value: JSON.stringify({
@@ -1154,6 +1167,7 @@ describe('an idle Redis worker', () => {
       wakeupsFail();
       expect(logError).toHaveBeenCalledTimes(2);
       // Added without a wakeup, as one would be lost while it reconnects.
+      jobsOutOfModel(idle, 'a job added by hand');
       await redis.zAdd(`${prefix}${queue}:ready`, {
         score: 0,
         value: JSON.stringify({
@@ -1239,6 +1253,7 @@ describe('an idle Redis worker', () => {
       );
       // The connection that could not subscribe is closed.
       expect(connections[0].isOpen).toBe(false);
+      jobsOutOfModel(retrying, 'a job added by hand');
       await redis.zAdd(`${prefix}${queue}:ready`, {
         score: 0,
         value: JSON.stringify({
@@ -1541,6 +1556,7 @@ describe('failed Redis jobs', () => {
 
   test('can be listed, retried once and run again', async () => {
     // Found by the pattern without escaping.
+    jobsOutOfModel(failedBackend, 'failed jobs added by hand');
     await redis.zAdd(`${prefix}f-other:mail:failed`, {
       score: 1,
       value: JSON.stringify({ jid: 'other', jobName: 'x', attempt: 1 }),
@@ -1696,6 +1712,7 @@ describe('failed Redis jobs', () => {
       lastError: 'old',
       runAt: Date.now() - 60_000,
     };
+    jobsOutOfModel(failedBackend, 'failed jobs added by hand');
     await redis.zAdd(failedKey('again'), {
       score: Date.now(),
       value: JSON.stringify(payload),
@@ -1735,6 +1752,7 @@ describe('failed Redis jobs', () => {
 
   test('a retry is kept when the wakeup fails', async () => {
     const logError = vi.spyOn(getLogger('redis-jobs'), 'error');
+    jobsOutOfModel(failedBackend, 'a failed job added by hand');
     await redis.zAdd(failedKey('unheard'), {
       score: Date.now(),
       value: JSON.stringify({
@@ -1800,6 +1818,7 @@ test('a retried Redis job with a key takes the key again, unless another job hol
   expect(await redis.zCard(ready)).toBe(1);
 
   // Without the new job, the retried one takes the key, so a new one waits.
+  jobsOutOfModel(backend, 'a job and its key deleted by hand');
   await redis.del([ready, jobKey]);
   expect(await backend.retryFailedJob('task:k')).toBe(true);
   expect(await redis.exists(jobKey)).toBe(1);
@@ -1885,6 +1904,8 @@ describe('Redis lease fencing', () => {
         return originalEvalSha(sha, options);
       }) as typeof redis.evalSha);
 
+      jobsOutOfModel(workerABackend, 'a lease ended by hand');
+      jobsOutOfModel(workerBBackend, 'a lease ended by hand');
       await redis.zAdd(processingKey, {
         score: Date.now() - 1,
         value: payload,
@@ -1981,6 +2002,7 @@ describe('Redis lease fencing', () => {
       await startedA.promise;
 
       const [payload] = await redis.zRange(processingKey, 0, -1);
+      jobsOutOfModel(longLease, 'a lease ended by hand');
       await redis.zAdd(processingKey, {
         score: Date.now() - 1,
         value: payload,
@@ -2050,6 +2072,7 @@ describe('Redis lease fencing', () => {
       await startedA.promise;
 
       const [payload] = await redis.zRange(processingKey, 0, -1);
+      jobsOutOfModel(longLease, 'a lease ended by hand');
       await redis.zAdd(processingKey, {
         score: Date.now() - 1,
         value: payload,
@@ -2104,6 +2127,7 @@ describe('Redis lease fencing', () => {
 
       // Simulate an older worker removing the job from processing without HDEL locks.
       const [payload] = await redis.zRange(processingKey, 0, -1);
+      jobsOutOfModel(shortLease, 'a job removed by hand');
       await redis.zRem(processingKey, payload);
 
       await vi.waitFor(() =>
@@ -2144,6 +2168,7 @@ describe('Redis lease fencing', () => {
       await started.promise;
 
       const [payload] = await redis.zRange(processingKey, 0, -1);
+      jobsOutOfModel(longLease, 'a job removed by hand');
       await redis.zRem(processingKey, payload);
 
       release.resolve();
@@ -2158,4 +2183,87 @@ describe('Redis lease fencing', () => {
       await worker.stop();
     }
   });
+});
+
+// The steps, for the trace check in specs/jobs
+test.skipIf(process.env.JOBS_TRACE_DIR)(
+  'a Redis backend publishes no steps without a subscriber',
+  async () => {
+    const publish = vi.spyOn(redisJobsTraceChannel, 'publish');
+    const jobs = createJobs({ queues: [`no-trace-${randomUUID()}`], backend });
+    await jobs.job(async function task() {}).delay();
+    expect(publish).not.toHaveBeenCalled();
+  },
+);
+
+test('a Redis backend publishes its steps, with its workers before each', async () => {
+  const events: RedisJobsTraceEvent[] = [];
+  const collect = (message: unknown) => {
+    events.push(message as RedisJobsTraceEvent);
+  };
+  diagnosticsChannel.subscribe(redisJobsTraceChannel.name, collect);
+  onTestFinished(() => {
+    diagnosticsChannel.unsubscribe(redisJobsTraceChannel.name, collect);
+  });
+  const queue = `trace-${randomUUID()}`;
+  const traced = new RedisJobBackend(redis, { keyPrefix: prefix });
+  const jobs = createJobs({ queues: [queue], backend: traced });
+  const ran = vi.fn();
+  const task = jobs.job(async function task() {
+    ran();
+  });
+  const id = await task.delay();
+  const worker = traced.createWorker({ queues: [queue], jobs: [task] });
+  try {
+    await worker.start();
+    await vi.waitFor(() => expect(ran).toHaveBeenCalledOnce());
+  } finally {
+    await worker.stop();
+  }
+
+  const steps = events.filter((event) => event.source === traced);
+  expect(steps.slice(0, 5)).toEqual([
+    expect.objectContaining({ step: 'enqueue', job: id, added: true }),
+    expect.objectContaining({ step: 'publish', queue }),
+    expect.objectContaining({ step: 'start', worker: 0, queues: [queue] }),
+    expect.objectContaining({
+      step: 'claimStart',
+      state: {
+        workers: [
+          {
+            worker: 0,
+            running: true,
+            phase: 'loop',
+            timer: 'none',
+            jobsChanged: false,
+            listening: false,
+            inFlight: 0,
+          },
+        ],
+      },
+    }),
+    expect.objectContaining({
+      step: 'claimed',
+      job: {
+        run: 0,
+        job: id,
+        attempts: 0,
+        registered: true,
+        claimedAt: expect.any(Number),
+        leaseEnds: expect.any(Number),
+      },
+    }),
+  ]);
+  // The default lease, from the time the claim gave Redis
+  const { job: claimed } = steps[4] as {
+    job: { claimedAt: number; leaseEnds: number };
+  };
+  expect(claimed.leaseEnds - claimed.claimedAt).toBe(30_000);
+  expect(steps).toContainEqual(
+    expect.objectContaining({ step: 'finish', run: 0, applied: true }),
+  );
+  // A claim that runs can still return after it
+  expect(steps).toContainEqual(
+    expect.objectContaining({ step: 'stop', worker: 0 }),
+  );
 });
