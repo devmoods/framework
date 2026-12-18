@@ -1,3 +1,5 @@
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+
 import { config } from '@devmoods/config';
 import { type } from 'arktype';
 
@@ -13,6 +15,30 @@ import { BadRequest, Unauthorized } from '../errors.js';
 import { getLogger } from '../logger.js';
 
 const logger = getLogger('auth');
+
+/**
+ * Binds the login to the browser that started it. Holds a hash of `state`
+ * and the PKCE `code_verifier`, so a callback URL from another browser fails.
+ */
+const GOOGLE_LOGIN_COOKIE = 'google_login';
+
+const base64url = (buffer: Buffer) => buffer.toString('base64url');
+const sha256 = (value: string) => createHash('sha256').update(value).digest();
+
+const safeEqual = (left: Buffer, right: Buffer) =>
+  left.length === right.length && timingSafeEqual(left, right);
+
+/** Reads the cookie. Returns `null` if it is missing or does not match `state`. */
+const readLoginCookie = (cookie: string | undefined, state: string) => {
+  const [stateHash, codeVerifier, ...rest] = (cookie ?? '').split('.');
+  if (!stateHash || !codeVerifier || rest.length > 0) {
+    return null;
+  }
+  if (!safeEqual(Buffer.from(stateHash, 'base64url'), sha256(state))) {
+    return null;
+  }
+  return { codeVerifier };
+};
 
 interface GoogleProfile {
   email: string;
@@ -43,10 +69,26 @@ export function GoogleAuthProvider<UserModel extends AnyUser>({
   hostedDomain,
   getOrCreateUserFromUserIdentifier,
 }: GoogleAuthProviderOptions<UserModel>): AuthProvider<UserModel> {
-  const verifyAuthorizationCode = async (inputCode: string) => {
+  // The cookie is only sent to the callback.
+  const cookiePath = new URL(redirectUri, 'http://localhost').pathname;
+  const cookieOptions = (maxAge: number) =>
+    ({
+      path: cookiePath,
+      maxAge,
+      httpOnly: true,
+      // Lax, so the browser sends it when Google redirects back.
+      sameSite: 'lax',
+      secure: process.env.NODE_ENV === 'production',
+    }) as const;
+
+  const verifyAuthorizationCode = async (
+    inputCode: string,
+    codeVerifier: string,
+  ) => {
     try {
       const tokens = await exchangeGoogleAuthorizationCode({
         code: inputCode,
+        codeVerifier,
         clientId,
         clientSecret,
         redirectUri,
@@ -85,14 +127,22 @@ export function GoogleAuthProvider<UserModel extends AnyUser>({
         const state = await context.createTemporaryToken(null, {
           purpose: 'google-login',
         });
+        const codeVerifier = base64url(randomBytes(32));
+        res.cookie(
+          GOOGLE_LOGIN_COOKIE,
+          `${base64url(sha256(state))}.${codeVerifier}`,
+          cookieOptions(config.AUTH_TEMP_TOKEN_EXPIRES * 1000),
+        );
+
         const params = new URLSearchParams();
         params.set('client_id', clientId);
         params.set('redirect_uri', redirectUri);
         params.set('response_type', 'code');
         params.set('scope', requiredScopes.join(' '));
-        params.set('access_type', 'offline');
         params.set('prompt', 'select_account');
         params.set('state', state);
+        params.set('code_challenge', base64url(sha256(codeVerifier)));
+        params.set('code_challenge_method', 'S256');
 
         res.redirect(
           `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`,
@@ -111,6 +161,12 @@ export function GoogleAuthProvider<UserModel extends AnyUser>({
         },
         async (req, res) => {
           const { code, error, scope, state } = req.query;
+          const loginCookie = req.cookies?.[GOOGLE_LOGIN_COOKIE];
+
+          // Each login works once, also when it fails.
+          if (loginCookie !== undefined) {
+            res.cookie(GOOGLE_LOGIN_COOKIE, '', cookieOptions(0));
+          }
 
           if (error) {
             logger.error(new Error(`Google callback error: ${error}`));
@@ -132,6 +188,17 @@ export function GoogleAuthProvider<UserModel extends AnyUser>({
             );
           }
 
+          const login = readLoginCookie(loginCookie, state);
+          if (!login) {
+            throw Unauthorized('Invalid state', {
+              cause: new Error(
+                loginCookie === undefined
+                  ? `No ${GOOGLE_LOGIN_COOKIE} cookie: start the login in this browser`
+                  : `The ${GOOGLE_LOGIN_COOKIE} cookie does not match state`,
+              ),
+            });
+          }
+
           try {
             await context.verifyTemporaryToken(state, null, {
               purpose: 'google-login',
@@ -141,7 +208,10 @@ export function GoogleAuthProvider<UserModel extends AnyUser>({
             throw Unauthorized('Invalid state', { cause: e });
           }
 
-          const { idToken } = await verifyAuthorizationCode(code);
+          const { idToken } = await verifyAuthorizationCode(
+            code,
+            login.codeVerifier,
+          );
           if (!idToken) {
             throw Unauthorized('Invalid id token');
           }
