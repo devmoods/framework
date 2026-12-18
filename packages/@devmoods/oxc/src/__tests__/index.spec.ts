@@ -74,7 +74,13 @@ test('any and {} are errors, except in generated files', async () => {
       oxlint,
       ['-c', 'oxlintrc.json', '-f', 'json', 'code.ts', 'db.gen.ts'],
       { cwd: dir },
-    ).catch((error: { stdout: string }) => error);
+    ).catch((error: { code?: unknown; stdout: string }) => {
+      // oxlint exits with 1 when it finds errors.
+      if (error.code !== 1) {
+        throw error;
+      }
+      return error;
+    });
     const { diagnostics } = JSON.parse(output.stdout) as {
       diagnostics: {
         code: string;
