@@ -119,9 +119,10 @@ how they give out messages, which the model leaves out. It is fixed:
 
 ### Traces of the code
 
-The trace check runs the express-extras tests, and checks that each
-`PostgresEventStreamBackend` and `RedisEventStreamBackend` in them is a run
-of the model.
+The trace check runs the express-extras tests that make a backend (the spec
+files that name `PostgresEventStreamBackend`, `RedisEventStreamBackend` or
+`PostgresJobBackend`), and checks that each backend in them is a run of the
+model.
 
 ```sh
 specs/lifecycle/check.sh traces
@@ -159,7 +160,8 @@ What it can not check:
   `src/__tests__/pubsubOutOfModel.ts`. The check skips these backends, and
   says how many.
 - The state after the last step of a backend.
-- The memory backend, and backends in other packages or the examples.
+- The memory backend, backends in other packages or the examples, and a
+  backend that a test gets without naming one of those classes.
 
 `fixtures/no-unlisten.ndjson` is the trace of a test when the Postgres
 session did not send `UNLISTEN` when the last subscriber of a channel left,

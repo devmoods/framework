@@ -60,10 +60,15 @@ run_step() {
     traces)
       # Runs of the real code: the express-extras tests write each step of
       # the Pub/Sub sessions of every backend, and each must be a run of the
-      # model
-      local dir
+      # model. Only the test files that make a backend, so the slow and
+      # flaky others do not run twice in CI.
+      local dir files
       dir="$(mktemp -d)"
-      PUBSUB_TRACE_DIR="$dir" pnpm --dir ../../packages/@devmoods/express-extras run test --run
+      files="$(cd ../../packages/@devmoods/express-extras &&
+        grep -rlE 'PostgresEventStreamBackend|RedisEventStreamBackend|PostgresJobBackend' \
+          src --include='*.spec.ts' | sort)"
+      # shellcheck disable=SC2086 -- one argument per file
+      PUBSUB_TRACE_DIR="$dir" pnpm --dir ../../packages/@devmoods/express-extras run test --run $files
       node check-traces.ts "$dir" || {
         echo "The traces are in $dir." >&2
         exit 1

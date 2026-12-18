@@ -44,8 +44,9 @@ before each step. CI runs it on each push. See
 [Traces of the code](../specs/postgres-transactions/README.md#traces-of-the-code).
 
 `specs/lifecycle/check.sh traces` does the same for the Pub/Sub sessions: it
-runs the express-extras tests, and each `PostgresEventStreamBackend` and
-`RedisEventStreamBackend` in them must be a run of the model in
+runs the express-extras tests that make a backend, and each
+`PostgresEventStreamBackend` and `RedisEventStreamBackend` in them must be a
+run of the model in
 `pubsub.qnt`. CI runs it on each push too. See
 [Traces of the code](../specs/lifecycle/README.md#traces-of-the-code).
 
