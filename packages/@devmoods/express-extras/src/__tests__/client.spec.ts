@@ -329,17 +329,17 @@ test('createCsrfFetch() works with csrf() and generateCsrfToken()', async () => 
   const [token] = decodeURIComponent(cookie.value).split('|');
   cookie.value = encodeURIComponent(`${token}|${'0'.repeat(64)}`);
   await jar.setCookie(cookie, TOKEN_URL);
-  const fourth = await csrfFetch('http://localhost/change', {
+  const third = await csrfFetch('http://localhost/change', {
     method: 'POST',
   });
-  expect(fourth.status).toBe(200);
+  expect(third.status).toBe(200);
 
   // A 403 from the app is not sent again
-  const third = await csrfFetch('http://localhost/forbidden', {
+  const fourth = await csrfFetch('http://localhost/forbidden', {
     method: 'POST',
   });
-  expect(third.status).toBe(403);
-  expect(getProblemMessage(await third.json())).toBe('Not yours');
+  expect(fourth.status).toBe(403);
+  expect(getProblemMessage(await fourth.json())).toBe('Not yours');
   expect(forbidden).toHaveBeenCalledTimes(1);
   expect(
     browserFetch.mock.calls.filter(([input]) => input === TOKEN_URL),
