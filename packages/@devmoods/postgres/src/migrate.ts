@@ -184,7 +184,7 @@ export class Migrator {
         },
       );
     } catch (error: any) {
-      if (!locked && /^Advisory lock timeout/.test(error?.message)) {
+      if (!locked && /^Advisory lock timeout: failed/.test(error?.message)) {
         throw new Error(
           `Another process has run migrations for more than ${this.lockTimeout}ms. Wait for it to finish and try again, or give a higher lockTimeout.`,
           { cause: error },

@@ -561,6 +561,15 @@ test('migrate waits for the lock until lockTimeout, and says what to do', async 
   await holding;
   expect(await waiting).toEqual(0);
 
+  // A bad lockTimeout set after the constructor is not read as a timeout
+  const badTimeout = migrator(0);
+  badTimeout.lockTimeout = Number.NaN;
+  await expect(badTimeout.runMigrations('up')).rejects.toThrow(
+    new RangeError(
+      'Advisory lock timeout must be a non-negative finite number',
+    ),
+  );
+
   // Errors from the migrations are not changed
   await fs.writeFile(
     path.join(directory.path, '1_fails.sql'),
