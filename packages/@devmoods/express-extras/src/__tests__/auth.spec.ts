@@ -17,6 +17,7 @@ import {
 } from '../auth.js';
 import { BadRequest, errorHandler } from '../errors.js';
 import { impress } from '../listen.js';
+import { getLogger } from '../logger.js';
 import { after, before, route } from '../middleware.js';
 import { createRedis } from '../redis.js';
 import { createRouter } from '../router.js';
@@ -1063,4 +1064,97 @@ test('a request made in the process for a logged-in request does not check the t
   await expect(anonymous.json()).resolves.toEqual(
     expect.objectContaining({ status: 401 }),
   );
+});
+
+describe('auth failures are logged', () => {
+  async function setup() {
+    const tokenStorage = new MemoryTokenStorage();
+    const auth = createAuth({
+      getUserById: async (id) => ({ id }),
+      filterUser: (user) => user,
+      tokenStorage,
+      providers: [],
+    });
+    const app = createRouter();
+    app.use(before({ auth }));
+    app.get(
+      '/authenticated',
+      auth.middleware(),
+      route(() => 200),
+    );
+    app.get(
+      '/protected',
+      auth.protect((user) => {
+        if (user.id === 'broken') {
+          throw new Error('permission check failed');
+        }
+        return user.id === 'admin';
+      }),
+      route(() => 200),
+    );
+    app.use(after());
+    app.use(errorHandler({ onError: () => {} }));
+
+    const logger = getLogger('auth');
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+    const error = vi.spyOn(logger, 'error').mockImplementation(() => {});
+    const fetch = createAppFetch(app);
+    const get = async (path: string, token?: string) =>
+      (
+        await fetch(`http://localhost${path}`, {
+          headers: {
+            accept: 'application/json',
+            ...(token ? { authorization: `Bearer ${token}` } : {}),
+          },
+        })
+      ).status;
+
+    return { auth, tokenStorage, warn, error, get };
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  test('401 from the auth middleware is a warning', async () => {
+    const { warn, error, get } = await setup();
+    const { token } = await createAccessToken({ uid: '1' });
+
+    await expect(get('/authenticated', token)).resolves.toBe(401);
+    expect(warn).toHaveBeenCalledWith(
+      'authentication failed: session token expired',
+    );
+    expect(error).not.toHaveBeenCalled();
+  });
+
+  test('401 and 403 from protect() are warnings', async () => {
+    const { auth, warn, error, get } = await setup();
+    const { token } = await auth.createSession({ id: 'user' });
+
+    await expect(get('/protected')).resolves.toBe(401);
+    expect(warn).toHaveBeenCalledWith(
+      'authorization failed: User not logged in',
+    );
+    await expect(get('/protected', token)).resolves.toBe(403);
+    expect(warn).toHaveBeenCalledWith(
+      'authorization failed: Permission denied',
+    );
+    expect(error).not.toHaveBeenCalled();
+  });
+
+  test('other errors are still errors', async () => {
+    const { auth, tokenStorage, warn, error, get } = await setup();
+    const { token } = await auth.createSession({ id: 'broken' });
+
+    await expect(get('/protected', token)).resolves.toBe(500);
+    expect(error).toHaveBeenCalledWith(new Error('permission check failed'));
+
+    error.mockClear();
+    vi.spyOn(tokenStorage, 'get').mockRejectedValue(
+      new Error('storage unavailable'),
+    );
+    await expect(get('/authenticated', token)).resolves.toBe(500);
+    expect(error).toHaveBeenCalledWith(new Error('storage unavailable'));
+    expect(warn).not.toHaveBeenCalled();
+  });
 });

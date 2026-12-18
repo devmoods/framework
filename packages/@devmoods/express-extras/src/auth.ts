@@ -469,9 +469,10 @@ export function createAuth<UserModel extends AnyUser>({
 
         next();
       } catch (error: any) {
-        logger.error(error);
         /* v8 ignore next -- @preserve */
         if (error instanceof InvalidToken) {
+          // A routine 401, like an expired session: not an error
+          logger.warn(`authentication failed: ${error.message}`);
           // Clear the rejected token, but never let a storage failure mask
           // the original authentication error.
           const token = extractAccessTokenFromRequest(req);
@@ -491,7 +492,7 @@ export function createAuth<UserModel extends AnyUser>({
           return next(Unauthorized('Invalid token', { cause: error }));
         }
 
-        /* v8 ignore next -- @preserve */
+        logger.error(error);
         next(error);
       }
     };
@@ -513,9 +514,9 @@ export function createAuth<UserModel extends AnyUser>({
 
         next();
       } catch (error: any) {
-        logger.error(error);
-
+        // A routine 401 or 403 is not an error
         if (error instanceof PermissionDenied) {
+          logger.warn(`authorization failed: ${error.message}`);
           if (prefersHtml(req)) {
             return res.redirect(loginUrl);
           }
@@ -523,6 +524,7 @@ export function createAuth<UserModel extends AnyUser>({
         }
         /* v8 ignore next -- @preserve */
         if (error instanceof InvalidToken) {
+          logger.warn(`authorization failed: ${error.message}`);
           if (prefersHtml(req)) {
             return res.redirect(loginUrl);
           }
@@ -531,7 +533,7 @@ export function createAuth<UserModel extends AnyUser>({
           );
         }
 
-        /* v8 ignore next -- @preserve */
+        logger.error(error);
         next(error);
       }
     };
