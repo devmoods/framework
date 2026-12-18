@@ -732,8 +732,12 @@ test('Redis jobs record metrics for adds, runs and lag', async () => {
 });
 
 test('a metrics adapter that throws does not change how a job ends', async () => {
-  const logError = vi.spyOn(getLogger('jobs'), 'error');
-  const fail = () => {
+  const emitWarning = vi
+    .spyOn(process, 'emitWarning')
+    .mockImplementation(() => {});
+  const calls: string[] = [];
+  const fail = (name: string) => {
+    calls.push(name);
     throw new Error('metrics are down');
   };
   const unsubscribe = metrics.subscribe({
@@ -756,17 +760,20 @@ test('a metrics adapter that throws does not change how a job ends', async () =>
   try {
     await expect(task.delay()).resolves.toBeTruthy();
     await worker.start();
-    await vi.waitFor(() => expect(logError).toHaveBeenCalledTimes(3));
+    await vi.waitFor(() =>
+      expect(calls).toEqual([
+        'jobs_enqueued_total',
+        'job_lag_seconds',
+        'job_duration_seconds',
+      ]),
+    );
+    // Only the first error of the adapter is reported.
+    expect(emitWarning).toHaveBeenCalledOnce();
   } finally {
     await worker.stop();
     unsubscribe();
+    emitWarning.mockRestore();
   }
-  // Enqueued, lag and duration, each logged, and the job ran once.
-  expect(logError.mock.calls.map(([, message]) => message)).toEqual([
-    'could not record job metrics',
-    'could not record job metrics',
-    'could not record job metrics',
-  ]);
   expect(runs).toHaveBeenCalledOnce();
   expect(await redis.zCard(`${prefix}${queue}:scheduled`)).toBe(0);
   expect(await redis.zCard(`${prefix}${queue}:processing`)).toBe(0);
