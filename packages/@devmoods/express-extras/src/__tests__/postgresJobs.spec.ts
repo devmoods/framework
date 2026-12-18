@@ -1139,7 +1139,12 @@ test('a Postgres backend publishes its steps, with its workers before each', asy
   await vi.waitFor(async () => expect(await rows(queue)).toEqual([]));
   await worker.stop();
 
-  expect(steps.slice(0, 4)).toEqual([
+  // LISTEN starts with the first claim, so its steps can come before
+  // `claimed`. Leave them out here.
+  const listenSteps = ['listenUp', 'listenFails', 'deliver'];
+  expect(
+    steps.filter(({ step }) => !listenSteps.includes(step)).slice(0, 4),
+  ).toEqual([
     expect.objectContaining({ step: 'enqueue', job: id, added: true }),
     expect.objectContaining({ step: 'start', worker: 0, queues: [queue] }),
     expect.objectContaining({
