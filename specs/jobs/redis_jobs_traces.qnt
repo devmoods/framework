@@ -184,11 +184,12 @@ module redis_jobs_traces {
   /**
    * The time for `raw` to be claimed: it is due, or its lease ended
    * (`becomesDue`, `leaseEnds`). The code does not see time pass, so it
-   * passes when a claim takes the job.
+   * passes when a claim takes the job. A lease only ends when the clocks
+   * say so (`leaseOver`): otherwise the job can not be claimed.
    */
-  pure def makeClaimable(st: State, raw: int): State =
+  pure def makeClaimable(st: State, raw: int, leaseOver: bool): State =
     if (st.scheduled.contains(raw)) { ...st, dueScheduled: st.dueScheduled.union(Set(raw)) }
-    else if (st.processing.contains(raw) and not(st.leaseEnded.contains(raw))) {
+    else if (leaseOver and st.processing.contains(raw) and not(st.leaseEnded.contains(raw))) {
       ...st,
       leaseEnded: st.leaseEnded.union(Set(raw)),
       faults: if (heldByLiveRun(st, raw)) st.faults + 1 else st.faults,
@@ -197,14 +198,15 @@ module redis_jobs_traces {
 
   /**
    * The claim took a job with a number in `jobs` (the ones with its id),
-   * that failed `attempts` times. It must be one the claim can take. A
-   * stopped worker still runs it.
+   * that failed `attempts` times. It must be one the claim can take.
+   * `leaseOver`: the lease that a run of the trace took last on the job had
+   * ended, by the clocks, or there was none. A stopped worker still runs it.
    */
-  action stepClaimedJob(w: int, jobs: Set[int], attempts: int): bool = {
+  action stepClaimedJob(w: int, jobs: Set[int], attempts: int, leaseOver: bool): bool = {
     val wk = s.workers.get(w)
     val raws = pending(s).filter(raw => jobs.contains(jobOf(raw)))
     val raw = raws.fold(-1, (_, r) => r)
-    val s1 = makeClaimable(s, raw)
+    val s1 = makeClaimable(s, raw, leaseOver)
     val lock = newLockId(s1)
     val id = firstFree(s1.runs.keys())
     val s2 = claimScript(s1, Set(raw), lock, id)

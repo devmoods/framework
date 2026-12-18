@@ -21,6 +21,10 @@ export interface ClaimedJob {
   job: string;
   attempts: number;
   registered: boolean;
+  claimedAt: number;
+  leaseEnds: number;
+  /** Set by `trimJobs()`, see `leasesOver()`. */
+  leaseOver?: boolean;
 }
 
 export interface JobsEvent extends TraceEvent {
@@ -39,6 +43,7 @@ export interface JobsEvent extends TraceEvent {
   run?: number;
   threw?: boolean;
   renewed?: boolean;
+  leaseEnds?: number;
   outcome?: string;
   applied?: boolean;
   limit?: number;
@@ -265,7 +270,53 @@ export function trimJobs(
     }
     return true;
   });
+  leasesOver(kept);
   return done(kept, result.skip);
+}
+
+/** A time in ms since the epoch. */
+function time(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    throw new Error(`Not a time: ${JSON.stringify(value)}`);
+  }
+  return value;
+}
+
+/**
+ * Sets `leaseOver` on each claimed job: whether the lease that a run of the
+ * trace took last on the job, with its claim or a heartbeat that renewed it,
+ * had ended when the claim took the job. Or there was none, or the run ended
+ * the job. The code gives when a lease ends or later (`leaseEnds`), and when
+ * the claim took the job or later (`claimedAt`), so a claim that takes a job
+ * whose lease has not ended fails the check. The model does not have time.
+ */
+function leasesOver(events: JobsEvent[]) {
+  const leases = new Map<string, { run: string; ends: number }>();
+  const jobOfRun = new Map<string, string>();
+  for (const event of events) {
+    if (event.step === 'claimed') {
+      for (const claimed of claimedJobs(event)) {
+        const lease = leases.get(claimed.job);
+        claimed.leaseOver =
+          lease === undefined || lease.ends <= time(claimed.claimedAt);
+        const run = `${String(event.worker)}:${claimed.run}`;
+        leases.set(claimed.job, { run, ends: time(claimed.leaseEnds) });
+        jobOfRun.set(run, claimed.job);
+      }
+      continue;
+    }
+    const run = `${String(event.worker)}:${String(event.run)}`;
+    const job = jobOfRun.get(run);
+    const lease = job === undefined ? undefined : leases.get(job);
+    if (lease?.run !== run) {
+      continue;
+    }
+    if (event.step === 'heartbeat' && event.renewed) {
+      lease.ends = time(event.leaseEnds);
+    } else if (event.step === 'finish' && event.applied) {
+      leases.delete(job!);
+    }
+  }
 }
 
 /** `stepCheck`: the workers of the code, by their number in the model. */

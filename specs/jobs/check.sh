@@ -71,7 +71,10 @@ run_step() {
         grep -rlE 'PostgresJobBackend|RedisJobBackend' src --include='*.spec.ts' | sort)"
       # shellcheck disable=SC2086 -- one argument per file
       JOBS_TRACE_DIR="$dir" \
-        pnpm --dir ../../packages/@devmoods/express-extras run test --run $files
+        pnpm --dir ../../packages/@devmoods/express-extras run test --run $files || {
+        rm -rf "$dir"
+        exit 1
+      }
       for model in postgres redis; do
         node "check-$model-traces.ts" "$dir/$model" || {
           echo "The traces are in $dir." >&2

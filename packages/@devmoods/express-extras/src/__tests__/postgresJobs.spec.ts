@@ -484,6 +484,39 @@ test('a Postgres worker takes a job whose lease ended', async () => {
   });
 });
 
+test('another Postgres worker takes a job when its lease ends, not before', async () => {
+  const queue = newQueue();
+  const backend = newBackend({ leaseMs: 300 });
+  const jobs = createJobs({ queues: [queue], backend });
+  vi.spyOn(getLogger('postgres-jobs'), 'error').mockImplementation(() => {});
+  const started: number[] = [];
+  const release = Promise.withResolvers<void>();
+  onTestFinished(() => release.resolve());
+  const task = jobs.job(async function task() {
+    started.push(Date.now());
+    await release.promise;
+  });
+  // The heartbeats fail, as if the first worker stalled
+  const query = postgres.query.bind(postgres);
+  const stalled = vi
+    .spyOn(postgres, 'query')
+    .mockImplementation((text, values) =>
+      String(text).includes('SET locked_until')
+        ? Promise.reject(new Error('stalled'))
+        : query(text, values),
+    );
+  await task.delay();
+  await startWorker(backend, { queues: [queue], jobs: [task] });
+  await vi.waitFor(() => expect(started).toHaveLength(1));
+  await startWorker(backend, { queues: [queue], jobs: [task] });
+
+  await vi.waitFor(() => expect(started).toHaveLength(2));
+  stalled.mockRestore();
+  // The lease started before the first run, a few ms at most
+  expect(started[1] - started[0]).toBeGreaterThanOrEqual(250);
+  release.resolve();
+});
+
 test('a Postgres worker renews its lease, and logs when it lost it', async () => {
   const queue = newQueue();
   const backend = newBackend({ leaseMs: 300 });
@@ -1125,7 +1158,16 @@ test('a Postgres backend publishes its steps, with its workers before each', asy
     }),
     expect.objectContaining({
       step: 'claimed',
-      jobs: [{ run: 0, job: id, attempts: 0, registered: true }],
+      jobs: [
+        {
+          run: 0,
+          job: id,
+          attempts: 0,
+          registered: true,
+          claimedAt: expect.any(Number),
+          leaseEnds: expect.any(Number),
+        },
+      ],
     }),
   ]);
   expect(steps).toContainEqual(

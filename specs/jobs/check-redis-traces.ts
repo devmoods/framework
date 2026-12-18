@@ -82,7 +82,7 @@ checkTraces<JobsEvent>(
         case 'claimed': {
           const [job] = claimedJobs(event);
           return job
-            ? `stepClaimedJob(${w()}, ${jobs([job.job])}, ${int(job.attempts)})`
+            ? `stepClaimedJob(${w()}, ${jobs([job.job])}, ${int(job.attempts)}, ${bool(job.leaseOver)})`
             : `stepClaimedNone(${w()}, ${bool(event.sleeps)}, ${bool(event.now)})`;
         }
         case 'publish':

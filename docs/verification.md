@@ -62,6 +62,8 @@ its workers, must be a run of `postgres_jobs.qnt` or `redis_jobs.qnt`. The code
 only knows what its statements and commands returned, so the check is on that:
 whether `enqueue()` added the job, which jobs a claim took, and whether a
 heartbeat or the end of a run held the lease, and on the state of the workers.
+With the times in the trace, it also checks that a claim only takes a job
+whose lease has ended.
 CI runs it on each push too. See
 [Traces of the code](../specs/jobs/README.md#traces-of-the-code).
 

@@ -514,10 +514,20 @@ export class RedisJobBackend implements JobBackend {
   }
 
   /** Returns the claimed job, or when the next job is due (null: no jobs). */
-  private async claim(
-    queue: string,
-  ): Promise<{ job: RedisJob; raw: string; lockId: string } | number | null> {
+  private async claim(queue: string): Promise<
+    | {
+        job: RedisJob;
+        raw: string;
+        lockId: string;
+        /** The time the claim used, and when its lease ends. */
+        now: number;
+        leaseEnds: number;
+      }
+    | number
+    | null
+  > {
     const now = Date.now();
+    const leaseEnds = now + this.leaseMs;
     const lockId = randomUUID();
     const value = await runLuaScript(this.redis, claimScript, {
       keys: [
@@ -526,19 +536,25 @@ export class RedisJobBackend implements JobBackend {
         this.key(queue, 'processing'),
         this.key(queue, 'locks'),
       ],
-      arguments: [String(now), String(now + this.leaseMs), lockId],
+      arguments: [String(now), String(leaseEnds), lockId],
     });
     if (value == null || typeof value === 'number') {
       return value as number | null;
     }
     const raw = String(value);
-    return { job: JSON.parse(raw) as RedisJob, raw, lockId };
+    return { job: JSON.parse(raw) as RedisJob, raw, lockId, now, leaseEnds };
   }
 
-  private async renew(queue: string, raw: string, lockId: string) {
+  /** Renews the lease until `leaseEnds`. */
+  private async renew(
+    queue: string,
+    raw: string,
+    lockId: string,
+    leaseEnds: number,
+  ) {
     const result = await runLuaScript(this.redis, renewScript, {
       keys: [this.key(queue, 'processing'), this.key(queue, 'locks')],
-      arguments: [raw, String(Date.now() + this.leaseMs), lockId],
+      arguments: [raw, String(leaseEnds), lockId],
     });
     return result === 1;
   }
@@ -841,9 +857,16 @@ export class RedisJobBackend implements JobBackend {
         logger.warn('job lost its reservation, it can run twice', log);
       };
       const heartbeat = setInterval(() => {
-        this.renew(job.queue, raw, lockId).then(
+        const leaseEnds = Date.now() + this.leaseMs;
+        this.renew(job.queue, raw, lockId, leaseEnds).then(
           (renewed) => {
-            trace({ step: 'heartbeat', worker, run: number, renewed });
+            trace({
+              step: 'heartbeat',
+              worker,
+              run: number,
+              renewed,
+              leaseEnds,
+            });
             if (!renewed) {
               warnReservationLost();
             }
@@ -953,6 +976,8 @@ export class RedisJobBackend implements JobBackend {
                         job: claimed.job.jid,
                         attempts: claimed.job.attempt,
                         registered: availableJobs.has(claimed.job.jobName),
+                        claimedAt: claimed.now,
+                        leaseEnds: claimed.leaseEnds,
                       },
                       sleeps: false,
                       now: false,

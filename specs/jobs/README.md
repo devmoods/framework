@@ -197,7 +197,14 @@ Where the trace has more steps than the model:
   reply. The model does both at once. A wakeup that comes while the claim
   runs sets `jobsChanged` again in the code, and so in the trace.
 - Time passes when a claim takes a job: the job becomes due, or its lease
-  ends, just before. The code does not see time pass otherwise.
+  ends, just before. The model does not have time, so the trace gives it:
+  a claim and a heartbeat that renewed give when their lease ends or later
+  (`leaseEnds`), and a claim gives when it took the job or later
+  (`claimedAt`). A claim can only end a lease that a run of the trace took
+  when `leaseEnds <= claimedAt` (`leaseOver` in `jobs-traces.ts`). Redis
+  gets both times from the code, so they are exact. Postgres uses `now()`
+  on the server: the code takes `Date.now()` before the statement and after
+  it, so it needs the same clock as the server, like in CI.
 - `stop()` and `start()` again. The model has a worker that runs or dies;
   the trace has a worker that stopped, whose runs go on.
 - A wakeup can reach a worker before the statement or the PUBLISH that sent
@@ -231,15 +238,22 @@ Where the trace has more steps than the model:
 - The state after the last step.
 - Backends in other packages or the examples.
 
-The fixtures are traces of the tests with a bug put in the code. The tests
-passed. The checks must fail on them (`--expect-failure`), so a check that
-passes everything is found:
+The fixtures are traces of the tests with a bug put in the code. The checks
+must fail on them (`--expect-failure`), so a check that passes everything is
+found:
 
 - `fixtures/postgres/no-wakeup-after-listen.ndjson`: the Postgres worker did
   not call `onJobsChanged()` when `LISTEN` worked, so it did not look for
   the jobs that were added before.
 - `fixtures/redis/idle-timer-without-listen.ndjson`: the Redis worker waited
   `idleMs` while it did not listen, and did not poll.
+- `fixtures/postgres/claim-before-lease-ends.ndjson` and
+  `fixtures/redis/claim-before-lease-ends.ndjson`: the claim took a job one
+  second before its lease ended. Only the first steps of the Postgres trace,
+  up to that claim.
+
+The tests passed with the first two bugs. With the last one, the tests of
+leases that end failed too.
 
 ## What it found
 

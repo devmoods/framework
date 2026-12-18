@@ -11,7 +11,8 @@
  *   against the models in specs/jobs
  *
  * `specs/lifecycle/check-traces.ts` and `check-resources-traces.ts`, and
- * `specs/jobs/check-traces.ts`, check them.
+ * `specs/jobs/check-postgres-traces.ts` and `check-redis-traces.ts`, check
+ * them.
  */
 import { randomUUID } from 'node:crypto';
 import * as diagnosticsChannel from 'node:diagnostics_channel';

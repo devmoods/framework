@@ -75,8 +75,8 @@ checkTraces<JobsEvent>(
       switch (event.step) {
         case 'claimed': {
           const claimed = claimedJobs(event).map(
-            ({ job, attempts }) =>
-              `{ row: ${rowOf(job)!}, attempts: ${int(attempts)} }`,
+            ({ job, attempts, leaseOver }) =>
+              `{ row: ${rowOf(job)!}, attempts: ${int(attempts)}, leaseOver: ${bool(leaseOver)} }`,
           );
           return `stepClaimed(${w()}, ${int(event.limit)}, [${claimed.join(', ')}])`;
         }

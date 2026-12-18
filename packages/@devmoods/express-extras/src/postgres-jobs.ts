@@ -763,9 +763,17 @@ export class PostgresJobBackend implements JobBackend {
       const log = { jobName: row.job_name, jobId: row.id };
       recordJobLag(row.job_name, row.queue, row.lag_seconds);
       const heartbeat = setInterval(() => {
+        // now() in Postgres is this or later, on the same clock.
+        const sent = Date.now();
         this.renew(row.id, lockId).then(
           (renewed) => {
-            trace({ step: 'heartbeat', worker, run: number, renewed });
+            trace({
+              step: 'heartbeat',
+              worker,
+              run: number,
+              renewed,
+              leaseEnds: Math.floor(sent + this.leaseMs),
+            });
             if (!renewed) {
               logger.warn('job lost its reservation, it can run twice', log);
             }
@@ -855,9 +863,11 @@ export class PostgresJobBackend implements JobBackend {
             jobsChanged = false;
             const limit = concurrency - inFlight.size;
             const lockId = randomUUID();
+            const sent = Date.now();
             const claimed = (await this.claim(queues, limit, lockId)).map(
               (row) => ({ row, number: runCount++ }),
             );
+            const claimedAt = Date.now();
             trace({
               step: 'claimed',
               worker,
@@ -867,6 +877,8 @@ export class PostgresJobBackend implements JobBackend {
                 job: row.id,
                 attempts: row.attempts,
                 registered: availableJobs.has(row.job_name),
+                claimedAt,
+                leaseEnds: Math.floor(sent + this.leaseMs),
               })),
             });
             for (const { row, number } of claimed) {

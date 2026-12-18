@@ -2244,9 +2244,21 @@ test('a Redis backend publishes its steps, with its workers before each', async 
     }),
     expect.objectContaining({
       step: 'claimed',
-      job: { run: 0, job: id, attempts: 0, registered: true },
+      job: {
+        run: 0,
+        job: id,
+        attempts: 0,
+        registered: true,
+        claimedAt: expect.any(Number),
+        leaseEnds: expect.any(Number),
+      },
     }),
   ]);
+  // The default lease, from the time the claim gave Redis
+  const { job: claimed } = steps[4] as {
+    job: { claimedAt: number; leaseEnds: number };
+  };
+  expect(claimed.leaseEnds - claimed.claimedAt).toBe(30_000);
   expect(steps).toContainEqual(
     expect.objectContaining({ step: 'finish', run: 0, applied: true }),
   );

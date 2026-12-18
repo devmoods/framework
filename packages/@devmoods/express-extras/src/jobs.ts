@@ -168,6 +168,13 @@ export interface JobClaimTrace {
   attempts: number;
   /** A job the worker has: one it does not have fails at once. */
   registered: boolean;
+  /**
+   * When the claim took the job, by the clock of the server, or later. In
+   * ms since the epoch, like `leaseEnds`.
+   */
+  claimedAt: number;
+  /** When the lease the claim took ends, or later. */
+  leaseEnds: number;
 }
 
 /** The steps of a worker that both backends have. */
@@ -198,7 +205,14 @@ export type JobWorkerTraceStep =
       worker: number;
     }
   | { step: 'jobReturns'; worker: number; run: number; threw: boolean }
-  | { step: 'heartbeat'; worker: number; run: number; renewed: boolean }
+  | {
+      step: 'heartbeat';
+      worker: number;
+      run: number;
+      renewed: boolean;
+      /** When the lease ends after the renewal, or later. */
+      leaseEnds: number;
+    }
   | {
       /** `succeed()` or `fail()` (Postgres), the finish script (Redis). */
       step: 'finish';

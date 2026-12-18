@@ -170,13 +170,14 @@ module postgres_jobs_traces {
   /**
    * The time for row `r` to be claimed: it is due, or its lease ended
    * (`becomesDue`, `leaseEnds`). The code does not see time pass, so it
-   * passes when a claim takes the row.
+   * passes when a claim takes the row. A lease only ends when the clocks
+   * say so (`leaseOver`): otherwise the row can not be claimed.
    */
-  pure def makeClaimable(st: State, r: int): State = {
+  pure def makeClaimable(st: State, r: int, leaseOver: bool): State = {
     val x = row(st, r)
     if (not(isPending(x))) st
     else if (x.lockedBy == -1) setRow(st, r, { ...x, due: true })
-    else if (x.leaseEnded) st
+    else if (x.leaseEnded or not(leaseOver)) st
     else {
       ...setRow(st, r, { ...x, leaseEnded: true }),
       faults: if (heldByLiveRun(st, r)) st.faults + 1 else st.faults,
@@ -185,14 +186,19 @@ module postgres_jobs_traces {
 
   /**
    * The claim returned the rows in `claimed`, in this order, with their
-   * `attempts`. Each must be one the claim can take. `limit`: the limit of
-   * the claim, from before it was sent: a run can end while it runs. A
-   * stopped worker still runs the jobs.
+   * `attempts`. Each must be one the claim can take. `leaseOver`: the lease
+   * that a run of the trace took last on the row had ended, by the clocks,
+   * or there was none. `limit`: the limit of the claim, from before it was
+   * sent: a run can end while it runs. A stopped worker still runs the jobs.
    */
-  action stepClaimed(w: int, limit: int, claimed: List[{ row: int, attempts: int }]): bool = {
+  action stepClaimed(
+    w: int,
+    limit: int,
+    claimed: List[{ row: int, attempts: int, leaseOver: bool }],
+  ): bool = {
     val wk = s.workers.get(w)
     val rows = claimed.foldl(Set(), (acc, c) => acc.union(Set(c.row)))
-    val s1 = claimed.foldl(s, (acc, c) => makeClaimable(acc, c.row))
+    val s1 = claimed.foldl(s, (acc, c) => makeClaimable(acc, c.row, c.leaseOver))
     val lock = newLockId(s1)
     val s2 = claimed.foldl(s1, (acc, c) => takeRow(acc, w, c.row, lock))
     val wk2 = s2.workers.get(w)
