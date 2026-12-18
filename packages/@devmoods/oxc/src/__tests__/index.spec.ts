@@ -64,7 +64,10 @@ test('any and {} are errors, except in generated files', async () => {
     );
     await writeFile(
       join(dir, 'db.gen.ts'),
-      'export interface Row { data: Record<string, any> }',
+      [
+        'export interface Row { data: Record<string, any> }',
+        'export interface DB {}',
+      ].join('\n'),
     );
 
     const oxlint = fileURLToPath(

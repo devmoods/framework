@@ -58,7 +58,7 @@ declare module '@devmoods/config' {
 ```
 
 In generated `*.gen*` files, like the ones from the postgres type generator,
-`any` is allowed.
+`any` and `{}` are allowed.
 
 In `*.spec.*` and `*.test.*` files, `test.only` and two tests with the same
 name are errors too.

@@ -380,8 +380,10 @@ export const oxlintConfig = defineOxlintConfig({
       files: ['**/*.gen*'],
       rules: {
         '@typescript-eslint/ban-ts-comment': 'off',
-        // The postgres type generator writes `Record<string, any>` for json.
+        // The postgres type generator writes `Record<string, any>` for json,
+        // and `interface DB {}` when there are no tables.
         '@typescript-eslint/no-explicit-any': 'off',
+        '@typescript-eslint/no-empty-object-type': 'off',
         'no-shadow': 'off',
       },
     },
