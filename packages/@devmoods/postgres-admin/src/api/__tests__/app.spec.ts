@@ -361,6 +361,21 @@ test('big tables get the planner estimate, small tables are counted', async () =
         SELECT generate_series(1, ${EXACT_COUNT_LIMIT}::int) AS id
     `);
     await postgres.query('ANALYZE counts.big');
+    // Autovacuum never analyzes the parent, only the partitions.
+    await postgres.query(sql`
+      CREATE TABLE counts.parted (id int) PARTITION BY RANGE (id)
+    `);
+    // DDL takes no parameters.
+    await postgres.query(
+      `CREATE TABLE counts.parted_1 PARTITION OF counts.parted FOR VALUES FROM (1) TO (${EXACT_COUNT_LIMIT + 1})`,
+    );
+    await postgres.query(sql`
+      INSERT INTO counts.parted SELECT generate_series(1, ${EXACT_COUNT_LIMIT}::int)
+    `);
+    await postgres.query('ANALYZE counts.parted_1');
+    await postgres.query(sql`
+      CREATE TABLE counts.parted_empty (id int) PARTITION BY RANGE (id)
+    `);
 
     const client = await createTestClient(createAdminApp());
     const response = await client.get('/admin/api/tables');
@@ -370,6 +385,10 @@ test('big tables get the planner estimate, small tables are counted', async () =
     expect(rowCounts['counts.small']).toEqual(3);
     expect(rowCounts['counts.never_analyzed']).toEqual(0);
     expect(estimatedRowCounts).toContain('counts.big');
+    expect(rowCounts['counts.parted']).toEqual(EXACT_COUNT_LIMIT);
+    expect(estimatedRowCounts).toContain('counts.parted');
+    expect(rowCounts['counts.parted_empty']).toEqual(0);
+    expect(estimatedRowCounts).not.toContain('counts.parted_empty');
     expect(estimatedRowCounts).not.toContain('counts.small');
     expect(estimatedRowCounts).not.toContain('counts.never_analyzed');
     expect(rowCounts.users).toEqual(rowCounts['public.users']);
