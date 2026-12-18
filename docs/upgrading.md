@@ -22,6 +22,14 @@ without the cookie, so:
 It no longer asks for `access_type=offline`, so users are not asked for
 offline access, and Google sends no refresh token. The provider never used it.
 
+### `POST /passwordless/request-token` waits before it answers
+
+Like `POST /reset`, it now takes at least 0.5 s, for known and unknown emails
+(see [Unknown emails](auth.md#unknown-emails)). Before, an unknown email
+answered faster, so the time told if it had an account. Nothing to change,
+but an `onLoginRequest` that sends the email itself can still be slow enough
+to tell.
+
 ### CSRF token errors have a `code`
 
 The `403` that `csrf()` answers for a missing or bad token now has

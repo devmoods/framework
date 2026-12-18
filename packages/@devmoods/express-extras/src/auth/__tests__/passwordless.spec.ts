@@ -456,3 +456,66 @@ test('auth/passwordless rejects anonymous tokens and missing users as 401, propa
     }),
   ).resolves.toMatchResponse(500);
 });
+
+test('POST /passwordless/request-token applies jitter on known, unknown and failed requests', async () => {
+  const jitter = vi.fn().mockResolvedValue(undefined);
+  const onLoginRequest = vi.fn().mockResolvedValue(undefined);
+  const provider = PasswordlessAuthProvider<User>({
+    async getUserByEmail(email) {
+      return email === 'u1@example.com' ? users.get('1')! : null;
+    },
+    onLoginRequest,
+  });
+
+  const router = createRouter();
+  provider.setupRoutes(router, {
+    filterUser: (u) => u,
+    tokenStorage: null as any,
+    setCurrentUser: vi.fn(),
+    createTemporaryToken: vi.fn().mockResolvedValue('tok'),
+    verifyTemporaryToken: vi.fn(),
+    decodeTemporaryToken: vi.fn(),
+    createOtp: vi.fn().mockResolvedValue({ challengeId: 'c1', otp: '123456' }),
+    verifyOtp: vi.fn(),
+    middleware: () => (_req, _res, next) => next(),
+    login: vi.fn(),
+    endSessions: vi.fn(),
+    getUserById: vi.fn(),
+    jitter,
+  });
+
+  const app = createRouter();
+  app.use(before({ csrf: false }));
+  app.use('/auth', router);
+  app.use(errorHandler());
+
+  const client = await createTestClient(app, {
+    headers: { accept: 'application/json' },
+  });
+  const requestToken = (email: string) =>
+    client.post('/auth/passwordless/request-token', {
+      body: JSON.stringify({ email }),
+    });
+
+  await expect(requestToken('u1@example.com')).resolves.toMatchResponse(202, {
+    challengeId: 'c1',
+  });
+  expect(onLoginRequest).toHaveBeenCalledTimes(1);
+  expect(jitter).toHaveBeenCalledTimes(1);
+
+  await expect(requestToken('missing@example.com')).resolves.toMatchResponse(
+    202,
+    { challengeId: expect.any(String) },
+  );
+  expect(onLoginRequest).toHaveBeenCalledTimes(1);
+  expect(jitter).toHaveBeenCalledTimes(2);
+
+  // A failing onLoginRequest still waits before the error is sent
+  onLoginRequest.mockRejectedValueOnce(new Error('mail down'));
+  await expect(requestToken('u1@example.com')).resolves.toMatchResponse(500);
+  expect(jitter).toHaveBeenCalledTimes(3);
+
+  for (const [duration] of jitter.mock.calls) {
+    expect(duration).toEqual(expect.any(Number));
+  }
+});

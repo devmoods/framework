@@ -1,5 +1,6 @@
 import * as crypto from 'node:crypto';
 
+import { startTimer } from '@devmoods/observability';
 import { DoesNotExistError } from '@devmoods/postgres';
 
 import { prefersHtml } from './contentNegotiation.js';
@@ -155,20 +156,27 @@ export function PasswordlessAuthProvider<UserModel extends AnyUser>(
         },
         async (req) => {
           const { email } = req.body;
-          const user = await getUserOrNull(email);
+          const timer = startTimer();
 
-          if (!user) {
-            logger.warn('passwordless: user not found', { email });
-            return [202, { challengeId: crypto.randomUUID() }] as const;
+          try {
+            const user = await getUserOrNull(email);
+
+            if (!user) {
+              logger.warn('passwordless: user not found', { email });
+              return [202, { challengeId: crypto.randomUUID() }] as const;
+            }
+
+            const token = await context.createTemporaryToken(user, {
+              purpose: 'passwordless-login',
+            });
+            const { challengeId, otp } = await context.createOtp(user);
+            await options.onLoginRequest(user, challengeId, token, otp);
+            logger.info('passwordless login requested', { email });
+            return [202, { challengeId }] as const;
+          } finally {
+            // Unknown emails would answer faster than known ones
+            await context.jitter(timer.getDuration());
           }
-
-          const token = await context.createTemporaryToken(user, {
-            purpose: 'passwordless-login',
-          });
-          const { challengeId, otp } = await context.createOtp(user);
-          await options.onLoginRequest(user, challengeId, token, otp);
-          logger.info('passwordless login requested', { email });
-          return [202, { challengeId }] as const;
         },
       );
     },

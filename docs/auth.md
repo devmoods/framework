@@ -126,6 +126,29 @@ PasswordlessAuthProvider({
   changes. Do not change it before the new address is proved, or an old token
   proves the wrong address.
 
+## Unknown emails
+
+`POST /login`, `/verify-email-request`, `/reset` and
+`/passwordless/request-token` answer the same for an unknown email as for a
+known one (but see the error case below). So nobody can tell from the answer
+if an email has an account.
+
+They also wait before they answer, so the time does not tell either: until
+0.5 s after the request came in, and at least 0.2 s. The wait is skipped when
+`NODE_ENV` is `test`. A hook that takes longer than 0.3 s, like an
+`onLoginRequest` that sends the email itself, still makes known emails
+slower.
+
+When `onLoginRequest` throws, `/passwordless/request-token` answers with the
+error (`500`, or the status of an HTTP error) for a known email, and `202` for
+an unknown one. So a failing mail server
+also shows which emails have an account. The error is not hidden, so the
+user knows to ask again.
+
+Send the email in a job, or make a user for every email, like
+`getOrCreateUserByEmail` in
+[`examples/dugnad/src/api/users.ts`](../examples/dugnad/src/api/users.ts).
+
 ## Temporary tokens
 
 `auth.createTemporaryToken(user, { purpose })` makes a token for one thing. It
