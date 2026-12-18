@@ -45,9 +45,9 @@ bin/server manage hello
 - `password-hash`: hash a password.
 - `show-config`: the config. `--json` gives JSON. It shows `[redacted]` for
   secret values: strings in keys with `SECRET`, `PASS`, `TOKEN`, `KEY`,
-  `PRIVATE`, `CREDENTIAL` or `WEBHOOK` in the name, and the user and password
-  and such query params in URLs (`POSTGRES_URL`, `REDIS_URL`). `--reveal`
-  shows them.
+  `PRIVATE`, `CREDENTIAL` or `WEBHOOK` in the name (also `REDIS_KEY_PREFIX`),
+  and in URLs the password (the user name when there is no password) and such
+  query params (`POSTGRES_URL`, `REDIS_URL`). `--reveal` shows them.
 - `generate-api`: TypeScript types from `openapi.json`. Needs
   `@hey-api/openapi-ts` (see [Vite and build tools](vite.md)).
 - `generate-db`: TypeScript types from the database, in `src/types/db.gen.ts`.
