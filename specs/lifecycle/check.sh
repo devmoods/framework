@@ -25,6 +25,7 @@ run_step() {
       quint typecheck pubsub_traces.qnt
       quint typecheck resources.qnt
       quint typecheck resources_test.qnt
+      quint typecheck resources_traces.qnt
       ;;
     test)
       quint test pubsub_test.qnt --main=pubsub_test --max-samples=1
@@ -59,23 +60,31 @@ run_step() {
       ;;
     traces)
       # Runs of the real code: the express-extras tests write each step of
-      # the Pub/Sub sessions of every backend, and each must be a run of the
-      # model. Only the test files that make a backend, so the slow and
-      # flaky others do not run twice in CI.
-      local dir files
-      dir="$(mktemp -d)"
+      # the Pub/Sub sessions of every backend, and of start() and the
+      # shutdown of every app, and each must be a run of its model. Only the
+      # test files that make a backend or an app, so the slow and flaky
+      # others do not run twice in CI.
+      local pubsub resources files
+      pubsub="$(mktemp -d)"
+      resources="$(mktemp -d)"
       files="$(cd ../../packages/@devmoods/express-extras &&
-        grep -rlE 'PostgresEventStreamBackend|RedisEventStreamBackend|PostgresJobBackend' \
+        grep -rlE 'PostgresEventStreamBackend|RedisEventStreamBackend|PostgresJobBackend|impress\(|createExpressServer\(' \
           src --include='*.spec.ts' | sort)"
       # shellcheck disable=SC2086 -- one argument per file
-      PUBSUB_TRACE_DIR="$dir" pnpm --dir ../../packages/@devmoods/express-extras run test --run $files
-      node check-traces.ts "$dir" || {
-        echo "The traces are in $dir." >&2
+      PUBSUB_TRACE_DIR="$pubsub" RESOURCES_TRACE_DIR="$resources" \
+        pnpm --dir ../../packages/@devmoods/express-extras run test --run $files
+      node check-traces.ts "$pubsub" || {
+        echo "The traces are in $pubsub." >&2
         exit 1
       }
-      rm -rf "$dir"
-      # A trace of a bug, so the check must fail on it
+      node check-resources-traces.ts "$resources" || {
+        echo "The traces are in $resources." >&2
+        exit 1
+      }
+      rm -rf "$pubsub" "$resources"
+      # Traces of bugs, so the checks must fail on them
       node check-traces.ts fixtures --expect-failure
+      node check-resources-traces.ts fixtures/resources --expect-failure
       ;;
     *)
       echo "Unknown step: $1. Use typecheck, test, simulate, verify or traces." >&2

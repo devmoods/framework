@@ -198,21 +198,6 @@ export async function runHook(
   }
 }
 
-/** Runs the hook of each resource that has it. Returns false if any failed. */
-export async function runResourceHooks(
-  list: AppResource[],
-  hook: 'beforeShutdown' | 'afterShutdown',
-) {
-  let ok = true;
-  for (const resource of list) {
-    ok =
-      (await runHook(`${hook} of ${resource.name}`, () =>
-        resource[hook]?.(),
-      )) && ok;
-  }
-  return ok;
-}
-
 /**
  * Starts one resource. When it fails, it logs which one, and throws the same
  * error.

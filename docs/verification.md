@@ -6,8 +6,9 @@ checked in more ways:
 1. Models: [Quint](https://quint-lang.org) models of code with state and
    concurrency, in `specs/`. They are checked for every order of steps and
    faults within small bounds.
-2. Traces: the steps of `postgres.transaction()` in the tests are checked
-   against its model.
+2. Traces: the steps of `postgres.transaction()`, the Pub/Sub sessions and
+   the start and shutdown of the app in the tests are checked against their
+   models.
 3. Property tests: [fast-check](https://fast-check.dev) runs the real code
    with random inputs, and compares it with a simple version that is easy to
    trust.
@@ -18,8 +19,8 @@ checked in more ways:
 
 A model checks a model, not the code. So when you change code that has a
 model, change the model the same way (see [Change a model](#change-a-model)).
-For `postgres.transaction()` and the Pub/Sub sessions, the trace checks find
-code that does not do what the model does.
+For `postgres.transaction()`, the Pub/Sub sessions and the app resources, the
+trace checks find code that does not do what the model does.
 
 ## What is checked
 
@@ -47,10 +48,13 @@ before each step. CI runs it on each push. See
 runs the express-extras tests that make a backend, and each
 `PostgresEventStreamBackend` and `RedisEventStreamBackend` in them must be a
 run of the model in
-`pubsub.qnt`. CI runs it on each push too. See
-[Traces of the code](../specs/lifecycle/README.md#traces-of-the-code).
+`pubsub.qnt`. It also runs the tests that make an app, and the steps of
+`start()` and the shutdown of each app must be a run of `resources.qnt`. CI
+runs it on each push too. See
+[Traces of the code](../specs/lifecycle/README.md#traces-of-the-code) and
+[Traces of the resources](../specs/lifecycle/README.md#traces-of-the-resources).
 
-Both use `specs/lib/traces.ts`, which writes the runs and runs `quint test`.
+All use `specs/lib/traces.ts`, which writes the runs and runs `quint test`.
 
 ### Property tests
 
@@ -154,9 +158,10 @@ When you change code that has a model:
    happen next in the event loop, or one statement or command on the server.
 2. Add a run to the `*_test.qnt` file for a new case.
 3. Run `check.sh`, and the Specs workflow on the branch. For
-   `postgres.transaction()` and the Pub/Sub sessions, run `check.sh traces`
-   too, and change `traces.qnt` or `pubsub_traces.qnt`, and the steps in
-   `postgres.ts` or `channels.ts`, when a step changes.
+   `postgres.transaction()`, the Pub/Sub sessions and the app resources, run
+   `check.sh traces` too, and change `traces.qnt`, `pubsub_traces.qnt` or
+   `resources_traces.qnt`, and the steps in `postgres.ts`, `channels.ts` or
+   `listen.ts`, when a step changes.
 4. When the model found a bug, fix it in the code with a test, and add it to
    "What it found" in the README of the model.
 
@@ -167,10 +172,10 @@ like the others. Add the folder to the `matrix` in
 ## What is not checked
 
 The models leave out how long things take, and a model is only as right as
-its match with the code. Only `postgres.transaction()` and the Pub/Sub
-sessions have a trace check, and only for the runs in the tests of their
-package: nothing checks that the code of the job backends and the app
-resources does what their models do. The stream backpressure in `streams.ts`,
+its match with the code. Only `postgres.transaction()`, the Pub/Sub sessions
+and the app resources have a trace check, and only for the runs in the tests
+of their package: nothing checks that the code of the job backends does what
+their models do. The stream backpressure in `streams.ts`,
 `createSharedLiveBus()` in `@devmoods/fate`, `withResources()`, the sync
 protocol of
 `@devmoods/sync-engine`, and auth have no model. They only have normal tests.

@@ -23,7 +23,8 @@ Tips and tricks for coding agents working in this monorepo.
   `postgres.transaction()` in the postgres tests against the model. A test
   that mocks `query()` must call `tx.trace({ step: 'outOfModel', reason })`.
   It runs `specs/lifecycle/check.sh traces` too: each Postgres and Redis
-  event stream backend in the express-extras tests against `pubsub.qnt`. A
+  event stream backend in the express-extras tests against `pubsub.qnt`,
+  and each app (`start()` and the shutdown) against `resources.qnt`. A
   test whose fakes answer out of order calls `outOfModel(backend, reason)`
   from `src/__tests__/pubsubOutOfModel.ts`
 - `docs/verification.md` lists the models, property tests, type tests and

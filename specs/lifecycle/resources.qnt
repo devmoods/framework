@@ -215,11 +215,18 @@ module resources {
     popAndStop({ ...s, loops: s.loops.put(id, { current: NONE, done: false, ok: true }) }, id)
   }
 
-  /** Calls `startResources()`. Its id is the number of calls before. */
+  /**
+   * Calls `startResources()`. Its id is the number of calls before. Without
+   * resources, it resolves at once.
+   */
   pure def newRun(s: State): State = {
     val id = s.runs.keys().size()
-    val s1 = { ...s, runs: s.runs.put(id, { status: "starting", current: 0, loop: NONE }), starting: id }
-    callStart(s1, 0)
+    if (s.bounds.resources == 0)
+      { ...s, runs: s.runs.put(id, { status: "resolved", current: 0, loop: NONE }), starting: id }
+    else {
+      val s1 = { ...s, runs: s.runs.put(id, { status: "starting", current: 0, loop: NONE }), starting: id }
+      callStart(s1, 0)
+    }
   }
 
   /**
@@ -292,7 +299,11 @@ module resources {
 
   action init = s' = initialState(SIMULATION)
 
-  action simulationInit = s' = initialState(SIMULATION)
+  /** For random runs: 0 to 3 resources. */
+  action simulationInit = {
+    nondet resources = 0.to(SIMULATION.resources).oneOf()
+    s' = initialState({ ...SIMULATION, resources: resources })
+  }
 
   /** For TLC. */
   action initTlc = s' = initialState(TLC)

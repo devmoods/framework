@@ -1,7 +1,8 @@
 /**
  * Checks traces of the code against a Quint model: each trace becomes a
  * `run` of the steps of the model, and `quint test` runs them. Used by
- * check-traces.ts in specs/postgres-transactions and specs/lifecycle.
+ * check-traces.ts in specs/postgres-transactions and specs/lifecycle, and
+ * check-resources-traces.ts in specs/lifecycle.
  */
 // oxlint-disable no-console -- A command line tool, it prints the result
 
@@ -44,6 +45,11 @@ export interface TraceModel<E extends TraceEvent> {
   traceDirVariable: string;
   /** The field of an event that says which trace it is in, per file. */
   key: keyof E & string;
+  /**
+   * The events to check, when the model ends before the trace does. All by
+   * default.
+   */
+  trim?(events: E[]): E[];
   /** Why the trace can not be checked, or null when it can. */
   skipReason(trace: Trace<E>): string | null;
   /** The first line of the run, and how many events it takes. */
@@ -105,7 +111,10 @@ export function checkTraces<E extends TraceEvent>(
   expectFailure: boolean,
 ): never {
   const { specDir } = model;
-  const all = readTraces<E>(traceDir, model.key);
+  const all = readTraces<E>(traceDir, model.key).map((trace) => ({
+    ...trace,
+    events: model.trim ? model.trim(trace.events) : trace.events,
+  }));
   const skipped = new Map<string, number>();
   const checked: Trace<E>[] = [];
   for (const trace of all) {
