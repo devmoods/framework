@@ -162,6 +162,12 @@ The OpenAPI spec has the routes with paths under `/api/`. An optional part,
 like `{/:id}`, gives two paths: one with it and one without. You can also pass
 one router in place of the app. The paths are then relative to it.
 
+The spec has the schemas of `jsonSchema()`, and of libraries with
+[Standard JSON Schema](https://standardschema.dev/json-schema)
+(`~standard.jsonSchema`), like arktype, Zod 4 and Valibot. `request`, `query`
+and `params` show the input of a transform, and `response` the output. A
+schema that can not be converted gets `{}`.
+
 ## Not like Express 5
 
 - Routes are case-sensitive.
