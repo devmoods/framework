@@ -95,7 +95,7 @@ export function stubBrowser({ locks = true } = {}) {
  * Sends a request with `node:http`. Node's fetch stops after a few requests
  * when `setTimeout` is faked, and the tests fake it to control scheduled syncs.
  */
-function send(
+export function send(
   url: URL,
   init: { method: string; headers: Record<string, string>; body?: string },
 ) {
