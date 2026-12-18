@@ -90,7 +90,9 @@ export function indexedDBStore(name: string): SyncStore {
   const database = `${name}:sync`;
   const table = 'spaces';
   let opened: Promise<IDBDatabase> | undefined;
+  /** Open while anyone listens, so a store shared by clients keeps it. */
   let channel: BroadcastChannel | undefined;
+  const listeners = new Set<(spaceId?: string) => void>();
 
   function open() {
     if (!opened) {
@@ -148,33 +150,53 @@ export function indexedDBStore(name: string): SyncStore {
     }
   }
 
-  const broadcast = () =>
-    (channel ??=
-      typeof BroadcastChannel === 'undefined'
-        ? undefined
-        : new BroadcastChannel(database));
+  const supported = () => typeof BroadcastChannel !== 'undefined';
+
+  function broadcast(spaceId: string) {
+    if (channel) {
+      channel.postMessage(spaceId);
+    } else if (supported()) {
+      // Nobody listens here: tell the other tabs without keeping it open.
+      const once = new BroadcastChannel(database);
+      once.postMessage(spaceId);
+      once.close();
+    }
+  }
 
   return {
     get: (spaceId) => run('readonly', (store) => store.get(spaceId)),
     async set(spaceId, value) {
       await run('readwrite', (store) => store.put(value, spaceId));
-      broadcast()?.postMessage(spaceId);
+      broadcast(spaceId);
     },
     async delete(spaceId) {
       await run('readwrite', (store) => store.delete(spaceId));
-      broadcast()?.postMessage(spaceId);
+      broadcast(spaceId);
     },
     keys: () =>
       run('readonly', (store) => store.getAllKeys()) as Promise<string[]>,
     subscribe(listener) {
-      const current = broadcast();
-      const onMessage = (event: MessageEvent) => listener(event.data);
-      current?.addEventListener('message', onMessage);
-      return () => current?.removeEventListener('message', onMessage);
+      if (!supported()) {
+        return undefined;
+      }
+      if (!channel) {
+        channel = new BroadcastChannel(database);
+        channel.onmessage = (event: MessageEvent<string>) =>
+          listeners.forEach((each) => each(event.data));
+      }
+      // Its own function, so the same listener twice is stopped one by one.
+      const own = (spaceId?: string) => listener(spaceId);
+      listeners.add(own);
+      return () => {
+        listeners.delete(own);
+        if (listeners.size === 0) {
+          channel?.close();
+          channel = undefined;
+        }
+      };
     },
     async close() {
-      channel?.close();
-      channel = undefined;
+      // The channel is closed when the last listener stops.
       const db = opened;
       opened = undefined;
       // Transactions that are going on still finish.
