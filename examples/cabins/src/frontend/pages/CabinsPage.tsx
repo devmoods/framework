@@ -74,7 +74,12 @@ export function CabinsPage() {
           }
         />
       ) : (
-        <CabinGrid cabins={cabins} search={pickStay(search)} />
+        <CabinGrid
+          cabins={cabins}
+          search={pickStay(search)}
+          // Right under the h1 of the page
+          titleAs="h2"
+        />
       )}
 
       <Pagination

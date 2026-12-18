@@ -29,6 +29,8 @@ function ProjectCard({ project: ref }: { project: ViewRef<'Project'> }) {
   return (
     <Card
       eyebrow={project.happensOn ? <Day day={project.happensOn} /> : 'No date'}
+      // Right under the h1 of the page
+      titleAs="h2"
       title={
         <LinkOverlay as={Link} to={`/projects/${project.id}`}>
           {project.title}
@@ -118,7 +120,7 @@ function NewProject({
         onChange={(event) => setDescription(event.currentTarget.value)}
       />
       <Modal.Footer>
-        <Button variant="text" onClick={onClose}>
+        <Button variant="text" intent="neutral" onClick={onClose}>
           Cancel
         </Button>
         <Button type="submit" isPending={create.isPending}>

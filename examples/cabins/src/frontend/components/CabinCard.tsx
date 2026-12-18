@@ -1,4 +1,4 @@
-import { Card, LinkOverlay, Money } from '@devmoods/ui';
+import { Card, type CardProps, LinkOverlay, Money } from '@devmoods/ui';
 import { Link } from 'react-router';
 
 import { CabinScene } from './CabinScene.js';
@@ -9,14 +9,18 @@ import { type CabinSummary } from '../models.js';
 export function CabinCard({
   cabin,
   search = '',
+  titleAs,
 }: {
   cabin: CabinSummary;
   /** The dates that were searched for, to pass on to the cabin page. */
   search?: string;
+  /** The heading level that fits the page. Defaults to `h3`. */
+  titleAs?: CardProps['titleAs'];
 }) {
   return (
     <Card
       className="cabin-card"
+      titleAs={titleAs}
       media={
         <CabinScene
           seed={cabin.slug}
@@ -50,15 +54,17 @@ export function CabinCard({
 export function CabinGrid({
   cabins,
   search,
+  titleAs,
 }: {
   cabins: CabinSummary[];
   search?: string;
+  titleAs?: CardProps['titleAs'];
 }) {
   return (
     <ul className="cabin-grid">
       {cabins.map((cabin) => (
         <li key={cabin.id}>
-          <CabinCard cabin={cabin} search={search} />
+          <CabinCard cabin={cabin} search={search} titleAs={titleAs} />
         </li>
       ))}
     </ul>

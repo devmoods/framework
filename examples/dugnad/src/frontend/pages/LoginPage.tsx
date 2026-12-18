@@ -83,7 +83,11 @@ export function LoginPage() {
             <Button type="submit" isPending={logIn.isPending}>
               Log in
             </Button>
-            <Button variant="text" onClick={() => setChallengeId(null)}>
+            <Button
+              variant="text"
+              intent="neutral"
+              onClick={() => setChallengeId(null)}
+            >
               Use another email
             </Button>
           </>

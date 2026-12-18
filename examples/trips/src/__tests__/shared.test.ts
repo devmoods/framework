@@ -1,7 +1,14 @@
 import { type Trip } from '../api/trips.js';
 import { templates } from '../frontend/templates.js';
 import { mergeTrips } from '../frontend/trips.js';
-import { addDays, formatDays, isDay, listDays, toDay } from '../shared/days.js';
+import {
+  addDays,
+  formatDays,
+  fromDay,
+  isDay,
+  listDays,
+  toDay,
+} from '../shared/days.js';
 import { pickChanged } from '../shared/pickChanged.js';
 import { getBalances, settle, type Expense } from '../shared/settle.js';
 
@@ -79,6 +86,10 @@ test('days', () => {
     expect(isDay(day)).toBe(false);
   }
   expect(toDay(new Date(2026, 0, 5))).toBe('2026-01-05');
+  expect(fromDay('2026-01-05')).toEqual(new Date(2026, 0, 5));
+  for (const day of ['2026-03-29', '2028-02-29', '0050-12-31']) {
+    expect(toDay(fromDay(day))).toBe(day);
+  }
   expect(addDays('2026-03-28', 2)).toBe('2026-03-30');
   expect(listDays('2026-02-27', '2026-03-01')).toEqual([
     '2026-02-27',

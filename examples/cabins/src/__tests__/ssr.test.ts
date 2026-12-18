@@ -55,6 +55,21 @@ test('the search page shows what the URL asks for', async () => {
   expect(html).toContain(`Cabins in ${region}`);
 });
 
+test('the cabin cards do not skip a heading level', async () => {
+  const visitor = await (await createApp()).visit();
+  const region = `region-${randomUUID()}`;
+  await createCabin({ name: 'Overskrift', region });
+
+  // Right under the h1
+  const search = await visitor.page(`/cabins?region=${region}`);
+  expect(search.html).toMatch(/<h2[^>]*><a[^>]*>Overskrift<\/a><\/h2>/);
+
+  // Under "What guests like best"
+  const home = await visitor.page('/');
+  expect(home.html).toMatch(/<h3[^>]*><a[^>]*>[^<]+<\/a><\/h3>/);
+  expect(home.html).not.toMatch(/<h2[^>]*><a[^>]*>[^<]+<\/a><\/h2>/);
+});
+
 test('unknown pages and cabins are 404', async () => {
   const visitor = await (await createApp()).visit();
 

@@ -54,6 +54,7 @@ export function MembershipPage() {
           {plans.map((plan) => (
             <li key={plan.priceKey}>
               <Card
+                titleAs="h2"
                 title={plan.name}
                 description={
                   <>

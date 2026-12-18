@@ -13,7 +13,18 @@ export function isDay(value: string) {
 export function toDay(date: Date) {
   const month = String(date.getMonth() + 1).padStart(2, '0');
   const dayOfMonth = String(date.getDate()).padStart(2, '0');
-  return `${date.getFullYear()}-${month}-${dayOfMonth}`;
+  const year = String(date.getFullYear()).padStart(4, '0');
+  return `${year}-${month}-${dayOfMonth}`;
+}
+
+/** Midnight of the day in local time, the opposite of `toDay()`. */
+export function fromDay(day: string) {
+  const [year, month, dayOfMonth] = day.split('-').map(Number);
+  // Not `new Date(year, …)`, which reads years 0 to 99 as 1900 to 1999.
+  const date = new Date(0);
+  date.setFullYear(year!, month! - 1, dayOfMonth);
+  date.setHours(0, 0, 0, 0);
+  return date;
 }
 
 export function addDays(day: string, count: number) {
