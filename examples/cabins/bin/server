@@ -1,6 +1,8 @@
 #!/usr/bin/env sh
 # Runs src/<script>.ts with the config loaded, or dist/<script>.js in
 # production. Paths are from the app folder, so it works from any folder.
+# exec, so a signal to this process reaches tsx or node: without it, a
+# SIGTERM to the script alone leaves the app running.
 set -e
 
 SCRIPT=${1}
@@ -24,7 +26,7 @@ done
 if [ "$NODE_ENV" = "production" ]; then
   exec node --import ./dist/config.js --import ./dist/instrument-server.js "dist/$SCRIPT.js" "$@"
 elif [ -n "$WATCH" ]; then
-  node_modules/.bin/tsx watch --ignore "vite.config.ts.timestamp-*.mjs" --import ./src/config.ts "src/$SCRIPT.ts" "$@"
+  exec node_modules/.bin/tsx watch --ignore "vite.config.ts.timestamp-*.mjs" --import ./src/config.ts "src/$SCRIPT.ts" "$@"
 else
-  node_modules/.bin/tsx --import ./src/config.ts "src/$SCRIPT.ts" "$@"
+  exec node_modules/.bin/tsx --import ./src/config.ts "src/$SCRIPT.ts" "$@"
 fi
