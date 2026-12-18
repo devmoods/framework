@@ -8,6 +8,22 @@ first. For `@devmoods/postgres`, see
 
 Not released yet.
 
+### `@devmoods/config`: no `NaN`, and required variables
+
+In the next release of `@devmoods/config`:
+
+- `t.number()` without a default gives `undefined` for a missing value, not
+  `NaN`, and is typed `number | undefined`. `t.enum(values)` without a
+  default is typed `... | undefined`, as it gave `undefined` already. Where
+  this gives a type error, give a default, or use `t.required()`.
+- `t.required()` makes `loadConfig()` throw when a variable is missing, also
+  only in production with `when`. See
+  [Required variables](config.md#required-variables).
+- `overrideConfig()` throws before `loadConfig()`, and the config it gives is
+  frozen.
+- The copies of `@devmoods/config` in a process share the config. Install
+  one copy anyway (see [Config](config.md)).
+
 ### Google login uses a cookie and PKCE
 
 `GoogleAuthProvider` now binds the login to the browser that started it with
