@@ -71,7 +71,7 @@ export interface RequiredOptions {
   /**
    * Require the variable only when this gives `true`, like
    * `(env) => env.NODE_ENV === 'production'`. Else the parser gives its
-   * default for a missing value, and the type keeps it.
+   * default for a missing value, so the type does not change.
    */
   when: (env: Env) => boolean;
 }
