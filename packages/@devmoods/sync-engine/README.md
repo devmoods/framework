@@ -164,9 +164,16 @@ Options:
 - `pageSize` (500) and `batchSize` (100).
 
 An operation that can never succeed (unknown entity, a field that fails its
-validator, a row in another space, a database constraint error or an exception
-raised by a trigger) is rejected on its own: the rest of the push is applied,
-and the client drops it.
+validator, an insert with an ID another space uses, a database constraint error
+or an exception raised by a trigger) is rejected on its own: the rest of the
+push is applied, and the client drops it.
+
+To a space, a row in another space is a row that doesn't exist: an update or
+delete of it does nothing, and a write that points at it as the parent is
+rejected with `The <entity> row does not exist`. So clients can't tell which
+IDs other spaces use. IDs are unique across spaces, though, so an insert of an
+ID that is taken is rejected (`The ID is already in use`), and that shows the
+ID exists. Use random IDs, like UUIDs, which clients can't guess.
 
 ### Rules for writes
 
@@ -197,8 +204,8 @@ with the returned columns too, and any client can send one. The client also
 does it by itself when an edit is merged into an insert that was already
 sent. So a rule for updates must cover inserts of existing rows, and a column
 like `created_by` should only be returned when `exists` is false (or set
-with `defaults`). An update or delete of a row that is gone has `exists`
-false and does nothing.
+with `defaults`). An update or delete of a row that is gone, or in another
+space, has `exists` false and does nothing.
 
 Columns returned by `beforeWrite` are written on deletes too (e.g.
 `deleted_by`), and returning `deleted_at` or `updated_at` overrides the default

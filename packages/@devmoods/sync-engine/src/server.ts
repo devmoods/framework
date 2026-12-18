@@ -383,11 +383,15 @@ export function createSyncEngine<
     changes: SpaceChange['changes'];
   }
 
-  /** Same space and deleted, or in another space. Null if there's no row. */
+  /**
+   * The row in the space, deleted or not. Null if the space has no such row,
+   * also when another space has it: what clients are told must not show
+   * which IDs other spaces use.
+   */
   async function findRow(table: string, id: string, spaceId: string) {
-    return postgres.first<{ same_space: boolean; deleted: boolean }>(sql`
-      select ${space} = ${spaceId} as same_space, deleted_at is not null as deleted
-      from ${sql.identifier(table)} where id = ${id}
+    return postgres.first<{ deleted: boolean }>(sql`
+      select deleted_at is not null as deleted
+      from ${sql.identifier(table)} where id = ${id} and ${space} = ${spaceId}
     `);
   }
 
@@ -444,7 +448,7 @@ export function createSyncEngine<
       String(parentId),
       spaceId,
     );
-    if (!row?.same_space) {
+    if (!row) {
       throw new Rejection(`The ${parent!.entity} row does not exist`);
     }
     return !row.deleted;
@@ -501,10 +505,7 @@ export function createSyncEngine<
         return undefined;
       }
       const row = await findRow(entity.table, id, spaceId);
-      if (row?.same_space === false) {
-        throw new Rejection('The row belongs to another space');
-      }
-      const exists = row?.same_space === true && !row.deleted;
+      const exists = row !== null && !row.deleted;
       return entity.beforeWrite({ spaceId, op, id, exists, data, context });
     };
 
@@ -538,11 +539,9 @@ export function createSyncEngine<
           String(deleted.id),
           record,
         );
-      } else if (
-        (await findRow(entity.table, id, spaceId))?.same_space === false
-      ) {
-        throw new Rejection('The row belongs to another space');
       }
+      // Otherwise the row is gone, deleted or in another space: the same to
+      // the client.
       return;
     }
 
@@ -593,11 +592,15 @@ export function createSyncEngine<
     if (row) {
       await record(operation.entity, String(row.id), false);
     } else if (
-      (await findRow(entity.table, id, spaceId))?.same_space === false
+      operation.op === 'insert' &&
+      !(await findRow(entity.table, id, spaceId))
     ) {
-      throw new Rejection('The row belongs to another space');
+      // IDs are unique across spaces, so this can't be hidden. Use random
+      // IDs, and don't say where the ID is used.
+      throw new Rejection('The ID is already in use');
     }
-    // Otherwise the row is deleted (deletion wins) or, for an update, gone.
+    // Otherwise the row is deleted (deletion wins) or, for an update, gone or
+    // in another space.
   }
 
   /**
