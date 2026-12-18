@@ -353,7 +353,8 @@ export function registerJobCommands(
 const REDACTED = '[redacted]';
 
 /** Config keys and query params whose values `show-config` hides. */
-const SECRET_NAME = /SECRET|PASS|TOKEN|KEY|PRIVATE|CREDENTIAL|WEBHOOK/i;
+const SECRET_NAME =
+  /SECRET|PASS|TOKEN|KEY|PRIVATE|CREDENTIAL|WEBHOOK|SIGNATURE/i;
 
 /**
  * The config with secret values replaced by `[redacted]`: strings and objects
@@ -383,6 +384,9 @@ function redact(value: unknown, secret: boolean): unknown {
   if (value === null || typeof value !== 'object') {
     return value;
   }
+  if (value instanceof URL) {
+    return secret ? REDACTED : redactUrl(value.href);
+  }
   const proto = Object.getPrototypeOf(value);
   if (proto !== Object.prototype && proto !== null) {
     return secret ? REDACTED : value;
@@ -406,25 +410,41 @@ function redactUrl(value: string): string {
     return value;
   }
   const rest = value.slice(scheme.length);
-  const end = rest.search(/[?#]/);
-  const head = end === -1 ? rest : rest.slice(0, end);
-  const tail = end === -1 ? '' : rest.slice(end);
 
-  // The last @, since a password may have one that is not escaped
-  const at = head.lastIndexOf('@');
-  let authority = head;
+  // Like URL parsers: the authority ends at the first /, ? or #, and the user
+  // info at the last @ in it. A value that is not a valid URL may have a
+  // password with one of those in it, so there the user info ends at the
+  // last @.
+  const authorityEnd = rest.search(/[/?#]/);
+  const authority = authorityEnd === -1 ? rest : rest.slice(0, authorityEnd);
+  let at = authority.lastIndexOf('@');
+  if (at === -1 && !URL.canParse(value)) {
+    at = rest.lastIndexOf('@');
+  }
+  let user = '';
   if (at !== -1) {
-    const colon = head.slice(0, at).indexOf(':');
-    const user = colon === -1 ? '' : `${head.slice(0, colon)}:`;
-    authority = `${user}${REDACTED}${head.slice(at)}`;
+    const colon = rest.slice(0, at).indexOf(':');
+    user = `${colon === -1 ? '' : rest.slice(0, colon + 1)}${REDACTED}`;
   }
 
-  const params = tail.replace(
-    /([?&#])([^=&#]*)=([^&#]*)/g,
-    (param, separator: string, name: string) =>
-      SECRET_NAME.test(unescape(name))
-        ? `${separator}${name}=${REDACTED}`
-        : param,
-  );
-  return `${scheme}${authority}${params}`;
+  const afterUser = at === -1 ? rest : rest.slice(at);
+  const queryStart = afterUser.search(/[?#]/);
+  if (queryStart === -1) {
+    return `${scheme}${user}${afterUser}`;
+  }
+  const params = afterUser
+    .slice(queryStart)
+    .replace(
+      /([?&#])([^=&#]*)=([^&#]*)/g,
+      (param, separator: string, name: string) =>
+        isSecretParam(unescape(name))
+          ? `${separator}${name}=${REDACTED}`
+          : param,
+    );
+  return `${scheme}${user}${afterUser.slice(0, queryStart)}${params}`;
+}
+
+/** `sig` is the signature in Azure SAS URLs. */
+function isSecretParam(name: string): boolean {
+  return SECRET_NAME.test(name) || name.toLowerCase() === 'sig';
 }
