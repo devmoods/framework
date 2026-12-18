@@ -164,6 +164,33 @@ test('metrics: copies of the package share the adapters', async () => {
   expect(metrics.hasSubscribers()).toBe(false);
 });
 
+test('metrics: copies of the package report an adapter error once', async () => {
+  const emitWarning = vi
+    .spyOn(process, 'emitWarning')
+    .mockImplementation(() => {});
+  vi.resetModules();
+  const copy = (await import('../index.js?reported' as string)) as {
+    metrics: Metrics;
+  };
+  const fail = () => {
+    throw new Error('metrics are down');
+  };
+  const unsubscribe = metrics.subscribe({
+    increment: fail,
+    gauge: fail,
+    distribution: fail,
+    timing: fail,
+  });
+  try {
+    metrics.increment('a');
+    copy.metrics.increment('b');
+    expect(emitWarning).toHaveBeenCalledOnce();
+  } finally {
+    unsubscribe();
+    emitWarning.mockRestore();
+  }
+});
+
 test('metrics: a new Metrics does not share the adapters', () => {
   const adapter = createAdapter();
   const unsubscribe = new Metrics().subscribe(adapter);

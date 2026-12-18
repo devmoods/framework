@@ -23,7 +23,8 @@ metrics.distribution('upload_size_bytes', 1024);
 - An adapter that throws does not stop the other adapters, and the error does
   not reach the code that records the metric. The first error of each adapter
   is reported with `process.emitWarning()`, as a `MetricsAdapterWarning` with
-  the error as `cause`. Later errors from the same adapter are not reported.
+  the error as `cause`. Later errors from the same adapter are not reported,
+  also not by other copies of the package.
 
 ## Timers
 

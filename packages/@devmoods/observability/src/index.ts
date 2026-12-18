@@ -49,8 +49,12 @@ export interface MetricsAdapter {
 type Method = keyof MetricsAdapter;
 
 // Adapters that threw once. Only the first error of each is reported, so a
-// broken adapter does not write a warning for every request.
-const reported = new WeakSet<MetricsAdapter>();
+// broken adapter does not write a warning for every request. Shared by all
+// copies of this package, like the adapters below. Other versions read it
+// too: keep it a WeakSet of MetricsAdapter.
+const reported: WeakSet<MetricsAdapter> = ((globalThis as any)[
+  Symbol.for('@devmoods/observability/metrics-reported')
+] ??= new WeakSet());
 
 function reportError(
   adapter: MetricsAdapter,
