@@ -119,6 +119,38 @@ describe('the shared live bus', () => {
     ]);
   });
 
+  test('gives one list its own events, without the broadcasts', async () => {
+    const backend = new MemoryEventStreamBackend();
+    const one = await startProcess(backend);
+    const two = await startProcess(backend);
+    // What fate listens with when `live.authorize` refuses the broadcasts
+    const listed: unknown[] = [];
+    const controller = new AbortController();
+    two.bus.listenScopedConnection!(
+      { procedure: 'Project.tasks', args: { id: 'p1' } },
+      (event) => listed.push(event),
+      { signal: controller.signal },
+    );
+    onTestFinished(() => controller.abort());
+
+    one.bus.connection('Project.tasks', { id: 'p1' }).appendNode('Task', 't1');
+    one.bus.connection('Project.tasks', { id: 'p2' }).appendNode('Task', 't2');
+    one.bus.connection('Project.tasks').invalidate();
+    await one.flush();
+
+    expect(listed.map((event: any) => [event.type, event.id])).toEqual([
+      ['appendNode', 't1'],
+    ]);
+  });
+
+  test('has fate read live views again when a client connects again', () => {
+    // Events sent while a client is gone are not kept
+    const { bus } = createSharedLiveBus(new MemoryEventStreamBackend(), {
+      afterCommit: now,
+    });
+    expect(bus.recoverOnReconnect).toBe(true);
+  });
+
   test('sends nothing for a change that was not saved', async () => {
     const backend = new MemoryEventStreamBackend();
     // Like a transaction that is rolled back: the hook never runs

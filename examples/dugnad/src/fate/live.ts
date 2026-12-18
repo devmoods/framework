@@ -152,6 +152,12 @@ export function createSharedLiveEventBus(
     subscribeConnection: local.subscribeConnection,
     listen: local.listen,
     listenConnection: local.listenConnection,
+    // One list without the broadcasts to all lists of its procedure. fate
+    // needs it, since `live.authorize` in `server.ts` refuses the broadcasts
+    listenScopedConnection: local.listenScopedConnection,
+    // The bus can not send the events a client missed while its stream was
+    // down, so fate reads its live views again when it connects again
+    recoverOnReconnect: true,
     update: (type, id, options) =>
       publish({ kind: 'update', type, id, options }),
     emit: (type, id, options) => publish({ kind: 'emit', type, id, options }),

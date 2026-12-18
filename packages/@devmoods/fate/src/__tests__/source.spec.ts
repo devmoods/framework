@@ -284,7 +284,7 @@ describe('relations', () => {
       expect(await page(first)).toMatchObject({ ok: true });
 
       await postgres.query(sql`DELETE FROM tasks WHERE id = ${first}`);
-      for (const cursor of [first, 'not-an-id', 5]) {
+      for (const cursor of [first, 'not-an-id']) {
         expect(await page(cursor)).toMatchObject({
           ok: false,
           error: {
@@ -293,6 +293,14 @@ describe('relations', () => {
           },
         });
       }
+      // fate refuses a cursor that is not a string before the source sees it
+      expect(await page(5)).toMatchObject({
+        ok: false,
+        error: {
+          code: 'BAD_REQUEST',
+          message: 'Invalid pagination arguments.',
+        },
+      });
     }),
   );
 

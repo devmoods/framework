@@ -1,5 +1,3 @@
-import { randomUUID } from 'node:crypto';
-
 import {
   type EventStreamBackend,
   getLogger,
@@ -8,7 +6,7 @@ import {
 import { testIsolation } from '@devmoods/postgres/vitest';
 import { type LiveEventBus } from '@nkzw/fate/server';
 
-import { createApp, createProject, createUser } from './utils.js';
+import { type Browser, createApp, createProject, createUser } from './utils.js';
 
 import { postgres } from '../api/setup.js';
 import { createSharedLiveEventBus, live } from '../fate/live.js';
@@ -151,51 +149,61 @@ describe('the shared live bus', () => {
   });
 });
 
-/** Reads server-sent events from a fate live connection. */
-async function openLive(
-  url: string,
-  headers: Record<string, string>,
-  signal: AbortSignal,
-) {
-  const connectionId = randomUUID();
-  const response = await fetch(
-    `${url}/api/v1/fate/live?connectionId=${connectionId}`,
-    {
-      headers,
-      signal,
-    },
-  );
+/** A fate live stream, like the one a browser opens. */
+async function openLive(url: string, browser: Browser, signal: AbortSignal) {
+  const response = await fetch(`${url}/api/v1/fate/live`, {
+    headers: browser.headers,
+    signal,
+  });
   expect(response.status).toBe(200);
   const reader = response
     .body!.pipeThrough(new TextDecoderStream())
     .getReader();
   let buffer = '';
 
-  return {
-    connectionId,
-    /** The data of the next event with this name. */
-    async next(kind: string): Promise<any> {
-      for (;;) {
-        const end = buffer.indexOf('\n\n');
-        if (end !== -1) {
-          const block = buffer.slice(0, end);
-          buffer = buffer.slice(end + 2);
-          const name = /^event: (.*)$/m.exec(block)?.[1];
-          const data = /^data: (.*)$/m.exec(block)?.[1];
-          if (name === kind && data) {
-            return JSON.parse(data);
-          }
-          continue;
+  /** The data of the next event with this name. */
+  async function read(kind: string): Promise<string> {
+    for (;;) {
+      const end = buffer.indexOf('\n\n');
+      if (end !== -1) {
+        const block = buffer.slice(0, end);
+        buffer = buffer.slice(end + 2);
+        const name = /^event: (.*)$/m.exec(block)?.[1];
+        const data = /^data: (.*)$/m.exec(block)?.[1];
+        if (name === kind && data) {
+          return data;
         }
-        const { value, done } = await reader.read();
-        if (done) {
-          throw new Error('The live connection closed');
-        }
-        buffer += value;
+        continue;
       }
+      const { value, done } = await reader.read();
+      if (done) {
+        throw new Error('The live connection closed');
+      }
+      buffer += value;
+    }
+  }
+
+  // The server gives each stream a secret. Only who knows it can add
+  // subscriptions to the stream.
+  const secret = await read('ready');
+
+  return {
+    next: async (kind: string): Promise<any> => JSON.parse(await read(kind)),
+    /** Subscribes, like the client does for the views on the screen. */
+    async control(operations: Array<Record<string, unknown>>) {
+      const { jsonData } = await browser.client.post('/api/v1/fate/live', {
+        headers: browser.headers,
+        body: JSON.stringify({ version: 2, connectionId: secret, operations }),
+      });
+      return jsonData as { results: any[] };
     },
   };
 }
+
+const refused = {
+  ok: false,
+  error: { code: 'FORBIDDEN', message: 'Live subscription refused.' },
+};
 
 test(
   'a live view sees the changes of others, and loses what it may not see',
@@ -227,25 +235,19 @@ async function liveViewTest() {
 
   const controller = new AbortController();
   onTestFinished(() => controller.abort());
-  const stream = await openLive(app.url, kari.headers, controller.signal);
+  const stream = await openLive(app.url, kari, controller.signal);
   // Like the client: subscribe to the task with the fields on the screen
-  const subscribed = await kari.client.post('/api/v1/fate/live', {
-    headers: kari.headers,
-    body: JSON.stringify({
-      version: 1,
-      connectionId: stream.connectionId,
-      operations: [
-        {
-          id: 's1',
-          kind: 'subscribe',
-          type: 'Task',
-          entityId: taskId,
-          select: ['status', 'assignee.name'],
-        },
-      ],
-    }),
-  });
-  expect(subscribed.jsonData).toMatchObject({ results: [{ ok: true }] });
+  expect(
+    await stream.control([
+      {
+        id: 's1',
+        kind: 'subscribe',
+        type: 'Task',
+        entityId: taskId,
+        select: ['status', 'assignee.name'],
+      },
+    ]),
+  ).toMatchObject({ results: [{ ok: true }] });
 
   await ola.mutate('task.update', {
     id: taskId,
@@ -286,3 +288,144 @@ async function liveViewTest() {
   await new Promise((resolve) => setImmediate(resolve));
   expect(error).not.toHaveBeenCalled();
 }
+
+/** Starts the live bus for the test: the database is gone after it. */
+async function withLive(test: () => Promise<void>) {
+  await live.resource.start!();
+  try {
+    await test();
+  } finally {
+    await live.resource.beforeShutdown!();
+  }
+}
+
+/** Ola owns a project with Kari on it, and Nils is not on it. */
+async function setUpProject() {
+  const app = await createApp();
+  const users = {
+    ola: await createUser('Ola'),
+    kari: await createUser('Kari'),
+    nils: await createUser('Nils'),
+  };
+  const ola = await app.open(users.ola);
+  const projectId = await createProject(ola, users.kari);
+  const { id: taskId } = await ola.mutate<{ id: string }>(
+    'task.create',
+    { projectId, title: 'Rake' },
+    ['id'],
+  );
+  const controller = new AbortController();
+  onTestFinished(() => controller.abort());
+  const stream = async (user?: keyof typeof users) =>
+    openLive(app.url, await app.open(user && users[user]), controller.signal);
+  return { app, users, ola, projectId, taskId, stream };
+}
+
+test(
+  'a live list gets the changes of others',
+  isolate.db(() =>
+    withLive(async () => {
+      const { ola, projectId, stream } = await setUpProject();
+      const kari = await stream('kari');
+      // A list gets only its own events: the app sends no broadcasts to all
+      // lists, and the policy refuses them
+      expect(
+        await kari.control([
+          {
+            id: 'l1',
+            kind: 'subscribeConnection',
+            procedure: 'Project.tasks',
+            type: 'Task',
+            args: { id: projectId },
+            select: ['title'],
+          },
+        ]),
+      ).toMatchObject({ results: [{ ok: true }] });
+
+      const { id } = await ola.mutate<{ id: string }>(
+        'task.create',
+        { projectId, title: 'Paint' },
+        ['id'],
+      );
+      expect(await kari.next('connection')).toMatchObject({
+        id: 'l1',
+        event: { type: 'appendNode', edge: { node: { id, title: 'Paint' } } },
+      });
+    }),
+  ),
+);
+
+test(
+  'live views are only for those who may see them',
+  isolate.db(() =>
+    withLive(async () => {
+      const { users, projectId, taskId, stream } = await setUpProject();
+      const task = {
+        kind: 'subscribe',
+        type: 'Task',
+        entityId: taskId,
+        select: ['title'],
+      };
+      const tasks = {
+        kind: 'subscribeConnection',
+        procedure: 'Project.tasks',
+        type: 'Task',
+        args: { id: projectId },
+        select: ['title'],
+      };
+      const openTasks = (id: string) => ({
+        kind: 'subscribeConnection',
+        procedure: 'User.openTasks',
+        type: 'Task',
+        args: { id },
+        select: ['title'],
+      });
+
+      // Nils is not on the project
+      const nils = await stream('nils');
+      expect(
+        await nils.control([
+          { id: '1', ...task },
+          { id: '2', ...tasks },
+          // A root list has no owner to check
+          {
+            id: '3',
+            kind: 'subscribeConnection',
+            procedure: 'projects',
+            type: 'Project',
+            select: ['title'],
+          },
+        ]),
+      ).toMatchObject({ results: [refused, refused, refused] });
+
+      // Kari may see Ola, but not the tasks of Ola
+      const kari = await stream('kari');
+      expect(
+        await kari.control([
+          { id: '1', ...task },
+          { id: '2', ...openTasks(users.ola.id) },
+          { id: '3', ...openTasks(users.kari.id) },
+        ]),
+      ).toMatchObject({ results: [{ ok: true }, refused, { ok: true }] });
+
+      const nobody = await stream();
+      expect(await nobody.control([{ id: '1', ...task }])).toMatchObject({
+        results: [refused],
+      });
+    }),
+  ),
+);
+
+test(
+  'refuses a live stream with a connection id in the URL',
+  isolate.db(async () => {
+    // An old client: anyone with the URL could add subscriptions to it
+    const app = await createApp();
+    const browser = await app.open(await createUser('Ola'));
+    const response = await fetch(
+      `${app.url}/api/v1/fate/live?connectionId=${crypto.randomUUID()}`,
+      { headers: browser.headers },
+    );
+    expect(response.status).toBe(400);
+  }),
+);
