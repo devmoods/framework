@@ -287,8 +287,9 @@ function time(value: unknown): number {
  * trace took last on the job, with its claim or a heartbeat that renewed it,
  * had ended when the claim took the job. Or there was none, or the run ended
  * the job. The code gives when a lease ends or earlier (`leaseEnds`), and
- * when the claim took the job or later (`claimedAt`), so a claim that takes a job
- * whose lease has not ended fails the check. The model does not have time.
+ * when the claim took the job or later (`claimedAt`), so a claim that takes
+ * a job whose lease has not ended fails the check. The model does not have
+ * time.
  */
 function leasesOver(events: JobsEvent[]) {
   const leases = new Map<string, { run: string; ends: number }>();
