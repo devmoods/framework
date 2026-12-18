@@ -455,7 +455,7 @@ export function setAnonymousCookie(): RequestHandler {
         maxAge: 365 * 24 * 60 * 60 * 1000,
         httpOnly: true,
         secure: process.env.NODE_ENV === 'production',
-        sameSite: config.AUTH_COOKIE_SAME_SITE as any,
+        sameSite: config.AUTH_COOKIE_SAME_SITE,
       });
     }
 

@@ -16,6 +16,8 @@ In the next release of `@devmoods/config`:
   `NaN`, and is typed `number | undefined`. `t.enum(values)` without a
   default is typed `... | undefined`, as it gave `undefined` already. Where
   this gives a type error, give a default, or use `t.required()`.
+- `t.enum(['a', 'b'])` is typed `'a' | 'b'` without `as const` (it was
+  `string`), and the default must be one of the values.
 - `t.required()` makes `loadConfig()` throw when a variable is missing, also
   only in production with `when`. See
   [Required variables](config.md#required-variables).
