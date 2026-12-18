@@ -1,8 +1,10 @@
 import { Type, type } from 'arktype';
+import { z } from 'zod';
 
 import { errorHandler } from '../errors.js';
 import { after, before, route } from '../middleware.js';
 import { createRouter } from '../router.js';
+import { toOpenAPISpec } from '../routes.js';
 import {
   jsonSchema,
   validateBody,
@@ -249,6 +251,23 @@ test('morph schemas do not crash route registration', async () => {
   expect(response.status).toBe(400);
 });
 
+test('ArkType narrows and defaults that JSON can not hold document their base type', () => {
+  const middleware = validateStandardSchema({
+    body: type({
+      name: type('string').narrow((value) => value.length > 1),
+      options: ['object', '=', () => new Map()],
+    }),
+  });
+
+  expect(middleware.metadata.bodySchema).toMatchObject({
+    type: 'object',
+    properties: { name: { type: 'string' }, options: { type: 'object' } },
+  });
+  expect(middleware.metadata.bodySchema).not.toHaveProperty(
+    'properties.options.default',
+  );
+});
+
 test('schemas that cannot be converted to JSON Schema get empty metadata', () => {
   const brokenOutputSchema = {
     '~standard': {
@@ -269,6 +288,98 @@ test('schemas that cannot be converted to JSON Schema get empty metadata', () =>
 
   expect(middleware.metadata.querySchema).toEqual({});
   expect(middleware.metadata.responseSchema).toEqual({});
+});
+
+test('Standard JSON Schemas (Zod 4) document request, query, params and response', () => {
+  const app = createRouter();
+  app.post(
+    '/api/posts/:id',
+    {
+      params: z.object({ id: z.string().regex(/^\d+$/) }),
+      query: z.object({ limit: z.coerce.number().int().optional() }),
+      request: z.object({
+        title: z.string(),
+        // Input and output differ: the body documents the input.
+        tags: z.string().transform((value) => value.split(',')),
+      }),
+      response: z.object({ id: z.number(), tags: z.array(z.string()) }),
+    },
+    () => ({ id: 1, tags: [] }),
+  );
+
+  const operation = toOpenAPISpec(app).paths['/api/posts/{id}'].post;
+
+  expect(operation.parameters).toEqual([
+    {
+      name: 'id',
+      in: 'path',
+      required: true,
+      schema: { type: 'string', pattern: '^\\d+$' },
+    },
+    {
+      name: 'limit',
+      in: 'query',
+      required: false,
+      schema: {
+        type: 'integer',
+        minimum: Number.MIN_SAFE_INTEGER,
+        maximum: Number.MAX_SAFE_INTEGER,
+      },
+    },
+  ]);
+  expect(
+    operation.requestBody.content['application/json'].schema,
+  ).toMatchObject({
+    type: 'object',
+    properties: { title: { type: 'string' }, tags: { type: 'string' } },
+    required: ['title', 'tags'],
+  });
+  expect(
+    operation.responses['200'].content['application/json'].schema,
+  ).toMatchObject({
+    type: 'object',
+    properties: {
+      id: { type: 'number' },
+      tags: { type: 'array', items: { type: 'string' } },
+    },
+    required: ['id', 'tags'],
+  });
+});
+
+test('Standard JSON Schema input that cannot be converted gives empty metadata', () => {
+  const standard = {
+    version: 1 as const,
+    vendor: 'custom',
+    validate: (value: unknown) => ({ value }),
+  };
+  const throwing = {
+    '~standard': {
+      ...standard,
+      jsonSchema: {
+        input: () => {
+          throw new Error('cannot serialize input');
+        },
+        output: () => ({ type: 'string' as const }),
+      },
+    },
+  };
+  const outputOnly = {
+    '~standard': {
+      ...standard,
+      jsonSchema: { output: () => ({ type: 'string' as const }) },
+    },
+  };
+
+  expect(
+    validateStandardSchema({ body: throwing, response: throwing }).metadata,
+  ).toEqual({ bodySchema: {}, responseSchema: { type: 'string' } });
+  expect(
+    validateStandardSchema({
+      query: outputOnly,
+      params: { '~standard': standard },
+      response: { '~standard': standard },
+    }).metadata,
+  ).toEqual({ querySchema: {}, paramsSchema: {}, responseSchema: {} });
 });
 
 test('response schemas document the output side of morphs', () => {

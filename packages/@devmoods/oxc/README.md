@@ -46,6 +46,20 @@ information run too. For example, these are errors:
 It runs `tsgolint` from `oxlint-tsgolint`, which pnpm installs as a peer
 dependency, and it needs a `tsconfig.json`.
 
+`any` (`typescript/no-explicit-any`) and the `{}` type
+(`typescript/no-empty-object-type`) are errors too. An empty interface that
+extends one other type is allowed, so you can add to an interface from another
+module:
+
+```ts
+declare module '@devmoods/config' {
+  interface Config extends ConfigFromDefs<typeof appConfig> {}
+}
+```
+
+In generated `*.gen*` files, like the ones from the postgres type generator,
+`any` and `{}` are allowed.
+
 In `*.spec.*` and `*.test.*` files, `test.only` and two tests with the same
 name are errors too.
 

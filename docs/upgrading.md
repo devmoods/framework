@@ -8,6 +8,20 @@ first. For `@devmoods/postgres`, see
 
 Not released yet.
 
+### Google login uses a cookie and PKCE
+
+`GoogleAuthProvider` now binds the login to the browser that started it with
+a `google_login` cookie, and sends a PKCE `code_challenge` (see
+[Google login](auth.md#google-login)). The callback gives `401 Invalid state`
+without the cookie, so:
+
+- `redirectUri` must be on the same host as `/google/login`.
+- Keep the cookie parser in `before()` on (the default).
+- A login started before you deploy fails once. Start it again.
+
+It no longer asks for `access_type=offline`, so users are not asked for
+offline access, and Google sends no refresh token. The provider never used it.
+
 ### CSRF token errors have a `code`
 
 The `403` that `csrf()` answers for a missing or bad token now has

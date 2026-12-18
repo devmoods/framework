@@ -9,11 +9,14 @@ const googleJwks = createRemoteJWKSet(
 
 export async function exchangeGoogleAuthorizationCode({
   code,
+  codeVerifier,
   clientId,
   clientSecret,
   redirectUri,
 }: {
   code: string;
+  /** The PKCE `code_verifier` that matches the `code_challenge`. */
+  codeVerifier: string;
   clientId: string;
   clientSecret: string;
   redirectUri: string;
@@ -27,6 +30,7 @@ export async function exchangeGoogleAuthorizationCode({
       },
       body: new URLSearchParams({
         code,
+        code_verifier: codeVerifier,
         client_id: clientId,
         client_secret: clientSecret,
         redirect_uri: redirectUri,

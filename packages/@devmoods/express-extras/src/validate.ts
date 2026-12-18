@@ -271,7 +271,6 @@ export function validateStandardSchema(
 function toJsonSchema<Input>(
   standardSchema: StandardSchemaV1<Input>,
 ): ValidationSchema {
-  /* v8 ignore next -- @preserve */
   if (
     'toJsonSchema' in standardSchema &&
     typeof standardSchema.toJsonSchema === 'function'
@@ -290,8 +289,7 @@ function toJsonSchema<Input>(
     }
   }
 
-  /* v8 ignore next -- @preserve */
-  return {};
+  return fromStandardJsonSchema(standardSchema, 'input') ?? {};
 }
 
 /**
@@ -301,20 +299,37 @@ function toJsonSchema<Input>(
 function toOutputJsonSchema<Input>(
   standardSchema: StandardSchemaV1<Input>,
 ): ValidationSchema {
+  return (
+    fromStandardJsonSchema(standardSchema, 'output') ??
+    toJsonSchema(standardSchema)
+  );
+}
+
+/**
+ * Standard JSON Schema (`~standard.jsonSchema`), like in Zod 4 and Valibot.
+ * Gives `undefined` when the schema does not have it.
+ */
+function fromStandardJsonSchema<Input>(
+  standardSchema: StandardSchemaV1<Input>,
+  side: 'input' | 'output',
+): ValidationSchema | undefined {
   const converter = (
     standardSchema['~standard'] as {
-      jsonSchema?: {
-        output?: (options: { target: string }) => Record<string, unknown>;
-      };
+      jsonSchema?: Partial<
+        Record<
+          'input' | 'output',
+          (options: { target: string }) => Record<string, unknown>
+        >
+      >;
     }
   ).jsonSchema;
 
-  if (typeof converter?.output !== 'function') {
-    return toJsonSchema(standardSchema);
+  if (typeof converter?.[side] !== 'function') {
+    return undefined;
   }
 
   try {
-    return converter.output({ target: 'draft-2020-12' }) as ValidationSchema;
+    return converter[side]({ target: 'draft-2020-12' }) as ValidationSchema;
   } catch {
     return {};
   }

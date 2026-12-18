@@ -126,6 +126,12 @@ CREATE TABLE posts (id serial PRIMARY KEY, title text);
 DROP TABLE posts;
 ```
 
+Migrations run in the order of their versions, and each one stores its version in the `migrations` table. When two branches add migrations, and the one with the higher version is deployed first, the other one comes below the current version. `migrate up` and `migrate down` then throw and name the file. Give it a version above the last one, in the filename, and run `migrate up` again.
+
+`migrate up` and `migrate down` take a lock, so only one process runs migrations at a time. The others wait for it, for example the pods of a rolling deploy, and then find nothing to run. They wait up to 10 minutes, and then throw. Change this with `--lock-timeout <ms>`, or `new Migrator({ lockTimeout })`. `0` throws at once.
+
+**Migration:** a second `migrate up` or `migrate down` that ran at the same time used to throw at once. It now waits for the lock. Pass `--lock-timeout 0` for the old behavior. A migration below the current version that never ran used to be skipped forever. It now throws. If you ran it some other way, store its version, and then the current version again, so that one stays the newest row: `INSERT INTO migrations (version, run_at) VALUES (10, now()), (11, now())`, for version `10` at current version `11`.
+
 **Migration:** the markers used to match anywhere in the file, also inside a comment or a statement. A marker that shares its line with other text is no longer read. Duplicate versions, version `0` or versions above `2147483647`, multiple `ROLLBACK` markers, and rolling back when the current version's file is missing now throw instead of silently skipping or misreporting.
 
 ## Database types

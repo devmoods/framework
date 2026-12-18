@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
 import {
   EmailAndPasswordAuthProvider,
@@ -89,6 +89,12 @@ async function setup() {
       (await post('/passwordless/login', { type: 'token', token })).status ===
       201,
     'google-login': async (token: string) => {
+      // Like the browser that started the login, so only the token is tested.
+      const hash = createHash('sha256').update(token).digest('base64url');
+      await client.cookieJar.setCookie(
+        `google_login=${hash}.verifier`,
+        'http://localhost/',
+      );
       const response = await client.get<{ detail: string }>(
         `/auth/google/callback?code=123&scope=email openid profile&state=${token}`,
       );
