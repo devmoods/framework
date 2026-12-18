@@ -1,4 +1,4 @@
-import { Metrics, metrics, startTimer } from '../index.js';
+import { Metrics, type MetricsAdapter, metrics, startTimer } from '../index.js';
 
 test('startTimer', () => {
   vi.useFakeTimers();
@@ -144,7 +144,10 @@ function createAdapter() {
 
 test('metrics: copies of the package share the adapters', async () => {
   vi.resetModules();
-  const copy = await import('../index.js?copy');
+  // A second copy of the module, like a second install of the package
+  const copy = (await import('../index.js?copy' as string)) as {
+    metrics: Metrics;
+  };
   expect(copy.metrics).not.toBe(metrics);
 
   const adapter = createAdapter();
@@ -230,6 +233,54 @@ test.each(['increment', 'gauge', 'distribution', 'timing'] as const)(
     }
   },
 );
+
+test('Metrics: an error that cannot be shown as text is still caught', () => {
+  const emitWarning = vi
+    .spyOn(process, 'emitWarning')
+    .mockImplementation(() => {});
+  try {
+    const m = new Metrics();
+    const thrown = Object.create(null);
+    const fail = () => {
+      throw thrown;
+    };
+    m.subscribe({
+      increment: fail,
+      gauge: fail,
+      distribution: fail,
+      timing: fail,
+    });
+
+    expect(() => m.gauge('mem', 1)).not.toThrow();
+    const [warning] = emitWarning.mock.calls[0] as [Error];
+    expect(warning.message).toBe(
+      '@devmoods/observability: metrics adapter Object threw in gauge("mem"): an error that cannot be shown as text. The metric was not recorded by this adapter. Later errors from it are not reported.',
+    );
+    expect(warning.cause).toBe(thrown);
+  } finally {
+    emitWarning.mockRestore();
+  }
+});
+
+test('Metrics: an adapter without a method does not stop the others', () => {
+  const emitWarning = vi
+    .spyOn(process, 'emitWarning')
+    .mockImplementation(() => {});
+  try {
+    const m = new Metrics();
+    // Like an adapter written for another version of this package
+    const { timing: _, ...old } = createAdapter();
+    const after = createAdapter();
+    m.subscribe(old as unknown as MetricsAdapter);
+    m.subscribe(after);
+
+    expect(() => m.timing('db.query', 3)).not.toThrow();
+    expect(after.timing).toHaveBeenCalledWith('db.query', 3, undefined);
+    expect(emitWarning).toHaveBeenCalledOnce();
+  } finally {
+    emitWarning.mockRestore();
+  }
+});
 
 test('Metrics: reports only the first error of each adapter', () => {
   const emitWarning = vi

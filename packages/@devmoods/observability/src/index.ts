@@ -63,7 +63,13 @@ function reportError(
   }
   reported.add(adapter);
   const adapterName = adapter.constructor?.name || 'anonymous';
-  const message = error instanceof Error ? error.message : String(error);
+  let message: string;
+  try {
+    message = error instanceof Error ? error.message : String(error);
+  } catch {
+    // Like a thrown Object.create(null), which has no toString()
+    message = 'an error that cannot be shown as text';
+  }
   const warning = new Error(
     `@devmoods/observability: metrics adapter ${adapterName} threw in ${method}("${name}"): ${message}. The metric was not recorded by this adapter. Later errors from it are not reported.`,
     { cause: error },
@@ -152,6 +158,9 @@ export class Metrics implements MetricsAdapter {
 // of this package in the process share them. Two copies get installed when
 // the versions that libraries ask for do not match. Without this, metrics
 // recorded on one copy would not reach adapters subscribed on the other.
+// Other versions read this Set too: keep it a Set of MetricsAdapter. An
+// adapter from a version without a method throws a TypeError, which is
+// caught and reported like any other adapter error.
 const sharedAdapters: Set<MetricsAdapter> = ((globalThis as any)[
   Symbol.for('@devmoods/observability/metrics')
 ] ??= new Set());
