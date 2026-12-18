@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Checks the models of PostgresJobBackend and RedisJobBackend. See README.md.
 #
-# Usage: specs/jobs/check.sh [typecheck|test|simulate|verify|liveness]...
-# Without arguments, it runs all of them. `verify` and `liveness` need Java 17
-# or newer.
+# Usage: specs/jobs/check.sh [typecheck|test|simulate|verify|liveness|traces]...
+# Without arguments, it runs all of them but `traces`. `verify` and `liveness`
+# need Java 17 or newer. `traces` needs Postgres, Redis and the packages
+# built, like the tests.
 set -euo pipefail
 
 cd "$(dirname "$0")"
@@ -23,6 +24,7 @@ run_step() {
       for model in "${MODELS[@]}"; do
         quint typecheck "$model.qnt"
         quint typecheck "${model}_test.qnt"
+        quint typecheck "${model}_traces.qnt"
       done
       ;;
     test)
@@ -59,8 +61,30 @@ run_step() {
           --no-invariant --temporal=jobsEnd
       done
       ;;
+    traces)
+      # Runs of the real code: the express-extras tests write each step of
+      # every job backend and its workers, and each must be a run of its
+      # model. Only the test files that make a job backend.
+      local dir files
+      dir="$(mktemp -d)"
+      files="$(cd ../../packages/@devmoods/express-extras &&
+        grep -rlE 'PostgresJobBackend|RedisJobBackend' src --include='*.spec.ts' | sort)"
+      # shellcheck disable=SC2086 -- one argument per file
+      JOBS_TRACE_DIR="$dir" \
+        pnpm --dir ../../packages/@devmoods/express-extras run test --run $files
+      for model in postgres redis; do
+        node "check-$model-traces.ts" "$dir/$model" || {
+          echo "The traces are in $dir." >&2
+          exit 1
+        }
+      done
+      rm -rf "$dir"
+      # Traces of bugs, so the checks must fail on them
+      node check-postgres-traces.ts fixtures/postgres --expect-failure
+      node check-redis-traces.ts fixtures/redis --expect-failure
+      ;;
     *)
-      echo "Unknown step: $1. Use typecheck, test, simulate, verify or liveness." >&2
+      echo "Unknown step: $1. Use typecheck, test, simulate, verify, liveness or traces." >&2
       exit 2
       ;;
   esac

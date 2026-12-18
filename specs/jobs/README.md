@@ -4,13 +4,18 @@
 `RedisJobBackend` in `packages/@devmoods/express-extras/src/postgres-jobs.ts`
 and `redis-jobs.ts`: what is stored, the workers and their loop, leases and
 heartbeats, keys, retries, and the wakeups over `LISTEN` and `SUBSCRIBE`. The
-Specs workflow checks them; run it by hand.
+Specs workflow checks them; run it by hand. CI checks the runs of the code in
+the tests against them on each push: see
+[Traces of the code](#traces-of-the-code).
 
 - `common.qnt`: the bounds, the worker, and what the two loops share
 - `postgres_jobs.qnt`: the Postgres backend, and its properties
 - `redis_jobs.qnt`: the Redis backend, and its properties
 - `postgres_jobs_test.qnt`, `redis_jobs_test.qnt`: runs through known cases,
   step by step
+- `postgres_jobs_traces.qnt`, `redis_jobs_traces.qnt`, and
+  `check-postgres-traces.ts`, `check-redis-traces.ts` and `jobs-traces.ts`:
+  check runs of the real code against the models
 - `check.sh`: runs the checks
 
 ## What is in the models
@@ -139,11 +144,102 @@ It uses Quint from npm, with `npx`. The steps:
   from `initJobs`. It needs Java 17 or newer. Quint downloads Apalache, which
   has TLC, the first time.
 - `liveness`: `jobsEnd`, with TLC, from `initFaults`
+- `traces`: runs of the real code, see below. Not run without arguments.
 
 Run one or more of them with `check.sh test simulate`.
 
 When you change `postgres-jobs.ts` or `redis-jobs.ts`, change the model the
-same way, and add a run to the test file for a new case.
+same way, and add a run to the test file for a new case. Change the steps in
+the `*_traces.qnt` file too, when a step changes.
+
+## Traces of the code
+
+The trace check runs the express-extras tests that make a job backend (the
+spec files that name `PostgresJobBackend` or `RedisJobBackend`), and checks
+that each backend in each test, with its workers, is a run of the model.
+
+```sh
+specs/jobs/check.sh traces
+```
+
+CI runs it on each push. It needs Postgres, Redis and the packages built,
+like the tests. How it works:
+
+1. `postgres-jobs.ts` and `redis-jobs.ts` publish each step of the backend
+   and its workers on the `devmoods:express-extras:postgres-jobs` and
+   `devmoods:express-extras:redis-jobs` diagnostics channels
+   (`postgresJobsTraceChannel`, `redisJobsTraceChannel`), with the state of
+   the workers before the step: `running`, what the loop does, the timer,
+   `jobsChanged`, `listening` and the jobs that run. They only do that while
+   the channel has a subscriber. A statement in a transaction is published
+   when the transaction commits.
+2. With `JOBS_TRACE_DIR` set, the express-extras tests write the steps to
+   NDJSON files in `postgres/` and `redis/` there
+   (`src/__tests__/traceCollector.ts`): one trace per backend and test, as the
+   Redis tests share one backend.
+3. `check-postgres-traces.ts` and `check-redis-traces.ts` turn each trace into
+   a `run` of the steps in `postgres_jobs_traces.qnt` or
+   `redis_jobs_traces.qnt`, and run them with `quint test` (with
+   `specs/lib/traces.ts`, like the other trace checks). Each step must be one
+   the model can take. Before each step, the workers of the model must be in
+   the state of the code (`agrees()`), and every property must hold.
+
+The code does not know all of the table or the keys, only what its
+statements and commands returned. So the steps check that: whether
+`enqueue()` added the job (not while one with the key waits or runs), which
+jobs a claim took and their attempts, whether a heartbeat, `succeed()`,
+`fail()` or the finish script still held the lease, and how many jobs a
+retry or a delete found at least.
+
+Where the trace has more steps than the model:
+
+- The claim is two steps: `jobsChanged = false` when it is sent, and the
+  reply. The model does both at once. A wakeup that comes while the claim
+  runs sets `jobsChanged` again in the code, and so in the trace.
+- Time passes when a claim takes a job: the job becomes due, or its lease
+  ends, just before. The code does not see time pass otherwise.
+- `stop()` and `start()` again. The model has a worker that runs or dies;
+  the trace has a worker that stopped, whose runs go on.
+- A wakeup can reach a worker before the statement or the PUBLISH that sent
+  it returns. So a wakeup does not have to be on its way in the model. One
+  more wakeup does not break a property.
+- `nextDueMs()` can fail (Postgres): the worker polls, like after a failed
+  claim.
+
+### What the trace check leaves out
+
+- A claim or `nextDueMs()` that took no job, while the model has one that it
+  can take. A job that is added while the claim runs can reach the trace
+  before it: Redis runs the commands in the order they were sent, but two
+  replies that come together can reach the trace in the other order.
+  `noMissedWakeup` checks that the worker finds the job.
+- A heartbeat that did not renew, while the model has the lease (Postgres):
+  it can run after a later step. One that renewed must have the lease.
+- A claim that the worker gets an error for. The trace takes that it did not
+  run; with a timeout it could have.
+- What the model leaves out (see above). A trace with jobs with more than one
+  key, or with other retry counts, with workers with other queues, or a Redis
+  worker with more than one queue, is skipped. So is `deleteFailedJobs()`
+  with `before`, a failed PUBLISH, and a job that the worker does not have.
+  Jobs in queues that no worker of the trace has are left out of it.
+- A test that changes jobs by hand, or whose fakes do what Redis or
+  Postgres do not, calls `jobsOutOfModel(backend, reason)` from
+  `src/__tests__/jobsOutOfModel.ts`. The check skips these, and says how
+  many.
+- Jobs that another backend or test added: the check skips the trace when a
+  claim takes one.
+- The state after the last step.
+- Backends in other packages or the examples.
+
+The fixtures are traces of the tests with a bug put in the code. The tests
+passed. The checks must fail on them (`--expect-failure`), so a check that
+passes everything is found:
+
+- `fixtures/postgres/no-wakeup-after-listen.ndjson`: the Postgres worker did
+  not call `onJobsChanged()` when `LISTEN` worked, so it did not look for
+  the jobs that were added before.
+- `fixtures/redis/idle-timer-without-listen.ndjson`: the Redis worker waited
+  `idleMs` while it did not listen, and did not poll.
 
 ## What it found
 

@@ -85,6 +85,11 @@ jobs:
       - name: Check Pub/Sub and resources traces
         run: specs/lifecycle/check.sh traces
 
+      # Each PostgresJobBackend and RedisJobBackend in the express-extras
+      # tests, checked against the models in specs/jobs
+      - name: Check job backend traces
+        run: specs/jobs/check.sh traces
+
       - name: Lint
         run: pnpm run lint
 

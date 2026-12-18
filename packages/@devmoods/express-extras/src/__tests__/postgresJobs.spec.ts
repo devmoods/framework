@@ -1,8 +1,11 @@
 import { randomBytes, randomUUID } from 'node:crypto';
+import * as diagnosticsChannel from 'node:diagnostics_channel';
 
 import { config } from '@devmoods/config';
 import { metrics } from '@devmoods/observability';
 import { createPostgres, type Postgres } from '@devmoods/postgres';
+
+import { jobsOutOfModel } from './jobsOutOfModel.js';
 
 import { useJobId } from '../context.js';
 import { createJobWorker, createJobs, type JobWorker } from '../jobs.js';
@@ -10,6 +13,8 @@ import { getLogger } from '../logger.js';
 import {
   PostgresJobBackend,
   type PostgresJobBackendOptions,
+  type PostgresJobsTraceEvent,
+  postgresJobsTraceChannel,
   postgresJobsMigrationSql,
   postgresJobsTableDiff,
   postgresJobsTableSql,
@@ -466,6 +471,7 @@ test('a Postgres worker takes a job whose lease ended', async () => {
   });
   await task.delay();
   // As if a worker took it and then died.
+  jobsOutOfModel(backend, 'a job locked by hand');
   await postgres.query(
     `UPDATE ${table} SET locked_by = $2, locked_until = now() + interval '1 second' WHERE queue = $1`,
     [queue, randomUUID()],
@@ -512,6 +518,7 @@ test('a Postgres worker renews its lease, and logs when it lost it', async () =>
   );
   query.mockRestore();
 
+  jobsOutOfModel(backend, 'a job locked by hand');
   await postgres.query(`UPDATE ${table} SET locked_by = $2 WHERE queue = $1`, [
     queue,
     randomUUID(),
@@ -977,6 +984,7 @@ test('a retried Postgres job gets all its retries again', async () => {
   const jobs = createJobs({ queues: [queue], backend });
   const task = jobs.job({ retry: 0 }, async function task() {});
   await task.delay();
+  jobsOutOfModel(backend, 'a job failed by hand');
   await postgres.query(
     `UPDATE ${table} SET failed_at = now(), attempts = 7, run_at = now() + interval '1 day', last_error = 'old' WHERE queue = $1`,
     [queue],
@@ -1006,6 +1014,7 @@ test('a Postgres retry that can not wake the workers changes nothing', async () 
   const jobs = createJobs({ queues: [queue], backend });
   const task = jobs.job(async function task() {});
   const id = await task.delay();
+  jobsOutOfModel(backend, 'a job failed by hand');
   await postgres.query(
     `UPDATE ${table} SET failed_at = now() WHERE queue = $1`,
     [queue],
@@ -1046,6 +1055,7 @@ test('a retried Postgres job with a key holds the key, and a replaced one is gon
     expect.objectContaining({ id: 'task:k', failed_at: null }),
   ]);
   // A new job replaces a failed one, so there is nothing to retry.
+  jobsOutOfModel(backend, 'a job failed by hand');
   await postgres.query(
     `UPDATE ${table} SET failed_at = now() WHERE queue = $1`,
     [queue],
@@ -1054,5 +1064,98 @@ test('a retried Postgres job with a key holds the key, and a replaced one is gon
   expect(await backend.retryFailedJob('task:k')).toBe(false);
   expect(await rows(queue)).toEqual([
     expect.objectContaining({ id: 'task:k', failed_at: null, attempts: 0 }),
+  ]);
+});
+
+// The steps, for the trace check in specs/jobs
+test.skipIf(process.env.JOBS_TRACE_DIR)(
+  'a Postgres backend publishes no steps without a subscriber',
+  async () => {
+    const publish = vi.spyOn(postgresJobsTraceChannel, 'publish');
+    const jobs = createJobs({ queues: [newQueue()], backend: newBackend() });
+    await jobs.job(async function task() {}).delay();
+    expect(publish).not.toHaveBeenCalled();
+  },
+);
+
+/** The steps of `backend` from now on, until the test ends. */
+const collectSteps = (backend: PostgresJobBackend) => {
+  const events: PostgresJobsTraceEvent[] = [];
+  const collect = (message: unknown) => {
+    if ((message as PostgresJobsTraceEvent).source === backend) {
+      events.push(message as PostgresJobsTraceEvent);
+    }
+  };
+  diagnosticsChannel.subscribe(postgresJobsTraceChannel.name, collect);
+  onTestFinished(() => {
+    diagnosticsChannel.unsubscribe(postgresJobsTraceChannel.name, collect);
+  });
+  return events;
+};
+
+test('a Postgres backend publishes its steps, with its workers before each', async () => {
+  const queue = newQueue();
+  const backend = newBackend();
+  const steps = collectSteps(backend);
+  const jobs = createJobs({ queues: [queue], backend });
+  const task = jobs.job(async function task() {});
+  const id = await task.delay();
+  const worker = await startWorker(backend, { queues: [queue], jobs: [task] });
+  await vi.waitFor(async () => expect(await rows(queue)).toEqual([]));
+  await worker.stop();
+
+  expect(steps.slice(0, 4)).toEqual([
+    expect.objectContaining({ step: 'enqueue', job: id, added: true }),
+    expect.objectContaining({ step: 'start', worker: 0, queues: [queue] }),
+    expect.objectContaining({
+      step: 'claimStart',
+      state: {
+        workers: [
+          {
+            worker: 0,
+            running: true,
+            phase: 'loop',
+            timer: 'none',
+            jobsChanged: false,
+            listening: false,
+            inFlight: 0,
+          },
+        ],
+      },
+    }),
+    expect.objectContaining({
+      step: 'claimed',
+      jobs: [{ run: 0, job: id, attempts: 0, registered: true }],
+    }),
+  ]);
+  expect(steps).toContainEqual(
+    expect.objectContaining({ step: 'finish', run: 0, applied: true }),
+  );
+  // A claim that runs can still return after it
+  expect(steps).toContainEqual(
+    expect.objectContaining({ step: 'stop', worker: 0 }),
+  );
+});
+
+test('a Postgres backend publishes a job added in a transaction when it commits', async () => {
+  const backend = newBackend();
+  const steps = collectSteps(backend);
+  const jobs = createJobs({ queues: [newQueue()], backend });
+  const task = jobs.job(async function task() {});
+
+  const id = await postgres.transaction(async () => {
+    const added = await task.delay();
+    expect(steps).toEqual([]);
+    return added;
+  });
+  await expect(
+    postgres.transaction(async () => {
+      await task.delay();
+      throw new Error('rollback');
+    }),
+  ).rejects.toThrow('rollback');
+
+  expect(steps).toEqual([
+    expect.objectContaining({ step: 'enqueue', job: id, added: true }),
   ]);
 });

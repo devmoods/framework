@@ -69,6 +69,12 @@ module postgres_jobs {
 
   pure val ROW_IDS = 0.to(MAX_JOBS - 1).union(Set(KEY_ID))
 
+  /**
+   * The rows of the table: ROW_IDS, or the jobs of a trace (see
+   * postgres_jobs_traces.qnt).
+   */
+  pure def rowIds(s: State): Set[int] = s.rows.keys()
+
   pure val NO_ROW: Row = {
     present: false,
     job: -1,
@@ -91,13 +97,13 @@ module postgres_jobs {
   pure def isClaimable(x: Row): bool =
     isPending(x) and x.due and (x.lockedBy == -1 or x.leaseEnded)
 
-  pure def claimable(s: State): Set[int] = ROW_IDS.filter(r => isClaimable(row(s, r)))
+  pure def claimable(s: State): Set[int] = rowIds(s).filter(r => isClaimable(row(s, r)))
 
   /**
    * What `nextDueMs()` finds: jobs that wait for `run_at`, and leases that
    * have not ended.
    */
-  pure def notYetDue(s: State): Set[int] = ROW_IDS.filter(r => {
+  pure def notYetDue(s: State): Set[int] = rowIds(s).filter(r => {
     val x = row(s, r)
     isPending(x) and (if (x.lockedBy == -1) not(x.due) else not(x.leaseEnded))
   })
@@ -133,9 +139,11 @@ module postgres_jobs {
 
   var s: State
 
-  pure def initialState(bounds: Bounds): State = {
+  pure def initialState(bounds: Bounds): State = initialStateWithRows(bounds, ROW_IDS)
+
+  pure def initialStateWithRows(bounds: Bounds, rowIds: Set[int]): State = {
     bounds: bounds,
-    rows: ROW_IDS.mapBy(_ => NO_ROW),
+    rows: rowIds.mapBy(_ => NO_ROW),
     workers: bounds.workers.mapBy(_ => if (bounds.listening) listeningWorker else startedWorker),
     runs: Map(),
     jobs: Map(),
@@ -191,22 +199,27 @@ module postgres_jobs {
    */
   action retryFailed(target: int): bool = all {
     s.adminCalls < s.bounds.maxAdmin,
-    val retried = ROW_IDS.filter(r => {
-      val x = row(s, r)
-      x.present and x.failed and (target == ALL or target == r)
-    })
+    s' = retryRows(s, rowIds(s).filter(r => target == ALL or target == r)).st,
+  }
+
+  /**
+   * The UPDATE of `retry()`, of the failed rows in `targets`, and the NOTIFY
+   * when it retried any. `count`: how many it retried.
+   */
+  pure def retryRows(s: State, targets: Set[int]): { st: State, count: int } = {
+    val retried = targets.filter(r => row(s, r).present and row(s, r).failed)
     val s1 = retried.fold({ ...s, adminCalls: s.adminCalls + 1 }, (acc, r) => {
       val x = row(acc, r)
       val acc1 = setRow(acc, r, { ...x, failed: false, attempts: 0, due: true })
       { ...acc1, jobs: acc1.jobs.set(x.job, { ...acc1.jobs.get(x.job), failedRuns: 0 }) }
     })
-    s' = if (retried.size() > 0) notifyAll(s1) else s1,
+    { st: if (retried.size() > 0) notifyAll(s1) else s1, count: retried.size() }
   }
 
   /** `deleteFailedJobs()`: all failed rows. */
   action deleteFailed: bool = all {
     s.adminCalls < s.bounds.maxAdmin,
-    val deleted = ROW_IDS.filter(r => row(s, r).present and row(s, r).failed)
+    val deleted = rowIds(s).filter(r => row(s, r).present and row(s, r).failed)
     s' = deleted.fold({ ...s, adminCalls: s.adminCalls + 1 }, (acc, r) => {
       val x = row(acc, r)
       val acc1 = setRow(acc, r, NO_ROW)
@@ -280,21 +293,24 @@ module postgres_jobs {
           s' = setWorker(s2, w, sleep({ ...wk, jobsChanged: false }, "poll", Set()))
         }
         else {
-          val s2 = picked.fold(s1, (acc, r) => {
-            val id = firstFree(acc.runs.keys())
-            val x = row(acc, r)
-            val acc1 = setRow(acc, r, { ...x, lockedBy: lock, leaseEnded: false, owner: id })
-            {
-              ...acc1,
-              runs: acc1.runs.put(id, { worker: w, row: r, job: x.job, lock: lock, attempts: x.attempts, phase: "running", threw: false }),
-            }
-          })
+          val s2 = picked.fold(s1, (acc, r) => takeRow(acc, w, r, lock))
           val wk1 = s2.workers.get(w)
           val wk2 = { ...wk1, inFlight: wk1.inFlight + n, jobsChanged: false }
           // All it asked for: it claims again at once
           s' = setWorker(s2, w, { ...wk2, pc: if (n == limit) "loop" else "nextDue" })
         }
       },
+    }
+  }
+
+  /** The claim takes row `r` for worker `w`: a new run, with the next free id. */
+  pure def takeRow(s: State, w: int, r: int, lock: int): State = {
+    val id = firstFree(s.runs.keys())
+    val x = row(s, r)
+    val s1 = setRow(s, r, { ...x, lockedBy: lock, leaseEnded: false, owner: id })
+    {
+      ...s1,
+      runs: s1.runs.put(id, { worker: w, row: r, job: x.job, lock: lock, attempts: x.attempts, phase: "running", threw: false }),
     }
   }
 
@@ -400,7 +416,7 @@ module postgres_jobs {
   pure def dropRuns(s: State, ids: Set[int]): State = {
     ...s,
     runs: s.runs.keys().exclude(ids).mapBy(id => s.runs.get(id)),
-    rows: ROW_IDS.mapBy(r => {
+    rows: rowIds(s).mapBy(r => {
       val x = row(s, r)
       if (ids.contains(x.owner)) { ...x, owner: NO_RUN } else x
     }),
@@ -411,7 +427,7 @@ module postgres_jobs {
    * has. The smallest such number, so ids are used again.
    */
   pure def newLockId(s: State): int =
-    firstFree(ROW_IDS.map(r => row(s, r).lockedBy).union(s.runs.keys().map(id => s.runs.get(id).lock)))
+    firstFree(rowIds(s).map(r => row(s, r).lockedBy).union(s.runs.keys().map(id => s.runs.get(id).lock)))
 
   // ---------------------------------------------------------------------
   // Timers, wakeups, LISTEN, crashes
@@ -494,7 +510,7 @@ module postgres_jobs {
    * it would only make more states for the model checker.
    */
   action adminSteps = {
-    val failed = ROW_IDS.filter(r => row(s, r).present and row(s, r).failed)
+    val failed = rowIds(s).filter(r => row(s, r).present and row(s, r).failed)
     all {
       failed.size() > 0,
       nondet r = failed.union(Set(ALL)).oneOf()
@@ -503,7 +519,7 @@ module postgres_jobs {
   }
 
   action timeSteps = {
-    nondet r = ROW_IDS.oneOf()
+    nondet r = rowIds(s).oneOf()
     any { becomesDue(r), leaseEnds(r) }
   }
 
@@ -579,7 +595,7 @@ module postgres_jobs {
   }
 
   action timeProgress = {
-    nondet r = ROW_IDS.oneOf()
+    nondet r = rowIds(s).oneOf()
     any { becomesDue(r), leaseEndsUnrenewed(r) }
   }
 
@@ -604,7 +620,7 @@ module postgres_jobs {
    * Liveness: every job that is added ends up done, failed, or deleted,
    * without the `idleMs` timer.
    */
-  temporal jobsEnd = fairness implies eventually(always(ROW_IDS.forall(r => not(isPending(row(s, r))))))
+  temporal jobsEnd = fairness implies eventually(always(rowIds(s).forall(r => not(isPending(row(s, r))))))
 
   /**
    * At least once, no lost jobs: every job that was added waits, runs, is
@@ -612,18 +628,18 @@ module postgres_jobs {
    */
   val noLostJobs = s.jobs.keys().forall(j => {
     val info = s.jobs.get(j)
-    val rows = ROW_IDS.filter(r => row(s, r).present and row(s, r).job == j).size()
+    val rows = rowIds(s).filter(r => row(s, r).present and row(s, r).job == j).size()
     rows + (if (info.done) 1 else 0) + (if (info.removed) 1 else 0) == 1
   })
 
   /** A job is only failed when its last `retry + 1` runs failed. */
-  val failedAfterAllAttempts = ROW_IDS.forall(r => {
+  val failedAfterAllAttempts = rowIds(s).forall(r => {
     val x = row(s, r)
     (x.present and x.failed) implies s.jobs.get(x.job).failedRuns >= s.bounds.maxRetries + 1
   })
 
   /** `attempts` only counts runs that failed. */
-  val attemptsCountFailedRuns = ROW_IDS.forall(r => {
+  val attemptsCountFailedRuns = rowIds(s).forall(r => {
     val x = row(s, r)
     x.present implies x.attempts <= s.jobs.get(x.job).failedRuns
   })
@@ -647,7 +663,7 @@ module postgres_jobs {
     isPending(row(s, KEY_ID)) iff s.jobs.keys().exists(j => s.jobs.get(j).keyed and isActive(s, j))
 
   pure def isActive(s: State, j: int): bool =
-    ROW_IDS.exists(r => row(s, r).job == j and isPending(row(s, r)))
+    rowIds(s).exists(r => row(s, r).job == j and isPending(row(s, r)))
 
   /**
    * No missed wakeups: a job that waits is found without waiting for the
@@ -655,7 +671,7 @@ module postgres_jobs {
    * the job, polls, or has a timer for when the job is due or its lease
    * ends. Or a run renews the lease. See `covers()` in common.qnt.
    */
-  val noMissedWakeup = ROW_IDS.forall(r =>
+  val noMissedWakeup = rowIds(s).forall(r =>
     isPending(row(s, r)) implies (heldByLiveRun(s, r) or s.workers.keys().exists(w => covers(s.workers.get(w), r, s.bounds.concurrency)))
   )
 

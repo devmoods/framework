@@ -135,6 +135,100 @@ export function jobErrorText(error: unknown) {
   return text.slice(0, maxErrorLength);
 }
 
+/**
+ * The state of one worker of `PostgresJobBackend` or `RedisJobBackend`, for
+ * the trace checks against the models in `specs/jobs`. Only workers that
+ * run, or whose loop has not ended yet, are in the trace.
+ *
+ * @internal The events follow the models, and can change in any version.
+ */
+export interface JobWorkerTraceState {
+  /** Numbered per backend, in the order they are made. */
+  worker: number;
+  /** `running`: false after `stop()`, until the loop ended. */
+  running: boolean;
+  /**
+   * loop: it claims, or is about to. nextDue: it asks when the next job is
+   * due (Postgres). sleep: in `wait()`.
+   */
+  phase: 'loop' | 'nextDue' | 'sleep';
+  /** The timer of `wait()`: `idleMs`, `pollMs`, or none (Redis, at `concurrency`). */
+  timer: 'idle' | 'poll' | 'none';
+  jobsChanged: boolean;
+  listening: boolean;
+  inFlight: number;
+}
+
+/** A job a claim took. Runs are numbered per worker. */
+export interface JobClaimTrace {
+  run: number;
+  /** The job id. */
+  job: string;
+  /** Failed runs so far: `attempts` (Postgres) or `attempt` (Redis). */
+  attempts: number;
+  /** A job the worker has: one it does not have fails at once. */
+  registered: boolean;
+}
+
+/** The steps of a worker that both backends have. */
+export type JobWorkerTraceStep =
+  | {
+      step: 'start';
+      worker: number;
+      queues: string[];
+      concurrency: number;
+    }
+  | {
+      /**
+       * stop: `stop()`. full: a turn of the loop at `concurrency`, that
+       * waits. claimStart: `jobsChanged = false`, and the claim is sent.
+       * loopFails: the claim, or `nextDueMs()`, failed. timerFires: the timer
+       * of `wait()`. deliver: a wakeup reached the worker. listenUp: `LISTEN`
+       * or `SUBSCRIBE` works. listenFails: it failed.
+       */
+      step:
+        | 'stop'
+        | 'full'
+        | 'claimStart'
+        | 'loopFails'
+        | 'timerFires'
+        | 'deliver'
+        | 'listenUp'
+        | 'listenFails';
+      worker: number;
+    }
+  | { step: 'jobReturns'; worker: number; run: number; threw: boolean }
+  | { step: 'heartbeat'; worker: number; run: number; renewed: boolean }
+  | {
+      /** `succeed()` or `fail()` (Postgres), the finish script (Redis). */
+      step: 'finish';
+      worker: number;
+      run: number;
+      /** error: the worker got an error. */
+      outcome: 'ok' | 'error';
+      /** It still held the lease, and ended the job. */
+      applied: boolean;
+    }
+  /** Something that is not in the model, like a job changed by hand. */
+  | { step: 'outOfModel'; reason: string };
+
+/** The steps of `enqueue()` that both backends have. */
+export interface EnqueueTraceStep {
+  step: 'enqueue';
+  job: string;
+  keyed: boolean;
+  /** Due later than now. */
+  scheduled: boolean;
+  queue: string;
+  jobName: string;
+  retry: number;
+  added: boolean;
+}
+
+export interface JobsTraceState {
+  workers: JobWorkerTraceState[];
+}
+
 export function checkFailedJobsLimit(limit: number) {
   if (!Number.isInteger(limit) || limit < 1) {
     throw new RangeError('limit must be a positive integer');

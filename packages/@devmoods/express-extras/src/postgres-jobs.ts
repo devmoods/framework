@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import * as diagnosticsChannel from 'node:diagnostics_channel';
 
 import { startTimer } from '@devmoods/observability';
 import { escapePostgresIdentifier, type Postgres } from '@devmoods/postgres';
@@ -15,12 +16,17 @@ import {
 } from './context.js';
 import {
   checkFailedJobsLimit,
+  type EnqueueTraceStep,
   type FailedJob,
   type Job,
   type JobBackend,
+  type JobClaimTrace,
   jobErrorText,
+  type JobsTraceState,
   type JobSubmission,
   type JobWorkerOptions,
+  type JobWorkerTraceState,
+  type JobWorkerTraceStep,
   recordJobLag,
   recordJobRun,
   type ListFailedJobsOptions,
@@ -211,6 +217,62 @@ interface JobRow {
   lag_seconds: number;
 }
 
+/**
+ * Each step of `PostgresJobBackend` and its workers, for tests that check
+ * runs of the code against the model in `specs/jobs/postgres_jobs.qnt`. The
+ * events are only published while the channel has a subscriber.
+ *
+ * @internal The events follow the model, and can change in any version.
+ */
+export const postgresJobsTraceChannel = diagnosticsChannel.channel(
+  'devmoods:express-extras:postgres-jobs',
+);
+
+/**
+ * One step of the model. A step of a statement is published when it is
+ * done, or when the transaction it ran in commits.
+ */
+export type PostgresJobsTraceStep =
+  | JobWorkerTraceStep
+  | EnqueueTraceStep
+  | {
+      /** `retryFailedJob()` (`id`) or `retryFailedJobs()`. */
+      step: 'retryFailed';
+      id?: string;
+      queue?: string;
+      jobName?: string;
+      count: number;
+    }
+  | {
+      step: 'deleteFailed';
+      /** Without `before`: all failed jobs. */
+      all: boolean;
+      count: number;
+    }
+  | {
+      /** A claim returned. */
+      step: 'claimed';
+      worker: number;
+      limit: number;
+      jobs: JobClaimTrace[];
+    }
+  | {
+      /** `nextDueMs()` returned. */
+      step: 'nextDue';
+      worker: number;
+      /** It calls `wait()`. */
+      sleeps: boolean;
+      /** A job is due now: the timer fires at once. */
+      now: boolean;
+    };
+
+export type PostgresJobsTraceEvent = PostgresJobsTraceStep & {
+  /** The backend object. */
+  source: object;
+  /** The workers just before the step. */
+  state: JobsTraceState;
+};
+
 const checkPositive = (name: string, value: number | undefined) => {
   if (value !== undefined && (!Number.isFinite(value) || value <= 0)) {
     throw new RangeError(`${name} must be a positive finite number`);
@@ -226,6 +288,9 @@ export class PostgresJobBackend implements JobBackend {
   private postgres: Postgres;
   private options: PostgresJobBackendOptions;
   private table: string;
+  /** The state of each worker in the trace. */
+  private traceWorkers = new Set<() => JobWorkerTraceState>();
+  private workerCount = 0;
 
   constructor(postgres: Postgres, options: PostgresJobBackendOptions = {}) {
     checkPositive('leaseMs', options.leaseMs);
@@ -247,6 +312,35 @@ export class PostgresJobBackend implements JobBackend {
 
   private get leaseMs() {
     return Math.min(this.options.leaseMs ?? 30_000, maxTimerMs);
+  }
+
+  private trace(step: PostgresJobsTraceStep) {
+    if (!postgresJobsTraceChannel.hasSubscribers) {
+      return;
+    }
+    const event: PostgresJobsTraceEvent = {
+      ...step,
+      source: this,
+      state: { workers: [...this.traceWorkers].map((state) => state()) },
+    };
+    postgresJobsTraceChannel.publish(event);
+  }
+
+  /**
+   * The step of a statement that is done: now, or when the transaction it
+   * ran in commits, as the workers see it then. Only with a subscriber, so
+   * the trace never adds a hook to a transaction of the app.
+   */
+  private traceOnCommit(step: PostgresJobsTraceStep) {
+    if (!postgresJobsTraceChannel.hasSubscribers) {
+      return;
+    }
+    const transaction = this.postgres.getCurrentTransaction();
+    if (transaction) {
+      transaction.onCommit(() => this.trace(step));
+    } else {
+      this.trace(step);
+    }
   }
 
   async enqueue(job: JobSubmission) {
@@ -301,19 +395,36 @@ export class PostgresJobBackend implements JobBackend {
       ],
     );
     // No row: a job with the same key waits or runs.
-    return result.rowCount === 1;
+    const added = result.rowCount === 1;
+    this.traceOnCommit({
+      step: 'enqueue',
+      job: job.jid,
+      keyed: job.key !== undefined,
+      scheduled: at !== undefined && at.getTime() > Date.now(),
+      queue: job.queue,
+      jobName: job.jobName,
+      retry: job.retry ?? 25,
+      added,
+    });
+    return added;
   }
 
   /**
    * Deletes jobs that used up their retries, and failed before `before`
    * (default: now). Returns how many it deleted.
    */
-  async deleteFailedJobs({ before = new Date() }: { before?: Date } = {}) {
+  async deleteFailedJobs({ before }: { before?: Date } = {}) {
     const result = await this.postgres.query(
       `DELETE FROM ${this.table} WHERE failed_at IS NOT NULL AND failed_at < $1`,
-      [before],
+      [before ?? new Date()],
     );
-    return Number(result.rowCount);
+    const count = Number(result.rowCount);
+    this.traceOnCommit({
+      step: 'deleteFailed',
+      all: before === undefined,
+      count,
+    });
+    return count;
   }
 
   async listFailedJobs({
@@ -368,7 +479,7 @@ export class PostgresJobBackend implements JobBackend {
     queue?: string;
     jobName?: string;
   }) {
-    return this.postgres.transaction(async () => {
+    const retried = await this.postgres.transaction(async () => {
       const queues = await this.postgres.all<{ queue: string; count: number }>(
         `WITH retried AS (
           UPDATE ${this.table}
@@ -394,6 +505,8 @@ export class PostgresJobBackend implements JobBackend {
       }
       return queues.reduce((sum, { count }) => sum + count, 0);
     });
+    this.traceOnCommit({ step: 'retryFailed', ...where, count: retried });
+    return retried;
   }
 
   /**
@@ -478,11 +591,13 @@ export class PostgresJobBackend implements JobBackend {
     return result.rowCount === 1;
   }
 
+  /** Returns whether it still held the lease. */
   private async succeed(id: string, lockId: string) {
-    await this.postgres.query(
+    const result = await this.postgres.query(
       `DELETE FROM ${this.table} WHERE id = $1 AND locked_by = $2`,
       [id, lockId],
     );
+    return result.rowCount === 1;
   }
 
   private async fail(
@@ -493,7 +608,7 @@ export class PostgresJobBackend implements JobBackend {
   ) {
     const attempt = row.attempts + 1;
     const delayMs = failed ? 0 : Math.min(60_000, 1000 * 2 ** (attempt - 1));
-    await this.postgres.query(
+    const result = await this.postgres.query(
       `UPDATE ${this.table}
       SET attempts = attempts + 1,
         run_at = now() + $3::double precision * interval '1 millisecond',
@@ -504,6 +619,7 @@ export class PostgresJobBackend implements JobBackend {
       WHERE id = $1 AND locked_by = $2`,
       [row.id, lockId, delayMs, failed, jobErrorText(error)],
     );
+    return result.rowCount === 1;
   }
 
   createWorker<GlobalContext>({
@@ -537,6 +653,23 @@ export class PostgresJobBackend implements JobBackend {
       wake?.();
     };
 
+    // For the trace: what the loop does, and the runs, numbered.
+    const worker = this.workerCount++;
+    let phase: JobWorkerTraceState['phase'] = 'loop';
+    let timerKind: JobWorkerTraceState['timer'] = 'none';
+    let runCount = 0;
+    const traceState = (): JobWorkerTraceState => ({
+      worker,
+      running,
+      phase,
+      timer: timerKind,
+      jobsChanged,
+      listening,
+      inFlight: inFlight.size,
+    });
+    const trace = (step: PostgresJobsTraceStep) => this.trace(step);
+    const { traceWorkers } = this;
+
     // Hears about new jobs. While it does not listen, the worker polls.
     let listening = false;
     let listenAttempt: object | undefined;
@@ -553,6 +686,7 @@ export class PostgresJobBackend implements JobBackend {
           return;
         }
         listenAttempt = undefined;
+        trace({ step: 'listenFails', worker });
         const wasListening = listening;
         listening = false;
         subscriber?.close();
@@ -574,7 +708,11 @@ export class PostgresJobBackend implements JobBackend {
             return;
           }
           subscriber = created;
-          await created.subscribe(queues, onJobsChanged);
+          await created.subscribe(queues, () => {
+            trace({ step: 'deliver', worker });
+            onJobsChanged();
+          });
+          trace({ step: 'listenUp', worker });
           listening = true;
           listenDelay = idleMs;
           // Jobs added before LISTEN were not heard.
@@ -591,16 +729,35 @@ export class PostgresJobBackend implements JobBackend {
       subscriber = undefined;
     };
 
-    const wait = (ms: number) =>
+    // How long wait() waits: until the timer of its kind, or a job is due.
+    const timeout = (kind: 'idle' | 'poll', dueMs: number) =>
+      Math.max(0, Math.min(kind === 'idle' ? idleMs : pollMs, dueMs));
+
+    const wait = (ms: number, kind: 'idle' | 'poll') =>
       new Promise<void>((resolve) => {
-        const timer = setTimeout(resolve, ms);
+        phase = 'sleep';
+        timerKind = kind;
+        const done = () => {
+          phase = 'loop';
+          timerKind = 'none';
+          wake = undefined;
+          resolve();
+        };
+        const timer = setTimeout(() => {
+          trace({ step: 'timerFires', worker });
+          done();
+        }, ms);
         wake = () => {
           clearTimeout(timer);
-          resolve();
+          done();
         };
       });
 
-    const processJob = async (row: JobRow, lockId: string) => {
+    /**
+     * Runs the job, and ends it. Returns whether the end held the lease, or
+     * undefined when Postgres did not answer.
+     */
+    const processJob = async (row: JobRow, lockId: string, number: number) => {
       const registered = availableJobs.get(row.job_name);
       const timer = startTimer();
       const log = { jobName: row.job_name, jobId: row.id };
@@ -608,6 +765,7 @@ export class PostgresJobBackend implements JobBackend {
       const heartbeat = setInterval(() => {
         this.renew(row.id, lockId).then(
           (renewed) => {
+            trace({ step: 'heartbeat', worker, run: number, renewed });
             if (!renewed) {
               logger.warn('job lost its reservation, it can run twice', log);
             }
@@ -636,6 +794,7 @@ export class PostgresJobBackend implements JobBackend {
       } finally {
         clearInterval(heartbeat);
       }
+      trace({ step: 'jobReturns', worker, run: number, threw: !succeeded });
       const failed = !registered || row.attempts + 1 > row.max_retries;
       recordJobRun(
         row.job_name,
@@ -645,14 +804,14 @@ export class PostgresJobBackend implements JobBackend {
       );
       try {
         if (succeeded) {
-          await this.succeed(row.id, lockId);
+          const ended = await this.succeed(row.id, lockId);
           logger.info('job succeeded', {
             ...log,
             duration: timer.getDuration(),
           });
-        } else {
-          await this.fail(row, lockId, jobError, failed);
+          return ended;
         }
+        return await this.fail(row, lockId, jobError, failed);
       } catch (error) {
         // The job is still reserved, so it runs again when its lease ends.
         logger.error(
@@ -660,46 +819,90 @@ export class PostgresJobBackend implements JobBackend {
           'Postgres did not save that the job ended, it can run again',
           log,
         );
+        return undefined;
       }
     };
 
-    const run = (row: JobRow, lockId: string) => {
-      const job = processJob(row, lockId).finally(() => {
-        inFlight.delete(job);
-        // A failed job is scheduled again, maybe before the next wakeup.
-        onJobsChanged();
-      });
+    const run = (row: JobRow, lockId: string, number: number) => {
+      let ended: boolean | undefined;
+      const job = processJob(row, lockId, number)
+        .then((result) => {
+          ended = result;
+        })
+        .finally(() => {
+          trace({
+            step: 'finish',
+            worker,
+            run: number,
+            outcome: ended === undefined ? 'error' : 'ok',
+            applied: ended === true,
+          });
+          inFlight.delete(job);
+          // A failed job is scheduled again, maybe before the next wakeup.
+          onJobsChanged();
+        });
       inFlight.add(job);
     };
 
     const work = async () => {
       while (running) {
-        let ms = idleMs;
+        // At concurrency: idleMs
+        let kind: 'idle' | 'poll' = 'idle';
+        let ms = timeout(kind, Infinity);
         try {
-          jobsChanged = false;
           if (inFlight.size < concurrency) {
+            trace({ step: 'claimStart', worker });
+            jobsChanged = false;
             const limit = concurrency - inFlight.size;
             const lockId = randomUUID();
-            const claimed = await this.claim(queues, limit, lockId);
-            for (const row of claimed) {
-              run(row, lockId);
+            const claimed = (await this.claim(queues, limit, lockId)).map(
+              (row) => ({ row, number: runCount++ }),
+            );
+            trace({
+              step: 'claimed',
+              worker,
+              limit,
+              jobs: claimed.map(({ row, number }) => ({
+                run: number,
+                job: row.id,
+                attempts: row.attempts,
+                registered: availableJobs.has(row.job_name),
+              })),
+            });
+            for (const { row, number } of claimed) {
+              run(row, lockId, number);
             }
             if (claimed.length === limit) {
               continue;
             }
+            phase = 'nextDue';
             // +1: the job is due when run_at is at most now.
             const dueMs = (await this.nextDueMs(queues)) + 1;
-            ms = Math.max(0, Math.min(listening ? idleMs : pollMs, dueMs));
+            kind = listening ? 'idle' : 'poll';
+            ms = timeout(kind, dueMs);
+            trace({
+              step: 'nextDue',
+              worker,
+              sleeps: running && !jobsChanged,
+              now: ms === 0,
+            });
+            phase = 'loop';
+          } else {
+            trace({ step: 'full', worker });
+            jobsChanged = false;
           }
         } catch (error) {
+          trace({ step: 'loopFails', worker });
+          phase = 'loop';
           logger.error(error as Error, 'postgres job worker error');
           // Wait also when jobs changed, so a database that is down is not
           // asked again at once.
-          ms = pollMs;
+          kind = 'poll';
+          ms = timeout(kind, Infinity);
           jobsChanged = false;
         }
         if (running && !jobsChanged) {
-          await wait(ms);
+          await wait(ms, kind);
         }
       }
       await Promise.all(inFlight);
@@ -718,14 +921,18 @@ export class PostgresJobBackend implements JobBackend {
           }
         }
         running = true;
+        trace({ step: 'start', worker, queues, concurrency });
+        traceWorkers.add(traceState);
         logger.info('postgres job worker started', { queues });
         listen();
         // start() waits for this before it starts a new loop.
         loop = work().finally(() => {
           loop = undefined;
+          traceWorkers.delete(traceState);
         });
       },
       async stop() {
+        trace({ step: 'stop', worker });
         running = false;
         unlisten();
         wake?.();
