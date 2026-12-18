@@ -147,4 +147,20 @@ module pubsub_test {
         s.subs.get(0).rejected,
         s.current == NONE,
       })
+
+  /**
+   * `subscribe([])`: Postgres resolves at once, and Redis after an empty
+   * `Promise.all()`. Neither sends a command.
+   */
+  run subscribeNoChannelsTest =
+    initPostgres
+      .then(bothCreated)
+      .then(subscribeStart(0, []))
+      .expect(and { allInvariants, not(s.subs.get(0).call.active), s.cmds == Map() })
+      .then(initRedis)
+      .then(bothCreated)
+      .then(subscribeStart(0, []))
+      .expect(s.subs.get(0).call.active)
+      .then(redisResumes(0))
+      .expect(and { allInvariants, not(s.subs.get(0).call.active), s.cmds == Map() })
 }
