@@ -14,33 +14,19 @@ it as a peer dependency. They read the config that your app loads, so there
 must be one copy only. Use a version all of them accept. `npm ls
 @devmoods/config` shows the copies.
 
-Node reads env files itself, so you do not need `dotenv`. Put the variables
-from the file in `process.env` first, in a file of its own. ES modules run
-their imports before their own code, so this must be imported before the
-config:
-
-```typescript
-// src/loadEnv.ts
-import { existsSync } from 'node:fs';
-
-if (process.env.VITEST) {
-  process.loadEnvFile('.env.test');
-} else if (existsSync('.env')) {
-  process.loadEnvFile('.env');
-}
-```
-
-`process.loadEnvFile()` throws when the file is missing, so check for `.env`:
-in production the variables come from the environment. Like `dotenv`, it does
-not change variables that are set already, and does not expand `${VAR}`.
+Node reads env files itself, so you do not need `dotenv`. `loadEnvFiles()`
+puts the variables from the env file in the current folder in `process.env`.
+Under Vitest (`VITEST` is set) it reads `.env.test`, and throws when it is
+missing. Else it reads `.env` when it is there: in production the variables
+come from the environment. Like `dotenv`, it does not change variables that
+are set already, and does not expand `${VAR}`.
 
 Define the config of your app with `@devmoods/config`, and load it before
 anything else runs. Start with the config of the library:
 
 ```typescript
 // src/config.ts
-import './loadEnv.js';
-import { define, t, loadConfig } from '@devmoods/config';
+import { define, t, loadConfig, loadEnvFiles } from '@devmoods/config';
 import { config } from '@devmoods/express-extras/config';
 
 declare module '@devmoods/config' {
@@ -52,12 +38,16 @@ const appConfig = define({
   STRIPE_SECRET_KEY: t.string(),
 });
 
+loadEnvFiles();
 loadConfig(appConfig);
 ```
 
-The examples load it with `node --import ./src/config.ts` (see `bin/server`),
+The examples load it with `node --import ./src/config.ts` (see `bin/server`,
+which runs from the app folder, so the env file is found from any folder),
 and the tests import it in `src/setupTests.ts` and `src/setupTests.global.ts`.
-Vitest sets `VITEST`, so the tests read `.env.test`. Then read it with
+Vitest sets `VITEST`, so the tests read `.env.test`. Vite does not put `.env`
+in `process.env`, so a `vite.config.ts` that reads it (like `PORT` for the
+proxy) calls `loadEnvFiles()` too. Then read it with
 `config.STRIPE_SECRET_KEY`, typed.
 
 Use `bin/server manage show-config` to see the config. It hides secret values;

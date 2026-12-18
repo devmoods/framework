@@ -119,8 +119,9 @@ Practical advice:
 
 - If a test touches Postgres, Redis, jobs, auth, or the example apps, expect environment/setup requirements.
 - Tests load `.env.test` with `process.loadEnvFile()`, not `dotenv`: in
-  `vitest.config.ts` (or `vite.config.ts`) in the packages, and in `src/loadEnv.ts`
-  in the examples. Variables set in the shell win over the file.
+  `vitest.config.ts` (or `vite.config.ts`) in the packages, and with
+  `loadEnvFiles()` from `@devmoods/config` in `src/config.ts` in the
+  examples. Variables set in the shell win over the file.
 - Prefer running the narrowest relevant test/package first before the full workspace test suite.
 - Type tests are `*.spec-d.ts` (`*.test-d.ts` in express-extras), with
   `expectTypeOf` and `@ts-expect-error`. Vitest checks them with `tsc` in

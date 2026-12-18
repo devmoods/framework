@@ -7,7 +7,7 @@ import {
   setRequestContext,
   useRequestContext,
 } from './context.js';
-import { Forbidden } from './errors.js';
+import { Forbidden, makeError } from './errors.js';
 import {
   type Request,
   type RequestHandler,
@@ -404,6 +404,14 @@ const checkFetchMetadata = (
   throw Forbidden('Cross-origin request');
 };
 
+/**
+ * A 403 for a missing or bad double-submit token. The problem has
+ * `code: 'csrf_token'`, so a client knows that a new token can help, and
+ * does not send a change again that the app itself forbids.
+ */
+const tokenError = (detail: string) =>
+  makeError(403, detail, { code: 'csrf_token' });
+
 const checkRequest = (
   req: Request<any, any, any, any>,
   {
@@ -425,7 +433,7 @@ const checkRequest = (
 
   const csrfCookie = req.cookies?.[cookieName];
   if (typeof csrfCookie !== 'string') {
-    throw Forbidden('Missing CSRF cookie');
+    throw tokenError('Missing CSRF cookie');
   }
 
   const parsed = parseCsrfCookie(csrfCookie);
@@ -433,17 +441,17 @@ const checkRequest = (
   const secret = getCsrfSecret();
 
   if (!parsed) {
-    throw Forbidden('Invalid CSRF token format');
+    throw tokenError('Invalid CSRF token format');
   }
 
   const { csrfToken, csrfTokenHash } = parsed;
 
   if (typeof csrfTokenFromRequest !== 'string' || !csrfTokenFromRequest) {
-    throw Forbidden('Missing CSRF token');
+    throw tokenError('Missing CSRF token');
   }
 
   if (!constantTimeEqual(csrfToken, csrfTokenFromRequest)) {
-    throw Forbidden('CSRF token mismatch');
+    throw tokenError('CSRF token mismatch');
   }
 
   if (
@@ -454,7 +462,7 @@ const checkRequest = (
       sessionIdentifier,
     })
   ) {
-    throw Forbidden('Invalid CSRF token');
+    throw tokenError('Invalid CSRF token');
   }
 };
 

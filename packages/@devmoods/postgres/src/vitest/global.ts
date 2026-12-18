@@ -92,4 +92,18 @@ export async function setupTestTemplate(
 
   return teardown;
 }
+
+/**
+ * The `setup` of a Vitest global setup file: it runs `setupTestTemplate(project)`, and drops
+ * the databases at the end. Load the config first:
+ *
+ * ```ts
+ * // src/setupTests.global.ts
+ * import './config.js';
+ * export { setup } from '@devmoods/postgres/vitest/global';
+ * ```
+ */
+export async function setup(project: TestProject) {
+  return setupTestTemplate(project);
+}
 /* c8 ignore stop */

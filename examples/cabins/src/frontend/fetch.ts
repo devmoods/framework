@@ -1,17 +1,24 @@
+import {
+  createCsrfFetch,
+  getProblemMessage,
+} from '@devmoods/express-extras/client';
 import { createFetch, HttpError } from '@devmoods/fetch';
 import { data, redirect } from 'react-router';
 
-const getCsrfToken = () =>
-  import.meta.env.SSR
-    ? ''
-    : (document
-        .querySelector('meta[name="csrf-token"]')
-        ?.getAttribute('content') ?? '');
+/** The server puts the CSRF token in a `<meta>` tag in the page. */
+const csrfFetch = createCsrfFetch({
+  token: () =>
+    import.meta.env.SSR
+      ? ''
+      : (document
+          .querySelector('meta[name="csrf-token"]')
+          ?.getAttribute('content') ?? ''),
+});
 
 export const fetch = createFetch({
+  fetch: csrfFetch,
   headers: {
     Accept: 'application/json',
-    'X-CSRF-Token': getCsrfToken(),
   },
   timeout: 20000,
   // `load()` gives full URLs on the server
@@ -62,27 +69,10 @@ export async function load<T>(request: Request, path: string): Promise<T> {
   }
 }
 
-interface Problem {
-  detail?: string;
-  reason?: string | Record<string, string[] | Record<string, string[]>>;
-}
-
-/** The first validation message in a problem, or else what it says itself. */
-function getProblemMessage({ detail, reason }: Problem) {
-  if (typeof reason === 'string') {
-    return reason;
-  }
-  const messages = Object.values(reason ?? {}).flatMap((value) =>
-    Object.values(value).flat(),
-  );
-  return messages[0] ?? detail;
-}
-
 /** A message for the user from a failed request. */
 export function getErrorMessage(error: unknown) {
   if (error instanceof HttpError) {
-    const problem = error.response.jsonData as Problem | undefined;
-    return (problem && getProblemMessage(problem)) || 'Something went wrong';
+    return getProblemMessage(error.response.jsonData) ?? 'Something went wrong';
   }
   return 'Could not reach the server';
 }

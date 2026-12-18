@@ -1,4 +1,5 @@
 import { define, loadConfig, t } from '@devmoods/config';
+import { createClient } from '@hey-api/openapi-ts';
 import { Command } from 'commander';
 
 import { config } from '../config.js';
@@ -275,6 +276,20 @@ test('runManagementCommands: generate-api', async () => {
 
   process.argv = ['node', 'manage', 'generate-api'];
   await runManagementCommands(program);
+  process.argv = ['node', 'manage', 'generate-api', '--no-sdk'];
+  await runManagementCommands(program);
+
+  const plugins = vi
+    .mocked(createClient)
+    .mock.calls.map(([options]) =>
+      (options as { plugins: { name: string }[] }).plugins.map(
+        ({ name }) => name,
+      ),
+    );
+  expect(plugins).toEqual([
+    ['@hey-api/typescript', '@hey-api/sdk'],
+    ['@hey-api/typescript'],
+  ]);
 });
 
 test('runManagementCommands: password-hash', async () => {

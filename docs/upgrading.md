@@ -22,6 +22,34 @@ without the cookie, so:
 It no longer asks for `access_type=offline`, so users are not asked for
 offline access, and Google sends no refresh token. The provider never used it.
 
+### CSRF token errors have a `code`
+
+The `403` that `csrf()` answers for a missing or bad token now has
+`code: 'csrf_token'` in the problem, so `createCsrfFetch()` knows that a new
+token can help. A test that matches the whole body needs it. The
+cross-origin `403` of `fetch-metadata` has no `code`.
+
+### Less to copy into your app
+
+Nothing breaks, but you can delete some code that the examples had to copy:
+
+- `src/loadEnv.ts`: call `loadEnvFiles()` from `@devmoods/config` in
+  `src/config.ts`, before `loadConfig()`. See [Config](config.md). If you
+  use `dotenv` only for this, remove it.
+- The CSRF token and error messages in the browser: `createCsrfFetch()` and
+  `getProblemMessage()` from `@devmoods/express-extras/client`. See
+  [CSRF](csrf.md#double-submit) and [Router](router.md#error-messages-in-the-browser).
+- `src/setupTests.global.ts`: `setup` from `@devmoods/postgres/vitest/global`
+  runs `setupTestTemplate()`. Import the config first:
+
+  ```typescript
+  import './config.js';
+  export { setup } from '@devmoods/postgres/vitest/global';
+  ```
+
+- `generate-api --no-sdk` gives only the types, if you do not use the
+  generated client.
+
 ### The Faktory worker's `start()` rejects
 
 When the Faktory worker can not start, for example when the server can not be

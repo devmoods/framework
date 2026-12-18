@@ -1,5 +1,4 @@
-import './loadEnv.js';
-import { define, t, loadConfig } from '@devmoods/config';
+import { define, t, loadConfig, loadEnvFiles } from '@devmoods/config';
 import { config } from '@devmoods/express-extras/config';
 import { sentryConfig } from '@devmoods/sentry';
 
@@ -14,4 +13,5 @@ const appConfig = define({
   STRIPE_WEBHOOK_SECRET: t.string(),
 });
 
+loadEnvFiles();
 loadConfig(appConfig);

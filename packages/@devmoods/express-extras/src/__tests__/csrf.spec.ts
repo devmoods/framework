@@ -82,6 +82,7 @@ test('csrf', async () => {
 
   response = await client.post('/w');
   await expect(response).toMatchResponse(403, {
+    code: 'csrf_token',
     detail: 'Missing CSRF cookie',
     status: 403,
     title: 'Forbidden',
@@ -101,6 +102,7 @@ test('csrf', async () => {
 
   response = await client.post('/w');
   await expect(response).toMatchResponse(403, {
+    code: 'csrf_token',
     detail: 'Missing CSRF token',
     status: 403,
     title: 'Forbidden',
@@ -850,9 +852,12 @@ describe("strategy: 'fetch-metadata'", () => {
     app.use(errorHandler());
     const client = await createTestClient(app);
 
-    await expect(
-      client.get('/', { headers: { 'Sec-Fetch-Site': 'cross-site' } }),
-    ).resolves.toMatchResponse(403, crossOrigin);
+    const rejected = await client.get('/', {
+      headers: { 'Sec-Fetch-Site': 'cross-site' },
+    });
+    await expect(rejected).toMatchResponse(403, crossOrigin);
+    // Not `code: 'csrf_token'`: a new token does not help
+    expect(rejected.jsonData).not.toHaveProperty('code');
     await expect(
       client.get('/', { headers: { 'Sec-Fetch-Site': 'same-origin' } }),
     ).resolves.toMatchResponse(201);

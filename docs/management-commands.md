@@ -49,7 +49,8 @@ bin/server manage hello
   `REDIS_KEY_PREFIX`), and in URLs the password (the user name when there is
   no password) and such query params, and `sig` (`POSTGRES_URL`, `REDIS_URL`,
   signed URLs). `--reveal` shows them.
-- `generate-api`: TypeScript types from `openapi.json`. Needs
+- `generate-api`: TypeScript types and a client (SDK) from `openapi.json`,
+  in `src/types/api-gen`. `--no-sdk` gives only the types. Needs
   `@hey-api/openapi-ts` (see [Vite and build tools](vite.md)).
 - `generate-db`: TypeScript types from the database, in `src/types/db.gen.ts`.
 - `jobs-migration`: the SQL for the table of `PostgresJobBackend` (see

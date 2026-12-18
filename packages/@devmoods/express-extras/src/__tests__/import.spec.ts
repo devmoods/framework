@@ -14,6 +14,7 @@ afterEach(() => {
 
 test.each([
   '../index.js',
+  '../client.js',
   '../config.js',
   '../vite/index.js',
   '../vite/ssr.js',

@@ -1,9 +1,7 @@
-// Vite does not put .env in process.env, and VITE_PORT and PORT are read
-// from there
-import './src/loadEnv.ts';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
+import { loadEnvFiles } from '@devmoods/config';
 import { defineViteConfig } from '@devmoods/express-extras/vite';
 import { type Plugin, type UserConfig } from 'vite';
 
@@ -42,6 +40,10 @@ function serviceWorker(publicFiles: string[]): Plugin {
     },
   };
 }
+
+// Vite does not put .env in process.env, and VITE_PORT and PORT are read
+// from there
+loadEnvFiles();
 
 // Absolute URLs to the files, since all pages are the same file
 const config: UserConfig = defineViteConfig({ base: '/' });

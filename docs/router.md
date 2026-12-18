@@ -78,6 +78,26 @@ the root.
 sends them to Sentry when `SentryLoggerAdapter` from `@devmoods/sentry` is a
 logger output. `onError` replaces this logging.
 
+### Error messages in the browser
+
+`getProblemMessage(problem)` from `@devmoods/express-extras/client` gives a
+message for the user from the body of an error response: the `reason` of
+`BadRequest('message')`, else the first message from a failed validation of
+the request, else the `detail`. It gives `undefined` when there is none, so
+the app can use its own. It has no Node.js imports, so client code can use it:
+
+```typescript
+import { getProblemMessage } from '@devmoods/express-extras/client';
+import { HttpError } from '@devmoods/fetch';
+
+export function getErrorMessage(error: unknown) {
+  if (error instanceof HttpError) {
+    return getProblemMessage(error.response.jsonData) ?? 'Something went wrong';
+  }
+  return 'Could not reach the server';
+}
+```
+
 ### Errors in other protocols
 
 `toProblem(error)` gives the problem `errorHandler()` would answer with, and

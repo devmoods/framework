@@ -158,6 +158,14 @@ Without the type, they take any object, as before. `spreadInsert()` inserts `NUL
 - a template, which nobody can connect to. `isolate.db` copies it, so each test gets its own database
 - a shared database, which is a copy of the template. `isolate.transaction` runs each test in a transaction there, and rolls it back
 
+`setup` from `@devmoods/postgres/vitest/global` does it, and drops the databases at the end. Load the config before it:
+
+```ts
+// src/setupTests.global.ts
+import './config.js';
+export { setup } from '@devmoods/postgres/vitest/global';
+```
+
 ```ts
 import { testIsolation } from '@devmoods/postgres/vitest';
 
