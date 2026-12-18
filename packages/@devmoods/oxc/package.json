@@ -4,7 +4,7 @@
   "description": "Shared oxfmt and oxlint configs for Devmoods projects",
   "repository": {
     "type": "git",
-    "url": "https://github.com/devmoods/express-extras.git",
+    "url": "https://github.com/devmoods/framework.git",
     "directory": "packages/@devmoods/oxc"
   },
   "type": "module",
