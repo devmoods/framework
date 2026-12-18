@@ -1,5 +1,6 @@
 import {
   createJobWorker,
+  getLogger,
   setGlobalLoggerContext,
   useJobId,
 } from '@devmoods/express-extras';
@@ -17,4 +18,11 @@ const worker = createJobWorker({
   queues: jobs.queues,
 });
 
-await worker.start();
+try {
+  await worker.start();
+} catch (error) {
+  // Through the logger, so it reaches Sentry. exitCode, not exit(), so the
+  // log can be sent before the process ends.
+  getLogger('worker').error(error, 'worker failed to start');
+  process.exitCode = 1;
+}

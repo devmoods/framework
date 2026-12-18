@@ -108,3 +108,19 @@ reported as an error. Give it a message too.
 
 Use [Sentry](https://sentry.io/) for errors, with `@devmoods/sentry`. Close it
 last at shutdown (see [Start, health and shutdown](app.md)).
+
+`initSentry(options)` and `sentryOptions(options)` set up the Sentry
+integrations for profiling (`ProfilingIntegration`), blocked event loops
+(`ThreadBlocked`) and route names (`DevmoodsHttp`). Your `integrations` are
+added to these, the way Sentry adds them to its defaults. An array is added
+after ours, and one with the same name replaces ours. A function gets the
+Sentry defaults and ours, and returns the ones to use. To turn profiling off:
+
+```ts
+import { initSentry } from '@devmoods/sentry';
+
+await initSentry({
+  integrations: (integrations) =>
+    integrations.filter(({ name }) => name !== 'ProfilingIntegration'),
+});
+```
