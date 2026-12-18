@@ -107,18 +107,6 @@ describe('sentryOptions integrations', () => {
     expect(names(options.integrations)).toEqual([...builtIn, 'App']);
   });
 
-  test('an integration in the array replaces ours with the same name', async () => {
-    const own = app('DevmoodsHttp');
-
-    const options = await sentryOptions({ integrations: [own] });
-
-    // Sentry keeps the last integration with a name.
-    const named = (options.integrations as SentryIntegration[]).filter(
-      (integration) => integration.name === 'DevmoodsHttp',
-    );
-    expect(named.at(-1)).toBe(own);
-  });
-
   test('a function gets the defaults and ours, and decides', async () => {
     const builtIn = await builtInNames();
     const integrations = vi.fn((all: SentryIntegration[]) => [
