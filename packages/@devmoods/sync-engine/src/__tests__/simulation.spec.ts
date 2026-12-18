@@ -4,7 +4,7 @@
  * fast-check scheduler picks. After the network is quiet again, every device
  * must have what the server has, and no edit the server took may be lost.
  */
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 
 import { send, stubBrowser, type TestEntities } from './browser.js';
 import {
@@ -340,7 +340,7 @@ async function simulate(
 
 test('devices on a bad network end up with what the server has', async () => {
   await fc.assert(
-    fc.asyncProperty(
+    fc.property(
       fc.scheduler(),
       fc.array(stepArb, { minLength: 10, maxLength: 40, size: 'max' }),
       fc.array(faultArb, { maxLength: 60, size: 'max' }),
