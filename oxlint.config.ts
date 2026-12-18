@@ -3,6 +3,13 @@ import { defineConfig } from 'oxlint';
 
 export default defineConfig({
   ...oxlintConfig,
+  rules: {
+    ...oxlintConfig.rules,
+    // On in @devmoods/oxc, off here until the code that uses `any` and `{}`
+    // is fixed.
+    '@typescript-eslint/no-explicit-any': 'off',
+    '@typescript-eslint/no-empty-object-type': 'off',
+  },
   overrides: [
     ...(oxlintConfig.overrides ?? []),
     {
