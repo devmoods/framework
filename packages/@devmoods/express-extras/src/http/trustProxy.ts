@@ -73,11 +73,7 @@ function addEntryToBlockList(blockList: BlockList, entry: string) {
     let prefix = /^\d{1,3}$/.test(prefixText) ? Number(prefixText) : NaN;
     // ::ffff:10.0.0.0/104 is 10.0.0.0/8. A prefix of 32 or less was read
     // as an IPv4 prefix before, so it still is.
-    if (
-      normalized?.family === 'ipv4' &&
-      normalized.ip !== addr &&
-      prefix >= 96
-    ) {
+    if (normalized?.family === 'ipv4' && isIP(addr) === 6 && prefix >= 96) {
       prefix -= 96;
     }
     const max = normalized?.family === 'ipv4' ? 32 : 128;

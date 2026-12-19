@@ -452,7 +452,7 @@ async function redisConformance() {
 
 type Redis = ReturnType<typeof createRedis>;
 
-/** PTTL drifts while the test runs: ms is plenty. */
+/** PTTL goes down while the test runs. */
 const SLACK_MS = 1000;
 
 async function rateLimitConformance(redis: Redis) {
@@ -474,7 +474,9 @@ async function rateLimitConformance(redis: Redis) {
       exists: fc.boolean(),
       count: fc.nat({ max: max + 2 }),
       hasTtl: fc.boolean(),
-      ttl: fc.constantFrom(1500, 30_000, 59_000),
+      // Each TTL is at least 900 ms above a whole second, so Retry-After
+      // is the same when the script runs some ms after the SET
+      ttl: fc.constantFrom(1900, 30_000, 59_000),
     }),
     async (state) => {
       await redis.del(key);
