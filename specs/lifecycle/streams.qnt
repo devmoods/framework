@@ -184,7 +184,7 @@ module streams {
       s.stream.status == "open",
       not(s.stream.closed),
       full == NONE or (0 <= full and full < q.length()),
-      doneAt == NONE or (0 <= doneAt and doneAt <= q.length()),
+      doneAt == NONE or (0 <= doneAt and doneAt < q.length()),
       // It can only find the stream done before a chunk it gets to
       full == NONE or doneAt == NONE or doneAt <= full,
       if (s.stream.drainListeners == 0) {

@@ -349,7 +349,7 @@ Then the queue stays until the stream is gone, but nothing is written to
 it.
 
 The bounds are at the top of `streams.qnt`: 7 `writeChunk()` calls, and
-`maxQueue` 0 to 3. TLC checks about 5 400 states, in a second.
+`maxQueue` 0 to 3. TLC checks about 5 000 states, in a second.
 
 ### Properties
 
