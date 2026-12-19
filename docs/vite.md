@@ -6,6 +6,25 @@
 like Vite itself. Asset paths are then absolute, so nested URLs like `/trips/1`
 work in a client-only app. For an app on a sub path, set `base: '/my-path/'`.
 
+## Dev server
+
+The dev server answers on localhost and IP addresses, like Vite itself. For
+other hosts, set `allowedHosts`. `getAllowedHosts()` gives
+`<project>.local`, `<project>.test` (puma-dev) and Tailscale hosts
+(`*.ts.net`), where `<project>` is the project folder:
+
+```ts
+import {
+  defineViteConfig,
+  getAllowedHosts,
+} from '@devmoods/express-extras/vite';
+
+export default defineViteConfig({ allowedHosts: getAllowedHosts() });
+```
+
+In a client-only app, the dev server sends `/api` to the app on `PORT`. Set
+`proxy` to send other paths too, like `proxy: ['/api', '/analytics.js']`.
+
 ## Plugins that write code
 
 `defineViteConfig()` returns a normal Vite config. Add your own plugins to

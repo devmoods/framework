@@ -14,8 +14,8 @@ import { readEnv } from '../utils.js';
 const require = createRequire(import.meta.url);
 
 /**
- * The hosts the dev server answers on, besides localhost: the project
- * folder as `<project>.local` and `<project>.test` (puma-dev), and all
+ * Hosts to pass as `allowedHosts` to `defineViteConfig()`: localhost, the
+ * project folder as `<project>.local` and `<project>.test` (puma-dev), and all
  * subdomains of them. In a git worktree under `<project>/.worktrees/<name>`
  * the project folder is used, so `<name>.<project>.local` works too.
  *
@@ -83,16 +83,34 @@ export function getReactCompilerPreset() {
   };
 }
 
+export interface DefineViteConfigOptions {
+  base?: string;
+  ssr?: boolean;
+  analyze?: boolean;
+  /**
+   * The hosts the dev server answers on, see `server.allowedHosts` in Vite.
+   * `getAllowedHosts()` gives `<project>.local`, `<project>.test` and
+   * Tailscale hosts.
+   *
+   * Defaults to the Vite default: localhost and IP addresses.
+   */
+  allowedHosts?: string[] | true;
+  /**
+   * Paths the dev server sends to the app on `PORT`. Not used with `ssr`,
+   * where the app runs Vite.
+   *
+   * Defaults to `['/api']`.
+   */
+  proxy?: string[];
+}
+
 export function defineViteConfig({
   base = '/',
   ssr = false,
   analyze = readEnv.boolean('VITE_ANALYZE', false),
-}: {
-  base?: string;
-  ssr?: boolean;
-  analyze?: boolean;
-}): UserConfig {
-  const allowedHosts = getAllowedHosts();
+  allowedHosts,
+  proxy = ['/api'],
+}: DefineViteConfigOptions): UserConfig {
   const watch = { ignored: getWatchIgnored() };
 
   /* v8 ignore next -- @preserve */
@@ -147,10 +165,12 @@ export function defineViteConfig({
           port,
           strictPort: true,
           origin: readEnv('VITE_ORIGIN', `http://localhost:${port}`),
-          proxy: {
-            '/api': `http://localhost:${readEnv.number('PORT', 4000)}`,
-            '/analytics.js': `http://localhost:${readEnv.number('PORT', 4000)}`,
-          },
+          proxy: Object.fromEntries(
+            proxy.map((prefix) => [
+              prefix,
+              `http://localhost:${readEnv.number('PORT', 4000)}`,
+            ]),
+          ),
           allowedHosts,
           watch,
         }

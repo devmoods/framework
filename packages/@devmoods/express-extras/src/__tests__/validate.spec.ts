@@ -1,3 +1,4 @@
+import _Ajv from 'ajv';
 import { Type, type } from 'arktype';
 import { z } from 'zod';
 
@@ -15,6 +16,8 @@ import {
   type ValidationSchema,
 } from '../validate.js';
 import { createTestClient } from '../vitest/index.js';
+
+const Ajv = _Ajv as unknown as typeof _Ajv.default;
 
 const schema = jsonSchema({
   type: 'object',
@@ -89,6 +92,77 @@ test('validateSchema simple', async () => {
     },
     isValid: false,
   });
+});
+
+test('jsonSchema throws on keywords it does not know, unless given', () => {
+  const withNames: ValidationSchema = {
+    type: 'string',
+    enum: ['a', 'b'],
+    $enumNames: ['A', 'B'],
+  };
+  expect(() => jsonSchema(withNames)).toThrow(
+    'strict mode: unknown keyword: "$enumNames"',
+  );
+
+  const keywords = ['$enumNames', '$forms', '$enumNames'];
+  const names = jsonSchema<string>(withNames, { keywords });
+  expect(names['~standard'].validate('a')).toEqual({ value: 'a' });
+  expect(names['~standard'].validate('c')).toEqual({
+    issues: [{ path: ['/'], message: 'enum' }],
+  });
+  expect(names.toJsonSchema()).toBe(withNames);
+
+  // The same keywords in another order
+  expect(() =>
+    jsonSchema(
+      { $forms: {}, $enumNames: [] },
+      { keywords: ['$forms', '$enumNames'] },
+    ),
+  ).not.toThrow();
+  // Only for the schemas that ask for them
+  expect(() => jsonSchema({ $forms: {} })).toThrow('unknown keyword');
+});
+
+test('jsonSchema shares one Ajv for each set of keywords', () => {
+  const compile = vi.spyOn(Ajv.prototype, 'compile');
+
+  jsonSchema({ type: 'string' });
+  jsonSchema({ type: 'number' });
+  jsonSchema({ type: 'string' }, { keywords: ['$a', '$b'] });
+  jsonSchema({ type: 'number' }, { keywords: ['$b', '$a'] });
+
+  const [first, second, third, fourth] = compile.mock.contexts;
+  expect(first).toBe(second);
+  expect(third).toBe(fourth);
+  expect(first).not.toBe(third);
+});
+
+test('jsonSchema schemas with the same $id do not see each other', () => {
+  const string = jsonSchema({
+    $id: 'https://example.com/value',
+    type: 'object',
+    properties: { a: { $id: 'https://example.com/item', type: 'string' } },
+  });
+  const number = jsonSchema({
+    $id: 'https://example.com/value',
+    type: 'object',
+    properties: { a: { $id: 'https://example.com/item', type: 'number' } },
+  });
+
+  expect(string['~standard'].validate({ a: 'x' })).toEqual({
+    value: { a: 'x' },
+  });
+  expect(number['~standard'].validate({ a: 'x' })).toEqual({
+    issues: [{ path: ['/a'], message: 'type' }],
+  });
+
+  // Nor do they find each other's subschemas
+  expect(() =>
+    jsonSchema({
+      type: 'object',
+      properties: { a: { $ref: 'https://example.com/item' } },
+    }),
+  ).toThrow("can't resolve reference https://example.com/item");
 });
 
 test('validateSchema propagates schema implementation errors', async () => {

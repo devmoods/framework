@@ -7,19 +7,34 @@ import { getRoutes, type TypedRouter } from './router.js';
  */
 export type RouteSource = TypedRouter;
 
+export interface OpenAPISpecOptions {
+  /**
+   * Only routes with paths that start with this are in the spec. Pass `'/'`
+   * for all routes.
+   *
+   * Defaults to `'/api/'`.
+   */
+  pathPrefix?: string;
+}
+
 export function createDocsRouter(
   source: RouteSource,
   extras: Record<string, any> = {},
+  options: OpenAPISpecOptions = {},
 ) {
   const { title, version, description, ...rest } = extras;
   return route(async () => {
     return {
       ...rest,
-      ...toOpenAPISpec(source, {
-        title: title || 'API Documentation',
-        version: version || '1.0.0',
-        description,
-      }),
+      ...toOpenAPISpec(
+        source,
+        {
+          title: title || 'API Documentation',
+          version: version || '1.0.0',
+          description,
+        },
+        options,
+      ),
     };
   });
 }
@@ -216,6 +231,7 @@ export function toOpenAPISpec(
     title: 'API Documentation',
     version: '1.0.0',
   },
+  { pathPrefix = '/api/' }: OpenAPISpecOptions = {},
 ) {
   const routes = parseRoutes(source);
   const paths: Record<string, any> = {};
@@ -228,7 +244,7 @@ export function toOpenAPISpec(
       routeInfo as any;
 
     if (
-      !path.startsWith('/api/') ||
+      !path.startsWith(pathPrefix) ||
       !OPENAPI_METHODS.has(method.toLowerCase())
     ) {
       continue;

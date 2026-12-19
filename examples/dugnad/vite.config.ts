@@ -1,5 +1,8 @@
 import { loadEnvFiles } from '@devmoods/config';
-import { defineViteConfig } from '@devmoods/express-extras/vite';
+import {
+  defineViteConfig,
+  getAllowedHosts,
+} from '@devmoods/express-extras/vite';
 import { fate } from 'react-fate/vite';
 import { type UserConfig } from 'vite';
 
@@ -13,7 +16,10 @@ process.env.EMAIL_SENDER_NAME ??= 'Dugnad';
 process.env.EMAIL_SENDER_ADDRESS ??= 'dugnad@example.com';
 
 // Absolute URLs to the files, since all pages are the same file
-const config: UserConfig = defineViteConfig({ base: '/' });
+const config: UserConfig = defineViteConfig({
+  base: '/',
+  allowedHosts: getAllowedHosts(),
+});
 
 export default {
   ...config,

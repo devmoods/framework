@@ -46,12 +46,27 @@ test('getAllowedHosts allows the project folder and its subdomains', () => {
   ]);
 });
 
-test('getAllowedHosts is used in both ssr and non-ssr', () => {
+test('allowedHosts is the Vite default unless given, in both ssr and non-ssr', () => {
   for (const ssr of [true, false]) {
-    expect(defineViteConfig({ ssr }).server?.allowedHosts).toEqual(
-      getAllowedHosts(),
-    );
+    expect(defineViteConfig({ ssr }).server?.allowedHosts).toBeUndefined();
+    expect(
+      defineViteConfig({ ssr, allowedHosts: getAllowedHosts() }).server
+        ?.allowedHosts,
+    ).toEqual(getAllowedHosts());
+    expect(
+      defineViteConfig({ ssr, allowedHosts: true }).server?.allowedHosts,
+    ).toBe(true);
   }
+});
+
+test('defineViteConfig proxies /api, or the paths given, to the app', () => {
+  const target = `http://localhost:${process.env.PORT ?? 4000}`;
+  expect(defineViteConfig({}).server?.proxy).toEqual({ '/api': target });
+  expect(
+    defineViteConfig({ proxy: ['/api', '/analytics.js'] }).server?.proxy,
+  ).toEqual({ '/api': target, '/analytics.js': target });
+  expect(defineViteConfig({ proxy: [] }).server?.proxy).toEqual({});
+  expect(defineViteConfig({ ssr: true }).server?.proxy).toBeUndefined();
 });
 
 test('getAllowedHosts uses the project folder in a git worktree', () => {
