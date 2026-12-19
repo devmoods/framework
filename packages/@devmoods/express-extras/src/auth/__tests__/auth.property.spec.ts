@@ -128,7 +128,7 @@ async function runAll(scheduler: fc.Scheduler, settle: () => Promise<void>) {
   }
 }
 
-/** Logical time: each call takes one tick when it starts and one when it ends. */
+/** Logical time: a call takes a tick when it starts and when it ends. */
 function createClock() {
   let now = 0;
   return () => ++now;
@@ -501,7 +501,7 @@ interface TokenCall {
   purpose: Purpose;
   consume: boolean;
   user: 'owner' | 'other' | 'any';
-  /** Change the purpose in the token to this one, and keep the signature */
+  /** Put `purpose` in the token in place of its own, with the same signature */
   tamper: boolean;
 }
 
