@@ -12,6 +12,7 @@ import {
   refute,
   S,
   section,
+  uninterpreted,
   Z3,
 } from './lib.ts';
 
@@ -147,16 +148,10 @@ const symbolicHelpers = (): TrustHelpers => {
     Z3.Int.sort(),
     Z3.Bool.sort(),
   );
-  const trim = Z3.Function.declare('trim', Z3.String.sort(), Z3.String.sort());
-  const lower = Z3.Function.declare(
-    'lower',
-    Z3.String.sort(),
-    Z3.String.sort(),
-  );
   return {
     trust: async (ip, hop) => trust.call(ip, hop) as Bool,
-    trim: async (s) => trim.call(s) as Str,
-    lower: async (s) => lower.call(s) as Str,
+    trim: uninterpreted('trim'),
+    lower: uninterpreted('lower'),
   };
 };
 

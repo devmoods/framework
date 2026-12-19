@@ -52,7 +52,10 @@ import {
 } from '../../packages/@devmoods/express-extras/dist/http/trustProxy.js';
 import { type TrustProxyOption } from '../../packages/@devmoods/express-extras/dist/http/types.js';
 import { rateLimit } from '../../packages/@devmoods/express-extras/dist/rate-limit.js';
-import { createRedis } from '../../packages/@devmoods/express-extras/dist/redis.js';
+import {
+  connectRedis,
+  createRedis,
+} from '../../packages/@devmoods/express-extras/dist/redis.js';
 
 const PUBLIC_URL = 'https://app.example.com';
 const CSRF_SECRET = 'smt-conformance';
@@ -437,7 +440,8 @@ async function csrfConformance() {
 
 async function redisConformance() {
   const redis = createRedis();
-  await redis.connect();
+  // Fails after 5 s when Redis is not there, instead of retrying for good
+  await connectRedis(redis);
   try {
     await rateLimitConformance(redis);
     await tokenStorageConformance(redis);
@@ -537,6 +541,7 @@ async function rateLimitConformance(redis: Redis) {
     },
     60,
   );
+  // Also the keys without an expiry
   await limiter.clearAll();
 }
 

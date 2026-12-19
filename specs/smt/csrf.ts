@@ -229,8 +229,9 @@ export async function proofs() {
 
 /**
  * Two (sessionIdentifier, csrfToken) pairs never give the same input. Z3
- * proves it in one query too, but takes some seconds, so it is in four
- * steps. A string here is a list of UTF-16 code units, like in JavaScript.
+ * proves it in one query too, but takes some seconds, so it is four steps
+ * and a last one that puts them together. A string here is a list of UTF-16
+ * code units, like in JavaScript.
  */
 async function injectivityProofs() {
   const [p1, p2, r1, r2, s1, s2, t1, t2] = [
