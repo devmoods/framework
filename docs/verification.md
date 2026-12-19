@@ -46,8 +46,10 @@ bounds, and what it found.
 
 ### Traces
 
-`specs/postgres-transactions/check.sh traces` runs the postgres tests, with
-each step of every `postgres.transaction()` written to a file. Each
+`specs/postgres-transactions/check.sh traces` runs the tests of
+`@devmoods/postgres`, and of the packages that use `postgres.transaction()`
+(`fate`, `sync-engine`, `postgres-admin` and `express-extras`), with each step
+of every `postgres.transaction()` written to a file. Each
 transaction must then be a run of the model, with the same state as the code
 before each step. CI runs it on each push. See
 [Traces of the code](../specs/postgres-transactions/README.md#traces-of-the-code).
@@ -74,6 +76,8 @@ CI runs it on each push too. See
 [Traces of the code](../specs/jobs/README.md#traces-of-the-code).
 
 All use `specs/lib/traces.ts`, which writes the runs and runs `quint test`.
+It checks traces with the same steps once, and runs some `quint test`
+processes at the same time.
 
 ### SMT proofs
 

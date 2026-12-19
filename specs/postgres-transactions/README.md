@@ -96,28 +96,34 @@ Run one or more of them with `check.sh test simulate`.
 ## Traces of the code
 
 The model checks a model, not the code. The trace check closes some of that
-gap: it runs the postgres tests, and checks that each
-`postgres.transaction()` in them is a run of the model.
+gap: it runs the tests of the packages that use `postgres.transaction()`,
+and checks that each transaction in them is a run of the model.
 
 ```sh
 specs/postgres-transactions/check.sh traces
 ```
 
-CI runs it on each push. It needs Postgres and the packages built, like the
-tests. How it works:
+CI runs it on each push. It needs Postgres, Redis and the packages built,
+like the tests. It runs the tests of `@devmoods/postgres`, `fate`,
+`sync-engine` and `postgres-admin`, and the test files of `express-extras`
+that use Postgres, and checks the transactions of each package on their own. How it works:
 
 1. `postgres.ts` publishes each step of a transaction on the
    `devmoods:postgres:transaction` diagnostics channel
    (`transactionTraceChannel`), with the state of the code before the step
    (after it for `end`, which comes after `release()`). It only does that
    while the channel has a subscriber.
-2. With `POSTGRES_TRACE_DIR` set, the postgres tests write the steps to NDJSON
-   files there (`src/__tests__/traceCollector.ts`).
+2. With `POSTGRES_TRACE_DIR` set, the tests write the steps to NDJSON files
+   there (`src/__tests__/traceCollector.ts` in each of these packages). The
+   channel is found by its name, so the tests of the other packages see the
+   steps of the `@devmoods/postgres` they import from `dist/`.
 3. `check-traces.ts` turns each transaction into a `run` of the steps in
    `traces.qnt`, and runs them with `quint test`. Each step must be one the
    model can take. Before each step, the state of the model must be the state
    of the code (`agrees()` in `traces.qnt`), and every property must hold.
-   The bounds are higher than for the model checker.
+   The bounds are higher than for the model checker. Transactions with the
+   same steps are checked once, and the runs are split over some `quint test`
+   processes that run at the same time.
 
 When a transaction does not follow the model, it prints the test, the step,
 the steps before it, and the state of the code and of the model before it.
@@ -136,11 +142,16 @@ What it can not check:
   the model. The code adds an `outOfModel` step for the manual savepoint
   methods, and such tests call `tx.trace({ step: 'outOfModel', ... })`. The
   check skips these transactions, and says how many.
-- Only the transactions in the postgres tests are checked, not the ones in
-  the other packages or the examples. The simulation in
-  `src/__tests__/transaction.simulation.spec.ts` gives it many runs with
-  orders and faults the other tests do not have: 100 of them when
-  `POSTGRES_TRACE_DIR` is set, as the check takes long for many.
+- A transaction with more than 250 steps is skipped: Quint is slow on long
+  runs, more than a minute for 500 steps. Now these are a few around property
+  tests in fate (`testIsolation().transaction`), and one in sync-engine that
+  pushes a long outbox.
+- The transactions in the tests of the examples are not checked.
+
+The simulation in `src/__tests__/transaction.simulation.spec.ts` in postgres
+gives the check many runs with orders and faults the other tests do not
+have: 100 of them when `POSTGRES_TRACE_DIR` is set, as the check takes long
+for many.
 
 `fixtures/commit-when-broken.ndjson` is the trace of a test when
 `postgres.transaction()` sent `COMMIT` on a broken connection. The check must

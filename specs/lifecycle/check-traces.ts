@@ -122,7 +122,7 @@ function quintStep(event: PubsubEvent, trace: Trace<PubsubEvent>): string {
 
 const { traceDir, expectFailure } = parseArgs();
 
-checkTraces<PubsubEvent>(
+await checkTraces<PubsubEvent>(
   {
     specDir: dirname(fileURLToPath(import.meta.url)),
     module: 'pubsub_traces',
