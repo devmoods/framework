@@ -215,163 +215,181 @@ async function simulate(
     }
   });
   const workers: JobWorker[] = [];
-  for (let i = 0; i < workerCount; i++) {
-    const worker = backend.createWorker({ jobs: [simJob], queues: [queue] });
-    workers.push(worker);
-    await worker.start();
-  }
-
-  const enqueued: {
-    id: number;
-    step: Extract<Step, { kind: 'enqueue' }>;
-    jid: string;
-    added?: boolean;
-    /** When it is due. */
-    dueAt: number;
-  }[] = [];
-
-  async function perform(step: Step) {
-    if (step.kind === 'timer') {
-      await nextTimer();
-      return;
+  try {
+    for (let i = 0; i < workerCount; i++) {
+      const worker = backend.createWorker({ jobs: [simJob], queues: [queue] });
+      workers.push(worker);
+      await worker.start();
     }
-    const id = enqueued.length;
-    const jid =
-      step.key === null ? `job-${run}-${id}` : `sim:${run}:${step.key}`;
-    const dueAt = Date.now() + step.delayMs;
-    const entry: (typeof enqueued)[number] = { id, step, jid, dueAt };
-    enqueued.push(entry);
-    try {
-      const added = await backend.enqueue({
-        jid,
-        key: step.key ?? undefined,
-        jobName: step.unknown ? 'gone' : 'sim',
-        args: { id, fails: step.fails },
-        queue,
-        retry,
-        at: step.delayMs ? new Date(dueAt) : undefined,
-      });
-      entry.added = added;
-    } catch (error) {
-      errors.push(error);
-    }
-  }
 
-  // The steps start in order, but a step does not wait for the one before
-  // to end: the scheduler puts the queries between them.
-  const performing = new Set<Promise<void>>();
-  scheduler.scheduleSequence(
-    steps.map((step) => ({
-      label: JSON.stringify(step),
-      builder: () => {
-        const promise: Promise<void> = perform(step)
-          .catch((error: unknown) => {
-            errors.push(error);
-          })
-          .finally(() => performing.delete(promise));
-        performing.add(promise);
-        return Promise.resolve();
-      },
-    })),
-  );
-  await simulation.run();
-  expect(performing.size).toBe(0);
+    const enqueued: {
+      id: number;
+      step: Extract<Step, { kind: 'enqueue' }>;
+      jid: string;
+      added?: boolean;
+      /** When it is due. */
+      dueAt: number;
+    }[] = [];
 
-  /** The clock moves on until every job has ended. */
-  async function waitForJobs() {
-    for (let i = 0; ; i++) {
-      await simulation.run();
-      const { ids } = (await control.first<{ ids: number[] | null }>(
-        `SELECT array_agg((args->>'id')::int) AS ids FROM sim.express_extras_jobs
-        WHERE queue = $1 AND failed_at IS NULL`,
-        [queue],
-      ))!;
-      if (ids === null && running === 0) {
+    async function perform(step: Step) {
+      if (step.kind === 'timer') {
+        await nextTimer();
         return;
       }
-      if (i === 500) {
-        throw new Error(`Jobs that never end: ${ids?.join(', ')}`);
+      const id = enqueued.length;
+      const jid =
+        step.key === null ? `job-${run}-${id}` : `sim:${run}:${step.key}`;
+      const dueAt = Date.now() + step.delayMs;
+      const entry: (typeof enqueued)[number] = { id, step, jid, dueAt };
+      enqueued.push(entry);
+      try {
+        const added = await backend.enqueue({
+          jid,
+          key: step.key ?? undefined,
+          jobName: step.unknown ? 'gone' : 'sim',
+          args: { id, fails: step.fails },
+          queue,
+          retry,
+          at: step.delayMs ? new Date(dueAt) : undefined,
+        });
+        entry.added = added;
+      } catch (error) {
+        errors.push(error);
       }
-      await nextTimer();
     }
-  }
 
-  // No more faults.
-  simulation.setFaults([], []);
-  await waitForJobs();
-
-  const failed = new Set(
-    (
-      await control.all<{ id: number }>(
-        `SELECT (args->>'id')::int AS id FROM sim.express_extras_jobs
-        WHERE queue = $1 AND failed_at IS NOT NULL`,
-        [queue],
-      )
-    ).map((row) => row.id),
-  );
-  for (const { id, step, added, dueAt } of enqueued) {
-    const entry = runs.get(id);
-    const label = `job ${id}: ${JSON.stringify(step)}`;
-    // Another job with the key deletes this one when it is added after this
-    // one failed. Steps do not wait for each other, so that can be one that
-    // came before.
-    const replaced = enqueued.some(
-      (other) =>
-        other.id !== id && other.step.key === step.key && other.added !== false,
+    // The steps start in order, but a step does not wait for the one before
+    // to end: the scheduler puts the queries between them.
+    const performing = new Set<Promise<void>>();
+    scheduler.scheduleSequence(
+      steps.map((step) => ({
+        label: JSON.stringify(step),
+        builder: () => {
+          const promise: Promise<void> = perform(step)
+            .catch((error: unknown) => {
+              errors.push(error);
+            })
+            .finally(() => performing.delete(promise));
+          performing.add(promise);
+          return Promise.resolve();
+        },
+      })),
     );
-    const threw = step.unknown || (!!entry && entry.count > entry.ok);
-    if (added === false) {
-      // Its key was taken.
-      expect(entry, `${label} was not added, but ran`).toBeUndefined();
-      expect(failed.has(id), label).toBe(false);
-      continue;
+    await simulation.run();
+    expect(performing.size).toBe(0);
+
+    /** The clock moves on until every job has ended. */
+    async function waitForJobs() {
+      for (let i = 0; ; i++) {
+        await simulation.run();
+        const { ids } = (await control.first<{ ids: number[] | null }>(
+          `SELECT array_agg((args->>'id')::int) AS ids FROM sim.express_extras_jobs
+        WHERE queue = $1 AND failed_at IS NULL`,
+          [queue],
+        ))!;
+        if (ids === null && running === 0) {
+          return;
+        }
+        if (i === 500) {
+          throw new Error(`Jobs that never end: ${ids?.join(', ')}`);
+        }
+        await nextTimer();
+      }
     }
-    const succeeded = (entry?.ok ?? 0) > 0;
-    for (const startedAt of entry?.startedAt ?? []) {
-      expect(startedAt, `${label} ran too early`).toBeGreaterThanOrEqual(dueAt);
+
+    // No more faults.
+    simulation.setFaults([], []);
+    await waitForJobs();
+
+    const failed = new Set(
+      (
+        await control.all<{ id: number }>(
+          `SELECT (args->>'id')::int AS id FROM sim.express_extras_jobs
+        WHERE queue = $1 AND failed_at IS NOT NULL`,
+          [queue],
+        )
+      ).map((row) => row.id),
+    );
+    for (const { id, step, added, dueAt } of enqueued) {
+      const entry = runs.get(id);
+      const label = `job ${id}: ${JSON.stringify(step)}`;
+      // Another job with the key deletes this one when it is added after this
+      // one failed. Steps do not wait for each other, so that can be one that
+      // came before.
+      const replaced = enqueued.some(
+        (other) =>
+          other.id !== id &&
+          other.step.key === step.key &&
+          other.added !== false,
+      );
+      const threw = step.unknown || (!!entry && entry.count > entry.ok);
+      if (added === false) {
+        // Its key was taken.
+        expect(entry, `${label} was not added, but ran`).toBeUndefined();
+        expect(failed.has(id), label).toBe(false);
+        continue;
+      }
+      const succeeded = (entry?.ok ?? 0) > 0;
+      for (const startedAt of entry?.startedAt ?? []) {
+        expect(startedAt, `${label} ran too early`).toBeGreaterThanOrEqual(
+          dueAt,
+        );
+      }
+      // Added, or maybe added when the answer was lost: it ran to the end, or
+      // failed after its retries.
+      if (added || entry || failed.has(id)) {
+        expect(
+          succeeded ||
+            failed.has(id) ||
+            (step.key !== null && replaced && threw),
+          `${label} never ended`,
+        ).toBe(true);
+      }
+      expect(succeeded && failed.has(id), `${label} ended twice`).toBe(false);
+      if (failed.has(id)) {
+        // Only a job that no worker knows, or that threw on each try
+        expect(
+          step.unknown || entry!.count - entry!.ok > retry,
+          `${label} failed too soon`,
+        ).toBe(true);
+      }
     }
-    // Added, or maybe added when the answer was lost: it ran to the end, or
-    // failed after its retries.
-    if (added || entry || failed.has(id)) {
-      expect(
-        succeeded || failed.has(id) || (step.key !== null && replaced && threw),
-        `${label} never ended`,
-      ).toBe(true);
-    }
-    expect(succeeded && failed.has(id), `${label} ended twice`).toBe(false);
-    if (failed.has(id)) {
-      // Only a job that no worker knows, or that threw on each try
-      expect(
-        step.unknown || entry!.count - entry!.ok > retry,
-        `${label} failed too soon`,
-      ).toBe(true);
+
+    // No key is held now: a new job with it is added, and runs.
+    const keys = [
+      ...new Set(enqueued.flatMap(({ step }) => step.key ?? [])),
+    ].sort();
+    const again = Promise.all(
+      keys.map((key) =>
+        backend.enqueue({
+          jid: `sim:${run}:${key}`,
+          key,
+          jobName: 'sim',
+          args: { id: -1, fails: 0 },
+          queue,
+          retry,
+        }),
+      ),
+    );
+    await simulation.run();
+    expect(await again).toEqual(keys.map(() => true));
+    await waitForJobs();
+    expect(runs.get(-1)?.ok ?? 0).toBe(keys.length);
+  } finally {
+    // Also when a check failed: each worker has its own LISTEN session, and
+    // fast-check runs many failing cases while it shrinks.
+    simulation.setFaults([], []);
+    const stopping = Promise.allSettled(workers.map((worker) => worker.stop()));
+    // Not when the code never got done: stop() would wait for ever.
+    if (
+      await simulation.run().then(
+        () => true,
+        () => false,
+      )
+    ) {
+      await stopping;
     }
   }
-
-  // No key is held now: a new job with it is added, and runs.
-  const keys = [
-    ...new Set(enqueued.flatMap(({ step }) => step.key ?? [])),
-  ].sort();
-  const again = Promise.all(
-    keys.map((key) =>
-      backend.enqueue({
-        jid: `sim:${run}:${key}`,
-        key,
-        jobName: 'sim',
-        args: { id: -1, fails: 0 },
-        queue,
-        retry,
-      }),
-    ),
-  );
-  await simulation.run();
-  expect(await again).toEqual(keys.map(() => true));
-  await waitForJobs();
-  expect(runs.get(-1)?.ok ?? 0).toBe(keys.length);
-
-  const stopping = Promise.all(workers.map((worker) => worker.stop()));
-  await simulation.run();
-  await stopping;
 
   // Only the faults of the network, and the jobs that throw.
   expect(
