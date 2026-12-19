@@ -114,6 +114,12 @@ test.each(acceptTypes)('auth/google', async (accept) => {
     expect.objectContaining({ reason: 'Missing code, scope or state' }),
   );
 
+  // A query value given twice is a list, not a string.
+  response = await client.get(
+    '/auth/google/callback?code=1&code=2&scope=email openid profile&state=456',
+  );
+  await expect(response).toMatchResponse(400);
+
   response = await client.get(
     '/auth/google/callback?code=123&scope=foo&state=456',
   );

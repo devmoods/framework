@@ -1,7 +1,12 @@
 import { randomUUID } from 'node:crypto';
 
+// Must be `import type`: inline type specifiers leave
+// `import {} from 'faktory-worker'` in the output, and then every app needs
+// faktory-worker installed.
+// oxlint-disable-next-line import/consistent-type-specifier-style
+import type { create } from 'faktory-worker';
+
 import { metrics } from '@devmoods/observability';
-import { type create } from 'faktory-worker';
 
 import { FaktoryJobBackend } from './faktory.js';
 import { getLogger } from './logger.js';

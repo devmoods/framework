@@ -20,6 +20,19 @@ describe('importOptional', () => {
     );
   });
 
+  test('says to add a package that runs in production without -D', async () => {
+    const cause = Object.assign(
+      new Error("Cannot find package 'some-package' imported from /app"),
+      { code: 'ERR_MODULE_NOT_FOUND' },
+    );
+
+    await expect(
+      importOptional('some-package', () => Promise.reject(cause), 'The thing', {
+        dev: false,
+      }),
+    ).rejects.toThrow('Add it to your app: pnpm add some-package');
+  });
+
   test.each([
     // Another package is missing, and the path has the name in it
     Object.assign(

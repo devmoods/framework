@@ -8,6 +8,22 @@ first. For `@devmoods/postgres`, see
 
 Not released yet.
 
+### Install `faktory-worker` yourself
+
+`faktory-worker` is now an optional peer dependency, loaded the first time a
+`FaktoryJobBackend` or a Faktory worker needs it. Apps on Redis or Postgres
+jobs no longer need it, unless they type-check without `skipLibCheck`: our
+types still name `faktory-worker`. `FaktoryJobBackend` is the default backend of
+`createJobs()`, so if you use Faktory, add it to your app:
+
+```sh
+pnpm add faktory-worker
+```
+
+Without it, the first job and `worker.start()` throw and say what to install.
+`arktype` is no longer a peer dependency: `GoogleAuthProvider` checks its query
+with `jsonSchema()`. Keep it if your app uses it.
+
 ### `@devmoods/sync-engine`: bump the epoch after a restore
 
 When you restore a backup of the database, bump the epoch of each space past
