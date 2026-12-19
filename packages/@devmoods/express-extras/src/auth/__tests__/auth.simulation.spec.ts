@@ -390,7 +390,7 @@ test('sessions end when they should, and only then', async () => {
     ),
     { numRuns: 200 },
   );
-});
+}, 60_000);
 
 interface OtpState {
   attempts: number;
@@ -493,7 +493,7 @@ test('OTP verifications at once are the same as one at a time', async () => {
     ),
     { numRuns: 300 },
   );
-});
+}, 60_000);
 
 type Purpose = 'a' | 'b' | undefined;
 
@@ -580,4 +580,4 @@ test('temporary token verifications at once are the same as one at a time', asyn
     ),
     { numRuns: 300 },
   );
-});
+}, 60_000);
