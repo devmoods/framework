@@ -46,13 +46,14 @@ test('getAllowedHosts allows the project folder and its subdomains', () => {
   ]);
 });
 
-test('allowedHosts is the Vite default unless given, in both ssr and non-ssr', () => {
+test('allowedHosts is getAllowedHosts() unless given, in both ssr and non-ssr', () => {
   for (const ssr of [true, false]) {
-    expect(defineViteConfig({ ssr }).server?.allowedHosts).toBeUndefined();
+    expect(defineViteConfig({ ssr }).server?.allowedHosts).toEqual(
+      getAllowedHosts(),
+    );
     expect(
-      defineViteConfig({ ssr, allowedHosts: getAllowedHosts() }).server
-        ?.allowedHosts,
-    ).toEqual(getAllowedHosts());
+      defineViteConfig({ ssr, allowedHosts: [] }).server?.allowedHosts,
+    ).toEqual([]);
     expect(
       defineViteConfig({ ssr, allowedHosts: true }).server?.allowedHosts,
     ).toBe(true);

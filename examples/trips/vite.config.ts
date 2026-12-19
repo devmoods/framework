@@ -2,10 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
 import { loadEnvFiles } from '@devmoods/config';
-import {
-  defineViteConfig,
-  getAllowedHosts,
-} from '@devmoods/express-extras/vite';
+import { defineViteConfig } from '@devmoods/express-extras/vite';
 import { type Plugin, type UserConfig } from 'vite';
 
 /**
@@ -49,10 +46,7 @@ function serviceWorker(publicFiles: string[]): Plugin {
 loadEnvFiles();
 
 // Absolute URLs to the files, since all pages are the same file
-const config: UserConfig = defineViteConfig({
-  base: '/',
-  allowedHosts: getAllowedHosts(),
-});
+const config: UserConfig = defineViteConfig({ base: '/' });
 
 export default {
   ...config,

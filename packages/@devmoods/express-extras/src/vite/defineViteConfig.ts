@@ -14,8 +14,8 @@ import { readEnv } from '../utils.js';
 const require = createRequire(import.meta.url);
 
 /**
- * Hosts to pass as `allowedHosts` to `defineViteConfig()`: localhost, the
- * project folder as `<project>.local` and `<project>.test` (puma-dev), and all
+ * The default `allowedHosts` of `defineViteConfig()`: localhost, the project
+ * folder as `<project>.local` and `<project>.test` (puma-dev), and all
  * subdomains of them. In a git worktree under `<project>/.worktrees/<name>`
  * the project folder is used, so `<name>.<project>.local` works too.
  *
@@ -88,11 +88,12 @@ export interface DefineViteConfigOptions {
   ssr?: boolean;
   analyze?: boolean;
   /**
-   * The hosts the dev server answers on, see `server.allowedHosts` in Vite.
-   * `getAllowedHosts()` gives `<project>.local`, `<project>.test` and
-   * Tailscale hosts.
+   * The hosts the dev server answers on, besides localhost, `*.localhost` and
+   * IP addresses, which Vite always allows. See `server.allowedHosts` in
+   * Vite. Pass `[]` for only those, or `true` for all hosts.
    *
-   * Defaults to the Vite default: localhost, `*.localhost` and IP addresses.
+   * Defaults to `getAllowedHosts()`: `<project>.local`, `<project>.test` and
+   * Tailscale hosts.
    */
   allowedHosts?: string[] | true;
   /**
@@ -108,7 +109,7 @@ export function defineViteConfig({
   base = '/',
   ssr = false,
   analyze = readEnv.boolean('VITE_ANALYZE', false),
-  allowedHosts,
+  allowedHosts = getAllowedHosts(),
   proxy = ['/api'],
 }: DefineViteConfigOptions): UserConfig {
   const watch = { ignored: getWatchIgnored() };

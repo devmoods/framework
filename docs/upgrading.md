@@ -31,10 +31,6 @@ Some defaults were only for our own apps. Add the ones you need:
   dev server of `defineViteConfig()` sends only `/api` to the app. To serve
   it, pass `before({ analyticsScript: '/analytics.js' })`. In a client-only
   app, also pass `defineViteConfig({ proxy: ['/api', '/analytics.js'] })`.
-- The Vite dev server answers only on localhost, `*.localhost` and IP
-  addresses (the Vite default), not on `<project>.local`, `<project>.test`
-  and `*.ts.net`. To keep them, pass `defineViteConfig({ allowedHosts: getAllowedHosts() })`,
-  with `getAllowedHosts` from `@devmoods/express-extras/vite`.
 - `jsonSchema()` throws on `$enumNames`, `$bitiforms` and `$forms`, like on
   other keywords Ajv does not know. Pass them:
   `jsonSchema(schema, { keywords: ['$enumNames'] })`. `validateBody()` and
@@ -44,7 +40,10 @@ Some defaults were only for our own apps. Add the ones you need:
 `jsonSchema()` now compiles on one shared Ajv, so make each schema once, like
 at the top of a module, not in a handler. The OpenAPI spec still has only the
 paths under `/api/`, but you can change it now, see
-[Routes and OpenAPI](router.md#routes-and-openapi).
+[Routes and OpenAPI](router.md#routes-and-openapi). In the same way, the Vite
+dev server still answers on `<project>.local`, `<project>.test` and
+`*.ts.net`, but you can change it with `allowedHosts`, see
+[Dev server](vite.md#dev-server).
 
 ### Install `faktory-worker` yourself
 
