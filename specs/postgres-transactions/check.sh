@@ -43,8 +43,10 @@ run_step() {
       # Runs of the real code: the tests write each step of every
       # transaction, and each must be a run of the model. The postgres tests,
       # and the tests of the packages that use postgres.transaction(). In
-      # express-extras only the test files that use Postgres, so the slow and
-      # flaky others do not run again in CI.
+      # express-extras only the test files that name Postgres or call
+      # transaction(), as the others have no transactions. These still have
+      # tests that can fail under load, like postgresJobs.spec.ts and
+      # resources.spec.ts, which the jobs and lifecycle checks run too.
       local dir files package
       dir="$(mktemp -d)"
       # The tests of a package, with the steps in a folder of its own
@@ -61,7 +63,7 @@ run_step() {
         trace_tests "$package"
       done
       files="$(cd ../../packages/@devmoods/express-extras &&
-        grep -rl 'postgres' src --include='*.spec.ts' | sort)"
+        grep -rliE 'postgres|transaction\(' src --include='*.spec.ts' | sort)"
       # shellcheck disable=SC2086 -- one argument per file
       trace_tests express-extras $files
       for package in postgres fate sync-engine postgres-admin express-extras; do
