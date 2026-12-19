@@ -15,8 +15,8 @@ checked in more ways:
    all inputs, not only for small bounds.
 4. Property tests: [fast-check](https://fast-check.dev) runs the real code
    with random inputs, and compares it with a simple version that is easy to
-   trust. The simulations run sync clients, transactions and job workers on
-   a bad network, in an order the test picks.
+   trust. The simulations run sync clients, transactions, job workers and
+   auth calls at once, often on a bad network, in an order the test picks.
 5. Type tests: `expectTypeOf` and `@ts-expect-error` check what the public
    types allow and refuse.
 6. Lint rules: our own rules in `@devmoods/oxc` report code that breaks a rule
@@ -106,18 +106,25 @@ one seed, while the network fails. Each request or query is a task for the
 scheduler, and so is each answer or notification. Only one runs at a time:
 the helpers wait for its answer before they let the next task go, so the
 server sees the tasks in the order the scheduler picks, and a seed gives the
-same run each time. They need Postgres.
+same run each time. All but the auth simulation need Postgres.
 
-| Test                                                                              | What it runs, and what it checks                                                                                                                                                                                                                                                                                                                                                         |
-| --------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `packages/@devmoods/sync-engine/src/__tests__/simulation.spec.ts`                 | Four sync clients against a real server: two devices, and a third with the app open in two tabs. The network refuses requests, answers 503 or 413, loses the answer after the server did the work, or sends a request twice. Every client ends synced, with the rows of the server, and no insert or delete the server took is lost.                                                     |
-| `packages/@devmoods/postgres/src/__tests__/transaction.simulation.spec.ts`        | A few `postgres.transaction()` at once, with nested ones, failing queries, queries that are not awaited and `onCommit()` hooks. Queries time out, or lose the answer after Postgres ran them. Postgres has the rows of exactly the transactions that say they committed, their hooks ran once, nothing is sent after a query failed on the way, and no session is left in a transaction. |
-| `packages/@devmoods/express-extras/src/__tests__/postgresJobs.simulation.spec.ts` | `PostgresJobBackend` with one to three workers that run jobs at the same time, on a fake clock that `now()` in Postgres reads too. Claims, ends of jobs and other queries time out or lose the answer, and wakeups are lost. Every job that was added runs to the end or fails after its retries, no job runs before it is due, and a job not added, as its key was taken, never runs.   |
+| Test                                                                              | What it runs, and what it checks                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/@devmoods/sync-engine/src/__tests__/simulation.spec.ts`                 | Four sync clients against a real server: two devices, and a third with the app open in two tabs. The network refuses requests, answers 503 or 413, loses the answer after the server did the work, or sends a request twice. Every client ends synced, with the rows of the server, and no insert or delete the server took is lost.                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `packages/@devmoods/postgres/src/__tests__/transaction.simulation.spec.ts`        | A few `postgres.transaction()` at once, with nested ones, failing queries, queries that are not awaited and `onCommit()` hooks. Queries time out, or lose the answer after Postgres ran them. Postgres has the rows of exactly the transactions that say they committed, their hooks ran once, nothing is sent after a query failed on the way, and no session is left in a transaction.                                                                                                                                                                                                                                                                                                                                                                                   |
+| `packages/@devmoods/express-extras/src/__tests__/postgresJobs.simulation.spec.ts` | `PostgresJobBackend` with one to three workers that run jobs at the same time, on a fake clock that `now()` in Postgres reads too. Claims, ends of jobs and other queries time out or lose the answer, and wakeups are lost. Every job that was added runs to the end or fails after its retries, no job runs before it is due, and a job not added, as its key was taken, never runs.                                                                                                                                                                                                                                                                                                                                                                                     |
+| `packages/@devmoods/express-extras/src/auth/__tests__/auth.simulation.spec.ts`    | Sessions: two users start sessions, call `/auth/me`, refresh and log out, also with forged tokens, while `endSessions()` runs. A token works unless its session was there before an `endSessions()` that ended before the call started, or it was logged out, and it is only refused when one of those might have ended it. A forged token never works. OTP and temporary tokens: many `verifyOtp()` or `verifyTemporaryToken()` at once, with right and wrong codes, users and purposes, and tampered tokens, give the same answers and stored state as some order of the same calls one at a time. So a code is used at most once, every wrong try is counted, and the compare-and-swap loop of `verifyOtp()` ends: N calls at once read the challenge at most N² times. |
 
 The helpers are in `simulation.ts` and `jobsSimulation.ts` next to the tests.
 With fake timers, the clock moves only in a step of the test. The trace checks
 check the runs of the transaction and job simulations against the models too
 (see [Traces](#traces)), with fewer runs.
+
+The auth simulation has no network faults. It uses a `MemoryTokenStorage`
+where each read and write is a task for the scheduler, and so is the start of
+each call, so it needs no Redis. jose signs with WebCrypto, which answers from
+a thread: the test runs those calls one at a time, so they answer in the same
+order and a seed gives the same run.
 
 ### Type tests
 
@@ -249,6 +256,8 @@ more than one queue (Redis) and jobs with more than one key or retry count:
 see [What the trace check leaves out](../specs/jobs/README.md#what-the-trace-check-leaves-out).
 The models of the stream backpressure and of `createSharedLiveBus()` have
 no trace check. `withResources()`, the sync protocol of
-`@devmoods/sync-engine`, and auth have no model. The sync protocol has the
-simulation above; the others only have normal tests. `RedisJobBackend`
-has no simulation yet.
+`@devmoods/sync-engine`, and auth have no model. The sync protocol and the
+races in auth have the simulations above; the others only have normal tests.
+`RedisJobBackend` has no simulation yet. The auth simulation leaves out
+`RedisTokenStorage` (the normal tests run the same races on it), tokens that
+expire, and the refresh of a token near its end in the middleware.
