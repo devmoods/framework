@@ -5,6 +5,10 @@ option. The default, `DEFAULT_TRUST_PROXY`, is `'loopback, uniquelocal'`. It
 trusts loopback and private addresses, so `req.ip` is the first public address
 in `X-Forwarded-For`, counted from the right.
 
+When all addresses in `X-Forwarded-For` are trusted, `req.ip` is the first
+one, from the left. A client with a trusted address, like one on the private
+network, can write that one itself.
+
 ## Behind Cloudflare and nginx
 
 With Cloudflare and nginx on the same server, `req.ip` is the client address,
@@ -30,6 +34,9 @@ const app = impress({
   trustProxy: `${DEFAULT_TRUST_PROXY}, 173.245.48.0/20`,
 });
 ```
+
+An IPv4 subnet works for IPv4-mapped IPv6 addresses (`::ffff:a.b.c.d`) too.
+`::ffff:173.245.48.0/116` is the same as `173.245.48.0/20`.
 
 A hop count works too, but only when no client can reach the app through fewer
 proxies than that. Else clients can pick their own `req.ip`.

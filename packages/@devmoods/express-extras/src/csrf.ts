@@ -209,6 +209,9 @@ interface TokenOptions {
   replaceInvalid?: boolean;
 }
 
+/** A surrogate that is not half of a pair. */
+const loneSurrogate = /\p{Surrogate}/u;
+
 const computeTokenHash = ({
   csrfToken,
   secret,
@@ -217,10 +220,17 @@ const computeTokenHash = ({
   csrfToken: string;
   secret: string;
   sessionIdentifier: string;
-}) =>
-  createHmac('sha256', secret)
+}) => {
+  // The input is injective (see specs/smt), but the HMAC gets it as UTF-8,
+  // where every lone surrogate is U+FFFD: two session identifiers would then
+  // share their tokens. Headers and cookies have no lone surrogates.
+  if (loneSurrogate.test(sessionIdentifier)) {
+    throw new TypeError('csrf: sessionIdentifier has a lone surrogate');
+  }
+  return createHmac('sha256', secret)
     .update(`${sessionIdentifier.length}:${sessionIdentifier}|${csrfToken}`)
     .digest('hex');
+};
 
 const constantTimeEqual = (left: string, right: string) => {
   const leftBuffer = Buffer.from(left, 'utf8');
