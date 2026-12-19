@@ -38,9 +38,13 @@ it doesn't do.
 - **Clients can start over without losing edits.** Bumping the epoch in SQL
   makes every client re-download; bumping `version` on the client does it per
   device; a cursor ahead of the server (a backup restore) does it
-  automatically. Unsent edits are kept and sent again.
+  automatically. Unsent edits are kept and sent again. After a restore, bump
+  the epoch past every value it had since the backup: the cursor only shows
+  a restore until the space has as many revisions again.
 - **Only consecutive edits of one row are merged**, so the outbox keeps
-  causal order (a child's insert never jumps ahead of its parent's).
+  causal order (a child's insert never jumps ahead of its parent's). An edit
+  is not merged into an operation that was in a push: a push that timed out
+  can still reach the server after the next one, and would undo the edit.
 - **Unknown fields are ignored and unknown entities are stored**, so old and
   new clients and servers can run side by side during a deploy.
 - **Pushes are batched at 50 operations or 64 kB**, under Express's default
@@ -100,6 +104,16 @@ Added while porting existing apps:
 
 ## What works (verified)
 
+- **Model:** a [Quint](https://quint-lang.org) model of the protocol, in
+  [specs/sync-engine](../../../specs/sync-engine), with devices and tabs, a
+  network that loses, delays, repeats and reorders requests and events,
+  crashes, `clear()`, epoch bumps and restores. TLC checks every state
+  within small bounds, and random runs go further: the rows converge, edits
+  don't flicker, the server applies a device's edits in order, deletes win,
+  retries change nothing, spaces stay apart, `clear()` is final, and every
+  edit arrives. It found the merge into a sent push (fixed) and the restore
+  that keeps the epoch (see above).
+
 - **Package:** 65 tests at 100% coverage, against real Postgres over HTTP,
   with Node 24 and 26. Lint, format and build pass, and the tarball contains
   only `dist`, the README and `package.json`.
@@ -155,6 +169,17 @@ Of the engine:
   bumps it. Nothing is lost, but both pull everything on each sync.
 - **Refused edits are dropped, and only logged to the console** unless the
   app tells the user through `onReject`.
+- **The server doesn't remember refusals.** A push that timed out can still
+  arrive, and apply an operation the server refused in the meantime, if it
+  would take it now (a child whose parent came since). The client dropped it
+  already; the next pull brings the row.
+- **A push on its way when `clear()` runs can still be applied.** `clear()`
+  removes what the device has, not what it sent.
+- **More than one tab needs Web Locks** (all current browsers have them).
+  Without them, tabs don't take turns writing a space, and one can overwrite
+  the edits of another.
+- **A restore loses what the server had after the backup**, also edits that
+  devices had pulled since. Unsent and unpulled edits are sent again.
 
 Found while porting (not caused by the engine):
 

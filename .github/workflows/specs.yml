@@ -1,6 +1,7 @@
 name: Specs
-# The Quint models in specs/: postgres.transaction(), the job backends, and
-# the Pub/Sub sessions, app resources, stream backpressure and fate live bus.
+# The Quint models in specs/: postgres.transaction(), the job backends, the
+# Pub/Sub sessions, app resources, stream backpressure and fate live bus, and
+# the sync protocol of @devmoods/sync-engine.
 # They take some minutes, so they do not run on each push. Run them by hand on
 # main from time to time, and on a branch that changes a model or the code
 # it models.
@@ -8,12 +9,13 @@ on: workflow_dispatch
 jobs:
   specs:
     runs-on: ubuntu-latest
-    # The jobs model takes 6.5 minutes on 6 cores, more on a runner
-    timeout-minutes: 30
+    # The jobs model takes 6.5 minutes on 6 cores, more on a runner. The
+    # sync-engine model takes 21 minutes on a runner.
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        spec: [postgres-transactions, jobs, lifecycle]
+        spec: [postgres-transactions, jobs, lifecycle, sync-engine]
     steps:
       - uses: actions/checkout@v7
 

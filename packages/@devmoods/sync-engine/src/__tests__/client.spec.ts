@@ -169,6 +169,44 @@ test('consecutive edits of a row are sent as one operation', async () => {
   ).toEqual(['Barn', 'Lake']);
 });
 
+test('an edit is not merged into a push that can still arrive', async () => {
+  stubBrowser();
+  const alice = device('alice');
+  const space = id();
+  const project = await alice.insert(space, 'projects', { name: 'Home' });
+  await alice.sync(space);
+
+  await alice.update(space, 'projects', project.id, { name: 'Cabin' });
+  const release = hold(alice);
+  const syncing = alice.sync(space);
+  await sent(alice, 3);
+  const late = alice.requests[2].body;
+  expect(late).toEqual([
+    {
+      operationId: expect.any(String),
+      entity: 'projects',
+      id: project.id,
+      op: 'update',
+      data: { name: 'Cabin' },
+    },
+  ]);
+  await alice.update(space, 'projects', project.id, { name: 'Lake' });
+  expect(alice.status(space).pending).toBe(2);
+  // The push times out, and reaches the server after the next one.
+  release(new Response(null, { status: 504 }));
+  await syncing;
+  alice.test.intercept = undefined;
+  await alice.sync(space);
+  expect(alice.requests[3].body).toEqual([
+    late[0],
+    expect.objectContaining({ op: 'update', data: { name: 'Lake' } }),
+  ]);
+  await engine.apply(space, late, { userId: 'alice' });
+  await alice.sync(space);
+  expect(alice.rows(space, 'projects')).toEqual([{ ...project, name: 'Lake' }]);
+  expect(alice.status(space).pending).toBe(0);
+});
+
 test('a long outbox is pushed in batches', async () => {
   stubBrowser();
   const alice = device('alice');

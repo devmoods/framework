@@ -24,6 +24,17 @@ Without it, the first job and `worker.start()` throw and say what to install.
 `arktype` is no longer a peer dependency: `GoogleAuthProvider` checks its query
 with `jsonSchema()`. Keep it if your app uses it.
 
+### `@devmoods/sync-engine`: bump the epoch after a restore
+
+When you restore a backup of the database, bump the epoch of each space past
+every value it had since the backup (`epoch + 1` if nobody bumped it since).
+Without it, clients can keep rows the backup does not have. See "Restore a
+backup" in [its README](../packages/@devmoods/sync-engine/README.md).
+
+The client no longer merges an edit into one it has sent, as that push could
+arrive late and undo the edit. Tabs that still run an older client, until
+they reload, can still do it.
+
 ### `trustProxy` checks the prefix of a subnet
 
 A subnet in `trustProxy` with a bad prefix, like `10.0.0.0/33` or

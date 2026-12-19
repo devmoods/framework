@@ -126,6 +126,11 @@ export interface Transaction<E extends Entities<E>> {
 type Pending = Operation & {
   /** Set once the server has applied it, at or before this revision. */
   revision?: number;
+  /**
+   * It was in a push, so later edits are not merged into it: that push may
+   * reach the server after theirs, and undo them.
+   */
+  sent?: true;
 };
 
 interface Tables {
@@ -803,6 +808,7 @@ export function createSyncClient<E extends Entities<E>>({
         const last = state.outbox.at(-1);
         if (
           last?.revision !== undefined ||
+          last?.sent ||
           last?.entity !== operation.entity ||
           last.id !== operation.id ||
           last.op === 'delete'
@@ -810,9 +816,10 @@ export function createSyncClient<E extends Entities<E>>({
           state.outbox.push(operation);
           return;
         }
-        // Consecutive edits of one row become one operation. It's a new one,
-        // since the last may be on its way to the server already. Only the
-        // last can be merged: later ones may depend on it.
+        // Consecutive edits of one row become one operation, unless the last
+        // was sent. It's a new one all the same, as one stored by an older
+        // client may have been sent. Only the last can be merged: later ones
+        // may depend on it.
         state.outbox[state.outbox.length - 1] =
           operation.op === 'delete'
             ? operation
@@ -903,24 +910,33 @@ export function createSyncClient<E extends Entities<E>>({
     const { spaceId } = run;
     const encoder = new TextEncoder();
     let limit = pushBatchSize;
-    const unsent = async () => {
-      const batch: Pending[] = [];
-      let bytes = 0;
-      for (const operation of (await loadInRun(run)).outbox) {
-        if (operation.revision !== undefined) {
-          continue;
+    // Marks the batch sent in the same write that picks it, before the
+    // request, so no edit is merged into it from then on.
+    const unsent = () =>
+      updateInRun(run, (state) => {
+        const batch: Operation[] = [];
+        let marked = false;
+        let bytes = 0;
+        for (const pending of state.outbox) {
+          if (pending.revision !== undefined) {
+            continue;
+          }
+          const { sent, revision: _, ...operation } = pending;
+          bytes += encoder.encode(JSON.stringify(operation)).length + 1;
+          if (
+            batch.length === limit ||
+            (batch.length > 0 && bytes > pushBatchBytes)
+          ) {
+            break;
+          }
+          batch.push(operation);
+          if (!sent) {
+            pending.sent = true;
+            marked = true;
+          }
         }
-        bytes += encoder.encode(JSON.stringify(operation)).length + 1;
-        if (
-          batch.length === limit ||
-          (batch.length > 0 && bytes > pushBatchBytes)
-        ) {
-          break;
-        }
-        batch.push(operation);
-      }
-      return batch;
-    };
+        return { value: batch, write: marked };
+      });
     for (let batch = await unsent(); batch.length; batch = await unsent()) {
       let response: PushResponse;
       try {

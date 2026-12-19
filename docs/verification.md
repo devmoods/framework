@@ -43,6 +43,7 @@ bounds, and what it found.
 | `start()` and the signal handler in `listen.ts` in express-extras, with the resources  | [specs/lifecycle](../specs/lifecycle)                         | resources start in order and stop last first, one at a time; a failed start stops the ones that started; a signal when the app listens stops all |
 | `writeChunk()` in `streams.ts` in express-extras                                       | [specs/lifecycle](../specs/lifecycle)                         | the queue stays within `maxQueue`; no write to a stream that is done; in order; `'close'` leaves nothing behind                                  |
 | `createSharedLiveBus()` in `@devmoods/fate`                                            | [specs/lifecycle](../specs/lifecycle)                         | one subscription, never leaked; it subscribes again until a shutdown; a shutdown or `stop()` closes it; `flush()` waits for the events before it |
+| The sync protocol in `server.ts` and `client.ts` of `@devmoods/sync-engine`            | [specs/sync-engine](../specs/sync-engine)                     | clients converge on the server's rows; no flicker; a device's edits arrive in order; deletes win; retries change nothing; every edit arrives     |
 
 ### Traces
 
@@ -258,10 +259,10 @@ their package. For the job backends, a test that changes jobs by hand, or
 whose fakes do what the model does not, is left out, and so are workers with
 more than one queue (Redis) and jobs with more than one key or retry count:
 see [What the trace check leaves out](../specs/jobs/README.md#what-the-trace-check-leaves-out).
-The models of the stream backpressure and of `createSharedLiveBus()` have
-no trace check. `withResources()`, the sync protocol of
-`@devmoods/sync-engine`, and auth have no model. The sync protocol and the
-races in auth have the simulations above; the others only have normal tests.
+The models of the stream backpressure, of `createSharedLiveBus()` and of
+the sync protocol have no trace check; the sync protocol has the simulation
+above, which runs the code. `withResources()` and auth have no model. The
+races in auth have the simulation above; the others only have normal tests.
 `RedisJobBackend` has no simulation yet. The auth simulation leaves out
 `RedisTokenStorage` (the normal tests run the same races on it), tokens that
 expire, and the refresh of a token near its end in the middleware.
