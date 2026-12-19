@@ -125,7 +125,7 @@ function skipReason(events: ResourcesEvent[]): string | null {
 
 const { traceDir, expectFailure } = parseArgs();
 
-checkTraces<ResourcesEvent>(
+await checkTraces<ResourcesEvent>(
   {
     specDir: dirname(fileURLToPath(import.meta.url)),
     module: 'resources_traces',

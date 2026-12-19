@@ -2,7 +2,7 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
   test: {
-    setupFiles: ['./src/setupTests.ts'],
+    setupFiles: ['./src/setupTests.ts', './src/__tests__/traceCollector.ts'],
     globalSetup: ['./src/setupTests.global.ts'],
     globals: true,
     restoreMocks: true,

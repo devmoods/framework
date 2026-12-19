@@ -20,8 +20,9 @@ Tips and tricks for coding agents working in this monorepo.
   on push: run the `check.sh`, and the Specs workflow (`workflow_dispatch`)
   for a PR that changes them. CI does run
   `specs/postgres-transactions/check.sh traces`: it checks each
-  `postgres.transaction()` in the postgres tests against the model. A test
-  that mocks `query()` must call `tx.trace({ step: 'outOfModel', reason })`.
+  `postgres.transaction()` in the tests of postgres, fate, sync-engine,
+  postgres-admin and express-extras against the model. A test that mocks
+  `query()` must call `tx.trace({ step: 'outOfModel', reason })`.
   It runs `specs/lifecycle/check.sh traces` too: each Postgres and Redis
   event stream backend in the express-extras tests against `pubsub.qnt`,
   and each app (`start()` and the shutdown) against `resources.qnt`. A

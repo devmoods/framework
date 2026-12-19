@@ -5,7 +5,7 @@
  *
  * Usage: node check-traces.ts <trace dir> [--expect-failure]
  *
- * The trace dir has the NDJSON files that the postgres tests write with
+ * The trace dir has the NDJSON files that the tests write with
  * POSTGRES_TRACE_DIR set. With --expect-failure, it fails when the traces
  * pass: for a trace of a bug, to check that the check finds it.
  */
@@ -62,6 +62,13 @@ const RESULTS = new Set([
   'notSent',
 ]);
 
+/**
+ * Quint takes about a minute for a run of 500 steps, and more than twice as
+ * long for twice as many. A transaction with more is skipped, like one
+ * around a property test with hundreds of queries.
+ */
+const MAX_STEPS = 250;
+
 function savepointNumber(name: unknown): number {
   const match = typeof name === 'string' ? /^sp_(\d+)$/.exec(name) : null;
   if (!match) {
@@ -116,7 +123,7 @@ function quintStep(event: TransactionEvent): string {
 
 const { traceDir, expectFailure } = parseArgs();
 
-checkTraces<TransactionEvent>(
+await checkTraces<TransactionEvent>(
   {
     specDir: dirname(fileURLToPath(import.meta.url)),
     module: 'traces',
@@ -132,6 +139,9 @@ checkTraces<TransactionEvent>(
       }
       if (trace.events[0]?.step !== 'begin') {
         return 'started before the trace';
+      }
+      if (trace.events.length > MAX_STEPS) {
+        return `more than ${MAX_STEPS} steps, too slow to check`;
       }
       return null;
     },

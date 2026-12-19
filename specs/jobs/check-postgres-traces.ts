@@ -29,7 +29,7 @@ const KEY_ID = 100;
 
 const { traceDir, expectFailure } = parseArgs();
 
-checkTraces<JobsEvent>(
+await checkTraces<JobsEvent>(
   {
     specDir: dirname(fileURLToPath(import.meta.url)),
     module: 'postgres_jobs_traces',
