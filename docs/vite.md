@@ -8,8 +8,8 @@ work in a client-only app. For an app on a sub path, set `base: '/my-path/'`.
 
 ## Dev server
 
-The dev server answers on localhost and IP addresses, like Vite itself. For
-other hosts, set `allowedHosts`. `getAllowedHosts()` gives
+The dev server answers on localhost, `*.localhost` and IP addresses, like Vite
+itself. For other hosts, set `allowedHosts`. `getAllowedHosts()` gives
 `<project>.local`, `<project>.test` (puma-dev) and Tailscale hosts
 (`*.ts.net`), where `<project>` is the project folder:
 

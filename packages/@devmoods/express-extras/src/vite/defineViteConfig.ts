@@ -92,7 +92,7 @@ export interface DefineViteConfigOptions {
    * `getAllowedHosts()` gives `<project>.local`, `<project>.test` and
    * Tailscale hosts.
    *
-   * Defaults to the Vite default: localhost and IP addresses.
+   * Defaults to the Vite default: localhost, `*.localhost` and IP addresses.
    */
   allowedHosts?: string[] | true;
   /**

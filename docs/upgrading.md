@@ -31,9 +31,9 @@ Some defaults were only for our own apps. Add the ones you need:
   dev server of `defineViteConfig()` sends only `/api` to the app. To serve
   it, pass `before({ analyticsScript: '/analytics.js' })`. In a client-only
   app, also pass `defineViteConfig({ proxy: ['/api', '/analytics.js'] })`.
-- The Vite dev server answers only on localhost and IP addresses (the Vite
-  default), not on `<project>.local`, `<project>.test` and `*.ts.net`. To
-  keep them, pass `defineViteConfig({ allowedHosts: getAllowedHosts() })`,
+- The Vite dev server answers only on localhost, `*.localhost` and IP
+  addresses (the Vite default), not on `<project>.local`, `<project>.test`
+  and `*.ts.net`. To keep them, pass `defineViteConfig({ allowedHosts: getAllowedHosts() })`,
   with `getAllowedHosts` from `@devmoods/express-extras/vite`.
 - `jsonSchema()` throws on `$enumNames`, `$bitiforms` and `$forms`, like on
   other keywords Ajv does not know. Pass them:
