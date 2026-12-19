@@ -93,6 +93,30 @@ test.each([true, false])('runManagementCommands: routes', async (withApp) => {
   await runManagementCommands(program);
 });
 
+test('routes --openapi --path-prefix', async () => {
+  const app = createRouter();
+  app.get('/hello', {}, async () => 200);
+  app.get('/api/hello', {}, async () => 200);
+
+  const program = new Command();
+  program.exitOverride();
+  registerDefaultCommands(app, program);
+
+  const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+  const paths = async (...args: string[]) => {
+    log.mockClear();
+    process.argv = ['node', 'manage', 'routes', '--openapi', ...args];
+    await runManagementCommands(program);
+    return Object.keys(JSON.parse(log.mock.calls[0][0]).paths);
+  };
+
+  await expect(paths()).resolves.toEqual(['/api/hello']);
+  await expect(paths('--path-prefix', '/')).resolves.toEqual([
+    '/hello',
+    '/api/hello',
+  ]);
+});
+
 describe('show-config', () => {
   const defs = define({
     PORT: t.number(),

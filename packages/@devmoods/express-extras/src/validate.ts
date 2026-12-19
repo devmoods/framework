@@ -44,6 +44,8 @@ export type ValidationSchema =
       else?: ValidationSchema;
       title?: string;
       description?: string;
+      /** Like `$id`, `$ref`, `$defs`, or a keyword in `jsonSchema()` options */
+      [keyword: `$${string}`]: unknown;
     }
   | boolean;
 
@@ -354,20 +356,53 @@ type WithJsonSchema<T> = T & {
   toJsonSchema: () => ValidationSchema;
 };
 
-export function jsonSchema<Input>(
-  schema: ValidationSchema,
-): WithJsonSchema<StandardSchemaV1<Input>> {
+export interface JsonSchemaOptions {
+  /**
+   * Keywords that Ajv does not know, like `$enumNames`. They only describe the
+   * schema, and do not change what is valid. Without them, a schema with such
+   * a keyword throws.
+   */
+  keywords?: readonly string[];
+}
+
+function createAjv(keywords: readonly string[]) {
   const ajv = new Ajv({
     allErrors: true,
     validateFormats: false,
     coerceTypes: true,
+    // A `$id` is not added to the instance, so two schemas with the same
+    // `$id` both compile, and one can not `$ref` the other
+    addUsedSchema: false,
   });
+  for (const keyword of keywords) {
+    ajv.addKeyword(keyword);
+  }
+  return ajv;
+}
 
-  ajv.addKeyword('$enumNames');
-  ajv.addKeyword('$bitiforms');
-  ajv.addKeyword('$forms');
+/** One Ajv for each set of keywords, shared by the schemas that use it. */
+const sharedAjv = new Map<string, InstanceType<typeof Ajv>>();
 
-  const validate = ajv.compile(schema);
+function compileJsonSchema(schema: ValidationSchema, keywords: string[]) {
+  const key = JSON.stringify(keywords);
+  let ajv = sharedAjv.get(key);
+  if (!ajv) {
+    ajv = createAjv(keywords);
+    sharedAjv.set(key, ajv);
+  }
+
+  return ajv.compile(schema);
+}
+
+/**
+ * Make each schema once, like at the top of a module: the compiled schema is
+ * kept as long as the process runs.
+ */
+export function jsonSchema<Input>(
+  schema: ValidationSchema,
+  { keywords = [] }: JsonSchemaOptions = {},
+): WithJsonSchema<StandardSchemaV1<Input>> {
+  const validate = compileJsonSchema(schema, [...new Set(keywords)].sort());
 
   return {
     toJsonSchema() {

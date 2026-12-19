@@ -429,6 +429,25 @@ test('toOpenAPISpec', () => {
   expect(toOpenAPISpec(app)).toMatchSnapshot();
 });
 
+test('toOpenAPISpec and createDocsRouter take a pathPrefix', async () => {
+  const app = createRouter();
+  app.get('/v2/users', {}, () => 200);
+  app.get('/api/users', {}, () => 200);
+  app.get('/', {}, () => 200);
+
+  const paths = (options?: { pathPrefix?: string }) =>
+    Object.keys(toOpenAPISpec(app, undefined, options).paths);
+
+  expect(paths()).toEqual(['/api/users']);
+  expect(paths({ pathPrefix: '/v2/' })).toEqual(['/v2/users']);
+  expect(paths({ pathPrefix: '/' })).toEqual(['/v2/users', '/api/users', '/']);
+
+  app.use('/docs', createDocsRouter(app, {}, { pathPrefix: '/v2/' }));
+  const client = await createTestClient(app);
+  const response = await client.get<{ paths: object }>('/docs');
+  expect(Object.keys(response.jsonData!.paths)).toEqual(['/v2/users']);
+});
+
 test('toOpenAPISpec uses successStatus when provided', () => {
   const app = createRouter();
 

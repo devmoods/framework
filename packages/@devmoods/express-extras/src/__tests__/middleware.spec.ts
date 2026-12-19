@@ -74,15 +74,13 @@ test('middleware before()', async () => {
   // helmet()
   let response = await client.get('/');
   expect(response.status).toEqual(200);
-  // expect(response.headers.get('content-security-policy')).toMatchInlineSnapshot(
-  //  `"default-src 'self';base-uri 'self';connect-src 'self' ws: *.sentry.io *.ingest.sentry.io *.cdn-apple.com;font-src 'self' https: data:;form-action 'self';frame-ancestors 'self';img-src 'self' data: blob:;object-src 'none';script-src 'self' 'nonce-AAUAOzU09U3+sHLpJA0QDQ==' 'unsafe-inline' *.cdn-apple.com example.com;script-src-attr 'none';style-src 'self' https: 'unsafe-inline';upgrade-insecure-requests"`,
-  // );
+  expect(response.headers.get('content-security-policy')).toEqual(
+    "default-src 'self';base-uri 'self';font-src 'self' https: data:;form-action 'self';frame-ancestors 'self';img-src 'self' data: blob:;object-src 'none';script-src 'self' 'unsafe-inline' example.com;script-src-attr 'none';style-src 'self' https: 'unsafe-inline';upgrade-insecure-requests;connect-src 'self' ws: *.sentry.io *.ingest.sentry.io",
+  );
 
-  // analyticsProxy()
+  // No analyticsScript, so no /analytics.js
   response = await client.get(`/analytics.js`);
-
-  expect(response.headers.get('content-type')).toEqual('text/javascript');
-  await expect(response).toMatchResponse(200, '// no-op analytics proxy');
+  await expect(response).toMatchResponse(404);
 
   response = await client.get('/text-plain');
   expect(response.headers.get('content-type')).toEqual(
@@ -95,6 +93,29 @@ test('middleware before()', async () => {
     'text/html; charset=utf-8',
   );
   await expect(response).toMatchResponse(404);
+});
+
+test('before({ analyticsScript }) serves an empty script, and does not log it', async () => {
+  const logger = getLogger('http');
+  const info = vi.spyOn(logger, 'info');
+
+  const app = createExpressServer(createRouter());
+  app.use(before({ analyticsScript: '/analytics.js' }));
+  app.use(after());
+
+  const client = await createTestClient(app);
+  let response = await client.get('/analytics.js?v=1');
+  expect(response.headers.get('content-type')).toEqual('text/javascript');
+  await expect(response).toMatchResponse(200, '// no-op analytics proxy');
+  expect(info).not.toHaveBeenCalled();
+
+  // Only that path
+  response = await client.get('/analytics.js/x');
+  await expect(response).toMatchResponse(404);
+  expect(info).toHaveBeenCalledWith(
+    'http response',
+    expect.objectContaining({ path: '/analytics.js/x' }),
+  );
 });
 
 test.each<BeforeMiddlewareOptions['csrf']>([true, false, {}])(

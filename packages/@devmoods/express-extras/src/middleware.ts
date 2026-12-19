@@ -154,6 +154,15 @@ export interface BeforeMiddlewareOptions {
   cspDirectives?: (
     defaults: BeforeMiddlewareCSPDirectives,
   ) => BeforeMiddlewareCSPDirectives;
+  /**
+   * Serve an empty script at this path, like `'/analytics.js'`. For an
+   * analytics script that a proxy in front of the app sends to the analytics
+   * service in production: in development, the page then gets no 404.
+   * Requests to it are not logged.
+   *
+   * Off by default.
+   */
+  analyticsScript?: string;
 
   /**
    * Auth middleware needs to be available early before request logging happens.
@@ -196,13 +205,14 @@ export function before({
   urlencoded: useUrlencoded = false,
   allowUnsafeInlineScripts = false,
   cspDirectives = (x) => x,
+  analyticsScript,
   auth,
 }: BeforeMiddlewareOptions = {}): BeforeMiddleware {
   const redacted = new Set(redactQuery.map((name) => name.toLowerCase()));
   const middleware: BeforeMiddleware = compose(
     [
       withRequestContext(),
-      logResponse(redacted),
+      logResponse(redacted, analyticsScript),
       (cookies || anonymousCookie || useCsrf) && cookieParser(),
       anonymousCookie && setAnonymousCookie(),
       useCsrf && configureCsrf(useCsrf === true ? {} : useCsrf),
@@ -220,7 +230,6 @@ export function before({
                 'ws:',
                 '*.sentry.io',
                 '*.ingest.sentry.io',
-                '*.cdn-apple.com',
               ],
               'font-src': ["'self'", 'https:', 'data:'],
               'form-action': ["'self'"],
@@ -232,7 +241,6 @@ export function before({
                 ...(allowUnsafeInlineScripts
                   ? ["'unsafe-inline'"]
                   : [() => `'nonce-${useCspNonce()}'`]),
-                '*.cdn-apple.com',
               ],
               'script-src-attr': ["'none'"],
               'style-src': ["'self'", 'https:', "'unsafe-inline'"],
@@ -245,7 +253,7 @@ export function before({
       useJson && jsonParser(),
       useUrlencoded && urlencodedParser({ extended: true }),
       (useJson || useUrlencoded) && defaultBody(),
-      analyticsProxy(),
+      analyticsScript && serveEmptyScript(analyticsScript),
     ].filter(Boolean) as Middleware<any, any>[],
   );
 
@@ -274,11 +282,13 @@ const LOG_REQUEST_FILTERED_PATHS = [
   '/@vite',
   '/@react-refresh',
   '/@id',
-  '/analytics.js',
 ];
 
-function isLogFilteredPath(path: string) {
-  return LOG_REQUEST_FILTERED_PATHS.some((p) => path.startsWith(p));
+function isLogFilteredPath(path: string, analyticsScript?: string) {
+  return (
+    path === analyticsScript ||
+    LOG_REQUEST_FILTERED_PATHS.some((p) => path.startsWith(p))
+  );
 }
 
 /**
@@ -343,10 +353,13 @@ function getRouteLabel(req: Request): string {
  * The `http response` line is logged on `close`, so it is also logged when
  * a middleware after this one fails, or the client goes away first.
  */
-function logResponse(redacted: ReadonlySet<string>): RequestHandler {
+function logResponse(
+  redacted: ReadonlySet<string>,
+  analyticsScript: string | undefined,
+): RequestHandler {
   return function logResponseMiddleware(req, res, next) {
     const path = getFullPath(req);
-    if (isLogFilteredPath(path)) {
+    if (isLogFilteredPath(path, analyticsScript)) {
       return next();
     }
     const timer = startTimer();
@@ -467,13 +480,11 @@ export function setAnonymousCookie(): RequestHandler {
 }
 
 /**
- * In production, we could directly proxy the url
- * to an analytics service from nginx, but in dev
- * we serve a dummy script to avoid 404.
+ * Send an empty script for `path`, see `analyticsScript` in `before()`.
  */
-function analyticsProxy(): RequestHandler {
-  return function analyticsProxyMiddleware(req, res, next) {
-    if (req.originalUrl === '/analytics.js') {
+function serveEmptyScript(path: string): RequestHandler {
+  return function serveEmptyScriptMiddleware(req, res, next) {
+    if (getFullPath(req) === path) {
       res.setHeader('Content-type', 'text/javascript');
       res.status(200).end('// no-op analytics proxy');
       return;

@@ -97,7 +97,7 @@ app.use(
   }),
 );
 
-app.use(before({ csrf: true, auth }));
+app.use(before({ csrf: true, auth, analyticsScript: '/analytics.js' }));
 
 // Cabins are added and changed here.
 app.use(

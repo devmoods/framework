@@ -1,3 +1,7 @@
 /* c8 ignore start */
-export { defineViteConfig } from './defineViteConfig.js';
+export {
+  defineViteConfig,
+  getAllowedHosts,
+  type DefineViteConfigOptions,
+} from './defineViteConfig.js';
 /* c8 ignore stop */

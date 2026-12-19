@@ -42,31 +42,44 @@ export function registerDefaultCommands(
   registerManagementCommand((command, cli) => {
     command('routes')
       .option('--openapi', 'Output OpenAPI schema')
+      .option(
+        '--path-prefix <prefix>',
+        "Only routes under this path in the OpenAPI schema, '/' for all",
+        '/api/',
+      )
       .option('--json', 'Output JSON')
       .action(
-        cli.wrap(async (options: { openapi: boolean; json: boolean }) => {
-          if (!app) {
-            return;
-          }
+        cli.wrap(
+          async (options: {
+            openapi: boolean;
+            pathPrefix: string;
+            json: boolean;
+          }) => {
+            if (!app) {
+              return;
+            }
 
-          if (options.openapi) {
-            const routes = toOpenAPISpec(app);
-            // oxlint-disable-next-line no-console
-            console.log(JSON.stringify(routes, null, 2));
-            return;
-          }
+            if (options.openapi) {
+              const routes = toOpenAPISpec(app, undefined, {
+                pathPrefix: options.pathPrefix,
+              });
+              // oxlint-disable-next-line no-console
+              console.log(JSON.stringify(routes, null, 2));
+              return;
+            }
 
-          const routes = parseRoutes(app);
-          if (options.json) {
-            // oxlint-disable-next-line no-console
-            console.log(JSON.stringify(routes, null, 2));
-            return;
-          }
+            const routes = parseRoutes(app);
+            if (options.json) {
+              // oxlint-disable-next-line no-console
+              console.log(JSON.stringify(routes, null, 2));
+              return;
+            }
 
-          for (const route of routes) {
-            cli.writeLine(`${route.method.padEnd(7)} ${route.path}\n`);
-          }
-        }),
+            for (const route of routes) {
+              cli.writeLine(`${route.method.padEnd(7)} ${route.path}\n`);
+            }
+          },
+        ),
       );
   }, program);
 

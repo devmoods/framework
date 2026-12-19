@@ -53,6 +53,10 @@ like [arktype](https://arktype.io/), or JSON Schema with
 `400`. The body has one key per invalid field, like `"a.b"`, and `"/"` for
 the root.
 
+`jsonSchema()` throws on keywords that Ajv does not know. Pass the ones you
+use, like `jsonSchema(schema, { keywords: ['$enumNames'] })`. The schemas
+share one Ajv, so make each schema once, like at the top of a module.
+
 - Return `[status, body]` or `[status, body, headers]` to set the status. It
   is only read like this when `status` is an integer from 100 to 599, and
   `headers` is a plain object. Other arrays, like `[200, 201]`, are sent as
@@ -178,9 +182,21 @@ bin/server manage routes
 bin/server manage routes --openapi > openapi.json
 ```
 
-The OpenAPI spec has the routes with paths under `/api/`. An optional part,
-like `{/:id}`, gives two paths: one with it and one without. You can also pass
-one router in place of the app. The paths are then relative to it.
+The OpenAPI spec has the routes with paths under `/api/`. Set `pathPrefix` to
+change it, or `'/'` for all routes:
+
+```typescript
+toOpenAPISpec(app, undefined, { pathPrefix: '/v2/' });
+api.use('/docs', createDocsRouter(app, { version: 1 }, { pathPrefix: '/' }));
+```
+
+```bash
+bin/server manage routes --openapi --path-prefix /v2/
+```
+
+An optional part, like `{/:id}`, gives two paths: one with it and one without.
+You can also pass one router in place of the app. The paths are then relative
+to it.
 
 The spec has the schemas of `jsonSchema()`, and of libraries with
 [Standard JSON Schema](https://standardschema.dev/json-schema)

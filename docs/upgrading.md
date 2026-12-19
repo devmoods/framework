@@ -8,6 +8,43 @@ first. For `@devmoods/postgres`, see
 
 Not released yet.
 
+### Fewer defaults for our own apps
+
+Some defaults were only for our own apps. Add the ones you need:
+
+- The CSP of `before()` no longer allows `*.cdn-apple.com` in `connect-src`
+  and `script-src`. To allow it again:
+
+  ```ts
+  app.use(
+    before({
+      cspDirectives: (defaults) => ({
+        ...defaults,
+        'connect-src': [...defaults['connect-src'], '*.cdn-apple.com'],
+        'script-src': [...defaults['script-src'], '*.cdn-apple.com'],
+      }),
+    }),
+  );
+  ```
+
+- `before()` no longer serves an empty script at `/analytics.js`, and the
+  dev server of `defineViteConfig()` sends only `/api` to the app. To serve
+  it, pass `before({ analyticsScript: '/analytics.js' })`. In a client-only
+  app, also pass `defineViteConfig({ proxy: ['/api', '/analytics.js'] })`.
+- `jsonSchema()` throws on `$enumNames`, `$bitiforms` and `$forms`, like on
+  other keywords Ajv does not know. Pass them:
+  `jsonSchema(schema, { keywords: ['$enumNames'] })`. `validateBody()` and
+  the other `validate*()` functions take no keywords, so wrap such a schema
+  in `jsonSchema()` first.
+
+`jsonSchema()` now compiles on one shared Ajv, so make each schema once, like
+at the top of a module, not in a handler. The OpenAPI spec still has only the
+paths under `/api/`, but you can change it now, see
+[Routes and OpenAPI](router.md#routes-and-openapi). In the same way, the Vite
+dev server still answers on `<project>.local`, `<project>.test` and
+`*.ts.net`, but you can change it with `allowedHosts`, see
+[Dev server](vite.md#dev-server).
+
 ### Install `faktory-worker` yourself
 
 `faktory-worker` is now an optional peer dependency, loaded the first time a
