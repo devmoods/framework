@@ -215,6 +215,7 @@ async function simulate(
     }
   });
   const workers: JobWorker[] = [];
+  let passed = false;
   try {
     for (let i = 0; i < workerCount; i++) {
       const worker = backend.createWorker({ jobs: [simJob], queues: [queue] });
@@ -375,21 +376,32 @@ async function simulate(
     expect(await again).toEqual(keys.map(() => true));
     await waitForJobs();
     expect(runs.get(-1)?.ok ?? 0).toBe(keys.length);
+    passed = true;
   } finally {
-    // Also when a check failed: each worker has its own LISTEN session, and
-    // fast-check runs many failing cases while it shrinks.
-    simulation.setFaults([], []);
-    const stopping = Promise.allSettled(workers.map((worker) => worker.stop()));
-    // Not when the code never got done: stop() would wait for ever.
-    if (
-      await simulation.run().then(
-        () => true,
-        () => false,
-      )
-    ) {
-      await stopping;
+    // When a check failed, stop the workers anyway, and keep its error: each
+    // worker has its own LISTEN session, and fast-check runs many failing
+    // cases while it shrinks.
+    if (!passed) {
+      simulation.setFaults([], []);
+      const stopping = Promise.allSettled(
+        workers.map((worker) => worker.stop()),
+      );
+      // Not when the code never got done: stop() would wait for ever.
+      if (
+        await simulation.run().then(
+          () => true,
+          () => false,
+        )
+      ) {
+        await stopping;
+      }
     }
   }
+
+  // The workers stop.
+  const stopping = Promise.all(workers.map((worker) => worker.stop()));
+  await simulation.run();
+  await stopping;
 
   // Only the faults of the network, and the jobs that throw.
   expect(
