@@ -1029,6 +1029,29 @@ test('postgres.transaction rolls back when a nested transaction still runs as it
   ]);
 });
 
+test('postgres.transaction rolls back when its callback throws while a nested transaction starts', async () => {
+  await using handle = await createTestPostgres();
+  const { postgres } = handle;
+
+  // The nested transaction creates its savepoint while the callback around
+  // it throws. It starts, but the transaction is finishing, so its query is
+  // refused, and so is ROLLBACK TO SAVEPOINT. Found by the simulation.
+  let stray!: Promise<unknown>;
+  await expect(
+    postgres.transaction(async () => {
+      stray = postgres.transaction(async () => {
+        await postgres.query('SELECT 1');
+      });
+      stray.catch(() => {});
+      throw new Error('Callback failed');
+    }),
+  ).rejects.toThrow('Callback failed');
+  await expect(stray).rejects.toMatchObject({
+    originalError: expect.any(TransactionFinishedError),
+    cleanupError: expect.any(TransactionFinishedError),
+  });
+});
+
 test('postgres.transaction keeps the savepoints when query() is wrapped', async () => {
   await using handle = await createTestPostgres();
   const { postgres } = handle;
