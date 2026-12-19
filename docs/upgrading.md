@@ -8,6 +8,38 @@ first. For `@devmoods/postgres`, see
 
 Not released yet.
 
+### Install `faktory-worker` yourself
+
+`faktory-worker` is now an optional peer dependency, loaded the first time a
+`FaktoryJobBackend` or a Faktory worker needs it. Apps on Redis or Postgres
+jobs no longer need it, unless they type-check without `skipLibCheck`: our
+types still name `faktory-worker`. `FaktoryJobBackend` is the default backend of
+`createJobs()`, so if you use Faktory, add it to your app:
+
+```sh
+pnpm add faktory-worker
+```
+
+Without it, the first job and `worker.start()` throw and say what to install.
+`arktype` is no longer a peer dependency: `GoogleAuthProvider` checks its query
+with `jsonSchema()`. Keep it if your app uses it.
+
+### `trustProxy` checks the prefix of a subnet
+
+A subnet in `trustProxy` with a bad prefix, like `10.0.0.0/33` or
+`10.0.0.0/8x`, makes `impress()` throw `Invalid trustProxy subnet`. Before,
+`/8x` was read as `/8`, and `/33` threw a `RangeError` from Node. An
+IPv4-mapped subnet with an IPv6 prefix, like `::ffff:10.0.0.0/104`, works now:
+it is `10.0.0.0/8`.
+
+### A `sessionIdentifier` with a lone surrogate throws
+
+The CSRF `sessionIdentifier` must not have a lone surrogate (half of a UTF-16
+pair, like `'\uD800'`). Such a request gets a 500. The HMAC gets the
+identifier as UTF-8, where each lone surrogate is U+FFFD, so two sessions
+could share their tokens. A random session ID, an email or a user ID has
+none.
+
 ### `/health` sets no cookie, and logs less
 
 `/health` no longer sets an `aid` cookie, and logs the `http request` line at

@@ -25,6 +25,9 @@ Each step is one thing that can happen next in the event loop:
   also after its callback has returned
 - a callback returns or throws
 - the code that ends a transaction goes on, like after `waitForIdle()`
+- the top-level transaction ends after its last query (`topFinishes`): the
+  `catch` and `finally` of `postgres.transaction()`. A nested transaction
+  that it did not await can run before that.
 
 The model follows the code: `assertCanQuery()`, `openScope()`,
 `replaceScope()`, `closeScope()`, `hasNestedScope()`, `createSavepoint()`,
@@ -105,8 +108,9 @@ tests. How it works:
 
 1. `postgres.ts` publishes each step of a transaction on the
    `devmoods:postgres:transaction` diagnostics channel
-   (`transactionTraceChannel`), with the state of the code before the step.
-   It only does that while the channel has a subscriber.
+   (`transactionTraceChannel`), with the state of the code before the step
+   (after it for `end`, which comes after `release()`). It only does that
+   while the channel has a subscriber.
 2. With `POSTGRES_TRACE_DIR` set, the postgres tests write the steps to NDJSON
    files there (`src/__tests__/traceCollector.ts`).
 3. `check-traces.ts` turns each transaction into a `run` of the steps in
@@ -133,7 +137,10 @@ What it can not check:
   methods, and such tests call `tx.trace({ step: 'outOfModel', ... })`. The
   check skips these transactions, and says how many.
 - Only the transactions in the postgres tests are checked, not the ones in
-  the other packages or the examples.
+  the other packages or the examples. The simulation in
+  `src/__tests__/transaction.simulation.spec.ts` gives it many runs with
+  orders and faults the other tests do not have: 100 of them when
+  `POSTGRES_TRACE_DIR` is set, as the check takes long for many.
 
 `fixtures/commit-when-broken.ndjson` is the trace of a test when
 `postgres.transaction()` sent `COMMIT` on a broken connection. The check must
@@ -143,6 +150,18 @@ When you change the transaction code in `postgres.ts`, change the model the
 same way, and add a run to `transactions_test.qnt` for a new case.
 
 ## What it found
+
+The trace check, with the runs of the simulation, found these:
+
+- `pendingQueries` went down in a `.finally()` some ticks after the query
+  was done, and other code could run first and see the query as still
+  running. The model takes them as one step. It now goes down in the same
+  tick as the result, in `runQuery()`.
+- The model ended the top-level transaction in the same step as its
+  `ROLLBACK` or `COMMIT`. In the code, a nested transaction that it did not
+  await can run before that: when the callback throws while the nested one
+  creates its savepoint. The code did no harm there, so the model now has a
+  step of its own for it (`topFinishes`).
 
 The trace check found this, and it is fixed:
 

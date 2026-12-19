@@ -198,6 +198,14 @@ does not answer in time.
 
 ## Faktory
 
+`FaktoryJobBackend` needs the `faktory-worker` package. Install it in your app:
+
+```sh
+pnpm add faktory-worker
+```
+
+Without it, the first job and `worker.start()` throw and say so.
+
 Jobs added at the same time, or soon after each other, share one Faktory
 client. It closes when no job was added for `keepAliveMs` (default 1 second),
 so a script that adds a job still exits. `await backend.close()` closes it at

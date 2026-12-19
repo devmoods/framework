@@ -576,6 +576,163 @@ describe('the subscription', () => {
     await shared.resource.start();
     await shared.resource.beforeShutdown();
   });
+
+  test('takes onError while it is made', async () => {
+    // Like Redis when it can not connect: `onError`, and then it rejects
+    const backend = new MemoryEventStreamBackend();
+    const shared = createSharedLiveBus(backend, {
+      afterCommit: now,
+      logger: logger(),
+    });
+    vi.spyOn(backend, 'createSubscriber').mockImplementationOnce(
+      async (options) => {
+        options!.onError!(new Error('connect failed'));
+        throw new Error('connect failed');
+      },
+    );
+    await expect(shared.resource.start()).rejects.toThrow('connect failed');
+
+    // Or it resolves after `onError`, closed
+    const close = vi.fn();
+    vi.spyOn(backend, 'createSubscriber').mockImplementationOnce(
+      async (options) => {
+        options!.onError!(new Error('lost'));
+        return { subscribe: async () => {}, close };
+      },
+    );
+    await expect(shared.resource.start()).rejects.toThrow('lost');
+    expect(close).toHaveBeenCalled();
+  });
+
+  test('is closed by stop() alone, like when a start is rolled back', async () => {
+    const backend = new MemoryEventStreamBackend();
+    const log = logger();
+    const shared = createSharedLiveBus(backend, {
+      afterCommit: now,
+      logger: log,
+    });
+    await shared.resource.start();
+    await shared.resource.stop();
+
+    // Not subscribed: nothing is lost, and it does not subscribe again
+    const create = vi.spyOn(backend, 'createSubscriber');
+    await backend.close();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(log.warn).not.toHaveBeenCalled();
+    expect(create).not.toHaveBeenCalled();
+
+    // And it can start again
+    const other = new MemoryEventStreamBackend();
+    create.mockImplementation((options) => other.createSubscriber(options));
+    await shared.resource.start();
+    expect(create).toHaveBeenCalledTimes(1);
+    await shared.resource.stop();
+  });
+
+  test('keeps one subscription when it starts again while it subscribes', async () => {
+    const backend = new MemoryEventStreamBackend();
+    const shared = createSharedLiveBus(backend, {
+      afterCommit: now,
+      logger: logger(),
+    });
+    const made: Array<{ close: () => void; resolve: () => void }> = [];
+    vi.spyOn(backend, 'createSubscriber').mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          const close = vi.fn();
+          made.push({
+            close,
+            resolve: () => resolve({ subscribe: async () => {}, close }),
+          });
+        }),
+    );
+    const first = shared.resource.start();
+    await shared.resource.beforeShutdown();
+    const second = shared.resource.start();
+    made[0]!.resolve();
+    made[1]!.resolve();
+    await Promise.all([first, second]);
+
+    // The first one was for the start before the shutdown
+    expect(made[0]!.close).toHaveBeenCalled();
+    expect(made[1]!.close).not.toHaveBeenCalled();
+    await shared.resource.beforeShutdown();
+    expect(made[1]!.close).toHaveBeenCalled();
+  });
+
+  test('runs when it starts again, and the start before the shutdown fails', async () => {
+    const backend = new MemoryEventStreamBackend();
+    const log = logger();
+    const shared = createSharedLiveBus(backend, {
+      afterCommit: now,
+      logger: log,
+    });
+    let fail!: (error: Error) => void;
+    let lose!: (error: Error) => void;
+    const subscribe = vi.fn(async () => {});
+    const close = vi.fn();
+    const made = deferred<{
+      subscribe: typeof subscribe;
+      close: typeof close;
+    }>();
+    const create = vi
+      .spyOn(backend, 'createSubscriber')
+      .mockImplementationOnce(
+        () => new Promise((_resolve, reject) => (fail = reject)),
+      )
+      .mockImplementationOnce((options) => {
+        lose = options!.onError!;
+        return made.promise;
+      });
+    const first = shared.resource.start();
+    await shared.resource.beforeShutdown();
+    const second = shared.resource.start();
+    fail(new Error('down'));
+    await expect(first).rejects.toThrow('down');
+    made.resolve({ subscribe, close });
+    await second;
+    expect(subscribe).toHaveBeenCalled();
+    expect(close).not.toHaveBeenCalled();
+
+    // It runs: when it is lost, it subscribes again
+    create.mockImplementation(async () => ({ subscribe, close }));
+    lose(new Error('gone'));
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(create).toHaveBeenCalledTimes(3);
+    await shared.resource.beforeShutdown();
+  });
+
+  test('a retry from before the shutdown does not try again after a new start', async () => {
+    const backend = new MemoryEventStreamBackend();
+    const log = logger();
+    const shared = createSharedLiveBus(backend, {
+      afterCommit: now,
+      logger: log,
+    });
+    await shared.resource.start();
+    let fail!: (error: Error) => void;
+    const create = vi
+      .spyOn(backend, 'createSubscriber')
+      .mockImplementationOnce(
+        () => new Promise((_resolve, reject) => (fail = reject)),
+      );
+    // Lost: the timer tries again, and waits for the backend
+    await backend.close();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(create).toHaveBeenCalledTimes(1);
+
+    await shared.resource.beforeShutdown();
+    const other = new MemoryEventStreamBackend();
+    create.mockImplementation((options) => other.createSubscriber(options));
+    await shared.resource.start();
+    expect(create).toHaveBeenCalledTimes(2);
+
+    // The old try fails: the new start has its own subscription
+    fail(new Error('down'));
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(create).toHaveBeenCalledTimes(2);
+    await shared.resource.beforeShutdown();
+  });
 });
 
 describe('with Postgres', () => {
@@ -639,5 +796,19 @@ describe('with Postgres', () => {
         expect.objectContaining({ type: 'update', changed: ['status'] }),
       ]),
     );
+  });
+
+  test('takes backend.close() while it connects', async () => {
+    const backend = new PostgresEventStreamBackend(postgres, {
+      namespace: `fate_${randomUUID().slice(0, 8)}`,
+    });
+    const shared = createSharedLiveBus(backend, {
+      afterCommit: now,
+      logger: logger(),
+    });
+    const starting = shared.resource.start();
+    // `onError` while `createSubscriber()` waits for the connection
+    await backend.close();
+    await expect(starting).rejects.toThrow('Event stream backend is closed');
   });
 });

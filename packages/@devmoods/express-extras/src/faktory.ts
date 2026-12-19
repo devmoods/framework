@@ -1,11 +1,22 @@
+// Must be `import type`: inline type specifiers leave
+// `import {} from 'faktory-worker'` in the output, and then every app needs
+// faktory-worker installed.
+// oxlint-disable-next-line import/consistent-type-specifier-style
+import type {
+  create,
+  FaktoryControl,
+  JobFunction,
+  WorkerOptions,
+} from 'faktory-worker';
+
 import { startTimer } from '@devmoods/observability';
-import { type JobFunction, create, type WorkerOptions } from 'faktory-worker';
 
 import {
   JOB_ID_CONTEXT_KEY,
   requestContext,
   setRequestContext,
 } from './context.js';
+import { importOptional } from './importOptional.js';
 import {
   type Job,
   type JobBackend,
@@ -34,6 +45,21 @@ export {
 } from './jobs.js';
 
 const logger = getLogger('faktory');
+
+/**
+ * faktory-worker is an optional peer dependency, so it is loaded the first
+ * time a Faktory backend or worker needs it. Apps on another backend do not
+ * need it installed.
+ */
+const loadFaktory = async () =>
+  (
+    await importOptional(
+      'faktory-worker',
+      () => import('faktory-worker'),
+      'FaktoryJobBackend',
+      { dev: false },
+    )
+  ).create;
 
 export interface FaktoryJobBackendOptions {
   faktory?: typeof create;
@@ -69,17 +95,14 @@ const willRetry = (
 };
 
 export class FaktoryJobBackend implements JobBackend {
-  private createFactory: typeof create;
+  private createFactory?: typeof create;
   private keepAliveMs: number;
   private client?: Promise<FaktoryClient>;
   /** Enqueues that use the client now. */
   private users = 0;
   private closeLater?: NodeJS.Timeout;
 
-  constructor({
-    faktory = create,
-    keepAliveMs = 1000,
-  }: FaktoryJobBackendOptions = {}) {
+  constructor({ faktory, keepAliveMs = 1000 }: FaktoryJobBackendOptions = {}) {
     if (!Number.isFinite(keepAliveMs) || keepAliveMs < 0) {
       throw new RangeError('keepAliveMs must be a non-negative finite number');
     }
@@ -92,7 +115,10 @@ export class FaktoryJobBackend implements JobBackend {
     clearTimeout(this.closeLater);
     this.users++;
     if (!this.client) {
-      const client = this.createFactory().connect();
+      const client = (async () => {
+        const createFactory = this.createFactory ?? (await loadFaktory());
+        return createFactory().connect();
+      })();
       this.client = client;
       // The next enqueue connects again.
       client.catch(() => {
@@ -158,19 +184,38 @@ export interface FaktoryWorkerOptions<
 export function createFaktoryWorker<GlobalContext>({
   queues,
   jobs,
-  faktory: createFactory = create,
+  faktory: createFactory,
   jobContext,
 }: FaktoryWorkerOptions<GlobalContext>) {
-  const faktory = createFactory();
   const filter = (j: unknown): j is Job =>
     j != null && Object.prototype.hasOwnProperty.call(j, '$job');
   const availableJobs = jobs.filter(filter);
 
-  for (const job of availableJobs) {
-    faktory.register(job.jobName, (...args: any[]) => {
-      return (job.execute as JobFunction)(...args, jobContext);
-    });
-  }
+  const setup = (createFaktory: typeof create) => {
+    const faktory = createFaktory();
+    for (const job of availableJobs) {
+      faktory.register(job.jobName, (...args: any[]) => {
+        return (job.execute as JobFunction)(...args, jobContext);
+      });
+    }
+    return faktory;
+  };
+  // Made at once when the app gives its own `faktory`, else when start()
+  // loads faktory-worker.
+  let instance: Promise<FaktoryControl> | undefined = createFactory
+    ? Promise.resolve(setup(createFactory))
+    : undefined;
+  const getFaktory = () => {
+    if (!instance) {
+      const loading = loadFaktory().then(setup);
+      instance = loading;
+      // The next start() tries again.
+      loading.catch(() => {
+        instance = undefined;
+      });
+    }
+    return instance;
+  };
 
   /* v8 ignore next -- @preserve */
   const onSignal = async (signal: string) => {
@@ -183,9 +228,17 @@ export function createFaktoryWorker<GlobalContext>({
     }
   };
   let middlewareRegistered = false;
+  /** Counts stop() calls, so a start() that waited for the load sees one. */
+  let stops = 0;
 
   return {
     async start(workerOptions: WorkerOptions = {}) {
+      const stopsBefore = stops;
+      const faktory = await getFaktory();
+      if (stops !== stopsBefore) {
+        // stop() was called while faktory-worker loaded.
+        return;
+      }
       // Added here, not when the worker is created, so a worker created at
       // module level adds no listeners. Removed first, so a second start()
       // does not add them twice.
@@ -257,7 +310,9 @@ export function createFaktoryWorker<GlobalContext>({
     },
     async stop() {
       removeSignalListeners();
-      return faktory.stop();
+      stops++;
+      const faktory = await instance?.catch(() => undefined);
+      return faktory?.stop();
     },
   };
 }

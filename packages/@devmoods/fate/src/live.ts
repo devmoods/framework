@@ -144,10 +144,12 @@ export function createSharedLiveBus(
     );
   }
   const local = createLiveEventBus();
-  let subscriber: Awaited<
-    ReturnType<LiveBusBackend['createSubscriber']>
-  > | null = null;
+  type Subscriber = Awaited<ReturnType<LiveBusBackend['createSubscriber']>>;
+  let subscriber: Subscriber | null = null;
   let stopped = true;
+  // Counts the shutdowns. A `connect()` from before the last one closes what
+  // it makes, and does not try again, also when `start()` was called since.
+  let generation = 0;
   let retry: ReturnType<typeof setTimeout> | undefined;
   // The events are sent one at a time, in order: two queries at once could
   // arrive in the other order. `flush()` and a shutdown wait for the last
@@ -201,26 +203,33 @@ export function createSharedLiveBus(
     });
   }
 
+  /** The bus runs, and no shutdown came since `connect(gen)` was called. */
+  const isCurrent = (gen: number) => !stopped && gen === generation;
+
   function scheduleConnect() {
     clearTimeout(retry);
+    const gen = generation;
     retry = setTimeout(() => {
-      void connect().catch((error: unknown) => {
+      void connect(gen).catch((error: unknown) => {
         logger.error(asError(error), 'fate live: could not subscribe');
-        if (!stopped) {
+        if (isCurrent(gen)) {
           scheduleConnect();
         }
       });
     }, retryDelayMs);
   }
 
-  async function connect() {
+  async function connect(gen: number) {
     let lost: Error | null = null;
+    // The backend can call `onError` while `createSubscriber()` waits, like
+    // Redis when it can not connect. `created` is not set then.
+    let isCreated = false;
     const created = await backend.createSubscriber({
       onError(error) {
         lost = error;
         // Lost before it was ready, `connect()` throws below. Or closed by
-        // `beforeShutdown()`, which clears `subscriber` first.
-        if (subscriber !== created) {
+        // a shutdown, which clears `subscriber` first.
+        if (!isCreated || subscriber !== created) {
           return;
         }
         subscriber = null;
@@ -232,8 +241,9 @@ export function createSharedLiveBus(
         scheduleConnect();
       },
     });
+    isCreated = true;
     try {
-      if (!stopped) {
+      if (isCurrent(gen)) {
         await created.subscribe([channel], deliver);
       }
       if (lost) {
@@ -243,11 +253,21 @@ export function createSharedLiveBus(
       created.close();
       throw error;
     }
-    if (stopped) {
+    if (!isCurrent(gen)) {
       created.close();
       return;
     }
     subscriber = created;
+  }
+
+  /** Stops subscribing, and closes the subscription. */
+  function shutDown() {
+    stopped = true;
+    generation++;
+    clearTimeout(retry);
+    const current = subscriber;
+    subscriber = null;
+    current?.close();
   }
 
   const connectionHandle = (
@@ -309,7 +329,8 @@ export function createSharedLiveBus(
      * listening before the server drains, and waits for the events that are
      * being sent after it. Requests that commit while the server drains
      * still send events, so list it after the Postgres resource: resources
-     * stop in reverse order.
+     * stop in reverse order. `stop()` also stops listening, for a failed
+     * start, which only calls `stop()`.
      */
     resource: {
       name: 'fate-live',
@@ -318,21 +339,24 @@ export function createSharedLiveBus(
           return;
         }
         stopped = false;
+        const gen = generation;
         try {
-          await connect();
+          await connect(gen);
         } catch (error) {
-          stopped = true;
+          // A shutdown and a new start since then have their own
+          if (gen === generation) {
+            stopped = true;
+          }
           throw error;
         }
       },
       async beforeShutdown() {
-        stopped = true;
-        clearTimeout(retry);
-        const current = subscriber;
-        subscriber = null;
-        current?.close();
+        shutDown();
       },
-      stop: flush,
+      async stop() {
+        shutDown();
+        await flush();
+      },
       stopTimeoutMs,
     },
   };

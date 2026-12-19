@@ -160,7 +160,8 @@ await postgres.transaction(async () => {
   the server drains, and waits in `stop()` for the events that are being
   sent, also from requests that commit while the server drains. List it after
   the Postgres resource, as above: resources stop in reverse order. After
-  `stopTimeoutMs` (5000) the app shuts down without the events. When the
+  `stopTimeoutMs` (5000) the app shuts down without the events. `stop()`
+  also stops listening, since a failed start only calls `stop()`. When the
   subscription is lost, it subscribes again after `retryDelayMs` (1000).
   Events sent while it is down are lost: live views show the old data until
   the next change. The bus keeps no events, so when a client connects its

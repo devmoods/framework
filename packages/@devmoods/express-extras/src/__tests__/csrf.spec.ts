@@ -555,6 +555,39 @@ test('csrf rejects cross-session framing forgery and extra cookie segments', asy
   );
 });
 
+test('csrf refuses a sessionIdentifier with a lone surrogate', async () => {
+  // As UTF-8, both are U+FFFD, so the two sessions would share their tokens
+  const sessions: Record<string, string> = { a: '\uD800', b: '\uDC00' };
+  const app = createRouter();
+  app.use(
+    before({
+      csrf: {
+        sessionIdentifier: (req) => sessions[String(req.headers['x-session'])],
+        exempt: (req) => req.method === 'GET',
+      },
+    }),
+  );
+  app.get(
+    '/',
+    route((req, res) => ({ token: generateCsrfToken(req, res) })),
+  );
+  app.post(
+    '/',
+    route(() => [201, {}]),
+  );
+  const errors: Error[] = [];
+  app.use(after());
+  app.use(errorHandler({ onError: (error) => errors.push(error) }));
+  const client = await createTestClient(app);
+
+  await expect(
+    client.get('/', { headers: { 'X-Session': 'a' } }),
+  ).resolves.toMatchResponse(500);
+  expect(errors).toEqual([
+    new TypeError('csrf: sessionIdentifier has a lone surrogate'),
+  ]);
+});
+
 test('generateCsrfToken sets Secure in production and for __Host-/__Secure- cookies', async () => {
   for (const { nodeEnv, ci, cookieName, expectSecure } of [
     { nodeEnv: 'production', ci: false, expectSecure: true },

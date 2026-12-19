@@ -1,11 +1,15 @@
 /**
  * Loads a package that is an optional peer dependency. Throws an error that
  * says what to install when the package is missing.
+ *
+ * `dev: false` for a package that runs in production, so the error does not
+ * say to add it with `-D`.
  */
 export async function importOptional<T>(
   name: string,
   load: () => Promise<T>,
   usedFor: string,
+  { dev = true }: { dev?: boolean } = {},
 ): Promise<T> {
   try {
     return await load();
@@ -18,7 +22,7 @@ export async function importOptional<T>(
     ) {
       throw new Error(
         `${usedFor} needs the package "${name}", but it is not installed. ` +
-          `Add it to your app: pnpm add -D ${name}`,
+          `Add it to your app: pnpm add ${dev ? '-D ' : ''}${name}`,
         { cause: error },
       );
     }

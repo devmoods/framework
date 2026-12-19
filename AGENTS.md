@@ -15,10 +15,11 @@ Tips and tricks for coding agents working in this monorepo.
   `specs/jobs` models `PostgresJobBackend` and `RedisJobBackend`: change it
   with `postgres-jobs.ts` and `redis-jobs.ts` in express-extras.
   `specs/lifecycle` models the shared `LISTEN` and `SUBSCRIBE` sessions in
-  `channels.ts` in express-extras, and how `start()` and the signal handler
-  in `listen.ts` start and stop the resources. CI does not check the models
-  on push: run the `check.sh`, and the Specs workflow (`workflow_dispatch`)
-  for a PR that changes them. CI does run
+  `channels.ts` in express-extras, how `start()` and the signal handler in
+  `listen.ts` start and stop the resources, `writeChunk()` in `streams.ts`,
+  and `createSharedLiveBus()` in fate. CI does not check the models on push:
+  run the `check.sh`, and the Specs workflow (`workflow_dispatch`) for a PR
+  that changes them. CI does run
   `specs/postgres-transactions/check.sh traces`: it checks each
   `postgres.transaction()` in the postgres tests against the model. A test
   that mocks `query()` must call `tx.trace({ step: 'outOfModel', reason })`.
@@ -30,6 +31,11 @@ Tips and tricks for coding agents working in this monorepo.
   each `PostgresJobBackend` and `RedisJobBackend` in each express-extras test
   against its model. A test that changes jobs by hand calls
   `jobsOutOfModel(backend, reason)` from `src/__tests__/jobsOutOfModel.ts`
+- `specs/smt` has Z3 proofs of `checkRequest()` in `csrf.ts`, the functions in
+  `http/trustProxy.ts`, and the Lua scripts in `rate-limit.ts` and
+  `auth/tokenStorage.ts`. Change a model with its code. CI runs
+  `specs/smt/check.sh typecheck prove conformance`; `conformance` runs the
+  built code and Redis against the models
 - `docs/verification.md` lists the models, property tests, type tests and
   lint rules, and how to rerun a failing seed
 

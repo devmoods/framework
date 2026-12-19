@@ -57,6 +57,43 @@ describe('trustProxy', () => {
     expect(() => compileTrustProxy('10.0.0.0/abc')).toThrow(TypeError);
   });
 
+  test('compileTrustProxy checks the prefix of a subnet', () => {
+    for (const bad of [
+      '10.0.0.0/33',
+      '10.0.0.0/-1',
+      '10.0.0.0/8x',
+      '10.0.0.0/',
+      '10.0.0.0/1e1',
+      'fc00::/129',
+      '::ffff:10.0.0.0/64',
+      '::ffff:10.0.0.0/129',
+    ]) {
+      expect(() => compileTrustProxy(bad), bad).toThrow(
+        `Invalid trustProxy subnet: ${bad}`,
+      );
+    }
+
+    const v4 = compileTrustProxy('1.2.3.4/0');
+    expect(v4('8.8.8.8', 0)).toBe(true);
+    expect(v4('::ffff:8.8.8.8', 0)).toBe(true);
+  });
+
+  test('compileTrustProxy reads an IPv4-mapped subnet as its IPv4 subnet', () => {
+    // An IPv6 prefix: 96 bits of ::ffff:, then 8 of the IPv4 address
+    const mapped = compileTrustProxy('::ffff:10.0.0.0/104');
+    // An IPv4 prefix, as before
+    const short = compileTrustProxy('::ffff:10.0.0.0/8');
+    for (const trust of [mapped, short]) {
+      expect(trust('10.1.2.3', 0)).toBe(true);
+      expect(trust('::ffff:10.1.2.3', 0)).toBe(true);
+      expect(trust('::ffff:a01:203', 0)).toBe(true);
+      expect(trust('11.1.2.3', 0)).toBe(false);
+      expect(trust('::1', 0)).toBe(false);
+    }
+    expect(compileTrustProxy('::ffff:10.1.2.3/128')('10.1.2.3', 0)).toBe(true);
+    expect(compileTrustProxy('::ffff:10.1.2.3/128')('10.1.2.4', 0)).toBe(false);
+  });
+
   test('resolveClientIp, resolveProtocol, and resolveHost', () => {
     const trust = compileTrustProxy(DEFAULT_TRUST_PROXY);
     const noSocket = { headers: {} } as IncomingMessage;

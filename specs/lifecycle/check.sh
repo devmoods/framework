@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Checks the models of the shared Pub/Sub sessions and of the resources of
-# the app. See README.md.
+# Checks the models of the shared Pub/Sub sessions, the resources of the
+# app, the stream backpressure and the shared live bus of fate. See
+# README.md.
 #
 # Usage: specs/lifecycle/check.sh [typecheck|test|simulate|verify|traces]...
 # Without arguments, it runs all of them but `traces`. `verify` needs Java 17
@@ -26,10 +27,16 @@ run_step() {
       quint typecheck resources.qnt
       quint typecheck resources_test.qnt
       quint typecheck resources_traces.qnt
+      quint typecheck streams.qnt
+      quint typecheck streams_test.qnt
+      quint typecheck livebus.qnt
+      quint typecheck livebus_test.qnt
       ;;
     test)
       quint test pubsub_test.qnt --main=pubsub_test --max-samples=1
       quint test resources_test.qnt --main=resources_test --max-samples=1
+      quint test streams_test.qnt --main=streams_test --max-samples=1
+      quint test livebus_test.qnt --main=livebus_test --max-samples=1
       ;;
     simulate)
       quint run pubsub.qnt \
@@ -46,6 +53,18 @@ run_step() {
         --max-steps=60 \
         --backend=rust \
         --verbosity=1
+      quint run streams.qnt \
+        --invariant=allInvariants \
+        --max-samples="$SAMPLES" \
+        --max-steps=30 \
+        --backend=rust \
+        --verbosity=1
+      quint run livebus.qnt \
+        --invariant=allInvariants \
+        --max-samples="$SAMPLES" \
+        --max-steps=40 \
+        --backend=rust \
+        --verbosity=1
       ;;
     verify)
       # Every state that can be reached, within the TLC bounds in the model
@@ -56,6 +75,11 @@ run_step() {
       done
       echo "-- resources"
       quint verify resources.qnt --backend=tlc --init=initTlc --step=tlcStep \
+        --invariant=allInvariants
+      echo "-- streams"
+      quint verify streams.qnt --backend=tlc --invariant=allInvariants
+      echo "-- livebus"
+      quint verify livebus.qnt --backend=tlc --init=initTlc --step=tlcStep \
         --invariant=allInvariants
       ;;
     traces)

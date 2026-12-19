@@ -29,6 +29,7 @@ module transactions_test {
       .then(callbackReturns(0))
       .then(frameContinues(0))
       .then(ok) // COMMIT
+      .then(topFinishes)
       .expect(and {
         allInvariants,
         s.isCommitted,
@@ -71,6 +72,7 @@ module transactions_test {
       .then(callbackReturns(1))
       .then(frameContinues(1)) // RELEASE is refused
       .then(frameContinues(1)) // ROLLBACK TO too
+      .then(topFinishes)
       .expect(and {
         isDone(s),
         allInvariants,
@@ -101,6 +103,7 @@ module transactions_test {
       .then(callbackReturns(0))
       .then(frameContinues(0))
       .then(ok) // COMMIT
+      .then(topFinishes)
       .expect(and {
         isDone(s),
         allInvariants,
@@ -108,5 +111,32 @@ module transactions_test {
         s.srvCommitted == Set(),
         frame(s, 1).outcome == "err",
         frame(s, 2).outcome == "err",
+      })
+
+  /**
+   * The callback throws while a nested transaction it did not await creates
+   * its savepoint. The nested one starts, but its queries are refused. It
+   * fails after the ROLLBACK, but before the top-level one is done. Found by
+   * the simulation (transaction.simulation.spec.ts in the postgres tests).
+   */
+  run topLevelThrowsWhileNestedStartsTest =
+    init
+      .then(ok) // BEGIN
+      .then(userNested(0))
+      .then(callbackThrows(0))
+      .then(ok) // SAVEPOINT sp_1
+      .then(frameContinues(0))
+      .expect(not(canQuery(s, frame(s, 1).scope)))
+      .then(callbackThrows(1))
+      .then(ok) // ROLLBACK
+      .expect(and { frame(s, 0).pc == "endRolledBack", not(s.isReleased) })
+      .then(frameContinues(1)) // ROLLBACK TO is refused
+      .then(topFinishes)
+      .expect(and {
+        isDone(s),
+        allInvariants,
+        s.isRolledBack,
+        s.srvCommitted == Set(),
+        frame(s, 1).outcome == "err",
       })
 }
