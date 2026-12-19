@@ -41,6 +41,8 @@ bounds, and what it found.
 | `PostgresJobBackend` and `RedisJobBackend` in `packages/@devmoods/express-extras/src`  | [specs/jobs](../specs/jobs)                                   | no lost jobs; lease fencing; one job per key; no missed wakeups; every job ends (liveness)                                                       |
 | `PostgresListenSession` and `RedisSubscribeSession` in `channels.ts` in express-extras | [specs/lifecycle](../specs/lifecycle)                         | one open session; no leaked connections; the server listens to what subscribers have; a lost one is told                                         |
 | `start()` and the signal handler in `listen.ts` in express-extras, with the resources  | [specs/lifecycle](../specs/lifecycle)                         | resources start in order and stop last first, one at a time; a failed start stops the ones that started; a signal when the app listens stops all |
+| `writeChunk()` in `streams.ts` in express-extras                                       | [specs/lifecycle](../specs/lifecycle)                         | the queue stays within `maxQueue`; no write to a stream that is done; in order; `'close'` leaves nothing behind                                  |
+| `createSharedLiveBus()` in `@devmoods/fate`                                            | [specs/lifecycle](../specs/lifecycle)                         | one subscription, never leaked; it subscribes again until a shutdown; a shutdown or `stop()` closes it; `flush()` waits for the events before it |
 | The sync protocol in `server.ts` and `client.ts` of `@devmoods/sync-engine`            | [specs/sync-engine](../specs/sync-engine)                     | clients converge on the server's rows; no flicker; a device's edits arrive in order; deletes win; retries change nothing; every edit arrives     |
 
 ### Traces
@@ -246,8 +248,8 @@ their package. For the job backends, a test that changes jobs by hand, or
 whose fakes do what the model does not, is left out, and so are workers with
 more than one queue (Redis) and jobs with more than one key or retry count:
 see [What the trace check leaves out](../specs/jobs/README.md#what-the-trace-check-leaves-out).
-The stream backpressure in `streams.ts`,
-`createSharedLiveBus()` in `@devmoods/fate`, `withResources()` and auth have
-no model, and only have normal tests. The sync protocol has a model, but no
-trace check: the simulation above runs the code. `RedisJobBackend`
+The models of the stream backpressure, of `createSharedLiveBus()` and of
+the sync protocol have no trace check; the sync protocol has the simulation
+above, which runs the code. `withResources()` and auth have no model, and
+only have normal tests. `RedisJobBackend`
 has no simulation yet.

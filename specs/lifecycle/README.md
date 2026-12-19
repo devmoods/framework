@@ -1,22 +1,25 @@
-# Models of the shared Pub/Sub sessions and of the app resources
+# Models of the Pub/Sub sessions, the app resources, the stream backpressure and the shared live bus
 
-[Quint](https://quint-lang.org) models of two parts of
-`@devmoods/express-extras` where things run at the same time. The Specs
-workflow checks them; run them by hand.
+[Quint](https://quint-lang.org) models of the parts of
+`@devmoods/express-extras` and `@devmoods/fate` where things run at the same
+time. The Specs workflow checks them; run them by hand.
 
 - `pubsub.qnt`: the shared Pub/Sub sessions, and the properties
 - `resources.qnt`: how the app starts and stops its resources, and the
   properties
-- `pubsub_test.qnt`, `resources_test.qnt`: runs through known cases, step by
-  step
+- `streams.qnt`: `writeChunk()`, how an event stream writes to a slow
+  client, see [Stream backpressure](#stream-backpressure)
+- `livebus.qnt`: `createSharedLiveBus()` in fate, see
+  [The shared live bus](#the-shared-live-bus)
+- `pubsub_test.qnt`, `resources_test.qnt`, `streams_test.qnt`,
+  `livebus_test.qnt`: runs through known cases, step by step
 - `pubsub_traces.qnt` and `check-traces.ts`: check runs of the real code
   against the Pub/Sub model, see [Traces of the code](#traces-of-the-code)
 - `resources_traces.qnt` and `check-resources-traces.ts`: the same for the
   resources model, see [Traces of the resources](#traces-of-the-resources)
 - `check.sh`: runs the checks
 
-They are part of #238. The stream backpressure in `streams.ts` and
-`createSharedLiveBus()` in `@devmoods/fate` are not in them yet.
+They are part of #238. `streams.qnt` and `livebus.qnt` have no trace check.
 
 ## Pub/Sub sessions
 
@@ -320,26 +323,166 @@ check must fail on it (`--expect-failure`).
 When you change `start()` or `onSignal()` in `listen.ts`, change the model
 the same way, and the steps in `resources_traces.qnt` when a step changes.
 
+## Stream backpressure
+
+`writeChunk()` in `packages/@devmoods/express-extras/src/streams.ts`, which
+`createEventStream()` uses to write to each client. When `write()` returns
+false, the chunks wait in `state.queue` (at most `maxQueue`, the oldest are
+dropped) until `'drain'`, and `'close'` drops them.
+
+### What is in the model
+
+Each step is one thing that can happen next in the event loop:
+
+- user code calls `writeChunk()`, and `write()` returns true or false
+- user code calls `end()` or `destroy()` (or the client goes away)
+- `'drain'`, and `flush()`: each `write()` in its loop returns true or
+  false, and it can find the stream ended or destroyed before a chunk
+- `'close'`, after `end()` or `destroy()`, and `onClose()`
+
+The stream is in the model like Node has it: `'drain'` only comes after a
+`write()` returned false, and not when the stream is ending or destroyed.
+
+What it leaves out: other code that writes to the same stream, the bytes
+(only whether the buffer is full), and a stream with `emitClose: false`.
+Then the queue stays until the stream is gone, but nothing is written to
+it.
+
+The bounds are at the top of `streams.qnt`: 7 `writeChunk()` calls, and
+`maxQueue` 0 to 3. TLC checks about 5 000 states, in a second.
+
+### Properties
+
+`allInvariants` has all of them:
+
+- `queueBounded`: the queue has at most `maxQueue` chunks, and none when it
+  is 0 or less.
+- `noWriteWhenDone`: `write()` is never called on a stream that is ended or
+  destroyed.
+- `inOrder`: the chunks are written in the order they were given, each at
+  most once.
+- `queueOnlyWhileDraining`: the queue is empty when it does not drain.
+- `drainingIsWoken`: while it drains, a `'drain'` or `'close'` will come,
+  and `flush` or `onClose` listens for it. So it never waits for good.
+- `noLeakedListeners`: at most one `flush` and one `onClose` listener. When
+  it does not drain, no `flush`, and `onClose` only on a stream that is done,
+  until `'close'` removes it.
+- `cleanAfterClose`: after `'close'`, the queue is empty, it does not
+  drain, and its listeners are gone.
+
+### What it found
+
+Nothing: every property holds.
+
+## The shared live bus
+
+`createSharedLiveBus()` in `packages/@devmoods/fate/src/live.ts`: the
+subscription it keeps to the event stream backend, made again
+`retryDelayMs` after it is lost, and the chain that publishes the events one
+at a time. With `start()`, `beforeShutdown()` and `stop()` of its
+`AppResource`, and `flush()`.
+
+### What is in the model
+
+Each step is one thing that can happen next in the event loop:
+
+- the app calls `start()`, `beforeShutdown()`, `stop()` or `flush()`, in
+  any order, or sends an event
+- `createSubscriber()` or `subscribe()` settles, and `connect()` goes on;
+  they can fail
+- the backend calls `onError`: the connection failed, or
+  `backend.close()`. Also while `createSubscriber()` waits, like Redis when
+  it can not connect, and `backend.close()` with Postgres.
+- the retry timer fires
+- the publish of the next event settles
+- `flush()` goes on after it waited for `last`
+
+A failed `subscribe()` closes the subscriber, without `onError`, like a
+failed `LISTEN`. A `createSubscriber()` that got `onError` can still resolve,
+with a closed subscriber, like Redis.
+
+What it leaves out: what the events are, and the messages that come in;
+`afterCommit` (an event is sent when `send` is called); the time, so
+`stopTimeoutMs`; and the backend itself, which `pubsub.qnt` has.
+
+The bounds are at the top of `livebus.qnt`:
+
+| Init action | App calls | `connect()` calls | Faults | Events | `flush()` calls | Used by               |
+| ----------- | --------- | ----------------- | ------ | ------ | --------------- | --------------------- |
+| `init`      | 6         | 5                 | 3      | 3      | 3               | `simulate`            |
+| `initTlc`   | 4         | 3                 | 2      | 2      | 2               | `verify`, `test` runs |
+
+TLC checks about 1 600 000 states, in about 45 seconds.
+
+### Properties
+
+`allInvariants` has all of them:
+
+- `noLeakedSubscribers`: every subscriber that is open, or being made, is
+  `subscriber`, or a `connect()` in flight has it and closes or keeps it.
+- `oneSubscription`: at most one subscription: `subscriber`, or one being
+  made that is still wanted.
+- `subscriberListens`: `subscriber` is open, and its `subscribe()`
+  resolved.
+- `keepsTrying`: while the bus runs, it is subscribed, it subscribes, or it
+  waits to try again. It never gives up.
+- `startedRuns`: a `start()` that resolved, with no shutdown since, leaves
+  the bus running.
+- `releasedAtShutdown`: after `beforeShutdown()` or `stop()`, nothing is
+  open, and nothing will be: no `subscriber`, no timer, and a `connect()` in
+  flight closes what it makes.
+- `errorAtMostOnce`: `onError` is called at most once for each subscriber.
+- `flushWaits`: a `flush()` that is done waited for the events sent before it
+  was called. `stop()` is one.
+
+### What it found
+
+Three bugs, fixed with tests in
+`packages/@devmoods/fate/src/__tests__/live.spec.ts`:
+
+- `stop()` only waited for the events. A failed start (in `app.start()` or
+  `withResources()`) only calls `stop()`, so the subscription stayed open,
+  and when the backend closed it, the bus subscribed again every
+  `retryDelayMs`, for good. `stop()` now also does what `beforeShutdown()`
+  does. (`releasedAtShutdown`)
+- A `start()`, a shutdown and a `start()` while the first one still
+  subscribed: both made a subscription, and the first one was never closed.
+  The same with a retry that was in flight at the shutdown. Now a shutdown
+  counts up `generation`, and a `connect()` from before it closes what it
+  makes, and does not try again. (`noLeakedSubscribers`,
+  `oneSubscription`)
+- In the same case, when the first `start()` failed, it marked the bus
+  stopped, after the second had started it. The second resolved, but the
+  bus had no subscription, and did not try again. (`startedRuns`)
+
+Writing the model found one more, which no property checks: `onError` read
+`created` before `createSubscriber()` returned it, and threw a
+`ReferenceError` when the backend called it while it waited. The error came out of `close()` of the
+session, which then stopped before it had closed the other subscribers. With
+Postgres, `backend.close()` at that time threw. With Redis, a failed connect
+rejected with the `ReferenceError`.
+
 ## Run it
 
 ```sh
 specs/lifecycle/check.sh
 ```
 
-It uses Quint from npm, with `npx`. The steps, for both models:
+It uses Quint from npm, with `npx`. The steps, for all the models:
 
 - `typecheck`
-- `test`: the runs in `pubsub_test.qnt` and `resources_test.qnt`
+- `test`: the runs in the `_test.qnt` files
 - `simulate`: random runs, `SAMPLES` of them (100000 by default)
-- `verify`: every state that can be reached, with TLC: for each backend, and
-  for the resources. It needs Java 17 or newer. Quint downloads Apalache,
-  which has TLC, the first time.
+- `verify`: every state that can be reached, with TLC: for each backend, the
+  resources, the stream backpressure and the live bus. It needs Java 17 or
+  newer. Quint downloads Apalache, which has TLC, the first time.
 - `traces`: runs the tests, and checks the backends and the apps in them
   against the models (see [Traces of the code](#traces-of-the-code) and
   [Traces of the resources](#traces-of-the-resources)). Only when you name it.
 
 Run one or more of them with `check.sh test simulate`.
 
-When you change the sessions in `channels.ts`, or `start()` and `onSignal()`
-in `listen.ts`, change the model the same way, and add a run to the test file
-for a new case.
+When you change the sessions in `channels.ts`, `start()` and `onSignal()` in
+`listen.ts`, `writeChunk()` in `streams.ts`, or `createSharedLiveBus()` in
+fate, change the model the same way, and add a run to the test file for a new
+case.
