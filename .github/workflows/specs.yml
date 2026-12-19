@@ -1,6 +1,7 @@
 name: Specs
-# The Quint models in specs/: postgres.transaction(), the job backends, and
-# the Pub/Sub sessions and app resources.
+# The Quint models in specs/: postgres.transaction(), the job backends, the
+# Pub/Sub sessions and app resources, and the sync protocol of
+# @devmoods/sync-engine.
 # They take some minutes, so they do not run on each push. Run them by hand on
 # main from time to time, and on a branch that changes a model or the code
 # it models.
@@ -13,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        spec: [postgres-transactions, jobs, lifecycle]
+        spec: [postgres-transactions, jobs, lifecycle, sync-engine]
     steps:
       - uses: actions/checkout@v7
 

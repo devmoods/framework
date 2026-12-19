@@ -16,7 +16,9 @@ Tips and tricks for coding agents working in this monorepo.
   with `postgres-jobs.ts` and `redis-jobs.ts` in express-extras.
   `specs/lifecycle` models the shared `LISTEN` and `SUBSCRIBE` sessions in
   `channels.ts` in express-extras, and how `start()` and the signal handler
-  in `listen.ts` start and stop the resources. CI does not check the models
+  in `listen.ts` start and stop the resources. `specs/sync-engine` models
+  the sync protocol of `@devmoods/sync-engine` (`server.ts` and `client.ts`):
+  change it with them. CI does not check the models
   on push: run the `check.sh`, and the Specs workflow (`workflow_dispatch`)
   for a PR that changes them. CI does run
   `specs/postgres-transactions/check.sh traces`: it checks each

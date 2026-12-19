@@ -200,8 +200,8 @@ items: {
 ```
 
 Decide by `exists`, not by `op`. An insert of a row that exists updates it,
-with the returned columns too, and any client can send one. The client also
-does it by itself when an edit is merged into an insert that was already
+with the returned columns too, and any client can send one. Older clients
+also did it by themselves, when they merged an edit into an insert they had
 sent. So a rule for updates must cover inserts of existing rows, and a column
 like `created_by` should only be returned when `exists` is false (or set
 with `defaults`). An update or delete of a row that is gone, or in another
@@ -486,8 +486,11 @@ changes need no coordination.
 - **Change what the client stores**, e.g. it needs a new field on every row:
   bump `version` in `createSyncClient`. Each device drops its copy and pulls
   again, keeping edits not yet sent.
-- **Restore a backup.** Clients with a cursor from the future start over and
-  send their unconfirmed edits again.
+- **Restore a backup.** Then bump the epoch past every value it had since the
+  backup (`epoch + 1` if nobody bumped it since). Every client then starts
+  over and sends its unconfirmed edits again. Without the bump, only clients
+  with a cursor from the future notice, and only until the space has that
+  many revisions again.
 - **Move a live app onto the engine.** See
   [DESIGN.md](./DESIGN.md#moving-a-deployed-app-onto-the-engine): an additive
   migration, a database bridge between the old and the new tables, the old API
