@@ -8,6 +8,28 @@ first. For `@devmoods/postgres`, see
 
 Not released yet.
 
+### Install `faktory-worker` and `pg-structure` yourself
+
+`faktory-worker` is now an optional peer dependency, loaded the first time a
+`FaktoryJobBackend` or a Faktory worker needs it. Apps on Redis or Postgres
+jobs no longer need it. `FaktoryJobBackend` is the default backend of
+`createJobs()`, so if you use Faktory, add it to your app:
+
+```sh
+pnpm add faktory-worker
+```
+
+`@devmoods/postgres` no longer installs `pg-structure`, so `manage generate-db`
+needs it in your app:
+
+```sh
+pnpm add -D pg-structure
+```
+
+Without them, the code that needs them throws and says what to install.
+`arktype` is no longer a peer dependency: `GoogleAuthProvider` checks its query
+with `jsonSchema()`. Keep it if your app uses it.
+
 ### `trustProxy` checks the prefix of a subnet
 
 A subnet in `trustProxy` with a bad prefix, like `10.0.0.0/33` or

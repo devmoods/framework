@@ -132,11 +132,17 @@ Migrations run in the order of their versions, and each one stores its version i
 
 **Migration:** a second `migrate up` or `migrate down` that ran at the same time used to throw at once. It now waits for the lock. Pass `--lock-timeout 0` for the old behavior. A migration below the current version that never ran used to be skipped forever. It now throws. If you ran it some other way, store its version, and then the current version again, so that one stays the newest row: `INSERT INTO migrations (version, run_at) VALUES (10, now()), (11, now())`, for version `10` at current version `11`.
 
+`asCli(command, cli)` adds the `migrate` commands to a `Command` from your own `commander`.
+
+**Migration:** this package no longer installs `commander` and `chalk`. Code that imported them through it must add them itself.
+
 **Migration:** the markers used to match anywhere in the file, also inside a comment or a statement. A marker that shares its line with other text is no longer read. Duplicate versions, version `0` or versions above `2147483647`, multiple `ROLLBACK` markers, and rolling back when the current version's file is missing now throw instead of silently skipping or misreporting.
 
 ## Database types
 
-`generateDatabaseTypes()` writes a TypeScript interface for each table, with the types `pg` returns for the columns.
+`generateDatabaseTypes()` writes a TypeScript interface for each table, with the types `pg` returns for the columns. It needs `pg-structure`: `pnpm add -D pg-structure`.
+
+**Migration:** `pg-structure` is no longer installed with this package. Add it to the app that generates the types, or `generateDatabaseTypes()` throws and says so.
 
 It also writes `NewDB`, with a type for a new row in each table. A column with a default, an identity or `NULL` can be left out. Generated columns and `GENERATED ALWAYS AS IDENTITY` are not there, since you can not insert them. Dates also take a string like `'2026-11-30'`, and `bigint` and `numeric` also take a number. Give it to `spreadInsert()` and `spreadUpdate()`, and TypeScript finds a wrong column name or a missing column:
 

@@ -1,9 +1,13 @@
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { styleText } from 'node:util';
 
-import chalk from 'chalk';
-import { type Command, InvalidArgumentError } from 'commander';
+// Must be `import type`: inline type specifiers leave
+// `import {} from 'commander'` in the output. Only `asCli()` uses commander,
+// and its caller has it.
+// oxlint-disable-next-line import/consistent-type-specifier-style
+import type { Command } from 'commander';
 
 import {
   createPostgres,
@@ -257,7 +261,7 @@ export class Migrator {
       );
 
       if (!pendingMigrations.length) {
-        this.log(chalk.green('No pending migrations'));
+        this.log(styleText('green', 'No pending migrations'));
         return currentVersion;
       }
 
@@ -269,7 +273,7 @@ export class Migrator {
         await this.runMigration(migrator, direction, migration.version);
       }
 
-      this.log(chalk.green('Done!'));
+      this.log(styleText('green', 'Done!'));
       return await this.getCurrentVersion();
     } else {
       const previousMigrations = this.getPreviousMigrations(
@@ -281,7 +285,8 @@ export class Migrator {
       const updatedVersion = previousMigration ? previousMigration.version : 0;
       if (currentVersion === 0) {
         this.log(
-          chalk.green(
+          styleText(
+            'green',
             'No migrations have been run, so nothing to rollback to.',
           ),
         );
@@ -364,7 +369,7 @@ export class Migrator {
       }
 
       const queryWithLog: MigrationQuery = (statement, values) => {
-        this.log(chalk.yellow(formatSql(statement)));
+        this.log(styleText('yellow', formatSql(statement)));
         return this.postgres.query(statement, values);
       };
 
@@ -460,10 +465,20 @@ export interface PostgresCLI {
   ): (...args: any[]) => Promise<void>;
 }
 
+/**
+ * Like commander's `InvalidArgumentError`: commander shows an error with this
+ * `code` as a bad option value. commander is not imported, see above.
+ */
+const invalidArgument = (message: string) =>
+  Object.assign(new Error(message), {
+    code: 'commander.invalidArgument',
+    exitCode: 1,
+  });
+
 function parseLockTimeout(value: string) {
   const lockTimeout = Number(value);
   if (value.trim() === '' || !Number.isFinite(lockTimeout) || lockTimeout < 0) {
-    throw new InvalidArgumentError('Give a number of milliseconds, 0 or more.');
+    throw invalidArgument('Give a number of milliseconds, 0 or more.');
   }
   return lockTimeout;
 }

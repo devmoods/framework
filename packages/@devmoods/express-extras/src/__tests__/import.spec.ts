@@ -38,3 +38,21 @@ test('a logger reads LOG_LEVEL when it logs', async () => {
   expect(() => logger.info('hello')).toThrow('access before init');
   expect(() => factoryLogger.info('hello')).toThrow('access before init');
 });
+
+// Optional peer dependencies: an app that does not use them does not need
+// them installed.
+test.each(['faktory-worker', 'arktype'])(
+  'imports ../index.js without loading %s',
+  async (name) => {
+    vi.resetModules();
+    vi.doMock(name, () => {
+      throw new Error(`${name} was loaded`);
+    });
+    try {
+      await expect(import('../index.js')).resolves.toBeDefined();
+    } finally {
+      vi.doUnmock(name);
+      vi.resetModules();
+    }
+  },
+);

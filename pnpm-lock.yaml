@@ -279,6 +279,9 @@ importers:
       babel-plugin-react-compiler:
         specifier: ^1.0.0
         version: 1.0.0
+      pg-structure:
+        specifier: ^7.15.3
+        version: 7.15.3
       tsx:
         specifier: ^4.23.16
         version: 4.23.16
@@ -395,6 +398,9 @@ importers:
       fake-indexeddb:
         specifier: ^6.2.9
         version: 6.2.9
+      pg-structure:
+        specifier: ^7.15.3
+        version: 7.15.3
       tsx:
         specifier: ^4.23.16
         version: 4.23.16
@@ -466,6 +472,9 @@ importers:
       nodemailer:
         specifier: ^10.6.7
         version: 10.6.7
+      pg-structure:
+        specifier: ^7.15.3
+        version: 7.15.3
       redis:
         specifier: ^6.4.0
         version: 6.4.0(@opentelemetry/api@1.10.0)
@@ -553,18 +562,9 @@ importers:
       '@types/pg':
         specifier: ^8.23.1
         version: 8.23.1
-      chalk:
-        specifier: ^6.0.1
-        version: 6.0.1
-      commander:
-        specifier: ^15.1.0
-        version: 15.1.0
       pg:
         specifier: ^8.23.1
         version: 8.23.1
-      pg-structure:
-        specifier: ^7.15.3
-        version: 7.15.3
       sql-formatter:
         specifier: ^15.10.1
         version: 15.10.1
@@ -572,6 +572,12 @@ importers:
       '@devmoods/config':
         specifier: workspace:^
         version: link:../config
+      commander:
+        specifier: ^15.1.0
+        version: 15.1.0
+      pg-structure:
+        specifier: ^7.15.3
+        version: 7.15.3
       vitest-fail-on-console:
         specifier: ^0.10.1
         version: 0.10.1(@vitest/utils@5.1.2)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.108.2)(tsx@4.23.16))(vitest@5.1.2)
