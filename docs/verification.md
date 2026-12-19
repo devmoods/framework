@@ -11,8 +11,8 @@ checked in more ways:
    checked against their models.
 3. Property tests: [fast-check](https://fast-check.dev) runs the real code
    with random inputs, and compares it with a simple version that is easy to
-   trust. One of them, the simulation, runs sync clients on a bad network in
-   an order the test picks.
+   trust. Two of them, the simulations, run sync clients on a bad network and
+   auth calls at once, in an order the test picks.
 4. Type tests: `expectTypeOf` and `@ts-expect-error` check what the public
    types allow and refuse.
 5. Lint rules: our own rules in `@devmoods/oxc` report code that breaks a rule
@@ -92,6 +92,27 @@ and have lost no insert or delete the server took. Needs Postgres.
 
 The server handles one request at a time, so a seed gives the same run each
 time. The helpers are in `simulation.ts` next to it.
+
+`packages/@devmoods/express-extras/src/auth/__tests__/auth.property.spec.ts`
+does the same for the races in auth, with a `MemoryTokenStorage` where each
+read and write is a task for the scheduler, and so is the start of each call.
+No Redis is needed.
+
+- Sessions: two users start sessions, call `/auth/me`, refresh and log out
+  with their tokens, and with forged ones, while `endSessions()` runs. A token
+  works unless its session was there before an `endSessions()` that ended
+  before the call started, or it was logged out. And it is only refused when
+  one of those might have ended it. A forged token never works.
+- OTP and temporary tokens: many `verifyOtp()` or `verifyTemporaryToken()`
+  at once, with right and wrong codes, users and purposes, and tampered
+  tokens. The answers and what is stored after must be the same as for some
+  order of the same calls one at a time. So a code is used at most once, and
+  every wrong try is counted. The compare-and-swap loop of `verifyOtp()` must
+  also end: it reads the challenge at most once per call for each call.
+
+jose signs with WebCrypto, which answers from a thread. The test runs those
+calls one at a time, so they answer in the same order and a seed gives the
+same run.
 
 ### Type tests
 
@@ -212,4 +233,7 @@ see [What the trace check leaves out](../specs/jobs/README.md#what-the-trace-che
 The stream backpressure in `streams.ts`,
 `createSharedLiveBus()` in `@devmoods/fate`, `withResources()`, the sync
 protocol of `@devmoods/sync-engine`, and auth have no model. The sync protocol
-has the simulation above; the others only have normal tests.
+and the races in auth have the simulations above; the others only have normal
+tests. The auth simulation leaves out `RedisTokenStorage` (the normal tests
+run the same races on it), tokens that expire, and the refresh of a token
+near its end in the middleware.
