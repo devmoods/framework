@@ -299,14 +299,16 @@ export async function checkTraces<E extends TraceEvent>(
     }
   });
   const ok = failed.size === 0;
+  /** How many traces the runs that failed, or passed, stand for. */
+  const tracesIn = (didFail: boolean) =>
+    unique
+      .filter((_, index) => failed.has(`trace${index}Test`) === didFail)
+      .reduce((sum, run) => sum + run.count, 0);
 
   if (expectFailure) {
     if (failed.size < unique.length) {
-      const passed = unique.filter(
-        (_, index) => !failed.has(`trace${index}Test`),
-      );
       console.error(
-        `${passed.reduce((sum, run) => sum + run.count, 0)} of the ${model.noun} follow the model, but none should.`,
+        `${tracesIn(false)} of the ${model.noun} follow the model, but none should.`,
       );
       process.exit(1);
     }
@@ -321,10 +323,7 @@ export async function checkTraces<E extends TraceEvent>(
     process.exit(0);
   }
 
-  const failedCount = unique
-    .filter((_, index) => failed.has(`trace${index}Test`))
-    .reduce((sum, run) => sum + run.count, 0);
-  console.error(`\n${failedCount} ${model.noun} do not follow the model.`);
+  console.error(`\n${tracesIn(true)} ${model.noun} do not follow the model.`);
   let reported = 0;
   // In the order of the runs, not of the modules
   const failedInOrder = [...failed].sort(
@@ -332,7 +331,7 @@ export async function checkTraces<E extends TraceEvent>(
   );
   for (const [run, { line: lineNumber, error, module }] of failedInOrder) {
     if (reported++ === MAX_REPORTS) {
-      console.error(`\nAnd ${failed.size - MAX_REPORTS} more.`);
+      console.error(`\nAnd ${failed.size - MAX_REPORTS} more runs.`);
       break;
     }
     const index = Number(/\d+/.exec(run)![0]);
