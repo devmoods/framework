@@ -35,7 +35,8 @@ export interface ClientLog {
 
 /**
  * Runs the queries of a pg pool in the order a fast-check scheduler picks.
- * Each query is a task for the scheduler. Only one query runs at a time:
+ * Each query, and each `connect()`, is a task for the scheduler. Only one
+ * runs at a time:
  * `run()` waits for its answer before it lets the next task go. So Postgres
  * sees the queries in the order the scheduler picks, and a seed gives the
  * same run each time.
@@ -134,9 +135,15 @@ export function schedulePool(pool: pg.Pool) {
     return client;
   }
 
+  // A connect is a task too: two new connections can be done in either
+  // order, and the first one would send its query first.
   const connect = pool.connect.bind(pool) as () => Promise<pg.PoolClient>;
-  pool.connect = (async () =>
-    checkout(await track(connect()))) as unknown as typeof pool.connect;
+  pool.connect = (async () => {
+    if (!direct) {
+      await scheduler!.schedule(Promise.resolve(), 'connect');
+    }
+    return checkout(await track(connect()));
+  }) as unknown as typeof pool.connect;
 
   return {
     clients,
