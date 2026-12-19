@@ -1,7 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 
 import { config } from '@devmoods/config';
-import { type } from 'arktype';
 
 import { prefersHtml } from './contentNegotiation.js';
 import {
@@ -13,6 +12,7 @@ import { type AnyUser, type AuthProvider } from './types.js';
 
 import { BadRequest, Unauthorized } from '../errors.js';
 import { getLogger } from '../logger.js';
+import { jsonSchema } from '../validate.js';
 
 const logger = getLogger('auth');
 
@@ -152,11 +152,19 @@ export function GoogleAuthProvider<UserModel extends AnyUser>({
       router.get(
         '/google/callback',
         {
-          query: type({
-            code: 'string?',
-            error: 'string?',
-            scope: 'string?',
-            state: 'string?',
+          query: jsonSchema<{
+            code?: string;
+            error?: string;
+            scope?: string;
+            state?: string;
+          }>({
+            type: 'object',
+            properties: {
+              code: { type: 'string' },
+              error: { type: 'string' },
+              scope: { type: 'string' },
+              state: { type: 'string' },
+            },
           }),
         },
         async (req, res) => {

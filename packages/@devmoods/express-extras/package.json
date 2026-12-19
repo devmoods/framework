@@ -112,7 +112,6 @@
     "@hey-api/openapi-ts": "^0.99.0",
     "@rolldown/plugin-babel": "^0.3.0",
     "@vitejs/plugin-react": ">=6.0.1",
-    "arktype": ">=2.0.0",
     "babel-plugin-react-compiler": ">=1.0.0",
     "faktory-worker": ">=4.5.1",
     "sonda": "^0.14.0",
@@ -129,6 +128,9 @@
       "optional": true
     },
     "babel-plugin-react-compiler": {
+      "optional": true
+    },
+    "faktory-worker": {
       "optional": true
     },
     "sonda": {

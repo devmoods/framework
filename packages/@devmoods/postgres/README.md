@@ -132,6 +132,10 @@ Migrations run in the order of their versions, and each one stores its version i
 
 **Migration:** a second `migrate up` or `migrate down` that ran at the same time used to throw at once. It now waits for the lock. Pass `--lock-timeout 0` for the old behavior. A migration below the current version that never ran used to be skipped forever. It now throws. If you ran it some other way, store its version, and then the current version again, so that one stays the newest row: `INSERT INTO migrations (version, run_at) VALUES (10, now()), (11, now())`, for version `10` at current version `11`.
 
+`asCli(command, cli)` adds the `migrate` commands to a `Command` from your own `commander`.
+
+**Migration:** this package no longer installs `commander` and `chalk`. Code that imported them through it must add them itself. The types of `asCli()` still name `commander`, so without it, TypeScript needs `skipLibCheck`.
+
 **Migration:** the markers used to match anywhere in the file, also inside a comment or a statement. A marker that shares its line with other text is no longer read. Duplicate versions, version `0` or versions above `2147483647`, multiple `ROLLBACK` markers, and rolling back when the current version's file is missing now throw instead of silently skipping or misreporting.
 
 ## Database types

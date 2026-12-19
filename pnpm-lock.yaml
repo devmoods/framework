@@ -553,12 +553,6 @@ importers:
       '@types/pg':
         specifier: ^8.23.1
         version: 8.23.1
-      chalk:
-        specifier: ^6.0.1
-        version: 6.0.1
-      commander:
-        specifier: ^15.1.0
-        version: 15.1.0
       pg:
         specifier: ^8.23.1
         version: 8.23.1
@@ -572,6 +566,9 @@ importers:
       '@devmoods/config':
         specifier: workspace:^
         version: link:../config
+      commander:
+        specifier: ^15.1.0
+        version: 15.1.0
       vitest-fail-on-console:
         specifier: ^0.10.1
         version: 0.10.1(@vitest/utils@5.1.2)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.108.2)(tsx@4.23.16))(vitest@5.1.2)
