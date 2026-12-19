@@ -115,8 +115,9 @@ a new client version. Random runs go further.
 TLC checks about 1.9 million states from `initSync` (4 minutes on 8
 cores), 280 000 from `initFaults`, 300 000 from `initTabs`, 1 million from
 `initResets`, and 430 000 for `liveness`. All of `check.sh` takes about 10
-minutes. `initResets` with 2 resets, like a restore and a new client version,
-has 8 million states (13 minutes), and nothing was found there either.
+minutes, and 21 on a GitHub runner. `initResets` with 2 resets, like a
+restore and a new client version, has 8 million states (13 minutes), and
+nothing was found there either.
 
 ## Properties
 

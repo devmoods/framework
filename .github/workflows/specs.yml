@@ -9,8 +9,9 @@ on: workflow_dispatch
 jobs:
   specs:
     runs-on: ubuntu-latest
-    # The jobs model takes 6.5 minutes on 6 cores, more on a runner
-    timeout-minutes: 30
+    # The jobs model takes 6.5 minutes on 6 cores, more on a runner. The
+    # sync-engine model takes 21 minutes on a runner.
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
