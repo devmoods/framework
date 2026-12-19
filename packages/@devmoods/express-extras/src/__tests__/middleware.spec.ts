@@ -134,11 +134,14 @@ test('before() serves the ANALYTICS_SCRIPT path, read for each request', async (
     loadConfig(config);
   }
   const app = createExpressServer(createRouter());
-  app.use('/off', off);
   app.use(fromConfig);
   app.use(after());
+  const offApp = createExpressServer(createRouter());
+  offApp.use(off);
+  offApp.use(after());
 
   const client = await createTestClient(app);
+  const offClient = await createTestClient(offApp);
   await expect(client.get('/analytics.js')).resolves.toMatchResponse(404);
 
   const reset = overrideConfig({ ANALYTICS_SCRIPT: '/analytics.js' });
@@ -149,7 +152,7 @@ test('before() serves the ANALYTICS_SCRIPT path, read for each request', async (
     expect(info).not.toHaveBeenCalled();
 
     // `false` turns it off, also with ANALYTICS_SCRIPT set
-    await expect(client.get('/off/analytics.js')).resolves.toMatchResponse(404);
+    await expect(offClient.get('/analytics.js')).resolves.toMatchResponse(404);
   } finally {
     reset();
   }
