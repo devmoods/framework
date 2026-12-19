@@ -1,6 +1,6 @@
 name: Specs
 # The Quint models in specs/: postgres.transaction(), the job backends, and
-# the Pub/Sub sessions and app resources.
+# the Pub/Sub sessions, app resources, stream backpressure and fate live bus.
 # They take some minutes, so they do not run on each push. Run them by hand on
 # main from time to time, and on a branch that changes a model or the code
 # it models.
