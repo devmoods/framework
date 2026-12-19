@@ -68,9 +68,20 @@ function addEntryToBlockList(blockList: BlockList, entry: string) {
   const slashIndex = entry.indexOf('/');
   if (slashIndex !== -1) {
     const addr = entry.slice(0, slashIndex).trim();
-    const prefix = Number.parseInt(entry.slice(slashIndex + 1).trim(), 10);
+    const prefixText = entry.slice(slashIndex + 1).trim();
     const normalized = normalizeIp(addr);
-    if (!normalized || Number.isNaN(prefix)) {
+    let prefix = /^\d{1,3}$/.test(prefixText) ? Number(prefixText) : NaN;
+    // ::ffff:10.0.0.0/104 is 10.0.0.0/8. A prefix of 32 or less was read
+    // as an IPv4 prefix before, so it still is.
+    if (
+      normalized?.family === 'ipv4' &&
+      normalized.ip !== addr &&
+      prefix >= 96
+    ) {
+      prefix -= 96;
+    }
+    const max = normalized?.family === 'ipv4' ? 32 : 128;
+    if (!normalized || !(prefix <= max)) {
       throw new TypeError(`Invalid trustProxy subnet: ${entry}`);
     }
     blockList.addSubnet(normalized.ip, prefix, normalized.family);

@@ -9,13 +9,17 @@ checked in more ways:
 2. Traces: the steps of `postgres.transaction()`, the job backends, the
    Pub/Sub sessions and the start and shutdown of the app in the tests are
    checked against their models.
-3. Property tests: [fast-check](https://fast-check.dev) runs the real code
+3. SMT proofs: [Z3](https://github.com/Z3Prover/z3) proofs, in
+   `specs/smt`, of how the CSRF check and `trustProxy` decide, and of the
+   Redis Lua scripts of the rate limiter and the token storage. They hold for
+   all inputs, not only for small bounds.
+4. Property tests: [fast-check](https://fast-check.dev) runs the real code
    with random inputs, and compares it with a simple version that is easy to
    trust. One of them, the simulation, runs sync clients on a bad network in
    an order the test picks.
-4. Type tests: `expectTypeOf` and `@ts-expect-error` check what the public
+5. Type tests: `expectTypeOf` and `@ts-expect-error` check what the public
    types allow and refuse.
-5. Lint rules: our own rules in `@devmoods/oxc` report code that breaks a rule
+6. Lint rules: our own rules in `@devmoods/oxc` report code that breaks a rule
    of the framework.
 
 A model checks a model, not the code. So when you change code that has a
@@ -68,6 +72,22 @@ CI runs it on each push too. See
 [Traces of the code](../specs/jobs/README.md#traces-of-the-code).
 
 All use `specs/lib/traces.ts`, which writes the runs and runs `quint test`.
+
+### SMT proofs
+
+[specs/smt](../specs/smt) has Z3 models of `checkRequest()` in `csrf.ts`
+(both strategies, with `req.protocol` and `req.host`), of `resolveClientIp()`,
+`resolveProtocol()`, `resolveHost()` and the subnet checks in
+`http/trustProxy.ts`, and of `consumeScript` in `rate-limit.ts` and
+`COMPARE_AND_SWAP_SCRIPT` in `auth/tokenStorage.ts`. Some properties, in
+short: the HMAC input of a CSRF token is injective; `fetch-metadata` refuses
+cross-site requests unless `Origin` is trusted; from a peer that is not
+trusted, `X-Forwarded-*` change nothing; `req.ip` is the rightmost address
+that is not trusted; at most `max` requests get through in a window.
+
+A conformance check runs the real code from `dist/`, and the Lua scripts in
+Redis, with the same inputs as the models, and they must agree. See the
+README for what it proves, what it found, and what it leaves out.
 
 ### Property tests
 
@@ -134,12 +154,19 @@ specs/jobs/check.sh typecheck test simulate
 pnpm run specs
 ```
 
-`pnpm run specs:traces` builds the packages and runs the trace checks, like
-CI. It needs Postgres and Redis.
+`pnpm run specs:traces` builds the packages and runs the trace checks and the
+SMT conformance check, like CI. It needs Postgres and Redis.
 
 It uses Quint from npm, with `npx`. `verify` and `liveness` run TLC, which
 needs Java 17 or newer. For a PR that changes a model, or the code it models,
 run the Specs workflow by hand (`workflow_dispatch`) on the branch too.
+
+The SMT proofs take some seconds, and CI runs them on each push:
+
+```sh
+specs/smt/check.sh
+specs/smt/check.sh conformance
+```
 
 ## When a check fails
 
@@ -196,6 +223,9 @@ When you change code that has a model:
    `channels.ts` or `listen.ts`, when a step changes.
 4. When the model found a bug, fix it in the code with a test, and add it to
    "What it found" in the README of the model.
+
+For the SMT models in `specs/smt`, change the model function the same way,
+and run `specs/smt/check.sh prove conformance`.
 
 A new model goes in its own folder in `specs/`, with a `check.sh` and a README
 like the others. Add the folder to the `matrix` in
