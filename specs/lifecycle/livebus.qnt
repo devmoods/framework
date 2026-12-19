@@ -65,14 +65,13 @@ module livebus {
   type Connect = { pc: str, sub: int, created: bool, lost: bool, gen: int, start: int }
 
   /** One `start()` call that did not return at once. `epoch`: see `State`. */
-  type Start = { pc: str, connect: int, epoch: int }
+  type Start = { pc: str, epoch: int }
 
   /**
    * One `flush()` call. `seen`: the events sent when the loop last read
-   * `last`. `before`: the events sent when it was called. `stop`: it is the
-   * one of `stop()`.
+   * `last`. `before`: the events sent when it was called.
    */
-  type Flush = { pc: str, seen: int, before: int, stop: bool }
+  type Flush = { pc: str, seen: int, before: int }
 
   type State = {
     bounds: Bounds,
@@ -100,8 +99,6 @@ module livebus {
     sent: int,
     settled: int,
     faults: int,
-    /** `onError` threw. */
-    threw: bool,
   }
 
   var s: State
@@ -122,7 +119,6 @@ module livebus {
     sent: 0,
     settled: 0,
     faults: 0,
-    threw: false,
   }
 
   action init = s' = initialState(SIMULATION)
@@ -229,9 +225,9 @@ module livebus {
   }
 
   /** `flush()` is called: it reads `last`, and waits for it. */
-  pure def callFlush(s: State, stop: bool): State = {
+  pure def callFlush(s: State): State = {
     val f = s.flushes.keys().size()
-    { ...s, flushes: s.flushes.put(f, { pc: "waiting", seen: s.sent, before: s.sent, stop: stop }) }
+    { ...s, flushes: s.flushes.put(f, { pc: "waiting", seen: s.sent, before: s.sent }) }
   }
 
   // ---------------------------------------------------------------------
@@ -252,7 +248,7 @@ module livebus {
       stopped: false,
       app: "start",
       appCalls: s.appCalls + 1,
-      starts: s.starts.put(st, { pc: "waiting", connect: s.connects.keys().size(), epoch: s.epoch }),
+      starts: s.starts.put(st, { pc: "waiting", epoch: s.epoch }),
     }
     s' = callConnect(s1, st),
   }
@@ -270,13 +266,13 @@ module livebus {
   action stop: bool = all {
     s.appCalls < s.bounds.maxAppCalls,
     s.flushes.keys().size() < s.bounds.maxFlushes,
-    s' = callFlush({ ...shutDown(s), app: "stop" }, true),
+    s' = callFlush({ ...shutDown(s), app: "stop" }),
   }
 
   /** `flush()`. */
   action flush: bool = all {
     s.flushes.keys().size() < s.bounds.maxFlushes,
-    s' = callFlush(s, false),
+    s' = callFlush(s),
   }
 
   /**
@@ -427,9 +423,6 @@ module livebus {
   pure def currentConnects(s: State): Set[int] =
     s.connects.keys().filter(c => inFlight(s.connects.get(c)) and isCurrent(s, s.connects.get(c)))
 
-  /** `onError` never throws. */
-  val onErrorDoesNotThrow = not(s.threw)
-
   /**
    * Every subscriber that is open, or being made, is `subscriber`, or a
    * `connect()` in flight has it, and closes it or keeps it.
@@ -480,7 +473,6 @@ module livebus {
   val flushWaits = s.flushes.keys().forall(f => s.flushes.get(f).pc == "done" implies s.settled >= s.flushes.get(f).before)
 
   val allInvariants = and {
-    onErrorDoesNotThrow,
     noLeakedSubscribers,
     oneSubscription,
     subscriberListens,

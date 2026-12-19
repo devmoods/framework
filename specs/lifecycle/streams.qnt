@@ -253,10 +253,10 @@ module streams {
   // Properties
   // ---------------------------------------------------------------------
 
+  pure def max(a: int, b: int): int = if (a > b) a else b
+
   /** The queue has at most `maxQueue` chunks, and none when it is 0 or less. */
   val queueBounded = s.client.queue.length() <= max(s.client.maxQueue, 0)
-
-  pure def max(a: int, b: int): int = if (a > b) a else b
 
   /** `write()` is never called on a stream that is ended or destroyed. */
   val noWriteWhenDone = not(s.stream.writeWhenDone)

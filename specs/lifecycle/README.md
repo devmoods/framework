@@ -418,7 +418,6 @@ TLC checks about 1 600 000 states, in about 45 seconds.
 
 `allInvariants` has all of them:
 
-- `onErrorDoesNotThrow`: `onError` does not throw.
 - `noLeakedSubscribers`: every subscriber that is open, or being made, is
   `subscriber`, or a `connect()` in flight has it and closes or keeps it.
 - `oneSubscription`: at most one subscription: `subscriber`, or one being
@@ -456,12 +455,12 @@ Three bugs, fixed with tests in
   stopped, after the second had started it. The second resolved, but the
   bus had no subscription, and did not try again. (`startedRuns`)
 
-Writing the model found one more: `onError` read `created` before
-`createSubscriber()` returned it, and threw a `ReferenceError` when the
-backend called it while it waited. The error came out of `close()` of the
+Writing the model found one more, which no property checks: `onError` read
+`created` before `createSubscriber()` returned it, and threw a
+`ReferenceError` when the backend called it while it waited. The error came out of `close()` of the
 session, which then stopped before it had closed the other subscribers. With
 Postgres, `backend.close()` at that time threw. With Redis, a failed connect
-rejected with the `ReferenceError`. (`onErrorDoesNotThrow`)
+rejected with the `ReferenceError`.
 
 ## Run it
 
