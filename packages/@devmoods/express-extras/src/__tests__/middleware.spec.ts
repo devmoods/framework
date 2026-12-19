@@ -2,9 +2,11 @@ import { once } from 'node:events';
 import * as http from 'node:http';
 import { type AddressInfo } from 'node:net';
 
+import { loadConfig, overrideConfig, resetConfig } from '@devmoods/config';
 import { metrics } from '@devmoods/observability';
 import { CommitHookError } from '@devmoods/postgres';
 
+import { config } from '../config.js';
 import { useAnonymousSession, useRequestId } from '../context.js';
 import { errorHandler } from '../errors.js';
 import { type RequestHandler } from '../http/types.js';
@@ -116,6 +118,41 @@ test('before({ analyticsScript }) serves an empty script, and does not log it', 
     'http response',
     expect.objectContaining({ path: '/analytics.js/x' }),
   );
+});
+
+test('before() serves the ANALYTICS_SCRIPT path, read for each request', async () => {
+  const logger = getLogger('http');
+  const info = vi.spyOn(logger, 'info');
+
+  // Made before the config is loaded, like at import in an app
+  resetConfig();
+  let off, fromConfig;
+  try {
+    off = before({ analyticsScript: false });
+    fromConfig = before();
+  } finally {
+    loadConfig(config);
+  }
+  const app = createExpressServer(createRouter());
+  app.use('/off', off);
+  app.use(fromConfig);
+  app.use(after());
+
+  const client = await createTestClient(app);
+  await expect(client.get('/analytics.js')).resolves.toMatchResponse(404);
+
+  const reset = overrideConfig({ ANALYTICS_SCRIPT: '/analytics.js' });
+  try {
+    info.mockClear();
+    const response = await client.get('/analytics.js');
+    await expect(response).toMatchResponse(200, '// no-op analytics proxy');
+    expect(info).not.toHaveBeenCalled();
+
+    // `false` turns it off, also with ANALYTICS_SCRIPT set
+    await expect(client.get('/off/analytics.js')).resolves.toMatchResponse(404);
+  } finally {
+    reset();
+  }
 });
 
 test.each<BeforeMiddlewareOptions['csrf']>([true, false, {}])(

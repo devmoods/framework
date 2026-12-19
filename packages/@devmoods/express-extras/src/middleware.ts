@@ -158,11 +158,12 @@ export interface BeforeMiddlewareOptions {
    * Serve an empty script at this path, like `'/analytics.js'`. For an
    * analytics script that a proxy in front of the app sends to the analytics
    * service in production: in development, the page then gets no 404.
-   * Requests to it are not logged.
+   * Requests to it are not logged. `false` or `''` turns it off.
    *
-   * Off by default.
+   * Defaults to `ANALYTICS_SCRIPT`, read for each request. Off when that is
+   * not set.
    */
-  analyticsScript?: string;
+  analyticsScript?: string | false;
 
   /**
    * Auth middleware needs to be available early before request logging happens.
@@ -209,10 +210,13 @@ export function before({
   auth,
 }: BeforeMiddlewareOptions = {}): BeforeMiddleware {
   const redacted = new Set(redactQuery.map((name) => name.toLowerCase()));
+  // Not read here: apps call before() when their modules load, which can be
+  // before loadConfig()
+  const getAnalyticsScript = () => analyticsScript ?? config.ANALYTICS_SCRIPT;
   const middleware: BeforeMiddleware = compose(
     [
       withRequestContext(),
-      logResponse(redacted, analyticsScript),
+      logResponse(redacted, getAnalyticsScript),
       (cookies || anonymousCookie || useCsrf) && cookieParser(),
       anonymousCookie && setAnonymousCookie(),
       useCsrf && configureCsrf(useCsrf === true ? {} : useCsrf),
@@ -253,7 +257,7 @@ export function before({
       useJson && jsonParser(),
       useUrlencoded && urlencodedParser({ extended: true }),
       (useJson || useUrlencoded) && defaultBody(),
-      analyticsScript && serveEmptyScript(analyticsScript),
+      serveEmptyScript(getAnalyticsScript),
     ].filter(Boolean) as Middleware<any, any>[],
   );
 
@@ -284,7 +288,7 @@ const LOG_REQUEST_FILTERED_PATHS = [
   '/@id',
 ];
 
-function isLogFilteredPath(path: string, analyticsScript?: string) {
+function isLogFilteredPath(path: string, analyticsScript: string | false) {
   return (
     path === analyticsScript ||
     LOG_REQUEST_FILTERED_PATHS.some((p) => path.startsWith(p))
@@ -355,11 +359,11 @@ function getRouteLabel(req: Request): string {
  */
 function logResponse(
   redacted: ReadonlySet<string>,
-  analyticsScript: string | undefined,
+  getAnalyticsScript: () => string | false,
 ): RequestHandler {
   return function logResponseMiddleware(req, res, next) {
     const path = getFullPath(req);
-    if (isLogFilteredPath(path, analyticsScript)) {
+    if (isLogFilteredPath(path, getAnalyticsScript())) {
       return next();
     }
     const timer = startTimer();
@@ -480,11 +484,12 @@ export function setAnonymousCookie(): RequestHandler {
 }
 
 /**
- * Send an empty script for `path`, see `analyticsScript` in `before()`.
+ * Send an empty script for the path, see `analyticsScript` in `before()`.
  */
-function serveEmptyScript(path: string): RequestHandler {
+function serveEmptyScript(getPath: () => string | false): RequestHandler {
   return function serveEmptyScriptMiddleware(req, res, next) {
-    if (getFullPath(req) === path) {
+    const path = getPath();
+    if (path && getFullPath(req) === path) {
       res.setHeader('Content-type', 'text/javascript');
       res.status(200).end('// no-op analytics proxy');
       return;

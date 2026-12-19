@@ -29,6 +29,7 @@ const app = define({
   GRACE_PERIOD_MS: t.number(20_000),
   SLACK_WEBHOOK_URL: t.string(),
   VITE_USE_DEV_SERVER: t.boolean(false),
+  ANALYTICS_SCRIPT: t.string(),
 
   /**
    * Email configuration

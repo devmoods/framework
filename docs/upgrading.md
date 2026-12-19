@@ -29,8 +29,9 @@ Some defaults were only for our own apps. Add the ones you need:
 
 - `before()` no longer serves an empty script at `/analytics.js`, and the
   dev server of `defineViteConfig()` sends only `/api` to the app. To serve
-  it, pass `before({ analyticsScript: '/analytics.js' })`. In a client-only
-  app, also pass `defineViteConfig({ proxy: ['/api', '/analytics.js'] })`.
+  it, set `ANALYTICS_SCRIPT=/analytics.js` in your `.env`, or pass
+  `before({ analyticsScript: '/analytics.js' })`. In a client-only app, also
+  pass `defineViteConfig({ proxy: ['/api', '/analytics.js'] })`.
 - `jsonSchema()` throws on `$enumNames`, `$bitiforms` and `$forms`, like on
   other keywords Ajv does not know. Pass them:
   `jsonSchema(schema, { keywords: ['$enumNames'] })`. `validateBody()` and
