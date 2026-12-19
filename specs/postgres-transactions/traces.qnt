@@ -112,8 +112,10 @@ module traces {
   action stepClientError = clientError
 
   /**
-   * The top-level `postgres.transaction()` is done. A nested transaction
-   * that it did not await can still run, and have steps after this one.
+   * The top-level `postgres.transaction()` is done: after its last query,
+   * or when its callback ended on a broken connection, which ends it at
+   * once. A nested transaction that it did not await can still run, and
+   * have steps after this one.
    */
-  action stepEnd = all { frame(s, 0).pc == "done", s' = s }
+  action stepEnd = if (frame(s, 0).pc == "done") s' = s else topFinishes
 }

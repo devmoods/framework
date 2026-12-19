@@ -147,6 +147,9 @@ await checkTraces<TransactionEvent>(
     },
     init: () => ({ text: 'stepBegin', events: 1 }),
     state: (event) => quintState(event.state),
+    // The code publishes it after release(): the top-level transaction is
+    // done then.
+    stateAfter: (event) => event.step === 'end',
     step: quintStep,
   },
   traceDir,

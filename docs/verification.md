@@ -11,8 +11,8 @@ checked in more ways:
    checked against their models.
 3. Property tests: [fast-check](https://fast-check.dev) runs the real code
    with random inputs, and compares it with a simple version that is easy to
-   trust. One of them, the simulation, runs sync clients on a bad network in
-   an order the test picks.
+   trust. The simulations run sync clients, transactions and job workers on
+   a bad network, in an order the test picks.
 4. Type tests: `expectTypeOf` and `@ts-expect-error` check what the public
    types allow and refuse.
 5. Lint rules: our own rules in `@devmoods/oxc` report code that breaks a rule
@@ -83,19 +83,23 @@ processes at the same time.
 
 ### Simulation
 
-`packages/@devmoods/sync-engine/src/__tests__/simulation.spec.ts` runs four
-sync clients against a real server: two devices, and a third device with the
-app open in two tabs. They edit one space and sync, in an order that
-`fc.scheduler()` picks. Each request is a task for the scheduler, and so is
-each answer, each storage event between the tabs, and (in half of the runs)
-each read and write of the store. The network refuses requests, answers 503
-or 413, loses the answer after the server did the work, or sends a request
-twice. Scheduled syncs and retries run with fake timers. After the network is
-quiet again, every client must be synced, have the same rows as the server,
-and have lost no insert or delete the server took. Needs Postgres.
+A simulation runs the real code, in an order that `fc.scheduler()` picks from
+one seed, while the network fails. Each request or query is a task for the
+scheduler, and so is each answer or notification. Only one runs at a time:
+the helpers wait for its answer before they let the next task go, so the
+server sees the tasks in the order the scheduler picks, and a seed gives the
+same run each time. They need Postgres.
 
-The server handles one request at a time, so a seed gives the same run each
-time. The helpers are in `simulation.ts` next to it.
+| Test                                                                              | What it runs, and what it checks                                                                                                                                                                                                                                                                                                                                                         |
+| --------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/@devmoods/sync-engine/src/__tests__/simulation.spec.ts`                 | Four sync clients against a real server: two devices, and a third with the app open in two tabs. The network refuses requests, answers 503 or 413, loses the answer after the server did the work, or sends a request twice. Every client ends synced, with the rows of the server, and no insert or delete the server took is lost.                                                     |
+| `packages/@devmoods/postgres/src/__tests__/transaction.simulation.spec.ts`        | A few `postgres.transaction()` at once, with nested ones, failing queries, queries that are not awaited and `onCommit()` hooks. Queries time out, or lose the answer after Postgres ran them. Postgres has the rows of exactly the transactions that say they committed, their hooks ran once, nothing is sent after a query failed on the way, and no session is left in a transaction. |
+| `packages/@devmoods/express-extras/src/__tests__/postgresJobs.simulation.spec.ts` | `PostgresJobBackend` with one to three workers that run jobs at the same time, on a fake clock that `now()` in Postgres reads too. Claims, ends of jobs and other queries time out or lose the answer, and wakeups are lost. Every job that was added runs to the end or fails after its retries, no job runs before it is due, and a job not added, as its key was taken, never runs.   |
+
+The helpers are in `simulation.ts` and `jobsSimulation.ts` next to the tests.
+With fake timers, the clock moves only in a step of the test. The trace checks
+check the runs of the transaction and job simulations against the models too
+(see [Traces](#traces)), with fewer runs.
 
 ### Type tests
 
@@ -157,7 +161,9 @@ Counterexample: [10]
 ```
 
 To run that input again, give the object to `fc.assert()`, next to
-`numRuns`. Do not commit it.
+`numRuns`. Do not commit it. In a simulation, the counterexample also lists
+the tasks in the order they ran (`schedulerFor()`), and the same seed and
+path give the same run.
 
 A random run of a model (`simulate`) prints the seed:
 
@@ -216,4 +222,5 @@ see [What the trace check leaves out](../specs/jobs/README.md#what-the-trace-che
 The stream backpressure in `streams.ts`,
 `createSharedLiveBus()` in `@devmoods/fate`, `withResources()`, the sync
 protocol of `@devmoods/sync-engine`, and auth have no model. The sync protocol
-has the simulation above; the others only have normal tests.
+has the simulation above; the others only have normal tests. `RedisJobBackend`
+has no simulation yet.

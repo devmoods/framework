@@ -60,6 +60,11 @@ export interface TraceModel<E extends TraceEvent> {
   init(trace: Trace<E>): { text: string; events: number };
   /** The state of the code before the event, as a Quint value. */
   state(event: E, trace: Trace<E>): string;
+  /**
+   * True when the event has the state of the code after its step, not
+   * before: the check then comes after the step.
+   */
+  stateAfter?(event: E): boolean;
   /** The step of the event, as a Quint action. */
   step(event: E, trace: Trace<E>): string;
 }
@@ -142,10 +147,11 @@ export async function checkTraces<E extends TraceEvent>(
   const outDir = mkdtempSync(join(specDir, '.traces', 'run-'));
 
   /**
-   * The run of a trace. Before each step, `stepCheck` checks that the model
-   * has the state of the code. One line per step, so the line that Quint
-   * points to is the step that failed. With `upTo`, it stops before that
-   * event, and prints the state of the model.
+   * The run of a trace. Before each step (after it, with `stateAfter`),
+   * `stepCheck` checks that the model has the state of the code. One line
+   * per step, so the line that Quint points to is the step that failed.
+   * With `upTo`, it stops before that event, and prints the state of the
+   * model.
    */
   const runLines = (index: number, trace: Trace<E>, upTo?: number): Line[] => {
     const init = model.init(trace);
@@ -160,14 +166,17 @@ export async function checkTraces<E extends TraceEvent>(
     const end = upTo ?? trace.events.length;
     for (let i = init.events; i < end; i++) {
       const event = trace.events[i];
-      lines.push({
+      const check = {
         text: `      .then(stepCheck(${model.state(event, trace)}))`,
         event: i,
-      });
-      lines.push({
+      };
+      const step = {
         text: `      .then(${model.step(event, trace)})`,
         event: i,
-      });
+      };
+      lines.push(
+        ...(model.stateAfter?.(event) ? [step, check] : [check, step]),
+      );
     }
     if (upTo !== undefined) {
       lines.push({ text: '      .expect(printModel)' });
@@ -351,6 +360,7 @@ export async function checkTraces<E extends TraceEvent>(
     }
     const event = trace.events[eventIndex];
     const isCheck = lines[lineNumber - 1].text.includes('stepCheck(');
+    const when = model.stateAfter?.(event) ? 'After' : 'Before';
     const {
       state,
       testFile: _f,
@@ -360,11 +370,13 @@ export async function checkTraces<E extends TraceEvent>(
     } = event as E & Record<string, unknown>;
     console.error(
       isCheck
-        ? `  Before step ${eventIndex}, the code and the model are in different states.`
+        ? `  ${when} step ${eventIndex}, the code and the model are in different states.`
         : `  The model can not take step ${eventIndex}.`,
     );
     console.error(`  Step: ${JSON.stringify(step)}`);
-    console.error(`  The code before it: ${JSON.stringify(state)}`);
+    console.error(
+      `  The code ${when.toLowerCase()} it: ${JSON.stringify(state)}`,
+    );
     console.error(`  The steps before it:`);
     const init = model.init(trace);
     console.error(`    ${init.text}`);

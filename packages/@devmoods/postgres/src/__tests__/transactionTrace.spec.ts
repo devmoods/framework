@@ -211,6 +211,28 @@ test('the savepoints are up to date when a query of a nested transaction is done
   expect(waited?.state.commitHooks).toEqual([0, 0, 0]);
 });
 
+test('the queue is up to date when a query is done', async () => {
+  await using handle = await createTestPostgres({ query_timeout: 50 });
+  const { postgres } = handle;
+
+  const events = await traceSteps(() =>
+    expect(
+      postgres.transaction(async () => {
+        await postgres.query('SELECT pg_sleep(0.2)').catch(() => {});
+        // Not awaited, and not sent: it is done before the callback returns
+        void postgres.query('SELECT 1').catch(() => {});
+      }),
+    ).rejects.toThrow(TransactionAbortedError),
+  );
+  expect(steps(events).slice(-3)).toEqual([
+    { step: 'queryDone', kind: 'USER', result: 'notSent' },
+    { step: 'callbackReturns', frame: 0 },
+    { step: 'end' },
+  ]);
+  const returns = events.find((event) => event.step === 'callbackReturns');
+  expect(returns?.state.queue).toBe(0);
+});
+
 test('the trace says when the savepoint methods are used by hand', async () => {
   await using handle = await createTestPostgres();
   const { postgres } = handle;

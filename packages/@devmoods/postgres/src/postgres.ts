@@ -446,12 +446,11 @@ export class Transaction extends Connection {
       this.trace({ step: 'userQuery', frame: this.currentFrame });
     }
 
+    // runQuery() takes it off when the query is done, in the same tick
     this.pendingQueries++;
-    const result = this.queue
-      .then(() => this.runQuery<T>(text, values, kind, onDone))
-      .finally(() => {
-        this.pendingQueries--;
-      });
+    const result = this.queue.then(() =>
+      this.runQuery<T>(text, values, kind, onDone),
+    );
     this.queue = result.catch(() => {});
     return await result;
   }
@@ -490,6 +489,7 @@ export class Transaction extends Connection {
   ): Promise<QueryResult<T>> {
     if (this.isBroken) {
       this.trace({ step: 'queryDone', kind, result: 'notSent' });
+      this.pendingQueries--;
       // The failed statement may still run on the server, so a query sent
       // now would wait behind it, and the transaction is rolled back anyway.
       throw new TransactionAbortedError(
@@ -509,6 +509,7 @@ export class Transaction extends Connection {
             ? 'rollback'
             : 'ok',
       });
+      this.pendingQueries--;
       onDone?.();
       return result;
     } catch (error) {
@@ -524,6 +525,7 @@ export class Transaction extends Connection {
         },
         { isBroken: false, abortError: hadAbortError },
       );
+      this.pendingQueries--;
       // Only a Postgres server error aborts the transaction; 25P02 is the
       // error for a query that was ignored after the abort.
       if (

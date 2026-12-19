@@ -43,7 +43,8 @@ module transactions {
    *
    * `pc` is where the code of the call is:
    * - top-level: begin, running, waitCommit, committing, waitRollback,
-   *   rollingBack, done
+   *   rollingBack, then after its last query endCommitted, endRolledBack or
+   *   endDestroy (see `topFinishes`), done
    * - nested: creating, running, relWait, releasing, rbWait, rollingBackTo,
    *   rbRelease, rbReleasing, done
    */
@@ -348,16 +349,17 @@ module transactions {
     val fr = frame(s, f)
     val ok = result == "ok"
     if (q.kind == "USER") s
+    // The top-level transaction ends in a step of its own: topFinishes
     else if (q.kind == "BEGIN")
       if (ok) setFrame(s, 0, { ...fr, pc: "running", started: true })
-      else finishTop(s, true, "err")
+      else setPc(s, 0, "endDestroy")
     else if (q.kind == "COMMIT")
-      if (ok) finishTop({ ...s, isCommitted: true }, false, "ok")
-      else if (result == "transport" or result == "notSent") finishTop(s, true, "err")
-      else finishTop({ ...s, isRolledBack: true }, false, "err")
+      if (ok) setPc(s, 0, "endCommitted")
+      else if (result == "transport" or result == "notSent") setPc(s, 0, "endDestroy")
+      else setPc(s, 0, "endRolledBack")
     else if (q.kind == "ROLLBACK")
-      if (ok) finishTop({ ...s, isRolledBack: true }, false, "err")
-      else finishTop(s, true, "err")
+      if (ok) setPc(s, 0, "endRolledBack")
+      else setPc(s, 0, "endDestroy")
     else if (q.kind == "SAVEPOINT")
       if (ok)
         setFrame(
@@ -592,6 +594,19 @@ module transactions {
     }
   }
 
+  /**
+   * The top-level transaction goes on after its last query: the `catch` and
+   * `finally` of `postgres.transaction()`, up to the commit hooks. That is
+   * some ticks after the result, so code of a nested transaction that it did
+   * not await can run first.
+   */
+  action topFinishes: bool = {
+    val pc = frame(s, 0).pc
+    if (pc == "endCommitted") s' = finishTop({ ...s, isCommitted: true }, false, "ok")
+    else if (pc == "endRolledBack") s' = finishTop({ ...s, isRolledBack: true }, false, "err")
+    else all { pc == "endDestroy", s' = finishTop(s, true, "err") }
+  }
+
   /** The client gets an 'error' event, like when the server goes away. */
   action clientError = all {
     not(s.released),
@@ -612,7 +627,7 @@ module transactions {
   /** A callback ends, or the code of a transaction goes on. */
   action frameSteps = {
     nondet f = s.frames.keys().oneOf()
-    any { callbackReturns(f), callbackThrows(f), frameContinues(f) }
+    any { callbackReturns(f), callbackThrows(f), frameContinues(f), topFinishes }
   }
 
   action step = any { runQuery, clientError, finished, userCalls, frameSteps }

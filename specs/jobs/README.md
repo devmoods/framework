@@ -157,6 +157,12 @@ the `*_traces.qnt` file too, when a step changes.
 The trace check runs the express-extras tests that make a job backend (the
 spec files that name `PostgresJobBackend` or `RedisJobBackend`), and checks
 that each backend in each test, with its workers, is a run of the model.
+The simulation in `src/__tests__/postgresJobs.simulation.spec.ts` gives it
+runs in orders the other tests do not have, with lost answers and lost
+wakeups: 20 of them when `JOBS_TRACE_DIR` is set, as the check takes about a
+second for each. Its `now()` in Postgres is the fake clock of the workers.
+A run that loses a wakeup, or the answer of a claim that took jobs, is out
+of the model (see below), so about half of them are checked.
 
 ```sh
 specs/jobs/check.sh traces
