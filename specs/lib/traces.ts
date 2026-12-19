@@ -146,9 +146,9 @@ export function checkTraces<E extends TraceEvent>(
   /**
    * The run of a trace. Before each step (after it, with `stateAfter`),
    * `stepCheck` checks that the model has the state of the code. One line
-   * per step, so the line that Quint
-   * points to is the step that failed. With `upTo`, it stops before that
-   * event, and prints the state of the model.
+   * per step, so the line that Quint points to is the step that failed.
+   * With `upTo`, it stops before that event, and prints the state of the
+   * model.
    */
   const runLines = (index: number, trace: Trace<E>, upTo?: number): Line[] => {
     const init = model.init(trace);
@@ -281,7 +281,7 @@ export function checkTraces<E extends TraceEvent>(
     }
     const event = trace.events[eventIndex];
     const isCheck = lines[lineNumber - 1].text.includes('stepCheck(');
-    const when = model.stateAfter?.(event) ? 'after' : 'before';
+    const when = model.stateAfter?.(event) ? 'After' : 'Before';
     const {
       state,
       testFile: _f,
@@ -291,11 +291,13 @@ export function checkTraces<E extends TraceEvent>(
     } = event as E & Record<string, unknown>;
     console.error(
       isCheck
-        ? `  ${when === 'after' ? 'After' : 'Before'} step ${eventIndex}, the code and the model are in different states.`
+        ? `  ${when} step ${eventIndex}, the code and the model are in different states.`
         : `  The model can not take step ${eventIndex}.`,
     );
     console.error(`  Step: ${JSON.stringify(step)}`);
-    console.error(`  The code ${when} it: ${JSON.stringify(state)}`);
+    console.error(
+      `  The code ${when.toLowerCase()} it: ${JSON.stringify(state)}`,
+    );
     console.error(`  The steps before it:`);
     const init = model.init(trace);
     console.error(`    ${init.text}`);
