@@ -46,25 +46,21 @@
   "devDependencies": {
     "@devmoods/config": "workspace:^",
     "commander": "^15.1.0",
-    "pg-structure": "^7.15.3",
     "vitest-fail-on-console": "^0.10.1"
   },
   "dependencies": {
     "@devmoods/observability": "workspace:*",
     "@types/pg": "^8.23.1",
     "pg": "^8.23.1",
+    "pg-structure": "^7.15.3",
     "sql-formatter": "^15.10.1"
   },
   "peerDependencies": {
     "@devmoods/config": ">=0.4.0 <1",
-    "commander": "^15.1.0",
-    "pg-structure": "^7.15.3"
+    "commander": "^15.1.0"
   },
   "peerDependenciesMeta": {
     "commander": {
-      "optional": true
-    },
-    "pg-structure": {
       "optional": true
     }
   },

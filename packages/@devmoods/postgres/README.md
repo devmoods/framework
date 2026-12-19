@@ -140,9 +140,7 @@ Migrations run in the order of their versions, and each one stores its version i
 
 ## Database types
 
-`generateDatabaseTypes()` writes a TypeScript interface for each table, with the types `pg` returns for the columns. It needs `pg-structure`: `pnpm add -D pg-structure`.
-
-**Migration:** `pg-structure` is no longer installed with this package. Add it to the app that generates the types, or `generateDatabaseTypes()` throws and says so.
+`generateDatabaseTypes()` writes a TypeScript interface for each table, with the types `pg` returns for the columns.
 
 It also writes `NewDB`, with a type for a new row in each table. A column with a default, an identity or `NULL` can be left out. Generated columns and `GENERATED ALWAYS AS IDENTITY` are not there, since you can not insert them. Dates also take a string like `'2026-11-30'`, and `bigint` and `numeric` also take a number. Give it to `spreadInsert()` and `spreadUpdate()`, and TypeScript finds a wrong column name or a missing column:
 

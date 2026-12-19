@@ -2,14 +2,12 @@ import { promises as fs } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 
 // Must be `import type`: inline type specifiers leave
-// `import {} from 'pg-structure'` in the output, and then every app needs
-// pg-structure installed.
+// `import {} from 'pg-structure'` in the output, and then every app loads it.
 // oxlint-disable-next-line import/consistent-type-specifier-style
 import type { Column, EnumType, Table, Type } from 'pg-structure';
 
 import { type Client } from 'pg';
 
-import { importOptional } from './importOptional.js';
 import { createPostgres } from './postgres.js';
 import { sql } from './sql.js';
 
@@ -147,13 +145,8 @@ const toComment = (text: string) => text.replaceAll('*/', '*\\/');
  * A pool with one connection runs them one at a time instead.
  */
 async function readStructure(connectionString: string, schema: string) {
-  // pg-structure is an optional peer dependency: only this code generator
-  // uses it.
-  const { pgStructure } = await importOptional(
-    'pg-structure',
-    () => import('pg-structure/dist/main.js'),
-    'generateDatabaseTypes()',
-  );
+  // Loaded here, so an app that does not generate types does not load it.
+  const { pgStructure } = await import('pg-structure/dist/main.js');
   const postgres = createPostgres({
     url: connectionString,
     max: 1,

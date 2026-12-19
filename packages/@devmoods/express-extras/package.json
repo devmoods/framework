@@ -114,7 +114,6 @@
     "@vitejs/plugin-react": ">=6.0.1",
     "babel-plugin-react-compiler": ">=1.0.0",
     "faktory-worker": ">=4.5.1",
-    "pg-structure": "^7.15.3",
     "sonda": "^0.14.0",
     "vite": ">=6.0.5"
   },
@@ -132,9 +131,6 @@
       "optional": true
     },
     "faktory-worker": {
-      "optional": true
-    },
-    "pg-structure": {
       "optional": true
     },
     "sonda": {

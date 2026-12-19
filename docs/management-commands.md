@@ -53,7 +53,6 @@ bin/server manage hello
   in `src/types/api-gen`. `--no-sdk` gives only the types. Needs
   `@hey-api/openapi-ts` (see [Vite and build tools](vite.md)).
 - `generate-db`: TypeScript types from the database, in `src/types/db.gen.ts`.
-  Needs `pg-structure`: `pnpm add -D pg-structure`.
 - `jobs-migration`: the SQL for the table of `PostgresJobBackend` (see
   [Jobs](jobs.md#postgresql)).
 
