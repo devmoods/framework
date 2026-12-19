@@ -9,6 +9,7 @@ import {
   impress,
   stoppable,
 } from '../listen.js';
+import { getLogger } from '../logger.js';
 import { createRouter } from '../router.js';
 import { createTestClient } from '../vitest/testClient.js';
 
@@ -541,6 +542,38 @@ test('stoppable kill ongoing requests', async () => {
   expect(gracefully.status).toEqual('fulfilled');
   expect((gracefully as PromiseFulfilledResult<boolean>).value).toEqual(false);
 });
+
+test.each(['/health', '/health/live', '/health/ready'])(
+  'a probe of %s sets no cookie and logs only the response at info',
+  async (path) => {
+    const logger = getLogger('http');
+    const info = vi.spyOn(logger, 'info');
+    const debug = vi.spyOn(logger, 'debug');
+
+    const app = impress();
+    await using client = await createTestClient(app);
+
+    const response = await client.get(path);
+    expect(response.status).toEqual(200);
+    expect(await response.json()).toMatchObject({ status: 'ok' });
+    expect(response.headers.get('set-cookie')).toBeNull();
+    // Still the security headers
+    expect(response.headers.get('x-content-type-options')).toEqual('nosniff');
+
+    const lines = (spy: typeof info, message: string) =>
+      spy.mock.calls.filter(([m]) => m === message);
+    expect(lines(info, 'http request')).toHaveLength(0);
+    expect(lines(debug, 'http request')).toEqual([
+      ['http request', expect.objectContaining({ path })],
+    ]);
+    expect(lines(info, 'http response')).toEqual([
+      ['http response', expect.objectContaining({ path, status: 200 })],
+    ]);
+
+    info.mockRestore();
+    debug.mockRestore();
+  },
+);
 
 test('stoppable.express', async () => {
   const app = createRouter();

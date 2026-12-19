@@ -492,7 +492,14 @@ export function createExpressServer(
 
   /* v8 ignore next -- @preserve */
   if (!healthAttachedApps.has(app)) {
-    app.get('/health{/:type}', before(), async (req) => {
+    // Probes come every few seconds. They get no `aid` cookie, no body
+    // parser, and only the `http response` line at info level.
+    const healthBefore = before({
+      cookies: false,
+      json: false,
+      logRequestStart: false,
+    });
+    app.get('/health{/:type}', healthBefore, async (req) => {
       const timestamp = new Date().toISOString();
 
       const validateType = (type: string): type is HealthType => {

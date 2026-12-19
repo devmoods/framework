@@ -61,6 +61,14 @@ Ready-made resources:
 - `resources.worker(worker)` starts and stops a job worker, with a 10 second
   deadline by default.
 
+## Health
+
+`impress()` adds `GET /health/live` and `/health/ready` before your routes.
+`/health` is `/health/ready`. It runs `healthCheck(type)` and the checks of the
+resources, and gives `503` when one fails, or for `ready` when the app shuts
+down. It sets no `aid` cookie and parses no body. It logs the `http request`
+line at `debug`, so a probe gives one `http response` line at `info`.
+
 ## Signals
 
 `start()` adds the `SIGTERM` and `SIGINT` handlers. An app that listens some

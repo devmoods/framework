@@ -8,6 +8,12 @@ first. For `@devmoods/postgres`, see
 
 Not released yet.
 
+### `/health` sets no cookie, and logs less
+
+`/health` no longer sets an `aid` cookie, and logs the `http request` line at
+`debug`, not `info`. The `http response` line is still logged at `info`.
+Change log queries that count `http request` lines for `/health`.
+
 ### Auth failures are logged at `warn`
 
 `auth.middleware()` and `auth.protect()` log a `401` or `403` (an expired
