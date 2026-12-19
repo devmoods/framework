@@ -134,7 +134,7 @@ Migrations run in the order of their versions, and each one stores its version i
 
 `asCli(command, cli)` adds the `migrate` commands to a `Command` from your own `commander`.
 
-**Migration:** this package no longer installs `commander` and `chalk`. Code that imported them through it must add them itself.
+**Migration:** this package no longer installs `commander` and `chalk`. Code that imported them through it must add them itself. The types of `asCli()` still name `commander`, so without it, TypeScript needs `skipLibCheck`.
 
 **Migration:** the markers used to match anywhere in the file, also inside a comment or a statement. A marker that shares its line with other text is no longer read. Duplicate versions, version `0` or versions above `2147483647`, multiple `ROLLBACK` markers, and rolling back when the current version's file is missing now throw instead of silently skipping or misreporting.
 
