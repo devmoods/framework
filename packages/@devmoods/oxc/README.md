@@ -79,8 +79,11 @@ These rules want a blank line, and `oxlint --fix .` adds it:
 - `devmoods/padding-between-functions` and `devmoods/padding-before-loops`,
   see [Our own rules](#our-own-rules).
 
-The fixes only add blank lines, so run `oxfmt .` after, as usual. Oxfmt keeps
-one blank line. The rules are off in generated `*.gen*` files, also in
+The fixes of these rules only add blank lines, so run `oxfmt .` after, as
+usual. Oxfmt keeps one blank line. But `oxlint --fix` fixes every rule that has
+a fix, like `consistent-type-imports` and `prefer-template`, and those change
+code. To get only blank lines, fix the other errors first, so `oxlint .`
+reports only the blank line rules. The rules are off in generated `*.gen*` files, also in
 generated tests like `*.gen.spec.ts`.
 
 In a test file, an import right before a test, suite, hook or `expect()` is
@@ -192,7 +195,8 @@ override names the plugin too.
 
 The blank line rules came after 0.7.0. To add the blank lines, run
 `oxlint --fix .` (`oxlint --disable-nested-config --fix .` in a monorepo),
-then `oxfmt .`. To turn them off:
+then `oxfmt .`. It also fixes the other rules that have a fix, so check that
+`oxlint .` reports nothing else first. To turn them off:
 
 ```ts
 export default defineConfig({

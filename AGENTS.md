@@ -198,7 +198,8 @@ Prefer editing `src/` files and then rebuilding if needed.
 - Lint wants blank lines around functions, tests and loops (see "Blank
   lines" in `packages/@devmoods/oxc/README.md`). Add them with
   `pnpm exec oxlint --disable-nested-config --fix <files>`, then
-  `pnpm exec oxfmt <files>`.
+  `pnpm exec oxfmt <files>`. `--fix` also fixes the other rules that have a
+  fix, so check the diff.
 
 When making code changes:
 
