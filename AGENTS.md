@@ -200,6 +200,8 @@ Prefer editing `src/` files and then rebuilding if needed.
   `pnpm exec oxlint --disable-nested-config --fix <files>`, then
   `pnpm exec oxfmt <files>`. `--fix` also fixes the other rules that have a
   fix, so check the diff.
+- Run `pnpm exec oxfmt` from the repo root with repo-relative paths: it
+  refuses paths with `..`.
 
 When making code changes:
 
@@ -217,6 +219,12 @@ When making code changes:
   `*` or `(regex)`: they are read as plain text and do not throw.
   `req.query` is parsed once, so changing `req.url` does not change it.
   `route()` params are `string | string[]` unless typed.
+- `config` from express-extras `src/config.ts` (`dist/config.js`) is the
+  config definition, not the values. Read values from `config` in
+  `@devmoods/config`.
+- In production, nginx sends `/analytics.js` straight to the analytics
+  service. The empty script in express-extras (`analyticsScript` in
+  `before()`, `ANALYTICS_SCRIPT`) is only there so local dev gets no 404.
 - express-extras routers: bare `.use()` must always work. Do not add
   `mount()`-like helpers (it was removed as a hack). Always use
   `TypedRouter` (`createRouter()`).
@@ -276,8 +284,28 @@ For realistic usage patterns:
 - Do not commit incidental edits to `dist`, `coverage`, or lockstep-generated files unless required.
 - Do not post on GitHub yourself (no `gh pr comment`, `gh pr edit`):
   `hagos ship` pushes, posts the replies and updates the PR text.
+- Do not commit `.hagos/` files. `.gitignore` has them: do not `git add -f`.
+- PR comments: fix a comment when it is right. When you disagree, or it
+  needs the owner to decide, say so in the reply instead of changing code.
+- Commit messages and PR text must not say a model or tool wrote them: no
+  `Co-Authored-By` or `Generated-by` lines, no "Generated with ...", no
+  session link.
 - If a change affects shared package APIs, inspect the example apps for downstream breakage.
 - If a command is expensive, run the narrow package command first and report what you verified.
+
+## Errors and tests
+
+- Do not turn every error from a call into an expected one (`InvalidToken`,
+  a `warn`, a 4xx, a retry, a fault the test put in). Check the type or
+  status first, like `instanceof DoesNotExistError` or a 503 that only the
+  fake sends. Let other errors reach `logger.error` and Sentry, with the
+  cause. A database outage in `getUserById` must not log users out with a
+  `warn`.
+- Each new assertion must be able to fail: break the code once and see the
+  test go red. In express-extras, middleware paths are compared with
+  `getFullPath(req)` (the full `originalUrl`), so a router mounted at `/off`
+  never sees `/analytics.js`. In a Quint model, check that each new branch
+  and guard can be reached, for example with an invariant that should fail.
 
 ## Handy command snippets
 
@@ -307,6 +335,15 @@ pnpm --dir packages/@devmoods/express-extras run build
   the release. Do not link to that heading: it is renamed at the release (see
   `CONTRIBUTING.md`).
 - The docs follow `main`, not the last release.
+- Each claim in docs, comments and upgrade notes must hold on every path,
+  also when a hook throws or the app gets a signal before it listens, and
+  must match the public types. Open the code you describe and check it:
+  "the same answer for known and unknown emails" was false when
+  `onLoginRequest` throws, and "or return nothing" was not allowed by the
+  type of `getUserById`. A comment that names a file or function must name
+  the one that does it.
+- Write docs, comments and test titles in short, plain sentences. Give the
+  bound itself ("N calls read it at most N² times"), not a phrase around it.
 - Code examples get copied as they are. Each must run, and be safe to run:
   - Show alternatives as alternatives (`// Or, for a RedisJobBackend:`),
     not as lines that read like calls in a row.
@@ -322,26 +359,61 @@ pnpm --dir packages/@devmoods/express-extras run build
   `pnpm install && pnpm run build` before a per-package build, lint, test
   or `oxfmt`. `oxlint.config.ts` and `oxfmt.config.ts` import
   `@devmoods/oxc` from `dist/`, so build it first at least.
+- Packages import each other from `dist/`. Rebuild a package after you
+  change it, before you test or lint one that uses it. Type-aware lint
+  rules (like `require-array-sort-compare`) give wrong results until then:
+  an unbuilt import is `any`.
+- `tsc` and the build skip test files (`*.spec.ts`, `__tests__`), and
+  Vitest only checks the types of `*.spec-d.ts` (`*.test-d.ts`). To check the
+  types of a test, use a scratch tsconfig that extends the package one and
+  includes the test.
 - `pnpm run format` also rewrites files that are not formatted on `main`
   (`packages/@devmoods/postgres-admin/src/web/*`). Format only your own
   files: `pnpm exec oxfmt <files>`.
 - Postgres tests use `POSTGRES_URL` (from `.env.test`) and the `PG*`
   variables. Some tests in `packages/@devmoods/postgres/src/__tests__/postgres.spec.ts`
-  hardcode `localhost:5432` and fail on another port.
+  hardcode `localhost:5432` and fail on another port. So does
+  `packages/@devmoods/postgres-admin/src/setupTests.global.ts`.
+  `@devmoods/postgres` has no `.env.test`: without `POSTGRES_URL` it uses
+  the `PG*` defaults, so it needs a database named after your OS user
+  (`createdb $(whoami)`).
 - If the local Postgres is down, run a throwaway one:
   `initdb -D <scratch>/pg -U postgres --auth=trust` and
   `pg_ctl -D <scratch>/pg -o "-p 5499 -k <scratch>/pg" start`, then run
   the tests with `PGPORT=5499 PGUSER=postgres` and a `POSTGRES_URL` on port 5499.
 - Without Postgres or Faktory the full coverage run fails. Add
   `--coverage.reportOnFailure` to still see coverage per file, or limit it
-  with `--coverage.include=src/<file>.ts <spec files>`.
+  with `--coverage.include=src/<file>.ts <spec files>`. Without Faktory,
+  add `--exclude src/__tests__/faktory.spec.ts` in express-extras.
 - These express-extras tests can fail under full-suite load and pass
   alone: `redis.spec.ts` (late reply of a timed-out command),
   `postgresJobs.spec.ts` (an idle Postgres worker does not poll) and
   `resources.spec.ts`. Rerun them alone before you blame your change.
+  The same goes for the `examples/dugnad` tests in a full `pnpm run test`,
+  "keeps hearing other tabs when one closes" in sync-engine `store.spec.ts`,
+  and timeouts in `createTestPostgres` in `@devmoods/postgres`. A coverage
+  run of express-extras can miss lines in `src/http/trie.ts` from the
+  random seed of `trie.property.spec.ts`: rerun before you look for a gap.
+  When the load is high (check `uptime`), add
+  `--testTimeout=60000 --hookTimeout=60000`.
 - express-extras modules must not read the config at import: tools import
   them without `loadConfig()` (see `src/__tests__/import.spec.ts`). The lint
   rule `devmoods/no-config-at-import` reports it in `packages/*/src`. Scripts
   call `loadConfig(config)` before they use them. To test without a config:
   `resetConfig(); vi.resetModules(); await import(...)`, and `loadConfig(config)`
   in `afterEach`.
+- A script that runs built express-extras outside Vitest calls
+  `loadConfig(config)` from `@devmoods/config`, with `config` from
+  `@devmoods/express-extras/config`, before it calls anything else, like
+  `impress()`. Else it throws "access before init". `impress()` has no `listen()`: use
+  `createServer(app)` from `node:http`.
+- A Hagos worktree sets `PORT` (like 3010) in the shell, and it wins over
+  `.env`. To run a second app next to it, set `PORT=<other>` (and
+  `VITE_PORT` and `PUBLIC_URL` for trips and dugnad). The express-extras
+  tests set `PORT=0` in `vitest.config.ts`.
+- Node 26 runs `.ts` files directly, so a scratch script needs no build.
+  Files in `src/` import each other as `./x.js`, so only a file without
+  relative imports runs from `src/`, like `@devmoods/oxc/src/plugin.ts`,
+  which oxlint loads as a JS plugin in its tests.
+- In Quint, `run`, `all` and `next` are keywords: they can not be names of
+  params, fields or values.
