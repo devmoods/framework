@@ -304,9 +304,10 @@ For realistic usage patterns:
 - Each new assertion must be able to fail: break the code once and see the
   test go red. In express-extras, `before()` compares the analytics and
   log-filter paths with `getFullPath(req)` (the full `originalUrl`, not the
-  mount-relative `req.path`), so a `before()` mounted at `/off` never sees
-  `/analytics.js`. In a Quint model, check that each new branch and guard
-  can be reached, for example with an invariant that should fail.
+  mount-relative `req.path`), so a `before()` mounted at `/off` does not
+  serve `/off/analytics.js`, even though its `req.path` is `/analytics.js`.
+  In a Quint model, check that each new branch and guard can be reached,
+  for example with an invariant that should fail.
 
 ## Handy command snippets
 
