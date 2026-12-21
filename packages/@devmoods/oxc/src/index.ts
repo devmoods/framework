@@ -384,6 +384,18 @@ export const oxlintConfig = defineOxlintConfig({
       plugins: ['vitest'],
     },
     {
+      // Generated tests. Only test files, so no other file gets the vitest
+      // plugin.
+      files: [
+        '**/*.gen*.{spec,test}.{js,jsx,mjs,ts,tsx,mts}',
+        '**/*.gen*.{spec,test}-d.{ts,tsx,mts}',
+      ],
+      rules: {
+        'vitest/padding-around-all': 'off',
+      },
+      plugins: ['vitest'],
+    },
+    {
       files: ['**/*.config.{js,ts,mjs,mts}', '**/*.stories.{js,jsx,ts,tsx}'],
       rules: {
         'import/no-default-export': 'off',

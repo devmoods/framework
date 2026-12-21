@@ -80,8 +80,8 @@ These rules want a blank line, and `oxlint --fix .` adds it:
   see [Our own rules](#our-own-rules).
 
 The fixes only add blank lines, so run `oxfmt .` after, as usual. Oxfmt keeps
-one blank line. `newline-after-import` and the devmoods rules are off in
-generated `*.gen*` files.
+one blank line. The rules are off in generated `*.gen*` files, also in
+generated tests like `*.gen.spec.ts`.
 
 In a test file, an import right before a test, suite, hook or `expect()` is
 reported twice, by `newline-after-import` and by `padding-around-all`. The

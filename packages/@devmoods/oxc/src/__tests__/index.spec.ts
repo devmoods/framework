@@ -148,6 +148,21 @@ test('the config turns on the blank line rules', () => {
     'devmoods/padding-between-functions': 'off',
     'devmoods/padding-before-loops': 'off',
   });
+  expect(rules('**/*.gen*.{spec,test}.{js,jsx,mjs,ts,tsx,mts}')).toEqual({
+    'vitest/padding-around-all': 'off',
+  });
+});
+
+test('only test files get the vitest plugin', () => {
+  const vitestFiles = (oxlintConfig.overrides ?? [])
+    .filter((o) => o.plugins?.includes('vitest'))
+    .flatMap((o) => o.files);
+
+  expect(vitestFiles).not.toEqual([]);
+
+  for (const files of vitestFiles) {
+    expect(files).toMatch(/\*\.\{spec,test\}(-d)?\.\{[a-z,]+\}$/);
+  }
 });
 
 describe('oxlint --fix adds blank lines', () => {
@@ -329,6 +344,21 @@ describe('oxlint --fix adds blank lines', () => {
     '}',
     '',
   ].join('\n');
+  const generatedTest = [
+    "import { expect, test } from 'vitest';",
+    "test('a', () => {",
+    '  const value = 1;',
+    '  expect(value).toBe(1);',
+    '});',
+    "test('b', () => {});",
+    '',
+  ].join('\n');
+  // Generated code is not changed, also not generated tests.
+  const generatedFiles = {
+    'db.gen.ts': generated,
+    'db.gen.spec.ts': generatedTest,
+    'db.gen.test-d.ts': generatedTest,
+  };
   const files = {
     'code.ts': code,
     'code.spec.ts': spec,
@@ -346,10 +376,10 @@ describe('oxlint --fix adds blank lines', () => {
             before.join('\n'),
           ]),
         ),
-        'db.gen.ts': generated,
+        ...generatedFiles,
       },
       async (oxlint, dir) => {
-        const names = [...Object.keys(files), 'db.gen.ts'];
+        const names = [...Object.keys(files), ...Object.keys(generatedFiles)];
 
         expect(found(await oxlint(...names), blankLineRule)).not.toEqual([]);
 
@@ -361,7 +391,10 @@ describe('oxlint --fix adds blank lines', () => {
           );
         }
 
-        expect(await readFile(join(dir, 'db.gen.ts'), 'utf8')).toBe(generated);
+        for (const [name, text] of Object.entries(generatedFiles)) {
+          expect(await readFile(join(dir, name), 'utf8')).toBe(text);
+        }
+
         expect(found(await oxlint(...names), blankLineRule)).toEqual([]);
 
         // Oxfmt keeps the blank lines, and changes nothing else.
