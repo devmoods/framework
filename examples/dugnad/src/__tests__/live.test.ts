@@ -197,7 +197,7 @@ async function openLive(url: string, browser: Browser, signal: AbortSignal) {
     async control(operations: Array<Record<string, unknown>>) {
       const { jsonData } = await browser.client.post('/api/v1/fate/live', {
         headers: browser.headers,
-        body: JSON.stringify({ version: 2, connectionId: secret, operations }),
+        body: JSON.stringify({ version: 4, connectionId: secret, operations }),
       });
       return jsonData as { results: any[] };
     },

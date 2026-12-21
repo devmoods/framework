@@ -26,3 +26,5 @@ update:
 
 minimumReleaseAgeExclude:
   - '@devmoods/*'
+  - '@nkzw/fate@3.3.0'
+  - react-fate@3.3.0

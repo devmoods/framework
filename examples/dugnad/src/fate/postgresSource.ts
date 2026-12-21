@@ -92,11 +92,6 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const uuids = (ids: readonly unknown[]) =>
   ids.filter((id): id is string => typeof id === 'string' && UUID.test(id));
 
-const isField = (value: unknown): value is { kind: 'field'; path: string } =>
-  typeof value === 'object' &&
-  value !== null &&
-  (value as { kind?: unknown }).kind === 'field';
-
 function positiveInt(value: unknown): number | null {
   return typeof value === 'number' && Number.isInteger(value) && value > 0
     ? value
@@ -183,20 +178,17 @@ export function createPostgresSourceAdapter<Context>({
     return sql`t.${sql.identifier(name)}`;
   }
 
-  /** The fields to read for a node: selected columns, keys and memo inputs. */
+  /**
+   * The fields to read for a node: selected columns, keys and memo inputs.
+   * fate puts the columns that memos and `authorize.select` need in
+   * `selectedFields` too.
+   */
   function fieldsToRead(config: TableConfig<Context>, node: PlanNode) {
     const fields = new Set<string>(['id']);
 
     for (const field of node.selectedFields) {
       if (config.columns[field]) {
         fields.add(field);
-      }
-    }
-    for (const computed of node.computeds.values()) {
-      for (const selection of Object.values(computed.select ?? {})) {
-        if (isField(selection) && config.columns[selection.path]) {
-          fields.add(selection.path);
-        }
       }
     }
     for (const field of node.relations.keys()) {

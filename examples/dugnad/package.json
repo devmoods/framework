@@ -24,11 +24,11 @@
     "@devmoods/fetch": "^4.3.2",
     "@devmoods/postgres": "workspace:*",
     "@devmoods/ui": "^2.29.0",
-    "@nkzw/fate": "2.9.1",
+    "@nkzw/fate": "3.3.0",
     "arktype": "^3.0.10",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-fate": "2.9.1",
+    "react-fate": "3.3.0",
     "react-icons": "^5.7.0",
     "react-router": "^8.5.5"
   },

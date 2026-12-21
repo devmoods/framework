@@ -3,10 +3,8 @@ import {
   count,
   createFateServer,
   dataView,
-  field,
   list,
   memo,
-  type LiveEventBus,
 } from '@nkzw/fate/server';
 import { inject } from 'vitest';
 
@@ -22,6 +20,7 @@ export type CommentRow = {
   id: string;
   body: string;
   createdAt: string;
+  authorId: string | null;
   author: UserRow | null;
 };
 export type TaskRow = {
@@ -54,7 +53,9 @@ export const userView = dataView<UserRow>('User')({
   name: true,
   // Only for the user themselves
   email: memo({
-    authorize: ({ id }: UserRow, ctx?: Context) => ctx?.userId === id,
+    authorize: {
+      check: ({ id }: Pick<UserRow, 'id'>, ctx?: Context) => ctx?.userId === id,
+    },
     select: { email: true },
     resolve: (_user: UserRow, { email }): string | null => email,
   }),
@@ -65,10 +66,19 @@ export const commentView = dataView<CommentRow>('Comment')({
   body: true,
   createdAt: true,
   author: userView,
-  // A path in a relation is not read from the table
+  // Reads the relation, with its scope
   byline: memo({
-    select: { name: field('author.name') },
-    resolve: (_comment: CommentRow, { name }) => `by ${name ?? 'somebody'}`,
+    select: { author: { name: true } },
+    resolve: (_comment: CommentRow, { author }) =>
+      `by ${author?.name ?? 'somebody'}`,
+  }),
+  // Reads `authorId`, but does not send it
+  editable: memo({
+    authorize: {
+      select: { authorId: true },
+      check: ({ authorId }, ctx?: Context) => authorId === ctx?.userId,
+    },
+    resolve: () => true,
   }),
 });
 
@@ -207,8 +217,11 @@ export interface FateOperation {
   name?: string;
   type?: string;
   ids?: string[];
+  /** The arguments of the root, for a list or a query. */
   args?: Record<string, unknown>;
   select?: string[];
+  /** The arguments of fields, by path, like `{ tasks: { first: 2 } }`. */
+  selectionArgs?: Record<string, Record<string, unknown>>;
 }
 
 export type FateResult =
@@ -218,13 +231,14 @@ export type FateResult =
 /** A fate server on the sources, and a client for one user. */
 export function createServer(
   sources: ReturnType<typeof createSources>,
-  live?: LiveEventBus,
+  { maxPageSize }: { maxPageSize?: number } = {},
 ) {
   const fate = createFateServer({
     context: ({ request }): Context => ({
       userId: request.headers.get('x-user'),
     }),
-    live: live ?? false,
+    live: false,
+    maxPageSize,
     roots: Root,
     sources,
   });
@@ -239,7 +253,7 @@ export function createServer(
             ...(userId ? { 'x-user': userId } : {}),
           },
           body: JSON.stringify({
-            version: 1,
+            version: 4,
             operations: [{ select: [], ...operation, id: '1' }],
           }),
         }),
@@ -263,8 +277,8 @@ export function createServer(
         type: string,
         ids: string[],
         select: string[],
-        args?: Record<string, unknown>,
-      ) => one({ kind: 'byId', type, ids, select, args }),
+        selectionArgs?: Record<string, Record<string, unknown>>,
+      ) => one({ kind: 'byId', type, ids, select, selectionArgs }),
     };
   };
 }

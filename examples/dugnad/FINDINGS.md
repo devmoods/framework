@@ -110,8 +110,9 @@ These go to the fate project, not to our trackers.
 - fate keeps live connections in memory: sticky sessions are needed with
   more than one process.
 - Errors that are not `FateRequestError` become "Internal server error",
-  with no log and no hook. There is no `CONFLICT` code, and the status of an
-  error is not sent to the client.
+  with no log. Up to 3.1 there was no hook either; since 3.2,
+  `createFateServer({ onError })` gets them. There is no `CONFLICT` code,
+  and the status of an error is not sent to the client.
 - The input of a mutation is `any`, and `MutationDefinition` is not
   exported, so the app has a typing helper. (Since 2.8 the context type is
   inferred from `context()`.)
@@ -137,15 +138,19 @@ These go to the fate project, not to our trackers.
 - Composite keys are not supported: `project_members` has an extra `id`.
 - Dates are typed `Date` but sent as strings, so the row types say string.
 - Up to 2.7, the live control endpoint did not check that the caller owned
-  the connection id. Since 2.8 the server gives each stream a secret, and
-  the app refuses old clients that put an id in the URL
-  (`allowLegacyConnections: false`).
+  the connection id. Since 2.8 the server gives each stream a secret. Since
+  3.0 it always refuses old clients that put an id in the URL.
 - A live connection keeps the user it had when it was opened. Logging out
   on another device does not close it. Access is checked on each read, so a
   removed member gets no new data.
 - Releases come out most days, without npm provenance. The app pins a
-  version (2.9.1) that is older than the repo's minimum release age, instead
-  of adding an exception for each new version.
+  version. 3.3.0 came out on the day of the upgrade, so
+  `pnpm-workspace.yaml` has an exception for it in
+  `minimumReleaseAgeExclude`. Remove it when the version is a day old.
+- 3.0 changed the protocol: field arguments, like `first` of a nested list,
+  are sent in `selectionArgs`, not in `args`. A query must give its whole
+  `input` to the source, and a mutation its `selectionArgs`, or nested lists
+  are not paged (`read()` in `src/fate/server.ts`).
 
 ## What worked well
 
