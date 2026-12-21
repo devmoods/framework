@@ -313,7 +313,7 @@ export function createPostgresSources<Context>({
     const fields = new Set<string>(['id']);
 
     for (const path of node.selectedFields) {
-      // A memo that selects `field('meta.color')` reads the column `meta`
+      // A memo that selects `{ meta: { color: true } }` reads the column `meta`
       fields.add(path.split('.', 1)[0]!);
     }
     for (const field of node.relations.keys()) {

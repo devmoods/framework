@@ -140,8 +140,12 @@ export async function createApp() {
           }),
         list: <T = any>(name: string, select: string[], args?: object) =>
           one<T>({ kind: 'list', name, select, args: args as never }),
-        byId: <T = any>(type: string, ids: string[], select: string[]) =>
-          one<T>({ kind: 'byId', type, ids, select }),
+        byId: <T = any>(
+          type: string,
+          ids: string[],
+          select: string[],
+          selectionArgs?: FateOperation['selectionArgs'],
+        ) => one<T>({ kind: 'byId', type, ids, select, selectionArgs }),
         mutate: <T = any>(
           name: string,
           input: unknown,

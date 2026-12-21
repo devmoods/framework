@@ -293,6 +293,16 @@ describe('reading', () => {
         hasPrevious: true,
       });
 
+      const [last] = await ola.byId('Project', [projectId], ['tasks.title'], {
+        tasks: { last: 2 },
+      });
+
+      expect(last.tasks.items.map(({ node }: any) => node.title)).toEqual([
+        'T2',
+        'T3',
+      ]);
+      expect(last.tasks.pagination).toMatchObject({ hasPrevious: true });
+
       await ola.mutate('task.delete', { id: cursor });
 
       expect(await more(cursor)).toMatchObject({
