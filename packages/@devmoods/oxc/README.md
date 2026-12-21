@@ -83,8 +83,8 @@ The fixes of these rules only add blank lines, so run `oxfmt .` after, as
 usual. Oxfmt keeps one blank line. But `oxlint --fix` fixes every rule that has
 a fix, like `consistent-type-imports` and `prefer-template`, and those change
 code. To get only blank lines, fix the other errors first, so `oxlint .`
-reports only the blank line rules. The rules are off in generated `*.gen*` files, also in
-generated tests like `*.gen.spec.ts`.
+reports only the blank line rules. The rules are off in generated `*.gen*`
+files, also in generated tests like `*.gen.spec.ts`.
 
 In a test file, an import right before a test, suite, hook or `expect()` is
 reported twice, by `newline-after-import` and by `padding-around-all`. The
