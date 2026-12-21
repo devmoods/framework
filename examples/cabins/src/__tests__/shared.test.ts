@@ -92,6 +92,7 @@ test('a search ignores empty fields and half a date range', () => {
 
 test('login only continues to pages on this site', () => {
   expect(getSafeNext('/bookings?a=b')).toBe('/bookings?a=b');
+
   for (const next of [
     null,
     '',

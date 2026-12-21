@@ -20,6 +20,7 @@ export async function afterSave(...tasks: (() => Promise<unknown>)[]) {
   const results = await Promise.allSettled(
     tasks.map((task) => withDeadline(task, TIMEOUT_MS)),
   );
+
   for (const result of results) {
     if (result.status === 'rejected') {
       logger.error(result.reason as Error);

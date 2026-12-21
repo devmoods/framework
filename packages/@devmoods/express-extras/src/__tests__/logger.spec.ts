@@ -28,6 +28,7 @@ function createMockStdout() {
     getOutput() {
       return output;
     }
+
     clear() {
       output = '';
     }
@@ -114,6 +115,7 @@ test('logger with global context', () => {
   clearGlobalLoggerContext();
 
   logger.info('Hello World');
+
   expect(output.getOutput()).not.toContain('"app":"test-app"');
   expect(output.getOutput()).not.toContain('"foo":"bar"');
 });
@@ -133,11 +135,13 @@ test('lines below the level do not build the context', () => {
 
   logger.debug('debug');
   logger.info('info');
+
   expect(getContext).not.toHaveBeenCalled();
   expect(getGlobalContext).not.toHaveBeenCalled();
   expect(output.getOutput()).toBe('');
 
   logger.warn('warn');
+
   expect(getContext).toHaveBeenCalledTimes(1);
   expect(getGlobalContext).toHaveBeenCalledTimes(1);
   expect(output.getOutput()).toContain('"foo":"bar"');
@@ -238,6 +242,7 @@ test('logger preserves envelope fields and serializes circular references, share
   }
 
   const parsed = JSON.parse(output.getOutput());
+
   expect(parsed).toMatchObject({
     level: 'info',
     name: loggerName,
@@ -254,6 +259,7 @@ class CaptureAdapter implements LoggerAdapter {
   captureError(error: Error | null, attributes?: Record<string, any>) {
     this.errors.push([error, attributes]);
   }
+
   write(log: Record<string, any>) {
     this.lines.push(log);
   }
@@ -415,6 +421,7 @@ describe('createLoggerFactory', () => {
     logger.error('another thrown string', undefined, { orderId: 2 });
 
     const [[fromString], [fromObject], [fromUndefined]] = output.errors;
+
     expect(fromString).toEqual(new Error('a thrown string'));
     expect(fromString?.cause).toBe('a thrown string');
     expect(fromObject).toEqual(new Error('{ code: 42 }'));
@@ -472,6 +479,7 @@ describe('createLoggerFactory', () => {
     const { port } = server.address() as AddressInfo;
     try {
       const response = await fetch(`http://localhost:${port}/`);
+
       expect(response.status).toBe(204);
       await expect.poll(() => output.lines.length).toBe(2);
     } finally {

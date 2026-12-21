@@ -55,6 +55,7 @@ test.each([
 test('uses default limits and the request IP', async () => {
   const { redis, request, setHeader, next } = setup();
   await request();
+
   expect(redis.evalSha).toHaveBeenCalledWith(expect.any(String), {
     keys: [`${config.REDIS_KEY_PREFIX}rate-limit:v2:test-policy:127.0.0.1`],
     arguments: ['100', '60000'],
@@ -69,6 +70,7 @@ test('uses default limits and the request IP', async () => {
 test('uses the fallback key when the IP is absent', async () => {
   const { redis, request } = setup();
   await request({});
+
   expect(redis.evalSha.mock.calls[0]![1].keys[0]).toBe(
     `${config.REDIS_KEY_PREFIX}rate-limit:v2:test-policy:unknown`,
   );
@@ -82,6 +84,7 @@ test('uses custom keys and isolates namespace delimiters', async () => {
     windowSizeInSeconds: 5,
   });
   await request();
+
   expect(redis.evalSha.mock.calls[0]![1]).toEqual({
     keys: [`${config.REDIS_KEY_PREFIX}rate-limit:v2:auth%3Alogin:user:123`],
     arguments: ['2', '5000'],
@@ -95,6 +98,7 @@ test.each([
   const { redis, request, next, setHeader } = setup({ max: 2 });
   redis.evalSha.mockResolvedValue([0, 3, ttl]);
   await request();
+
   expect(next).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({ status: 429 }),
   );
@@ -107,6 +111,7 @@ test('forwards Redis errors without admitting the request', async () => {
   const error = new Error('Redis unavailable');
   redis.evalSha.mockRejectedValue(error);
   await request();
+
   expect(next).toHaveBeenCalledExactlyOnceWith(error);
   expect(setHeader).not.toHaveBeenCalled();
 });
@@ -119,6 +124,7 @@ test('forwards key generation errors without touching Redis', async () => {
     },
   });
   await request();
+
   expect(next).toHaveBeenCalledExactlyOnceWith(error);
   expect(redis.evalSha).not.toHaveBeenCalled();
 });
@@ -126,11 +132,14 @@ test('forwards key generation errors without touching Redis', async () => {
 test('clear uses the same namespace and propagates storage failures', async () => {
   const { redis, limiter } = setup({ namespace: 'auth:login' });
   await limiter.clear('user:123');
+
   expect(redis.del).toHaveBeenCalledExactlyOnceWith(
     `${config.REDIS_KEY_PREFIX}rate-limit:v2:auth%3Alogin:user:123`,
   );
+
   const error = new Error('Redis unavailable');
   redis.del.mockRejectedValue(error);
+
   await expect(limiter.clear('user:123')).rejects.toBe(error);
 });
 
@@ -143,6 +152,7 @@ test('clearAll scans every page, skips empty batches, and counts actual deletion
     .mockResolvedValueOnce({ cursor: '2', keys: ['first', 'expired'] })
     .mockResolvedValueOnce({ cursor: '0', keys: ['first', 'last'] });
   redis.unlink.mockResolvedValueOnce(1).mockResolvedValueOnce(1);
+
   expect(await limiter.clearAll()).toBe(2);
   expect(redis.scan.mock.calls).toEqual(
     ['0', '1', '2'].map((cursor) => [
@@ -163,6 +173,7 @@ test.each(['scan', 'unlink'] as const)(
     redis.scan.mockResolvedValue({ cursor: '0', keys: ['key'] });
     const error = new Error('Redis unavailable');
     redis[command].mockRejectedValue(error);
+
     await expect(limiter.clearAll()).rejects.toBe(error);
   },
 );

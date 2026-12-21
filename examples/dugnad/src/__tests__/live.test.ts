@@ -68,6 +68,7 @@ describe('the shared live bus', () => {
         nodeType: 'Task',
       }),
     ]);
+
     controller.abort();
   });
 
@@ -145,6 +146,7 @@ describe('the shared live bus', () => {
       'fate',
       JSON.stringify({ kind: 'update', type: 'Task', id: 't1' }),
     );
+
     expect(seen).toEqual([expect.objectContaining({ type: 'update' })]);
   });
 });
@@ -155,7 +157,9 @@ async function openLive(url: string, browser: Browser, signal: AbortSignal) {
     headers: browser.headers,
     signal,
   });
+
   expect(response.status).toBe(200);
+
   const reader = response
     .body!.pipeThrough(new TextDecoderStream())
     .getReader();
@@ -236,6 +240,7 @@ async function liveViewTest() {
   const controller = new AbortController();
   onTestFinished(() => controller.abort());
   const stream = await openLive(app.url, kari, controller.signal);
+
   // Like the client: subscribe to the task with the fields on the screen
   expect(
     await stream.control([
@@ -254,6 +259,7 @@ async function liveViewTest() {
     status: 'doing',
     assigneeId: olaUser.id,
   });
+
   expect(await stream.next('next')).toMatchObject({
     id: 's1',
     event: { data: { status: 'doing', assignee: { name: 'Ola' } } },
@@ -274,8 +280,10 @@ async function liveViewTest() {
   await ola.mutate('task.update', { id: taskId, status: 'done' });
 
   const next = await stream.next('next');
+
   expect(next).toMatchObject({ id: 's1', event: { delete: true, id: taskId } });
   expect(JSON.stringify(next)).not.toContain('done');
+
   // The browser goes away. That is not an error. Closed here, before the
   // database goes.
   const error = vi.spyOn(logger, 'error');
@@ -286,6 +294,7 @@ async function liveViewTest() {
   );
   // The server has seen it close. Give the handler a turn to finish.
   await new Promise((resolve) => setImmediate(resolve));
+
   expect(error).not.toHaveBeenCalled();
 }
 
@@ -327,6 +336,7 @@ test(
     withLive(async () => {
       const { ola, projectId, stream } = await setUpProject();
       const kari = await stream('kari');
+
       // A list gets only its own events: the app sends no broadcasts to all
       // lists, and the policy refuses them
       expect(
@@ -347,6 +357,7 @@ test(
         { projectId, title: 'Paint' },
         ['id'],
       );
+
       expect(await kari.next('connection')).toMatchObject({
         id: 'l1',
         event: { type: 'appendNode', edge: { node: { id, title: 'Paint' } } },
@@ -383,6 +394,7 @@ test(
 
       // Nils is not on the project
       const nils = await stream('nils');
+
       expect(
         await nils.control([
           { id: '1', ...task },
@@ -400,6 +412,7 @@ test(
 
       // Kari may see Ola, but not the tasks of Ola
       const kari = await stream('kari');
+
       expect(
         await kari.control([
           { id: '1', ...task },
@@ -409,6 +422,7 @@ test(
       ).toMatchObject({ results: [{ ok: true }, refused, { ok: true }] });
 
       const nobody = await stream();
+
       expect(await nobody.control([{ id: '1', ...task }])).toMatchObject({
         results: [refused],
       });
@@ -426,6 +440,7 @@ test(
       `${app.url}/api/v1/fate/live?connectionId=${crypto.randomUUID()}`,
       { headers: browser.headers },
     );
+
     expect(response.status).toBe(400);
   }),
 );

@@ -9,6 +9,7 @@ test('parseOrderBy', () => {
 
 test('counter', () => {
   const aliasCounter = counter();
+
   expect(aliasCounter.get('foo')).toEqual(1);
   expect(aliasCounter.get('foo')).toEqual(2);
   expect(aliasCounter.get('bar')).toEqual(1);

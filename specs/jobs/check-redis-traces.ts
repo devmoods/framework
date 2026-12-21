@@ -76,6 +76,7 @@ await checkTraces<JobsEvent>(
         return common;
       }
       const w = () => a.workers.get(int(event.worker, 'a worker'))!;
+
       const jobs = (ids: string[]) =>
         set([...new Set(ids.flatMap((id) => a.jobsOf.get(id) ?? []))]);
       switch (event.step) {

@@ -13,6 +13,7 @@ test('cookieConsent', async () => {
   const client = await createTestClient(app);
 
   let response = await client.get('/');
+
   await expect(response).toMatchResponse(200, { consents: [] });
 
   response = await client.post('/', {
@@ -20,10 +21,12 @@ test('cookieConsent', async () => {
       consents: ['analytics'],
     }),
   });
+
   await expect(response).toMatchResponse(200, { consents: ['analytics'] });
 
   // GET / reads the persisted consents from the cookie
   response = await client.get('/');
+
   await expect(response).toMatchResponse(200, { consents: ['analytics'] });
 
   response = await client.post('/', {
@@ -35,6 +38,7 @@ test('cookieConsent', async () => {
   await expect(response).toMatchResponse(200, { consents: [] });
 
   response = await client.get('/');
+
   await expect(response).toMatchResponse(200, { consents: [] });
 
   // Failed onConsent must not set the cookie
@@ -44,6 +48,7 @@ test('cookieConsent', async () => {
       consents: ['marketing'],
     }),
   });
+
   await expect(response).toMatchResponse(500);
   expect(response.headers.get('set-cookie')).toBeNull();
   await expect(client.get('/')).resolves.toMatchResponse(200, { consents: [] });
@@ -51,6 +56,7 @@ test('cookieConsent', async () => {
   response = await client.post('/', {
     body: JSON.stringify({}),
   });
+
   await expect(response).toMatchResponse(400);
   expect(response.headers.get('set-cookie')).toBeNull();
 

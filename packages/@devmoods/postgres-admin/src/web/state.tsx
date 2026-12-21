@@ -76,6 +76,7 @@ function createDatabaseConfig(
 ): AllTablesConfig {
   const tables = Object.values(database.tables);
   const tableNameCounts: Record<string, number> = {};
+
   for (const table of tables) {
     tableNameCounts[table.tableName] =
       (tableNameCounts[table.tableName] ?? 0) + 1;

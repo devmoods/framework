@@ -16,6 +16,7 @@ process.on('warning', onWarning);
 afterAll(async () => {
   await new Promise(setImmediate);
   process.off('warning', onWarning);
+
   expect(warnings).not.toContainEqual(
     expect.stringContaining('client.query()'),
   );
@@ -58,6 +59,7 @@ test('generateDatabaseTypes', async () => {
   });
 
   expect(await fs.readFile(outputPath, 'utf-8')).toMatchSnapshot();
+
   await fs.unlink(outputPath);
 });
 
@@ -74,6 +76,7 @@ test('generateDatabaseTypes empty db', async () => {
   });
 
   expect(await fs.readFile(outputPath, 'utf-8')).toMatchSnapshot();
+
   await fs.unlink(outputPath);
 });
 
@@ -94,6 +97,7 @@ test('generateDatabaseTypes limits output to includeTables', async () => {
   });
 
   const output = await fs.readFile(outputPath, 'utf-8');
+
   expect(output).toContain('export interface Included_table');
   expect(output).toContain('included_table: Included_table;');
   expect(output).not.toContain('Other_table');
@@ -282,6 +286,7 @@ test('generateDatabaseTypes disambiguates colliding interface names', async () =
   });
 
   const output = await fs.readFile(outputPath, 'utf-8');
+
   expect(output).toContain('export interface DB_2');
   expect(output).toContain('export interface Foo_bar');
   expect(output).toContain('export interface Foo_bar_2');
@@ -326,6 +331,7 @@ test('generateDatabaseTypes makes NewDB for inserts', async () => {
   });
 
   const output = await fs.readFile(outputPath, 'utf-8');
+
   expect(output.slice(output.indexOf(' * A new row'))).toMatchInlineSnapshot(`
     " * A new row in new_rows, see New_rows
      */

@@ -137,6 +137,7 @@ export async function createApp() {
         fetch: ((url, init) =>
           inTurn(() => {
             const merged = new Headers(init?.headers);
+
             for (const [key, value] of Object.entries(headers)) {
               merged.set(key, value);
             }
@@ -158,6 +159,7 @@ export async function createProject(owner: Browser, ...members: User[]) {
     { title: 'Spring dugnad' },
     ['id'],
   );
+
   for (const member of members) {
     await owner.mutate('project.invite', {
       projectId: project.id,

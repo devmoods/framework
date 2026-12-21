@@ -9,6 +9,7 @@ test('all pages are the same file, and it is not cached', async () => {
 
   for (const path of ['/', '/trips/1', '/join/token']) {
     const response = await fetch(url + path, { headers: html });
+
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toBe('no-cache');
     // Absolute, or the files are not found from /trips/1
@@ -21,6 +22,7 @@ test('missing files and API routes are not pages', async () => {
 
   for (const path of ['/assets/missing.js', '/api/v1/missing']) {
     const response = await fetch(url + path, { headers: html });
+
     expect(response.status).toBe(404);
   }
 });
@@ -29,7 +31,9 @@ test('the service worker has all files that the page uses', async () => {
   const { url } = await createApp();
   const get = async (path: string) => {
     const response = await fetch(url + path);
+
     expect(response.status).toBe(200);
+
     return response.text();
   };
 
@@ -45,11 +49,13 @@ test('the service worker has all files that the page uses', async () => {
   for (const file of files) {
     await get(file);
   }
+
   expect(worker).not.toContain('__');
 });
 
 test.each(['ready', 'live'])('GET /health/%s', async (type) => {
   const { url } = await createApp();
+
   expect((await fetch(`${url}/health/${type}`)).status).toBe(200);
 });
 
@@ -59,7 +65,10 @@ test('a CSRF cookie that is not valid any more is replaced', async () => {
   const response = await fetch(`${url}/api/v1/csrf`, {
     headers: { Cookie: 'devmoods.x-csrf-token=old|cookie' },
   });
+
   expect(response.status).toBe(200);
+
   const { token } = (await response.json()) as { token: string };
+
   expect(response.headers.get('set-cookie')).toContain(token);
 });

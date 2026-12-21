@@ -72,6 +72,7 @@ function channel(trace: Trace<PubsubEvent>, name: unknown): number {
 
 const subscriber = (event: PubsubEvent) =>
   int(event.subscriber, 'a subscriber');
+
 const session = (event: PubsubEvent) => int(event.session, 'a session');
 
 const set = (values: number[]) => `Set(${values.join(', ')})`;

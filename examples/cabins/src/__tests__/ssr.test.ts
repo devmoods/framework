@@ -32,7 +32,9 @@ test('every inline script has the nonce of the page', async () => {
       response.headers.get('content-security-policy')!,
     )![1]!;
     const inline = html.match(/<script(?![^>]*\bsrc=)[^>]*>/g)!;
+
     expect(inline.length).toBeGreaterThan(0);
+
     for (const script of inline) {
       expect(script).toContain(`nonce="${nonce}"`);
     }
@@ -62,10 +64,12 @@ test('the cabin cards do not skip a heading level', async () => {
 
   // Right under the h1
   const search = await visitor.page(`/cabins?region=${region}`);
+
   expect(search.html).toMatch(/<h2[^>]*><a[^>]*>Overskrift<\/a><\/h2>/);
 
   // Under "What guests like best"
   const home = await visitor.page('/');
+
   expect(home.html).toMatch(/<h3[^>]*><a[^>]*>[^<]+<\/a><\/h3>/);
   expect(home.html).not.toMatch(/<h2[^>]*><a[^>]*>[^<]+<\/a><\/h2>/);
 });
@@ -75,6 +79,7 @@ test('unknown pages and cabins are 404', async () => {
 
   for (const path of ['/unknown', '/cabins/unknown']) {
     const { response, html } = await visitor.page(path);
+
     expect(response.status).toBe(404);
     expect(html).toContain('You have lost the trail');
   }
@@ -84,6 +89,7 @@ test('private pages are rendered for the user in the cookie', async () => {
   const app = await createApp();
   const visitor = await app.visit();
   const { response } = await visitor.page('/bookings');
+
   expect(response.status).toBe(302);
   expect(response.headers.get('location')).toBe('/auth/login?next=%2Fbookings');
 
@@ -97,6 +103,7 @@ test('private pages are rendered for the user in the cookie', async () => {
   });
 
   const { html } = await guest.page('/bookings');
+
   expect(html).toContain('Min hytte');
   expect(html).toContain('"name":"Kari Nordmann"');
   expect(html).not.toContain('password');
@@ -108,9 +115,11 @@ test('search engines get a sitemap', async () => {
   const hidden = await createCabin({ is_published: false });
 
   const { html: sitemap } = await visitor.page('/sitemap.xml');
+
   expect(sitemap).toContain(`/cabins/${slug}</loc>`);
   expect(sitemap).not.toContain(hidden.slug);
 
   const { html: robots } = await visitor.page('/robots.txt');
+
   expect(robots).toContain('/sitemap.xml');
 });

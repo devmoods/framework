@@ -6,6 +6,7 @@ const POINTS = 40;
 /** Height curves like on a map. The same trip always has the same hill. */
 function createContours(seed: string) {
   let hash = 0;
+
   for (const char of seed) {
     hash = (Math.imul(hash, 31) + char.charCodeAt(0)) >>> 0;
   }

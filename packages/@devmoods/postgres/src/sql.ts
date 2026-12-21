@@ -20,6 +20,7 @@ type StringAndValue = [string, unknown | undefined];
  */
 function pushAll(target: StringAndValue[], source: StringAndValue[]) {
   const length = source.length;
+
   for (let i = 0; i < length; i++) {
     target.push(source[i]!);
   }
@@ -172,6 +173,7 @@ function spreadInsert<TData extends Record<string, any>>(
   const rows = Array.isArray(data) ? data : [data];
 
   const columnSet = new Set<string>();
+
   for (const row of rows) {
     for (const key of Object.keys(row)) {
       columnSet.add(key);

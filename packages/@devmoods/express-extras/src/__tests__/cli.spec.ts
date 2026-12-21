@@ -52,6 +52,7 @@ test('CLI.wrap({ resources }) shuts them down, also when the action fails', asyn
     await cli.wrap((arg: string) => void events.push(`action ${arg}`), {
       resources: [resource],
     })('x');
+
     expect(process.exitCode).toBe(exitCode);
 
     await cli.wrap(
@@ -60,6 +61,7 @@ test('CLI.wrap({ resources }) shuts them down, also when the action fails', asyn
       },
       { resources: [resource] },
     )();
+
     expect(process.exitCode).toBe(1);
 
     expect(events).toEqual(['start', 'action x', 'stop', 'start', 'stop']);

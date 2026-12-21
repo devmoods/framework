@@ -166,6 +166,7 @@ export async function postgresJobsTableDiff(
     return [`table ${table} is missing`];
   }
   const diff: string[] = [];
+
   for (const [name, definition] of expected) {
     const found = actual.get(name);
     if (found === undefined) {
@@ -667,6 +668,7 @@ export class PostgresJobBackend implements JobBackend {
       listening,
       inFlight: inFlight.size,
     });
+
     const trace = (step: PostgresJobsTraceStep) => this.trace(step);
     const { traceWorkers } = this;
 

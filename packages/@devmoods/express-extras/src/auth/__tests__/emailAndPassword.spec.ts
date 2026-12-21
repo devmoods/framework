@@ -34,6 +34,7 @@ test.each(['application/json', 'text/html'])(
     }
 
     const users = new Map<string, User>();
+
     for (let i = 0; i < 5; i++) {
       const email = `u${i}@example.com`;
       users.set(email, {
@@ -203,6 +204,7 @@ test.each(['application/json', 'text/html'])(
 
     // Unknown email or anonymous token must return 401 without leaking user existence
     const anonVerifyToken = await auth.createTemporaryToken(null);
+
     await expect(
       client.post('/auth/verify-email', {
         body: JSON.stringify({
@@ -214,10 +216,12 @@ test.each(['application/json', 'text/html'])(
       401,
       expect.objectContaining({ detail: 'Invalid token' }),
     );
+
     const validEmailToken = await auth.createTemporaryToken(
       users.get('u1@example.com')!,
       { purpose: 'verify-email' },
     );
+
     await expect(
       client.post('/auth/verify-email', {
         body: JSON.stringify({
@@ -289,6 +293,7 @@ test.each(['application/json', 'text/html'])(
     );
 
     const refreshedToken = refreshResponse.jsonData!.token;
+
     expect(refreshedToken).not.toEqual(token);
 
     await expect(
@@ -447,6 +452,7 @@ test.each(['application/json', 'text/html'])(
     );
 
     const passwordResetToken = onPasswordResetRequest.mock.calls[0][1];
+
     expect(passwordResetToken).toEqual(expect.any(String));
 
     // TODO: Remove
@@ -532,6 +538,7 @@ test.each(['application/json', 'text/html'])(
         expect.objectContaining({ detail: 'Invalid token' }),
       );
     }
+
     expect(lookedUpUserIds).toEqual([]);
 
     const logoutResponse = await anotherClient.post('/auth/logout', {
@@ -605,6 +612,7 @@ test('POST /reset applies jitter on both existing and unknown emails', async () 
   app.use(errorHandler());
 
   const client = await createTestClient(app);
+
   await expect(
     client.post('/auth/reset', {
       body: JSON.stringify({ email: 'exists@example.com' }),

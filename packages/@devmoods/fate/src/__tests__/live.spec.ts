@@ -148,6 +148,7 @@ describe('the shared live bus', () => {
     const { bus } = createSharedLiveBus(new MemoryEventStreamBackend(), {
       afterCommit: now,
     });
+
     expect(bus.recoverOnReconnect).toBe(true);
   });
 
@@ -276,9 +277,12 @@ describe('the shared live bus', () => {
       stopped = true;
     });
     await new Promise((resolve) => setImmediate(resolve));
+
     expect(stopped).toBe(false);
+
     release();
     await stopping;
+
     expect(stopped).toBe(true);
     expect(publish).toHaveBeenCalledTimes(2);
   });
@@ -298,7 +302,9 @@ describe('the shared live bus', () => {
     process.bus.update('Task', 't1');
     process.bus.delete('Task', 't1');
     await new Promise((resolve) => setImmediate(resolve));
+
     expect(seen).toEqual([]);
+
     slow.resolve();
     await process.flush();
 
@@ -376,6 +382,7 @@ describe('the shared live bus', () => {
 
   test('gives up on the events at shutdown after stopTimeoutMs', () => {
     const backend = new MemoryEventStreamBackend();
+
     expect(
       createSharedLiveBus(backend, { afterCommit: now }).resource,
     ).toMatchObject({ stopTimeoutMs: 5000 });
@@ -426,10 +433,12 @@ describe('the subscription', () => {
 
     // Closes the subscribers, which get `onError`
     await backend.close();
+
     expect(log.warn).toHaveBeenCalledWith(
       'fate live: lost the subscription, subscribing again',
       { error: 'Event stream backend is closed' },
     );
+
     const reopened = new MemoryEventStreamBackend();
     const create = vi
       .spyOn(backend, 'createSubscriber')
@@ -437,17 +446,21 @@ describe('the subscription', () => {
       .mockImplementation((options) => reopened.createSubscriber(options));
 
     await vi.advanceTimersByTimeAsync(1000);
+
     expect(log.error).toHaveBeenCalledWith(
       new Error('still down'),
       'fate live: could not subscribe',
     );
+
     await vi.advanceTimersByTimeAsync(1000);
+
     expect(create).toHaveBeenCalledTimes(2);
 
     await reopened.publish(
       'fate',
       JSON.stringify({ kind: 'update', type: 'Task', id: 't1' }),
     );
+
     expect(seen).toEqual([expect.objectContaining({ type: 'update' })]);
   });
 
@@ -467,6 +480,7 @@ describe('the subscription', () => {
     await backend.close();
     await shared.resource.beforeShutdown();
     await vi.advanceTimersByTimeAsync(1000);
+
     expect(create).not.toHaveBeenCalled();
 
     // Lost after shutdown: nothing to do
@@ -482,6 +496,7 @@ describe('the subscription', () => {
     await again.resource.start();
     await again.resource.beforeShutdown();
     lose(new Error('gone'));
+
     expect(log.warn).toHaveBeenCalledTimes(1);
   });
 
@@ -507,6 +522,7 @@ describe('the subscription', () => {
     await shared.resource.beforeShutdown();
     fail(new Error('down'));
     await vi.advanceTimersByTimeAsync(5000);
+
     expect(create).toHaveBeenCalledTimes(1);
   });
 
@@ -528,6 +544,7 @@ describe('the subscription', () => {
     await shared.resource.beforeShutdown();
     created();
     await starting;
+
     expect(close).toHaveBeenCalled();
 
     // And while it waits for the subscribe
@@ -541,6 +558,7 @@ describe('the subscription', () => {
     await shared.resource.beforeShutdown();
     subscribed();
     await again;
+
     expect(close).toHaveBeenCalledTimes(2);
   });
 
@@ -557,6 +575,7 @@ describe('the subscription', () => {
       },
       close,
     });
+
     await expect(shared.resource.start()).rejects.toThrow('LISTEN failed');
     expect(close).toHaveBeenCalled();
 
@@ -567,6 +586,7 @@ describe('the subscription', () => {
         close,
       }),
     );
+
     await expect(shared.resource.start()).rejects.toThrow('lost');
     expect(close).toHaveBeenCalledTimes(2);
 
@@ -590,6 +610,7 @@ describe('the subscription', () => {
         throw new Error('connect failed');
       },
     );
+
     await expect(shared.resource.start()).rejects.toThrow('connect failed');
 
     // Or it resolves after `onError`, closed
@@ -600,6 +621,7 @@ describe('the subscription', () => {
         return { subscribe: async () => {}, close };
       },
     );
+
     await expect(shared.resource.start()).rejects.toThrow('lost');
     expect(close).toHaveBeenCalled();
   });
@@ -618,6 +640,7 @@ describe('the subscription', () => {
     const create = vi.spyOn(backend, 'createSubscriber');
     await backend.close();
     await vi.advanceTimersByTimeAsync(5000);
+
     expect(log.warn).not.toHaveBeenCalled();
     expect(create).not.toHaveBeenCalled();
 
@@ -625,7 +648,9 @@ describe('the subscription', () => {
     const other = new MemoryEventStreamBackend();
     create.mockImplementation((options) => other.createSubscriber(options));
     await shared.resource.start();
+
     expect(create).toHaveBeenCalledTimes(1);
+
     await shared.resource.stop();
   });
 
@@ -656,7 +681,9 @@ describe('the subscription', () => {
     // The first one was for the start before the shutdown
     expect(made[0]!.close).toHaveBeenCalled();
     expect(made[1]!.close).not.toHaveBeenCalled();
+
     await shared.resource.beforeShutdown();
+
     expect(made[1]!.close).toHaveBeenCalled();
   });
 
@@ -688,9 +715,12 @@ describe('the subscription', () => {
     await shared.resource.beforeShutdown();
     const second = shared.resource.start();
     fail(new Error('down'));
+
     await expect(first).rejects.toThrow('down');
+
     made.resolve({ subscribe, close });
     await second;
+
     expect(subscribe).toHaveBeenCalled();
     expect(close).not.toHaveBeenCalled();
 
@@ -698,7 +728,9 @@ describe('the subscription', () => {
     create.mockImplementation(async () => ({ subscribe, close }));
     lose(new Error('gone'));
     await vi.advanceTimersByTimeAsync(1000);
+
     expect(create).toHaveBeenCalledTimes(3);
+
     await shared.resource.beforeShutdown();
   });
 
@@ -719,24 +751,29 @@ describe('the subscription', () => {
     // Lost: the timer tries again, and waits for the backend
     await backend.close();
     await vi.advanceTimersByTimeAsync(1000);
+
     expect(create).toHaveBeenCalledTimes(1);
 
     await shared.resource.beforeShutdown();
     const other = new MemoryEventStreamBackend();
     create.mockImplementation((options) => other.createSubscriber(options));
     await shared.resource.start();
+
     expect(create).toHaveBeenCalledTimes(2);
 
     // The old try fails: the new start has its own subscription
     fail(new Error('down'));
     await vi.advanceTimersByTimeAsync(5000);
+
     expect(create).toHaveBeenCalledTimes(2);
+
     await shared.resource.beforeShutdown();
   });
 });
 
 describe('with Postgres', () => {
   const postgres = createTestPostgres();
+
   afterAll(() => postgres.end());
 
   test('does not make the commit wait for the events', async () => {
@@ -759,6 +796,7 @@ describe('with Postgres', () => {
   test('sends the events of a transaction when it commits, and not before', async () => {
     const namespace = `fate_${randomUUID().slice(0, 8)}`;
     const processes = [];
+
     for (let n = 0; n < 2; n++) {
       // Two processes: each has its own backend
       processes.push(
@@ -787,6 +825,7 @@ describe('with Postgres', () => {
     await postgres.transaction(async () => {
       one.bus.update('Task', 't1', { changed: ['status'] });
       await postgres.query(sql`SELECT 1`);
+
       expect(seen).toEqual([]);
     });
     await one.flush();
@@ -809,6 +848,7 @@ describe('with Postgres', () => {
     const starting = shared.resource.start();
     // `onError` while `createSubscriber()` waits for the connection
     await backend.close();
+
     await expect(starting).rejects.toThrow('Event stream backend is closed');
   });
 });

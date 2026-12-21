@@ -113,7 +113,9 @@ test.each(['application/json', 'text/html', '*/*'])(
     await expect(client.get('/admin')).resolves.toMatchResponse(
       accept === 'text/html' ? 302 : 401,
     );
+
     await client.post('/auth/login', { body: JSON.stringify({ id: user.id }) });
+
     expect(onUserLoggedIn).toHaveBeenCalledWith(user, {
       ip: expect.any(String),
       userAgent: 'dummy',
@@ -121,6 +123,7 @@ test.each(['application/json', 'text/html', '*/*'])(
     });
 
     await expect(client.get('/admin')).resolves.toMatchResponse(200);
+
     auth.setSessionTokenVersion('2');
 
     // Token not valid anymore since we changed the system version
@@ -134,12 +137,14 @@ test.each(['application/json', 'text/html', '*/*'])(
     );
 
     await client.post('/auth/login', { body: JSON.stringify({ id: user.id }) });
+
     await expect(client.get('/auth/me')).resolves.toMatchResponse(200, {
       id: user.id,
     });
 
     // User was deleted
     users.clear();
+
     await expect(client.get('/auth/me')).resolves.toMatchResponse(
       accept === 'text/html' ? 302 : 401,
     );
@@ -181,8 +186,11 @@ test('failed onUserLoggedIn hook rolls back the session', async () => {
   expect(invalidate).toHaveBeenCalledOnce();
 
   const [sessionId] = invalidate.mock.calls[0]!;
+
   await expect(tokenStorage.get(sessionId)).resolves.toBeNull();
+
   const cookies = await client.cookieJar.getCookies('http://localhost');
+
   expect(cookies.some((cookie) => cookie.key === 'access_token')).toBe(false);
   await expect(client.get('/auth/me')).resolves.toMatchResponse(401);
 });
@@ -213,6 +221,7 @@ test('refreshing without a token does not create a session', async () => {
   app.use(errorHandler());
 
   const client = await createTestClient(app);
+
   await expect(client.post('/auth/refresh')).resolves.toMatchResponse(401);
   expect(set).not.toHaveBeenCalled();
 });
@@ -293,6 +302,7 @@ test.each([false, true])(
     await expect(client.get('/protected')).resolves.toMatchResponse(401);
 
     const cookies = await client.cookieJar.getCookies('http://localhost');
+
     expect(cookies.some((cookie) => cookie.key === 'access_token')).toBe(false);
     await expect(tokenStorage.get(sessionId)).resolves.toBe(
       cleanupFails ? '1' : null,
@@ -355,6 +365,7 @@ describe('sessions', () => {
 
   const liveSessions = async () => {
     const live = [];
+
     for (const key of storedKeys) {
       if (await tokenStorage.get(key)) {
         live.push(key);
@@ -420,6 +431,7 @@ describe('sessions', () => {
     client = await createTestClient(app);
     const response = await client.post<{ token: string }>('/auth/login');
     token = response.jsonData!.token;
+
     expect(await liveSessions()).toEqual([await sessionOf(token)]);
   });
 
@@ -438,7 +450,9 @@ describe('sessions', () => {
       token: expect.any(String),
       user,
     });
+
     const refreshedToken = response.jsonData!.token;
+
     expect(refreshedToken).not.toEqual(token);
     expect(await sessionOf(refreshedToken)).toEqual(await sessionOf(token));
     expect(await liveSessions()).toEqual([await sessionOf(token)]);
@@ -451,11 +465,13 @@ describe('sessions', () => {
 
     // Past the expiry of the original session
     vi.setSystemTime(Date.now() + 30 * 60 * 1000);
+
     await expect(client.get('/auth/me')).resolves.toMatchResponse(200, user);
   });
 
   test('bearer token still works after it was rotated', async () => {
     nearExpiry();
+
     await expect(
       client.get('/auth/me', bearer(token)),
     ).resolves.toMatchResponse(200, user);
@@ -470,6 +486,7 @@ describe('sessions', () => {
     await Promise.all(
       Array.from({ length: 5 }, () => client.get('/auth/me', bearer(token))),
     );
+
     expect(await liveSessions()).toEqual([await sessionOf(token)]);
   });
 
@@ -504,14 +521,18 @@ describe('sessions', () => {
     nearExpiry();
 
     const response = await client.get('/auth/me', bearer(legacyToken));
+
     await expect(response).toMatchResponse(200, user);
+
     const rotatedToken = (await cookieToken())!;
+
     expect(await sessionOf(rotatedToken)).toEqual(sha256(legacyToken));
 
     const refreshResponse = await client.post<{ token: string }>(
       '/auth/token/refresh',
       bearer(legacyToken),
     );
+
     expect(await sessionOf(refreshResponse.jsonData!.token)).toEqual(
       sha256(legacyToken),
     );
@@ -536,6 +557,7 @@ describe('sessions', () => {
         .token;
 
     const forgedToken = await forge((await decodeAccessToken(token)).sid);
+
     await expect(
       client.get('/auth/me', bearer(forgedToken)),
     ).resolves.toMatchResponse(401);
@@ -562,6 +584,7 @@ test('createAccessToken()', async () => {
   const second = await createAccessToken({});
 
   expect(first).not.toEqual(second);
+
   vi.useRealTimers();
 });
 
@@ -579,6 +602,7 @@ test('decodeAccessToken()', async () => {
 
 test('decodeAccessToken() wrong secret', async () => {
   const { token } = await createAccessToken({ foo: 'bar' }, '1', 'f00');
+
   await expect(decodeAccessToken(token, 'b4r')).rejects.toThrow(
     'Failed to decode auth token: signature verification failed',
   );
@@ -586,6 +610,7 @@ test('decodeAccessToken() wrong secret', async () => {
 
 test('checkIfPasswordsMatch()', async () => {
   const bcryptHash = await hashPassword('123456', false);
+
   expect(bcryptHash.startsWith('$2')).toEqual(true);
 
   await expect(checkIfPasswordsMatch(bcryptHash, '12345')).rejects.toThrow(
@@ -601,6 +626,7 @@ test('checkIfPasswordsMatch()', async () => {
   );
 
   const argon2idHash = await checkIfPasswordsMatch(bcryptHash, '123456');
+
   await expect(checkIfPasswordsMatch(argon2idHash, '12345')).rejects.toThrow(
     'Passwords do not match',
   );
@@ -686,6 +712,7 @@ test('extractAccessTokenFromRequest()', async () => {
     route((req) => ({ token: extractAccessTokenFromRequest(req) })),
   );
   const cookieClient = await createTestClient(cookieApp);
+
   await expect(
     cookieClient.get('/cookie', { headers: { Cookie: 'access_token=' } }),
   ).resolves.toMatchResponse(200, { token: null });
@@ -726,11 +753,13 @@ test('auth.assertConfig() makes start() fail without AUTH_JWT_SECRET', async () 
     tokenStorage: new MemoryTokenStorage(),
     providers: [],
   });
+
   expect(() => auth.assertConfig()).not.toThrow();
 
   const resetConfig = overrideConfig({ AUTH_JWT_SECRET: '' });
   try {
     const server = impress({ onStart: () => auth.assertConfig() });
+
     await expect(server.start()).rejects.toThrow('AUTH_JWT_SECRET is not set');
   } finally {
     resetConfig();
@@ -777,10 +806,13 @@ test('logout clears access_token cookie with HttpOnly and UTC epoch expiry', asy
   const res = await client.post('/auth/logout', {
     headers: { Authorization: `Bearer ${token}` },
   });
+
   await expect(res).toMatchResponse(204);
+
   const setCookie = res.headers
     .getSetCookie()
     .find((c) => c.startsWith('access_token='))!;
+
   expect(setCookie).toContain('HttpOnly');
   expect(setCookie).toContain('Expires=Thu, 01 Jan 1970 00:00:00 GMT');
 });
@@ -795,6 +827,7 @@ test('auth.createOtp', async () => {
 
   const user = { id: '1' };
   const { challengeId, otp } = await auth.createOtp(user);
+
   expect(challengeId).toEqual(expect.any(String));
   expect(otp).toEqual(expect.stringMatching(/^\d{6}$/));
 
@@ -819,6 +852,7 @@ test('auth.createOtp invalidates malformed and exhausted challenges', async () =
   });
 
   await tokenStorage.set('otp:broken', '{', 1000);
+
   await expect(auth.verifyOtp('broken', '123456', null)).rejects.toThrow(
     'Invalid OTP',
   );
@@ -829,6 +863,7 @@ test('auth.createOtp invalidates malformed and exhausted challenges', async () =
     JSON.stringify({ uid: '1', otpHash: 'abc', attempts: 0, maxAttempts: 5 }),
     1000,
   );
+
   await expect(
     auth.verifyOtp('short-hash', '123456', { id: '1' }),
   ).rejects.toThrow('Invalid OTP');
@@ -956,6 +991,7 @@ test('auth.createTemporaryToken', async () => {
   const user = { id: '1' };
 
   const temporaryToken = await auth.createTemporaryToken(user);
+
   expect(temporaryToken).toEqual(expect.stringMatching(/^[a-zA-Z0-9_-]+$/));
 
   await expect(
@@ -964,6 +1000,7 @@ test('auth.createTemporaryToken', async () => {
 
   const numericUser = { id: 42 };
   const numericTemporaryToken = await auth.createTemporaryToken(numericUser);
+
   expect(auth.decodeTemporaryToken(numericTemporaryToken).payload.uid).toEqual(
     String(numericUser.id),
   );
@@ -981,6 +1018,7 @@ test('auth.createTemporaryToken', async () => {
 
   const forge = (value: unknown) =>
     Buffer.from(JSON.stringify(value)).toString('base64url');
+
   for (const value of [
     null,
     [],
@@ -996,6 +1034,7 @@ test('auth.createTemporaryToken', async () => {
       'Invalid token not created by createTemporaryToken',
     );
   }
+
   await expect(
     auth.verifyTemporaryToken(
       forge({ payload: { v: '1', uid: '1' }, signature: 'x' }),
@@ -1007,11 +1046,13 @@ test('auth.createTemporaryToken', async () => {
   vi.useFakeTimers();
   try {
     await tokenStorage.set(temporaryToken, '2', 1);
+
     await expect(
       auth.verifyTemporaryToken(temporaryToken, user, false),
     ).rejects.toThrow('Invalid user 1');
 
     vi.advanceTimersByTime(1000);
+
     await expect(
       auth.verifyTemporaryToken(temporaryToken, user, false),
     ).rejects.toThrow('Invalid token not found');
@@ -1020,6 +1061,7 @@ test('auth.createTemporaryToken', async () => {
   }
 
   await tokenStorage.set(temporaryToken, '1', 1000);
+
   await expect(
     auth.verifyTemporaryToken(temporaryToken, user),
   ).resolves.toEqual(user.id);
@@ -1057,11 +1099,13 @@ test('a request made in the process for a logged-in request does not check the t
   const page = await fetch('http://localhost/page', {
     headers: { Authorization: `Bearer ${token}` },
   });
+
   await expect(page.json()).resolves.toEqual({ id: user.id });
   expect(getUserById).toHaveBeenCalledTimes(1);
 
   // With no user on the page, the inner request is checked as usual.
   const anonymous = await fetch('http://localhost/page');
+
   await expect(anonymous.json()).resolves.toEqual(
     expect.objectContaining({ status: 401 }),
   );
@@ -1197,6 +1241,7 @@ describe('auth failures are logged', () => {
     vi.spyOn(tokenStorage, 'get').mockRejectedValue(
       new Error('storage unavailable'),
     );
+
     await expect(get('/authenticated', token)).resolves.toBe(500);
     expect(error).toHaveBeenCalledWith(new Error('storage unavailable'));
     expect(warn).not.toHaveBeenCalled();

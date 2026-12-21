@@ -98,7 +98,9 @@ async function setup() {
       const response = await client.get<{ detail: string }>(
         `/auth/google/callback?code=123&scope=email openid profile&state=${token}`,
       );
+
       expect(response.status).toBe(401);
+
       return response.jsonData!.detail !== 'Invalid state';
     },
   };
@@ -166,6 +168,7 @@ test('verifyTemporaryToken checks the purpose', async () => {
   }
 
   const options = { purpose: 'invite', consume: false };
+
   for (let i = 0; i < 2; i++) {
     await expect(auth.verifyTemporaryToken(token, user, options)).resolves.toBe(
       user.id,
@@ -173,6 +176,7 @@ test('verifyTemporaryToken checks the purpose', async () => {
   }
 
   await auth.verifyTemporaryToken(token, user, { purpose: 'invite' });
+
   await expect(
     auth.verifyTemporaryToken(token, user, { purpose: 'invite' }),
   ).rejects.toThrow('Invalid token not found');

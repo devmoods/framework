@@ -277,6 +277,7 @@ async function simulate(
       })),
     );
     await simulation.run();
+
     expect(performing.size).toBe(0);
 
     /** The clock moves on until every job has ended. */
@@ -311,6 +312,7 @@ async function simulate(
         )
       ).map((row) => row.id),
     );
+
     for (const { id, step, added, dueAt } of enqueued) {
       const entry = runs.get(id);
       const label = `job ${id}: ${JSON.stringify(step)}`;
@@ -328,9 +330,11 @@ async function simulate(
         // Its key was taken.
         expect(entry, `${label} was not added, but ran`).toBeUndefined();
         expect(failed.has(id), label).toBe(false);
+
         continue;
       }
       const succeeded = (entry?.ok ?? 0) > 0;
+
       for (const startedAt of entry?.startedAt ?? []) {
         expect(startedAt, `${label} ran too early`).toBeGreaterThanOrEqual(
           dueAt,
@@ -346,7 +350,9 @@ async function simulate(
           `${label} never ended`,
         ).toBe(true);
       }
+
       expect(succeeded && failed.has(id), `${label} ended twice`).toBe(false);
+
       if (failed.has(id)) {
         // Only a job that no worker knows, or that threw on each try
         expect(
@@ -373,9 +379,13 @@ async function simulate(
       ),
     );
     await simulation.run();
+
     expect(await again).toEqual(keys.map(() => true));
+
     await waitForJobs();
+
     expect(runs.get(-1)?.ok ?? 0).toBe(keys.length);
+
     passed = true;
   } finally {
     // When a check failed, stop the workers anyway, and keep its error: each

@@ -349,6 +349,7 @@ const getHeader = (req: Request<any, any, any, any>, name: string) => {
  */
 const getOwnOrigins = (req: Request<any, any, any, any>) => {
   const origins = new Set<string>();
+
   for (const url of [
     config.PUBLIC_URL,
     req.host && `${req.protocol}://${req.host}`,

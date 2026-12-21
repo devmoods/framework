@@ -11,6 +11,7 @@ process.on('warning', onWarning);
 afterAll(async () => {
   await new Promise(setImmediate);
   process.off('warning', onWarning);
+
   expect(warnings).not.toContainEqual(
     expect.stringContaining('client.query()'),
   );
@@ -18,6 +19,7 @@ afterAll(async () => {
 
 test('readTables', async () => {
   const tables = await readTables();
+
   expect(tables).toBeDefined();
 });
 
@@ -31,6 +33,7 @@ test('readTables refreshes cached table metadata', async () => {
       sql`CREATE TABLE ${sql.identifier(tableName)} (id serial PRIMARY KEY)`,
     );
     await readTables(postgres.connectionString);
+
     await expect(
       getTable(`public.${tableName}`, postgres.connectionString),
     ).resolves.toMatchObject({ tableName });

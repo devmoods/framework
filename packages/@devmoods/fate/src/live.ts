@@ -314,6 +314,7 @@ export function createSharedLiveBus(
   /** Resolves when the events sent so far are published, or failed. */
   async function flush() {
     let current: Promise<void>;
+
     do {
       current = last;
       await current;

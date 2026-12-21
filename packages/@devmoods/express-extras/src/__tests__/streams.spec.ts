@@ -84,6 +84,7 @@ test('writeChunk(): drops oldest chunks when queue exceeds maxQueue', () => {
 
   // First write starts draining
   writeChunk(writable, 'chunk1', state);
+
   expect(state.draining).toBe(true);
 
   // These get queued
@@ -113,6 +114,7 @@ test('writeChunk(): ignores closed streams, respects maxQueue <= 0, and cleans u
   const zeroState: ClientState = { draining: false, queue: [], maxQueue: 0 };
   writeChunk(writable, 'first', zeroState);
   writeChunk(writable, 'dropped', zeroState);
+
   expect(zeroState.draining).toBe(true);
   expect(zeroState.queue).toEqual([]);
 
@@ -120,8 +122,11 @@ test('writeChunk(): ignores closed streams, respects maxQueue <= 0, and cleans u
   const state: ClientState = { draining: false, queue: [], maxQueue: 5 };
   writeChunk(writable, 'a', state);
   writeChunk(writable, 'b', state);
+
   expect(state.queue).toEqual(['b']);
+
   writable.emit('close');
+
   expect(state.draining).toBe(false);
   expect(state.queue).toEqual([]);
 
@@ -138,11 +143,13 @@ test('writeChunk(): ignores closed streams, respects maxQueue <= 0, and cleans u
     configurable: true,
   });
   writable.emit('drain');
+
   expect(midFlushState.draining).toBe(false);
   expect(midFlushState.queue).toEqual([]);
 
   // Already destroyed stream ignores writes
   const writeSpy = vi.spyOn(writable, 'write');
   writeChunk(writable, 'after-destroy', midFlushState);
+
   expect(writeSpy).not.toHaveBeenCalled();
 });

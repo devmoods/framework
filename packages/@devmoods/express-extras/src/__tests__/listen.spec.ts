@@ -58,6 +58,7 @@ describe('req.ip with the default trust proxy', () => {
 
   afterAll(async () => {
     await app.stop();
+
     // Never started, since only its handler is used, so it added no signal
     // handlers.
     await expect(trustsEdge.stop()).rejects.toThrow('Server is not running');
@@ -130,6 +131,7 @@ describe('req.ip with the default trust proxy', () => {
   // Without the realip module, nginx appends the Cloudflare edge
   test('Cloudflare -> nginx without realip', async () => {
     const headers = { 'x-forwarded-for': `6.6.6.6, 1.2.3.4, ${edge}` };
+
     expect((await request({ headers })).ip).toEqual(edge);
     expect((await request({ target: trustsEdge, headers })).ip).toEqual(
       '1.2.3.4',
@@ -142,6 +144,7 @@ describe('req.ip with the default trust proxy', () => {
       'x-forwarded-for': '6.6.6.6, 1.2.3.4',
       'x-forwarded-proto': 'https',
     };
+
     expect(await request({ peer: edge, headers })).toEqual({
       ip: edge,
       secure: false,
@@ -204,12 +207,14 @@ test('createExpressServer', async () => {
   // Not 127.0.0.1: the server listens on ::, and on macOS another program
   // can have the same port on 127.0.0.1.
   let response = await fetch(`http://localhost:${server.port}/health`);
+
   expect(response.status).toEqual(200);
   expect(await response.json()).toMatchObject({
     status: 'ok',
   });
 
   response = await fetch(`http://localhost:${server.port}/health?type=live`);
+
   expect(response.status).toEqual(200);
   expect(await response.json()).toMatchObject({
     status: 'ok',
@@ -217,6 +222,7 @@ test('createExpressServer', async () => {
   });
 
   response = await fetch(`http://localhost:${server.port}/health/live`);
+
   expect(response.status).toEqual(200);
   expect(await response.json()).toMatchObject({
     status: 'ok',
@@ -224,6 +230,7 @@ test('createExpressServer', async () => {
   });
 
   response = await fetch(`http://localhost:${server.port}/health?type=ready`);
+
   expect(response.status).toEqual(200);
   expect(await response.json()).toMatchObject({
     status: 'ok',
@@ -231,15 +238,18 @@ test('createExpressServer', async () => {
   });
 
   response = await fetch(`http://localhost:${server.port}/health?type=unknown`);
+
   expect(response.status).toEqual(400);
 
   response = await fetch(`http://localhost:${server.port}/health`);
+
   expect(response.status).toEqual(503);
   expect(await response.json()).toMatchObject({
     status: 'error',
   });
 
   expect(healthCheck).toHaveBeenCalled();
+
   await server.stop();
 });
 
@@ -286,12 +296,14 @@ describe('signal handlers', () => {
     const server = createExpressServer(createRouter(), { onStart });
 
     await server.start();
+
     // The server already listens, so this start() fails. It must not remove
     // the handlers of the first one.
     await expect(server.start()).rejects.toMatchObject({
       code: 'ERR_SERVER_ALREADY_LISTEN',
     });
     expect(onStart).toHaveBeenCalledTimes(2);
+
     expectAdded(1);
 
     await server.stop();
@@ -303,6 +315,7 @@ describe('signal handlers', () => {
     const server = createExpressServer(createRouter(), { onStart });
 
     await server.start();
+
     expect(onStart).toHaveBeenCalledOnce();
 
     await server.stop();
@@ -317,6 +330,7 @@ describe('signal handlers', () => {
     });
 
     await expect(server.start()).rejects.toThrow('onStart failed');
+
     expectAdded(0);
   });
 
@@ -341,6 +355,7 @@ describe('signal handlers', () => {
     await expect(server.start()).rejects.toThrow('onStart failed');
     expect(afterShutdown).toHaveBeenCalledOnce();
     expect(process.exit).toHaveBeenCalledWith(0);
+
     expectAdded(0);
   });
 });
@@ -403,11 +418,14 @@ test('stoppable.close', async () => {
   const errorListeners = server.listenerCount('error');
 
   await ctl.start();
+
   expect(server.listenerCount('listening')).toEqual(listeningListeners);
   expect(server.listenerCount('error')).toEqual(errorListeners);
+
   const port = ctl.port;
 
   const response = await fetch(`http://localhost:${port}`);
+
   await expect(response).toMatchResponse(200, 'hello');
 
   // Make sure we can call .close() on the internal server although we most often shouldn't
@@ -422,6 +440,7 @@ test('stoppable.start rejects when the port is occupied', async () => {
 
   try {
     const address = occupiedServer.address();
+
     expect(address).not.toBeNull();
     expect(typeof address).not.toEqual('string');
 
@@ -554,6 +573,7 @@ test.each(['/health', '/health/live', '/health/ready'])(
     await using client = await createTestClient(app);
 
     const response = await client.get(path);
+
     expect(response.status).toEqual(200);
     expect(await response.json()).toMatchObject({ status: 'ok' });
     expect(response.headers.get('set-cookie')).toBeNull();
@@ -562,6 +582,7 @@ test.each(['/health', '/health/live', '/health/ready'])(
 
     const lines = (spy: typeof info, message: string) =>
       spy.mock.calls.filter(([m]) => m === message);
+
     expect(lines(info, 'http request')).toHaveLength(0);
     expect(lines(debug, 'http request')).toEqual([
       ['http request', expect.objectContaining({ path })],
@@ -586,6 +607,7 @@ test('stoppable.express', async () => {
   });
 
   const response = await fetch('/health');
+
   expect(response.jsonData).toMatchObject({ status: 'ok' });
 
   await server.stop();
@@ -617,6 +639,7 @@ test('graceful shutdown', async () => {
   });
 
   const response = await fetch('/health');
+
   expect(response.jsonData).toMatchObject({ status: 'ok' });
 
   await expect(
@@ -661,11 +684,14 @@ test('stoppable.inspect() with inflight request', async () => {
   );
 
   await delay(100);
+
   expect(ctl.inspect()).toEqual({ sockets: 10, requests: 10 });
   await expect(promise).rejects.toThrow(
     /The operation was aborted due to timeout/,
   );
+
   await delay(0);
+
   expect(ctl.inspect()).toEqual({ sockets: 5, requests: 5 });
 });
 
@@ -683,7 +709,9 @@ test('stoppable does not leak closed sockets when a handler finishes after disco
   });
   await vi.waitFor(() => expect(finishResponse).toBeTypeOf('function'));
   controller.abort();
+
   await expect(req).rejects.toThrow();
+
   await vi.waitFor(() =>
     expect(ctl.inspect()).toEqual({ sockets: 0, requests: 0 }),
   );
@@ -691,10 +719,12 @@ test('stoppable does not leak closed sockets when a handler finishes after disco
   // Finishing after socket close must not re-insert the dead socket
   finishResponse();
   await delay(10);
+
   expect(ctl.inspect()).toEqual({ sockets: 0, requests: 0 });
 
   // Stopping gracefully clears the destroy timer and allows clean restart
   expect(await ctl.stop()).toBe(true);
+
   await ctl.start();
   await delay(80);
   finishResponse = undefined as any;
@@ -703,6 +733,7 @@ test('stoppable does not leak closed sockets when a handler finishes after disco
   });
   await vi.waitFor(() => expect(finishResponse).toBeTypeOf('function'));
   finishResponse();
+
   await expect(req2).resolves.toMatchResponse(200);
   expect(await ctl.stop()).toBe(true);
 });
@@ -711,5 +742,6 @@ test('createExpressServer respects explicit trustProxy: false even if app had tr
   const app = createRouter();
   app.setTrustProxy(true);
   createExpressServer(app, { trustProxy: false });
+
   expect(app.trustProxy).toBe(false);
 });

@@ -50,6 +50,7 @@ test('request bodies are not sent to Sentry', async () => {
   await Sentry.flush(5000);
 
   const sent = envelopes.join('\n');
+
   // The request was traced, so a leaked body would be seen here.
   expect(sent).toContain('auto.http.http_server');
   expect(sent).not.toContain('secret-password-in-body');

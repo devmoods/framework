@@ -232,8 +232,10 @@ async function trustProxyConformance() {
   const u32 = fc.nat({ max: 0xffff_ffff });
   const dotted = (n: number) =>
     [24, 16, 8, 0].map((shift) => (n >>> shift) & 0xff).join('.');
+
   const hexWords = (n: number) =>
     `${(n >>> 16).toString(16)}:${(n & 0xffff).toString(16)}`;
+
   const forms = (n: number) => [
     dotted(n),
     `::ffff:${dotted(n)}`,
@@ -241,7 +243,9 @@ async function trustProxyConformance() {
     `::ffff:${hexWords(n)}`,
     `0:0:0:0:0:ffff:${hexWords(n)}`,
   ];
+
   const v4Value = (n: number) => Z3.BitVec.val(n, 32);
+
   const near = (base: number) =>
     fc.oneof(
       u32,

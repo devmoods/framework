@@ -78,9 +78,11 @@ test('csrf', async () => {
   const client = await createTestClient(app);
 
   let response = await client.post('/');
+
   expect(response.status).toEqual(201);
 
   response = await client.post('/w');
+
   await expect(response).toMatchResponse(403, {
     code: 'csrf_token',
     detail: 'Missing CSRF cookie',
@@ -90,17 +92,23 @@ test('csrf', async () => {
   });
 
   response = await client.get('/resource');
+
   await expect(response).toMatchResponse(200);
 
   response = await client.get('/');
+
   expect(response.status).toEqual(200);
+
   const csrfToken = (response.jsonData as any)?.token;
+
   expect(csrfToken).toBeDefined();
 
   const cookies = await client.cookieJar.getCookies(response.url);
+
   expect(cookies.find((c) => c.key === testCookieName)?.path).toEqual('/');
 
   response = await client.post('/w');
+
   await expect(response).toMatchResponse(403, {
     code: 'csrf_token',
     detail: 'Missing CSRF token',
@@ -114,6 +122,7 @@ test('csrf', async () => {
       'X-CSRF-Token': 'fuck',
     },
   });
+
   await expect(response).toMatchResponse(
     403,
     expect.objectContaining({
@@ -126,6 +135,7 @@ test('csrf', async () => {
       'X-CSRF-Token': csrfToken,
     },
   });
+
   await expect(response).toMatchResponse(201);
 
   // await client.cookieJar.removeAllCookies();
@@ -133,6 +143,7 @@ test('csrf', async () => {
     `${testCookieName}=invalid; Path=/; HttpOnly; SameSite=Strict`,
     response.url,
   );
+
   await expect(
     client.post('/w', {
       headers: {
@@ -154,6 +165,7 @@ test('csrf', async () => {
     `${testCookieName}=invalid|invalid-hash; Path=/; HttpOnly; SameSite=Strict`,
     response.url,
   );
+
   await expect(
     client.post('/w', {
       headers: {
@@ -197,6 +209,7 @@ test.each([true, false])(
     const client = await createTestClient(app);
 
     const tokens = [];
+
     for (let i = 0; i < numRequests; i++) {
       const token = await client
         .get('/')
@@ -219,10 +232,12 @@ test('csrf request identifier', async () => {
       Authorization: '123',
     },
   });
+
   await expect(response).toMatchResponse(
     200,
     expect.objectContaining({ token: expect.any(String) }),
   );
+
   const csrfToken = (response.jsonData as any)?.token;
 
   response = await client.post('/w', {
@@ -244,6 +259,7 @@ test('csrf request identifier', async () => {
       'X-CSRF-Token': csrfToken,
     },
   });
+
   await expect(response).toMatchResponse(201);
 });
 
@@ -337,14 +353,17 @@ describe('before({ csrf }) protects all handlers after it', () => {
         client.delete,
       ]) {
         const response = await send(path);
+
         await expect(response).toMatchResponse(403, missingCookie);
         expect(response.headers.get('content-security-policy')).toBeTruthy();
       }
+
       expect(handled).not.toHaveBeenCalled();
 
       await expect(client.get(path)).resolves.toMatchResponse(200);
 
       const { jsonData } = await client.get<{ token: string }>('/csrf');
+
       await expect(client.post(path)).resolves.toMatchResponse(403);
       await expect(
         client.post(path, { headers: { 'X-CSRF-Token': jsonData!.token } }),
@@ -448,8 +467,11 @@ test('csrf() without before() keeps custom options for generateCsrfToken()', asy
   const res = await client.get<{ token: string }>('/token', {
     headers: { Authorization: 'sess-1' },
   });
+
   await expect(res).toMatchResponse(200);
+
   const cookies = await client.cookieJar.getCookies(res.url);
+
   expect(cookies.find((c) => c.key === 'standalone-csrf')).toBeDefined();
 
   await expect(
@@ -480,6 +502,7 @@ test('csrf() without cookieParser() returns 403 instead of throwing TypeError', 
   app.use(errorHandler());
 
   const client = await createTestClient(app);
+
   await expect(client.post('/write')).resolves.toMatchResponse(
     403,
     expect.objectContaining({ detail: 'Missing CSRF cookie' }),
@@ -510,6 +533,7 @@ test('csrf rejects cross-session framing forgery and extra cookie segments', asy
     `${testCookieName}=2${token}|${hash}; Path=/; HttpOnly`,
     res.url,
   );
+
   await expect(
     client.post('/w', {
       headers: { Authorization: '1', 'X-CSRF-Token': `2${token}` },
@@ -524,6 +548,7 @@ test('csrf rejects cross-session framing forgery and extra cookie segments', asy
     `${testCookieName}=${token}|${hash}|extra; Path=/; HttpOnly`,
     res.url,
   );
+
   await expect(
     client.post('/w', {
       headers: { Authorization: '12', 'X-CSRF-Token': token },
@@ -545,6 +570,7 @@ test('csrf rejects cross-session framing forgery and extra cookie segments', asy
     `${testCookieName}=${token}|${hash}; Path=/; HttpOnly`,
     res.url,
   );
+
   await expect(
     client.post('/w', {
       headers: { Authorization: '12', 'X-CSRF-Token': wrongSameLength },
@@ -616,6 +642,7 @@ test('generateCsrfToken sets Secure in production and for __Host-/__Secure- cook
       const setCookie = res.headers
         .getSetCookie()
         .find((c) => c.includes(expectedName))!;
+
       expect(setCookie.includes('Secure')).toBe(expectSecure);
     } finally {
       resetConfig();
@@ -630,6 +657,7 @@ test('assertCsrfConfig() makes start() fail without CSRF_SECRET', async () => {
   const resetConfig = overrideConfig({ CSRF_SECRET: '' });
   try {
     const server = impress({ onStart: assertCsrfConfig });
+
     await expect(server.start()).rejects.toThrow('CSRF_SECRET is not set');
   } finally {
     resetConfig();
@@ -727,6 +755,7 @@ describe("strategy: 'fetch-metadata'", () => {
             send('/w', { headers: { ...headers, ...credentials } }),
           ).resolves.toMatchResponse(status, status === 403 ? crossOrigin : {});
         }
+
         await expect(
           client.post('/plain', { headers: { ...headers, ...credentials } }),
         ).resolves.toMatchResponse(status === 201 ? 204 : 403);
@@ -747,12 +776,15 @@ describe("strategy: 'fetch-metadata'", () => {
       const response = await client.post('/w', {
         headers: { 'Sec-Fetch-Site': 'same-origin' },
       });
+
       await expect(response).toMatchResponse(201);
       expect(
         response.headers.getSetCookie().filter((c) => c.includes('csrf')),
       ).toEqual([]);
+
       // A /csrf endpoint for old clients gives an empty token.
       const csrfResponse = await client.get('/csrf');
+
       await expect(csrfResponse).toMatchResponse(200, { token: '' });
       expect(
         csrfResponse.headers.getSetCookie().filter((c) => c.includes('csrf')),
@@ -807,10 +839,12 @@ describe("strategy: 'fetch-metadata'", () => {
 
     const app = createFetchMetadataApp();
     let client = await createTestClient(app);
+
     await expect(client.post('/w', { headers })).resolves.toMatchResponse(403);
 
     app.setTrustProxy(true);
     client = await createTestClient(app);
+
     await expect(client.post('/w', { headers })).resolves.toMatchResponse(201);
   });
 
@@ -821,6 +855,7 @@ describe("strategy: 'fetch-metadata'", () => {
       const warn = vi.spyOn(getLogger('csrf'), 'warn');
       try {
         const client = await createTestClient(createFetchMetadataApp());
+
         await expect(
           client.post('/w', { headers: { Origin: 'http://localhost:3000' } }),
         ).resolves.toMatchResponse(403);
@@ -860,6 +895,7 @@ describe("strategy: 'fetch-metadata'", () => {
         socket.on('end', () => resolve(data));
         socket.on('error', reject);
       });
+
       expect(response).toMatch(/^HTTP\/1\.1 403/);
       expect(warn).toHaveBeenLastCalledWith(
         'CSRF: Origin does not match',
@@ -888,6 +924,7 @@ describe("strategy: 'fetch-metadata'", () => {
     const rejected = await client.get('/', {
       headers: { 'Sec-Fetch-Site': 'cross-site' },
     });
+
     await expect(rejected).toMatchResponse(403, crossOrigin);
     // Not `code: 'csrf_token'`: a new token does not help
     expect(rejected.jsonData).not.toHaveProperty('code');
@@ -954,6 +991,7 @@ describe("strategy: 'fetch-metadata'", () => {
       route(() => useCsrfOptions()),
     );
     const client = await createTestClient(app);
+
     await expect(client.get('/')).resolves.toMatchResponse(
       200,
       expect.objectContaining({

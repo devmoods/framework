@@ -47,6 +47,7 @@ interface DispatchResult {
 
 function cloneParams(params: ParamsDictionary): ParamsDictionary {
   const out: ParamsDictionary = {};
+
   for (const [k, v] of Object.entries(params)) {
     out[k] = Array.isArray(v) ? [...v] : v;
   }
@@ -104,12 +105,14 @@ function refCompileVariant(tokens: FlatPathToken[]): RefSegment[] {
       cur = [];
     }
   };
+
   for (const tok of tokens) {
     if (tok.type !== 'text') {
       cur.push(tok);
       continue;
     }
     const parts = tok.value.split('/');
+
     for (let i = 0; i < parts.length; i++) {
       if (i > 0) {
         flush();
@@ -134,6 +137,7 @@ function refCompileVariant(tokens: FlatPathToken[]): RefSegment[] {
     }
     const paramNames: string[] = [];
     let src = '^';
+
     for (const tok of group) {
       if (tok.type === 'text') {
         src += escapeRegex(tok.value);
@@ -166,6 +170,7 @@ function refMatchVariant(
 ): { params: ParamsDictionary; prefixSegmentCount: number } | null {
   const params: ParamsDictionary = {};
   let segIdx = 0;
+
   for (let i = 0; i < variant.length; i++) {
     const spec = variant[i];
     if (segIdx >= segments.length) {
@@ -223,6 +228,7 @@ function refDecodeSegment(raw: string): string {
 
 function refDecodeParams(rawParams: ParamsDictionary): ParamsDictionary {
   const decoded: ParamsDictionary = {};
+
   for (const [k, v] of Object.entries(rawParams)) {
     decoded[k] = Array.isArray(v)
       ? v.map(refDecodeSegment)
@@ -287,6 +293,7 @@ class LinearReferenceRouter {
       params: ParamsDictionary;
       prefixSegmentCount: number;
     }[] = [];
+
     for (const layer of this.layers) {
       for (const variant of layer.variants) {
         const hit = refMatchVariant(
@@ -745,9 +752,11 @@ function buildAndRun(
   // 1. Run TrieRouter
   const trieEvents: TraceEvent[] = [];
   const trieRouter = new TrieRouter();
+
   for (const spec of numberedSpecs) {
     if (spec.kind === 'subrouter') {
       const sub = new TrieRouter();
+
       for (const child of spec.children ?? []) {
         const h = makeHandler(child.id, child.behavior, trieEvents);
         if (child.kind === 'route') {
@@ -804,9 +813,11 @@ function buildAndRun(
   // 2. Run LinearReferenceRouter
   const refEvents: TraceEvent[] = [];
   const refRouter = new LinearReferenceRouter();
+
   for (const spec of numberedSpecs) {
     if (spec.kind === 'subrouter') {
       const sub = new LinearReferenceRouter();
+
       for (const child of spec.children ?? []) {
         const h = makeHandler(child.id, child.behavior, refEvents);
         if (child.kind === 'route') {
@@ -908,6 +919,7 @@ describe('TrieRouter differential & property-based tests', () => {
               params: {},
             });
           }
+
           expect(trie.restored).toEqual(ref.restored);
         },
       ),
@@ -927,6 +939,7 @@ describe('TrieRouter differential & property-based tests', () => {
           // Build pattern like /lit0:p0lit1:p1...litK
           let pattern = '/';
           const paramNames: string[] = [];
+
           for (let i = 0; i < literals.length; i++) {
             pattern += literals[i];
             if (i < literals.length - 1) {
@@ -938,6 +951,7 @@ describe('TrieRouter differential & property-based tests', () => {
 
           // Reference lazy regex
           let regexSource = '^';
+
           for (let i = 0; i < literals.length; i++) {
             regexSource += escapeRegex(literals[i]);
             if (i < literals.length - 1) {
@@ -964,9 +978,11 @@ describe('TrieRouter differential & property-based tests', () => {
             expect(captured).toBeNull();
           } else if (refMatch) {
             const expected: ParamsDictionary = {};
+
             for (let i = 0; i < paramNames.length; i++) {
               expected[paramNames[i]] = refMatch[i + 1];
             }
+
             expect(captured).toEqual(expected);
           } else {
             expect(captured).toBeNull();
@@ -989,12 +1005,14 @@ describe('TrieRouter differential & property-based tests', () => {
 
     const hit = createMockReqRes('GET', '/xyz');
     router.handle(hit.rawReq, hit.rawRes, {} as Application);
+
     expect(hit.getStatus()).toBe(200);
     expect(captured).toEqual({ a: 'x', b: 'yz' });
 
     captured = null;
     const tooShort = createMockReqRes('GET', '/x');
     router.handle(tooShort.rawReq, tooShort.rawRes, {} as Application);
+
     expect(tooShort.getStatus()).toBe(404);
     expect(captured).toBeNull();
   });
@@ -1009,12 +1027,14 @@ describe('TrieRouter differential & property-based tests', () => {
 
     const hit = createMockReqRes('GET', '/v1');
     router.handle(hit.rawReq, hit.rawRes, {} as Application);
+
     expect(hit.getStatus()).toBe(200);
 
     // Starts and ends with the literals, with nothing left for the param.
     // Only the property tests found this now and then, so coverage varied.
     const empty = createMockReqRes('GET', '/v');
     router.handle(empty.rawReq, empty.rawRes, {} as Application);
+
     expect(empty.getStatus()).toBe(404);
   });
 
@@ -1035,6 +1055,7 @@ describe('TrieRouter differential & property-based tests', () => {
       backtrackMiss.rawRes,
       {} as Application,
     );
+
     expect(backtrackMiss.getStatus()).toBe(404);
     expect(performance.now() - backtrackStart).toBeLessThan(1000);
 
@@ -1044,6 +1065,7 @@ describe('TrieRouter differential & property-based tests', () => {
     const loopMissStart = performance.now();
     const loopMiss = createMockReqRes('GET', loopMissInput);
     router.handle(loopMiss.rawReq, loopMiss.rawRes, {} as Application);
+
     expect(loopMiss.getStatus()).toBe(404);
     expect(performance.now() - loopMissStart).toBeLessThan(1000);
 
@@ -1052,6 +1074,7 @@ describe('TrieRouter differential & property-based tests', () => {
     const hitStart = performance.now();
     const hit = createMockReqRes('GET', hitInput);
     router.handle(hit.rawReq, hit.rawRes, {} as Application);
+
     expect(hit.getStatus()).toBe(200);
     expect(performance.now() - hitStart).toBeLessThan(1000);
   });
@@ -1059,16 +1082,19 @@ describe('TrieRouter differential & property-based tests', () => {
   test('expandPathTokens caps unbounded optional group expansion', () => {
     // 10 groups = 2^10 = 1024 variants (at the limit, succeeds)
     const atLimit = '/{a}{b}{c}{d}{e}{f}{g}{h}{i}{j}';
+
     expect(expandPathTokens(parsePath(atLimit))).toHaveLength(
       MAX_PATH_VARIANTS,
     );
 
     // 11 groups = 2^11 = 2048 > MAX_PATH_VARIANTS (throws RangeError immediately)
     const overLimit = `${atLimit}{k}`;
+
     expect(() => expandPathTokens(parsePath(overLimit))).toThrow(RangeError);
 
     // Router errors include the offending path
     const guardedRouter = new TrieRouter();
+
     expect(() => guardedRouter.addRoute('GET', overLimit, [() => {}])).toThrow(
       new RegExp(`Path ".*".*${MAX_PATH_VARIANTS}`),
     );
@@ -1076,6 +1102,7 @@ describe('TrieRouter differential & property-based tests', () => {
     // 30 groups would be 2^30 = 1B variants without the guard
     const pathological = `/${'{a}'.repeat(30)}`;
     const start = performance.now();
+
     expect(() => expandPathTokens(parsePath(pathological))).toThrow(RangeError);
     expect(performance.now() - start).toBeLessThan(1000);
 
@@ -1089,6 +1116,7 @@ describe('TrieRouter differential & property-based tests', () => {
     for (const target of ['/b', '/ab']) {
       const { rawReq, rawRes, getStatus } = createMockReqRes('GET', target);
       router.handle(rawReq, rawRes, {} as Application);
+
       expect(getStatus()).toBe(200);
     }
   });

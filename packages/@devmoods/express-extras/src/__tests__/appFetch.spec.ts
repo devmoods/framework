@@ -99,10 +99,12 @@ test('gives no body for HEAD and 204, once the app is done', async () => {
   const fetch = createAppFetch(app);
 
   const head = await fetch(URL, { method: 'HEAD' });
+
   expect(head.status).toEqual(200);
   expect(head.body).toBeNull();
 
   const deleted = await fetch(URL, { method: 'DELETE' });
+
   expect(deleted.status).toEqual(204);
   expect(deleted.body).toBeNull();
   expect(closed).toEqual(['HEAD', 'DELETE']);
@@ -155,15 +157,18 @@ test('streams the body, and waits for the reader', async () => {
   });
 
   const result = await createAppFetch(app)(URL);
+
   expect(result.status).toEqual(200);
 
   const reader = result.body!.getReader();
   let read = 0;
+
   while (read < 64 * 1024) {
     read += (await reader.read()).value!.length;
   }
   await drained.promise;
   response!.end('end');
+
   expect(new TextDecoder().decode((await reader.read()).value)).toEqual('end');
   expect((await reader.read()).done).toBe(true);
 });
@@ -196,6 +201,7 @@ test('fails when the app closes the response before the end', async () => {
   );
 
   const response = await fetch(`${URL}after`);
+
   await expect(response.text()).rejects.toThrow(
     'The app closed the response before the end',
   );
@@ -233,18 +239,22 @@ test('an aborted signal stops the request', async () => {
 
   const aborted = new AbortController();
   aborted.abort(new Error('gone'));
+
   await expect(fetch(URL, { signal: aborted.signal })).rejects.toThrow('gone');
 
   const controller = new AbortController();
   const request = fetch(new Request(URL, { signal: controller.signal }));
   await started.promise;
   controller.abort(new Error('left'));
+
   await expect(request).rejects.toThrow('left');
+
   await closed.promise;
 
   const streaming = new AbortController();
   const response = await fetch(`${URL}stream`, { signal: streaming.signal });
   streaming.abort(new Error('left the page'));
+
   await expect(response.text()).rejects.toThrow('left the page');
 });
 

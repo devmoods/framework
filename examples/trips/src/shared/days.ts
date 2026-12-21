@@ -36,6 +36,7 @@ export function addDays(day: string, count: number) {
 /** All the days from `from` to `to`. At most 60, so a typo does no harm. */
 export function listDays(from: string, to: string) {
   const days: string[] = [];
+
   for (let day = from; day <= to && days.length < 60; day = addDays(day, 1)) {
     days.push(day);
   }

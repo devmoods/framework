@@ -37,6 +37,7 @@ test('the plugin loads nothing at run time', async () => {
       verbatimModuleSyntax: true,
     },
   });
+
   expect(outputText).not.toMatch(/^import /m);
 });
 

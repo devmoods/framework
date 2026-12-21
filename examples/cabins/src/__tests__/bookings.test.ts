@@ -47,11 +47,13 @@ test(
     const stay = { slug, checkIn: inDays(3), checkOut: inDays(5), guests: 2 };
 
     const anonymous = await app.visit();
+
     await expect(
       await anonymous.post('/api/v1/bookings', stay),
     ).toMatchResponse(401);
 
     const response = await guest.post('/api/v1/bookings', stay);
+
     await expect(response).toMatchResponse(
       201,
       expect.objectContaining({
@@ -65,6 +67,7 @@ test(
     expect(sentSubjects()).toEqual([expect.stringContaining('is yours')]);
 
     const path = `/api/v1/bookings/${(response.jsonData as Booking).id}`;
+
     await expect(await guest.get(path)).toMatchResponse(200);
     await expect(await guest.get('/api/v1/bookings')).toMatchResponse(200, [
       response.jsonData,
@@ -240,8 +243,11 @@ test(
       checkOut: inDays(5),
       guests: 1,
     });
+
     await expect(response).toMatchResponse(201);
+
     const { id } = response.jsonData as Booking;
+
     await expect(await guest.delete(`/api/v1/bookings/${id}`)).toMatchResponse(
       200,
     );

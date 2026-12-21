@@ -114,6 +114,7 @@ export function compileTrustProxy(option: TrustProxyOption): TrustProxyFn {
   }
 
   const blockList = new BlockList();
+
   for (const entry of entries) {
     addEntryToBlockList(blockList, entry);
   }
@@ -157,6 +158,7 @@ export function resolveClientIp(
   }
 
   let hop = 1;
+
   for (let i = forwarded.length - 1; i >= 0; i--) {
     const addr = forwarded[i];
     if (!trust(addr, hop)) {

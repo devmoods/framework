@@ -52,6 +52,7 @@ export function localStorageStore(name: string): SyncStore {
     delete: (spaceId) => localStorage.removeItem(prefix + spaceId),
     keys() {
       const spaceIds: string[] = [];
+
       for (let index = 0; index < localStorage.length; index++) {
         const key = localStorage.key(index);
         if (key?.startsWith(prefix)) {

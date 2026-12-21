@@ -102,6 +102,7 @@ test('Postgres jobs run with their arguments, context and job id', async () => {
   const withNull = await task.delay(null);
 
   await vi.waitFor(() => expect(received).toHaveLength(6));
+
   expect(received).toEqual([
     { name: 'one', list: [1, 2] },
     'context',
@@ -111,6 +112,7 @@ test('Postgres jobs run with their arguments, context and job id', async () => {
     'context',
   ]);
   expect(ids).toEqual([withArgs, withoutArgs, withNull]);
+
   await vi.waitFor(async () => expect(await rows(queue)).toEqual([]));
 });
 
@@ -125,6 +127,7 @@ test('Postgres backend uses its default table and a context of {}', async () => 
   await task.delay();
   await startWorker(backend, { queues: [queue], jobs: [task] });
   await vi.waitFor(() => expect(contexts).toEqual([{}]));
+
   expect(
     await postgres.all('SELECT * FROM express_extras_jobs WHERE queue = $1', [
       queue,
@@ -145,19 +148,24 @@ test('a job added in a transaction exists only after the commit', async () => {
   await expect(
     postgres.transaction(async () => {
       await task.delay('rolled back');
+
       expect(await rows(queue)).toHaveLength(1);
+
       throw new Error('rollback');
     }),
   ).rejects.toThrow('rollback');
+
   await postgres.transaction(async () => {
     await task.delay('committed');
     await sleep(50);
+
     // The worker does not see it before the commit.
     expect(worked).not.toHaveBeenCalled();
   });
 
   // The wakeup comes with the commit, long before idleMs.
   await vi.waitFor(() => expect(worked).toHaveBeenCalledWith('committed'));
+
   expect(worked).toHaveBeenCalledOnce();
 });
 
@@ -219,6 +227,7 @@ test('a Postgres job with a key that waits keeps its schedule', async () => {
     key: 'booking-1',
     at: new Date('2031-01-01T12:00:00Z'),
   });
+
   expect(await rows(queue)).toMatchObject([{ id, run_at: at }]);
 });
 
@@ -242,6 +251,7 @@ test('a Postgres worker takes the highest priority first, from all its queues', 
 test('Postgres backend rejects a bad schedule, priority or retry count', async () => {
   const backend = newBackend();
   const job = { jid: randomUUID(), jobName: 'task', args: {}, queue: 'q' };
+
   await expect(backend.enqueue({ ...job, at: 'not a date' })).rejects.toThrow(
     'Invalid job schedule',
   );
@@ -279,10 +289,13 @@ test('a failed Postgres job runs again later, and is kept when out of retries', 
 
   const retry = await vi.waitFor(async () => {
     const [row] = await rows(queue);
+
     expect(row.attempts).toBe(1);
     expect(row.locked_by).toBeNull();
+
     return row;
   });
+
   expect(retry.failed_at).toBeNull();
   expect(retry.last_error).toContain('failure 1');
   // The first retry waits a second.
@@ -293,6 +306,7 @@ test('a failed Postgres job runs again later, and is kept when out of retries', 
     { timeout: 3000 },
   );
   const [failed] = await rows(queue);
+
   expect(failed.attempts).toBe(2);
   expect(failed.last_error).toContain('failure 2');
   expect(runs).toBe(2);
@@ -335,6 +349,7 @@ test('an unknown Postgres job fails at once, also for what is not an Error', asy
 
   await vi.waitFor(async () => {
     const all = await rows(queue);
+
     expect(all.map((row) => row.failed_at !== null)).toEqual([
       true,
       true,
@@ -343,6 +358,7 @@ test('an unknown Postgres job fails at once, also for what is not an Error', asy
       true,
     ]);
   });
+
   expect((await rows(queue)).map((row) => row.last_error)).toEqual([
     expect.stringContaining('Unknown job: unknown'),
     'just text',
@@ -375,6 +391,7 @@ test('Postgres jobs record metrics for adds, runs and lag', async () => {
   await flaky.delay();
   await broken.delay();
   await unknown.delay();
+
   expect(increment.mock.calls).toEqual([
     ['jobs_enqueued_total', 1, { job: 'flaky', queue }],
     ['jobs_enqueued_total', 1, { job: 'broken', queue }],
@@ -391,9 +408,11 @@ test('Postgres jobs record metrics for adds, runs and lag', async () => {
   await vi.waitFor(() => expect(runsOf('flaky')).toHaveLength(2), {
     timeout: 3000,
   });
+
   expect(runsOf('flaky')).toEqual(['retried', 'succeeded']);
   expect(runsOf('broken')).toEqual(['failed']);
   expect(runsOf('unknown')).toEqual(['failed']);
+
   for (const [metric, value, attributes] of distribution.mock.calls) {
     expect(value).toBeGreaterThanOrEqual(0);
     expect(attributes?.queue).toBe(queue);
@@ -403,6 +422,7 @@ test('Postgres jobs record metrics for adds, runs and lag', async () => {
   const lags = distribution.mock.calls
     .filter(([metric]) => metric === 'job_lag_seconds')
     .map(([, value, attributes]) => [attributes?.job, value]);
+
   // Due a minute ago, then again a second after the failure.
   expect(lags).toEqual(
     expect.arrayContaining([
@@ -432,11 +452,13 @@ test('a Postgres worker runs up to `concurrency` jobs at the same time', async (
       done.resolve();
     }
   });
+
   for (let i = 0; i < 5; i++) {
     await task.delay();
   }
   await startWorker(backend, { queues: [queue], jobs: [task] });
   await done.promise;
+
   expect(most).toBe(3);
 });
 
@@ -452,9 +474,12 @@ test('an idle Postgres worker does not poll', async () => {
   await startWorker(backend, { queues: [queue], jobs: [task] });
   await sleep(300);
   const queries = query.mock.calls.length;
+
   // A look when it starts, and one when it starts to listen.
   expect(queries).toBeLessThanOrEqual(4);
+
   await sleep(300);
+
   expect(query.mock.calls.length).toBe(queries);
 
   await task.delay();
@@ -478,7 +503,9 @@ test('a Postgres worker takes a job whose lease ended', async () => {
   );
   await startWorker(backend, { queues: [queue], jobs: [task] });
   await sleep(100);
+
   expect(worked).not.toHaveBeenCalled();
+
   await vi.waitFor(() => expect(worked).toHaveBeenCalledOnce(), {
     timeout: 3000,
   });
@@ -515,7 +542,9 @@ test('another Postgres worker takes a job when its lease ends, not before', asyn
   // The lease is 300 ms, so give it time under load
   await vi.waitFor(() => expect(started).toHaveLength(2), { timeout: 5000 });
   stalled.mockRestore();
+
   expect(started[1] - before).toBeGreaterThanOrEqual(300);
+
   release.resolve();
 });
 
@@ -608,6 +637,7 @@ test('a Postgres worker logs a failed claim and tries again', async () => {
   await vi.waitFor(() => expect(worked).toHaveBeenCalledOnce(), {
     timeout: 3000,
   });
+
   expect(logError).toHaveBeenCalledWith(
     new Error('claim failed'),
     'postgres job worker error',
@@ -634,10 +664,12 @@ test('a Postgres worker polls while it can not listen, and listens again later',
   await vi.waitFor(() => expect(worked).toHaveBeenCalledOnce(), {
     timeout: 3000,
   });
+
   expect(logError).toHaveBeenCalledWith(
     new Error('can not connect'),
     'postgres job worker polls, listens again later',
   );
+
   // 50 ms, then 100 ms later, it listens.
   await vi.waitFor(() => expect(connect).toHaveBeenCalledTimes(3));
   const client = await connect.mock.results[2]!.value;
@@ -718,6 +750,7 @@ test('a Postgres worker can stop while it starts to listen', async () => {
   await listenStarted.promise;
   await worker.stop();
   await sleep(100);
+
   expect(logError).not.toHaveBeenCalledWith(
     expect.anything(),
     'postgres job worker polls, listens again later',
@@ -750,11 +783,16 @@ test('stop() lets running Postgres jobs finish, and start() waits for that', asy
   const stopped = worker.stop();
   const restarted = worker.start();
   await sleep(50);
+
   expect(finished).not.toHaveBeenCalled();
+
   release.resolve();
   await stopped;
+
   expect(finished).toHaveBeenCalledOnce();
+
   await restarted;
+
   expect(await rows(queue)).toEqual([]);
 });
 
@@ -767,13 +805,17 @@ test('postgresJobsTableSql() escapes the table name', () => {
 test('postgresJobsMigrationSql() makes the table, and drops it on rollback', async () => {
   const migration = postgresJobsMigrationSql({ table: 'migrated_jobs' });
   const [up, down] = migration.split('-- ROLLBACK --');
+
   expect(up).toContain(postgresJobsTableSql({ table: 'migrated_jobs' }));
 
   await postgres.query(up);
+
   expect(
     await postgresJobsTableDiff(postgres, { table: 'migrated_jobs' }),
   ).toEqual([]);
+
   await postgres.query(down);
+
   expect(
     await postgresJobsTableDiff(postgres, { table: 'migrated_jobs' }),
   ).toEqual(['table migrated_jobs is missing']);
@@ -790,6 +832,7 @@ test('postgresJobsTableDiff() finds what differs from postgresJobsTableSql()', a
     ALTER TABLE old_jobs ADD COLUMN note text;
     ALTER TABLE old_jobs ADD CONSTRAINT positive CHECK (attempts >= 0);
   `);
+
   expect(await postgresJobsTableDiff(postgres, { table: 'old_jobs' })).toEqual([
     'column priority is integer not null default 0, should be double precision not null default 0',
     'index old_jobs_waiting is missing: CREATE INDEX old_jobs_waiting ON old_jobs USING btree (queue, run_at) WHERE ((failed_at IS NULL) AND (locked_by IS NULL))',
@@ -806,6 +849,7 @@ test('postgresJobsTableDiff() finds what differs from postgresJobsTableSql()', a
 
 test('postgresJobsTableDiff() checks the table the backend finds, also with odd names', async () => {
   await postgres.query(postgresJobsTableSql({ table: 'my "odd" jobs' }));
+
   expect(
     await postgresJobsTableDiff(postgres, { table: 'my "odd" jobs' }),
   ).toEqual([]);
@@ -815,7 +859,9 @@ test('postgresJobsTableDiff() checks the table the backend finds, also with odd 
     postgres.transaction(async () => {
       await postgres.query('CREATE SCHEMA empty_schema');
       await postgres.query('SET LOCAL search_path TO empty_schema, public');
+
       expect(await postgresJobsTableDiff(postgres, { table })).toEqual([]);
+
       throw new Error('roll back');
     }),
   ).rejects.toThrow('roll back');
@@ -825,6 +871,7 @@ test('postgresJobsTableDiff() passes on database errors', async () => {
   vi.spyOn(postgres, 'query').mockRejectedValueOnce(
     new Error('permission denied for database'),
   );
+
   await expect(postgresJobsTableDiff(postgres)).rejects.toThrow(
     'permission denied for database',
   );
@@ -868,6 +915,7 @@ test('a Postgres job with a key is added once while it waits or runs', async () 
   await vi.waitFor(() => expect(received).toEqual([{ n: 1 }]));
   await postgres.transaction(async () => {
     expect(await task.delay({ n: 2 }, { key: 'k' })).toBe('task:k');
+
     // The transaction does not lock the job, so the worker can end it.
     release();
     await vi.waitFor(async () => expect(await rows(queue)).toEqual([]));
@@ -895,6 +943,7 @@ test('a Postgres job with a key holds it while it waits to retry, not when it fa
 
   await vi.waitFor(async () => expect((await rows(queue))[0].attempts).toBe(1));
   await task.delay(undefined, { key: 'k' });
+
   expect(await rows(queue)).toEqual([
     expect.objectContaining({ id: 'task:k', attempts: 1, failed_at: null }),
   ]);
@@ -915,6 +964,7 @@ test('a Postgres job takes the longest key, with characters of many bytes', asyn
   const task = jobs.job(async function task() {});
   // 1000 bytes in 250 characters.
   const key = '😀'.repeat(250);
+
   expect(await task.delay(undefined, { key })).toBe(`task:${key}`);
   expect((await rows(queue)).map((row) => row.id)).toEqual([`task:${key}`]);
 });
@@ -952,6 +1002,7 @@ test('failed Postgres jobs can be listed, retried once and run again', async () 
   );
 
   const failed = await backend.listFailedJobs({ queue });
+
   expect(failed).toEqual([
     {
       id: second,
@@ -982,6 +1033,7 @@ test('failed Postgres jobs can be listed, retried once and run again', async () 
   expect(await backend.listFailedJobs()).toContainEqual(
     expect.objectContaining({ id: third, lastError: expect.any(String) }),
   );
+
   for (const limit of [0, 1.5, Number.NaN]) {
     await expect(backend.listFailedJobs({ limit })).rejects.toThrow(
       'limit must be a positive integer',
@@ -989,13 +1041,17 @@ test('failed Postgres jobs can be listed, retried once and run again', async () 
   }
 
   broken = false;
+
   expect(await backend.retryFailedJob('missing')).toBe(false);
+
   // Retried at the same time, it runs once.
   const retried = await Promise.all([
     backend.retryFailedJob(first),
     backend.retryFailedJob(first),
   ]);
+
   expect(retried.filter(Boolean)).toEqual([true]);
+
   await vi.waitFor(() =>
     expect(ran).toEqual([{ to: 'a' }, undefined, 'report', { to: 'a' }]),
   );
@@ -1005,9 +1061,11 @@ test('failed Postgres jobs can be listed, retried once and run again', async () 
     await backend.retryFailedJobs({ jobName: 'report', queue: other }),
   ).toBe(1);
   expect(await backend.retryFailedJobs({ queue })).toBe(1);
+
   await vi.waitFor(async () =>
     expect((await rows(queue)).concat(await rows(other))).toEqual([]),
   );
+
   expect(ran).toHaveLength(6);
   expect(ran.slice(4)).toEqual(expect.arrayContaining(['report', undefined]));
   expect(await backend.retryFailedJob(first)).toBe(false);
@@ -1037,8 +1095,10 @@ test('a retried Postgres job gets all its retries again', async () => {
   expect((await rows(queue))[0].run_at.getTime()).toBeLessThanOrEqual(
     Date.now() + 1000,
   );
+
   // The default table has no failed jobs.
   const defaults = new PostgresJobBackend(postgres);
+
   expect(await defaults.listFailedJobs()).toEqual([]);
   expect(await defaults.retryFailedJobs()).toBe(0);
 });
@@ -1067,6 +1127,7 @@ test('a Postgres retry that can not wake the workers changes nothing', async () 
   } finally {
     spy.mockRestore();
   }
+
   expect((await rows(queue))[0].failed_at).not.toBeNull();
 });
 
@@ -1085,10 +1146,13 @@ test('a retried Postgres job with a key holds the key, and a replaced one is gon
   await worker.stop();
 
   expect(await backend.retryFailedJob('task:k')).toBe(true);
+
   await task.delay(undefined, { key: 'k' });
+
   expect(await rows(queue)).toEqual([
     expect.objectContaining({ id: 'task:k', failed_at: null }),
   ]);
+
   // A new job replaces a failed one, so there is nothing to retry.
   jobsOutOfModel(backend, 'a job failed by hand');
   await postgres.query(
@@ -1096,6 +1160,7 @@ test('a retried Postgres job with a key holds the key, and a replaced one is gon
     [queue],
   );
   await task.delay(undefined, { key: 'k' });
+
   expect(await backend.retryFailedJob('task:k')).toBe(false);
   expect(await rows(queue)).toEqual([
     expect.objectContaining({ id: 'task:k', failed_at: null, attempts: 0 }),
@@ -1109,6 +1174,7 @@ test.skipIf(process.env.JOBS_TRACE_DIR)(
     const publish = vi.spyOn(postgresJobsTraceChannel, 'publish');
     const jobs = createJobs({ queues: [newQueue()], backend: newBackend() });
     await jobs.job(async function task() {}).delay();
+
     expect(publish).not.toHaveBeenCalled();
   },
 );
@@ -1142,6 +1208,7 @@ test('a Postgres backend publishes its steps, with its workers before each', asy
   // LISTEN starts with the first claim, so its steps can come before
   // `claimed`. Leave them out here.
   const listenSteps = ['listenUp', 'listenFails', 'deliver'];
+
   expect(
     steps.filter(({ step }) => !listenSteps.includes(step)).slice(0, 4),
   ).toEqual([
@@ -1194,9 +1261,12 @@ test('a Postgres backend publishes a job added in a transaction when it commits'
 
   const id = await postgres.transaction(async () => {
     const added = await task.delay();
+
     expect(steps).toEqual([]);
+
     return added;
   });
+
   await expect(
     postgres.transaction(async () => {
       await task.delay();

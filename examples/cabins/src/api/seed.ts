@@ -197,6 +197,7 @@ export async function seed() {
     }
 
     const users: User[] = [];
+
     for (const [name, email] of [
       ['Ola Nordmann', 'ola@example.com'],
       ['Kari Nordmann', 'kari@example.com'],

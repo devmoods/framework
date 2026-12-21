@@ -54,6 +54,7 @@ test('faktory: job options', async () => {
 
 test('faktory: invalid job fn', () => {
   const jobs = createJobs({ queues: ['example'] });
+
   expect(() => jobs.job({}, undefined)).toThrow(
     'job() must get a function as the first or second argument',
   );
@@ -111,6 +112,7 @@ test('faktory worker', { timeout: 15_000 }, async () => {
   const jobId = await ping.delay({});
 
   await promise;
+
   expect(fn).toHaveBeenCalledWith(jobId);
   expect(contextFn).toHaveBeenCalledWith({ foo: 'bar' });
   // The server sets enqueued_at, so the lag is known.
@@ -119,6 +121,7 @@ test('faktory worker', { timeout: 15_000 }, async () => {
     expect.any(Number),
     { job: 'ping', queue },
   );
+
   await vi.waitFor(() =>
     expect(distribution).toHaveBeenCalledWith(
       'job_duration_seconds',
@@ -146,7 +149,9 @@ test('faktory worker records how runs end, as the server retries them', async ()
   });
   await worker.start();
   await worker.start();
+
   expect(use).toHaveBeenCalledOnce();
+
   const [middleware] = use.mock.calls[0] as [
     (ctx: MiddlewareContext, next: () => Promise<void>) => Promise<void>,
   ];
@@ -190,16 +195,20 @@ test('faktory worker records how runs end, as the server retries them', async ()
     retry: 25,
     enqueued_at: new Date(Date.now() - 60_000).toISOString(),
   });
+
   expect(distribution.mock.calls[0]).toEqual([
     'job_lag_seconds',
     expect.closeTo(60, -1),
     { job: 'ping', queue: 'test' },
   ]);
+
   distribution.mockClear();
   await run({ retry: 25, enqueued_at: 'not a date' });
+
   expect(distribution.mock.calls.map(([metric]) => metric)).toEqual([
     'job_duration_seconds',
   ]);
+
   await worker.stop();
 });
 
@@ -241,10 +250,12 @@ test('faktory worker work error rejects start(), and start() can run again', asy
   expect(stop).toHaveBeenCalledOnce();
 
   await worker.start();
+
   expect(work).toHaveBeenCalledTimes(2);
   expect(process.listenerCount('SIGTERM')).toBe(sigtermBefore + 1);
 
   await worker.stop();
+
   expect(process.listenerCount('SIGTERM')).toBe(sigtermBefore);
 });
 
@@ -332,17 +343,23 @@ test('faktory backend adds jobs with one client, and closes it when idle', async
 
   await Promise.all([backend.enqueue(job('a')), backend.enqueue(job('b'))]);
   await backend.enqueue(job('c'));
+
   expect(connect).toHaveBeenCalledOnce();
   expect(push).toHaveBeenCalledTimes(3);
   expect(close).not.toHaveBeenCalled();
 
   await vi.waitFor(() => expect(close).toHaveBeenCalledOnce());
   await backend.enqueue(job('d'));
+
   expect(connect).toHaveBeenCalledTimes(2);
+
   await backend.close();
+
   expect(close).toHaveBeenCalledTimes(2);
+
   // Nothing open now.
   await backend.close();
+
   expect(close).toHaveBeenCalledTimes(2);
 });
 
@@ -354,9 +371,13 @@ test('faktory backend keeps the client when a push fails', async () => {
   const backend = new FaktoryJobBackend({ faktory });
 
   await expect(backend.enqueue(job('a'))).rejects.toBe(pushError);
+
   await backend.enqueue(job('b'));
+
   expect(connect).toHaveBeenCalledOnce();
+
   await backend.close();
+
   expect(close).toHaveBeenCalledOnce();
 });
 
@@ -368,10 +389,13 @@ test('faktory backend connects again after a failed connect', async () => {
   await expect(
     Promise.all([backend.enqueue(job('a')), backend.enqueue(job('b'))]),
   ).rejects.toThrow('Failed to connect');
+
   await backend.close();
   await backend.enqueue(job('c'));
+
   expect(connect).toHaveBeenCalledTimes(2);
   expect(push).toHaveBeenCalledOnce();
+
   await backend.close();
 });
 
@@ -384,11 +408,15 @@ test('faktory backend can close while it connects', async () => {
   const enqueue = backend.enqueue(job('a'));
   const closed = backend.close();
   connecting.reject(new Error('Failed to connect'));
+
   await expect(enqueue).rejects.toThrow('Failed to connect');
+
   await closed;
 
   await backend.enqueue(job('b'));
+
   expect(connect).toHaveBeenCalledTimes(2);
+
   await backend.close();
 });
 
@@ -425,6 +453,7 @@ test('generic worker API accepts a Faktory backend', async () => {
   });
   const worker = createJobWorker({ backend, queues: [], jobs: [] });
   await worker.stop();
+
   expect(stop).toHaveBeenCalledOnce();
 });
 
@@ -438,12 +467,14 @@ test('createJobs handles undefined queue option, missing queue, and circular arg
     async function task() {},
   );
   await task.delay({ ok: true } as any);
+
   expect(enqueue).toHaveBeenCalledWith(
     expect.objectContaining({ queue: 'default', retry: 2 }),
   );
 
   const noQueueJobs = createJobs({ queues: [], backend });
   const orphan = noQueueJobs.job(async function orphan() {});
+
   await expect(orphan.delay()).rejects.toThrow('Job "orphan" requires a queue');
 
   // Circular args must not mask the original enqueue failure
@@ -451,6 +482,7 @@ test('createJobs handles undefined queue option, missing queue, and circular arg
   enqueue.mockRejectedValueOnce(enqueueError);
   const circular: Record<string, unknown> = {};
   circular.self = circular;
+
   await expect(task.delay(circular)).rejects.toBe(enqueueError);
 });
 
@@ -479,12 +511,14 @@ test('createFaktoryWorker ignores null jobs, adds signal listeners on start and 
 
   await worker.start();
   await worker.start();
+
   expect(use).toHaveBeenCalledTimes(1);
   // A second start() does not add them twice.
   expect(process.listenerCount('SIGTERM')).toBe(sigtermBefore + 1);
   expect(process.listenerCount('SIGINT')).toBe(sigintBefore + 1);
 
   await worker.stop();
+
   expect(process.listenerCount('SIGTERM')).toBe(sigtermBefore);
   expect(process.listenerCount('SIGINT')).toBe(sigintBefore);
 });
@@ -522,6 +556,7 @@ test('delay() checks the job key before it adds the job', async () => {
 
   // Without a key, the options change nothing.
   expect(await ping.delay(undefined, {})).toMatch(/^[0-9a-f-]{36}$/);
+
   await backend.close();
 });
 
@@ -546,6 +581,7 @@ test('delay() options replace the options of the job definition', async () => {
   });
   await remind.delay('c', { retry: 0, priority: 0 });
   await ping.delay(undefined, { at: '2030-01-01T12:00:00Z' });
+
   await expect(
     // @ts-expect-error not one of the queues
     ping.delay(undefined, { queue: 'three' }),
@@ -558,6 +594,7 @@ test('delay() options replace the options of the job definition', async () => {
     const { jid: _jid, ...submission } = enqueue.mock.calls[call]![0];
     return submission;
   };
+
   expect(jobOf(0)).toEqual({
     jobName: 'remind',
     args: 'a',
@@ -599,6 +636,7 @@ test('faktory backend adds a job with the options of delay()', async () => {
     retry: 2,
   });
   const client = await connect.mock.results[0]!.value;
+
   expect(client.job).toHaveBeenCalledWith('ping', undefined);
   expect(client.job.mock.results[0].value).toMatchObject({
     at: new Date('2030-01-01T12:00:00Z'),
@@ -606,5 +644,6 @@ test('faktory backend adds a job with the options of delay()', async () => {
     retry: 2,
     queue: 'test',
   });
+
   await backend.close();
 });

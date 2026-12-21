@@ -19,8 +19,10 @@ export abstract class TokenStorage {
     userId: string,
     expiresInSeconds: number,
   ): Promise<void>;
+
   abstract get(token: string): Promise<string | null>;
   abstract invalidate(token: string): Promise<void>;
+
   /**
    * Atomically replace the stored value with `value` if it currently equals
    * `expected`. A `null` value deletes the token. The remaining expiry is
@@ -31,6 +33,7 @@ export abstract class TokenStorage {
     expected: string,
     value: string | null,
   ): Promise<boolean>;
+
   /**
    * Atomically reset the expiry of an existing token. Resolves to `false`
    * if the token does not exist (or has expired), and then does nothing.

@@ -228,17 +228,21 @@ async function simulate(
 
   const top = (frame: Frame): Frame =>
     frame.parent ? top(frame.parent) : frame;
+
   /** A COMMIT whose answer was lost: saved or not, the code can not know. */
   const isUnknown = (frame: Frame) =>
     !!frame.client?.queries.some(
       ({ text, fault }) => text === 'COMMIT' && fault === 'lost',
     );
+
   const committed = (frame: Frame) =>
     frame.outcome!.ok ||
     (frame.outcome as { error: unknown }).error instanceof CommitHookError;
+
   /** Its work is saved if its top-level transaction is. */
   const kept = (frame: Frame): boolean =>
     frame.parent ? frame.outcome!.ok && kept(frame.parent) : committed(frame);
+
   /** Like kept(), if the lost COMMIT went through. */
   const keptIfCommitted = (frame: Frame): boolean =>
     frame.parent ? frame.outcome!.ok && keptIfCommitted(frame.parent) : true;
@@ -250,6 +254,7 @@ async function simulate(
     ),
   );
   const sortedIds = (list: string[]) => [...list].sort();
+
   for (const transaction of frames.filter((frame) => !frame.parent)) {
     const own = frames.filter((frame) => top(frame) === transaction);
     const found = sortedIds(
@@ -268,6 +273,7 @@ async function simulate(
         ],
         label,
       ).toContainEqual(found);
+
       for (const frame of own) {
         for (const hook of frame.hooks) {
           expect(ran, `${label}: hook ${hook}`).not.toContain(hook);
@@ -275,15 +281,19 @@ async function simulate(
       }
       continue;
     }
+
     expect(found, label).toEqual(
       sortedIds(own.filter(kept).flatMap((frame) => frame.rows)),
     );
+
     // The hooks of what was saved ran once, and no other.
     const hooks = new Set(own.flatMap((frame) => frame.hooks));
+
     expect(
       sortedIds(ran.filter((hook) => hooks.has(hook))),
       `${label}: hooks`,
     ).toEqual(sortedIds(own.filter(kept).flatMap((frame) => frame.hooks)));
+
     if (!committed(transaction)) {
       expect(
         ran.filter((hook) => hooks.has(hook)),
@@ -309,7 +319,9 @@ async function simulate(
 
   // No client is still checked out, and no session has a transaction open.
   const pool = postgres.getCurrentPool();
+
   expect(pool.totalCount - pool.idleCount).toBe(0);
+
   const open = await simulation.direct(() =>
     postgres.all(
       `SELECT pid, state, query FROM pg_stat_activity
@@ -317,6 +329,7 @@ async function simulate(
         AND state LIKE 'idle in transaction%'`,
     ),
   );
+
   expect(open).toEqual([]);
 }
 

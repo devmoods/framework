@@ -88,18 +88,22 @@ test(
       tx.insert('items', item);
     });
     await a.sync.sync(tripId);
+
     expect(a.errors).toEqual([expect.any(TypeError)]);
 
     a.reload();
+
     expect(a.sync.get(tripId, 'trips', tripId)).toMatchObject(trip);
     expect(a.sync.status(tripId)).toMatchObject({ pending: 2, pulled: false });
 
     a.setOnline(true);
     await a.sync.sync(tripId);
+
     expect(a.sync.status(tripId)).toMatchObject({ pending: 0, pulled: true });
 
     await join(owner, tripId, friend);
     await b.sync.sync(tripId);
+
     expect(b.sync.get(tripId, 'trips', tripId)).toEqual({
       id: tripId,
       ...trip,
@@ -134,6 +138,7 @@ test(
     }
 
     const merged = { id, ...item, packed: true, quantity: 2 };
+
     expect(a.sync.rows(tripId, 'items')).toEqual([merged]);
     expect(b.sync.rows(tripId, 'items')).toEqual([merged]);
   }),

@@ -31,6 +31,7 @@ test('createEventStream client close', async () => {
   const backend = new RedisEventStreamBackend(redis);
 
   const eventStream = createEventStream(backend, { schema });
+
   await expect(
     // @ts-expect-error C is not a valid event
     eventStream.publish('test', { type: 'C' }),
@@ -76,6 +77,7 @@ test('createEventStream server close', async () => {
   const backend = new RedisEventStreamBackend(redis);
 
   const eventStream = createEventStream(backend, { schema });
+
   await expect(
     // @ts-expect-error C is not a valid event
     eventStream.publish('test', { type: 'C' }),
@@ -208,7 +210,9 @@ test.each([
 
     expect(next).toHaveBeenCalledWith(error);
     expect(close).toHaveBeenCalledOnce();
+
     expectStreamListenersRemoved(request, response);
+
     expect(vi.getTimerCount()).toBe(0);
   } finally {
     vi.useRealTimers();
@@ -233,6 +237,7 @@ test('createEventStream skips the backend when the client left before the handle
   expect(createSubscriber).not.toHaveBeenCalled();
   expect(response.writeHead).not.toHaveBeenCalled();
   expect(next).not.toHaveBeenCalled();
+
   expectStreamListenersRemoved(request, response);
 });
 
@@ -265,7 +270,9 @@ test('createEventStream closes a subscriber created after client abort', async (
     expect(subscribe).not.toHaveBeenCalled();
     expect(response.writeHead).not.toHaveBeenCalled();
     expect(next).not.toHaveBeenCalled();
+
     expectStreamListenersRemoved(request, response);
+
     expect(vi.getTimerCount()).toBe(0);
   } finally {
     vi.useRealTimers();
@@ -304,7 +311,9 @@ test('createEventStream cleans up when client aborts during channel resolution',
     expect(subscribe).not.toHaveBeenCalled();
     expect(response.writeHead).not.toHaveBeenCalled();
     expect(next).not.toHaveBeenCalled();
+
     expectStreamListenersRemoved(request, response);
+
     expect(vi.getTimerCount()).toBe(0);
   } finally {
     vi.useRealTimers();
@@ -342,7 +351,9 @@ test('createEventStream cleans up when client aborts during subscribe', async ()
     expect(close).toHaveBeenCalledOnce();
     expect(response.writeHead).not.toHaveBeenCalled();
     expect(next).not.toHaveBeenCalled();
+
     expectStreamListenersRemoved(request, response);
+
     expect(vi.getTimerCount()).toBe(0);
   } finally {
     vi.useRealTimers();
@@ -393,6 +404,7 @@ test('createEventStream drops complete events during backpressure', async () => 
   expect(events.map((event) => Number(event.id))).toEqual(
     Array.from({ length: 1000 }, (_, index) => index + 2),
   );
+
   for (const event of events) {
     expect(event.event).toBe('data');
     expect(JSON.parse(event.data).id).toBe(Number(event.id));
@@ -446,6 +458,7 @@ test('createEventStream validates messages from the backend', async () => {
   await vi.waitFor(() => {
     expect(dataEvents(response)).toEqual(['0', 'false', '""', 'null', '42']);
   });
+
   expect(warn).toHaveBeenCalledExactlyOnceWith(
     'event stream dropped invalid message',
     { issues: expect.any(Array) },
@@ -487,8 +500,10 @@ test('createEventStream validates each message once for all streams', async () =
       );
     });
   }
+
   expect(validate.mock.calls).toEqual([[1], ['bad'], [2], [1]]);
   expect(warn).toHaveBeenCalledOnce();
+
   await eventStream.close();
 });
 
@@ -545,7 +560,9 @@ test('createEventStream keeps streaming after a schema throws', async () => {
   await vi.waitFor(() => {
     expect(dataEvents(response)).toEqual(['2']);
   });
+
   expect(error).toHaveBeenCalledExactlyOnceWith(failure);
+
   await eventStream.close();
 });
 

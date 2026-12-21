@@ -155,6 +155,7 @@ export async function validateSchema(
     }
 
     const errors: ValidationErrors = {};
+
     for (const issue of error.issues) {
       const key = formatIssuePath(issue.path);
       if (Object.hasOwn(errors, key)) {
@@ -374,6 +375,7 @@ function createAjv(keywords: readonly string[]) {
     // `$id` both compile, and one can not `$ref` the other
     addUsedSchema: false,
   });
+
   for (const keyword of keywords) {
     ajv.addKeyword(keyword);
   }

@@ -4,6 +4,7 @@ import { type IncomingMessage } from 'node:http';
 
 import { type Request, type RequestHandler } from './http/types.js';
 import { parentStores, storeRequests } from './subrequest.js';
+
 export const requestContext = new AsyncLocalStorage<Map<string, any>>();
 
 export const REQUEST_ID_CONTEXT_KEY = 'requestId';
@@ -40,6 +41,7 @@ export function withRequestContext({
   return (req, res, next) => {
     const parent = parentStores.get(req);
     const store = new Map<string, any>();
+
     for (const key of INHERITED_CONTEXT_KEYS) {
       if (parent?.has(key)) {
         store.set(key, parent.get(key));

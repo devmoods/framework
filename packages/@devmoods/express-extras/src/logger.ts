@@ -33,8 +33,10 @@ export class JsonStreamAdapter implements LoggerAdapter {
   constructor(stream: Writable) {
     this.#stream = stream;
   }
+
   // oxlint-disable-next-line @typescript-eslint/no-unused-vars
   captureError(error: Error, attributes?: Record<string, any>) {}
+
   write(log: Record<string, any>) {
     const chunk = `${safeJsonStringify(log)}\n`;
     return this.#stream.write(chunk);

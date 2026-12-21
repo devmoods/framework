@@ -89,6 +89,7 @@ export async function createApp() {
         fetch: ((url, init) =>
           inTurn(() => {
             const merged = new Headers(init?.headers);
+
             for (const [key, value] of Object.entries(headers)) {
               merged.set(key, value);
             }

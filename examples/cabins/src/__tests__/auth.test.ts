@@ -16,6 +16,7 @@ test(
 
     const csrfResponse = await client.get<{ token: string }>('/csrf');
     const csrfToken = csrfResponse.jsonData!.token;
+
     expect(csrfToken).toBeTruthy();
 
     const username = randomUUID();
@@ -59,10 +60,12 @@ test(
 
     // Same cookie
     const meResponse = await client.get('/api/v1/auth/me');
+
     await expect(meResponse).toMatchResponse(200, expect.any(Object));
 
     // No cookie
     const meResponseNoCookie = await anotherClient.get('/api/v1/auth/me');
+
     await expect(meResponseNoCookie).toMatchResponse(401, expect.any(Object));
 
     const meResponseWithToken = await client.get('/api/v1/auth/me', {
@@ -90,6 +93,7 @@ test(
 
     const csrfResponse = await client.get<{ token: string }>('/csrf');
     const csrfToken = csrfResponse.jsonData!.token;
+
     expect(csrfToken).toBeTruthy();
 
     const username = randomUUID();
@@ -130,6 +134,7 @@ test(
     });
 
     const token = loginResponse.jsonData!.token;
+
     expect(token).toBeTruthy();
 
     const anotherCsrfResponse = await anotherClient.get<{ token: string }>(
@@ -167,6 +172,7 @@ test(
     });
 
     const refreshedToken = refreshResponseWithToken.jsonData!.token;
+
     expect(refreshedToken).not.toEqual(token);
 
     // The old token belongs to the same session, so it still works
@@ -195,6 +201,7 @@ test(
 
     const csrfResponse = await client.get<{ token: string }>('/csrf');
     const csrfToken = csrfResponse.jsonData!.token;
+
     expect(csrfToken).toBeTruthy();
 
     const resetResponse = await client.post('/api/v1/auth/reset', {
@@ -217,6 +224,7 @@ test(
 
     const csrfResponse = await client.get<{ token: string }>('/csrf');
     const csrfToken = csrfResponse.jsonData!.token;
+
     expect(csrfToken).toBeTruthy();
 
     const username = randomUUID();
@@ -290,6 +298,7 @@ test(
 
     const csrfResponse = await client.get<{ token: string }>('/csrf');
     const csrfToken = csrfResponse.jsonData!.token;
+
     expect(csrfToken).toBeTruthy();
 
     const username = randomUUID();

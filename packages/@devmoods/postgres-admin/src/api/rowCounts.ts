@@ -47,6 +47,7 @@ export async function countRows(
   const rowCounts = new Map<TableDefinition, number>();
   const estimated = new Set<TableDefinition>();
   const toCount: TableDefinition[] = [];
+
   for (const table of tables) {
     const estimate =
       estimateByTable.get(`${table.schemaName}\0${table.tableName}`) ?? -1;
@@ -69,6 +70,7 @@ export async function countRows(
         ' UNION ALL ',
       ),
     );
+
     for (const { index, count } of counts) {
       rowCounts.set(toCount[index], Number(count));
     }

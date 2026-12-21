@@ -21,6 +21,7 @@ test(
   'postgres vitest isolate.db',
   isolate.db(async () => {
     const result = await postgres.query('SELECT 1');
+
     expect(result.rowCount).toEqual(1);
   }),
 );
@@ -29,6 +30,7 @@ test(
   'postgres vitest isolate.transaction 1',
   isolate.transaction(async () => {
     const result = await postgres.query('SELECT 1');
+
     expect(result.rowCount).toEqual(1);
   }),
 );
@@ -37,6 +39,7 @@ test(
   'postgres vitest isolate.transaction 2',
   isolate.transaction(async () => {
     const result = await postgres.query('SELECT 1');
+
     expect(result.rowCount).toEqual(1);
   }),
 );
@@ -49,6 +52,7 @@ test(
       postgres.get('SELECT 1 AS n FROM pg_sleep(0.02)'),
       postgres.get('SELECT 2 AS n'),
     ]);
+
     expect(results).toEqual([{ n: 1 }, { n: 2 }]);
   }),
 );
@@ -209,12 +213,14 @@ describe('isolate.db and onTestFinished', () => {
       const databases = await postgres.all(
         sql`SELECT 1 FROM pg_database WHERE datname = ${name}`,
       );
+
       expect(databases).toEqual([]);
     });
 
     await isolate.db(async () => {
       name = await currentDatabase();
     })();
+
     expect(name).not.toEqual('');
   });
 });
@@ -229,6 +235,7 @@ describe('test.each and test.for get their values', () => {
       const row = await postgres.get<{ number: number; word: string }>(
         sql`SELECT ${number}::int AS number, ${word}::text AS word`,
       );
+
       expect(row).toEqual({ number, word });
     }),
   );

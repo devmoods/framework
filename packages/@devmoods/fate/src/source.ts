@@ -213,6 +213,7 @@ export function createPostgresSources<Context>({
     },
   );
   const byFields = new Map<unknown, Source<Context>>();
+
   for (const source of sources) {
     const other = byFields.get(source.view.fields);
     if (other) {
@@ -242,6 +243,7 @@ export function createPostgresSources<Context>({
   for (const source of sources) {
     const config = source.adapter!;
     const where = `tables.${config.name}`;
+
     for (const [field, value] of Object.entries(config.view.fields)) {
       if (
         isRecord(value) &&
@@ -254,6 +256,7 @@ export function createPostgresSources<Context>({
       }
     }
     const relations: Record<string, SourceRelation<AnyRecord, unknown>> = {};
+
     for (const [field, relation] of Object.entries(config.relations)) {
       const fieldView = config.view.fields[field];
       if (!isRecord(fieldView) || !('fields' in fieldView)) {
@@ -307,6 +310,7 @@ export function createPostgresSources<Context>({
   /** The fields to read for a node: selected columns, keys and memo inputs. */
   function fieldsToRead(config: TableConfig<Context>, node: PlanNode) {
     const fields = new Set<string>(['id']);
+
     // Only the fields that are `true` in the view: relations and memos are
     // in `relations` and `computeds`
     for (const field of node.selectedFields) {
@@ -482,6 +486,7 @@ export function createPostgresSources<Context>({
             `);
       await hydrate(ctx, child, node, found);
       const byKey = new Map(found.map((row) => [row[foreignKey], row]));
+
       for (const row of rows) {
         row[field] = byKey.get(row[relation.localKey]) ?? null;
       }
@@ -535,11 +540,13 @@ export function createPostgresSources<Context>({
             WHERE "__rank" <= ${size + 1}
             ORDER BY "__rank" ${sql.raw(backward ? 'DESC' : 'ASC')}
           `);
+
     for (const row of found) {
       delete row.__rank;
     }
     await hydrate(ctx, child, node, found);
     const byParent = new Map<unknown, AnyRecord[]>();
+
     for (const row of found) {
       const parent = row[relation.foreignKey];
       const siblings = byParent.get(parent);
@@ -593,6 +600,7 @@ export function createPostgresSources<Context>({
       Object.values(computed.select ?? {}).filter(isCount),
     );
     const seen = new Set<string>();
+
     for (const count of counts) {
       const relation = Object.hasOwn(config.relations, count.relation)
         ? config.relations[count.relation]
@@ -625,6 +633,7 @@ export function createPostgresSources<Context>({
         GROUP BY 1
       `);
       const byParent = new Map(found.map((row) => [row.parent, row.count]));
+
       for (const row of rows) {
         row._count = {
           ...(row._count as AnyRecord | undefined),

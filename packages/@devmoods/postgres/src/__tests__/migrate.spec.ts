@@ -108,35 +108,44 @@ test('migrate.run', async () => {
       pathToMigrations: defaultPathToMigrations,
     }).runMigrations('up'),
   ]);
+
   expect(versions).toEqual([5, 5, 5]);
   expect(
     await postgres.all(sql`SELECT version FROM migrations ORDER BY id`),
   ).toEqual([1, 2, 3, 4, 5].map((version) => ({ version })));
 
   let version = await migrator.runMigrations('up');
+
   expect(version).toEqual(5);
 
   // No-op when running two many ups
   version = await migrator.runMigrations('up');
+
   expect(version).toEqual(5);
 
   version = await migrator.runMigrations('down');
+
   expect(version).toEqual(4);
 
   version = await migrator.runMigrations('down');
+
   expect(version).toEqual(3);
 
   version = await migrator.runMigrations('down');
+
   expect(version).toEqual(2);
 
   version = await migrator.runMigrations('down');
+
   expect(version).toEqual(1);
 
   version = await migrator.runMigrations('down');
+
   expect(version).toEqual(0);
 
   // No-op when running two many downs
   version = await migrator.runMigrations('down');
+
   expect(version).toEqual(0);
 });
 
@@ -240,6 +249,7 @@ test('migrate passes values to the query, and keeps the error of a failed migrat
     },
     'up',
   );
+
   expect(results).toEqual([
     expect.objectContaining({ rows: [{ n: 1 }] }),
     expect.objectContaining({ rows: [{ n: 2 }] }),
@@ -252,6 +262,7 @@ test('migrate passes values to the query, and keeps the error of a failed migrat
       message: 'Migration failed: table "missing" does not exist',
       cause: expect.any(PostgresError),
     });
+
     return true;
   });
 });
@@ -271,6 +282,7 @@ test('migrate.create', async () => {
   fs.writeFile = vi.fn();
 
   await migrator.create('foo', 'ts');
+
   expect(fs.writeFile).toHaveBeenCalledTimes(1);
 
   expect(fs.writeFile).toHaveBeenCalledWith(
@@ -281,6 +293,7 @@ test('migrate.create', async () => {
   vi.clearAllMocks();
 
   await migrator.create('bar', 'sql');
+
   expect(fs.writeFile).toHaveBeenCalledTimes(1);
   expect(fs.writeFile).toHaveBeenCalledWith(
     expect.stringContaining('0006_bar.sql'),
@@ -309,6 +322,7 @@ test('migrate empty', async () => {
   await migrator.create('foo', 'sql');
 
   const migrations = await migrator.getMigrations();
+
   expect(migrations.length).toEqual(1);
 });
 
@@ -333,6 +347,7 @@ test('asCli', async () => {
     for (const command of program.commands) {
       command.exitOverride().configureOutput({ writeErr: () => {} });
     }
+
     expect(program.commands.length).toEqual(4);
 
     await program.parseAsync(['node', 'migrate', 'init']);
@@ -390,6 +405,7 @@ test('migrate.isInstalled works inside a transaction and surfaces non-ENOENT err
   });
 
   await migrator.init();
+
   expect(await migrator.isInstalled()).toEqual(true);
 
   const missingDirMigrator = new Migrator({
@@ -397,6 +413,7 @@ test('migrate.isInstalled works inside a transaction and surfaces non-ENOENT err
     pathToMigrations: path.join(directory.path, 'does-not-exist'),
     verbose: false,
   });
+
   expect(await missingDirMigrator.isInstalled()).toEqual(false);
 
   const permissionError = Object.assign(new Error('permission denied'), {
@@ -461,22 +478,27 @@ test('migrate rejects duplicate, zero, and out-of-range migration versions', asy
   });
 
   await fs.writeFile(path.join(directory.path, '0_zero.sql'), 'SELECT 1;');
+
   await expect(migrator.getMigrations()).rejects.toThrow(
     /Invalid migration version 0/,
   );
+
   await fs.unlink(path.join(directory.path, '0_zero.sql'));
 
   await fs.writeFile(
     path.join(directory.path, '2147483648_too_big.sql'),
     'SELECT 1;',
   );
+
   await expect(migrator.getMigrations()).rejects.toThrow(
     /Invalid migration version 2147483648/,
   );
+
   await fs.unlink(path.join(directory.path, '2147483648_too_big.sql'));
 
   await fs.writeFile(path.join(directory.path, '0002_a.sql'), 'SELECT 1;');
   await fs.writeFile(path.join(directory.path, '2_b.sql'), 'SELECT 1;');
+
   await expect(migrator.getMigrations()).rejects.toThrow(
     'Duplicate migration version 2: "0002_a.sql" and "2_b.sql"',
   );
@@ -498,11 +520,13 @@ test('migrate rejects multiple ROLLBACK markers and missing down migration file'
     multiRollback,
     'SELECT 1;\n-- ROLLBACK --\nSELECT 2;\n-- ROLLBACK --\nSELECT 3;\n',
   );
+
   await expect(migrator.readMigrationFile(multiRollback)).rejects.toThrow(
     /contains multiple ROLLBACK markers/,
   );
 
   await migrator.init();
+
   await expect(migrator.executeMigration([], 5, 'down')).rejects.toThrow(
     'Migration file for current version 5 was not found',
   );
@@ -523,6 +547,7 @@ test('migrate waits for the lock until lockTimeout, and says what to do', async 
         }),
     ).toThrow(RangeError);
   }
+
   expect(new Migrator({ postgres }).lockTimeout).toEqual(10 * 60 * 1000);
 
   const migrator = (lockTimeout: number) =>
@@ -543,6 +568,7 @@ test('migrate waits for the lock until lockTimeout, and says what to do', async 
               message: expect.stringMatching(/^Advisory lock timeout/),
             }),
           });
+
           return true;
         },
       );
@@ -559,11 +585,13 @@ test('migrate waits for the lock until lockTimeout, and says what to do', async 
   const waiting = migrator(10_000).runMigrations('up');
   setTimeout(() => release(), 100);
   await holding;
+
   expect(await waiting).toEqual(0);
 
   // A bad lockTimeout set after the constructor is not read as a timeout
   const badTimeout = migrator(0);
   badTimeout.lockTimeout = Number.NaN;
+
   await expect(badTimeout.runMigrations('up')).rejects.toThrow(
     new RangeError(
       'Advisory lock timeout must be a non-negative finite number',
@@ -575,6 +603,7 @@ test('migrate waits for the lock until lockTimeout, and says what to do', async 
     path.join(directory.path, '1_fails.sql'),
     'SELECT * FROM missing;',
   );
+
   await expect(migrator(0).runMigrations('up')).rejects.toThrow(
     'Migration failed: relation "missing" does not exist',
   );
@@ -595,6 +624,7 @@ test('migrate throws instead of skipping a migration below the current version',
       path.join(directory.path, filename),
       `CREATE TABLE ${table} (id int);\n-- ROLLBACK --\nDROP TABLE ${table};\n`,
     );
+
   const tables = async () =>
     (
       await postgres.all<{ name: string }>(
@@ -604,6 +634,7 @@ test('migrate throws instead of skipping a migration below the current version',
 
   await write('0001_a.sql', 'a');
   await write('0003_c.sql', 'c');
+
   expect(await migrator.runMigrations('up')).toEqual(3);
 
   // A rollback and a new run store versions out of order, and that is fine
@@ -614,6 +645,7 @@ test('migrate throws instead of skipping a migration below the current version',
   await write('0002_b.sql', 'b');
   const error =
     'Migration "0002_b.sql" never ran, but the database is already at version 3. Give it a version above 3, in the filename, and run the migrations again.';
+
   await expect(migrator.runMigrations('up')).rejects.toThrow(error);
   // A rollback would store version 2, as if it ran
   await expect(migrator.runMigrations('down')).rejects.toThrow(error);
@@ -624,20 +656,25 @@ test('migrate throws instead of skipping a migration below the current version',
     path.join(directory.path, '0002_b.sql'),
     path.join(directory.path, '0004_b.sql'),
   );
+
   expect(await migrator.runMigrations('up')).toEqual(4);
   expect(await tables()).toEqual(['a', 'b', 'c']);
 
   // Several are named
   await write('0006_d.sql', 'd');
+
   expect(await migrator.runMigrations('up')).toEqual(6);
+
   await write('0002_x.sql', 'x');
   await write('0005_y.sql', 'y');
+
   await expect(migrator.runMigrations('up')).rejects.toThrow(
     'Migrations "0002_x.sql", "0005_y.sql" never ran, but the database is already at version 6. Give them versions above 6, in the filename, and run the migrations again.',
   );
 
   // The file of the current version is gone
   await fs.unlink(path.join(directory.path, '0006_d.sql'));
+
   await expect(migrator.runMigrations('up')).rejects.toThrow(
     'Give them versions above 6,',
   );

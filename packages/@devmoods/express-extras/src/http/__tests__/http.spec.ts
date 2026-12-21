@@ -33,6 +33,7 @@ describe('trustProxy', () => {
     expect(compileTrustProxy([])('127.0.0.1', 0)).toBe(false);
 
     const preset = compileTrustProxy(`${DEFAULT_TRUST_PROXY}, linklocal`);
+
     expect(preset('127.0.0.1', 0)).toBe(true);
     expect(preset('::ffff:127.0.0.1', 0)).toBe(true);
     expect(preset('::1', 0)).toBe(true);
@@ -48,6 +49,7 @@ describe('trustProxy', () => {
     expect(preset('   ', 0)).toBe(false);
 
     const custom = compileTrustProxy(['203.0.113.10', '198.51.100.0/24']);
+
     expect(custom('203.0.113.10', 0)).toBe(true);
     expect(custom('198.51.100.42', 0)).toBe(true);
     expect(custom('198.51.101.1', 0)).toBe(false);
@@ -74,6 +76,7 @@ describe('trustProxy', () => {
     }
 
     const v4 = compileTrustProxy('1.2.3.4/0');
+
     expect(v4('8.8.8.8', 0)).toBe(true);
     expect(v4('::ffff:8.8.8.8', 0)).toBe(true);
   });
@@ -83,6 +86,7 @@ describe('trustProxy', () => {
     const mapped = compileTrustProxy('::ffff:10.0.0.0/104');
     // An IPv4 prefix, as before
     const short = compileTrustProxy('::ffff:10.0.0.0/8');
+
     for (const trust of [mapped, short]) {
       expect(trust('10.1.2.3', 0)).toBe(true);
       expect(trust('::ffff:10.1.2.3', 0)).toBe(true);
@@ -90,6 +94,7 @@ describe('trustProxy', () => {
       expect(trust('11.1.2.3', 0)).toBe(false);
       expect(trust('::1', 0)).toBe(false);
     }
+
     expect(compileTrustProxy('::ffff:10.1.2.3/128')('10.1.2.3', 0)).toBe(true);
     expect(compileTrustProxy('::ffff:10.1.2.3/128')('10.1.2.4', 0)).toBe(false);
   });
@@ -97,6 +102,7 @@ describe('trustProxy', () => {
   test('resolveClientIp, resolveProtocol, and resolveHost', () => {
     const trust = compileTrustProxy(DEFAULT_TRUST_PROXY);
     const noSocket = { headers: {} } as IncomingMessage;
+
     expect(resolveClientIp(noSocket, trust)).toBeUndefined();
     expect(resolveProtocol(noSocket, trust)).toBe('http');
     expect(resolveHost(noSocket, trust)).toBe('');
@@ -110,6 +116,7 @@ describe('trustProxy', () => {
         host: 'app.example',
       },
     } as unknown as IncomingMessage;
+
     expect(resolveClientIp(untrustedReq, trust)).toBe('203.0.113.5');
     expect(resolveProtocol(untrustedReq, trust)).toBe('https');
     expect(resolveHost(untrustedReq, trust)).toBe('app.example');
@@ -123,6 +130,7 @@ describe('trustProxy', () => {
         host: 'localhost',
       },
     } as unknown as IncomingMessage;
+
     expect(resolveClientIp(trustedReq, trust)).toBe('198.51.100.1');
     expect(resolveProtocol(trustedReq, trust)).toBe('https');
     expect(resolveHost(trustedReq, trust)).toBe('proxy.example');
@@ -137,6 +145,7 @@ describe('trustProxy', () => {
         host: 'fallback.local',
       },
     } as unknown as IncomingMessage;
+
     expect(resolveClientIp(allTrusted, trust)).toBe('10.0.0.1');
     expect(resolveProtocol(allTrusted, trust)).toBe('http');
     expect(resolveHost(allTrusted, trust)).toBe('fallback.local');
@@ -149,6 +158,7 @@ describe('trustProxy', () => {
         host: 'direct.local',
       },
     } as unknown as IncomingMessage;
+
     expect(resolveClientIp(noXff, trust)).toBe('127.0.0.1');
     expect(resolveProtocol(noXff, trust)).toBe('https');
     expect(resolveHost(noXff, trust)).toBe('direct.local');
@@ -157,6 +167,7 @@ describe('trustProxy', () => {
       socket: { remoteAddress: '127.0.0.1' },
       headers: { 'x-forwarded-host': 'single.example' },
     } as unknown as IncomingMessage;
+
     expect(resolveHost(singleHost, trust)).toBe('single.example');
     expect(resolveProtocol(singleHost, trust)).toBe('http');
   });
@@ -204,6 +215,7 @@ describe('negotiateAccept', () => {
 describe('serializeCookie', () => {
   test('serializes all standard cookie attributes', () => {
     const expires = new Date('2030-01-01T00:00:00.000Z');
+
     expect(
       serializeCookie('sid', 'a b', {
         maxAge: 60_000,
@@ -441,9 +453,13 @@ describe('TrieRouter & Response helpers', () => {
       await expect(client.get('/dup/1')).resolves.toMatchResponse(200, {
         dup: true,
       });
+
       const noDot = await client.get('/files/nodot');
+
       expect(noDot.status).toBe(404);
+
       const afterEnd = await client.get('/after-end', { json: false });
+
       expect(await afterEnd.text()).toBe('done');
 
       // HEAD falls back to GET and omits body
@@ -451,41 +467,58 @@ describe('TrieRouter & Response helpers', () => {
         method: 'HEAD',
         json: false,
       });
+
       expect(headBuf.status).toBe(200);
       expect(await headBuf.text()).toBe('');
 
       const getBuf = await client.get('/buf', { json: false });
+
       expect(await getBuf.text()).toBe('hello');
 
       const headJson = await client.fetch('/users/42', {
         method: 'HEAD',
         json: false,
       });
+
       expect(headJson.status).toBe(200);
 
       const headRedir = await client.fetch('/redir', {
         method: 'HEAD',
         json: false,
       });
+
       expect(headRedir.status).toBe(301);
       expect(headRedir.headers.get('location')).toBe('/dest?a=1%202');
 
       const empty = await client.get('/empty');
+
       expect(empty.status).toBe(204);
+
       const notModified = await client.get('/not-modified');
+
       expect(notModified.status).toBe(304);
+
       const empty200 = await client.get('/empty-200');
+
       expect(empty200.status).toBe(200);
+
       const empty200Cl = await client.get('/empty-200-cl');
+
       expect(empty200Cl.status).toBe(200);
+
       const bufCt = await client.get('/buf-ct', { json: false });
+
       expect(bufCt.headers.get('content-type')).toBe('application/pdf');
+
       const jsonCt = await client.get('/json-ct');
+
       expect(jsonCt.headers.get('content-type')).toBe(
         'application/problem+json',
       );
+
       for (const url of ['/json-undefined', '/send-function']) {
         const emptyJson = await client.get(url, { json: false });
+
         expect(emptyJson.status).toBe(200);
         expect(emptyJson.headers.get('content-type')).toBe(
           'application/json; charset=utf-8',
@@ -494,16 +527,20 @@ describe('TrieRouter & Response helpers', () => {
         expect(await emptyJson.text()).toBe('');
       }
       const textCharset = await client.get('/text-charset', { json: false });
+
       expect(textCharset.headers.get('content-type')).toBe(
         'text/plain; charset=iso-8859-1',
       );
+
       const redir302 = await client.get('/redir-302', { json: false });
+
       expect(redir302.status).toBe(302);
       expect(redir302.headers.get('location')).toBe('/simple');
 
       const hdrs = await client.get('/headers', {
         headers: { referer: 'https://ref.example', 'x-custom': 'val' },
       });
+
       expect(hdrs.headers.get('x-test')).toBe('a, b, c, d');
       expect(hdrs.headers.get('x-pair')).toBe('1, 2');
       expect(hdrs.jsonData).toEqual({
@@ -524,21 +561,28 @@ describe('TrieRouter & Response helpers', () => {
       await expect(client.get('/skip-err')).resolves.toMatchResponse(200, {
         ok: 'skipped',
       });
+
       const textPlainHead = await client.fetch('/text-plain', {
         method: 'HEAD',
         json: false,
       });
+
       expect(textPlainHead.headers.get('content-type')).toBe(
         'text/plain; charset=utf-8',
       );
       expect(app.trustProxy).toBe(false);
+
       const trailingSlash = await client.get('/users/42/');
+
       expect(trailingSlash.jsonData).toEqual({ kind: 'user', id: '42' });
+
       const rootSlashes = await client.get('///');
+
       expect(rootSlashes.status).toBe(404);
 
       const rawTrie = new TrieRouter();
       rawTrie.addRoute('GET', '/empty', []);
+
       expect(() => rawTrie.addRoute('GET', '/bad', [null as any])).toThrow(
         TypeError,
       );
@@ -547,16 +591,21 @@ describe('TrieRouter & Response helpers', () => {
         body: Buffer.from('abc'),
         headers: { 'content-type': 'application/octet-stream' },
       });
+
       expect(rawRes.jsonData).toEqual({ len: 3 });
 
       // Invalid percent-encoding yields 400
       const badUri = await client.get('/users/%E0%A4%A');
+
       expect(badUri.status).toBe(400);
 
       // Built-in fallback error & 404 responses
       const err400 = await client.get('/throw-400');
+
       expect(err400.status).toBe(400);
+
       const err500 = await client.get('/throw-500');
+
       expect(err500.status).toBe(500);
       await expect(
         client.fetch('/throw-500', {
@@ -587,6 +636,7 @@ describe('TrieRouter & Response helpers', () => {
 
       // Subrequest does not overwrite parent route event
       matchedEvents.length = 0;
+
       await expect(client.get('/outer-sub')).resolves.toMatchResponse(200, {
         kind: 'user',
         id: '99',
@@ -595,6 +645,7 @@ describe('TrieRouter & Response helpers', () => {
 
       // Default 404 escapes HTML and sets nosniff + CSP
       const xss404 = await client.get('/<script>"&\'', { json: false });
+
       expect(xss404.status).toBe(404);
       expect(xss404.headers.get('x-content-type-options')).toBe('nosniff');
       expect(xss404.headers.get('content-security-policy')).toBe(
@@ -613,6 +664,7 @@ describe('TrieRouter & Response helpers', () => {
       errApp.use(errorHandler());
       const errClient = await createTestClient(errApp);
       const badEncoded = await errClient.get('/users/%E0%A4%A');
+
       expect(badEncoded.status).toBe(400);
       expect(sawBefore).toHaveBeenCalledOnce();
       expect(badEncoded.jsonData).toMatchObject({ status: 400 });
@@ -628,6 +680,7 @@ describe('TrieRouter & Response helpers', () => {
         res.status(502).json({ err: err.message, org: req.params.org });
       });
       const origErrClient = await createTestClient(origErrApp);
+
       await expect(origErrClient.get('/acme%20co')).resolves.toMatchResponse(
         502,
         { err: 'original-failure', org: 'acme co' },
@@ -758,6 +811,7 @@ describe('res.redirect', () => {
     });
     const client = await createTestClient(app);
     const res = await client.get('/', { json: false });
+
     expect(res.status).toBe(302);
     expect(res.headers.get('location')).toBe(location);
     expect(await res.text()).toBe(`Found. Redirecting to ${location}`);
@@ -784,17 +838,21 @@ describe('sendFile', () => {
 
       const client = await createTestClient(app);
       const ok = await client.get('/file/hello.txt', { json: false });
+
       expect(ok.status).toBe(200);
       expect(await ok.text()).toBe('hello world');
 
       const special = await client.get('/special', { json: false });
+
       expect(special.status).toBe(200);
       expect(await special.text()).toBe('special');
 
       const missing = await client.get('/file/nope.txt');
+
       expect(missing.status).toBe(404);
 
       const rel = await client.get('/relative-no-root');
+
       expect(rel.status).toBe(500);
     } finally {
       await fs.rm(tmpDir, { recursive: true, force: true });

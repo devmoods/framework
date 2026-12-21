@@ -65,6 +65,7 @@ test(
 
 test('GET /api/v1/cabins refuses a search that makes no sense', async () => {
   const visitor = await (await createApp()).visit();
+
   for (const search of [
     'checkIn=2026-02-31&checkOut=2026-03-02',
     'checkIn=2026-03-02&checkOut=2026-03-01',
@@ -99,6 +100,7 @@ test(
     );
 
     const hidden = await createCabin({ is_published: false });
+
     await expect(
       await visitor.get(`/api/v1/cabins/${hidden.slug}`),
     ).toMatchResponse(404);
@@ -139,7 +141,9 @@ test(
       });
 
     await expect(await review(past.id, await app.visit())).toMatchResponse(401);
+
     const stranger = await app.visit(await createTestUser());
+
     await expect(await review(past.id, stranger)).toMatchResponse(403);
     await expect(await review(coming.id)).toMatchResponse(403);
     await expect(await review(past.id, visitor, 6)).toMatchResponse(400);

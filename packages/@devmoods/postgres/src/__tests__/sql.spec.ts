@@ -68,6 +68,7 @@ test('sql.spreadInsert', () => {
     {},
     { bio: null, age: 20 },
   ])}`;
+
   expect(differentKeys.text).toEqual(
     'INSERT INTO users ("name", "age", "bio") VALUES ($1, DEFAULT, DEFAULT), ($2, $3, DEFAULT), (DEFAULT, DEFAULT, DEFAULT), (DEFAULT, $4, NULL)',
   );
@@ -206,6 +207,7 @@ test('joinStatements', () => {
 
   const statements = [sql`a = ${1}`, sql`b = ${2}`];
   const joined = joinStatements(statements, ' AND ');
+
   expect(joined.text).toEqual('a = $1 AND b = $2');
   expect(joined.values).toEqual([1, 2]);
 });

@@ -52,6 +52,7 @@ test('a job on a FaktoryJobBackend says to install faktory-worker', async () => 
   await expect(ping.delay(undefined)).rejects.toThrow(missing);
   // The next job tries again.
   await expect(ping.delay(undefined)).rejects.toThrow(missing);
+
   await backend.close();
 });
 
@@ -68,6 +69,7 @@ test('a Faktory worker says to install faktory-worker on start(), and adds no si
 
   // stop() while the load fails.
   const starting = worker.start();
+
   await expect(worker.stop()).resolves.toBeUndefined();
   await expect(starting).rejects.toThrow(missing);
 });
@@ -87,15 +89,18 @@ test('a Faktory worker loads faktory-worker on start(), not when it is made', as
 
   // stop() before start() has nothing to stop.
   await worker.stop();
+
   expect(create).not.toHaveBeenCalled();
 
   await worker.start();
   await worker.start();
+
   expect(create).toHaveBeenCalledTimes(1);
   expect(register).toHaveBeenCalledWith('ping', expect.any(Function));
   expect(work).toHaveBeenCalledTimes(2);
 
   await worker.stop();
+
   expect(stop).toHaveBeenCalledTimes(1);
 });
 

@@ -38,7 +38,9 @@ describe('InferEntities', () => {
 
   test('a readonly field may be missing on a row', () => {
     const thing = client.get('space', 'things', 'id')!;
+
     expectTypeOf(thing.createdBy).toEqualTypeOf<string | undefined>();
+
     // @ts-expect-error a row made on this client has no createdBy yet
     const createdBy: string = thing.createdBy;
     void createdBy;
@@ -53,6 +55,7 @@ describe('the client', () => {
     expectTypeOf(client.get('space', 'notes', 'id')).toEqualTypeOf<
       Entities['notes'] | undefined
     >();
+
     // @ts-expect-error not an entity
     client.rows('space', 'other');
   });
@@ -85,14 +88,17 @@ describe('the client', () => {
   test('mutate gives a typed transaction', async () => {
     const result = await client.mutate('space', (tx) => {
       const note = tx.insert('notes', { text: 'a' });
+
       expectTypeOf(note).toEqualTypeOf<Entities['notes']>();
       expectTypeOf(tx.update('things', 'id', { done: true })).toEqualTypeOf<
         Entities['things'] | undefined
       >();
+
       // @ts-expect-error text is missing
       tx.insert('notes', {});
       return note.id;
     });
+
     expectTypeOf(result).toEqualTypeOf<string>();
   });
 });

@@ -24,6 +24,7 @@ describe('scope', () => {
           view,
           scope: (ctx) => {
             expectTypeOf(ctx).toEqualTypeOf<Context>();
+
             return sql`t.id = ${ctx.user?.id ?? null}`;
           },
         },

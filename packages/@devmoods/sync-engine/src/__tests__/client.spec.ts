@@ -58,8 +58,11 @@ test('edits show at once and reach other devices', async () => {
   const space = id();
 
   const project = await alice.insert(space, 'projects', { name: 'Home' });
+
   expect(project).toEqual({ id: expect.any(String), name: 'Home' });
+
   const rows = alice.rows(space, 'projects');
+
   expect(rows).toEqual([project]);
   expect(alice.rows(space, 'projects')).toBe(rows);
   expect(alice.rows(space, 'tasks')).toEqual([]);
@@ -72,6 +75,7 @@ test('edits show at once and reach other devices', async () => {
   });
 
   await alice.sync(space);
+
   expect(alice.status(space)).toEqual({
     status: 'synced',
     pending: 0,
@@ -94,6 +98,7 @@ test('edits show at once and reach other devices', async () => {
   ]);
 
   await bob.sync(space);
+
   expect(bob.rows(space, 'projects')).toEqual([project]);
   expect(alice.errors).toEqual([]);
 });
@@ -119,6 +124,7 @@ test('concurrent edits of different fields are both kept', async () => {
   await alice.sync(space);
 
   const expected = { ...task, title: 'Oat milk', done: true };
+
   expect(alice.rows(space, 'tasks')).toEqual([expected]);
   expect(bob.rows(space, 'tasks')).toEqual([expected]);
 });
@@ -131,6 +137,7 @@ test('consecutive edits of a row are sent as one operation', async () => {
   const project = await alice.insert(space, 'projects', { name: 'Home' });
   await alice.update(space, 'projects', project.id, { name: 'Cabin' });
   await alice.sync(space);
+
   expect(alice.requests[0].body).toEqual([
     expect.objectContaining({ op: 'insert', data: { name: 'Cabin' } }),
   ]);
@@ -143,11 +150,14 @@ test('consecutive edits of a row are sent as one operation', async () => {
   // A delete replaces the edits before it.
   const temporary = await alice.insert(space, 'projects', { name: 'Temp' });
   await alice.delete(space, 'projects', temporary.id);
+
   // Edits after a delete are ignored.
   expect(
     await alice.update(space, 'projects', temporary.id, { name: 'Gone' }),
   ).toBeUndefined();
+
   await alice.sync(space);
+
   expect(
     alice.requests[2].body.map(
       ({ op, data }: { op: string; data: object }) => ({
@@ -181,6 +191,7 @@ test('an edit is not merged into a push that can still arrive', async () => {
   const syncing = alice.sync(space);
   await sent(alice, 3);
   const late = alice.requests[2].body;
+
   expect(late).toEqual([
     {
       operationId: expect.any(String),
@@ -190,19 +201,25 @@ test('an edit is not merged into a push that can still arrive', async () => {
       data: { name: 'Cabin' },
     },
   ]);
+
   await alice.update(space, 'projects', project.id, { name: 'Lake' });
+
   expect(alice.status(space).pending).toBe(2);
+
   // The push times out, and reaches the server after the next one.
   release(new Response(null, { status: 504 }));
   await syncing;
   alice.test.intercept = undefined;
   await alice.sync(space);
+
   expect(alice.requests[3].body).toEqual([
     late[0],
     expect.objectContaining({ op: 'update', data: { name: 'Lake' } }),
   ]);
+
   await engine.apply(space, late, { userId: 'alice' });
   await alice.sync(space);
+
   expect(alice.rows(space, 'projects')).toEqual([{ ...project, name: 'Lake' }]);
   expect(alice.status(space).pending).toBe(0);
 });
@@ -217,6 +234,7 @@ test('a long outbox is pushed in batches', async () => {
     }
   });
   await alice.sync(space);
+
   expect(
     alice.requests
       .filter((request) => request.method === 'POST')
@@ -230,10 +248,12 @@ test('a push stays well under the size limit for request bodies', async () => {
   stubBrowser();
   const alice = device('alice');
   const space = id();
+
   for (const letter of ['A', 'B', 'C']) {
     await alice.insert(space, 'projects', { name: letter.repeat(30_000) });
   }
   await alice.sync(space);
+
   expect(
     alice.requests
       .filter((request) => request.method === 'POST')
@@ -256,9 +276,12 @@ test('edits in a transaction are written together', async () => {
       done: false,
       dueAt: null,
     });
+
     expect(transaction.get('projects', project.id)).toEqual(project);
+
     return transaction.rows('tasks').length;
   });
+
   expect(result).toBe(1);
   // Reads alone don't schedule a sync.
   expect(
@@ -266,7 +289,9 @@ test('edits in a transaction are written together', async () => {
       transaction.rows('nope' as 'tasks'),
     ),
   ).toEqual([]);
+
   await alice.sync(space);
+
   expect(alice.requests[0].body).toHaveLength(2);
 });
 
@@ -317,12 +342,14 @@ test('a failed sync keeps the edits and shows an error until a sync succeeds', a
 
   alice.test.intercept = () => new Response(null, { status: 502 });
   await alice.sync(space);
+
   expect(alice.errors).toEqual([new SyncHttpError(502)]);
   expect((alice.errors[0] as SyncHttpError).status).toBe(502);
   expect(alice.status(space)).toMatchObject({ status: 'error', pending: 1 });
 
   alice.test.intercept = undefined;
   await alice.sync(space);
+
   expect(alice.status(space)).toMatchObject({ status: 'synced', pending: 0 });
 });
 
@@ -332,6 +359,7 @@ test('a page that does not move the cursor is an error', async () => {
   alice.test.intercept = () =>
     Response.json({ changes: [], cursor: 0, epoch: 0, hasMore: true });
   await alice.sync(id());
+
   expect(alice.errors).toEqual([new Error('Sync page did not advance')]);
 });
 
@@ -340,12 +368,14 @@ test('pulls page through the changes', async () => {
   const alice = createTestClient({ name: 'alice', url: paged.url });
   const bob = createTestClient({ name: 'bob', user: 'bob', url: paged.url });
   const space = id();
+
   for (const name of ['A', 'B', 'C', 'D', 'E']) {
     await alice.insert(space, 'projects', { name });
   }
   await alice.sync(space);
 
   await bob.sync(space);
+
   expect(
     bob
       .rows(space, 'projects')
@@ -366,18 +396,22 @@ test('offline, edits wait and the status says so', async () => {
   browser.setOnline(false);
 
   await alice.insert(space, 'projects', { name: 'Home' });
+
   expect(alice.status(space)).toEqual({
     status: 'offline',
     pending: 1,
     pulled: false,
     loaded: true,
   });
+
   await vi.advanceTimersByTimeAsync(1_000);
+
   expect(alice.requests).toEqual([]);
 
   // Back online, the edit is sent, also when the space isn't connected.
   browser.setOnline(true);
   await alice.sync(space);
+
   expect(alice.requests[0].body).toHaveLength(1);
   expect(alice.status(space)).toMatchObject({ status: 'synced', pending: 0 });
 
@@ -386,6 +420,7 @@ test('offline, edits wait and the status says so', async () => {
   // The scheduled sync runs after a short pause, once for both edits.
   await vi.advanceTimersByTimeAsync(400);
   await alice.sync(space);
+
   expect(
     alice.requests.filter((request) => request.method === 'POST').at(-1)!.body,
   ).toHaveLength(2);
@@ -405,6 +440,7 @@ test('edits to spaces that are not open are sent when another space is connected
   await alice.sync(waiting);
   await alice.sync(open);
   disconnect();
+
   expect(alice.status(waiting)).toMatchObject({ status: 'synced', pending: 0 });
   expect(
     alice.requests.filter((request) => request.url.pathname.endsWith(synced)),
@@ -413,6 +449,7 @@ test('edits to spaces that are not open are sent when another space is connected
   // Apps can also ask for it, e.g. at startup.
   await alice.insert(waiting, 'projects', { name: 'Boat' });
   await alice.syncPending();
+
   expect(alice.status(waiting).pending).toBe(0);
 });
 
@@ -427,6 +464,7 @@ test('a failed push to a space that is not open is tried again, unless the serve
   alice.test.intercept = undefined;
   await vi.advanceTimersByTimeAsync(30_000);
   await alice.sync(space);
+
   expect(alice.status(space)).toMatchObject({ status: 'synced', pending: 0 });
 
   // Without edits to send, there is nothing to try again for.
@@ -447,6 +485,7 @@ test('a failed push to a space that is not open is tried again, unless the serve
     await alice.sync(space);
     return count > 0;
   };
+
   expect(await retried(408)).toBe(true);
   expect(await retried(429)).toBe(true);
   expect(await retried(503)).toBe(true);
@@ -469,6 +508,7 @@ test('a push the server cannot take is sent in smaller parts', async () => {
       ? new Response(null, { status: request.body.length > 4 ? 400 : 413 })
       : undefined;
   await alice.sync(space);
+
   expect(
     alice.requests
       .filter((request) => request.method === 'POST')
@@ -493,6 +533,7 @@ test('an edit too large for the server is dropped and reported, and the rest syn
       ? new Response(null, { status: 413 })
       : undefined;
   await alice.sync(space);
+
   expect(alice.rejections).toEqual(['The operation is too large']);
   expect(alice.rows(space, 'projects')).toEqual([project]);
   expect(alice.status(space)).toMatchObject({ status: 'synced', pending: 0 });
@@ -501,12 +542,15 @@ test('an edit too large for the server is dropped and reported, and the rest syn
   await alice.insert(space, 'projects', { name: 'Cabin' });
   alice.test.intercept = () => new Response(null, { status: 400 });
   await alice.sync(space);
+
   expect(alice.errors).toEqual([new SyncHttpError(400)]);
   expect(alice.status(space)).toMatchObject({ status: 'error', pending: 1 });
+
   alice.test.intercept = () => {
     throw new TypeError('Failed to fetch');
   };
   await alice.sync(space);
+
   expect(alice.errors[1]).toEqual(new TypeError('Failed to fetch'));
   expect(alice.status(space).pending).toBe(1);
 });
@@ -519,6 +563,7 @@ test('IDs are made without crypto.randomUUID, which needs a secure context', asy
   });
   const alice = device('alice');
   const project = await alice.insert('local', 'projects', { name: 'Home' });
+
   expect(project.id).toMatch(
     /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
   );
@@ -532,10 +577,13 @@ test('syncs requested together share a run, and requests during a run run again'
   const release = hold(alice);
   const first = alice.sync(space);
   await sent(alice, 1);
+
   expect(alice.sync(space)).toBe(first);
   expect(alice.status(space).status).toBe('syncing');
+
   release();
   await first;
+
   expect(alice.requests.map((request) => request.method)).toEqual([
     'GET',
     'GET',
@@ -577,6 +625,7 @@ test('when the server says so, the copy is pulled again and unconfirmed edits ar
   const cabin = await alice.insert(space, 'projects', { name: 'Cabin' });
   alice.requests.length = 0;
   await alice.sync(space);
+
   expect(
     alice.requests.map((request) => `${request.method} ${request.url.search}`),
   ).toEqual([
@@ -590,6 +639,7 @@ test('when the server says so, the copy is pulled again and unconfirmed edits ar
   expect(alice.status(space)).toMatchObject({ pending: 0, pulled: true });
 
   await bob.sync(space);
+
   expect(bob.rows(space, 'projects')).toContainEqual(cabin);
 });
 
@@ -611,6 +661,7 @@ test('a pull that races with another tab continues from where that tab got to', 
     return undefined;
   };
   await tab.sync(space);
+
   // The other tab got to revision 2 while this tab's pull was in flight.
   expect(tab.requests.slice(-2).map((request) => request.url.search)).toEqual([
     '?since=1&epoch=0',
@@ -632,15 +683,20 @@ test('a new version drops the local copy but keeps unsent edits', async () => {
     url: server.url,
     version: 2,
   });
+
   expect(upgraded.rows(space, 'projects')).toEqual([cabin]);
   expect(upgraded.status(space)).toMatchObject({ pending: 1, pulled: false });
+
   await upgraded.sync(space);
+
   expect(upgraded.rows(space, 'projects')).toHaveLength(2);
 
   // A broken copy starts over, keeping what looks like edits.
   const key = `alice:sync:${space}`;
   browser.storage.setItem(key, '{');
+
   expect(device('alice').rows(space, 'projects')).toEqual([]);
+
   browser.storage.setItem(
     key,
     JSON.stringify({
@@ -667,14 +723,19 @@ test('a new version drops the local copy but keeps unsent edits', async () => {
     }),
   );
   const restored = device('alice');
+
   expect(restored.rows(space, 'projects')).toEqual([{ id: 'x', name: 'Kept' }]);
   expect(restored.status(space).pending).toBe(2);
+
   browser.storage.setItem(key, 'null');
+
   expect(device('alice').rows(space, 'projects')).toEqual([]);
+
   browser.storage.setItem(
     key,
     JSON.stringify({ version: 1, cursor: 0, rows: null, outbox: [] }),
   );
+
   expect(device('alice').rows(space, 'projects')).toEqual([]);
 });
 
@@ -718,10 +779,13 @@ test('data from an older version of the app is brought in, unsent edits included
   // Usable at once, offline too.
   expect(upgraded.rows(space, 'projects')).toEqual([home, cabin]);
   expect(upgraded.status(space)).toMatchObject({ pending: 2, pulled: true });
+
   await vi.waitFor(() => expect(migrate.remove).toHaveBeenCalledWith(space));
+
   expect(browser.storage.getItem(`new:sync:${space}`)).not.toBeNull();
 
   await upgraded.sync(space);
+
   expect(upgraded.requests.map((request) => request.url.search)).toEqual([
     '',
     '?since=1',
@@ -749,6 +813,7 @@ test('data from an older version of the app is brought in, unsent edits included
     outbox: [barn, shed],
   });
   await upgraded.sync(space);
+
   expect(
     upgraded.requests.at(-2)!.body.map((operation: Operation) => operation.id),
   ).toEqual([barn.id, shed.id]);
@@ -784,10 +849,13 @@ test('imported rows without a cursor are replaced by the first pull', async () =
       remove: (spaceId) => legacy.delete(spaceId),
     },
   });
+
   expect(upgraded.rows(space, 'projects')).toEqual([
     { id: 'stale', name: 'Deleted long ago' },
   ]);
+
   await upgraded.sync(space);
+
   expect(upgraded.rows(space, 'projects')).toEqual([home]);
 });
 
@@ -815,25 +883,33 @@ test('writes from other tabs show up', async () => {
   const space = id();
   const listener = vi.fn();
   const unsubscribe = tab.subscribe(space, listener);
+
   expect(tab.rows(space, 'projects')).toEqual([]);
 
   const project = await other.insert(space, 'projects', { name: 'Home' });
+
   // Until the event arrives, the tab shows what it read before.
   expect(tab.rows(space, 'projects')).toEqual([]);
+
   browser.storageEvent(`alice:sync:${space}`);
+
   expect(tab.rows(space, 'projects')).toEqual([project]);
   expect(listener).toHaveBeenCalledTimes(1);
 
   browser.storageEvent('another-app');
+
   expect(listener).toHaveBeenCalledTimes(1);
+
   // Local storage was cleared in another tab.
   browser.storage.values.clear();
   browser.storageEvent(null);
+
   expect(tab.rows(space, 'projects')).toEqual([]);
   expect(listener).toHaveBeenCalledTimes(2);
 
   unsubscribe();
   browser.storageEvent(`alice:sync:${space}`);
+
   expect(listener).toHaveBeenCalledTimes(2);
 
   // Unsubscribing one of two listeners keeps the other subscribed.
@@ -843,8 +919,10 @@ test('writes from other tabs show up', async () => {
   const stopB = tab.subscribe(space, b);
   stopA();
   browser.storageEvent(`alice:sync:${space}`);
+
   expect(a).not.toHaveBeenCalled();
   expect(b).toHaveBeenCalledTimes(1);
+
   stopB();
 });
 
@@ -855,6 +933,7 @@ test('without Web Locks, writes in a tab still take turns', async () => {
   await Promise.all(
     ['A', 'B', 'C'].map((name) => alice.insert(space, 'projects', { name })),
   );
+
   expect(alice.rows(space, 'projects')).toHaveLength(3);
 });
 
@@ -868,6 +947,7 @@ test('clear removes the local data of this app only', async () => {
   alice.subscribe(space, listener);
 
   void alice.clear();
+
   expect(alice.rows(space, 'projects')).toEqual([]);
   expect([...browser.storage.values.keys()]).toEqual(['other']);
   expect(listener).toHaveBeenCalled();
@@ -886,6 +966,7 @@ test('a sync that is running when its space is cleared writes nothing', async ()
   let syncing = alice.sync(space);
   void alice.clear();
   await syncing;
+
   expect(browser.storage.values.size).toBe(0);
   expect(alice.requests).toEqual([]);
 
@@ -897,8 +978,11 @@ test('a sync that is running when its space is cleared writes nothing', async ()
   void alice.clear();
   release();
   await syncing;
+
   expect(alice.status(space).status).toBe('synced');
+
   await vi.advanceTimersByTimeAsync(60_000);
+
   expect(browser.storage.values.size).toBe(0);
   expect(alice.rows(space, 'projects')).toEqual([]);
   expect(alice.requests).toHaveLength(1);
@@ -912,6 +996,7 @@ test('a sync that is running when its space is cleared writes nothing', async ()
   release();
   await syncing;
   await vi.advanceTimersByTimeAsync(60_000);
+
   expect(browser.storage.values.size).toBe(0);
   expect(alice.requests).toHaveLength(2);
   expect(alice.rejections).toEqual([]);
@@ -925,6 +1010,7 @@ test('a sync that is running when its space is cleared writes nothing', async ()
   release(new Response(null, { status: 503 }));
   await syncing;
   await vi.advanceTimersByTimeAsync(60_000);
+
   expect(browser.storage.values.size).toBe(0);
   expect(alice.requests).toHaveLength(3);
   expect(alice.errors).toEqual([]);
@@ -946,6 +1032,7 @@ test.each([true, false])(
     alice.test.intercept = undefined;
     const project = await alice.insert(space, 'projects', { name: 'Cabin' });
     await alice.sync(space);
+
     expect(alice.rows(space, 'projects')).toEqual([project]);
     expect(alice.status(space)).toEqual({
       status: 'synced',
@@ -960,6 +1047,7 @@ test.each([true, false])(
     release(new Response(null, { status: 413 }));
     await old;
     await new Promise((resolve) => setImmediate(resolve));
+
     expect(alice.requests).toHaveLength(count);
     expect(alice.rejections).toEqual([]);
     expect(alice.status(space).pending).toBe(1);
@@ -981,6 +1069,7 @@ test('a sync does not send more after its space is cleared', async () => {
   release(new Response(null, { status: 413 }));
   await old;
   await new Promise((resolve) => setImmediate(resolve));
+
   expect(alice.requests).toHaveLength(1);
 });
 
@@ -997,6 +1086,7 @@ test('a sync that waits for another tab stops when its space is cleared', async 
   void tab.clear();
   release();
   await Promise.all([syncing, waiting]);
+
   expect(tab.requests).toEqual([]);
   expect(browser.storage.values.size).toBe(0);
   expect([...tab.errors, ...other.errors]).toEqual([]);
@@ -1014,6 +1104,7 @@ test('a sync in another tab writes nothing after clear', async () => {
   void tab.clear();
   release();
   await syncing;
+
   expect(browser.storage.values.size).toBe(0);
   expect(other.errors).toEqual([]);
   expect(other.status(space).status).toBe('synced');
@@ -1026,6 +1117,7 @@ test('a sync in another tab writes nothing after clear', async () => {
   await tab.insert(space, 'projects', { name: 'Cabin' });
   release();
   await syncing;
+
   expect(tab.status(space)).toEqual({
     status: 'pending',
     pending: 1,
@@ -1048,15 +1140,20 @@ test.each([(space: string) => `alice:sync:${space}`, () => null])(
     // An edit in the other tab is no reason to stop.
     await tab.insert(space, 'projects', { name: 'Home' });
     browser.storageEvent(storageKey(space));
+
     expect(other.status(space).status).toBe('syncing');
 
     void tab.clear();
     browser.storageEvent(storageKey(space));
+
     expect(other.status(space).status).toBe('synced');
+
     // Syncs can start again at once, in both tabs.
     await syncing;
     await tab.sync(space);
+
     expect(tab.status(space).pulled).toBe(true);
+
     release();
   },
 );
@@ -1076,6 +1173,7 @@ test('a sync goes on when another tab has a newer version', async () => {
   await upgraded.insert(space, 'projects', { name: 'Home' });
   release();
   await syncing;
+
   expect(alice.status(space).pulled).toBe(true);
 });
 
@@ -1091,6 +1189,7 @@ test('clear can remove one space', async () => {
   alice.subscribe(kept, keptListener);
 
   void alice.clear(left);
+
   expect(leftListener).toHaveBeenCalled();
   expect(keptListener).not.toHaveBeenCalled();
   expect(alice.rows(left, 'projects')).toEqual([]);
@@ -1102,9 +1201,12 @@ test('clear can remove one space', async () => {
   const syncing = [alice.sync(left), alice.sync(kept)];
   await sent(alice, 2);
   void alice.clear(left);
+
   expect(alice.status(kept).status).toBe('syncing');
+
   release();
   await Promise.all(syncing);
+
   expect(alice.status(kept)).toEqual({
     status: 'synced',
     pending: 0,
@@ -1116,6 +1218,7 @@ test('clear can remove one space', async () => {
   // Used as a callback, it clears all, as it always did.
   const callback: (event: Event) => void = alice.clear;
   callback(new Event('click'));
+
   expect(browser.storage.values.size).toBe(0);
 });
 
@@ -1126,8 +1229,11 @@ test('clear forgets that the last sync failed', async () => {
   const release = hold(alice);
   release(new Response(null, { status: 403 }));
   await alice.sync(space);
+
   expect(alice.status(space).status).toBe('error');
+
   void alice.clear(space);
+
   expect(alice.status(space).status).toBe('synced');
   expect(browser.storage.values.size).toBe(0);
 });
@@ -1150,6 +1256,7 @@ test.each([401, 503])(
     release(new Response(null, { status }));
     await syncing;
     await vi.advanceTimersByTimeAsync(60_000);
+
     expect(alice.requests).toHaveLength(1);
     expect(browser.storage.values.size).toBe(0);
     expect(alice.status(space).status).toBe('synced');
@@ -1172,6 +1279,7 @@ test('a space that a listener clears when its sync fails is not synced again', a
   release(new Response(null, { status: 401 }));
   await syncing;
   await vi.advanceTimersByTimeAsync(60_000);
+
   expect(alice.requests).toHaveLength(1);
   expect(browser.storage.values.size).toBe(0);
   expect(alice.status(space).status).toBe('synced');
@@ -1191,6 +1299,7 @@ test('uses the global fetch and logs to the console by default', async () => {
   const space = id();
 
   await client.sync(space);
+
   expect(fetch).toHaveBeenCalledWith(
     `/sync/${space}?since=0`,
     expect.any(Object),
@@ -1212,6 +1321,7 @@ test('uses the global fetch and logs to the console by default', async () => {
       : Response.json({ changes: [], cursor: 0, epoch: 0, hasMore: false }),
   );
   await client.sync(space);
+
   expect(error).toHaveBeenCalledWith(
     'The server refused a change:',
     'Too long',
@@ -1233,6 +1343,7 @@ test('works without a window, e.g. in tests', () => {
     name: 'plain',
     url: '/sync',
   });
+
   expect(client.rows('x', 'projects')).toEqual([]);
 });
 
@@ -1257,13 +1368,16 @@ test('undefined fields do not clobber local values or earlier merged edits', asy
     done: true,
     dueAt: undefined,
   });
+
   expect(alice.get(space, 'tasks', task.id)).toEqual({
     ...task,
     title: 'Oat milk',
     done: true,
     dueAt: '2026-08-01T00:00:00.000Z',
   });
+
   await alice.sync(space);
+
   expect(alice.get(space, 'tasks', task.id)).toMatchObject({
     title: 'Oat milk',
     done: true,
@@ -1301,6 +1415,7 @@ test('Object.prototype property names are handled safely in local tables and pul
         })
       : undefined;
   await alice.sync(space);
+
   expect(alice.get(space, 'toString' as 'projects', 'row1')).toEqual({
     id: 'row1',
   });
@@ -1328,6 +1443,7 @@ test('trailing slash on url and missing navigator work cleanly', async () => {
   const space = id();
   const project = await alice.insert(space, 'projects', { name: 'Home' });
   await alice.sync(space);
+
   expect(alice.rows(space, 'projects')).toEqual([project]);
 });
 
@@ -1335,10 +1451,12 @@ test('push keeps edits visible if the server revision went backwards (backup res
   stubBrowser();
   const alice = device('alice');
   const space = id();
+
   for (const name of ['A', 'B', 'C']) {
     await alice.insert(space, 'projects', { name });
   }
   await alice.sync(space);
+
   expect(alice.status(space)).toMatchObject({ pending: 0, pulled: true });
 
   // Simulate a server restored to an earlier revision where push returns rev 2 < cursor 3,
@@ -1349,6 +1467,7 @@ test('push keeps edits visible if the server revision went backwards (backup res
       ? Response.json({ revision: 2, rejected: [] })
       : new Response(null, { status: 503 });
   await alice.sync(space);
+
   // The edit must still be visible locally instead of vanishing before the reset pull.
   expect(alice.get(space, 'projects', kept.id)).toEqual(kept);
 });
@@ -1357,6 +1476,7 @@ test('pull handles multi-page migrated replacement, reset without advance, and c
   const browser = stubBrowser();
   const alice = createTestClient({ name: 'alice', url: paged.url });
   const space = id();
+
   for (const name of ['A', 'B', 'C']) {
     await alice.insert(space, 'projects', { name });
   }
@@ -1398,6 +1518,7 @@ test('pull handles multi-page migrated replacement, reset without advance, and c
     return undefined;
   };
   await migrated.sync(space);
+
   expect(migrated.status(space)).toMatchObject({
     status: 'error',
     pulled: false,
@@ -1414,11 +1535,13 @@ test('pull handles multi-page migrated replacement, reset without advance, and c
       reset: true,
     });
   await broken.sync(id());
+
   expect(broken.errors).toEqual([new Error('Sync page did not advance')]);
 
   // Corrupted stored states (negative cursor, negative epoch, array rows, bad op data) recover cleanly.
   const badSpace = id();
   const key = `bad:sync:${badSpace}`;
+
   for (const raw of [
     { version: 1, cursor: -1, rows: {}, outbox: [] },
     { version: 1, cursor: 0, epoch: -1, rows: {}, outbox: [] },
@@ -1444,6 +1567,7 @@ test('pull handles multi-page migrated replacement, reset without advance, and c
   ]) {
     browser.storage.setItem(key, JSON.stringify(raw));
     const recovered = device('bad');
+
     expect(recovered.rows(badSpace, 'projects')).toEqual([]);
     expect(recovered.status(badSpace).pending).toBe(0);
   }
@@ -1471,9 +1595,13 @@ test('clear aborts in-flight fetch signal and stops another tab before it sends 
   });
   const run = aborting.sync(space);
   await vi.waitFor(() => expect(capturedSignal).toBeDefined());
+
   expect(capturedSignal!.aborted).toBe(false);
+
   void aborting.clear(space);
+
   expect(capturedSignal!.aborted).toBe(true);
+
   releaseFetch();
   await run;
 
@@ -1488,9 +1616,13 @@ test('clear aborts in-flight fetch signal and stops another tab before it sends 
     capturedSignal = undefined;
     const fallbackRun = aborting.sync(space);
     await vi.waitFor(() => expect(capturedSignal).toBeDefined());
+
     expect(capturedSignal!.aborted).toBe(false);
+
     void aborting.clear(space);
+
     expect(capturedSignal!.aborted).toBe(true);
+
     releaseFetch();
     await fallbackRun;
 
@@ -1521,6 +1653,7 @@ test('clear aborts in-flight fetch signal and stops another tab before it sends 
   void tabA.clear(space);
   releaseA();
   await Promise.all([syncA, syncB]);
+
   expect(tabB.requests).toEqual([]);
   expect(tabB.errors).toEqual([]);
 });

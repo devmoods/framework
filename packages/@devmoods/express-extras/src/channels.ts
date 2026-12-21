@@ -73,6 +73,7 @@ export class MemoryEventStreamBackend implements EventStreamBackend {
 
   async publish(channel: string, message: string): Promise<number> {
     let count = 0;
+
     for (const subscriptions of [...this.subscribers]) {
       const listeners = [...(subscriptions.get(channel) ?? [])];
       if (listeners.length > 0) {
@@ -103,6 +104,7 @@ export class MemoryEventStreamBackend implements EventStreamBackend {
       this.subscribers.delete(subscriptions);
       subscriptions.clear();
     };
+
     const closeWithError = () => {
       close();
       onError?.(backendClosedError());
@@ -438,6 +440,7 @@ class RedisSubscribeSession implements TracedSession {
       throw subscriber.error ?? subscriberClosedError();
     }
     const pending: Promise<unknown>[] = [];
+
     for (const channel of new Set(channels)) {
       let listeners = subscriber.subscriptions.get(channel);
       if (!listeners) {

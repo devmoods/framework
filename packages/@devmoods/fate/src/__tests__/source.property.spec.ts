@@ -231,6 +231,7 @@ describe('@devmoods/fate keyset pagination properties', () => {
             // 1. Walk forward page-by-page
             const forwardIds: string[] = [];
             let after: string | undefined;
+
             for (let step = 0; step <= rows.length + 1; step++) {
               const page = await api.listTasks(
                 after ? { first: pageSize, after } : { first: pageSize },
@@ -238,20 +239,26 @@ describe('@devmoods/fate keyset pagination properties', () => {
               const pageIds: string[] = page.items.map(
                 ({ node }: any) => node.id,
               );
+
               expect(pageIds.length).toBeLessThanOrEqual(pageSize);
+
               forwardIds.push(...pageIds);
 
               if (!page.pagination.hasNext) {
                 break;
               }
+
               expect(page.pagination.nextCursor).toBeTypeOf('string');
+
               after = page.pagination.nextCursor;
             }
+
             expect(forwardIds).toEqual(expectedIds);
 
             // 2. Walk backward page-by-page
             const backwardPages: string[][] = [];
             let before: string | undefined;
+
             for (let step = 0; step <= rows.length + 1; step++) {
               const page = await api.listTasks(
                 before ? { last: pageSize, before } : { last: pageSize },
@@ -259,15 +266,20 @@ describe('@devmoods/fate keyset pagination properties', () => {
               const pageIds: string[] = page.items.map(
                 ({ node }: any) => node.id,
               );
+
               expect(pageIds.length).toBeLessThanOrEqual(pageSize);
+
               backwardPages.unshift(pageIds);
 
               if (!page.pagination.hasPrevious) {
                 break;
               }
+
               expect(page.pagination.previousCursor).toBeTypeOf('string');
+
               before = page.pagination.previousCursor;
             }
+
             expect(backwardPages.flat()).toEqual(expectedIds);
           },
         ),
@@ -320,6 +332,7 @@ describe('@devmoods/fate keyset pagination properties', () => {
             // Forward walk on nested list relation
             const forwardIds: string[] = [];
             let after: string | undefined;
+
             for (let step = 0; step <= rows.length + 1; step++) {
               const page = await api.projectTasks(
                 after ? { first: pageSize, after } : { first: pageSize },
@@ -327,18 +340,22 @@ describe('@devmoods/fate keyset pagination properties', () => {
               const pageIds: string[] = page.items.map(
                 ({ node }: any) => node.id,
               );
+
               expect(pageIds.length).toBeLessThanOrEqual(pageSize);
+
               forwardIds.push(...pageIds);
               if (!page.pagination.hasNext) {
                 break;
               }
               after = page.pagination.nextCursor;
             }
+
             expect(forwardIds).toEqual(expectedIds);
 
             // Backward walk on nested list relation
             const backwardPages: string[][] = [];
             let before: string | undefined;
+
             for (let step = 0; step <= rows.length + 1; step++) {
               const page = await api.projectTasks(
                 before ? { last: pageSize, before } : { last: pageSize },
@@ -346,13 +363,16 @@ describe('@devmoods/fate keyset pagination properties', () => {
               const pageIds: string[] = page.items.map(
                 ({ node }: any) => node.id,
               );
+
               expect(pageIds.length).toBeLessThanOrEqual(pageSize);
+
               backwardPages.unshift(pageIds);
               if (!page.pagination.hasPrevious) {
                 break;
               }
               before = page.pagination.previousCursor;
             }
+
             expect(backwardPages.flat()).toEqual(expectedIds);
           },
         ),
@@ -445,12 +465,17 @@ describe('@devmoods/fate universal scope enforcement', () => {
 
       const assertAllQueriesScoped = () => {
         expect(recordedQueries.length).toBeGreaterThan(0);
+
         for (const query of recordedQueries) {
           // Match the outer `FROM <table> t` of every source query
           const match = /FROM\s+((?:"[^"]+"\.)?"[^"]+")\s+t\b/.exec(query);
+
           expect(match).not.toBeNull();
+
           const sqlTable = match![1];
+
           expect(Object.hasOwn(scopeMarkerBySqlTable, sqlTable)).toBe(true);
+
           const expectedMarker = scopeMarkerBySqlTable[sqlTable];
           if (expectedMarker !== null) {
             expect(query).toContain(expectedMarker);
@@ -543,6 +568,7 @@ describe('@devmoods/fate universal scope enforcement', () => {
               select.push('taskCount', 'doneCount');
             }
             const rows = await ola.byId('Project', ids, select);
+
             expect(rows.map((r: any) => r.id)).toEqual([data.projects.spring]);
           } else if (action.kind === 'byIdTask') {
             const ids = action.includeSecret ? [t1, t2, secretTask] : [t1, t2];
@@ -557,6 +583,7 @@ describe('@devmoods/fate universal scope enforcement', () => {
               select.push('commentCount');
             }
             const rows = await ola.byId('Task', ids, select);
+
             expect(rows.map((r: any) => r.id)).not.toContain(secretTask);
           } else if (action.kind === 'byIdComment') {
             const ids = action.includeSecret ? [c1, secretComment] : [c1];
@@ -564,6 +591,7 @@ describe('@devmoods/fate universal scope enforcement', () => {
               'body',
               'author.name',
             ]);
+
             expect(rows.map((r: any) => r.id)).toEqual([c1]);
           } else if (action.kind === 'listProjects') {
             const args: Record<string, unknown> = {};
@@ -579,6 +607,7 @@ describe('@devmoods/fate universal scope enforcement', () => {
               args.last = action.last;
             }
             const conn = await ola.list('projects', ['title'], args);
+
             expect(conn.items.map(({ node }: any) => node.id)).not.toContain(
               data.projects.secret,
             );
@@ -599,6 +628,7 @@ describe('@devmoods/fate universal scope enforcement', () => {
               ['tasks.title'],
               { tasks: taskArgs },
             );
+
             expect(
               project.tasks.items.map(({ node }: any) => node.id),
             ).not.toContain(secretTask);
@@ -610,6 +640,7 @@ describe('@devmoods/fate universal scope enforcement', () => {
               select: ['title'],
               args: { first: 2, after: data.projects.secret },
             });
+
             expect(res.ok).toBe(false);
           }
 

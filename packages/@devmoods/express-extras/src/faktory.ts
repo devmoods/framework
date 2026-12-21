@@ -193,6 +193,7 @@ export function createFaktoryWorker<GlobalContext>({
 
   const setup = (createFaktory: typeof create) => {
     const faktory = createFaktory();
+
     for (const job of availableJobs) {
       faktory.register(job.jobName, (...args: any[]) => {
         return (job.execute as JobFunction)(...args, jobContext);

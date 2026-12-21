@@ -72,6 +72,7 @@ const sqlRawLiteral: Rule = {
 function runsAtImport(node: { parent?: unknown }): boolean {
   let current = node as { type: string; parent?: any; static?: boolean };
   let child = current;
+
   while (current.parent) {
     child = current;
     current = current.parent;

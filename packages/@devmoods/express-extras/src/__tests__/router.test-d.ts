@@ -65,11 +65,13 @@ test('use() infers the types of inline handlers', () => {
   router.use((req, _res, next) => {
     expectTypeOf(req.params).toEqualTypeOf<Request['params']>();
     expectTypeOf(req.query).toEqualTypeOf<Request['query']>();
+
     next();
   });
   router.use('/path', middleware, (req, _res, next) => {
     expectTypeOf(req.params).toEqualTypeOf<Request['params']>();
     expectTypeOf(req.query).toEqualTypeOf<Request['query']>();
+
     next();
   });
 });
@@ -84,10 +86,12 @@ test('use() rejects what is not a handler', () => {
 test('ExtractParams reads params, wildcards and optional parts', () => {
   router.get('/users{/:id}/delete', {}, (req) => {
     expectTypeOf(req.params).toEqualTypeOf<{ id?: string }>();
+
     return 200;
   });
   router.get('/files/:file{.:ext}', {}, (req) => {
     expectTypeOf(req.params).toEqualTypeOf<{ file: string; ext?: string }>();
+
     return 200;
   });
   router.get('/a/:a{/:b{/:c}}/:d', {}, (req) => {
@@ -97,10 +101,12 @@ test('ExtractParams reads params, wildcards and optional parts', () => {
       c?: string;
       d: string;
     }>();
+
     return 200;
   });
   router.get('/assets/*path', {}, (req) => {
     expectTypeOf(req.params).toEqualTypeOf<{ path: string[] }>();
+
     return 200;
   });
   router.get('/u/:id/*rest/edit{/*more}', {}, (req) => {
@@ -109,6 +115,7 @@ test('ExtractParams reads params, wildcards and optional parts', () => {
       rest: string[];
       more?: string[];
     }>();
+
     return 200;
   });
 });
@@ -166,18 +173,22 @@ test('route() params are string | string[] unless typed', () => {
   route((req) => {
     expectTypeOf(req.params).toEqualTypeOf<Request['params']>();
     expectTypeOf(req.params.x).toEqualTypeOf<string | string[]>();
+
     return 200;
   });
   route<unknown, {}, {}, 'id'>((req) => {
     expectTypeOf(req.params).toEqualTypeOf<{ id: string }>();
+
     return 200;
   });
   route<unknown, {}, {}, 'userId' | 'id'>((req) => {
     expectTypeOf(req.params).toEqualTypeOf<{ userId: string; id: string }>();
+
     return 200;
   });
   route<unknown, {}, {}, { id: string; path: string[] }>((req) => {
     expectTypeOf(req.params).toEqualTypeOf<{ id: string; path: string[] }>();
+
     return 200;
   });
   // @ts-expect-error a param is a string or a list of strings
@@ -186,6 +197,7 @@ test('route() params are string | string[] unless typed', () => {
   const app = createRouter();
   app.get('/files/*path', (req) => {
     expectTypeOf(req.params).toEqualTypeOf<{ path: string[] }>();
+
     return 200;
   });
   createRouter().use(route(() => 200));
@@ -194,18 +206,22 @@ test('route() params are string | string[] unless typed', () => {
 test('TypedRouter handler params match Express', () => {
   router.get('/users/:id', {}, (req) => {
     expectTypeOf(req.params.id).toEqualTypeOf<string>();
+
     return 200;
   });
   router.get('/files/*path', {}, (req) => {
     expectTypeOf(req.params.path).toEqualTypeOf<string[]>();
+
     return 200;
   });
   router.get('/files/:file.:ext', {}, (req) => {
     expectTypeOf(req.params).toEqualTypeOf<{ file: string; ext: string }>();
+
     return 200;
   });
   router.use('/:id', (req, _res, next) => {
     expectTypeOf(req.params).toEqualTypeOf<Request['params']>();
+
     next();
   });
 });
@@ -230,8 +246,10 @@ test('ExtractParams of a static path has no params', () => {
   expectTypeOf<ExtractParams<'/'>>().toEqualTypeOf<{}>();
   expectTypeOf<ExtractParams<'/users/me'>>().toEqualTypeOf<{}>();
   expectTypeOf<ExtractParams<''>>().toEqualTypeOf<{}>();
+
   router.get('/health', {}, (req) => {
     expectTypeOf(req.params).toEqualTypeOf<{}>();
+
     // @ts-expect-error a static path has no params
     void req.params.id;
     return 200;
@@ -264,6 +282,7 @@ test('a router mounted on a path only has the params of its own paths', () => {
     // The params of the mount path are there at run time, but not in the
     // type, since a router can be mounted on more than one path.
     expectTypeOf(req.params).toEqualTypeOf<{ postId: string }>();
+
     // @ts-expect-error from the mount path
     void req.params.userId;
     return 200;
@@ -273,5 +292,6 @@ test('a router mounted on a path only has the params of its own paths', () => {
   users.use('/:userId/posts', posts);
   router.use('/users', users);
   router.use('/users/:userId/posts', middleware, posts);
+
   expectTypeOf(router.use('/users', users)).toEqualTypeOf(router);
 });

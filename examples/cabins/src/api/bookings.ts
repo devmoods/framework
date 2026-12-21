@@ -278,6 +278,7 @@ export async function sendReminders(
   `);
 
   const result = { sent: 0, failed: 0 };
+
   for (const { id } of due) {
     try {
       await postgres.transaction(async () => {

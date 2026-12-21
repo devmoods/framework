@@ -54,6 +54,7 @@ test.skipIf(process.env.RESOURCES_TRACE_DIR)(
     const app = impress({ resources: [{ name: 'a' }] });
     await app.start();
     await app.stop();
+
     expect(events).toEqual([]);
   },
 );
@@ -110,6 +111,7 @@ test('a resource that fails to start, and a hook of the app that fails', async (
   const app = impress({
     resources: [{ name: 'a' }, failing('b', 'start')],
   });
+
   await expect(app.start()).rejects.toThrow('start of b failed');
 
   expect(steps()).toEqual([
@@ -126,8 +128,11 @@ test('a resource that fails to start, and a hook of the app that fails', async (
   events.length = 0;
   const onStart = () => Promise.reject(new Error('onStart failed'));
   const second = impress({ onStart, afterShutdown: onStart });
+
   await expect(second.start()).rejects.toThrow('onStart failed');
+
   await terminate(second);
+
   expect(steps()).toEqual([
     { step: 'start', call: 0 },
     { step: 'callResumes', call: 0, at: 'run', ok: true },
@@ -157,6 +162,7 @@ test('what is not in the model', async () => {
   await app.start();
   await app.start().catch(() => {});
   await app.stop();
+
   expect(steps()).toEqual([
     { step: 'start', call: 0 },
     { step: 'callResumes', call: 0, at: 'run', ok: true },
@@ -176,6 +182,7 @@ test('a process.exit() that throws ends in the catch of the shutdown', async () 
   });
   const app = impress();
   await app.start();
+
   await expect(terminate(app)).rejects.toThrow('process.exit()');
 
   expect(steps().slice(-2)).toEqual([

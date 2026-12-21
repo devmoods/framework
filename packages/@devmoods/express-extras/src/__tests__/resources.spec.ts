@@ -98,6 +98,7 @@ test('a failed start stops the resources that started, and only those', async ()
   const logError = vi
     .spyOn(getLogger('resources'), 'error')
     .mockImplementation(() => {});
+
   await expect(app.start()).rejects.toThrow('b is down');
   expect(events).toEqual(['start a', 'stop a']);
   expect(app.server.listening).toBe(false);
@@ -108,6 +109,7 @@ test('a failed start stops the resources that started, and only those', async ()
 
   // Nothing is left started, so start() can try again.
   events.length = 0;
+
   await expect(app.start()).rejects.toThrow('b is down');
   expect(events).toEqual(['start a', 'stop a']);
 });
@@ -130,11 +132,13 @@ test('start() twice starts the resources once, and a failed second call leaves t
   const app = impress({ resources: [recorder(events, 'a')] });
 
   await app.start();
+
   // Already listening.
   await expect(app.start()).rejects.toThrow();
   expect(events).toEqual(['start a']);
 
   await terminate(app);
+
   expect(events).toEqual([
     'start a',
     'beforeShutdown a',
@@ -365,7 +369,9 @@ describe('resources', () => {
     const resource = resources.redis(redis as unknown as RedisClient);
 
     await resource.start!();
+
     expect(await resource.healthCheck!('ready')).toBe('PONG');
+
     await resource.stop!();
 
     expect(redis.connect).toHaveBeenCalledOnce();
@@ -386,6 +392,7 @@ describe('resources', () => {
       () => undefined,
       (reason: unknown) => reason,
     );
+
     expect(error).toBeInstanceOf(TimeoutError);
     expect(error).toHaveProperty('message', 'Redis did not connect in 10 ms');
     expect(redis.destroy).toHaveBeenCalledOnce();
@@ -411,6 +418,7 @@ describe('resources', () => {
     'redis() throws on a bad timeout (%s)',
     (ms) => {
       const redis = {} as RedisClient;
+
       expect(() => resources.redis(redis, { connectTimeoutMs: ms })).toThrow(
         'resources.redis: connectTimeoutMs must be from 0',
       );
@@ -467,6 +475,7 @@ describe('withResources()', () => {
   test('shuts down when fn throws, and throws the error of fn', async () => {
     const events: string[] = [];
     const error = new Error('fn failed');
+
     await expect(
       withResources(
         [
@@ -490,6 +499,7 @@ describe('withResources()', () => {
     const logError = vi
       .spyOn(getLogger('resources'), 'error')
       .mockImplementation(() => {});
+
     await expect(
       withResources(
         [
@@ -537,6 +547,7 @@ describe('withResources()', () => {
   test('runs all shutdown steps when some fail, then names the ones that failed', async () => {
     const events: string[] = [];
     const destroy = vi.fn();
+
     await expect(
       withResources(
         [
@@ -570,6 +581,7 @@ describe('withResources()', () => {
 
   test('throws on a bad stopTimeoutMs before anything starts', async () => {
     const start = vi.fn();
+
     await expect(
       withResources([{ name: 'a', start, stopTimeoutMs: -1 }], () => {}),
     ).rejects.toThrow('stopTimeoutMs of a must be from 0');

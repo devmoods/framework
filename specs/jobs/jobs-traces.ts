@@ -129,6 +129,7 @@ export function trimJobs(
 
   // The workers, and their queues
   let queues: string | undefined;
+
   for (const event of events) {
     if (event.step !== 'start') {
       continue;
@@ -156,6 +157,7 @@ export function trimJobs(
   const workerQueues =
     queues === undefined ? undefined : new Set(JSON.parse(queues) as string[]);
   const known = (worker: unknown) => result.workers.has(int(worker));
+
   for (const event of events) {
     if (
       (event.worker !== undefined && !known(event.worker)) ||
@@ -201,6 +203,7 @@ export function trimJobs(
   // The jobs
   const keyed = new Set<string>();
   const retries = new Set<number>();
+
   for (const event of kept) {
     if (event.step !== 'enqueue') {
       continue;
@@ -232,6 +235,7 @@ export function trimJobs(
   const ended = new Set<string>();
   const firstFree = () => {
     let id = 0;
+
     while (used.has(id)) {
       id++;
     }
@@ -294,6 +298,7 @@ function time(value: unknown): number {
 function leasesOver(events: JobsEvent[]) {
   const leases = new Map<string, { run: string; ends: number }>();
   const jobOfRun = new Map<string, string>();
+
   for (const event of events) {
     if (event.step === 'claimed') {
       for (const claimed of claimedJobs(event)) {

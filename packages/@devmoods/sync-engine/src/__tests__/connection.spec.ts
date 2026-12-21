@@ -72,40 +72,52 @@ test('a connected space syncs now, on focus, when back online and every 30 secon
 
   const disconnect = client.connect('home');
   await settle();
+
   expect(server.pulls).toBe(1);
 
   browser.window.dispatchEvent(new Event('focus'));
   await settle();
+
   expect(server.pulls).toBe(2);
 
   // A failure shows until the next sync, but going offline isn't one.
   server.fail = true;
   browser.window.dispatchEvent(new Event('focus'));
   await settle();
+
   expect(client.status('home').status).toBe('error');
+
   listener.mockClear();
   browser.setOnline(false);
+
   expect(listener).toHaveBeenCalled();
   expect(client.status('home').status).toBe('offline');
+
   browser.window.dispatchEvent(new Event('focus'));
   await settle();
+
   expect(server.pulls).toBe(2);
 
   server.fail = false;
   browser.setOnline(true);
+
   expect(client.status('home').status).toBe('syncing');
+
   await settle();
+
   expect(server.pulls).toBe(3);
   expect(client.status('home').status).toBe('synced');
 
   await vi.advanceTimersByTimeAsync(30_000);
   await settle();
+
   expect(server.pulls).toBe(4);
 
   disconnect();
   browser.window.dispatchEvent(new Event('focus'));
   await vi.advanceTimersByTimeAsync(60_000);
   await settle();
+
   expect(server.pulls).toBe(4);
   expect(sources()).toEqual([]);
 });
@@ -115,7 +127,9 @@ test('close stops syncing and lets go of the window', async () => {
   const removed = vi.spyOn(browser.window, 'removeEventListener');
   const disconnect = client.connect('home');
   await settle();
+
   expect(server.requests).toBe(1);
+
   // A sync that is scheduled, and one that is running.
   await client.insert('cabin', 'projects', { name: 'Cabin' });
   let release!: () => void;
@@ -124,9 +138,11 @@ test('close stops syncing and lets go of the window', async () => {
   });
   const running = client.sync('boat');
   await settle();
+
   expect(server.requests).toBe(2);
 
   await client.close();
+
   expect(sources()).toHaveLength(1);
   expect(sources()[0].readyState).toBe(FakeEventSource.CLOSED);
   expect(removed.mock.calls.map(([type]) => type).sort()).toEqual([
@@ -137,8 +153,10 @@ test('close stops syncing and lets go of the window', async () => {
     // From the store.
     'storage',
   ]);
+
   release();
   await running;
+
   expect(client.status('boat').status).toBe('synced');
 
   // Nothing syncs any more, and nothing new starts.
@@ -152,6 +170,7 @@ test('close stops syncing and lets go of the window', async () => {
   await client.insert('cabin', 'projects', { name: 'Shed' });
   await vi.advanceTimersByTimeAsync(60_000);
   await settle();
+
   expect(server.requests).toBe(2);
   expect(sources()).toHaveLength(1);
   // The edits are kept for the next client.
@@ -163,9 +182,12 @@ test('edits sync after a short pause', async () => {
   await client.insert('home', 'projects', { name: 'Home' });
   await client.insert('home', 'projects', { name: 'Cabin' });
   await vi.advanceTimersByTimeAsync(399);
+
   expect(server.pulls).toBe(0);
+
   await vi.advanceTimersByTimeAsync(1);
   await settle();
+
   expect(server.pulls).toBe(1);
 });
 
@@ -181,14 +203,19 @@ test('edits that failed to sync are tried again after the space is closed', asyn
   let disconnect = client.connect('home');
   await vi.advanceTimersByTimeAsync(400);
   await settle();
+
   expect(client.status('home')).toMatchObject({ status: 'error', pending: 1 });
+
   disconnect();
 
   server.fail = false;
   await vi.advanceTimersByTimeAsync(29_999);
+
   expect(server.pulls).toBe(0);
+
   await vi.advanceTimersByTimeAsync(1);
   await settle();
+
   expect(client.status('home')).toMatchObject({ status: 'synced', pending: 0 });
 
   // An edit about to be sent is not delayed by closing the space.
@@ -200,6 +227,7 @@ test('edits that failed to sync are tried again after the space is closed', asyn
   server.fail = false;
   await vi.advanceTimersByTimeAsync(400);
   await settle();
+
   expect(client.status('home')).toMatchObject({ status: 'synced', pending: 0 });
 
   // The server said no: asking again by itself would not help.
@@ -213,6 +241,7 @@ test('edits that failed to sync are tried again after the space is closed', asyn
   server.fail = false;
   await vi.advanceTimersByTimeAsync(60_000);
   await settle();
+
   expect(client.status('home').pending).toBe(1);
 });
 
@@ -222,6 +251,7 @@ test('clear cancels scheduled syncs', async () => {
   void client.clear();
   await vi.advanceTimersByTimeAsync(60_000);
   await settle();
+
   expect(server.pulls).toBe(0);
 
   // Cleared in another tab: the sync scheduled here has nothing to send.
@@ -230,6 +260,7 @@ test('clear cancels scheduled syncs', async () => {
   browser.storageEvent('connection:sync:home');
   await vi.advanceTimersByTimeAsync(60_000);
   await settle();
+
   expect(server.pulls).toBe(0);
 });
 
@@ -240,6 +271,7 @@ test('clear of one space cancels only its scheduled sync', async () => {
   void client.clear('left');
   await vi.advanceTimersByTimeAsync(60_000);
   await settle();
+
   expect(server.pulls).toBe(1);
   expect([...browser.storage.values.keys()]).toEqual(['connection:sync:kept']);
 });
@@ -248,17 +280,22 @@ test('connections to a space are shared', async () => {
   const { client } = setup({ events: true });
   const first = client.connect('home');
   const second = client.connect('home');
+
   expect(sources()).toHaveLength(1);
   expect(sources()[0].url).toBe('/sync/home/events');
   expect(sources()[0].init).toEqual({ withCredentials: true });
 
   first();
   first();
+
   expect(sources()[0].readyState).not.toBe(FakeEventSource.CLOSED);
+
   second();
+
   expect(sources()[0].readyState).toBe(FakeEventSource.CLOSED);
 
   client.connect('home')();
+
   expect(sources()).toHaveLength(2);
 });
 
@@ -266,30 +303,37 @@ test('server events trigger syncs, except for changes the client has', async () 
   const { server, client } = setup({ events: true });
   client.connect('home');
   await settle();
+
   expect(server.pulls).toBe(1);
+
   const [source] = sources();
 
   source.emit('open');
   await settle();
+
   expect(server.pulls).toBe(2);
 
   // Usually the echo of this client's own push.
   source.emit('data', JSON.stringify({ revision: 5 }));
   source.emit('heartbeat');
   await settle();
+
   expect(server.pulls).toBe(2);
 
   source.emit('data', JSON.stringify({ revision: 6 }));
   await settle();
+
   expect(server.pulls).toBe(3);
 
   source.emit('data', 'not json');
   await settle();
+
   expect(server.pulls).toBe(4);
 
   // The browser reconnects by itself. Syncing shows if the server is gone.
   source.emit('error');
   await settle();
+
   expect(server.pulls).toBe(5);
   expect(sources()).toHaveLength(1);
 });
@@ -307,8 +351,11 @@ test('a closed stream is reopened with backoff', async () => {
     const count = sources().length;
     fail();
     await vi.advanceTimersByTimeAsync(delay - 1);
+
     expect(sources()).toHaveLength(count);
+
     await vi.advanceTimersByTimeAsync(1);
+
     expect(sources()).toHaveLength(count + 1);
   }
 
@@ -316,6 +363,7 @@ test('a closed stream is reopened with backoff', async () => {
   sources().at(-1)!.emit('open');
   fail();
   await vi.advanceTimersByTimeAsync(5_000);
+
   expect(sources()).toHaveLength(6);
 });
 
@@ -330,9 +378,11 @@ test('a stream that has gone silent is replaced', async () => {
     await vi.advanceTimersByTimeAsync(10_000);
     source.emit('heartbeat');
   }
+
   expect(sources()).toHaveLength(1);
 
   await vi.advanceTimersByTimeAsync(40_001);
+
   expect(source.readyState).toBe(FakeEventSource.CLOSED);
   expect(sources()).toHaveLength(2);
 
@@ -342,6 +392,7 @@ test('a stream that has gone silent is replaced', async () => {
   replacement.emit('error');
   disconnect();
   await vi.advanceTimersByTimeAsync(60_000);
+
   expect(sources()).toHaveLength(2);
 });
 
@@ -349,13 +400,17 @@ test('stale events on closed or replaced streams are ignored', async () => {
   const { server, client } = setup({ events: true });
   const disconnect = client.connect('home');
   await settle();
+
   expect(server.pulls).toBe(1);
+
   const [first] = sources();
 
   // Trigger a replacement via silence watchdog.
   await vi.advanceTimersByTimeAsync(40_001);
   await settle();
+
   expect(sources()).toHaveLength(2);
+
   const pullsBefore = server.pulls;
 
   // Late events on the replaced source do nothing and don't close the new one.
@@ -364,6 +419,7 @@ test('stale events on closed or replaced streams are ignored', async () => {
   first.emit('data', JSON.stringify({ revision: 99 }));
   first.emit('error');
   await settle();
+
   expect(server.pulls).toBe(pullsBefore);
   expect(sources()).toHaveLength(2);
 
@@ -373,6 +429,7 @@ test('stale events on closed or replaced streams are ignored', async () => {
   second.readyState = FakeEventSource.CLOSED;
   second.emit('error');
   await vi.advanceTimersByTimeAsync(60_000);
+
   expect(sources()).toHaveLength(2);
 });
 
@@ -387,12 +444,16 @@ test('coming back online or visible revives a closed stream and syncs', async ()
   const subListener = vi.fn();
   client.subscribe('unconnected', subListener);
   browser.setOnline(false);
+
   expect(subListener).toHaveBeenCalledTimes(1);
+
   browser.setOnline(true);
+
   expect(subListener).toHaveBeenCalledTimes(2);
 
   const disconnect = client.connect('home');
   await settle();
+
   expect(server.pulls).toBe(1);
 
   // Stream closes and waits on backoff; coming online revives it at once.
@@ -402,6 +463,7 @@ test('coming back online or visible revives a closed stream and syncs', async ()
   browser.setOnline(false);
   browser.setOnline(true);
   await settle();
+
   expect(sources()).toHaveLength(2);
 
   // Hidden tab event does nothing; becoming visible syncs and revives a closed stream.
@@ -412,12 +474,14 @@ test('coming back online or visible revives a closed stream and syncs', async ()
   const pullsBefore = server.pulls;
   fakeDoc.dispatchEvent(new Event('visibilitychange'));
   await settle();
+
   expect(server.pulls).toBe(pullsBefore);
   expect(sources()).toHaveLength(2);
 
   fakeDoc.visibilityState = 'visible';
   fakeDoc.dispatchEvent(new Event('visibilitychange'));
   await settle();
+
   expect(server.pulls).toBe(pullsBefore + 1);
   expect(sources()).toHaveLength(3);
 
@@ -425,18 +489,22 @@ test('coming back online or visible revives a closed stream and syncs', async ()
   browser.setOnline(false);
   fakeDoc.dispatchEvent(new Event('visibilitychange'));
   await settle();
+
   expect(sources()).toHaveLength(3);
 
   // Coming online replaces the pre-offline socket even if it hadn't closed yet.
   browser.setOnline(true);
   await settle();
+
   expect(sources()).toHaveLength(4);
+
   sources()[3].emit('open');
   await settle();
 
   // Visible while stream is still open & fresh does not replace it.
   fakeDoc.dispatchEvent(new Event('visibilitychange'));
   await settle();
+
   expect(sources()).toHaveLength(4);
 
   // Returning to a tab fires visibilitychange then focus; only one sync runs.
@@ -444,6 +512,7 @@ test('coming back online or visible revives a closed stream and syncs', async ()
   fakeDoc.dispatchEvent(new Event('visibilitychange'));
   browser.window.dispatchEvent(new Event('focus'));
   await settle();
+
   expect(server.pulls).toBe(beforeSwitch + 1);
 
   disconnect();
@@ -452,10 +521,14 @@ test('coming back online or visible revives a closed stream and syncs', async ()
   browser.setOnline(false);
   const disconnectOffline = client.connect('offline-space');
   await settle();
+
   expect(sources()).toHaveLength(4);
+
   browser.setOnline(true);
   await settle();
+
   expect(sources()).toHaveLength(5);
+
   disconnectOffline();
 });
 
@@ -489,24 +562,30 @@ test('an SSE echo during an in-flight sync does not cause a redundant pull', asy
 
   const disconnect = client.connect('home');
   await vi.advanceTimersByTimeAsync(0);
+
   expect(pulls).toBe(1);
+
   const [source] = sources();
 
   // Echo of revision 5 arrives while pull #1 (which returns cursor 5) is in flight.
   source.emit('data', JSON.stringify({ revision: 5 }));
   releasePull!();
   await settle();
+
   expect(pulls).toBe(1);
 
   // A newer revision 6 arrives while pull #2 (which returns cursor 5) is in flight.
   const syncing = client.sync('home');
   await vi.advanceTimersByTimeAsync(0);
+
   expect(pulls).toBe(2);
+
   serverCursor = 6;
   source.emit('data', JSON.stringify({ revision: 6 }));
   releasePull!();
   await syncing;
   await settle();
+
   expect(pulls).toBe(3);
 
   disconnect();
@@ -518,14 +597,17 @@ test('connect works without window or EventSource', async () => {
   vi.stubGlobal('EventSource', undefined);
   const disconnect = client.connect('home');
   await settle();
+
   expect(server.pulls).toBe(1);
   expect(sources()).toEqual([]);
+
   disconnect();
 });
 
 test('a client outside a browser can be closed', async () => {
   vi.stubGlobal('window', undefined);
   const client = createSyncClient<TestEntities>({ name: 'node', url: '/sync' });
+
   await expect(client.close()).resolves.toBeUndefined();
 });
 
@@ -538,5 +620,6 @@ test('a store whose subscribe returns something else than a function', async () 
     url: '/sync',
     store: { get() {}, set() {}, delete() {}, keys: () => [], subscribe },
   });
+
   await expect(client.close()).resolves.toBeUndefined();
 });

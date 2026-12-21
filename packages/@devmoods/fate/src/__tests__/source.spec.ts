@@ -100,12 +100,14 @@ describe('reading by id', () => {
       const { id } = await postgres.get<{ id: number }>(
         sql`INSERT INTO labels (name) VALUES ('Urgent') RETURNING id`,
       );
+
       expect(await ola.byId('Label', [String(id), 'x'], ['name'])).toEqual([
         { id, name: 'Urgent' },
       ]);
 
       const taskId = await task(projects.spring, 'Rake');
       const commentId = await comment(taskId, users.kari, 'On it');
+
       expect(
         await ola.byId(
           'Comment',
@@ -146,6 +148,7 @@ describe('relations', () => {
       const byTitle = Object.fromEntries(
         rows.map((row: any) => [row.title, row.assignee]),
       );
+
       expect(byTitle).toEqual({
         Rake: { id: users.kari, name: 'Kari' },
         Paint: null,
@@ -158,6 +161,7 @@ describe('relations', () => {
     'reads lists of children, in the order of the list',
     isolate.transaction(async () => {
       const { ola, task, projects, users } = await setUp();
+
       for (const title of ['B', 'A', 'C']) {
         await task(projects.spring, title);
       }
@@ -175,6 +179,7 @@ describe('relations', () => {
           'members.user.name',
         ],
       );
+
       expect(project.kind).toBe('project');
       expect(project.tasks.items[0].node.assignee).toBeNull();
       // `tasks` in the order of `list()`, `openTasks` in its own
@@ -192,6 +197,7 @@ describe('relations', () => {
     'reads at most `first` children per parent, and pages through them',
     isolate.transaction(async () => {
       const { ola, task, projects } = await setUp();
+
       for (const title of ['T1', 'T2', 'T3', 'T4', 'T5']) {
         await task(projects.spring, title);
       }
@@ -206,6 +212,7 @@ describe('relations', () => {
       };
 
       const first = await page({ first: 2 });
+
       expect(nodes(first)).toEqual(['T1', 'T2']);
       expect(first.pagination).toMatchObject({ hasNext: true });
 
@@ -213,6 +220,7 @@ describe('relations', () => {
         first: 2,
         after: first.pagination.nextCursor,
       });
+
       expect(nodes(second)).toEqual(['T3', 'T4']);
       expect(second.pagination).toMatchObject({
         hasNext: true,
@@ -220,11 +228,14 @@ describe('relations', () => {
       });
 
       const end = await page({ first: 2, after: second.pagination.nextCursor });
+
       expect(nodes(end)).toEqual(['T5']);
       expect(end.pagination).toMatchObject({ hasNext: false });
 
       expect(nodes(await page({ last: 2 }))).toEqual(['T4', 'T5']);
+
       const before = await page({ last: 2, before: end.items[0].cursor });
+
       expect(nodes(before)).toEqual(['T3', 'T4']);
       expect(before.pagination).toMatchObject({ hasPrevious: true });
       // Without a size: all of them before the cursor
@@ -243,6 +254,7 @@ describe('relations', () => {
       const { ola, task, projects, users } = await setUp();
       const one = await task(projects.spring, 'One');
       const two = await task(projects.spring, 'Two');
+
       for (const body of ['a', 'b', 'c']) {
         await setComment(one, users.ola, body);
         await setComment(two, users.ola, body.toUpperCase());
@@ -260,6 +272,7 @@ describe('relations', () => {
           [nodes(row.comments, 'body'), row.commentCount],
         ]),
       );
+
       expect(byTitle).toEqual({
         One: [['a', 'b'], 3],
         Two: [['A', 'B'], 3],
@@ -281,6 +294,7 @@ describe('relations', () => {
           select: ['tasks.title'],
           args: { tasks: { first: 1, after } },
         });
+
       expect(await page(first)).toMatchObject({ ok: true });
 
       await postgres.query(sql`DELETE FROM tasks WHERE id = ${first}`);
@@ -293,6 +307,7 @@ describe('relations', () => {
           },
         });
       }
+
       // fate refuses a cursor that is not a string before the source sees it
       expect(await page(5)).toMatchObject({
         ok: false,
@@ -318,6 +333,7 @@ describe('relations', () => {
         [projects.spring],
         ['taskCount', 'doneCount'],
       );
+
       expect(project).toMatchObject({ taskCount: 4, doneCount: 2 });
     }),
   );
@@ -335,6 +351,7 @@ describe('lists', () => {
     'pages through the rows the viewer may see, both ways',
     isolate.transaction(async () => {
       const { ola, nils, users } = await setUp();
+
       for (const n of [1, 2, 3, 4, 5]) {
         const { id } = await postgres.get<{ id: string }>(
           sql`INSERT INTO projects (title) VALUES (${`P${n}`}) RETURNING id`,
@@ -348,10 +365,12 @@ describe('lists', () => {
 
       const all = await ola.list('projects', ['title'], { first: 10 });
       const titles = nodes(all);
+
       expect(titles).toHaveLength(6);
       expect(titles).not.toContain('Secret');
 
       const first = await ola.list('projects', ['title'], { first: 4 });
+
       expect(nodes(first)).toEqual(titles.slice(0, 4));
       expect(first.pagination).toMatchObject({ hasNext: true });
 
@@ -359,6 +378,7 @@ describe('lists', () => {
         first: 4,
         after: first.pagination.nextCursor,
       });
+
       expect(nodes(second)).toEqual(titles.slice(4));
       expect(second.pagination).toMatchObject({ hasNext: false });
 
@@ -366,6 +386,7 @@ describe('lists', () => {
         last: 3,
         before: second.items[0].cursor,
       });
+
       expect(nodes(back)).toEqual(titles.slice(1, 4));
       expect(back.pagination).toMatchObject({ hasPrevious: true });
 
@@ -383,6 +404,7 @@ describe('lists', () => {
     'gives nobody nothing',
     isolate.transaction(async () => {
       const { nobody } = await setUp();
+
       expect((await nobody.list('projects', ['title'])).items).toEqual([]);
     }),
   );
@@ -412,6 +434,7 @@ describe('lists', () => {
         });
 
       const [soon] = await read();
+
       expect(soon).toEqual({ id: expect.any(String), title: 'Soon' });
       expect(await read(soon!.id as string)).toEqual([
         { id: expect.any(String), title: 'Late' },
@@ -419,6 +442,7 @@ describe('lists', () => {
 
       // Rows with no value can not be a cursor
       const none = await task(projects.spring, 'Some day');
+
       await expect(read(none)).rejects.toThrow(
         'Task.dueOn is null in the row of the cursor. Order lists by columns that are not null.',
       );
@@ -433,11 +457,14 @@ describe('lists', () => {
         sql`INSERT INTO labels (name) VALUES ('a'), ('b'), ('c')`,
       );
       const first = await ola.list('labels', ['name'], { first: 2 });
+
       expect(nodes(first, 'name')).toEqual(['a', 'b']);
+
       const next = await ola.list('labels', ['name'], {
         first: 2,
         after: first.pagination.nextCursor,
       });
+
       expect(nodes(next, 'name')).toEqual(['c']);
     }),
   );
@@ -457,6 +484,7 @@ test('reads at the same time outside a transaction', async () => {
     [taskId],
     ['title', 'assignee.name', 'comments.body', 'commentCount'],
   );
+
   expect(task).toMatchObject({
     title: 'Rake',
     assignee: { name: 'Kari' },
@@ -521,8 +549,11 @@ describe('errors', () => {
           registry: sources.registry,
           source: sources.getSource(taskView),
         });
+
       expect(await read(data.projects.spring)).toBeNull();
+
       vi.spyOn(postgres, 'all').mockRejectedValueOnce(new Error('boom'));
+
       await expect(read(data.projects.spring)).rejects.toThrow('boom');
     }),
   );
@@ -558,6 +589,7 @@ describe('errors', () => {
           resolve: (_row: any, { n }) => n,
         }),
       });
+
       await expect(read(twice, ['a', 'b'])).rejects.toThrow(
         "Only one count('tasks') per view is supported on Project",
       );
@@ -569,6 +601,7 @@ describe('errors', () => {
           resolve: (_row: any, { n }) => n,
         }),
       });
+
       await expect(read(notMany, ['a'])).rejects.toThrow(
         "count('title') on Project needs a many relation",
       );
@@ -580,6 +613,7 @@ describe('errors', () => {
           resolve: (_row: any, { n }) => n,
         }),
       });
+
       await expect(read(drizzle, ['a'])).rejects.toThrow(
         "count('tasks') on Project: where must be an object of fields and values, or sql``",
       );
@@ -619,11 +653,13 @@ describe('counts with filters', () => {
           resolve: (_row: any, { n }) => n,
         }),
       });
+
       for (const [view, select, expected] of [
         [countView, ['free', 'done'], { free: 2, done: 1 }],
         [allView, ['all'], { all: 3 }],
       ] as const) {
         const sources = withProjectView(view);
+
         expect(
           await resolveSourceById({
             ctx: { userId: users.ola },
@@ -704,6 +740,7 @@ describe('the tables', () => {
 
   test('must have the views of all relations', () => {
     const { comments: _, ...rest } = tables();
+
     expect(() =>
       createPostgresSources<Context>({ postgres, tables: rest }),
     ).toThrow('No table is registered for the fate view Comment');
@@ -712,6 +749,7 @@ describe('the tables', () => {
   test('give the source of a view, or the source given', () => {
     const sources = createSources(postgres);
     const source = sources.getSource(labelView);
+
     expect(source.view).toBe(labelView);
     expect(sources.getSource(source)).toBe(source);
   });

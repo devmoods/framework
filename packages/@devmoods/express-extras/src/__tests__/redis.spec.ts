@@ -35,6 +35,7 @@ test('connectRedis() gives up and closes the client when Redis is down', async (
     () => undefined,
     (reason: unknown) => reason,
   );
+
   expect(error).toBeInstanceOf(TimeoutError);
   expect(error).toHaveProperty('message', 'Redis did not connect in 50 ms');
   // The URL can hold a password.
@@ -47,6 +48,7 @@ test('connectRedis() rejects when connect fails', async () => {
   await redis.connect();
 
   await expect(connectRedis(redis)).rejects.toThrow('Socket already opened');
+
   await redis.close();
 });
 
@@ -69,6 +71,7 @@ test('connectRedis() rejects with TimeoutError even if destroy() throws', async 
   };
 
   const connecting = connectRedis(client as any, { timeoutMs: 20 });
+
   await expect(connecting).rejects.toBeInstanceOf(TimeoutError);
   await expect(connecting).rejects.toThrow('Redis did not connect in 20 ms');
 });
@@ -86,6 +89,7 @@ async function createFakeRedis() {
     socket.on('close', () => sockets.delete(socket));
     socket.on('data', (data) => {
       const lines = data.toString().split('\r\n');
+
       for (let i = 0; i < lines.length; i++) {
         if (!lines[i].startsWith('*')) {
           continue;
@@ -132,12 +136,15 @@ test('createRedis() rejects a command Redis does not answer after commandTimeout
   const fake = await createFakeRedis();
   const redis = createRedis({ url: fake.url, commandTimeoutMs: 50 });
   await redis.connect();
+
   expect(await redis.get('key')).toBe('value of key');
+
   const duplicate = redis.duplicate();
   await duplicate.connect();
 
   // The job worker catches these classes, see `finish()` in redis-jobs.ts.
   fake.state.stall = true;
+
   await expect(redis.get('key')).rejects.toBeInstanceOf(TimeoutReadError);
   await expect(
     redis.eval('return 1', { keys: [], arguments: [] }),
@@ -158,6 +165,7 @@ test('createRedis() rejects a command that waits to be sent after commandTimeout
   // Redis goes away, so the client queues commands while it reconnects.
   fake.close();
   await vi.waitFor(() => expect(redis.isReady).toBe(false));
+
   await expect(redis.get('key')).rejects.toBeInstanceOf(RedisTimeoutError);
 
   redis.destroy();
@@ -169,7 +177,9 @@ test('createRedis() gives the late reply of a timed-out command to nobody', asyn
   await redis.connect();
 
   fake.state.stall = true;
+
   await expect(redis.get('first')).rejects.toThrow('timed out after 50ms');
+
   fake.resume();
 
   expect(await redis.get('second')).toBe('value of second');
@@ -189,6 +199,7 @@ test('createRedis() waits without commandTimeoutMs', async () => {
     redis.get('key').catch(() => 'rejected'),
     new Promise((resolve) => setTimeout(() => resolve('waiting'), 100)),
   ]);
+
   expect(result).toBe('waiting');
 
   redis.destroy();
@@ -198,7 +209,9 @@ test('createRedis() waits without commandTimeoutMs', async () => {
 test('createRedis() works against Redis with commandTimeoutMs', async () => {
   const redis = createRedis({ commandTimeoutMs: 1000 });
   await redis.connect();
+
   expect(await redis.ping()).toBe('PONG');
+
   await redis.close();
 });
 
@@ -230,8 +243,10 @@ test('closeRedis() destroys a client when Redis does not answer', async () => {
   fake.state.stall = true;
   const pending = redis.get('key');
   const rejected = expect(pending).rejects.toThrow();
+
   expect(await closeRedis(redis, { timeoutMs: 20 })).toBe(false);
   expect(redis.isOpen).toBe(false);
+
   await rejected;
 
   fake.close();
@@ -247,6 +262,7 @@ test('runLuaScript() sends the source once, then only the SHA1', async () => {
   const evalShaSpy = vi.spyOn(redis, 'evalSha');
 
   const options = { keys: ['key'], arguments: ['argument'] };
+
   expect(await runLuaScript(redis, script, options)).toEqual([
     'key',
     'argument',
@@ -261,6 +277,7 @@ test('runLuaScript() sends the source once, then only the SHA1', async () => {
   expect(evalSpy).toHaveBeenCalledOnce();
   expect(evalShaSpy).toHaveBeenCalledTimes(2);
   expect(evalShaSpy).toHaveBeenCalledWith(script.sha1, options);
+
   await redis.close();
 });
 
@@ -280,8 +297,10 @@ test('runLuaScript() passes on other errors', async () => {
   expect(evalSpy).toHaveBeenCalledTimes(1);
 
   vi.spyOn(redis, 'evalSha').mockRejectedValueOnce(new Error('lost'));
+
   await expect(runLuaScript(redis, script, {})).rejects.toThrow('lost');
   expect(evalSpy).toHaveBeenCalledTimes(1);
+
   await redis.close();
 });
 
@@ -293,6 +312,7 @@ test('closeRedis() stops its timer when close() rejects', async () => {
 
   await expect(closeRedis(redis)).rejects.toThrow('already closed');
   expect(clearTimeoutSpy).toHaveBeenCalled();
+
   await redis.close();
 });
 

@@ -127,6 +127,7 @@ describe.each(backends)('%s event stream backend', (name) => {
     await subscriber.subscribe(['one'], listener);
 
     await backend.close!();
+
     expect(onError).toHaveBeenCalledExactlyOnceWith(
       new Error('Event stream backend is closed'),
     );
@@ -134,25 +135,32 @@ describe.each(backends)('%s event stream backend', (name) => {
       'Event stream backend is closed',
     );
     await expect(subscriber.subscribe(['two'], listener)).rejects.toThrow();
+
     // Closing again, or closing the subscriber, does nothing.
     await backend.close!();
     subscriber.close();
+
     expect(onError).toHaveBeenCalledOnce();
 
     await backend.publish('one', 'after close');
     await new Promise((resolve) => setTimeout(resolve, 20));
+
     expect(listener).not.toHaveBeenCalled();
   });
 
   test('does not replay messages published before subscription', async () => {
     expect(await backend.publish('one', 'before')).toBe(subscriberCount(0));
+
     const subscriber = await createSubscriber();
     const listener = vi.fn();
     await subscriber.subscribe([], listener);
+
     expect(await backend.publish('one', 'still before')).toBe(
       subscriberCount(0),
     );
+
     await subscriber.subscribe(['one'], listener);
+
     expect(await backend.publish('one', 'after')).toBe(subscriberCount(1));
 
     await waitFor(() => {
@@ -217,6 +225,7 @@ describe.each(backends)('%s event stream backend', (name) => {
     expect(await publisher.publish('one', { id: 2, type: 'A' })).toBe(
       subscriberCount(1),
     );
+
     await waitFor(() => {
       expect(response.write).toHaveBeenCalledWith(
         'id: 2\nevent: data\ndata: {"id":2,"type":"A"}\n\n',
@@ -230,6 +239,7 @@ describe.each(backends)('%s event stream backend', (name) => {
     expect(await backend.publish('one', '{"id":3,"type":"A"}')).toBe(
       subscriberCount(1),
     );
+
     await waitFor(() => {
       expect(response.write).toHaveBeenCalledWith(
         'id: 3\nevent: data\ndata: {"id":3,"type":"A"}\n\n',
@@ -237,6 +247,7 @@ describe.each(backends)('%s event stream backend', (name) => {
     });
 
     await stream.close();
+
     expect(response.write).toHaveBeenLastCalledWith(
       'event: close\ndata: shutdown\n\n',
     );
@@ -245,6 +256,7 @@ describe.each(backends)('%s event stream backend', (name) => {
     expect(response.listenerCount('finish')).toBe(0);
     expect(request.listenerCount('aborted')).toBe(0);
     expect(request.socket.listenerCount('error')).toBe(0);
+
     await waitFor(async () => {
       expect(await publisher.publish('one', { id: 3, type: 'A' })).toBe(
         subscriberCount(0),
@@ -265,8 +277,10 @@ describe.each(backends)('%s event stream backend', (name) => {
       response as any,
       next,
     );
+
     expect(next).not.toHaveBeenCalled();
     expect(await stream.publish('one', { type: 'A' })).toBe(subscriberCount(1));
+
     await waitFor(() => {
       expect(response.write).toHaveBeenCalledWith(
         'event: data\ndata: {"type":"A"}\n\n',
@@ -284,6 +298,7 @@ describe.each(backends)('%s event stream backend', (name) => {
       );
     });
     await stream.close();
+
     expect(response.end).not.toHaveBeenCalled();
     expect(response.write).toHaveBeenCalledTimes(2);
   });
@@ -294,22 +309,30 @@ describe.each(backends)('%s event stream backend', (name) => {
       const pool = postgres!.getCurrentPool();
       const connectClient = vi.spyOn(postgres!, 'connectClient');
       const listeners = [vi.fn(), vi.fn(), vi.fn()];
+
       for (const listener of listeners) {
         const subscriber = await createSubscriber();
         await subscriber.subscribe(['one'], listener);
       }
+
       expect(connectClient).toHaveBeenCalledOnce();
+
       const client = await connectClient.mock.results[0]!.value;
+
       expect(pool.totalCount).toBe(0);
+
       await backend.publish('one', 'shared');
       await waitFor(() => {
         for (const listener of listeners) {
           expect(listener).toHaveBeenCalledExactlyOnceWith('shared');
         }
       });
+
       // Only the connection used by publish() is in the pool.
       expect(pool.totalCount).toBe(1);
+
       const ended = new Promise((resolve) => client.once('end', resolve));
+
       for (const subscriber of subscribers) {
         subscriber.close();
       }
@@ -323,6 +346,7 @@ describe.each(backends)('%s event stream backend', (name) => {
     async () => {
       const wire = (channel: string) =>
         `${config.REDIS_KEY_PREFIX}events:${channel}`;
+
       const numSub = async () =>
         redis!.pubSubNumSub([wire('one'), wire('two')]);
       const duplicate = vi.spyOn(redis!, 'duplicate');
@@ -334,6 +358,7 @@ describe.each(backends)('%s event stream backend', (name) => {
         first.subscribe(['one', 'two'], firstListener),
         second.subscribe(['one'], secondListener),
       ]);
+
       expect(duplicate).toHaveBeenCalledOnce();
       expect(await numSub()).toEqual({ [wire('one')]: 1, [wire('two')]: 1 });
 
@@ -341,10 +366,13 @@ describe.each(backends)('%s event stream backend', (name) => {
       await waitFor(async () =>
         expect(await numSub()).toEqual({ [wire('one')]: 1, [wire('two')]: 0 }),
       );
+
       expect(await backend.publish('one', 'shared')).toBe(1);
+
       await waitFor(() =>
         expect(secondListener).toHaveBeenCalledExactlyOnceWith('shared'),
       );
+
       expect(firstListener).not.toHaveBeenCalled();
 
       second.close();
@@ -353,6 +381,7 @@ describe.each(backends)('%s event stream backend', (name) => {
       );
       const third = await createSubscriber();
       await third.subscribe(['one'], vi.fn());
+
       expect(duplicate).toHaveBeenCalledTimes(2);
     },
   );
@@ -366,12 +395,15 @@ describe.each(backends)('%s event stream backend', (name) => {
       const closing = await createSubscriber();
       const subscribing = closing.subscribe(['one'], vi.fn());
       closing.close();
+
       await expect(subscribing).rejects.toThrow('Subscriber is closed');
+
       await waitFor(async () =>
         expect(await redis!.pubSubNumSub([wire])).toEqual({ [wire]: 0 }),
       );
       // Still 0 after more round trips on the shared connection.
       await keep.subscribe(['three'], vi.fn());
+
       expect(await redis!.pubSubNumSub([wire])).toEqual({ [wire]: 0 });
     },
   );
@@ -394,6 +426,7 @@ describe.each(backends)('%s event stream backend', (name) => {
       await postgres!.transaction(async () => {
         await publisher.publish(channel, 'committed');
         await new Promise((resolve) => setTimeout(resolve, 50));
+
         expect(listener).not.toHaveBeenCalled();
       });
       await waitFor(() =>
@@ -401,12 +434,14 @@ describe.each(backends)('%s event stream backend', (name) => {
       );
 
       const rollback = new Error('rollback');
+
       await expect(
         postgres!.transaction(async () => {
           await publisher.publish(channel, 'rolled back');
           throw rollback;
         }),
       ).rejects.toThrow(rollback);
+
       await publisher.publish(channel, 'after rollback');
       await waitFor(() => {
         expect(listener.mock.calls.map(([message]) => message)).toEqual([
@@ -446,6 +481,7 @@ test('memory backend instances have isolated channels', async () => {
   expect(listener).not.toHaveBeenCalled();
   expect(await first.publish('one', 'shared')).toBe(1);
   expect(listener).toHaveBeenCalledExactlyOnceWith('shared');
+
   subscriber.close();
 });
 
@@ -525,9 +561,12 @@ test('Redis backend keeps the wire channel prefix and shares SUBSCRIBE between s
   const logError = vi.spyOn(getLogger(), 'error').mockImplementation(() => {});
   const { redis, backend, connections } = createFakeRedis();
   const stream = createEventStream(backend, { schema: type({ type: "'A'" }) });
+
   expect(await stream.publish('one', { type: 'A' })).toBe(1);
+
   const one = `${config.REDIS_KEY_PREFIX}events:one`;
   const two = `${config.REDIS_KEY_PREFIX}events:two`;
+
   expect(redis.publish).toHaveBeenCalledExactlyOnceWith(one, '{"type":"A"}');
 
   const first = await backend.createSubscriber();
@@ -540,6 +579,7 @@ test('Redis backend keeps the wire channel prefix and shares SUBSCRIBE between s
     second.subscribe(['one'], listener),
     second.subscribe(['one'], otherListener),
   ]);
+
   expect(redis.duplicate).toHaveBeenCalledOnce();
   expect(connection.connect).toHaveBeenCalledOnce();
   expect(connection.subscribe.mock.calls.map(([channel]) => channel)).toEqual([
@@ -551,6 +591,7 @@ test('Redis backend keeps the wire channel prefix and shares SUBSCRIBE between s
   deliver(connection, two, 'second');
   // A message for a channel without subscribers is ignored.
   connection.subscribe.mock.calls[0][1]('ignored', 'unknown');
+
   expect(listener.mock.calls.map(([message]) => message)).toEqual([
     'first',
     'first',
@@ -562,22 +603,29 @@ test('Redis backend keeps the wire channel prefix and shares SUBSCRIBE between s
   connection.unsubscribe.mockRejectedValueOnce(unsubscribeError);
   first.close();
   first.close();
+
   expect(connection.unsubscribe).toHaveBeenCalledExactlyOnceWith(
     two,
     connection.subscribe.mock.calls[0][1],
   );
+
   await waitFor(() => expect(logError).toHaveBeenCalledWith(unsubscribeError));
+
   expect(connection.close).not.toHaveBeenCalled();
 
   const closeError = new Error('close failed');
   connection.close.mockRejectedValueOnce(closeError);
   second.close();
+
   expect(connection.unsubscribe).toHaveBeenCalledOnce();
   expect(connection.close).toHaveBeenCalledOnce();
+
   await waitFor(() => expect(logError).toHaveBeenCalledWith(closeError));
 
   await backend.createSubscriber();
+
   expect(redis.duplicate).toHaveBeenCalledTimes(2);
+
   logError.mockRestore();
 });
 
@@ -597,10 +645,13 @@ test('a Redis subscriber that a listener closes gets no more messages', async ()
   const [connection] = connections;
 
   deliver(connection, `${config.REDIS_KEY_PREFIX}events:shared`, 'once');
+
   expect(secondListener).not.toHaveBeenCalled();
   expect(thirdListener).toHaveBeenCalledExactlyOnceWith('once');
   expect(afterClose).not.toHaveBeenCalled();
+
   first.close();
+
   expect(connection.close).toHaveBeenCalledOnce();
 });
 
@@ -615,11 +666,14 @@ test('Redis subscriber handles closing during and after subscribe', async () => 
   const subscribing = subscriber.subscribe(['one'], vi.fn());
   subscriber.close();
   finishSubscribe.resolve();
+
   await expect(subscribing).rejects.toThrow('Subscriber is closed');
   await expect(subscriber.subscribe(['one'], vi.fn())).rejects.toThrow(
     'Subscriber is closed',
   );
+
   other.close();
+
   expect(connection.close).toHaveBeenCalledOnce();
 });
 
@@ -638,15 +692,18 @@ test('a failed Redis SUBSCRIBE closes only the waiting subscribers and is retrie
   const closedSubscribing = keep.subscribe(['one'], vi.fn());
   keep.close();
   failSubscribe.reject(subscribeError);
+
   await expect(firstSubscribing).rejects.toThrow(subscribeError);
   await expect(secondSubscribing).rejects.toThrow(subscribeError);
   await expect(closedSubscribing).rejects.toThrow('Subscriber is closed');
 
   const retry = await backend.createSubscriber();
   await retry.subscribe(['one'], vi.fn());
+
   expect(connection.subscribe).toHaveBeenCalledTimes(1);
   expect(connections).toHaveLength(2);
   expect(connections[1].subscribe).toHaveBeenCalledOnce();
+
   retry.close();
 });
 
@@ -669,18 +726,25 @@ test('Redis connection errors are logged, close all subscribers and reconnect on
   const error = new Error('connection lost');
   connection.emit('error', error);
   connection.emit('error', new Error('reconnect failed'));
+
   expect(logError).toHaveBeenCalledExactlyOnceWith(error);
   expect(onError.mock.calls).toEqual([[error], [error]]);
   expect(connection.destroy).toHaveBeenCalledOnce();
   expect(connection.close).not.toHaveBeenCalled();
+
   finishSubscribe.reject(new Error('destroyed'));
+
   await expect(subscribing).rejects.toThrow(error);
   await expect(first.subscribe(['one'], vi.fn())).rejects.toThrow(error);
+
   first.close();
+
   expect(connection.unsubscribe).not.toHaveBeenCalled();
 
   const next = await backend.createSubscriber();
+
   expect(connections).toHaveLength(2);
+
   next.close();
   logError.mockRestore();
 });
@@ -706,6 +770,7 @@ test('Redis backend connects again after a failed connection', async () => {
     .mockReturnValueOnce(failing as any)
     .mockReturnValueOnce(rejecting as any);
   const onError = vi.fn();
+
   await expect(backend.createSubscriber({ onError })).rejects.toThrow(
     connectError,
   );
@@ -715,7 +780,9 @@ test('Redis backend connects again after a failed connection', async () => {
   expect(rejecting.destroy).toHaveBeenCalledOnce();
 
   const subscriber = await backend.createSubscriber();
+
   expect(redis.duplicate).toHaveBeenCalledTimes(3);
+
   subscriber.close();
   logError.mockRestore();
 });
@@ -743,13 +810,16 @@ test('event stream ends when the backend loses the subscription', async () => {
   );
   await waitFor(() => expect(onErrors).toHaveLength(1));
   onErrors[0](error);
+
   expect(early.response.end).not.toHaveBeenCalled();
+
   channels.resolve(['one']);
   await handling;
 
   const { request, response } = createMockStream();
   await sse(request as any, response as any, vi.fn());
   onErrors[1](error);
+
   expect(response.end).toHaveBeenCalledOnce();
   expect(response.listenerCount('close')).toBe(0);
 
@@ -757,6 +827,8 @@ test('event stream ends when the backend loses the subscription', async () => {
   await sse(disconnected.request as any, disconnected.response as any, vi.fn());
   disconnected.response.destroyed = true;
   onErrors[2](error);
+
   expect(disconnected.response.end).not.toHaveBeenCalled();
+
   await stream.close();
 });

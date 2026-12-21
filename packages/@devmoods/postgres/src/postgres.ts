@@ -908,6 +908,7 @@ export function createPostgres({
     // must not run its queries in that transaction.
     const pool = poolStorage.getStore();
     let context = transactionStorage.getStore();
+
     while (
       context &&
       (context.postgresId !== postgresId || context.pool !== pool)
@@ -1184,6 +1185,7 @@ export function createPostgres({
    */
   async function runCommitHooks(hooks: CommitHook[]) {
     const errors: unknown[] = [];
+
     for (const hook of hooks) {
       try {
         await hook();
@@ -1299,6 +1301,7 @@ export function createPostgres({
    */
   function stringToLockId(str: string): number {
     let hash = 0;
+
     for (let i = 0; i < str.length; i++) {
       const char = str.charCodeAt(i);
       hash = (hash << 5) - hash + char;

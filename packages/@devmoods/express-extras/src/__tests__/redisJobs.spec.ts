@@ -70,6 +70,7 @@ test('Redis jobs honor queues, priority, schedule, context and job ids', async (
   try {
     await worker.start();
     await vi.waitFor(() => expect(received).toEqual(['high', 'low', 'later']));
+
     expect(ids).toEqual([highId, lowId]);
   } finally {
     await worker.stop();
@@ -128,6 +129,7 @@ test('Redis worker retries failures and recovers an expired reservation', async 
   try {
     await worker.start();
     await vi.waitFor(() => expect(calls).toBe(2), { timeout: 3000 });
+
     expect(await redis.zCard(processingKey)).toBe(0);
     expect(jid).toBeTruthy();
   } finally {
@@ -264,6 +266,7 @@ test('Redis worker renews its reservation during a long job', async () => {
     await vi.waitFor(async () => {
       expect(await redis.zCard(`${prefix}heartbeat:processing`)).toBe(0);
     });
+
     expect(await redis.exists(`${prefix}heartbeat:locks`)).toBe(0);
     expect(logError).toHaveBeenCalledWith(
       expect.objectContaining({ message: 'heartbeat failure' }),
@@ -286,6 +289,7 @@ test('Redis backend uses the configured key prefix by default', async () => {
       args: null,
       queue,
     });
+
     expect(await redis.zCard(key)).toBe(1);
   } finally {
     await redis.del(key);
@@ -375,6 +379,7 @@ describe('when Redis does not answer', () => {
       await worker.start();
       await claimStarted.promise;
       await worker.stop();
+
       expect(logError).toHaveBeenCalledOnce();
     } finally {
       // Rejects the claim that never got an answer.
@@ -398,6 +403,7 @@ describe('when Redis does not answer', () => {
     await claim.lost;
     await worker.stop();
     claim.restore();
+
     expect(worked).not.toHaveBeenCalled();
     expect(await redis.zCard(`${prefix}lost-claim:processing`)).toBe(1);
 
@@ -495,6 +501,7 @@ describe('when Redis does not answer', () => {
         await worker.stop();
         spy.mockRestore();
       }
+
       expect(await redis.zRange(`${prefix}${queue}:processing`, 0, -1)).toEqual(
         [payload],
       );
@@ -521,6 +528,7 @@ describe('when Redis does not answer', () => {
     await worker.start();
     await started.promise;
     await worker.stop();
+
     expect(finished).toHaveBeenCalledOnce();
     expect(await redis.zCard(`${prefix}slow:processing`)).toBe(0);
   });
@@ -550,6 +558,7 @@ test('a done Redis job whose finish fails is not failed', async () => {
         { jobName: 'task', jobId: expect.any(String) },
       ),
     );
+
     // Still reserved, so it runs again when its lease ends. Not failed: it
     // used up its retries, but it did not fail.
     expect(await redis.zCard(`${prefix}finish-error:processing`)).toBe(1);
@@ -597,6 +606,7 @@ test.each([
       await worker.stop();
     }
     const [failed] = await backend.listFailedJobs({ queue });
+
     expect(failed?.lastError).toBe(text);
   },
 );
@@ -628,6 +638,7 @@ test('a bug in the Redis worker is logged, and does not stop the process', async
   } finally {
     await worker.stop();
   }
+
   expect(logError.mock.calls[0]?.[1]).toBe('job failed');
 });
 
@@ -659,6 +670,7 @@ test('Redis worker finishes and retries cleanly when handler mutates args', asyn
   try {
     await worker.start();
     await vi.waitFor(() => expect(attempts).toBe(2), { timeout: 3000 });
+
     expect(await redis.zCard(`${prefix}mutate:processing`)).toBe(0);
     // Retry must receive clean original args, not the mutated payload from attempt 1
     expect(receivedArgs).toEqual([{ count: 1 }, { count: 1 }]);
@@ -688,10 +700,12 @@ test('Redis jobs record metrics for adds, runs and lag', async () => {
   const old = jobs.job(async function old() {});
   await flaky.delay();
   await broken.delay();
+
   expect(increment.mock.calls).toEqual([
     ['jobs_enqueued_total', 1, { job: 'flaky', queue }],
     ['jobs_enqueued_total', 1, { job: 'broken', queue }],
   ]);
+
   // Added by a version without runAt, so its lag is not known.
   jobsOutOfModel(backend, 'a job added by hand');
   await redis.zAdd(`${prefix}${queue}:ready`, {
@@ -718,9 +732,11 @@ test('Redis jobs record metrics for adds, runs and lag', async () => {
   } finally {
     await worker.stop();
   }
+
   expect(runsOf('flaky')).toEqual(['retried', 'succeeded']);
   expect(runsOf('broken')).toEqual(['failed']);
   expect(runsOf('old')).toEqual(['succeeded']);
+
   for (const [metric, value, attributes] of distribution.mock.calls) {
     expect(value).toBeGreaterThanOrEqual(0);
     expect(attributes?.queue).toBe(queue);
@@ -730,6 +746,7 @@ test('Redis jobs record metrics for adds, runs and lag', async () => {
   const lags = distribution.mock.calls
     .filter(([metric]) => metric === 'job_lag_seconds')
     .map(([, value, attributes]) => [attributes?.job, value]);
+
   // Due a minute ago, then again a second after the failure.
   expect(lags).toEqual(
     expect.arrayContaining([
@@ -769,6 +786,7 @@ test('a metrics adapter that throws does not change how a job ends', async () =>
   });
   try {
     await expect(task.delay()).resolves.toBeTruthy();
+
     await worker.start();
     await vi.waitFor(() =>
       expect(calls).toEqual([
@@ -777,6 +795,7 @@ test('a metrics adapter that throws does not change how a job ends', async () =>
         'job_duration_seconds',
       ]),
     );
+
     // Only the first error of the adapter is reported.
     expect(emitWarning).toHaveBeenCalledOnce();
   } finally {
@@ -784,6 +803,7 @@ test('a metrics adapter that throws does not change how a job ends', async () =>
     unsubscribe();
     emitWarning.mockRestore();
   }
+
   expect(runs).toHaveBeenCalledOnce();
   expect(await redis.zCard(`${prefix}${queue}:scheduled`)).toBe(0);
   expect(await redis.zCard(`${prefix}${queue}:processing`)).toBe(0);
@@ -860,6 +880,7 @@ test('Redis worker runs up to `concurrency` jobs at the same time', async () => 
     active--;
     finished.push(n);
   });
+
   for (const n of [1, 2, 3]) {
     await task.delay(n);
   }
@@ -873,9 +894,12 @@ test('Redis worker runs up to `concurrency` jobs at the same time', async () => 
     await vi.waitFor(() => expect(started).toHaveLength(2));
     // A third job waits for a free slot.
     await new Promise((resolve) => setTimeout(resolve, 200));
+
     expect(started).toHaveLength(2);
+
     release.resolve();
     await vi.waitFor(() => expect(finished).toHaveLength(3));
+
     expect(mostActive).toBe(2);
   } finally {
     await worker.stop();
@@ -896,6 +920,7 @@ test('Redis worker stop() waits for all running jobs', async () => {
     await release.promise;
     finished();
   });
+
   for (let i = 0; i < 3; i++) {
     await task.delay();
   }
@@ -911,10 +936,13 @@ test('Redis worker stop() waits for all running jobs', async () => {
     stopped = true;
   });
   await new Promise((resolve) => setImmediate(resolve));
+
   expect(stopped).toBe(false);
   expect(finished).not.toHaveBeenCalled();
+
   release.resolve();
   await stopping;
+
   expect(finished).toHaveBeenCalledTimes(3);
   expect(await redis.zCard(`${prefix}concurrent-stop:processing`)).toBe(0);
 });
@@ -955,6 +983,7 @@ test('Redis worker logs a job it could not finish and goes on', async () => {
         { jobName: 'finishFails', jobId: expect.any(String) },
       ),
     );
+
     expect(calls).toEqual(['first', 'second']);
     // Both are still reserved, so they run again when their leases end.
     expect(await redis.zCard(`${prefix}finish-fails:processing`)).toBe(2);
@@ -1052,6 +1081,7 @@ describe('an idle Redis worker', () => {
       await sleep(50);
       const claims = evalSpy.mock.calls.length;
       await sleep(500);
+
       // Polling would claim about every 100 ms.
       expect(evalSpy.mock.calls.length).toBe(claims);
 
@@ -1076,7 +1106,9 @@ describe('an idle Redis worker', () => {
       );
       await later.delay();
       await sleep(150);
+
       expect(worked).not.toHaveBeenCalled();
+
       await vi.waitFor(() => expect(worked).toHaveBeenCalledOnce(), {
         timeout: 1000,
       });
@@ -1126,12 +1158,14 @@ describe('an idle Redis worker', () => {
         }),
       });
       await sleep(200);
+
       expect(worked).not.toHaveBeenCalled();
 
       await killWakeups();
       await vi.waitFor(() => expect(worked).toHaveBeenCalledOnce(), {
         timeout: 2000,
       });
+
       expect(logError).toHaveBeenCalledWith(
         expect.any(Error),
         'redis job wakeup connection error',
@@ -1144,7 +1178,9 @@ describe('an idle Redis worker', () => {
       await sleep(200);
       const claims = evalSpy.mock.calls.length;
       await sleep(500);
+
       expect(evalSpy.mock.calls.length).toBe(claims);
+
       await task.delay();
       await vi.waitFor(() => expect(worked).toHaveBeenCalledTimes(2), {
         timeout: 1000,
@@ -1165,7 +1201,9 @@ describe('an idle Redis worker', () => {
       await sleep(50);
       wakeupsFail();
       wakeupsFail();
+
       expect(logError).toHaveBeenCalledTimes(2);
+
       // Added without a wakeup, as one would be lost while it reconnects.
       jobsOutOfModel(idle, 'a job added by hand');
       await redis.zAdd(`${prefix}${queue}:ready`, {
@@ -1251,8 +1289,10 @@ describe('an idle Redis worker', () => {
           'redis job worker polls, listens again later',
         ),
       );
+
       // The connection that could not subscribe is closed.
       expect(connections[0].isOpen).toBe(false);
+
       jobsOutOfModel(retrying, 'a job added by hand');
       await redis.zAdd(`${prefix}${queue}:ready`, {
         score: 0,
@@ -1272,7 +1312,9 @@ describe('an idle Redis worker', () => {
       await vi.waitFor(async () =>
         expect((await redis.pubSubNumSub(channel))[channel]).toBe(1),
       );
+
       expect(connections).toHaveLength(2);
+
       await task.delay();
       await vi.waitFor(() => expect(worked).toHaveBeenCalledTimes(2));
     } finally {
@@ -1282,6 +1324,7 @@ describe('an idle Redis worker', () => {
     // Errors after stop() are not logged.
     logError.mockClear();
     connections[0].emit('error', new Error('late'));
+
     expect(logError).not.toHaveBeenCalled();
   });
 
@@ -1306,6 +1349,7 @@ describe('an idle Redis worker', () => {
       // Tries at about 0, 100 and 300 ms, then at 700 ms. Without the
       // doubling it would have tried 5 times.
       await sleep(550);
+
       expect(duplicateSpy).toHaveBeenCalledTimes(3);
     } finally {
       await worker.stop();
@@ -1340,6 +1384,7 @@ describe('an idle Redis worker', () => {
       );
       await worker.stop();
       await sleep(200);
+
       expect(duplicateSpy).toHaveBeenCalledOnce();
     } finally {
       duplicateSpy.mockRestore();
@@ -1362,6 +1407,7 @@ describe('an idle Redis worker', () => {
     } finally {
       publishSpy.mockRestore();
     }
+
     expect(await redis.zCard(`${prefix}${queue}:ready`)).toBe(1);
     expect(logError).toHaveBeenCalledWith(
       expect.any(Error),
@@ -1394,6 +1440,7 @@ describe('an idle Redis worker', () => {
       await worker.stop();
       failConnect.resolve();
       await sleep(10);
+
       expect(logError).not.toHaveBeenCalled();
     } finally {
       duplicateSpy.mockRestore();
@@ -1416,6 +1463,7 @@ test('a Redis job with a key that waits keeps its schedule', async () => {
     0,
     -1,
   );
+
   expect(scheduled.map(({ score }) => score)).toEqual([at.getTime()]);
 });
 
@@ -1450,6 +1498,7 @@ test('a Redis job with a key wakes the workers after it is added', async () => {
     evalSpy.mockRestore();
     publishSpy.mockRestore();
   }
+
   expect(await redis.zCard(`${prefix}${queue}:ready`)).toBe(1);
 });
 
@@ -1490,7 +1539,9 @@ test('a Redis job with a key is added once while it waits or runs', async () => 
   try {
     await worker.start();
     await vi.waitFor(() => expect(received).toEqual([{ n: 1 }]));
+
     expect(await task.delay({ n: 2 }, { key: 'k' })).toBe('task:k');
+
     release();
     await vi.waitFor(async () => expect(await redis.exists(jobKey)).toBe(0));
 
@@ -1498,6 +1549,7 @@ test('a Redis job with a key is added once while it waits or runs', async () => 
     await task.delay({ n: 3 }, { key: 'k' });
     await vi.waitFor(() => expect(received).toEqual([{ n: 1 }, { n: 3 }]));
     await vi.waitFor(async () => expect(await redis.exists(jobKey)).toBe(0));
+
     expect(await redis.exists(`${prefix}key:other:k`)).toBe(0);
   } finally {
     await worker.stop();
@@ -1526,6 +1578,7 @@ test('a Redis job with a key holds it while it waits to retry, not when it faile
       expect(await redis.zCard(`${prefix}keyed-retry:scheduled`)).toBe(1),
     );
     await task.delay(undefined, { key: 'k' });
+
     expect(await redis.zCard(`${prefix}keyed-retry:ready`)).toBe(0);
     expect(await redis.zCard(`${prefix}keyed-retry:scheduled`)).toBe(1);
 
@@ -1534,7 +1587,9 @@ test('a Redis job with a key holds it while it waits to retry, not when it faile
         expect(await redis.zCard(`${prefix}keyed-retry:failed`)).toBe(1),
       { timeout: 3000 },
     );
+
     expect(await redis.exists(`${prefix}key:task:k`)).toBe(0);
+
     await task.delay(undefined, { key: 'k' });
     await vi.waitFor(() => expect(runs).toBe(3));
     await vi.waitFor(async () =>
@@ -1615,6 +1670,7 @@ describe('failed Redis jobs', () => {
       );
 
       const failed = await failedBackend.listFailedJobs();
+
       expect(failed).toEqual([
         {
           id: third,
@@ -1665,16 +1721,21 @@ describe('failed Redis jobs', () => {
       );
 
       broken = false;
+
       expect(await failedBackend.retryFailedJob('missing')).toBe(false);
+
       // Retried at the same time, it runs once.
       const retried = await Promise.all([
         failedBackend.retryFailedJob(first),
         failedBackend.retryFailedJob(first),
       ]);
+
       expect(retried.filter(Boolean)).toEqual([true]);
+
       await vi.waitFor(() =>
         expect(ran).toEqual([{ to: 'a' }, undefined, 'report', { to: 'a' }]),
       );
+
       expect(await failedBackend.retryFailedJob(first)).toBe(false);
 
       expect(
@@ -1683,9 +1744,13 @@ describe('failed Redis jobs', () => {
       expect(await failedBackend.retryFailedJobs({ jobName: 'report' })).toBe(
         1,
       );
+
       await vi.waitFor(() => expect(ran).toHaveLength(5));
+
       expect(await failedBackend.retryFailedJobs({ queue: 'mail' })).toBe(1);
+
       await vi.waitFor(() => expect(ran).toHaveLength(6));
+
       expect(ran.slice(4)).toEqual(['report', undefined]);
     } finally {
       await worker.stop();
@@ -1723,7 +1788,9 @@ describe('failed Redis jobs', () => {
     });
 
     const before = Date.now();
+
     expect(await failedBackend.retryFailedJobs()).toBe(2);
+
     const ready = await redis.zRangeWithScores(
       `${failedPrefix}again:ready`,
       0,
@@ -1731,6 +1798,7 @@ describe('failed Redis jobs', () => {
     );
     // Due now, so the lag does not count the time it was failed.
     const runAt = expect.toSatisfy((ms: number) => ms >= before);
+
     expect(
       ready.map(({ value, score }) => ({ job: JSON.parse(value), score })),
     ).toEqual([
@@ -1746,7 +1814,9 @@ describe('failed Redis jobs', () => {
       },
       { job: { ...payload, attempt: 0, runAt }, score: 3 },
     ]);
+
     await redis.del(`${failedPrefix}again:ready`);
+
     expect(await failedBackend.deleteFailedJobs()).toBe(0);
   });
 
@@ -1770,6 +1840,7 @@ describe('failed Redis jobs', () => {
     } finally {
       publishSpy.mockRestore();
     }
+
     expect(await redis.zCard(`${failedPrefix}unheard:ready`)).toBe(1);
     expect(logError).toHaveBeenCalledWith(
       expect.any(Error),
@@ -1809,9 +1880,12 @@ test('a retried Redis job with a key takes the key again, unless another job hol
 
   await task.delay(1, { key: 'k' });
   await failOnce();
+
   expect(await redis.exists(jobKey)).toBe(0);
+
   // A new job with the key waits, so the failed one stays failed.
   await task.delay(2, { key: 'k' });
+
   expect(await backend.retryFailedJob('task:k')).toBe(false);
   expect(await backend.retryFailedJobs({ queue: 'keyed-failed' })).toBe(0);
   expect(await redis.zCard(failed)).toBe(1);
@@ -1820,10 +1894,14 @@ test('a retried Redis job with a key takes the key again, unless another job hol
   // Without the new job, the retried one takes the key, so a new one waits.
   jobsOutOfModel(backend, 'a job and its key deleted by hand');
   await redis.del([ready, jobKey]);
+
   expect(await backend.retryFailedJob('task:k')).toBe(true);
   expect(await redis.exists(jobKey)).toBe(1);
+
   await task.delay(3, { key: 'k' });
+
   expect(await redis.zCard(ready)).toBe(1);
+
   broken = false;
   const worker = createJobWorker({
     backend,
@@ -1892,7 +1970,9 @@ describe('Redis lease fencing', () => {
       // extend the lease in the window between zAdd and B's first claim.
       const [payload] = await redis.zRange(processingKey, 0, -1);
       const lockIdA = await redis.hGet(locksKey, payload);
+
       expect(lockIdA).toBeTruthy();
+
       const originalEvalSha = redis.evalSha.bind(redis);
       evalSpy = vi.spyOn(redis, 'evalSha').mockImplementation(((
         sha,
@@ -1915,6 +1995,7 @@ describe('Redis lease fencing', () => {
       await startedB.promise;
 
       const scoreB = await redis.zScore(processingKey, payload);
+
       expect(scoreB).toBeGreaterThan(Date.now() + 2000);
 
       // Release A's heartbeats now that B owns the reservation.
@@ -1928,11 +2009,13 @@ describe('Redis lease fencing', () => {
           { jobName: 'fencedTask', jobId: 'fencedTask:k' },
         ),
       );
+
       expect(await redis.zScore(processingKey, payload)).toBe(scoreB);
 
       // Worker A finishing must not drop B's reservation or free the dedup key.
       releaseA.resolve();
       await workerA.stop();
+
       expect(await redis.zCard(processingKey)).toBe(1);
       expect(await redis.exists(jobKey)).toBe(1);
       // Key is still held by B, so a duplicate enqueue does nothing.
@@ -1951,6 +2034,7 @@ describe('Redis lease fencing', () => {
       await vi.waitFor(async () =>
         expect(await redis.zCard(processingKey)).toBe(0),
       );
+
       expect(await redis.exists(locksKey)).toBe(0);
       expect(await redis.exists(jobKey)).toBe(0);
       // Warning was logged once (heartbeat already cleared itself).
@@ -2014,6 +2098,7 @@ describe('Redis lease fencing', () => {
       // Worker A fails without heartbeat firing first; finish must be a fenced no-op.
       releaseA.resolve();
       await workerA.stop();
+
       expect(logWarn).toHaveBeenCalledWith(
         'job lost its reservation, it can run twice',
         { jobName: 'failingFenced', jobId: 'failingFenced:k' },
@@ -2027,6 +2112,7 @@ describe('Redis lease fencing', () => {
       await vi.waitFor(async () =>
         expect(await redis.zCard(processingKey)).toBe(0),
       );
+
       expect(await redis.zCard(failedKey)).toBe(0);
       expect(await redis.exists(locksKey)).toBe(0);
       expect(await redis.exists(jobKey)).toBe(0);
@@ -2083,6 +2169,7 @@ describe('Redis lease fencing', () => {
 
       releaseA.resolve();
       await workerA.stop();
+
       expect(logWarn).toHaveBeenCalledWith(
         'job lost its reservation, it can run twice',
         expect.objectContaining({ jobName: 'quietFenced' }),
@@ -2093,6 +2180,7 @@ describe('Redis lease fencing', () => {
       await vi.waitFor(async () =>
         expect(await redis.zCard(processingKey)).toBe(0),
       );
+
       expect(await redis.exists(locksKey)).toBe(0);
     } finally {
       releaseA.resolve();
@@ -2136,6 +2224,7 @@ describe('Redis lease fencing', () => {
           expect.objectContaining({ jobName: 'legacyTask' }),
         ),
       );
+
       expect(await redis.exists(locksKey)).toBe(0);
     } finally {
       release.resolve();
@@ -2173,6 +2262,7 @@ describe('Redis lease fencing', () => {
 
       release.resolve();
       await worker.stop();
+
       expect(logWarn).toHaveBeenCalledWith(
         'job lost its reservation, it can run twice',
         expect.objectContaining({ jobName: 'legacyFinishTask' }),
@@ -2192,6 +2282,7 @@ test.skipIf(process.env.JOBS_TRACE_DIR)(
     const publish = vi.spyOn(redisJobsTraceChannel, 'publish');
     const jobs = createJobs({ queues: [`no-trace-${randomUUID()}`], backend });
     await jobs.job(async function task() {}).delay();
+
     expect(publish).not.toHaveBeenCalled();
   },
 );
@@ -2222,6 +2313,7 @@ test('a Redis backend publishes its steps, with its workers before each', async 
   }
 
   const steps = events.filter((event) => event.source === traced);
+
   expect(steps.slice(0, 5)).toEqual([
     expect.objectContaining({ step: 'enqueue', job: id, added: true }),
     expect.objectContaining({ step: 'publish', queue }),
@@ -2254,10 +2346,12 @@ test('a Redis backend publishes its steps, with its workers before each', async 
       },
     }),
   ]);
+
   // The default lease, from the time the claim gave Redis
   const { job: claimed } = steps[4] as {
     job: { claimedAt: number; leaseEnds: number };
   };
+
   expect(claimed.leaseEnds - claimed.claimedAt).toBe(30_000);
   expect(steps).toContainEqual(
     expect.objectContaining({ step: 'finish', run: 0, applied: true }),

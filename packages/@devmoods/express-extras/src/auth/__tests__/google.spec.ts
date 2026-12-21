@@ -35,7 +35,9 @@ const acceptTypes = ['application/json', 'text/html', '*/*'] as const;
 /** Starts a login like a browser does, and returns its `state`. */
 async function startLogin(client: TestClient) {
   const response = await client.get('/auth/google/login');
+
   await expect(response).toMatchResponse(302);
+
   return new URL(response.headers.get('location')!).searchParams.get('state')!;
 }
 
@@ -96,19 +98,24 @@ test.each(acceptTypes)('auth/google', async (accept) => {
   });
 
   let response = await client.get('/auth/google/login');
+
   await expect(response).toMatchResponse(302);
   expect(response.headers.get('location')).toContain(
     'https://accounts.google.com/o/oauth2/v2/auth',
   );
+
   const loginParams = new URL(response.headers.get('location')!).searchParams;
+
   expect(loginParams.get('redirect_uri')).toBe(redirectUri);
   expect(loginParams.get('scope')).toBe('openid email profile');
 
   response = await client.get('/auth/google/callback?error=failed');
+
   await expect(response).toMatchResponse(302);
   expect(response.headers.get('location')).toEqual(redirectUri);
 
   response = await client.get('/auth/google/callback?code=123');
+
   await expect(response).toMatchResponse(
     400,
     expect.objectContaining({ reason: 'Missing code, scope or state' }),
@@ -118,6 +125,7 @@ test.each(acceptTypes)('auth/google', async (accept) => {
   response = await client.get(
     '/auth/google/callback?code=1&code=2&scope=email openid profile&state=456',
   );
+
   await expect(response).toMatchResponse(400);
 
   response = await client.get(
@@ -135,6 +143,7 @@ test.each(acceptTypes)('auth/google', async (accept) => {
   response = await client.get(
     '/auth/google/callback?code=123&scope=notemail notopenid notprofile&state=456',
   );
+
   await expect(response).toMatchResponse(
     400,
     expect.objectContaining({
@@ -146,6 +155,7 @@ test.each(acceptTypes)('auth/google', async (accept) => {
   response = await client.get(
     '/auth/google/callback?code=123&scope=https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/userinfo.profile openid&state=456',
   );
+
   await expect(response).toMatchResponse(
     401,
     expect.objectContaining({
@@ -187,6 +197,7 @@ test.each(acceptTypes)('auth/google', async (accept) => {
   response = await client.get(
     `/auth/google/callback?code=123&scope=email openid profile&state=${state}`,
   );
+
   await expect(response).toMatchResponse(
     401,
     expect.objectContaining({
@@ -229,6 +240,7 @@ test.each(acceptTypes)('auth/google', async (accept) => {
   response = await client.get(
     `/auth/google/callback?code=123&scope=email openid profile&state=${state}`,
   );
+
   await expect(response).toMatchResponse(
     401,
     expect.objectContaining({
@@ -247,6 +259,7 @@ test.each(acceptTypes)('auth/google', async (accept) => {
   response = await client.get(
     `/auth/google/callback?code=123&scope=email openid profile&state=${state}`,
   );
+
   await expect(response).toMatchResponse(
     401,
     expect.objectContaining({
@@ -493,12 +506,16 @@ test('auth/google login binds the flow to the browser with PKCE', async () => {
   const { client, exchangeSpy, callback } = await setupGoogleLogin();
 
   const response = await client.get('/auth/google/login');
+
   await expect(response).toMatchResponse(302);
+
   const params = new URL(response.headers.get('location')!).searchParams;
+
   expect(params.has('access_type')).toBe(false);
   expect(params.get('code_challenge_method')).toBe('S256');
 
   const cookie = loginCookie(response)!;
+
   expect(cookie).toContain('HttpOnly');
   expect(cookie).toContain('SameSite=Lax');
   expect(cookie).toContain('Path=/auth/google/callback');
@@ -506,12 +523,14 @@ test('auth/google login binds the flow to the browser with PKCE', async () => {
   expect(cookie).not.toContain('Secure');
 
   const state = params.get('state')!;
+
   await expect(await callback(client, state)).toMatchResponse(
     201,
     expect.objectContaining({ token: expect.any(String) }),
   );
 
   const { codeVerifier } = exchangeSpy.mock.calls[0]![0];
+
   expect(codeVerifier).toMatch(/^[\w-]{43}$/);
   expect(params.get('code_challenge')).toBe(
     createHash('sha256').update(codeVerifier).digest('base64url'),
@@ -523,6 +542,7 @@ test('auth/google sets a Secure cookie in production', async () => {
   vi.stubEnv('NODE_ENV', 'production');
   try {
     const response = await client.get('/auth/google/login');
+
     expect(loginCookie(response)).toContain('Secure');
   } finally {
     vi.unstubAllEnvs();
@@ -544,6 +564,7 @@ test('auth/google rejects a callback without the cookie', async () => {
 
   // A victim with its own login running is not fooled either.
   await startLogin(victim);
+
   await expect(await callback(victim, state)).toMatchResponse(
     401,
     expect.objectContaining({ detail: 'Invalid state' }),
@@ -579,6 +600,7 @@ test.each([
     `/auth/google/callback?code=123&scope=email openid profile&state=${state}`,
     { headers: { cookie: `google_login=${value}` } },
   );
+
   await expect(response).toMatchResponse(
     401,
     expect.objectContaining({ detail: 'Invalid state' }),
@@ -591,6 +613,7 @@ test('auth/google clears the cookie, so a callback only works once', async () =>
 
   const state = await startLogin(client);
   const response = await callback(client, state);
+
   await expect(response).toMatchResponse(201);
   expect(loginCookie(response)).toContain('Max-Age=0');
 
@@ -605,6 +628,7 @@ test('auth/google clears the cookie when the login fails', async () => {
 
   let state = await startLogin(client);
   let response = await client.get('/auth/google/callback?error=access_denied');
+
   expect(loginCookie(response)).toContain('Max-Age=0');
   await expect(await callback(client, state)).toMatchResponse(
     401,
@@ -614,6 +638,7 @@ test('auth/google clears the cookie when the login fails', async () => {
   exchangeSpy.mockRejectedValue(new Error('invalid_grant'));
   state = await startLogin(client);
   response = await callback(client, state);
+
   await expect(response).toMatchResponse(
     401,
     expect.objectContaining({ detail: 'Invalid authorization code' }),
@@ -630,6 +655,7 @@ test('auth/google still checks the state token when the cookie matches', async (
     `/auth/google/callback?code=123&scope=email openid profile&state=${state}`,
     { headers: { cookie: `google_login=${hash}.verifier` } },
   );
+
   await expect(response).toMatchResponse(
     401,
     expect.objectContaining({ detail: 'Invalid state' }),

@@ -85,6 +85,7 @@ export async function resolveClientIp(
 ): Promise<Str> {
   // From the end of the loop back to the start
   let result: Str = forwarded.length > 0 ? forwarded[0] : req.remoteAddress;
+
   for (let i = 0, hop = forwarded.length; i < forwarded.length; i++, hop--) {
     result = Z3.If(
       Z3.Not(await h.trust(forwarded[i], hop)),
@@ -243,6 +244,7 @@ async function clientIpProofs() {
   // invariant to the model the conformance check runs.
   const h = symbolicHelpers();
   const req = symbolicRequest('');
+
   for (let count = 1; count <= 6; count++) {
     const entries = Array.from({ length: count }, (_, index) =>
       Z3.String.const(`xff${index}`),
@@ -252,6 +254,7 @@ async function clientIpProofs() {
       entries.map((e, index) => h.trust(e, count - index)),
     );
     let expected: Str = entries[0];
+
     for (let index = 0; index < count; index++) {
       expected = Z3.If(
         Z3.Not(trustedAt[index]),

@@ -30,6 +30,7 @@ test('exchangeGoogleAuthorizationCode posts code exchange request', async () => 
   expect(fetchSpy).toHaveBeenCalledTimes(1);
 
   const request = fetchSpy.mock.calls[0]![0] as Request;
+
   expect(request).toBeInstanceOf(Request);
   expect(request.url).toBe('https://oauth2.googleapis.com/token');
   expect(request.method).toBe('POST');

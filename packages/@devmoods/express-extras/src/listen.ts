@@ -131,10 +131,12 @@ export function stoppable(server: Server, gracePeriodMs: number = Infinity) {
         server.off('listening', onListening);
         server.off('error', onError);
       };
+
       const onListening = () => {
         cleanup();
         resolve();
       };
+
       const onError = (error: Error) => {
         cleanup();
         reject(error);
@@ -338,6 +340,7 @@ export function createExpressServer(
 
   async function startResources() {
     const run = runCount++;
+
     for (const resource of appResources) {
       try {
         await startResource(resource);
@@ -356,6 +359,7 @@ export function createExpressServer(
   async function stopResources() {
     const loop = loopCount++;
     let ok = true;
+
     for (let resource = started.pop(); resource; resource = started.pop()) {
       const stopped = await stopResource(resource);
       trace({ step: 'stopSettles', loop, ok: stopped });

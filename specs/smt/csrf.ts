@@ -131,6 +131,7 @@ async function checkDoubleSubmit(req: CsrfRequest, h: CsrfHelpers) {
     [parsed.csrfTokenHash.neq(expectedHash), 'Invalid CSRF token'],
   ];
   let result: Str = S('');
+
   for (const [fails, error] of steps.reverse()) {
     result = Z3.If(fails, S(error), result) as Str;
   }
