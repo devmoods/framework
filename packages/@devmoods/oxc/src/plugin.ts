@@ -155,18 +155,256 @@ const noConfigAtImport: Rule = {
   },
 };
 
+type CreateRule = Extract<Rule, { create: unknown }>;
+type Context = Parameters<CreateRule['create']>[0];
+type Visitor = ReturnType<CreateRule['create']>;
+type NodeOf<K extends keyof Visitor> = Parameters<NonNullable<Visitor[K]>>[0];
+type Sibling =
+  | NodeOf<'Program'>['body'][number]
+  | NodeOf<'ClassBody'>['body'][number];
+
+/** Calls check() with each two statements or class members in a row. */
+function eachPair(check: (prev: Sibling, next: Sibling) => void): Visitor {
+  const pairs = (body: readonly Sibling[]) => {
+    for (let i = 1; i < body.length; i++) {
+      check(body[i - 1]!, body[i]!);
+    }
+  };
+  return {
+    Program: (node) => pairs(node.body),
+    BlockStatement: (node) => pairs(node.body),
+    StaticBlock: (node) => pairs(node.body),
+    TSModuleBlock: (node) => pairs(node.body),
+    SwitchCase: (node) => pairs(node.consequent),
+    ClassBody: (node) => pairs(node.body),
+  };
+}
+
 /**
- * Lint rules for code on express-extras. The shared config loads them as the
- * `devmoods` plugin.
+ * Reports `next` if there is no blank line between it and `prev`. The fix
+ * only adds a blank line: after `prev` and the comments on its last line, so
+ * a comment above `next` stays with it, and with the line ending of the
+ * line before. If `next` starts on the line `prev` ends on, it does not fix,
+ * as Oxfmt puts it on a line of its own.
+ */
+function requireBlankLine(
+  context: Context,
+  prev: Sibling,
+  next: Sibling,
+  messageId: string,
+) {
+  const { sourceCode } = context;
+  // The comments after `prev`.
+  const comments = sourceCode.getCommentsBefore(next);
+  // The last line with code or a comment on it, with no blank line before.
+  let line = prev.loc.end.line;
+
+  for (const comment of comments) {
+    if (comment.loc.start.line > line + 1) {
+      return;
+    }
+    line = Math.max(line, comment.loc.end.line);
+  }
+  if (next.loc.start.line > line + 1) {
+    return;
+  }
+
+  let end = prev.loc.end.line;
+
+  for (const comment of comments) {
+    if (comment.loc.start.line !== end) {
+      break;
+    }
+    end = comment.loc.end.line;
+  }
+  context.report({
+    node: next,
+    messageId,
+    fix:
+      next.loc.start.line > end
+        ? (fixer) => {
+            const index = sourceCode.getIndexFromLoc({
+              line: end + 1,
+              column: 0,
+            });
+            const text = sourceCode.text;
+            const eol =
+              text.slice(index - 2, index) === '\r\n'
+                ? '\r\n'
+                : text.charAt(index - 1);
+            return fixer.insertTextBeforeRange([index, index], eol);
+          }
+        : undefined,
+  });
+}
+
+/** The declaration in `export` and `export default`. */
+function unexported(node: Sibling) {
+  return (node.type === 'ExportNamedDeclaration' ||
+    node.type === 'ExportDefaultDeclaration') &&
+    node.declaration
+    ? node.declaration
+    : node;
+}
+
+type Expression = NodeOf<'ExpressionStatement'>['expression'];
+
+// These use `if`, not `switch`: switch-exhaustiveness-check wants a case for
+// each type of node.
+function isFunction(node: Expression | null | undefined): boolean {
+  while (
+    node?.type === 'TSAsExpression' ||
+    node?.type === 'TSSatisfiesExpression' ||
+    node?.type === 'TSNonNullExpression' ||
+    node?.type === 'ParenthesizedExpression'
+  ) {
+    node = node.expression;
+  }
+  return (
+    node?.type === 'ArrowFunctionExpression' ||
+    node?.type === 'FunctionExpression'
+  );
+}
+
+/** The name of a class member, as it is in the code. */
+function memberName(
+  context: Context,
+  member: NodeOf<'MethodDefinition'>,
+): string {
+  const key = context.sourceCode.getText(member.key);
+  return `${member.static ? 'static ' : ''}${member.computed ? `[${key}]` : key}`;
+}
+
+/**
+ * For a function, the name it shares with the overloads or the getter or
+ * setter that go with it, or null. Undefined if it is not a function.
+ */
+function functionGroup(
+  context: Context,
+  node: Sibling,
+): string | null | undefined {
+  const inner = unexported(node);
+  if (
+    inner.type === 'FunctionDeclaration' ||
+    inner.type === 'TSDeclareFunction'
+  ) {
+    return inner.id ? inner.id.name : null;
+  }
+  if (
+    inner.type === 'ArrowFunctionExpression' ||
+    inner.type === 'FunctionExpression'
+  ) {
+    return null;
+  }
+  if (inner.type === 'VariableDeclaration') {
+    return inner.declarations.length === 1 &&
+      isFunction(inner.declarations[0]!.init)
+      ? null
+      : undefined;
+  }
+  if (
+    inner.type === 'MethodDefinition' ||
+    inner.type === 'TSAbstractMethodDefinition'
+  ) {
+    return memberName(context, inner);
+  }
+  if (
+    inner.type === 'PropertyDefinition' ||
+    inner.type === 'TSAbstractPropertyDefinition' ||
+    inner.type === 'AccessorProperty' ||
+    inner.type === 'TSAbstractAccessorProperty'
+  ) {
+    return isFunction(inner.value) ? null : undefined;
+  }
+  return undefined;
+}
+
+const isMultiline = (node: Sibling) => node.loc.start.line < node.loc.end.line;
+
+const paddingBetweenFunctions: Rule = {
+  meta: {
+    type: 'layout',
+    docs: {
+      description:
+        'A blank line between two functions or methods when one of them has more than one line.',
+    },
+    fixable: 'whitespace',
+    messages: {
+      blankLine: 'Put a blank line between these functions.',
+    },
+    schema: [],
+  },
+  create(context) {
+    return eachPair((prev, next) => {
+      const prevGroup = functionGroup(context, prev);
+      const nextGroup = functionGroup(context, next);
+      if (
+        prevGroup === undefined ||
+        nextGroup === undefined ||
+        (prevGroup !== null && prevGroup === nextGroup) ||
+        (!isMultiline(prev) && !isMultiline(next))
+      ) {
+        return;
+      }
+      requireBlankLine(context, prev, next, 'blankLine');
+    });
+  },
+};
+
+function isLoop(node: Sibling): boolean {
+  while (node.type === 'LabeledStatement') {
+    node = node.body;
+  }
+  return (
+    node.type === 'ForStatement' ||
+    node.type === 'ForInStatement' ||
+    node.type === 'ForOfStatement' ||
+    node.type === 'WhileStatement' ||
+    node.type === 'DoWhileStatement'
+  );
+}
+
+const paddingBeforeLoops: Rule = {
+  meta: {
+    type: 'layout',
+    docs: {
+      description: 'A blank line between variable declarations and a loop.',
+    },
+    fixable: 'whitespace',
+    messages: {
+      blankLine: 'Put a blank line between the declarations and the loop.',
+    },
+    schema: [],
+  },
+  create(context) {
+    return eachPair((prev, next) => {
+      if (unexported(prev).type === 'VariableDeclaration' && isLoop(next)) {
+        requireBlankLine(context, prev, next, 'blankLine');
+      }
+    });
+  },
+};
+
+/**
+ * Lint rules of our own. The shared config loads them as the `devmoods`
+ * plugin.
  */
 export const plugin: {
   meta: { name: string };
-  rules: Record<'sql-raw-literal' | 'no-config-at-import', Rule>;
+  rules: Record<
+    | 'sql-raw-literal'
+    | 'no-config-at-import'
+    | 'padding-between-functions'
+    | 'padding-before-loops',
+    Rule
+  >;
 } = {
   meta: { name: 'devmoods' },
   rules: {
     'sql-raw-literal': sqlRawLiteral,
     'no-config-at-import': noConfigAtImport,
+    'padding-between-functions': paddingBetweenFunctions,
+    'padding-before-loops': paddingBeforeLoops,
   },
 };
 

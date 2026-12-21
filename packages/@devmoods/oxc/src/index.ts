@@ -341,6 +341,13 @@ export const oxlintConfig = defineOxlintConfig({
         'import/consistent-type-specifier-style': ['error', 'prefer-inline'],
         'import/no-duplicates': ['error', { preferInline: true }],
         'import/no-named-as-default-member': 'off',
+        // Blank lines, fixed with `oxlint --fix`. The fixes only add blank
+        // lines, which Oxfmt keeps. No `considerComments`: it wants a blank
+        // line between an import and a comment above the next import, and
+        // Oxfmt takes it away.
+        'import/newline-after-import': 'error',
+        'devmoods/padding-between-functions': 'error',
+        'devmoods/padding-before-loops': 'error',
         curly: 'error',
         'no-console': 'error',
         'no-dupe-keys': 'error',
@@ -359,13 +366,20 @@ export const oxlintConfig = defineOxlintConfig({
       plugins: ['import'],
     },
     {
-      files: ['**/*.{spec,test}.{js,jsx,mjs,ts,tsx,mts}'],
+      files: [
+        '**/*.{spec,test}.{js,jsx,mjs,ts,tsx,mts}',
+        // Type tests
+        '**/*.{spec,test}-d.{ts,tsx,mts}',
+      ],
       rules: {
         // A test.only left in skips all the other tests.
         'vitest/no-focused-tests': 'error',
         // Two tests with one name: a failure can point to the wrong one.
         'vitest/no-identical-title': 'error',
         'vitest/valid-describe-callback': 'error',
+        // A blank line around tests, suites, hooks and groups of expect().
+        // Works for Playwright's test.describe() and test.beforeEach() too.
+        'vitest/padding-around-all': 'error',
       },
       plugins: ['vitest'],
     },
@@ -385,7 +399,12 @@ export const oxlintConfig = defineOxlintConfig({
         '@typescript-eslint/no-explicit-any': 'off',
         '@typescript-eslint/no-empty-object-type': 'off',
         'no-shadow': 'off',
+        // Generated code is not formatted by hand.
+        'import/newline-after-import': 'off',
+        'devmoods/padding-between-functions': 'off',
+        'devmoods/padding-before-loops': 'off',
       },
+      plugins: ['import'],
     },
   ],
 });
