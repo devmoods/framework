@@ -302,10 +302,11 @@ For realistic usage patterns:
   cause. A database outage in `getUserById` must not log users out with a
   `warn`.
 - Each new assertion must be able to fail: break the code once and see the
-  test go red. In express-extras, middleware paths are compared with
-  `getFullPath(req)` (the full `originalUrl`), so a router mounted at `/off`
-  never sees `/analytics.js`. In a Quint model, check that each new branch
-  and guard can be reached, for example with an invariant that should fail.
+  test go red. In express-extras, `before()` compares the analytics and
+  log-filter paths with `getFullPath(req)` (the full `originalUrl`, not the
+  mount-relative `req.path`), so a `before()` mounted at `/off` never sees
+  `/analytics.js`. In a Quint model, check that each new branch and guard
+  can be reached, for example with an invariant that should fail.
 
 ## Handy command snippets
 
