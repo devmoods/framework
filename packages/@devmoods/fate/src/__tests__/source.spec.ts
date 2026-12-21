@@ -298,6 +298,7 @@ describe('relations', () => {
       for (const title of ['T1', 'T2', 'T3', 'T4', 'T5']) {
         await task(projects.spring, title);
       }
+
       const query = vi.spyOn(postgres, 'all');
 
       const [project] = await ola.byId(
