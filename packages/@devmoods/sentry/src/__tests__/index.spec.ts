@@ -84,6 +84,7 @@ describe('sentryOptions integrations', () => {
     }
     return integrations.map((integration) => integration.name);
   };
+
   const app = (name: string) => ({ name, setupOnce() {} });
 
   async function builtInNames() {
@@ -120,6 +121,7 @@ describe('sentryOptions integrations', () => {
       throw new Error('Expected a function');
     }
     const result = options.integrations([app('Http')]);
+
     expect(integrations).toHaveBeenCalledOnce();
     expect(names(integrations.mock.calls[0]![0])).toEqual(['Http', ...builtIn]);
     expect(names(result)).toEqual([
@@ -195,6 +197,7 @@ describe('HTTP integration', () => {
     setActiveSpan(undefined);
     rootSpan.updateName.mockClear();
     channel.publish({ method: 'POST', route: '/api/v1/bookings' });
+
     expect(rootSpan.updateName).not.toHaveBeenCalled();
   });
 });

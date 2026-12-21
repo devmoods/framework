@@ -23,6 +23,7 @@ test(
       subject: 'Hello',
       message: 'Hello',
     });
+
     expect(
       await postgres.get(
         sql`SELECT job_name, args->>'to' AS "to" FROM express_extras_jobs WHERE id = ${jid}`,

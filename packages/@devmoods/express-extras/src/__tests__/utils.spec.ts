@@ -5,35 +5,45 @@ test('readEnv', () => {
   expect(readEnv('FOO', 'foo')).toEqual('foo');
 
   process.env.FOO = 'foo';
+
   expect(readEnv('FOO')).toEqual('foo');
 
   process.env.FOO = 'foo';
+
   expect(readEnv('FOO', 'bar')).toEqual('foo');
 
   process.env.USE_FOO = 'true';
+
   expect(readEnv.boolean('USE_FOO', false)).toEqual(true);
 
   process.env.USE_FOO = 'false';
+
   expect(readEnv.boolean('USE_FOO', true)).toEqual(false);
 
   process.env.FOO_LIMIT = '1';
+
   expect(readEnv.number('FOO_LIMIT', 2)).toEqual(1);
 
   delete process.env.FOO_LIMIT;
+
   expect(readEnv.number('FOO_LIMIT', 2)).toEqual(2);
 
   process.env.FOO_LIMIT = '   ';
+
   expect(readEnv.number('FOO_LIMIT', 2)).toEqual(2);
 
   process.env.FOO_LIMIT = 'not-a-number';
+
   expect(() => readEnv.number('FOO_LIMIT', 2)).toThrow(
     'Expected finite number for env FOO_LIMIT',
   );
 
   process.env.FOO_LIMIT = 'Infinity';
+
   expect(() => readEnv.number('FOO_LIMIT', 2)).toThrow(
     'Expected finite number for env FOO_LIMIT',
   );
+
   delete process.env.FOO_LIMIT;
 });
 
@@ -44,12 +54,14 @@ describe('withDeadline', () => {
 
   test('resolves with the value of the task, and clears the timer', async () => {
     vi.useFakeTimers();
+
     await expect(withDeadline(async () => 'done', 1000)).resolves.toBe('done');
     expect(vi.getTimerCount()).toBe(0);
   });
 
   test('rejects with the error of the task, and clears the timer', async () => {
     vi.useFakeTimers();
+
     await expect(
       withDeadline(() => Promise.reject(new Error('Broken')), 1000),
     ).rejects.toThrow('Broken');
@@ -58,6 +70,7 @@ describe('withDeadline', () => {
 
   test('rejects when the task throws before it returns a promise', async () => {
     vi.useFakeTimers();
+
     await expect(
       withDeadline(() => {
         throw new Error('Broken');
@@ -73,6 +86,7 @@ describe('withDeadline', () => {
       1000,
     );
     await vi.advanceTimersByTimeAsync(999);
+
     await expect(result).resolves.toBe('done');
     expect(vi.getTimerCount()).toBe(0);
   });
@@ -92,10 +106,13 @@ describe('withDeadline', () => {
     );
     await vi.advanceTimersByTimeAsync(1000);
     await assertion;
+
     await expect(result).rejects.toBeInstanceOf(TimeoutError);
 
     expect(taskDone).not.toHaveBeenCalled();
+
     await vi.advanceTimersByTimeAsync(4000);
+
     expect(taskDone).toHaveBeenCalledOnce();
     expect(vi.getTimerCount()).toBe(0);
   });
@@ -104,6 +121,7 @@ describe('withDeadline', () => {
     'rejects ms = %s without running the task',
     async (ms) => {
       const task = vi.fn(async () => 'done');
+
       await expect(withDeadline(task, ms)).rejects.toThrow(RangeError);
       expect(task).not.toHaveBeenCalled();
     },

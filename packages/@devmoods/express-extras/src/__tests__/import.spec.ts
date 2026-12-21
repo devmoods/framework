@@ -23,6 +23,7 @@ test.each([
 ])('imports %s without the config', async (path) => {
   resetConfig();
   vi.resetModules();
+
   expect(() => configProxy.LOG_LEVEL).toThrow('access before init');
 
   await expect(import(path)).resolves.toBeDefined();

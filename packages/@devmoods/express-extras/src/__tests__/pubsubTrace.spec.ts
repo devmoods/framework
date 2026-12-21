@@ -83,6 +83,7 @@ test.skipIf(process.env.PUBSUB_TRACE_DIR)(
     const subscriber = await backend.createSubscriber();
     await subscriber.subscribe(['one'], vi.fn());
     subscriber.close();
+
     expect(publish).not.toHaveBeenCalled();
   },
 );
@@ -93,22 +94,28 @@ test('Postgres publishes each step of its session, with the state before it', as
   const second = await backend.createSubscriber();
   await first.subscribe(['one', 'one'], vi.fn());
   client.query.mockRejectedValueOnce(serverError('LISTEN refused'));
+
   await expect(second.subscribe(['two'], vi.fn())).rejects.toThrow(
     'LISTEN refused',
   );
+
   const third = await backend.createSubscriber();
   await third.subscribe(['three'], vi.fn());
   third.close();
   client.query.mockRejectedValueOnce(new Error('Query read timeout'));
+
   await expect(first.subscribe(['four'], vi.fn())).rejects.toThrow(
     'Query read timeout',
   );
+
   await backend.close();
+
   await expect(backend.createSubscriber()).rejects.toThrow();
 
   const [one, two, three, four] = ['one', 'two', 'three', 'four'].map(
     (channel) => postgresChannelName('events', channel),
   );
+
   expect(steps()).toEqual([
     { step: 'createSubscriber', subscriber: 0 },
     { step: 'connectSettles', session: 0, ok: true },
@@ -182,7 +189,9 @@ test('Postgres publishes each step of its session, with the state before it', as
     listens: [],
     commands: 0,
   });
+
   const close = events.find((event) => event.step === 'close')!;
+
   expect(close.state).toEqual({
     closed: false,
     session: 0,
@@ -205,6 +214,7 @@ test('Postgres leaves out a command that returns after the session closed', asyn
   const subscribing = subscriber.subscribe(['one'], vi.fn());
   await backend.close();
   listen.resolve();
+
   await expect(subscribing).rejects.toThrow('Event stream backend is closed');
   expect(steps().map(({ step }) => step)).toEqual([
     'createSubscriber',
@@ -223,7 +233,9 @@ test('Redis publishes each step of its session, with the state before it', async
   await first.subscribe(['one', 'one'], vi.fn());
   const [connection] = connections;
   connection.subscribe.mockRejectedValueOnce(new Error('NOPERM'));
+
   await expect(second.subscribe(['two'], vi.fn())).rejects.toThrow('NOPERM');
+
   const third = await backend.createSubscriber();
   await third.subscribe(['three'], vi.fn());
   third.close();
@@ -235,6 +247,7 @@ test('Redis publishes each step of its session, with the state before it', async
   const [one, two, three] = connection.subscribe.mock.calls.map(
     ([channel]) => channel as string,
   );
+
   expect(steps()).toEqual([
     { step: 'createSubscriber', subscriber: 0 },
     { step: 'connectSettles', session: 0, ok: true },
@@ -289,7 +302,9 @@ test('Redis publishes each step of its session, with the state before it', async
     { step: 'backendClose' },
   ]);
   expect(events.every((event) => event.backend === 'redis')).toBe(true);
+
   const close = events.find((event) => event.step === 'close')!;
+
   expect(close.state).toEqual({
     closed: false,
     session: 0,

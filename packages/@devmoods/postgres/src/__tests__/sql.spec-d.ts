@@ -20,6 +20,7 @@ describe('spreadUpdate', () => {
     expectTypeOf(
       sql.spreadUpdate<User>({ name: 'a' }),
     ).toEqualTypeOf<SqlStatement>();
+
     sql.spreadUpdate<User>({ name: null, score: 1 });
     sql.spreadUpdate<User>({ score: undefined });
     sql.spreadUpdate<User>({});
@@ -46,6 +47,7 @@ describe('spreadInsert', () => {
     expectTypeOf(
       sql.spreadInsert<NewUser>({ score: 1 }),
     ).toEqualTypeOf<SqlStatement>();
+
     sql.spreadInsert<NewUser>({ id: 1, score: 1, created_at: '2026-01-01' });
     sql.spreadInsert<NewUser>([{ score: 1 }, { score: 2, name: 'b' }]);
   });
@@ -74,6 +76,7 @@ describe('sql', () => {
     expectTypeOf(
       sql`SELECT ${sql.raw('1')}, ${sql.identifier('id')}, ${sql.literal(null)}`,
     ).toEqualTypeOf<SqlStatement>();
+
     // @ts-expect-error raw text is a string
     sql.raw(1); // oxlint-disable-line devmoods/sql-raw-literal -- a type test
     // @ts-expect-error an identifier is a string

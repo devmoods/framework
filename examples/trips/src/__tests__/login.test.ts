@@ -43,6 +43,7 @@ test(
     const response = await device.post<{ challengeId: string }>(requestCode, {
       email: `  ${email.toUpperCase()} `,
     });
+
     await expect(response).toMatchResponse(202);
     expect(sentEmails()).toEqual([expect.objectContaining({ to: email })]);
 
@@ -50,6 +51,7 @@ test(
     const otp = /\d{6}/.exec(sentEmails()[0]!.subject!)![0];
 
     const wrong = otp === '123456' ? '654321' : '123456';
+
     await expect(
       await device.post(logIn, { type: 'otp', challengeId, otp: wrong }),
     ).toMatchResponse(401);
@@ -77,6 +79,7 @@ test(
     await device.post(requestCode, { email: user.email });
 
     const token = /\/login\/(\S+)/.exec(sentEmails()[0]!.message)![1];
+
     await expect(
       await device.post(logIn, { type: 'token', token }),
     ).toMatchResponse(201);
@@ -91,6 +94,7 @@ test(
   'what is not an email gets no email',
   isolate.transaction(async () => {
     const device = await (await createApp()).open();
+
     await expect(
       await device.post(requestCode, { email: 'nobody' }),
     ).toMatchResponse(202);
@@ -103,11 +107,13 @@ test(
   isolate.transaction(async () => {
     const device = await (await createApp()).open();
     const email = `${randomUUID()}@example.com`;
+
     for (let i = 0; i < 5; i++) {
       await expect(await device.post(requestCode, { email })).toMatchResponse(
         202,
       );
     }
+
     await expect(
       await device.post(requestCode, { email: email.toUpperCase() }),
     ).toMatchResponse(429);

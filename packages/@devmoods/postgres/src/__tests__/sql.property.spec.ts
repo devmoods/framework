@@ -50,6 +50,7 @@ function assertPlaceholdersMatchValues(statement: SqlStatement) {
     { length: statement.values.length },
     (_, i) => `$${i + 1}`,
   );
+
   expect(placeholders).toEqual(expected);
 }
 
@@ -60,6 +61,7 @@ function computeReference(statement: SqlStatement): {
 } {
   let text = '';
   const values: unknown[] = [];
+
   for (const [str, val] of statement.stringsAndValues) {
     text += str;
     if (val !== undefined) {
@@ -178,6 +180,7 @@ const sqlTreeArb: fc.Arbitrary<TreeResult> = fc.letrec<{
       const data: Record<string, unknown> = Object.create(null);
       const expectedValues: unknown[] = [];
       const sentinels: string[] = [];
+
       for (const { col, tag, adv } of entries) {
         if (tag === 'undef') {
           data[col] = undefined;
@@ -227,8 +230,10 @@ const sqlTreeArb: fc.Arbitrary<TreeResult> = fc.letrec<{
       const rows: Record<string, unknown>[] = [];
       const expectedValues: unknown[] = [];
       const sentinels: string[] = [];
+
       for (const spec of rowSpecs) {
         const row: Record<string, unknown> = Object.create(null);
+
         for (const { col, tag, adv } of spec) {
           if (tag === 'missing') {
             continue;
@@ -332,6 +337,7 @@ describe('SqlStatement property-based tests', () => {
 
         // Matches reference computation (covers both <=10 and >10 _buildText paths)
         const ref = computeReference(statement);
+
         expect(statement.text).toBe(ref.text);
         expect(statement.values).toEqual(ref.values);
       }),
@@ -377,13 +383,16 @@ describe('SqlStatement property-based tests', () => {
 
             // Re-read after mutation and compare against fresh computation
             const ref = computeReference(mutated);
+
             expect(mutated.text).toBe(ref.text);
             expect(mutated.values).toEqual(ref.values);
+
             assertPlaceholdersMatchValues(mutated);
           }
 
           // Also compare against a brand-new statement built in one pass
           const fresh = sql`SELECT 1 WHERE true`;
+
           for (const op of ops) {
             if (op.kind === 'stmt') {
               // oxlint-disable-next-line devmoods/sql-raw-literal -- test text
@@ -392,6 +401,7 @@ describe('SqlStatement property-based tests', () => {
               fresh.append(op.raw);
             }
           }
+
           expect(mutated.text).toBe(fresh.text);
           expect(mutated.values).toEqual(fresh.values);
         },
@@ -440,9 +450,13 @@ describe('SqlStatement property-based tests', () => {
         fc.option(adversarialStringArb, { nil: null }),
         (ident, lit) => {
           const stmt = sql`SELECT ${sql.identifier(ident)}, ${sql.literal(lit)}`;
+
           expect(stmt.values).toEqual([]);
+
           assertPlaceholdersMatchValues(stmt);
+
           expect(stmt.text).toContain(`"${ident.replaceAll('"', '""')}"`);
+
           if (lit === null) {
             expect(stmt.text.endsWith(', NULL')).toBe(true);
           }

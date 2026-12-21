@@ -148,6 +148,7 @@ async function shutDown(
 ) {
   const failed = new Set<string>();
   const stopOrder = [...started].reverse();
+
   for (const hook of hooks) {
     for (const resource of stopOrder) {
       const ok =

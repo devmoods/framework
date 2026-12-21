@@ -64,6 +64,7 @@ await checkTraces<JobsEvent>(
         return common;
       }
       const w = () => a.workers.get(int(event.worker, 'a worker'))!;
+
       /** The row of a job of the trace, or undefined. */
       const rowOf = (job: string) => {
         const numbers = a.jobsOf.get(job);

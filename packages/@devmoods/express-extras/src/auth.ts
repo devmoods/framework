@@ -182,6 +182,7 @@ export function createAuth<UserModel extends AnyUser>({
   let sessionTokenVersion = initialSessionTokenVersion;
   const useCurrentUser = () =>
     useRequestContext<UserModel>(CURRENT_USER_CONTEXT_KEY);
+
   const setCurrentUser = (user: UserModel) =>
     setRequestContext(CURRENT_USER_CONTEXT_KEY, user);
 

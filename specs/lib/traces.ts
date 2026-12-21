@@ -86,8 +86,10 @@ export function readTraces<E extends TraceEvent>(
 ): Trace<E>[] {
   const traces = new Map<string, Trace<E>>();
   const files = readdirSync(dir).filter((file) => file.endsWith('.ndjson'));
+
   for (const file of files.sort()) {
     const lines = readFileSync(join(dir, file), 'utf8').split('\n');
+
     for (const line of lines) {
       if (line.trim() === '') {
         continue;
@@ -126,6 +128,7 @@ export async function checkTraces<E extends TraceEvent>(
   }));
   const skipped = new Map<string, number>();
   const checked: Trace<E>[] = [];
+
   for (const trace of all) {
     const reason = model.skipReason(trace);
     if (reason) {
@@ -164,6 +167,7 @@ export async function checkTraces<E extends TraceEvent>(
       },
     ];
     const end = upTo ?? trace.events.length;
+
     for (let i = init.events; i < end; i++) {
       const event = trace.events[i];
       const check = {
@@ -191,6 +195,7 @@ export async function checkTraces<E extends TraceEvent>(
       { text: `module ${name} {` },
       { text: `  import ${model.module}.* from "../../${model.module}"` },
     ];
+
     for (const run of runs) {
       lines.push({ text: '' }, ...run);
     }
@@ -231,6 +236,7 @@ export async function checkTraces<E extends TraceEvent>(
   // run is checked once: the first trace with those steps, and how many have
   // them.
   const runs = new Map<string, { trace: Trace<E>; count: number }>();
+
   for (const trace of checked) {
     // Without the comment and the name of the run
     const key = runLines(0, trace)
@@ -338,6 +344,7 @@ export async function checkTraces<E extends TraceEvent>(
   const failedInOrder = [...failed].sort(
     ([a], [b]) => Number(/\d+/.exec(a)![0]) - Number(/\d+/.exec(b)![0]),
   );
+
   for (const [run, { line: lineNumber, error, module }] of failedInOrder) {
     if (reported++ === MAX_REPORTS) {
       console.error(`\nAnd ${failed.size - MAX_REPORTS} more runs.`);

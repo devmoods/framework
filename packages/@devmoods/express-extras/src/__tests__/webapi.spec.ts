@@ -39,6 +39,7 @@ test('createFetchRequest', async () => {
     expressRequest as unknown as Request,
     expressResponse as unknown as Response,
   );
+
   expect(fetchRequest.method).toEqual('GET');
   expect(fetchRequest.url).toEqual(expect.stringMatching('http://localhost:*'));
   expect(fetchRequest.body).toEqual(null);
@@ -54,6 +55,7 @@ test('createFetchRequest', async () => {
     expressRequest as unknown as Request,
     expressResponse as unknown as Response,
   );
+
   expect(fetchRequest.method).toEqual('POST');
   expect(fetchRequest.url).toEqual(expect.stringMatching('http://localhost:*'));
   expect(fetchRequest.headers.get('content-type')).toEqual('application/json');
@@ -209,10 +211,15 @@ test('createFetchRequest anchors protocol-relative URLs, handles missing Host, a
   } as unknown as Request;
   const res1 = makeRes();
   const fetchReq1 = createFetchRequest(req1, res1);
+
   expect(fetchReq1.url).toBe('https://example.com//evil.com/login?next=/');
+
   res1.emit('finish');
+
   expect(fetchReq1.signal.aborted).toBe(false);
+
   res1.emit('close');
+
   expect(fetchReq1.signal.aborted).toBe(false);
 
   // Missing Host falls back to localhost, and premature close aborts signal
@@ -226,12 +233,16 @@ test('createFetchRequest anchors protocol-relative URLs, handles missing Host, a
   } as unknown as Request;
   const res2 = makeRes();
   const fetchReq2 = createFetchRequest(req2, res2);
+
   expect(fetchReq2.url).toBe('http://localhost/fallback');
+
   res2.emit('close');
+
   expect(fetchReq2.signal.aborted).toBe(true);
 
   // Already destroyed response aborts immediately
   const res3 = makeRes({ destroyed: true, writableFinished: false });
   const fetchReq3 = createFetchRequest(req2, res3);
+
   expect(fetchReq3.signal.aborted).toBe(true);
 });

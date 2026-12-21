@@ -121,9 +121,11 @@ test('two checkouts at the same time use one customer', async () => {
 
   // Both started without one, and both use the one that was saved
   expect(stripe.customers.create).toHaveBeenCalledTimes(2);
+
   const customers = stripe.checkout.sessions.create.mock.calls.map(
     ([options]) => options.customer,
   );
+
   expect(customers).toEqual([
     (await getUserById(user.id)).stripeCustomerId,
     (await getUserById(user.id)).stripeCustomerId,
@@ -145,14 +147,18 @@ test(
         >[0],
         {},
       );
+
     const isMember = async () => (await getUserById(user.id)).isMember;
 
     fakeStripe([
       { id: 'sub_1', status: 'active', items: { data: [{ price }] } },
     ]);
     await receive({ customer: null });
+
     expect(await isMember()).toBe(false);
+
     await receive({ customer: 'cus_1' });
+
     expect(await isMember()).toBe(true);
 
     // Members can not join again
@@ -161,6 +167,7 @@ test(
     ).toMatchResponse(400);
 
     fakeStripe([{ id: 'sub_1', status: 'canceled', items: { data: [] } }]);
+
     await expect(await visitor.post('/api/v1/membership/sync')).toMatchResponse(
       204,
     );
@@ -168,6 +175,7 @@ test(
 
     fakeStripe([]);
     await receive({ customer: 'cus_1' });
+
     expect(await isMember()).toBe(false);
   }),
 );

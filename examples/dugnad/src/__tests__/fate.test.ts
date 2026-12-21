@@ -63,7 +63,9 @@ describe('reading', () => {
       ]);
 
       expect(projects.items).toHaveLength(1);
+
       const project = projects.items[0].node;
+
       expect(project).toMatchObject({
         id: projectId,
         title: 'Spring dugnad',
@@ -123,6 +125,7 @@ describe('reading', () => {
     isolate.transaction(async () => {
       const { ola, kari, projectId, users } = await setUp();
       const ids: string[] = [];
+
       for (const title of ['One', 'Two', 'Three']) {
         const { id } = await ola.mutate('task.create', { projectId, title }, [
           'id',
@@ -140,6 +143,7 @@ describe('reading', () => {
       });
 
       const viewer = await kari.query('viewer', ['name', 'openTasks.title']);
+
       expect(viewer.openTasks.items.map(({ node }: any) => node.title)).toEqual(
         ['One'],
       );
@@ -150,6 +154,7 @@ describe('reading', () => {
     'pages through the projects, both ways',
     isolate.transaction(async () => {
       const { ola } = await setUp();
+
       // Made in this order, so newest first is 5, 4, 3, 2, 1, and the one
       // from setUp last
       for (const n of [1, 2, 3, 4, 5]) {
@@ -160,9 +165,11 @@ describe('reading', () => {
 
       const all = await ola.list('projects', ['title'], { first: 10 });
       const titles = all.items.map(({ node }: any) => node.title);
+
       expect(titles).toHaveLength(6);
 
       const first = await ola.list('projects', ['title'], { first: 4 });
+
       expect(first.items.map(({ node }: any) => node.title)).toEqual(
         titles.slice(0, 4),
       );
@@ -172,6 +179,7 @@ describe('reading', () => {
         first: 4,
         after: first.pagination.nextCursor,
       });
+
       expect(second.items.map(({ node }: any) => node.title)).toEqual(
         titles.slice(4),
       );
@@ -181,6 +189,7 @@ describe('reading', () => {
         last: 3,
         before: second.items[0].cursor,
       });
+
       expect(back.items.map(({ node }: any) => node.title)).toEqual(
         titles.slice(1, 4),
       );
@@ -189,6 +198,7 @@ describe('reading', () => {
       // The row of the cursor is gone: say so, and do not start over
       const gone = first.items.at(-1).node.id;
       await ola.mutate('project.delete', { id: gone });
+
       await expect(
         ola.list('projects', ['title'], {
           first: 4,
@@ -205,6 +215,7 @@ describe('reading', () => {
     'pages through the tasks of a project',
     isolate.transaction(async () => {
       const { ola, projectId } = await setUp();
+
       for (const n of [1, 2, 3]) {
         await ola.mutate('task.create', { projectId, title: `T${n}` });
       }
@@ -217,7 +228,9 @@ describe('reading', () => {
         args: { tasks: { first: 2 } },
       });
       const [result] = response.jsonData!.results;
+
       expect(result).toMatchObject({ ok: true });
+
       const [project] = (result as { data: any[] }).data;
 
       expect(project.tasks.items.map(({ node }: any) => node.title)).toEqual([
@@ -238,8 +251,11 @@ describe('reading', () => {
       };
       const cursor = project.tasks.pagination.nextCursor;
       const next = await more(cursor);
+
       expect(next).toMatchObject({ ok: true });
+
       const tasks = (next as { data: any[] }).data[0].tasks;
+
       expect(tasks.items.map(({ node }: any) => node.title)).toEqual(['T3']);
       expect(tasks.pagination).toMatchObject({
         hasNext: false,
@@ -247,6 +263,7 @@ describe('reading', () => {
       });
 
       await ola.mutate('task.delete', { id: cursor });
+
       expect(await more(cursor)).toMatchObject({
         ok: false,
         error: { message: 'The list has changed. Load the page again.' },
@@ -263,6 +280,7 @@ describe('reading', () => {
         [users.ola.id, users.nils.id, 'not-an-id'],
         ['name'],
       );
+
       expect(people).toEqual([{ id: users.ola.id, name: 'Ola' }]);
     }),
   );
@@ -278,6 +296,7 @@ describe('projects', () => {
         { title: '  Garden  ', happensOn: '2026-05-30' },
         ['title', 'happensOn', 'members.role'],
       );
+
       expect(project).toMatchObject({
         title: 'Garden',
         happensOn: '2026-05-30',
@@ -292,6 +311,7 @@ describe('projects', () => {
     // arguments of a case
     isolate.transaction(async () => {
       const { nils } = await setUp();
+
       for (const input of [
         { title: '' },
         { title: '   ' },
@@ -307,6 +327,7 @@ describe('projects', () => {
           JSON.stringify(input),
         ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
       }
+
       await expect(
         nils.mutate('user.rename', { name: 'Nils\nBcc: x@example.com' }),
       ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
@@ -322,6 +343,7 @@ describe('projects', () => {
         { id: projectId, happensOn: null, description: 'Bring gloves' },
         ['happensOn', 'description', 'title'],
       );
+
       expect(changed).toMatchObject({
         happensOn: null,
         description: 'Bring gloves',
@@ -338,6 +360,7 @@ describe('projects', () => {
     'are deleted by the owner only',
     isolate.transaction(async () => {
       const { ola, kari, projectId } = await setUp();
+
       await expect(
         kari.mutate('project.delete', { id: projectId }),
       ).rejects.toMatchObject({ code: 'FORBIDDEN' });
@@ -351,6 +374,7 @@ describe('projects', () => {
       onTestFinished(() => deleted.mockRestore());
 
       await ola.mutate('project.delete', { id: projectId });
+
       expect(await ola.byId('Project', [projectId], ['title'])).toEqual([]);
       // Open pages of its tasks hear of it too
       expect(deleted.mock.calls).toEqual([
@@ -371,6 +395,7 @@ describe('people', () => {
         { projectId, email: '  New.Person@Example.com ' },
         ['role', 'user.name'],
       );
+
       expect(membership).toMatchObject({
         role: 'member',
         user: { name: 'new.person' },
@@ -388,6 +413,7 @@ describe('people', () => {
     'are added once',
     isolate.transaction(async () => {
       const { ola, projectId, users } = await setUp();
+
       await expect(
         ola.mutate('project.invite', { projectId, email: users.kari.email }),
       ).rejects.toMatchObject({
@@ -431,6 +457,7 @@ describe('people', () => {
         projectId,
         email: users.nils.email,
       });
+
       expect(sentEmails()).toHaveLength(1);
     }),
   );
@@ -439,6 +466,7 @@ describe('people', () => {
     'are not added by others, or with a bad address',
     isolate.transaction(async () => {
       const { ola, nils, projectId } = await setUp();
+
       await expect(
         nils.mutate('project.invite', {
           projectId,
@@ -477,7 +505,9 @@ describe('people', () => {
       await kari.mutate('member.remove', { id: mine.id });
 
       expect(await kari.byId('Project', [projectId], ['title'])).toEqual([]);
+
       const [task] = await ola.byId('Task', [taskId], ['assignee.id']);
+
       expect(task.assignee).toBeNull();
     }),
   );
@@ -504,9 +534,11 @@ describe('people', () => {
       await expect(
         nils.mutate('member.remove', { id: idOf(users.kari.id) }),
       ).rejects.toMatchObject({ code: 'NOT_FOUND' });
+
       const owner = project.members.items.find(
         ({ node }: any) => node.role === 'owner',
       ).node.id;
+
       await expect(
         ola.mutate('member.remove', { id: owner }),
       ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
@@ -532,6 +564,7 @@ describe('tasks', () => {
         { id, assigneeId: users.kari.id, status: 'doing' },
         ['status', 'assignee.name'],
       );
+
       expect(task).toMatchObject({
         status: 'doing',
         assignee: { name: 'Kari' },
@@ -546,6 +579,7 @@ describe('tasks', () => {
       // Taking it yourself sends nothing
       vi.mocked(sendEmailJob.delay).mockClear();
       await kari.mutate('task.update', { id, assigneeId: users.kari.id });
+
       expect(sentEmails()).toEqual([]);
 
       await expect(
@@ -574,11 +608,13 @@ describe('tasks', () => {
       );
       await kari.mutate('comment.add', { taskId: id, body: 'I can' });
       const [counted] = await ola.byId('Project', [projectId], ['taskCount']);
+
       expect(counted.taskCount).toBe(1);
 
       await kari.mutate('task.delete', { id });
 
       const [after] = await ola.byId('Project', [projectId], ['taskCount']);
+
       expect(after.taskCount).toBe(0);
       await expect(ola.mutate('task.delete', { id })).rejects.toMatchObject({
         code: 'NOT_FOUND',
@@ -603,6 +639,7 @@ describe('comments', () => {
         { taskId, body: `  ${body}  ` },
         ['id', 'body', 'author.name'],
       );
+
       expect(comment).toMatchObject({ body, author: { name: 'Kari' } });
 
       const [task] = await ola.byId(
@@ -610,6 +647,7 @@ describe('comments', () => {
         [taskId],
         ['commentCount', 'comments.body'],
       );
+
       expect(task.commentCount).toBe(1);
       expect(task.comments.items[0].node.body).toBe(body);
 
@@ -619,6 +657,7 @@ describe('comments', () => {
       await expect(
         kari.mutate('comment.add', { taskId, body: '   ' }),
       ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+
       await kari.mutate('comment.delete', { id: comment.id });
     }),
   );
@@ -643,6 +682,7 @@ test(
         ],
       }),
     });
+
     expect(response.status).toBe(403);
   }),
 );
@@ -655,6 +695,7 @@ test(
       headers: ola.headers,
       body: '{"version":1,',
     });
+
     expect(response.status).toBe(400);
   }),
 );
@@ -665,6 +706,7 @@ test('database conflicts do not show the text of PostgreSQL', () => {
       'insert or update on table "comments" violates foreign key constraint "comments_task_id_fkey"',
     ),
   );
+
   expect(error).toMatchObject({
     code: 'BAD_REQUEST',
     message: 'Somebody changed this at the same time. Load the page again.',
@@ -756,6 +798,7 @@ describe('at the same time', () => {
       const task = await postgres.get<{ assignee_id: string | null }>(
         sql`SELECT assignee_id FROM tasks WHERE id = ${taskId}`,
       );
+
       expect(task.assignee_id).toBeNull();
     }),
   );
@@ -806,6 +849,7 @@ test(
           await limit.clearAll();
         }
       });
+
     expect(response.status).toBe(202);
     expect(send).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -841,6 +885,7 @@ test(
           await limit.clearAll();
         }
       });
+
     expect(response.status).toBe(503);
     expect(response.jsonData).toMatchObject({
       detail: 'Could not send the code just now. Try again in a minute.',
@@ -857,6 +902,7 @@ test(
       SELECT count(*)::int AS count FROM projects
       WHERE title = 'Spring dugnad in Solbakken'
     `);
+
     expect(count).toBe(1);
   }),
 );

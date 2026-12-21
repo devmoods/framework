@@ -39,6 +39,7 @@ test('defines paired light and dark themes with matching density tokens', () => 
 test('light and dark themes meet WCAG AA contrast for key text pairs', () => {
   for (const theme of [postgresAdminTheme, postgresAdminDarkTheme]) {
     const { colors } = theme.tokens;
+
     expect(
       contrastRatio(colors.primaryText, colors.surface),
     ).toBeGreaterThanOrEqual(4.5);

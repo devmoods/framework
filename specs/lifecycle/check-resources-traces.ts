@@ -103,6 +103,7 @@ function skipReason(events: ResourcesEvent[]): string | null {
     return 'no steps of the model';
   }
   const running = new Set<number>();
+
   for (const event of events) {
     if (event.step === 'outOfModel') {
       return `out of the model: ${String(event.reason)}`;

@@ -183,6 +183,7 @@ async function simulate(
         entry.done = true;
       });
   };
+
   const startSync = (device: Device) =>
     track(`sync ${device}`, clients[device].sync(space));
 
@@ -294,12 +295,15 @@ async function simulate(
       }),
   });
   await witness.sync(space);
+
   expect(witness.status(space).status).toBe('synced');
+
   const projects = sorted(witness.rows(space, 'projects'));
   const tasks = sorted(witness.rows(space, 'tasks'));
 
   for (const device of devices) {
     const client = clients[device];
+
     expect(client.status(space), device).toMatchObject({
       status: 'synced',
       pending: 0,
@@ -313,6 +317,7 @@ async function simulate(
     ...projects.map((row) => `projects:${row.id}`),
     ...tasks.map((row) => `tasks:${row.id}`),
   ]);
+
   for (const key of deleted) {
     if (!droppedDeletes.has(key)) {
       expect(present.has(key), `${key} was deleted`).toBe(false);
@@ -334,6 +339,7 @@ async function simulate(
     ) {
       continue;
     }
+
     expect(present.has(key), `${key} was inserted`).toBe(true);
   }
 }

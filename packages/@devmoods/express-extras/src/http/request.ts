@@ -51,6 +51,7 @@ function parseAcceptHeader(header: string): AcceptSpec[] {
 
     let q = 1;
     let params = 0;
+
     for (let j = 1; j < segments.length; j++) {
       const param = segments[j].trim();
       if (!param) {
@@ -120,6 +121,7 @@ export function negotiateAccept(
     const [candType, candSubtype] = normalized;
 
     let matchedSpec: AcceptSpec | undefined;
+
     for (const spec of specs) {
       const typeMatches = spec.type === '*' || spec.type === candType;
       const subtypeMatches =

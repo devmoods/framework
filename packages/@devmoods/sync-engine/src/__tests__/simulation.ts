@@ -88,6 +88,7 @@ export function createNetwork(scheduler: fc.Scheduler) {
             },
             body: init?.body as string | undefined,
           });
+
         const handle = async (): Promise<Outcome> => {
           switch (fault) {
             case 'refused':
@@ -202,6 +203,7 @@ export function createTabs(scheduler: fc.Scheduler, { async = false } = {}) {
         }
       }
     };
+
     /** Runs `action` now, or later in the order asked for. */
     const run = <T>(label: string, action: () => T): T | Promise<T> => {
       if (!async) {
@@ -216,6 +218,7 @@ export function createTabs(scheduler: fc.Scheduler, { async = false } = {}) {
       );
       return result;
     };
+
     const write = (spaceId: string, action: () => void) =>
       run(`write ${spaceId.slice(0, 8)}`, () => {
         action();

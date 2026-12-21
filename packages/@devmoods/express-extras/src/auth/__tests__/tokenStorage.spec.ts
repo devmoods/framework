@@ -12,9 +12,11 @@ test('MemoryTokenStorage expires tokens in seconds', async () => {
     await storage.set('token', 'user', 1);
 
     vi.advanceTimersByTime(999);
+
     await expect(storage.get('token')).resolves.toEqual('user');
 
     vi.advanceTimersByTime(1);
+
     await expect(storage.get('token')).resolves.toBeNull();
   } finally {
     vi.useRealTimers();
@@ -29,12 +31,15 @@ test('MemoryTokenStorage.compareAndSwap keeps expiry and ignores expired tokens'
     await storage.set('token', 'a', 1);
 
     vi.advanceTimersByTime(500);
+
     await expect(storage.compareAndSwap('token', 'a', 'b')).resolves.toBe(true);
 
     vi.advanceTimersByTime(499);
+
     await expect(storage.get('token')).resolves.toEqual('b');
 
     vi.advanceTimersByTime(1);
+
     await expect(storage.compareAndSwap('token', 'b', 'c')).resolves.toBe(
       false,
     );
@@ -82,6 +87,7 @@ describe.each([
     await expect(storage.get('missing')).resolves.toBeNull();
 
     await storage.set('token', 'a', 60);
+
     await expect(storage.compareAndSwap('token', 'x', 'b')).resolves.toBe(
       false,
     );
@@ -93,6 +99,7 @@ describe.each([
 
   test('deletes when the new value is null', async () => {
     await storage.set('token', 'a', 60);
+
     await expect(storage.compareAndSwap('token', 'a', null)).resolves.toBe(
       true,
     );
@@ -106,6 +113,7 @@ describe.each([
         storage.compareAndSwap('token', 'a', null),
       ),
     );
+
     expect(results.filter(Boolean)).toHaveLength(1);
   });
 });
@@ -118,9 +126,11 @@ test('RedisTokenStorage.compareAndSwap keeps expiry', async () => {
     const keyPrefix = `test-${randomUUID()}:`;
     const storage = new RedisTokenStorage(redis, keyPrefix);
     await storage.set('token', 'a', 60);
+
     await expect(storage.compareAndSwap('token', 'a', 'b')).resolves.toBe(true);
 
     const ttl = await redis.ttl(`${keyPrefix}token`);
+
     expect(ttl).toBeGreaterThan(0);
     expect(ttl).toBeLessThanOrEqual(60);
   } finally {
@@ -136,12 +146,15 @@ test('MemoryTokenStorage.touch resets expiry and ignores expired tokens', async 
     await storage.set('token', 'a', 1);
 
     vi.advanceTimersByTime(500);
+
     await expect(storage.touch('token', 1)).resolves.toBe(true);
 
     vi.advanceTimersByTime(999);
+
     await expect(storage.get('token')).resolves.toEqual('a');
 
     vi.advanceTimersByTime(1);
+
     await expect(storage.touch('token', 1)).resolves.toBe(false);
     await expect(storage.get('token')).resolves.toBeNull();
     await expect(storage.touch('missing', 1)).resolves.toBe(false);
@@ -158,9 +171,11 @@ test('RedisTokenStorage.touch resets expiry of existing tokens only', async () =
     const keyPrefix = `test-${randomUUID()}:`;
     const storage = new RedisTokenStorage(redis, keyPrefix);
     await storage.set('token', 'a', 60);
+
     await expect(storage.touch('token', 600)).resolves.toBe(true);
 
     const ttl = await redis.ttl(`${keyPrefix}token`);
+
     expect(ttl).toBeGreaterThan(60);
     await expect(storage.get('token')).resolves.toEqual('a');
 

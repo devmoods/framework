@@ -57,6 +57,7 @@ export async function createTestClient(
         server.off('error', onError);
         resolve();
       };
+
       const onError = (error: Error) => {
         server.off('listening', onListening);
         reject(error);
@@ -125,6 +126,7 @@ function createClient(
     },
     response: async (response) => {
       const cookies = response.headers.getSetCookie();
+
       for (const cookie of cookies) {
         await cookieJar.setCookie(cookie, response.url, {
           ignoreError: false,

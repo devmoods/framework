@@ -63,6 +63,7 @@ test('hooks read a space and keep it in sync while mounted', async () => {
   const root = createRoot(container);
 
   await act(async () => root.render(<Projects client={fake.client} />));
+
   expect(container.textContent).toBe('Home (synced)');
   expect(fake.connect).toHaveBeenCalledWith('home');
 
@@ -75,19 +76,23 @@ test('hooks read a space and keep it in sync while mounted', async () => {
       status: { status: 'pending', pending: 1, pulled: true, loaded: true },
     }),
   );
+
   expect(container.textContent).toBe('Home, Cabin (pending)');
 
   await act(async () => root.unmount());
+
   expect(fake.disconnect).toHaveBeenCalledTimes(2);
 });
 
 test('on the server, a space is empty and loading', () => {
   const fake = createFakeClient();
   const html = renderToString(<Projects client={fake.client} />);
+
   expect(html.replaceAll('<!-- -->', '')).toBe('<p> (pending, loading)</p>');
   expect(fake.connect).not.toHaveBeenCalled();
 
   const noSpaceHtml = renderToString(<NoSpace client={fake.client} />);
+
   expect(noSpaceHtml.replaceAll('<!-- -->', '')).toBe('<p>0 synced false</p>');
 });
 
@@ -106,7 +111,9 @@ test('without a space, hooks return nothing and stay disconnected', async () => 
   const container = document.createElement('div');
   const root = createRoot(container);
   await act(async () => root.render(<NoSpace client={fake.client} />));
+
   expect(container.textContent).toBe('0 synced false');
   expect(fake.connect).not.toHaveBeenCalled();
+
   await act(async () => root.unmount());
 });

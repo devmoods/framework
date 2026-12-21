@@ -47,7 +47,9 @@ async function request(limiter: ReturnType<typeof rateLimit>, ip = 'test') {
     } as unknown as Response,
     next,
   );
+
   expect(next).toHaveBeenCalledTimes(1);
+
   const error = next.mock.calls[0]![0];
   if (error && error.status !== 429) {
     throw error;
@@ -76,16 +78,19 @@ test('rateLimit()', async () => {
   const client = await createTestClient(app);
 
   let response = await client.post('/');
+
   await expect(response).toMatchResponse(200, expect.objectContaining({}));
   expect(response.headers.get('x-ratelimit-limit')).toEqual('2');
   expect(response.headers.get('x-ratelimit-remaining')).toEqual('1');
 
   response = await client.post('/');
+
   await expect(response).toMatchResponse(200, expect.objectContaining({}));
   expect(response.headers.get('x-ratelimit-limit')).toEqual('2');
   expect(response.headers.get('x-ratelimit-remaining')).toEqual('0');
 
   response = await client.post('/');
+
   await expect(response).toMatchResponse(429, expect.objectContaining({}));
   expect(response.headers.get('x-ratelimit-limit')).toEqual('2');
   expect(response.headers.get('x-ratelimit-remaining')).toEqual('0');
@@ -94,6 +99,7 @@ test('rateLimit()', async () => {
   await middleware.clearAll();
 
   response = await client.post('/');
+
   await expect(response).toMatchResponse(200, expect.objectContaining({}));
   expect(response.headers.get('x-ratelimit-limit')).toEqual('2');
   expect(response.headers.get('x-ratelimit-remaining')).toEqual('1');
@@ -114,6 +120,7 @@ test.each([false, true])(
       Array.from({ length: 80 }, (_, i) => request(i % 2 ? first : second)),
     );
     const accepted = results.filter(({ status }) => status === 200);
+
     expect(accepted).toHaveLength(warm ? 3 : 4);
     expect(results.filter(({ status }) => status === 429)).toHaveLength(
       warm ? 77 : 76,
@@ -134,11 +141,16 @@ test('expires windows without extending them on accepted or rejected requests', 
   await request(limiter);
   const key = redisKey(namespace);
   await redis.pExpire(key, 1000);
+
   expect((await request(limiter)).status).toBe(200);
+
   const ttl = await redis.pTTL(key);
+
   expect(ttl).toBeGreaterThan(0);
   expect(ttl).toBeLessThanOrEqual(1000);
+
   const rejected = await request(limiter);
+
   expect(rejected.status).toBe(429);
   expect(rejected.headers['Retry-After']).toBe('1');
   expect(await redis.pTTL(key)).toBeLessThanOrEqual(ttl);
@@ -146,6 +158,7 @@ test('expires windows without extending them on accepted or rejected requests', 
 
   await redis.pExpire(key, 1);
   await vi.waitFor(async () => expect(await redis.exists(key)).toBe(0));
+
   expect((await request(limiter)).status).toBe(200);
   expect(await redis.get(key)).toBe('1');
   expect(await redis.pTTL(key)).toBeGreaterThan(1000);
@@ -157,6 +170,7 @@ test.each(['1', '2'])(
     const namespace = `repair:${randomUUID()}`;
     const limiter = createLimiter({ namespace, max: 2 });
     await redis.set(redisKey(namespace), count);
+
     expect(await redis.pTTL(redisKey(namespace))).toBe(-1);
     expect((await request(limiter)).status).toBe(count === '1' ? 200 : 429);
     expect(await redis.get(redisKey(namespace))).toBe('2');
@@ -174,6 +188,7 @@ test('isolates counters, windows, clear and clearAll by namespace', async () => 
     windowSizeInSeconds: 60,
   });
   await request(first);
+
   expect((await request(second)).status).toBe(200);
   expect((await request(second)).status).toBe(200);
   expect((await request(second)).status).toBe(429);
@@ -181,9 +196,12 @@ test('isolates counters, windows, clear and clearAll by namespace', async () => 
   expect(await redis.pTTL(redisKey(secondName))).toBeLessThanOrEqual(60_000);
 
   await second.clear('test');
+
   expect((await request(first)).status).toBe(429);
   expect((await request(second)).status).toBe(200);
+
   await request(second, 'another-client');
+
   expect(await second.clearAll()).toBe(2);
   expect(await second.clearAll()).toBe(0);
   expect((await request(first)).status).toBe(429);
@@ -201,6 +219,7 @@ test('namespace delimiters and glob characters cannot clear another policy or ap
     await request(first, 'nested:client');
     await request(second, 'client');
     await redis.set(foreignKey, '1', { expiration: { type: 'EX', value: 60 } });
+
     expect(await first.clearAll()).toBe(1);
     expect(await redis.get(redisKey(`${namespace}:nested`, 'client'))).toBe(
       '1',

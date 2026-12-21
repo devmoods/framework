@@ -3,6 +3,7 @@ import { useId } from 'react';
 /** Mulberry32: the same seed gives the same picture on server and client. */
 function createRandom(seed: string) {
   let state = 0;
+
   for (const char of seed) {
     state = Math.imul(state ^ char.codePointAt(0)!, 2654435761);
   }
@@ -59,6 +60,7 @@ function createRidge(
 ) {
   const points: string[] = [];
   let isPeak = random() > 0.5;
+
   for (let x = -30; x < width + 80; x += 28 + random() * 46) {
     const y = top + (isPeak ? -1 : 0.8) * roughness * (0.25 + random() * 0.75);
     points.push(`${x.toFixed(1)},${y.toFixed(1)}`);

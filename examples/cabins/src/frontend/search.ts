@@ -18,6 +18,7 @@ export type CabinSearch = Partial<
  */
 export function parseSearch(params: URLSearchParams): CabinSearch {
   const search: CabinSearch = {};
+
   for (const field of SEARCH_FIELDS) {
     const value = params.get(field);
     if (value) {

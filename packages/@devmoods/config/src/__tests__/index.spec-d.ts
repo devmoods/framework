@@ -12,6 +12,7 @@ test('parsers with a default', () => {
   expectTypeOf(t.enum(['a', 'b'], 'a')).toEqualTypeOf<Def<'a' | 'b'>>();
 
   const values = ['a', 'b'] as const;
+
   expectTypeOf(t.enum(values, 'b')).toEqualTypeOf<Def<'a' | 'b'>>();
 
   // @ts-expect-error the default must be one of the values
@@ -28,6 +29,7 @@ test('t.required', () => {
   // Only required sometimes, so it keeps undefined
   const when = (env: Readonly<Record<string, string | undefined>>) =>
     env.NODE_ENV === 'production';
+
   expectTypeOf(t.required(t.number(), { when })).toEqualTypeOf<
     Def<number | undefined>
   >();
@@ -45,6 +47,7 @@ test('ConfigFromDefs', () => {
     SECRET: t.required(t.string()),
     LIMIT: t.required(t.number()),
   });
+
   expectTypeOf<ConfigFromDefs<typeof defs>>().toEqualTypeOf<{
     PORT: number;
     TIMEOUT: number | undefined;

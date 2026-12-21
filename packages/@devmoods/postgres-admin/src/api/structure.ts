@@ -271,6 +271,7 @@ export async function readTables(connectionString = readEnv('POSTGRES_URL')) {
   };
 
   const tables: TableDefinition[] = [];
+
   for (const table of structure.tables) {
     const belongsTo = toBelongsTo(table);
     const columnsArray = table.columns.mapToArray((column) => column);
@@ -293,6 +294,7 @@ export async function readTables(connectionString = readEnv('POSTGRES_URL')) {
   }
 
   const cachePrefix = `${connectionString}\0`;
+
   for (const key of tableCache.keys()) {
     if (key.startsWith(cachePrefix)) {
       tableCache.delete(key);

@@ -54,13 +54,16 @@ test('app integration', async () => {
   expect(csrfToken).toEqual(expect.any(String));
 
   const tablesResponse = await client.get('/admin/api/tables');
+
   await expect(tablesResponse).toMatchResponse(
     200,
     expect.objectContaining({ databaseName: expect.any(String) }),
   );
+
   const settingsDefinition = tablesResponse.jsonData!.tables.find(
     (table: { tableId: string }) => table.tableId === 'public.settings',
   );
+
   expect(settingsDefinition.schema.required).not.toContain('updated_at');
   expect(settingsDefinition.schema.properties.precise_number.type).toEqual(
     'string',
@@ -71,19 +74,25 @@ test('app integration', async () => {
   expect(settingsDefinition.schema.properties.precise_number.default).toEqual(
     '12345678901234567890',
   );
+
   const translationsDefinition = tablesResponse.jsonData!.tables.find(
     (table: { tableId: string }) => table.tableId === 'public.translations',
   );
+
   expect(translationsDefinition.primaryKey).toBeNull();
+
   const identityDefinition = tablesResponse.jsonData!.tables.find(
     (table: { tableId: string }) => table.tableId === 'public.identity_items',
   );
+
   expect(identityDefinition.schema.properties).not.toHaveProperty('id');
   expect(identityDefinition.schema.properties).not.toHaveProperty('doubled');
   expect(identityDefinition.schema.required).not.toContain('created_at');
+
   const postsDefinition = tablesResponse.jsonData!.tables.find(
     (table: { tableId: string }) => table.tableId === 'public.posts',
   );
+
   expect(postsDefinition.belongsTo).toHaveLength(2);
   expect(postsDefinition.columnMetadata.editor_id).toMatchObject({
     nullable: true,
@@ -100,6 +109,7 @@ test('app integration', async () => {
   ).resolves.toMatchResponse(200);
 
   const headers = { 'X-CSRF-Token': csrfToken! };
+
   await expect(
     client.post('/admin/api/tables/public.settings', {
       headers,
@@ -169,6 +179,7 @@ test('app integration', async () => {
   await postgres.query(
     "INSERT INTO users (name) VALUES ('Hanse'), ('Editor'); INSERT INTO posts (user_id, editor_id, title) VALUES (1, 2, 'Hello')",
   );
+
   await expect(
     client.get('/admin/api/tables/public.posts?order=editor__name'),
   ).resolves.toMatchResponse(
@@ -225,22 +236,28 @@ test('the page replaces an invalid CSRF cookie and keeps a valid one', async () 
   const client = await createTestClient(app);
   const getPage = async () => {
     const response = await client.get('/admin');
+
     expect(response.status).toEqual(200);
+
     const html = await response.text();
     const token = html.match(/name="csrf-token" content="(\w+)"/)![1];
     return { token, url: response.url };
   };
+
   const post = (token: string) =>
     client.post('/w', { headers: { 'X-CSRF-Token': token } });
 
   const { token, url } = await getPage();
+
   expect((await getPage()).token).toEqual(token);
   await expect(post(token)).resolves.toMatchResponse(201);
 
   await client.cookieJar.setCookie('csrf-cookie=old|cookie; Path=/', url);
+
   await expect(post('old')).resolves.toMatchResponse(403);
 
   const page = await getPage();
+
   expect(page.token).not.toEqual(token);
   await expect(post(page.token)).resolves.toMatchResponse(201);
 });
@@ -261,6 +278,7 @@ test('every other GET gets the page, other methods do not', async () => {
 
   const client = await createTestClient(app);
   const response = await client.get('/admin/tables/users');
+
   expect(response.status).toEqual(200);
   expect(await response.text()).toContain('name="csrf-token"');
   // Not taken by the page, so the next handler gets it
@@ -287,6 +305,7 @@ test("the page needs no CSRF_SECRET with strategy: 'fetch-metadata'", async () =
 
     const client = await createTestClient(app);
     const response = await client.get('/admin');
+
     expect(response.status).toEqual(200);
     expect(await response.text()).toContain('name="csrf-token" content=""');
     // The admin client sends the empty token, which is not read.
@@ -320,10 +339,12 @@ test('the page sets <base href> to the mount path, also on nested URLs', async (
   const html = await client
     .get('/admin/public.users/edit/1')
     .then((r) => r.text());
+
   expect(html).toContain('<base href="/admin/" />');
 
   const rootClient = await createTestClient(createAdminApp('/'));
   const rootHtml = await rootClient.get('/').then((r) => r.text());
+
   expect(rootHtml).toContain('<base href="/" />');
 });
 
@@ -337,9 +358,12 @@ test('search matches % and _ as text, not as wildcards', async () => {
       const response = await client.get(
         `/admin/api/tables/public.search_items?search=${encodeURIComponent(text)}`,
       );
+
       expect(response.status).toEqual(200);
+
       return (response.jsonData as { name: string }[]).map((r) => r.name);
     };
+
     expect(await search('a_b')).toEqual(['a_b']);
     expect(await search('100%')).toEqual(['100%']);
     expect(await search('axb')).toEqual(['axb']);
@@ -379,8 +403,11 @@ test('big tables get the planner estimate, small tables are counted', async () =
 
     const client = await createTestClient(createAdminApp());
     const response = await client.get('/admin/api/tables');
+
     expect(response.status).toEqual(200);
+
     const { rowCounts, estimatedRowCounts } = response.jsonData!;
+
     expect(rowCounts['counts.big']).toEqual(EXACT_COUNT_LIMIT);
     expect(rowCounts['counts.small']).toEqual(3);
     expect(rowCounts['counts.never_analyzed']).toEqual(0);
@@ -413,20 +440,25 @@ test('updated_at is set to now, unless the user changed it', async () => {
         '/admin/api/tables/public.settings/timestamps',
         { headers, body: JSON.stringify(body) },
       );
+
       expect(response.status).toEqual(200);
+
       return response.jsonData!.updated_at as string;
     };
 
     // Unchanged: the form sends back the value it got.
     const unchanged = await put({ value: 2, updated_at: long_ago });
+
     expect(new Date(unchanged).getTime()).toBeGreaterThan(
       new Date(long_ago).getTime(),
     );
 
     const changed = '2021-06-01T12:00:00.000Z';
+
     expect(await put({ value: 3, updated_at: changed })).toEqual(changed);
 
     const missing = await put({ value: 4 });
+
     expect(new Date(missing).getTime()).toBeGreaterThan(
       new Date(changed).getTime(),
     );

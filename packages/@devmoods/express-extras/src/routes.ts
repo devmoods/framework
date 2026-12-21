@@ -156,6 +156,7 @@ const createOperationIdGenerator = () => {
     let operationId = [convertPathToOperationId(method, path), versioned].find(
       (candidate) => !usedOperationIds.has(candidate),
     );
+
     for (let suffix = 2; !operationId; suffix++) {
       const candidate = `${versioned}${suffix}`;
       if (!usedOperationIds.has(candidate)) {
@@ -251,6 +252,7 @@ export function toOpenAPISpec(
     }
 
     const tags = extractTagsFromPath(path);
+
     for (const tag of tags) {
       allTags.add(tag);
     }

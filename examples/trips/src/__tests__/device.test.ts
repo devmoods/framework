@@ -110,17 +110,20 @@ test(
 
     const tripId = await createTrip(newTrip);
     await syncEverything();
+
     expect(trips.get()).toEqual([expect.objectContaining({ id: tripId })]);
     expect(await countUnsent()).toBe(0);
 
     setOnline(false);
     await deleteTrip(tripId);
     await syncEverything();
+
     // Logging out now warns
     expect(await countUnsent()).toBe(1);
 
     setOnline(true);
     await syncEverything();
+
     expect(trips.get()).toEqual([]);
     await expect(await device.get('/api/v1/trips')).toMatchResponse(200, []);
   }),
@@ -140,8 +143,11 @@ test(
 
     setOnline(true);
     await syncEverything();
+
     expect(lostTrips).toContain(tripId);
+
     await forgetIfGone(tripId);
+
     expect(trips.get()).toEqual([]);
   }),
 );
@@ -169,9 +175,12 @@ test(
     await sync.update(tripId, 'trips', tripId, { name: 'Not for me' });
 
     await syncEverything();
+
     expect(lostTrips).toContain(tripId);
     expect(await forgetIfGone(tripId)).toMatchObject({ id: tripId });
+
     await syncEverything();
+
     expect(trips.get()).toEqual([]);
   }),
 );
@@ -204,12 +213,14 @@ test(
       path.includes('/sync/') ? new Response(null, { status: 404 }) : undefined;
     const tripId = await createTrip(newTrip);
     await syncEverything();
+
     expect(lostTrips).toContain(tripId);
     expect(await forgetIfGone(tripId)).toBeUndefined();
     expect(await countUnsent()).toBe(1);
 
     respond = undefined;
     await syncEverything();
+
     expect(await countUnsent()).toBe(0);
     await expect(await device.get('/api/v1/trips')).toMatchResponse(200, [
       expect.objectContaining({ id: tripId }),
@@ -236,14 +247,17 @@ test(
     const { items: _, ...trip } = newTrip;
     await before.insert(tripId, 'trips', { id: tripId, ...trip });
     const old = localStorageStore('sekk');
+
     expect(old.keys()).toEqual([tripId]);
 
     await sync.load(tripId);
+
     expect(sync.get(tripId, 'trips', tripId)).toMatchObject(trip);
     expect(sync.status(tripId).pending).toBe(1);
 
     setOnline(true);
     await sync.sync(tripId);
+
     await expect(await device.get('/api/v1/trips')).toMatchResponse(200, [
       expect.objectContaining({ id: tripId }),
     ]);
@@ -265,7 +279,9 @@ test(
         ? new Response(null, { status: 500 })
         : undefined;
     const error = await logOut().catch((reason: unknown) => reason);
+
     expect(getErrorMessage(error)).toBe('Something went wrong');
+
     // The same when it can not even get a CSRF token
     vi.resetModules();
     const fresh = await import('../frontend/api.js');
@@ -273,6 +289,7 @@ test(
     const csrfError = await fresh
       .csrfFetch('/api/v1/auth/logout', { method: 'POST' })
       .catch((reason: unknown) => reason);
+
     expect(fresh.getErrorMessage(csrfError)).toBe('Something went wrong');
     expect(session.get()).toEqual(user);
     expect(trips.get()).toHaveLength(1);
@@ -282,6 +299,7 @@ test(
         ? new Response(null, { status: 204 })
         : undefined;
     await logOut();
+
     expect(session.get()).toBeNull();
     expect(localStorage.length).toBe(0);
     expect(await indexedDBStore('sekk').keys()).toEqual([]);

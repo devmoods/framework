@@ -46,6 +46,7 @@ test('close waits for in-flight requests to finish', async () => {
     closed = true;
   });
   await new Promise((resolve) => setImmediate(resolve));
+
   expect(closed).toBe(false);
 
   response?.end('Hello');
@@ -87,6 +88,7 @@ test('preserves explicit Cookie headers and merges with cookieJar', async () => 
 
   // Multiple Set-Cookie headers apply in order, and explicit Cookie merges with jar
   await client.get('/set');
+
   await expect(client.get('/')).resolves.toMatchResponse(200, {
     cookie: 'jar=2',
   });

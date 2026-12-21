@@ -36,6 +36,7 @@ describe('getBalances', () => {
 
   test('adds up to zero when it can not be split', () => {
     const balances = getBalances([expense(100, 'ola', ['per', 'ola', 'kari'])]);
+
     expect([...balances.values()].reduce((a, b) => a + b)).toBe(0);
     // The same on all devices, whatever the order is
     expect(balances).toEqual(
@@ -72,9 +73,11 @@ describe('settle', () => {
 
     for (const { from, to, amount } of payments) {
       expect(amount).toBeGreaterThan(0);
+
       balances.set(from, balances.get(from)! + amount);
       balances.set(to, balances.get(to)! - amount);
     }
+
     expect(new Set(balances.values())).toEqual(new Set([0]));
     expect(payments.length).toBeLessThan(5);
   });
@@ -82,14 +85,18 @@ describe('settle', () => {
 
 test('days', () => {
   expect(isDay('2028-02-29')).toBe(true);
+
   for (const day of ['2026-02-29', '2026-99-99', '2026-1-1', '']) {
     expect(isDay(day)).toBe(false);
   }
+
   expect(toDay(new Date(2026, 0, 5))).toBe('2026-01-05');
   expect(fromDay('2026-01-05')).toEqual(new Date(2026, 0, 5));
+
   for (const day of ['2026-03-29', '2028-02-29', '0050-12-31']) {
     expect(toDay(fromDay(day))).toBe(day);
   }
+
   expect(addDays('2026-03-28', 2)).toBe('2026-03-30');
   expect(listDays('2026-02-27', '2026-03-01')).toEqual([
     '2026-02-27',
@@ -134,6 +141,7 @@ test('mergeTrips keeps what the server has not heard of', () => {
 test('the templates have no duplicates', () => {
   for (const { items } of templates) {
     const names = items.map(({ name }) => name);
+
     expect(new Set(names).size).toBe(names.length);
   }
 });

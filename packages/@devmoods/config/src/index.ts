@@ -209,6 +209,7 @@ export function loadConfig<T extends Config>(
   const out: Record<string, unknown> = {};
   const errors: string[] = [];
   const causes: unknown[] = [];
+
   for (const key of Object.keys(defs) as (keyof T & string)[]) {
     const d = defs[key];
     const envName = d.env ?? key;

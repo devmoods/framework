@@ -75,6 +75,7 @@ test('middleware before()', async () => {
 
   // helmet()
   let response = await client.get('/');
+
   expect(response.status).toEqual(200);
   expect(response.headers.get('content-security-policy')).toEqual(
     "default-src 'self';base-uri 'self';font-src 'self' https: data:;form-action 'self';frame-ancestors 'self';img-src 'self' data: blob:;object-src 'none';script-src 'self' 'unsafe-inline' example.com;script-src-attr 'none';style-src 'self' https: 'unsafe-inline';upgrade-insecure-requests;connect-src 'self' ws: *.sentry.io *.ingest.sentry.io",
@@ -82,15 +83,18 @@ test('middleware before()', async () => {
 
   // No analyticsScript, so no /analytics.js
   response = await client.get(`/analytics.js`);
+
   await expect(response).toMatchResponse(404);
 
   response = await client.get('/text-plain');
+
   expect(response.headers.get('content-type')).toEqual(
     'text/plain; charset=utf-8',
   );
   await expect(response).toMatchResponse(200, 'Hello World');
 
   response = await client.get('/not-found');
+
   expect(response.headers.get('content-type')).toEqual(
     'text/html; charset=utf-8',
   );
@@ -107,12 +111,14 @@ test('before({ analyticsScript }) serves an empty script, and does not log it', 
 
   const client = await createTestClient(app);
   let response = await client.get('/analytics.js?v=1');
+
   expect(response.headers.get('content-type')).toEqual('text/javascript');
   await expect(response).toMatchResponse(200, '// no-op analytics proxy');
   expect(info).not.toHaveBeenCalled();
 
   // Only that path
   response = await client.get('/analytics.js/x');
+
   await expect(response).toMatchResponse(404);
   expect(info).toHaveBeenCalledWith(
     'http response',
@@ -142,12 +148,14 @@ test('before() serves the ANALYTICS_SCRIPT path, read for each request', async (
 
   const client = await createTestClient(app);
   const offClient = await createTestClient(offApp);
+
   await expect(client.get('/analytics.js')).resolves.toMatchResponse(404);
 
   const reset = overrideConfig({ ANALYTICS_SCRIPT: '/analytics.js' });
   try {
     info.mockClear();
     const response = await client.get('/analytics.js');
+
     await expect(response).toMatchResponse(200, '// no-op analytics proxy');
     expect(info).not.toHaveBeenCalled();
 
@@ -271,6 +279,7 @@ test('before() without body parsers leaves req.body alone', async () => {
   );
 
   const client = await createTestClient(app);
+
   await expect(
     client.post('/', { body: JSON.stringify({ foo: 'bar' }) }),
   ).resolves.toMatchResponse(204);
@@ -410,6 +419,7 @@ test('middleware withTransaction sends the response when only onCommit() hooks f
   await expect(response).toMatchResponse(201, { id: '1' });
   expect(error).toHaveBeenCalledTimes(1);
   expect(error).toHaveBeenCalledWith(hookError);
+
   error.mockRestore();
 });
 
@@ -529,7 +539,9 @@ test('middleware withTransaction rolls back when the handler is done after the c
   controller.abort();
 
   await expect(request).rejects.toThrow();
+
   await rolledBack.promise;
+
   expect(events).toEqual(['handler done', 'transaction done']);
   expect(onError).not.toHaveBeenCalled();
 });
@@ -552,6 +564,7 @@ test('composeMiddleware flattens deeply nested middleware arrays', async () => {
   );
 
   const client = await createTestClient(app);
+
   await expect(client.get('/')).resolves.toMatchResponse(200, {
     order: [1, 2, 3, 4],
   });
@@ -571,6 +584,7 @@ test('route() sends plain numeric arrays instead of treating them as status tupl
   app.use(errorHandler());
 
   const client = await createTestClient(app);
+
   await expect(client.get('/ids')).resolves.toMatchResponse(200, [1, 2]);
   await expect(client.get('/codes')).resolves.toMatchResponse(
     200,
@@ -651,10 +665,12 @@ test.each([
     const client = await createTestClient(app);
     const response = await client.get('/');
     const body = await response.clone().json();
+
     expect(response.headers.get('set-cookie') ?? '').toMatch(
       setsCookie ? /^aid=/ : /^$/,
     );
     expect(body.aid).toEqual(setsCookie ? expect.any(String) : null);
+
     await client.close();
   },
 );
@@ -678,11 +694,14 @@ test.each([
     );
 
     const client = await createTestClient(app);
+
     await expect(client.get('/')).resolves.toMatchResponse(204);
+
     await client.close();
 
     const requestLines = (spy: typeof info) =>
       spy.mock.calls.filter(([message]) => message === 'http request');
+
     expect(requestLines(level === 'info' ? info : debug)).toHaveLength(1);
     expect(requestLines(level === 'info' ? debug : info)).toHaveLength(0);
     expect(
@@ -762,11 +781,14 @@ test.each([
     });
 
     const client = await createTestClient(app);
+
     await expect(client.get(url)).resolves.toMatchResponse(204);
+
     await client.close();
 
     const line = (message: string) =>
       info.mock.calls.find(([m]) => m === message)?.[1];
+
     expect(line('http request')).toMatchObject({
       url: loggedUrl,
       path: '/cb',
@@ -776,6 +798,7 @@ test.each([
     expect(line('http response')).toMatchObject({ url: loggedUrl });
     // The app still gets the values
     expect(Object.values(query)).not.toContain('[redacted]');
+
     info.mockRestore();
   },
 );
@@ -796,16 +819,20 @@ test('before() logs the http response when a middleware in before() fails', asyn
   app.use(errorHandler());
 
   const client = await createTestClient(app);
+
   await expect(client.get('/')).resolves.toMatchResponse(500);
+
   await client.close();
 
   const messages = info.mock.calls.map(([message]) => message);
+
   expect(messages).not.toContain('http request');
   expect(info).toHaveBeenCalledWith(
     'http response',
     expect.objectContaining({ status: 500 }),
   );
   expect(info.mock.calls.at(-1)?.[1]).not.toHaveProperty('aborted');
+
   info.mockRestore();
 });
 
@@ -841,9 +868,11 @@ test('before() logs the http response when the client goes away first', async ()
   });
   await handlerStarted.promise;
   controller.abort();
+
   await expect(request).rejects.toThrow();
 
   const { context, requestId } = await responseLogged.promise;
+
   expect(context).toEqual(
     expect.objectContaining({ path: '/hang', aborted: true }),
   );
@@ -875,8 +904,10 @@ test('before() logs the full path when a mounted router ends the response', asyn
   app.use('/api/auth', router);
 
   const client = await createTestClient(app);
+
   await expect(client.get('/api/auth/me?x=1')).resolves.toMatchResponse(204);
   await expect(client.get('/api/auth/login')).resolves.toMatchResponse(302);
+
   await client.close();
 
   expect(
@@ -901,6 +932,7 @@ test('before() logs the full path when a mounted router ends the response', asyn
       }),
     ],
   ]);
+
   info.mockRestore();
 });
 
@@ -915,9 +947,11 @@ test('before() logs the full path in both lines when it is mounted', async () =>
   app.use('/webhooks/stripe', before({ json: false }), router);
 
   const client = await createTestClient(app);
+
   await expect(client.post('/webhooks/stripe?id=1')).resolves.toMatchResponse(
     204,
   );
+
   await client.close();
 
   expect(
@@ -928,5 +962,6 @@ test('before() logs the full path in both lines when it is mounted', async () =>
     ['http request', '/webhooks/stripe'],
     ['http response', '/webhooks/stripe'],
   ]);
+
   info.mockRestore();
 });

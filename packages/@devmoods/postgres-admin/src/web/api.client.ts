@@ -30,6 +30,7 @@ export async function fetchTableRows<Data extends UnknownTableRow>(
   search: string,
 ) {
   const searchParams = new URLSearchParams();
+
   for (const o of order) {
     searchParams.append('order', o);
   }

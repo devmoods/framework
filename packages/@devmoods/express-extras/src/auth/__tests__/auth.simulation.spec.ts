@@ -306,7 +306,9 @@ test('sessions end when they should, and only then', async () => {
           }
           if (command.kind === 'me') {
             const response = await client.get('/auth/me', bearer(token));
+
             expect([200, 401]).toContain(response.status);
+
             const list = response.status === 200 ? accepted : refused;
             list.push({ session, start, end: tick() });
             return;
@@ -333,6 +335,7 @@ test('sessions end when they should, and only then', async () => {
         // Each call starts when the scheduler lets it
         let failure: unknown = null;
         let done = 0;
+
         for (const command of commands) {
           void scheduler
             .schedule(Promise.resolve(), `start ${command.kind}`)
@@ -346,10 +349,12 @@ test('sessions end when they should, and only then', async () => {
         if (failure) {
           throw failure;
         }
+
         expect(done).toBe(commands.length);
 
         for (const call of accepted) {
           const { session } = call;
+
           // Not when `endSessions()` started after the session was there and
           // ended before the call started, or the session was logged out
           expect(
@@ -378,6 +383,7 @@ test('sessions end when they should, and only then', async () => {
                 e.start < call.end,
             ) ||
             loggedOut.some((l) => l.session === session && l.start < call.end);
+
           expect(mightBeEnded).toBe(true);
         }
 
@@ -479,6 +485,7 @@ test('OTP verifications at once are the same as one at a time', async () => {
           }
           return [{ ...state, alive: !call.consume }, users[0].id];
         };
+
         expect(
           isLinearizable(results, { attempts: 0, alive: true }, step, (s) =>
             s.alive ? attempts === s.attempts : attempts === null,
@@ -488,6 +495,7 @@ test('OTP verifications at once are the same as one at a time', async () => {
         // The compare-and-swap loop ends: a swap only fails when another call
         // swapped, and each call swaps at most once.
         const reads = tokenStorage.reads - readsBefore;
+
         expect(reads).toBeLessThanOrEqual(calls.length * calls.length);
       },
     ),
@@ -571,6 +579,7 @@ test('temporary token verifications at once are the same as one at a time', asyn
           return [!call.consume, users[0].id];
         };
         const stored = await tokenStorage.peek(token);
+
         expect(
           isLinearizable(results, true, step, (alive) =>
             alive ? stored === users[0].id : stored === null,

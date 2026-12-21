@@ -21,15 +21,18 @@ export interface CacheEntry {
 export abstract class CacheAdapter {
   /** Returns null on a miss, so a stored null or undefined is still a hit. */
   abstract lookup(key: string): Promise<CacheEntry | null>;
+
   async get(key: string): Promise<any> {
     const entry = await this.lookup(key);
     return entry == null ? null : entry.value;
   }
+
   abstract set(
     key: string,
     value: any,
     expires?: number | null | undefined,
   ): Promise<void>;
+
   abstract clear(key?: string): Promise<void>;
 }
 

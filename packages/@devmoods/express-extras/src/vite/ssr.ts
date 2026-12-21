@@ -486,6 +486,7 @@ async function getAssetLinks(
   collectImports(input);
 
   const allCss = new Set<string>();
+
   for (const key of visited) {
     for (const href of manifest[key]?.css ?? []) {
       allCss.add(href);

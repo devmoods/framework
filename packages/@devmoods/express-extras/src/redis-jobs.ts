@@ -291,6 +291,7 @@ export class RedisJobBackend implements JobBackend {
     }
     const prefix = this.keyPrefix;
     const queues = new Set<string>();
+
     for await (const keys of this.redis.scanIterator({
       MATCH: `${globEscape(prefix)}*:failed`,
       TYPE: 'zset',
@@ -309,6 +310,7 @@ export class RedisJobBackend implements JobBackend {
   }: ListFailedJobsOptions = {}): Promise<FailedJob[]> {
     checkFailedJobsLimit(limit);
     const jobs: FailedJob[] = [];
+
     for (const name of await this.failedQueues(queue)) {
       const failed = await this.redis.zRangeWithScores(
         this.key(name, 'failed'),
@@ -316,6 +318,7 @@ export class RedisJobBackend implements JobBackend {
         limit - 1,
         { REV: true },
       );
+
       for (const { value, score } of failed) {
         const job = JSON.parse(value) as RedisJob;
         jobs.push({
@@ -345,6 +348,7 @@ export class RedisJobBackend implements JobBackend {
 
   async retryFailedJobs({ queue, jobName }: RetryFailedJobsOptions = {}) {
     let retried = 0;
+
     for (const name of await this.failedQueues(queue)) {
       retried += await this.retry(
         name,
@@ -357,6 +361,7 @@ export class RedisJobBackend implements JobBackend {
   async deleteFailedJobs({ before }: { before?: Date } = {}) {
     const until = (before ?? new Date()).getTime();
     let deleted = 0;
+
     for (const queue of await this.failedQueues(undefined)) {
       const count = await this.redis.zRemRangeByScore(
         this.key(queue, 'failed'),
@@ -385,12 +390,14 @@ export class RedisJobBackend implements JobBackend {
   ) {
     const failedKey = this.key(queue, 'failed');
     let retried = 0;
+
     for await (const members of this.redis.zScanIterator(failedKey, {
       COUNT: scanCount,
     })) {
       const keys = [failedKey, this.key(queue, 'ready')];
       const moves: string[] = [];
       const ids: string[] = [];
+
       for (const { value } of members) {
         const job = JSON.parse(value) as RedisJob;
         if (matches(job)) {
@@ -476,6 +483,7 @@ export class RedisJobBackend implements JobBackend {
           });
         },
       );
+
     const traceEnqueue = (added: boolean) =>
       this.trace({
         step: 'enqueue',
@@ -641,6 +649,7 @@ export class RedisJobBackend implements JobBackend {
       listening,
       inFlight: inFlight.size,
     });
+
     const trace = (step: RedisJobsTraceStep) => this.trace(step);
     const { traceWorkers } = this;
 
@@ -960,6 +969,7 @@ export class RedisJobBackend implements JobBackend {
                 jobsChanged = false;
                 let found = false;
                 let nextAt = Infinity;
+
                 for (let i = 0; i < queues.length && running; i++) {
                   const queue = queues[queueIndex++ % queues.length];
                   const claimed = await claim(queue);

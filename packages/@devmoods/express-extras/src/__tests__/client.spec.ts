@@ -123,6 +123,7 @@ describe('createCsrfFetch({ url })', () => {
 
     // The new token is kept
     await csrfFetch('http://localhost/b', { method: 'POST' });
+
     expect(server.sent[2]).toEqual(expect.objectContaining({ token: 't2' }));
     expect(server.tokenRequests()).toBe(2);
   });
@@ -190,6 +191,7 @@ describe('createCsrfFetch({ url })', () => {
     const error = await csrfFetch('http://localhost/a', {
       method: 'POST',
     }).catch((reason: unknown) => reason);
+
     expect(error).toBeInstanceOf(HttpError);
     expect((error as HttpError).response.status).toBe(500);
     expect(server.sent).toEqual([]);
@@ -236,6 +238,7 @@ describe('createCsrfFetch({ url })', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+
     expect(server.sent).toEqual([expect.objectContaining({ token: 't1' })]);
   });
 });
@@ -300,6 +303,7 @@ test('createCsrfFetch() works with csrf() and generateCsrfToken()', async () => 
       request.headers.set('cookie', cookies);
     }
     const response = await appFetch(request);
+
     for (const cookie of response.headers.getSetCookie()) {
       await jar.setCookie(cookie, request.url);
     }
@@ -309,6 +313,7 @@ test('createCsrfFetch() works with csrf() and generateCsrfToken()', async () => 
   const csrfFetch = createCsrfFetch({ url: TOKEN_URL, fetch: browserFetch });
 
   const first = await csrfFetch('http://localhost/change', { method: 'POST' });
+
   expect(first.status).toBe(200);
   await expect(first.json()).resolves.toEqual({ changed: true });
 
@@ -317,10 +322,12 @@ test('createCsrfFetch() works with csrf() and generateCsrfToken()', async () => 
   const second = await csrfFetch('http://localhost/change', {
     method: 'POST',
   });
+
   expect(second.status).toBe(200);
   expect(
     browserFetch.mock.calls.filter(([input]) => input === TOKEN_URL),
   ).toHaveLength(2);
+
   // A cookie that is not ours, like after CSRF_SECRET is changed: the token
   // route replaces it
   const cookie = (await jar.getCookies(TOKEN_URL)).find(({ key }) =>
@@ -332,12 +339,14 @@ test('createCsrfFetch() works with csrf() and generateCsrfToken()', async () => 
   const third = await csrfFetch('http://localhost/change', {
     method: 'POST',
   });
+
   expect(third.status).toBe(200);
 
   // A 403 from the app is not sent again
   const fourth = await csrfFetch('http://localhost/forbidden', {
     method: 'POST',
   });
+
   expect(fourth.status).toBe(403);
   expect(getProblemMessage(await fourth.json())).toBe('Not yours');
   expect(forbidden).toHaveBeenCalledTimes(1);

@@ -12,18 +12,24 @@ test('cache memory', async () => {
   const cache = createCache(createMemoryCacheAdapter());
 
   await cache.set('foo', 1, 100);
+
   expect(await cache.get('foo')).toEqual(1);
 
   await cache.clear('foo');
+
   expect(await cache.get('foo')).toEqual(null);
 
   await cache.set('foo', 1, 100);
+
   expect(await cache.get('foo')).toEqual(1);
+
   now.mockReturnValue(100);
+
   expect(await cache.get('foo')).toEqual(null);
 
   await cache.set('foo', 1);
   await cache.clear();
+
   expect(await cache.get('foo')).toEqual(null);
 });
 
@@ -34,14 +40,18 @@ test('cache redis', async () => {
   const cache = createCache(createRedisCacheAdapter(redis));
 
   await cache.set('foo', 1);
+
   expect(await cache.get('foo')).toEqual(1);
 
   await cache.clear('foo');
+
   expect(await cache.get('foo')).toEqual(null);
 
   // Redis expires the key on its own clock, so leave room for a slow test run.
   await cache.set('foo', 1, 1000);
+
   expect(await cache.get('foo')).toEqual(1);
+
   await vi.waitFor(async () => expect(await cache.get('foo')).toEqual(null), {
     timeout: 3000,
     interval: 100,
@@ -50,10 +60,12 @@ test('cache redis', async () => {
   await cache.set('a', 1);
   await cache.set('b', 2);
   await cache.clear('a');
+
   expect(await cache.get('a')).toEqual(null);
   expect(await cache.get('b')).toEqual(2);
 
   await cache.clear();
+
   expect(await cache.get('b')).toEqual(null);
 
   await redis.close();
@@ -147,6 +159,7 @@ test('cache.wrap', async () => {
   await read();
 
   await cache.clear();
+
   expect(fn).toHaveBeenCalledTimes(1);
 });
 
@@ -155,6 +168,7 @@ test('cache memory evicts least recently used entries when maxSize is exceeded',
 
   await cache.set('a', 1);
   await cache.set('b', 2);
+
   expect(await cache.get('a')).toEqual(1);
 
   await cache.set('c', 3);
@@ -202,6 +216,7 @@ test('cache.wrap(expiresMs)', async () => {
   await read();
 
   await cache.clear();
+
   expect(fn).toHaveBeenCalledTimes(2);
 });
 
@@ -214,11 +229,13 @@ test('cache.decorate', async () => {
 
   let value = await bar('foo');
   assertType<string>(value);
+
   expect(value).toEqual('oof1');
 
   i += 1;
   value = await bar('foo');
   assertType<string>(value);
+
   expect(value).toEqual('oof1');
 });
 
@@ -298,6 +315,7 @@ test('cache.decorate throws when generated key exceeds 256 bytes', async () => {
 
 test('cache.hashKey()', () => {
   const cache = createCache(createMemoryCacheAdapter());
+
   expect(cache.hashKey({ b: 2, a: 1 })).toEqual('{"a":1,"b":2}');
   expect(cache.hashKey({ a: '', b: null, c: 3 })).toEqual(
     '{"a":"","b":null,"c":3}',
@@ -371,18 +389,22 @@ test('cache adapters validate expires and treat non-positive expires as immediat
       }
 
       await cache.set('k', 'old');
+
       expect(await cache.get('k')).toBe('old');
 
       await cache.set('k', 'new', 0);
+
       expect(await cache.get('k')).toBeNull();
 
       await cache.set('k', 'old2');
       await cache.set('k', 'new2', -50);
+
       expect(await cache.get('k')).toBeNull();
     }
 
     // Fractional ms works in Redis (rounded up instead of failing PX)
     await redisCache.set('frac', 'ok', 1000.5);
+
     expect(await redisCache.get('frac')).toBe('ok');
   } finally {
     await redisCache.clear();
@@ -393,6 +415,7 @@ test('cache adapters validate expires and treat non-positive expires as immediat
 test('cache.hashKey() handles __proto__ keys safely', () => {
   const cache = createCache(createMemoryCacheAdapter());
   const parsed = JSON.parse('{"__proto__":1,"a":2}');
+
   expect(cache.hashKey(parsed)).toBe('{"__proto__":1,"a":2}');
 });
 
@@ -476,6 +499,7 @@ test.each([
 
     // The old load ends last; its stale result must not be stored.
     gate.resolve('old');
+
     expect(await before).toBe('old');
     expect(after).not.toBe('old');
     expect(await cache.get('k')).toBe(after);
@@ -491,9 +515,11 @@ test('cache.decorate().clear drops the flight for its key', async () => {
   const before = load();
   await load.clear();
   next = async () => 'new';
+
   expect(await load()).toBe('new');
 
   gate.resolve('old');
+
   expect(await before).toBe('old');
   expect(await load()).toBe('new');
 });

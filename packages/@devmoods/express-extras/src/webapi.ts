@@ -64,6 +64,7 @@ export function createFetchRequest(
   let controller: AbortController | null = new AbortController();
 
   const headers = createFetchHeaders(req.headers);
+
   for (const name of HOP_BY_HOP_HEADERS) {
     headers.delete(name);
   }
@@ -82,6 +83,7 @@ export function createFetchRequest(
       res.off('close', onClose);
       controller = null;
     };
+
     const onClose = () => {
       res.off('finish', onFinish);
       controller?.abort();

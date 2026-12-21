@@ -100,12 +100,14 @@ test('jsonSchema throws on keywords it does not know, unless given', () => {
     enum: ['a', 'b'],
     $enumNames: ['A', 'B'],
   };
+
   expect(() => jsonSchema(withNames)).toThrow(
     'strict mode: unknown keyword: "$enumNames"',
   );
 
   const keywords = ['$enumNames', '$forms', '$enumNames'];
   const names = jsonSchema<string>(withNames, { keywords });
+
   expect(names['~standard'].validate('a')).toEqual({ value: 'a' });
   expect(names['~standard'].validate('c')).toEqual({
     issues: [{ path: ['/'], message: 'enum' }],
@@ -132,6 +134,7 @@ test('jsonSchema shares one Ajv for each set of keywords', () => {
   jsonSchema({ type: 'number' }, { keywords: ['$b', '$a'] });
 
   const [first, second, third, fourth] = compile.mock.contexts;
+
   expect(first).toBe(second);
   expect(third).toBe(fourth);
   expect(first).not.toBe(third);
@@ -317,11 +320,13 @@ test('morph schemas do not crash route registration', async () => {
   let response = await client.post('/posts/1?limit=12', {
     body: JSON.stringify({ date: '2026-01-01' }),
   });
+
   await expect(response).toMatchResponse(200, {});
 
   response = await client.post('/posts/1?limit=abc', {
     body: JSON.stringify({ date: '2026-01-01' }),
   });
+
   expect(response.status).toBe(400);
 });
 
@@ -505,7 +510,9 @@ test('validateSchema formats Standard Schema PathSegment objects, empty paths, a
   };
 
   const result = await validateSchema({}, customSchema);
+
   expect(result.isValid).toBe(false);
+
   if (!result.isValid) {
     expect(result.errors['user.email']).toEqual(['invalid email', 'too short']);
     expect(result.errors['items.0']).toEqual(['bad item']);

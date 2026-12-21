@@ -37,10 +37,13 @@ const op = <T extends Omit<Operation, 'operationId'>>(operation: T) => ({
   operationId: `op-${++operationCount}-${id()}`,
   ...operation,
 });
+
 const insert = (entity: string, rowId: string, data: object) =>
   op({ entity, id: rowId, op: 'insert' as const, data: { ...data } });
+
 const update = (entity: string, rowId: string, data: object) =>
   op({ entity, id: rowId, op: 'update' as const, data: { ...data } });
+
 const remove = (entity: string, rowId: string) =>
   op({ entity, id: rowId, op: 'delete' as const });
 
@@ -51,6 +54,7 @@ const typed = { postgres, authorize: (): Context => alice };
 
 test('the row types are inferred from the fields', () => {
   const engine = createTestEngine();
+
   expectTypeOf<InferEntities<typeof engine>['tasks']>().toEqualTypeOf<
     { id: string } & {
       projectId: string | null;
@@ -119,6 +123,7 @@ test('applies inserts, updates and deletes, and pulls the current rows', async (
   const row = await postgres.get<{ title: string; done: boolean }>(
     sql`select title, done from tasks where id = ${task}`,
   );
+
   expect(row).toEqual({ title: 'Oat milk', done: true });
 
   // Defaults are only set on new rows, and only from the server.
@@ -127,6 +132,7 @@ test('applies inserts, updates and deletes, and pulls the current rows', async (
     [update('projects', project, { name: 'Cabin', createdBy: 'mallory' })],
     { userId: 'bob' },
   );
+
   expect(
     await postgres.get(
       sql`select name, created_by from projects where id = ${project}`,
@@ -134,6 +140,7 @@ test('applies inserts, updates and deletes, and pulls the current rows', async (
   ).toEqual({ name: 'Cabin', created_by: 'alice' });
 
   await engine.apply(space, [remove('tasks', task)], alice);
+
   expect(await engine.pull(space, 5)).toEqual({
     changes: [{ entity: 'tasks', id: task, op: 'delete' }],
     cursor: 6,
@@ -187,6 +194,7 @@ test('server code can write without operation IDs or a user', async () => {
     ],
     { userId: null },
   );
+
   expect(
     await postgres.get(
       sql`select name, created_by from projects where id = ${project}`,
@@ -207,6 +215,7 @@ test('deletion wins over writes from clients that missed it', async () => {
     ],
     alice,
   );
+
   expect(
     await engine.apply(
       space,
@@ -263,6 +272,7 @@ test('rows in another space are off limits, and look like missing rows', async (
   // the answer doesn't tell that another space has the ID.
   const other = id();
   const ghost = id();
+
   expect(
     await engine.apply(
       other,
@@ -290,6 +300,7 @@ test('rows in another space are off limits, and look like missing rows', async (
     [insert('tasks', task, { title: 'Yours' })],
     alice,
   );
+
   expect(result.rejected.map((item) => item.reason)).toEqual([
     'The ID is already in use',
   ]);
@@ -324,12 +335,14 @@ test('children need their parent in the space, and are deleted with it', async (
     ],
     alice,
   );
+
   expect(result.rejected.map((item) => item.reason)).toEqual([
     'The projects row does not exist',
   ]);
   expect(result.revision).toBe(4);
 
   await engine.apply(space, [remove('projects', project)], alice);
+
   expect(await engine.pull(space, 4)).toMatchObject({
     changes: [
       { entity: 'projects', id: project, op: 'delete' },
@@ -408,6 +421,7 @@ test('a parent can be the entity itself or loop back, and deletes still end', as
     alice,
   );
   await tree.apply(space, [remove('folders', b)], alice);
+
   expect((await tree.pull(space, 4)).changes).toEqual([
     { entity: 'folders', id: b, op: 'delete' },
     { entity: 'folders', id: c, op: 'delete' },
@@ -426,6 +440,7 @@ test('a parent can be the entity itself or loop back, and deletes still end', as
     alice,
   );
   await loop.apply(other, [remove('notes', note)], alice);
+
   expect((await loop.pull(other, 3)).changes).toEqual([
     { entity: 'notes', id: note, op: 'delete' },
     { entity: 'folders', id: folder, op: 'delete' },
@@ -451,6 +466,7 @@ test('pulls page through changes and skip deletes when starting from scratch', a
 
   // Starting from scratch, deletes are skipped and the cursor moves past them.
   const first = await engine.pull(space, 0);
+
   expect(first.changes.map((change) => change.id)).toEqual([
     tasks[0],
     tasks[2],
@@ -458,6 +474,7 @@ test('pulls page through changes and skip deletes when starting from scratch', a
   expect(first).toMatchObject({ cursor: 6, hasMore: false });
 
   const fromStart = await engine.pull(space, 1);
+
   expect(fromStart).toMatchObject({ cursor: 5, hasMore: true });
   expect(fromStart.changes).toEqual([
     expect.objectContaining({ id: tasks[2], op: 'upsert' }),
@@ -491,6 +508,7 @@ test('clients start over after a restore or when the epoch changes', async () =>
   await postgres.query(
     sql`update sync_engine_spaces set epoch = 1 where space_id = ${space}`,
   );
+
   expect(await engine.pull(space, 1, 0)).toMatchObject({
     changes: [expect.objectContaining({ id: task })],
     epoch: 1,
@@ -529,6 +547,7 @@ test('changes to entities the engine no longer syncs, or to rows that are gone, 
     insert into sync_engine_changes (space_id, entity, entity_id, revision, deleted)
     values (${space}, 'labels', 'x', 3, false)
   `);
+
   expect(await engine.pull(space, 0)).toMatchObject({
     changes: [expect.objectContaining({ entity: 'projects' })],
     cursor: 3,
@@ -581,6 +600,7 @@ test('other errors fail the whole push', async () => {
     },
   });
   const space = id();
+
   await expect(
     engine.apply(space, [insert('notes', id(), { text: 'Hi' })], {}),
   ).rejects.toThrow('relation "missing_table" does not exist');
@@ -604,10 +624,13 @@ test('clients are notified of changes, and a failed notification is not an error
   );
   // No change, no notification.
   await engine.apply(space, [], alice);
+
   expect(messages).toEqual([JSON.stringify({ revision: 1 })]);
+
   subscriber.close();
 
   const broken = createTestEngine({ events: brokenBackend });
+
   expect(
     await broken.apply(
       space,
@@ -630,6 +653,7 @@ test('an exception raised by a trigger rejects the operation', async () => {
     ],
     alice,
   );
+
   expect(result.revision).toBe(2);
   expect(result.rejected.map((item) => item.reason)).toEqual([
     'That title is not allowed',
@@ -666,6 +690,7 @@ test('malformed operations are rejected one by one', async () => {
     ],
     alice,
   );
+
   expect(result.revision).toBe(1);
   expect(result.rejected.map((item) => item.reason)).toEqual([
     'Unknown operation "increment"',
@@ -690,9 +715,11 @@ test('read-only columns are pulled but cannot be written', async () => {
       },
     },
   });
+
   expectTypeOf<InferEntities<typeof engine>['projects']>().toEqualTypeOf<
     { id: string } & { name: string } & { createdBy?: string | null }
   >();
+
   const space = id();
   const project = id();
 
@@ -704,6 +731,7 @@ test('read-only columns are pulled but cannot be written', async () => {
     ],
     alice,
   );
+
   expect((await engine.pull(space, 0)).changes).toEqual([
     {
       entity: 'projects',
@@ -767,6 +795,7 @@ test('beforeWrite can refuse a write and add columns to it', async () => {
       sql`select created_by from projects where id = ${project}`,
     ),
   ).toEqual({ created_by: 'hook' });
+
   await postgres.query(sql`
     update projects set created_by = 'alice' where id in (${project}, ${other})
   `);
@@ -781,6 +810,7 @@ test('beforeWrite can refuse a write and add columns to it', async () => {
     ],
     { userId: 'bob' },
   );
+
   expect(result.rejected.map((item) => item.reason)).toEqual([
     'Only the creator can change a project',
     'Only the creator can change a project',
@@ -863,6 +893,7 @@ test('beforeWrite supports delete columns, custom timestamps, undefined/protecte
   // To beforeWrite, a row in another space doesn't exist, and it isn't
   // written.
   hook.mockClear();
+
   expect(
     await engine.apply(
       otherSpace,
@@ -887,6 +918,7 @@ test('beforeWrite supports delete columns, custom timestamps, undefined/protecte
   expect(
     await engine.apply(space, [remove('projects', project)], alice),
   ).toEqual({ revision: 3, rejected: [] });
+
   const row = await postgres.get<{
     id: string;
     space_id: string;
@@ -896,6 +928,7 @@ test('beforeWrite supports delete columns, custom timestamps, undefined/protecte
   }>(
     sql`select id, space_id, created_by, updated_at, deleted_at from projects where id = ${project}`,
   );
+
   expect(row).toEqual({
     id: project,
     space_id: space,
@@ -917,6 +950,7 @@ test('touch with a missing non-UUID id and pulling inside a transaction both wor
 
   // Touching a missing non-UUID ID on a UUID-keyed table must not break pull().
   await engine.touch(space, [{ entity: 'projects', id: 'not-a-uuid' }]);
+
   expect(await engine.pull(space, 1)).toEqual({
     changes: [{ entity: 'projects', id: 'not-a-uuid', op: 'delete' }],
     cursor: 2,
@@ -926,6 +960,7 @@ test('touch with a missing non-UUID id and pulling inside a transaction both wor
 
   // Calling pull() inside an existing caller transaction reuses that transaction.
   const pulled = await postgres.transaction(() => engine.pull(space, 0));
+
   expect(pulled).toEqual({
     changes: [
       {
@@ -968,6 +1003,7 @@ test('onChange gets the saved changes, and its errors do not fail the write', as
   );
   await engine.apply(space, [], alice);
   await engine.apply(space, [remove('projects', project)], alice);
+
   expect(seen).toEqual([
     {
       spaceId: space,
@@ -990,6 +1026,7 @@ test('onChange gets the saved changes, and its errors do not fail the write', as
   const broken = createTestEngine({
     onChange: () => Promise.reject(new Error('No push service')),
   });
+
   expect(
     await broken.apply(
       space,
@@ -1012,6 +1049,7 @@ test('onChange gets the saved changes, and its errors do not fail the write', as
       alice,
     );
   });
+
   expect(
     await postgres.first(sql`select name from projects where id = ${kept}`),
   ).toEqual({ name: 'Boat' });
@@ -1044,9 +1082,11 @@ test("in the caller's transaction, clients and onChange hear of changes when it 
       alice,
     );
     await engine.touch(space);
+
     expect(messages).toEqual([]);
     expect(seen).toEqual([]);
   });
+
   expect(messages).toEqual([
     JSON.stringify({ revision: 1 }),
     JSON.stringify({ revision: 2 }),
@@ -1069,6 +1109,7 @@ test("in the caller's transaction, clients and onChange hear of changes when it 
   ).rejects.toThrow('Changed my mind');
   expect(messages).toHaveLength(2);
   expect(seen).toHaveLength(2);
+
   subscriber.close();
 });
 
@@ -1114,10 +1155,12 @@ test('touch makes clients pull rows that were written without the engine', async
   await postgres.query(sql`
     insert into tasks (id, space_id, title) values (${added}, ${space}, 'Added')
   `);
+
   expect((await engine.pull(space, 5)).changes).toEqual([]);
 
   seen.length = 0;
   const ids = [changed, softDeleted, hardDeleted, added, moved];
+
   expect(
     await engine.touch(
       space,
@@ -1125,7 +1168,9 @@ test('touch makes clients pull rows that were written without the engine', async
       [...ids, changed].map((task) => ({ entity: 'tasks', id: task })),
     ),
   ).toEqual({ revision: 10 });
+
   const pulled = await engine.pull(space, 5);
+
   expect(pulled.cursor).toBe(10);
   expect(
     Object.fromEntries(
@@ -1157,6 +1202,7 @@ test('touch makes clients pull rows that were written without the engine', async
   await postgres.query(sql`
     update tasks set space_id = 'elsewhere' where id = ${added}
   `);
+
   expect(await engine.touch(space)).toEqual({ revision: 14 });
   expect(
     Object.fromEntries(
@@ -1191,6 +1237,7 @@ test('prune forgets old operation IDs', async () => {
   `);
 
   const before = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
+
   expect((await engine.prune({ before })).operations).toBeGreaterThanOrEqual(1);
   expect(
     await postgres.all(sql`
@@ -1221,6 +1268,7 @@ describe('the router', () => {
       headers,
       body: JSON.stringify([operation]),
     });
+
     expect(pushed.status).toBe(200);
     expect(await pushed.json()).toEqual({ revision: 1, rejected: [] });
 
@@ -1237,13 +1285,17 @@ describe('the router', () => {
         },
       ]),
     });
+
     expect(await touched.json()).toEqual({ revision: 2, rejected: [] });
 
     const pulled = await fetch(`${server.url}/${space}?since=0&epoch=0`, {
       headers,
     });
+
     expect(await pulled.json()).toMatchObject({ cursor: 2, epoch: 0 });
+
     const fresh = await fetch(`${server.url}/${space}`, { headers });
+
     expect(await fresh.json()).toMatchObject({ cursor: 2 });
     expect(accesses).toEqual(['write', 'write', 'read', 'read']);
 
@@ -1254,12 +1306,15 @@ describe('the router', () => {
     expect(
       (await fetch(`${server.url}/${space}?since=-1`, { headers })).status,
     ).toBe(400);
+
     const malformed = await fetch(`${server.url}/${space}`, {
       method: 'POST',
       headers,
       body: JSON.stringify([{ op: 'insert', entity: 'projects' }]),
     });
+
     expect(malformed.status).toBe(400);
+
     // A bad operation that can be told apart is rejected on its own.
     const mixed = await fetch(`${server.url}/${space}`, {
       method: 'POST',
@@ -1269,6 +1324,7 @@ describe('the router', () => {
         insert('projects', id(), { name: 'Cabin' }),
       ]),
     });
+
     expect(await mixed.json()).toEqual({
       revision: 3,
       rejected: [{ operationId: 'bad', reason: 'Unknown operation "merge"' }],
@@ -1304,12 +1360,15 @@ describe('the router', () => {
     const reader = response
       .body!.pipeThrough(new TextDecoderStream())
       .getReader();
+
     expect((await reader.read()).value).toBe('retry: 10000\n');
+
     await engine.apply(
       space,
       [insert('projects', id(), { name: 'Home' })],
       alice,
     );
+
     expect((await reader.read()).value).toBe(
       'event: data\ndata: {"revision":1}\n\n',
     );
@@ -1324,6 +1383,7 @@ describe('the router', () => {
     await engine.close();
     server.closeAllConnections();
     await new Promise((resolve) => server.close(resolve));
+
     expect(() => createTestEngine().eventStream(() => space)).toThrow(
       'eventStream needs the events option',
     );
@@ -1339,10 +1399,13 @@ describe('the router', () => {
     const response = await fetch(`${server.url}/${space}/events`, {
       headers: { 'x-user': 'alice' },
     });
+
     expect(response.headers.get('content-type')).toBe('text/event-stream');
+
     const reader = response
       .body!.pipeThrough(new TextDecoderStream())
       .getReader();
+
     expect((await reader.read()).value).toBe('retry: 10000\n');
 
     await engine.apply(
@@ -1350,14 +1413,17 @@ describe('the router', () => {
       [insert('projects', id(), { name: 'Home' })],
       alice,
     );
+
     expect((await reader.read()).value).toBe(
       'event: data\ndata: {"revision":1}\n\n',
     );
 
     await engine.close();
+
     expect((await reader.read()).value).toBe(
       'event: close\ndata: shutdown\n\n',
     );
+
     await server.close();
   });
 });

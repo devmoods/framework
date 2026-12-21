@@ -43,11 +43,13 @@ test('GET /health adds at most one ping job per interval', async () => {
     '/health/ready',
     '/health?type=live',
   ]).flat();
+
   expect(new Set(await Promise.all(paths.map(get)))).toEqual(new Set([200]));
   expect(delay).toHaveBeenCalledTimes(1);
 
   const now = Date.now();
   vi.spyOn(Date, 'now').mockReturnValue(now + 31_000);
+
   expect(await get('/health')).toBe(200);
   expect(await get('/health')).toBe(200);
   expect(delay).toHaveBeenCalledTimes(2);
@@ -57,6 +59,7 @@ test('GET /health fails when the ping fails, and the next request tries again', 
   const get = await createHealthClient();
 
   delay.mockRejectedValueOnce(new Error('queue is down'));
+
   expect(await get('/health')).toBe(503);
   expect(await get('/health')).toBe(200);
   expect(await get('/health')).toBe(200);
@@ -73,10 +76,12 @@ test('GET /health keeps a newer ping when an older one fails late', async () => 
 
   const now = Date.now();
   vi.spyOn(Date, 'now').mockReturnValue(now + 31_000);
+
   expect(await get('/health')).toBe(200);
   expect(delay).toHaveBeenCalledTimes(2);
 
   slow.reject(new Error('queue is down'));
+
   expect(await first).toBe(503);
   expect(await get('/health')).toBe(200);
   expect(delay).toHaveBeenCalledTimes(2);

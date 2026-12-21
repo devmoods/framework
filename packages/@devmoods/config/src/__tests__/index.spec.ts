@@ -92,6 +92,7 @@ test('resetConfig', () => {
     HAS_FEATURE_B: 'no',
     AUTH_COOKIE_SAME_SITE: 'lax',
   });
+
   expect(config.PORT).toEqual(4000);
   expect(config.HAS_FEATURE_A).toEqual(true);
   expect(config.HAS_FEATURE_B).toEqual(false);
@@ -134,6 +135,7 @@ test('loadConfig keeps the parser error as cause for one bad variable', () => {
   } catch (e) {
     error = e;
   }
+
   expect(error).not.toBeInstanceOf(AggregateError);
   expect(error.message).toEqual(
     'Config PORT (PORT): Expected number, got "invalid"',
@@ -144,6 +146,7 @@ test('loadConfig keeps the parser error as cause for one bad variable', () => {
 
 test('loadConfig keeps the old config when it fails', () => {
   loadConfig(cfg, { PORT: '4000' });
+
   expect(() => loadConfig(cfg, { PORT: 'invalid', NUMBER: 'x' })).toThrow(
     '2 config variables are invalid',
   );
@@ -186,6 +189,7 @@ test('proxy behaviour', () => {
   );
 
   loadConfig(cfg);
+
   expect('NODE_ENV' in config).toEqual(true);
   expect(Object.getOwnPropertyDescriptor(config, 'NODE_ENV')).toEqual({
     configurable: true,
@@ -198,12 +202,17 @@ test('proxy behaviour', () => {
 
 test('overrideConfig', () => {
   loadConfig(cfg);
+
   expect(config.NODE_ENV).toEqual('test');
+
   const reset = overrideConfig({
     NODE_ENV: 'production',
   });
+
   expect(config.NODE_ENV).toEqual('production');
+
   reset();
+
   expect(config.NODE_ENV).toEqual('test');
 });
 
@@ -211,6 +220,7 @@ test('overrideConfig freezes the config', () => {
   loadConfig(cfg, {});
   const reset = overrideConfig({ PORT: 4000 });
   const state = (globalThis as any)[Symbol.for('@devmoods/config/state')];
+
   expect(state.config.PORT).toEqual(4000);
   expect(Object.isFrozen(state.config)).toBe(true);
   expect(() => {
@@ -218,7 +228,9 @@ test('overrideConfig freezes the config', () => {
     config.PORT = 5000;
   }).toThrow(TypeError);
   expect(config.PORT).toEqual(4000);
+
   reset();
+
   expect(config.PORT).toEqual(3000);
 });
 
@@ -235,20 +247,26 @@ test('overrideConfig can be disposed in any order, and twice', () => {
   const first = overrideConfig(values);
   const second = overrideConfig({ PORT: 5000, NODE_ENV: 'production' });
   const third = overrideConfig(values);
+
   expect(config.PORT).toEqual(4000);
   expect(config.NODE_ENV).toEqual('production');
 
   second();
+
   expect(config.PORT).toEqual(4000);
   expect(config.NODE_ENV).toEqual('');
 
   first();
   first();
+
   expect(config.PORT).toEqual(4000);
 
   third();
+
   expect(config.PORT).toEqual(3000);
+
   third();
+
   expect(config.PORT).toEqual(3000);
 });
 
@@ -256,13 +274,17 @@ test('loadConfig and resetConfig drop the overrides', () => {
   loadConfig(cfg, {});
   const reset = overrideConfig({ PORT: 4000 });
   loadConfig(cfg, { PORT: '5000' });
+
   expect(config.PORT).toEqual(5000);
+
   reset();
+
   expect(config.PORT).toEqual(5000);
 
   const resetAgain = overrideConfig({ PORT: 4000 });
   resetConfig();
   resetAgain();
+
   expect(() => config.PORT).toThrow('access before init');
 });
 
@@ -276,17 +298,23 @@ test('two copies of the module share the config', async () => {
   // A new instance of the module, like a second installed copy
   vi.resetModules();
   const other = await import('../index.js');
+
   expect(other.config === config).toBe(false);
 
   other.loadConfig(cfg, {});
+
   expect(config.PORT).toEqual(3000);
 
   const reset = overrideConfig({ PORT: 4000 });
+
   expect(other.config.PORT).toEqual(4000);
+
   reset();
+
   expect(other.config.PORT).toEqual(3000);
 
   other.resetConfig();
+
   expect(() => config.PORT).toThrow('Call loadConfig() first.');
 });
 
@@ -307,7 +335,9 @@ test('access before init says when an old copy is loaded', () => {
 
   // And this copy tells an old copy when it is loaded
   expect([...copies].some((isLoaded) => isLoaded())).toBe(false);
+
   loadConfig(cfg, {});
+
   expect([...copies].some((isLoaded) => isLoaded())).toBe(true);
 });
 
@@ -385,6 +415,7 @@ describe('t.required', () => {
     } catch (e) {
       error = e;
     }
+
     expect(error).toBeInstanceOf(AggregateError);
     expect((error as Error).message).toEqual(
       [
@@ -402,6 +433,7 @@ describe('t.required', () => {
     const named = define({
       SECRET: t.required({ ...t.string(), env: 'MY_SECRET', description: 'x' }),
     });
+
     expect(named.SECRET).toMatchObject({ env: 'MY_SECRET', description: 'x' });
     expect(() => loadConfig(named as any, { SECRET: 'wrong' })).toThrow(
       'Config SECRET (MY_SECRET): Required value is missing',
@@ -415,6 +447,7 @@ describe('t.required', () => {
     const odd = define({
       ODD: t.required<string | undefined>({ parse: () => undefined }),
     });
+
     expect(() => loadConfig(odd as any, { ODD: 'x' })).toThrow(
       'Config ODD (ODD): Required value is missing',
     );
@@ -422,6 +455,7 @@ describe('t.required', () => {
 
   test('takes a value that is not a string', () => {
     const odd = define({ ODD: t.required({ parse: (raw) => raw }) });
+
     expect(loadConfig(odd as any, { ODD: 1 } as any)).toEqual({ ODD: 1 });
   });
 
@@ -434,6 +468,7 @@ describe('t.required', () => {
 
     test('requires the value when it gives true', () => {
       const source = { NODE_ENV: 'production', PORT: ' ' };
+
       expect(() => loadConfig(conditional as any, source)).toThrow(
         [
           '2 config variables are invalid:',
@@ -469,6 +504,7 @@ describe('t.required', () => {
           },
         }),
       });
+
       expect(() => loadConfig(failing as any, {})).toThrow(
         'Config SECRET (SECRET): Bad check',
       );
@@ -478,6 +514,7 @@ describe('t.required', () => {
 
 test('proxy has no inherited properties of its own', () => {
   loadConfig(cfg, {});
+
   expect(Object.getOwnPropertyDescriptor(config, 'toString')).toBeUndefined();
   expect(Object.isFrozen(config)).toBe(false);
 });
@@ -504,6 +541,7 @@ describe('loadEnvFiles', () => {
     writeFileSync('.env', 'LOAD_ENV_FILES_A=dev\n');
     writeFileSync('.env.test', 'LOAD_ENV_FILES_B=test\n');
     loadEnvFiles();
+
     expect(process.env.LOAD_ENV_FILES_A).toBeUndefined();
     expect(process.env.LOAD_ENV_FILES_B).toBe('test');
   });
@@ -511,6 +549,7 @@ describe('loadEnvFiles', () => {
   test('throws under Vitest when .env.test is missing', () => {
     vi.stubEnv('VITEST', 'true');
     writeFileSync('.env', 'LOAD_ENV_FILES_A=dev\n');
+
     expect(() => loadEnvFiles()).toThrow(
       expect.objectContaining({ code: 'ENOENT' }),
     );
@@ -522,12 +561,14 @@ describe('loadEnvFiles', () => {
     writeFileSync('.env', 'LOAD_ENV_FILES_A=dev\n');
     writeFileSync('.env.test', 'LOAD_ENV_FILES_B=test\n');
     loadEnvFiles();
+
     expect(process.env.LOAD_ENV_FILES_A).toBe('dev');
     expect(process.env.LOAD_ENV_FILES_B).toBeUndefined();
   });
 
   test('does nothing outside Vitest when .env is missing', () => {
     vi.stubEnv('VITEST', undefined);
+
     expect(() => loadEnvFiles()).not.toThrow();
   });
 
@@ -535,6 +576,7 @@ describe('loadEnvFiles', () => {
     vi.stubEnv('VITEST', undefined);
     // A folder, so it is there but cannot be read
     mkdirSync('.env');
+
     expect(() => loadEnvFiles()).toThrow("'.env'");
   });
 
@@ -543,6 +585,7 @@ describe('loadEnvFiles', () => {
     vi.stubEnv('LOAD_ENV_FILES_A', 'shell');
     writeFileSync('.env', 'LOAD_ENV_FILES_A=dev\nLOAD_ENV_FILES_B=dev\n');
     loadEnvFiles();
+
     expect(process.env.LOAD_ENV_FILES_A).toBe('shell');
     expect(process.env.LOAD_ENV_FILES_B).toBe('dev');
   });

@@ -254,10 +254,12 @@ describe('show-config', () => {
     const output = await showConfig();
 
     const lines = { ...redacted, DATE: new Date(redacted.DATE) };
+
     expect(output.split('\n')).toEqual([
       ...Object.entries(lines).map(([key, value]) => `${key}=${value}`),
       '',
     ]);
+
     for (const secret of secrets) {
       expect(output).not.toContain(secret);
     }
@@ -267,6 +269,7 @@ describe('show-config', () => {
     const output = await showConfig('--json');
 
     expect(JSON.parse(output)).toEqual(redacted);
+
     for (const secret of secrets) {
       expect(output).not.toContain(secret);
     }
@@ -310,6 +313,7 @@ test('runManagementCommands: generate-api', async () => {
         ({ name }) => name,
       ),
     );
+
   expect(plugins).toEqual([
     ['@hey-api/typescript', '@hey-api/sdk'],
     ['@hey-api/typescript'],
@@ -358,6 +362,7 @@ describe('job commands', () => {
 
   class TestBackend implements JobBackend {
     async enqueue() {}
+
     createWorker() {
       return { start: async () => {}, stop: async () => {} };
     }
@@ -372,6 +377,7 @@ describe('job commands', () => {
 
   class OldBackend implements JobBackend {
     async enqueue() {}
+
     createWorker() {
       return { start: async () => {}, stop: async () => {} };
     }
@@ -419,6 +425,7 @@ describe('job commands', () => {
       '--limit',
       '5',
     );
+
     expect(exitCode).toBeUndefined();
     expect(backend.listFailedJobs).toHaveBeenCalledWith({
       queue: 'default',
@@ -430,6 +437,7 @@ describe('job commands', () => {
     );
 
     await run(backend, 'failed');
+
     expect(backend.listFailedJobs).toHaveBeenLastCalledWith({
       queue: undefined,
       limit: 100,
@@ -459,6 +467,7 @@ describe('job commands', () => {
       backend.retryFailedJobs,
       backend.deleteFailedJobs,
     ];
+
     for (const call of calls) {
       call.mockImplementationOnce((async () => {
         steps.push('command');
@@ -466,6 +475,7 @@ describe('job commands', () => {
       }) as never);
     }
     await run([backend, [resource]], ...args);
+
     expect(steps).toEqual(['start', 'command', 'stop']);
   });
 
@@ -475,12 +485,14 @@ describe('job commands', () => {
       { ...failedJob, lastError: 'x'.repeat(300) },
     ]);
     const { output } = await run(backend, 'failed');
+
     expect(output).toContain(`  ${'x'.repeat(199)}…\n`);
   });
 
   test('jobs failed --json prints the whole jobs', async () => {
     const backend = new TestBackend();
     const { output } = await run(backend, 'failed', '--json');
+
     expect(JSON.parse(output)).toEqual([
       { ...failedJob, failedAt: failedJob.failedAt.toISOString() },
       {
@@ -496,6 +508,7 @@ describe('job commands', () => {
   test('jobs failed says when there are none', async () => {
     const backend = new TestBackend();
     backend.listFailedJobs.mockResolvedValueOnce([]);
+
     expect((await run(backend, 'failed')).output).toBe('No failed jobs\n');
   });
 
@@ -505,6 +518,7 @@ describe('job commands', () => {
       new RangeError('limit must be a positive integer'),
     );
     const { errors, exitCode } = await run(backend, 'failed', '--limit', 'x');
+
     expect(backend.listFailedJobs).toHaveBeenCalledWith({
       queue: undefined,
       limit: Number.NaN,
@@ -515,6 +529,7 @@ describe('job commands', () => {
 
   test('jobs retry <id> retries one job', async () => {
     const backend = new TestBackend();
+
     expect(await run(backend, 'retry', 'job-1')).toEqual({
       output: 'Retried job job-1\n',
       errors: expect.stringContaining('Command succeeded'),
@@ -523,6 +538,7 @@ describe('job commands', () => {
     expect(backend.retryFailedJob).toHaveBeenCalledWith('job-1');
 
     const missing = await run(backend, 'retry', 'job-9');
+
     expect(missing.errors).toContain('No failed job has the id job-9');
     expect(missing.exitCode).toBe(1);
   });
@@ -538,6 +554,7 @@ describe('job commands', () => {
       '--job-name',
       'sendEmail',
     );
+
     expect(output).toBe('Retried 3 failed jobs\n');
     expect(backend.retryFailedJobs).toHaveBeenCalledWith({
       queue: 'default',
@@ -563,6 +580,7 @@ describe('job commands', () => {
   ])('jobs %j fails: %s', async (args, message) => {
     const backend = new TestBackend();
     const { errors, exitCode } = await run(backend, ...args);
+
     expect(errors).toContain(message);
     expect(exitCode).toBe(1);
     expect(backend.retryFailedJob).not.toHaveBeenCalled();
@@ -578,6 +596,7 @@ describe('job commands', () => {
       '--before',
       '2026-12-01',
     );
+
     expect(output).toBe('Deleted 2 failed jobs\n');
     expect(backend.deleteFailedJobs).toHaveBeenCalledWith({
       before: new Date('2026-12-01T00:00:00.000Z'),
@@ -588,6 +607,7 @@ describe('job commands', () => {
     const [{ before: now }] = backend.deleteFailedJobs.mock.lastCall as [
       { before: Date },
     ];
+
     expect(now.getTime()).toBeGreaterThanOrEqual(before);
   });
 
@@ -598,6 +618,7 @@ describe('job commands', () => {
     [['delete-failed'], 'OldBackend can not delete failed jobs'],
   ])('jobs %j fails on a backend without it', async (args, message) => {
     const { errors, exitCode } = await run(new OldBackend(), ...args);
+
     expect(errors).toContain(message);
     expect(exitCode).toBe(1);
   });

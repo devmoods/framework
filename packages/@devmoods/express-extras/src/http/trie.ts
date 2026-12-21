@@ -101,6 +101,7 @@ function matchSegmentPattern(
   }
 
   const values: string[] = [];
+
   for (let i = 1; i < literals.length - 1; i++) {
     const sep = literals[i];
     const idx = sep.length === 0 ? pos + 1 : segment.indexOf(sep, pos + 1);
@@ -135,6 +136,7 @@ function compileVariantSegments(tokens: FlatPathToken[]): SegmentSpec[] {
     }
 
     const parts = token.value.split('/');
+
     for (let i = 0; i < parts.length; i++) {
       if (i > 0) {
         pushCurrent();
@@ -161,6 +163,7 @@ function compileVariantSegments(tokens: FlatPathToken[]): SegmentSpec[] {
     // Partial-segment pattern such as `/:file.:ext`
     const paramNames: string[] = [];
     const literals: string[] = [''];
+
     for (const token of group) {
       if (token.type === 'text') {
         literals[literals.length - 1] += token.value;
@@ -217,6 +220,7 @@ function decodeSegment(raw: string): string {
 
 function decodeParams(rawParams: ParamsDictionary): ParamsDictionary {
   const decoded: ParamsDictionary = {};
+
   for (const [key, value] of Object.entries(rawParams)) {
     decoded[key] = Array.isArray(value)
       ? value.map(decodeSegment)
@@ -342,6 +346,7 @@ export class TrieRouter {
 
   private getOrCreateNode(segments: SegmentSpec[]): TrieNode {
     let node = this.root;
+
     for (const seg of segments) {
       if (seg.kind === 'static') {
         let next = node.static.get(seg.value);
@@ -491,6 +496,7 @@ export class TrieRouter {
           const match = matchSegmentPattern(rawSegment, edge.literals);
           if (match) {
             const nextParams: ParamsDictionary = { ...params };
+
             for (let i = 0; i < edge.paramNames.length; i++) {
               nextParams[edge.paramNames[i]] = match[i];
             }
@@ -509,6 +515,7 @@ export class TrieRouter {
       // 4. Wildcard match (*name) — consumes one or more remaining segments
       if (node.wildcards) {
         const rest = segments.slice(index);
+
         for (const [name, wildcardNode] of node.wildcards) {
           visit(wildcardNode, segments.length, { ...params, [name]: rest });
         }

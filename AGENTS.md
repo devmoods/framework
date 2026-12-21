@@ -195,6 +195,11 @@ Prefer editing `src/` files and then rebuilding if needed.
 
 - Root formatting uses Oxfmt with single quotes.
 - Root format glob: `**/*.{js,css,md,ts,tsx}`
+- Lint wants blank lines around functions, tests and loops (see "Blank
+  lines" in `packages/@devmoods/oxc/README.md`). Add them with
+  `pnpm exec oxlint --disable-nested-config --fix <files>`, then
+  `pnpm exec oxfmt <files>`. `--fix` also fixes the other rules that have a
+  fix, so check the diff.
 
 When making code changes:
 

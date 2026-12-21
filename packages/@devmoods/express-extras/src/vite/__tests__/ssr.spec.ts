@@ -165,6 +165,7 @@ test('createSsrMiddleware() skips HMR and dependency discovery under Vitest', as
   await middleware.stop();
 
   const config = viteMock.createServerConfigs.at(-1);
+
   expect(config?.server).toEqual({
     middlewareMode: true,
     hmr: false,
@@ -203,12 +204,14 @@ test.each([true, false])(
     // The user text in a text node and in an attribute is left as it was.
     const escaped =
       'X{{ ssr-fouc }}&lt;meta http-equiv=refresh content=0;url=http://example.test/&gt;{{ssr-js}}&lt;script&gt;{{ ssr-title }}';
+
     expect(html).toContain(`<p>${escaped}</p>`);
     expect(html).toContain(`value="${escaped}"`);
 
     // The inline data script still holds the data as it was. A filled in
     // placeholder or an added nonce would change it.
     const store = html.match(/window\.store = (".*?[^\\]")<\/script>/)?.[1];
+
     expect(JSON.parse(JSON.parse(store!))).toEqual(initialData);
   },
 );
@@ -229,7 +232,9 @@ test('createSsrMiddleware renders null context values as empty strings', async (
   const response = await client.get('/');
 
   expect(response.status).toEqual(200);
+
   const html = await response.text();
+
   expect(html).toContain('<head>');
   expect(html).toContain('<style id="fouc">');
   expect(html).not.toContain('{{');
@@ -358,14 +363,18 @@ describe('createSsrMiddleware with CSRF protection', () => {
       const response = await client.get('/', {
         headers: { Authorization: authorization },
       });
+
       expect(response.status).toEqual(200);
+
       const html = await response.text();
       const token = html.match(/name="csrf-token" content="(\w+)"/)![1];
       const cookies = await client.cookieJar.getCookies(response.url);
       const cookie = decodeURIComponent(
         cookies.find((c) => c.key === cookieName)!.value,
       );
+
       expect(cookie.split('|')[0]).toEqual(token);
+
       return { token, cookie, url: response.url };
     };
 
@@ -387,12 +396,14 @@ describe('createSsrMiddleware with CSRF protection', () => {
         `${cookieName}=${invalidCookie}; Path=/; HttpOnly`,
         url,
       );
+
       // The check on unsafe methods does not accept the invalid cookie.
       await expect(post(token)).resolves.toMatchResponse(403);
       await expect(post('old')).resolves.toMatchResponse(403);
       await expect(post('')).resolves.toMatchResponse(403);
 
       const page = await getPage();
+
       expect(page.token).toMatch(/^[0-9a-f]{128}$/);
       expect(page.token).not.toEqual(token);
       await expect(post(page.token)).resolves.toMatchResponse(201);
@@ -403,10 +414,12 @@ describe('createSsrMiddleware with CSRF protection', () => {
   test('replaces the cookie when the session identifier changes', async () => {
     const { getPage, post } = await createClient();
     const { token } = await getPage('user-1');
+
     await expect(post(token, 'user-1')).resolves.toMatchResponse(201);
     await expect(post(token, 'user-2')).resolves.toMatchResponse(403);
 
     const page = await getPage('user-2');
+
     expect(page.token).not.toEqual(token);
     await expect(post(page.token, 'user-2')).resolves.toMatchResponse(201);
   });
@@ -415,6 +428,7 @@ describe('createSsrMiddleware with CSRF protection', () => {
     const { getPage, post } = await createClient();
     const first = await getPage();
     const second = await getPage();
+
     expect(second.cookie).toEqual(first.cookie);
     await expect(post(first.token)).resolves.toMatchResponse(201);
   });
@@ -436,6 +450,7 @@ test('createSsrMiddleware with the fetch-metadata CSRF strategy needs no CSRF_SE
     const client = await createTestClient(app);
 
     const response = await client.get('/');
+
     expect(response.status).toEqual(200);
     expect(await response.text()).toContain(
       '<meta name="csrf-token" content=""/>',
@@ -469,11 +484,13 @@ test('createSsrMiddleware forwards Set-Cookie on redirect responses and uses opt
 
   const client = await createTestClient(app);
   const redirectRes = await client.get('/redirect');
+
   expect(redirectRes.status).toBe(302);
   expect(redirectRes.headers.get('location')).toBe('/login');
   expect(redirectRes.headers.getSetCookie()).toContain('flash=1; Path=/');
 
   const html = await (await client.get('/')).text();
+
   expect(html).toContain("document.getElementById('fouc')?.remove()");
 });
 
@@ -515,7 +532,9 @@ describe('createSsrMiddleware when render() returns a Response', () => {
     expect(response.headers.get('content-type')).toEqual(
       'text/html; charset=utf-8',
     );
+
     const html = await response.text();
+
     expect(html).toContain('<pre id="api">{"hello":"world"}</pre>');
     expect(
       JSON.parse(html.match(/<pre id="assets">(.*?)<\/pre>/)![1]!),
@@ -553,8 +572,10 @@ describe('createSsrMiddleware when render() returns a Response', () => {
     const response = await client.get('/', { json: false });
 
     expect(await response.text()).toContain('{"ok":true}');
+
     // The app's fetch is made once
     await client.get('/', { json: false });
+
     expect(seen).toHaveLength(4);
     expect(seen.slice(2)).toEqual([
       {
@@ -611,6 +632,7 @@ describe('createSsrMiddleware when render() returns a Response', () => {
       await reader.cancel();
 
       await cancelled.promise;
+
       expect(error).not.toHaveBeenCalled();
     } finally {
       delete (globalThis as any).endlessCancelled;
@@ -645,6 +667,7 @@ test('replaceSsrPlaceholders()', () => {
   };
   // oxlint-disable-next-line typescript/no-deprecated -- still public API
   const result = replaceSsrPlaceholders(template, values);
+
   expect(result).toEqual(`
     <html>
       <body>
@@ -673,6 +696,7 @@ describe('createSsrMiddleware lifecycle', () => {
     const dev = createSsrMiddleware({ root, useDevServer: true });
 
     expect(viteMock.createServerConfigs.length).toBe(beforeCount);
+
     // stop() before start() is a no-op.
     await prod.stop();
     await dev.stop();
@@ -695,6 +719,7 @@ describe('createSsrMiddleware lifecycle', () => {
     const middleware = createSsrMiddleware({ root, useDevServer: true });
     await Promise.all([middleware.start(), middleware.start()]);
     await middleware.start();
+
     expect(createCalls).toBe(1);
 
     const app = createRouter();
@@ -702,16 +727,21 @@ describe('createSsrMiddleware lifecycle', () => {
     app.use(middleware);
     app.use(after());
     const client = await createTestClient(app);
+
     expect(await (await client.get('/')).text()).toContain('Hello World');
 
     await middleware.stop();
     await middleware.stop();
+
     expect(closeCalls).toBe(1);
 
     // Can be started again after stop().
     await middleware.start();
+
     expect(createCalls).toBe(2);
+
     await middleware.stop();
+
     expect(closeCalls).toBe(2);
   });
 
@@ -733,6 +763,7 @@ describe('createSsrMiddleware lifecycle', () => {
       client.get('/'),
       client.get('/'),
     ]);
+
     expect(first.status).toBe(200);
     expect(second.status).toBe(200);
     expect(createCalls).toBe(1);
@@ -758,9 +789,11 @@ describe('createSsrMiddleware lifecycle', () => {
     const client = await createTestClient(app);
 
     const failed = await client.get('/');
+
     expect(failed.status).toBe(500);
 
     const recovered = await client.get('/');
+
     expect(recovered.status).toBe(200);
     expect(await recovered.text()).toContain('Hello World');
 
@@ -789,7 +822,9 @@ describe('createSsrMiddleware lifecycle', () => {
     await expect(startPromise).rejects.toThrow(
       'SSR middleware was stopped during startup',
     );
+
     await stopPromise;
+
     expect(closeCalls).toBe(1);
   });
 
@@ -801,6 +836,7 @@ describe('createSsrMiddleware lifecycle', () => {
     await expect(startPromise).rejects.toThrow(
       'SSR middleware was stopped during startup',
     );
+
     await stopPromise;
   });
 

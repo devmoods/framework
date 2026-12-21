@@ -345,6 +345,7 @@ export function createSyncEngine<
 
   /** Child entities and the column that points at their parent, per parent. */
   const children = new Map<string, { entity: string; column: string }[]>();
+
   for (const [name, entity] of Object.entries(entities)) {
     for (const field of Object.keys(entity.readonly ?? {})) {
       if (Object.hasOwn(entity.fields, field)) {
@@ -411,6 +412,7 @@ export function createSyncEngine<
     const raw: { [column: string]: unknown } = {};
     const fields: Record<string, unknown> = {};
     const issues: string[] = [];
+
     for (const [field, value] of Object.entries(data)) {
       if (!Object.hasOwn(entity.fields, field) || value === undefined) {
         // Unknown fields come from newer or older clients, or are read-only.
@@ -468,6 +470,7 @@ export function createSyncEngine<
           and ${space} = ${spaceId} and deleted_at is null
         returning id
       `);
+
       for (const row of rows) {
         await record(child.entity, String(row.id), true);
         await deleteChildren(spaceId, child.entity, String(row.id), record);
@@ -672,6 +675,7 @@ export function createSyncEngine<
         `);
         log.changes.push({ entity, id, deleted });
       };
+
       for (const operation of operations) {
         const operationId = operation.operationId ?? randomUUID();
         const before = { revision: log.revision, changes: log.changes.length };
@@ -713,6 +717,7 @@ export function createSyncEngine<
     rows?: { entity: string; id: string }[],
   ): Promise<{ revision: number }> {
     const ids = new Map<string, string[] | undefined>();
+
     for (const row of rows ?? []) {
       if (!entityConfig(row.entity)) {
         throw new Error(`Unknown entity ${row.entity}`);
@@ -791,6 +796,7 @@ export function createSyncEngine<
     entries: { entity: string; entity_id: string }[],
   ) {
     const ids = new Map<string, string[]>();
+
     for (const entry of entries) {
       if (entityConfig(entry.entity)) {
         let list = ids.get(entry.entity);
@@ -802,6 +808,7 @@ export function createSyncEngine<
       }
     }
     const rows = new Map<string, Map<string, Row>>();
+
     for (const [name, list] of ids) {
       const entity = entities[name];
       const columns = joinStatements(
@@ -868,6 +875,7 @@ export function createSyncEngine<
         page.filter((entry) => !entry.deleted),
       );
       const changes: Change[] = [];
+
       for (const entry of page) {
         if (!entityConfig(entry.entity)) {
           continue;

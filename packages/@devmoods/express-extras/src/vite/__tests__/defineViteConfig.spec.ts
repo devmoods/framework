@@ -24,6 +24,7 @@ test('defineViteConfig loads sonda only when analyzing', async () => {
   // A PluginOption can be a promise, but tsgolint does not see it.
   // oxlint-disable-next-line typescript/await-thenable
   const resolved = await Promise.all(plugins);
+
   expect(resolved.flat()).toContainEqual(
     expect.objectContaining({ name: 'sonda/vite' }),
   );
@@ -62,6 +63,7 @@ test('allowedHosts is getAllowedHosts() unless given, in both ssr and non-ssr', 
 
 test('defineViteConfig proxies /api, or the paths given, to the app', () => {
   const target = `http://localhost:${process.env.PORT ?? 4000}`;
+
   expect(defineViteConfig({}).server?.proxy).toEqual({ '/api': target });
   expect(
     defineViteConfig({ proxy: ['/api', '/analytics.js'] }).server?.proxy,

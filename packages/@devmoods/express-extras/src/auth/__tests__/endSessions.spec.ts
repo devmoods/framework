@@ -121,11 +121,13 @@ describe.each(['redis', 'memory'])('end sessions (%s storage)', (kind) => {
     const otp = await auth.createOtp(user);
 
     const client = await createTestClient(app);
+
     for (const value of [token, createdToken, legacyToken]) {
       await expect(
         client.get('/auth/me', bearer(value)),
       ).resolves.toMatchResponse(200, { id: user.id });
     }
+
     await expect(cookie.client.get('/auth/me')).resolves.toMatchResponse(200);
 
     await expect(changePassword(user, '87654321')).resolves.toMatchResponse(
@@ -136,6 +138,7 @@ describe.each(['redis', 'memory'])('end sessions (%s storage)', (kind) => {
     await expect(
       client.get('/auth/me', bearer(token)),
     ).resolves.toMatchResponse(401);
+
     for (const value of [createdToken, legacyToken]) {
       await expect(
         client.post('/auth/token/refresh', bearer(value)),
@@ -145,6 +148,7 @@ describe.each(['redis', 'memory'])('end sessions (%s storage)', (kind) => {
         client.get('/auth/me', bearer(value)),
       ).resolves.toMatchResponse(401);
     }
+
     await expect(
       cookie.client.post('/auth/token/refresh'),
     ).resolves.toMatchResponse(200, { token: null, user: null });
@@ -176,7 +180,9 @@ describe.each(['redis', 'memory'])('end sessions (%s storage)', (kind) => {
 
     // The old password is dead, the new one gives a session that works
     await expect((await login(user)).response).toMatchResponse(401);
+
     const fresh = await login(user, '87654321');
+
     await expect(fresh.response).toMatchResponse(201);
     await expect(fresh.client.get('/auth/me')).resolves.toMatchResponse(200, {
       id: user.id,
@@ -187,7 +193,9 @@ describe.each(['redis', 'memory'])('end sessions (%s storage)', (kind) => {
       token: expect.any(String),
       user: { id: user.id },
     });
+
     const created = await auth.createSession(user);
+
     await expect(
       client.get('/auth/me', bearer(created.token)),
     ).resolves.toMatchResponse(200, { id: user.id });
@@ -208,6 +216,7 @@ describe.each(['redis', 'memory'])('end sessions (%s storage)', (kind) => {
     const session = await login(user);
 
     const client = await session.client.duplicate();
+
     await expect(
       client.post('/auth/change-password', {
         body: JSON.stringify({ token: 'not-a-token', password: '87654321' }),
@@ -218,6 +227,7 @@ describe.each(['redis', 'memory'])('end sessions (%s storage)', (kind) => {
     vi.spyOn(user, 'password', 'set').mockImplementation(() => {
       throw new Error('db is down');
     });
+
     await expect(changePassword(user, '87654321')).resolves.toMatchResponse(
       500,
     );
@@ -234,6 +244,7 @@ describe.each(['redis', 'memory'])('end sessions (%s storage)', (kind) => {
     vi.spyOn(tokenStorage, 'get').mockImplementation(
       async (key) => ((await get(key)) ?? undefined) as unknown as null,
     );
+
     await expect(session.client.get('/auth/me')).resolves.toMatchResponse(200);
   });
 
@@ -256,6 +267,7 @@ describe.each(['redis', 'memory'])('end sessions (%s storage)', (kind) => {
     });
 
     const client = await createTestClient(app);
+
     await expect(
       client.get('/auth/me', bearer(token)),
     ).resolves.toMatchResponse(200, { id: user.id });
@@ -286,6 +298,7 @@ describe.each(['redis', 'memory'])('end sessions (%s storage)', (kind) => {
     };
 
     const client = await createTestClient(app);
+
     await expect(
       client.get('/auth/me', bearer(token)),
     ).resolves.toMatchResponse(401);
@@ -301,6 +314,7 @@ describe.each(['redis', 'memory'])('end sessions (%s storage)', (kind) => {
 
     // Node reports unhandled rejections after the microtasks have run
     await new Promise((resolve) => setImmediate(resolve));
+
     expect(unhandled).not.toHaveBeenCalled();
   });
 
@@ -340,6 +354,7 @@ describe.each(['redis', 'memory'])('end sessions (%s storage)', (kind) => {
     const { token } = await auth.createSession(user);
 
     const client = await createTestClient(app);
+
     await expect(
       client.get('/auth/me', bearer(token)),
     ).resolves.toMatchResponse(401);
@@ -363,6 +378,7 @@ describe.each(['redis', 'memory'])('end sessions (%s storage)', (kind) => {
       '/auth/token/refresh',
       bearer(token),
     );
+
     await expect(response).toMatchResponse(200, {
       token: expect.any(String),
       user: { id: user.id },

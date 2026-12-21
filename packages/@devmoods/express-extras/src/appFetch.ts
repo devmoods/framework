@@ -274,6 +274,7 @@ function dispatch(
  */
 function parseHeaderBlock(block: string): Headers {
   const headers = new Headers();
+
   for (const line of block.split('\r\n').slice(1)) {
     const colon = line.indexOf(':');
     if (colon <= 0) {

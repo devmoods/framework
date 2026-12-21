@@ -26,6 +26,7 @@ function serviceWorker(publicFiles: string[]): Plugin {
         // A new name when a file changes. The ones in assets/ have a hash of
         // their content in their name.
         const hash = createHash('sha256').update(files.join());
+
         for (const file of ['index.html', ...publicFiles]) {
           hash.update(
             readFileSync(file.startsWith('/') ? `public${file}` : file),

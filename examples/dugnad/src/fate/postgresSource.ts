@@ -146,6 +146,7 @@ export function createPostgresSourceAdapter<Context>({
   for (const source of sources) {
     const config = source.adapter!;
     const relations: NonNullable<SourceDefinition['relations']> = {};
+
     for (const [field, relation] of Object.entries(config.relations ?? {})) {
       const fieldView = config.view.fields[field] as DataView | undefined;
       if (!fieldView || typeof fieldView !== 'object') {
@@ -185,6 +186,7 @@ export function createPostgresSourceAdapter<Context>({
   /** The fields to read for a node: selected columns, keys and memo inputs. */
   function fieldsToRead(config: TableConfig<Context>, node: PlanNode) {
     const fields = new Set<string>(['id']);
+
     for (const field of node.selectedFields) {
       if (config.columns[field]) {
         fields.add(field);
@@ -352,6 +354,7 @@ export function createPostgresSourceAdapter<Context>({
             `);
       await hydrate(ctx, child, node, found);
       const byKey = new Map(found.map((row) => [row[foreignKey], row]));
+
       for (const row of rows) {
         row[field] = byKey.get(row[relation.localKey]) ?? null;
       }
@@ -413,6 +416,7 @@ export function createPostgresSourceAdapter<Context>({
     }
     await hydrate(ctx, child, node, found);
     const byParent = new Map<unknown, AnyRecord[]>();
+
     for (const row of found) {
       const parent = row[relation.foreignKey];
       byParent.set(parent, [...(byParent.get(parent) ?? []), row]);
@@ -436,6 +440,7 @@ export function createPostgresSourceAdapter<Context>({
       return;
     }
     const seen = new Set<string>();
+
     for (const count of counts) {
       const relation = config.relations?.[count.relation];
       if (!relation || relation.kind !== 'many') {
@@ -469,6 +474,7 @@ export function createPostgresSourceAdapter<Context>({
         GROUP BY 1
       `);
       const byParent = new Map(found.map((row) => [row.parent, row.count]));
+
       for (const row of rows) {
         const current = (row._count as AnyRecord | undefined) ?? {};
         row._count = {

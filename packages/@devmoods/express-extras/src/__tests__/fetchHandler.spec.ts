@@ -153,9 +153,11 @@ describe('fetchHandler()', () => {
 
     // The headers come before the first event
     const response = await fetch(`${url}/fate/live`);
+
     expect(response.headers.get('content-type')).toEqual('text/event-stream');
 
     next.resolve();
+
     expect(await response.text()).toEqual('data: 1\n\n');
   });
 
@@ -182,6 +184,7 @@ describe('fetchHandler()', () => {
         'The client closed the response stream',
       ),
     );
+
     expect(signal!.aborted).toBe(true);
     expect(error).not.toHaveBeenCalled();
   });
@@ -218,6 +221,7 @@ describe('fetchHandler()', () => {
 
     expect(response.status).toEqual(200);
     expect(await response.text()).toEqual('');
+
     await cancelled;
   });
 
@@ -291,6 +295,7 @@ describe('createFetchRequest() after a body parser', () => {
         method: 'POST',
         ...init,
       });
+
       expect(response.status).toEqual(204);
     } finally {
       server.closeAllConnections();

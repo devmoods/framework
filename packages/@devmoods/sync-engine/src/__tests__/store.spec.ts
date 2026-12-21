@@ -65,26 +65,34 @@ test('with IndexedDB, edits sync and are kept across reloads', async () => {
   const space = id();
 
   const project = await alice.insert(space, 'projects', { name: 'Home' });
+
   expect(alice.rows(space, 'projects')).toEqual([project]);
+
   await alice.sync(space);
+
   expect(alice.status(space)).toEqual({
     status: 'synced',
     pending: 0,
     pulled: true,
     loaded: true,
   });
+
   const cabin = await alice.insert(space, 'projects', { name: 'Cabin' });
+
   expect(await tab('bob', 'bob').sync(space)).toBeUndefined();
 
   // After a reload, the space is empty until it is read.
   const reloaded = tab();
+
   expect(reloaded.rows(space, 'projects')).toEqual([]);
   expect(reloaded.status(space)).toMatchObject({
     pending: 0,
     pulled: false,
     loaded: false,
   });
+
   await loaded(reloaded, space);
+
   expect(reloaded.rows(space, 'projects')).toEqual([project, cabin]);
   expect(reloaded.status(space)).toMatchObject({
     pending: 1,
@@ -95,11 +103,13 @@ test('with IndexedDB, edits sync and are kept across reloads', async () => {
   // `load` waits for the read, so `pending` can be trusted.
   const counted = tab();
   await counted.load(space);
+
   expect(counted.status(space)).toMatchObject({ pending: 1, loaded: true });
 
   // Unsent edits are sent from a reloaded tab too.
   const other = tab();
   await other.syncPending();
+
   expect(other.requests.map((request) => request.method)).toEqual([
     'POST',
     'GET',
@@ -132,6 +142,7 @@ test('with IndexedDB, other tabs hear of writes and clears', async () => {
   await vi.waitFor(() => expect(first.rows(space, 'projects')).toEqual([]));
   release();
   await syncing;
+
   expect(await indexedDBStore('alice').keys()).toEqual([]);
   expect(first.errors).toEqual([]);
 });
@@ -141,16 +152,19 @@ test('with IndexedDB, clear removes one space or all', async () => {
   stubIndexedDB();
   const alice = tab();
   const [home, cabin, boat] = [id(), id(), id()];
+
   for (const space of [home, cabin, boat]) {
     await alice.insert(space, 'projects', { name: 'Thing' });
   }
   const store = indexedDBStore('alice');
   await alice.clear(home);
+
   expect((await store.keys()).sort()).toEqual([cabin, boat].sort());
   expect(alice.rows(home, 'projects')).toEqual([]);
 
   // Also spaces this tab hasn't read.
   await tab().clear();
+
   expect(await store.keys()).toEqual([]);
 });
 
@@ -166,27 +180,38 @@ test('with IndexedDB, a closed client lets go of the database and other tabs', a
 
   // At once twice: both wait for the store.
   const closing = first.close();
+
   expect(first.close()).toBe(closing);
+
   await closing;
+
   expect(close).toHaveBeenCalledTimes(1);
+
   const db: IDBDatabase = await open.mock.results[0].value.result;
+
   expect(() => db.transaction('spaces')).toThrow(
     expect.objectContaining({ name: 'InvalidStateError' }),
   );
+
   // Closing again does nothing.
   await first.close();
+
   expect(close).toHaveBeenCalledTimes(1);
 
   await second.insert(space, 'projects', { name: 'Home' });
   await new Promise((resolve) => setImmediate(resolve));
+
   expect(first.rows(space, 'projects')).toEqual([]);
 
   // Edits still work on this device, and wait for the next client.
   await first.insert(space, 'projects', { name: 'Cabin' });
   await vi.runAllTimersAsync();
+
   expect(first.requests).toEqual([]);
+
   const next = tab();
   await next.load(space);
+
   expect(next.status(space)).toMatchObject({ pending: 2 });
 });
 
@@ -214,9 +239,12 @@ test('with IndexedDB, a store shared by clients keeps hearing other tabs when on
   const posted = vi.spyOn(BroadcastChannel.prototype, 'postMessage');
   const closed = vi.spyOn(BroadcastChannel.prototype, 'close');
   await current.close();
+
   expect(closed).toHaveBeenCalledTimes(1);
+
   await current.insert(space, 'projects', { name: 'Cabin' });
   await vi.waitFor(() => expect(other.rows(space, 'projects')).toHaveLength(2));
+
   expect(posted.mock.contexts).toHaveLength(1);
   expect(closed.mock.contexts).toContain(posted.mock.contexts[0]);
 });
@@ -268,6 +296,7 @@ test('indexedDBStore can be closed before it is opened, or when opening failed',
   });
   const failed = store.keys();
   await store.close!();
+
   await expect(failed).rejects.toThrow('Blocked');
   expect(await store.keys()).toEqual([]);
 });
@@ -282,6 +311,7 @@ test('without BroadcastChannel, other tabs are not told', async () => {
   await loaded(first, space);
   await second.insert(space, 'projects', { name: 'Home' });
   await new Promise((resolve) => setImmediate(resolve));
+
   expect(first.rows(space, 'projects')).toEqual([]);
 });
 
@@ -300,11 +330,13 @@ test('a database that is deleted or closed is opened again', async () => {
     request.onerror = reject;
   });
   await alice.insert(space, 'projects', { name: 'Cabin' });
+
   expect(open).toHaveBeenCalledTimes(2);
 
   // Closed by the browser.
   forceCloseDatabase(open.mock.results[1].value.result);
   await alice.insert(space, 'projects', { name: 'Boat' });
+
   expect(open).toHaveBeenCalledTimes(3);
 
   // A write that fails, as when the disk is full.
@@ -319,6 +351,7 @@ test('a database that is deleted or closed is opened again', async () => {
     );
     return started;
   });
+
   await expect(
     alice.insert(space, 'projects', { name: 'Barn' }),
   ).rejects.toMatchObject({ name: 'QuotaExceededError' });
@@ -341,13 +374,17 @@ test('a database that fails to open is reported, and tried again', async () => {
   });
   const alice = tab();
   const space = id();
+
   expect(alice.rows(space, 'projects')).toEqual([]);
+
   await vi.waitFor(() =>
     expect(alice.errors).toEqual([
       expect.objectContaining({ name: 'VersionError' }),
     ]),
   );
+
   expect(alice.rows(space, 'projects')).toEqual([]);
+
   await vi.waitFor(() => expect(alice.errors).toHaveLength(2));
 });
 
@@ -383,9 +420,12 @@ test('a write that read the space before clear does not bring it back', async ()
   await new Promise((resolve) => setImmediate(resolve));
   const clearing = alice.clear(space);
   await new Promise((resolve) => setImmediate(resolve));
+
   expect(values.size).toBe(0);
+
   release();
   await Promise.all([writing, clearing]);
+
   expect(values.size).toBe(0);
   expect(alice.rows(space, 'projects')).toEqual([]);
 
@@ -397,6 +437,7 @@ test('a write that read the space before clear does not bring it back', async ()
     const cleared = clear();
     const project = await alice.insert(space, 'projects', { name: 'Boat' });
     await cleared;
+
     expect(alice.rows(space, 'projects')).toEqual([project]);
     expect(values.size).toBe(1);
   }
@@ -432,9 +473,12 @@ test('a read that a write overtakes ends with the written copy', async () => {
 
   alice.rows(space, 'projects');
   const project = await alice.insert(space, 'projects', { name: 'Home' });
+
   expect(alice.rows(space, 'projects')).toEqual([project]);
+
   release();
   await new Promise((resolve) => setImmediate(resolve));
+
   expect(alice.rows(space, 'projects')).toEqual([project]);
   expect(listener).toHaveBeenCalledTimes(1);
 });
@@ -453,13 +497,18 @@ test('a store that fails is reported, and nothing is sent', async () => {
     store: broken,
   });
   const space = id();
+
   expect(alice.rows(space, 'projects')).toEqual([]);
+
   await vi.waitFor(() => expect(alice.errors).toEqual([new Error('Broken')]));
+
   await expect(
     alice.insert(space, 'projects', { name: 'Home' }),
   ).rejects.toThrow('Broken');
+
   // Reported by the sync, and by the read after it.
   await alice.sync(space);
+
   expect(alice.errors).toHaveLength(3);
   await expect(alice.syncPending()).rejects.toThrow('Broken');
   await expect(alice.clear()).rejects.toThrow('Broken');
@@ -469,6 +518,7 @@ test('a store that fails is reported, and nothing is sent', async () => {
   browser.setOnline(true);
   alice.connect(space)();
   await new Promise((resolve) => setImmediate(resolve));
+
   expect(alice.requests).toEqual([]);
 });
 
@@ -488,11 +538,14 @@ test('a space in another store is brought in with its unsent edits', async () =>
     migrate: fromStore(localStorageStore('alice')),
   });
   await loaded(moved, space);
+
   expect(moved.rows(space, 'projects')).toEqual([home, cabin]);
   expect(moved.status(space)).toMatchObject({ pending: 1, pulled: true });
+
   await vi.waitFor(() => expect(browser.storage.values.size).toBe(0));
 
   await moved.sync(space);
+
   expect(moved.requests.map((request) => request.url.search)).toEqual([
     '',
     '?since=0',
@@ -504,11 +557,14 @@ test('a space in another store is brought in with its unsent edits', async () =>
   const other = id();
   const boat = await old.insert(other, 'projects', { name: 'Boat' });
   await moved.syncPending();
+
   expect(moved.requests.at(-2)!.body).toEqual([
     expect.objectContaining({ id: boat.id }),
   ]);
+
   await old.insert(other, 'projects', { name: 'Barn' });
   await moved.clear();
+
   expect(browser.storage.values.size).toBe(0);
   expect(await indexedDBStore('alice').keys()).toEqual([]);
 
@@ -526,13 +582,17 @@ test('a space in another store is brought in with its unsent edits', async () =>
     migrate: fromStore(localStorageStore('alice')),
   });
   await loaded(offline, unsaved);
+
   expect(offline.rows(unsaved, 'projects')).toHaveLength(1);
+
   await offline.clear();
+
   expect(browser.storage.values.size).toBe(0);
 
   // Broken copies bring in nothing.
   for (const value of ['null', '{}', '{"rows":{"projects":null}}']) {
     browser.storage.setItem(`alice:sync:${space}`, value);
+
     expect(fromStore(localStorageStore('alice')).read(space)).toEqual({
       pulled: false,
       rows: value.includes('rows') ? { projects: [] } : {},
@@ -555,6 +615,7 @@ test('localStorageStore ignores storage events from other storage areas', async 
       storageArea: {},
     }),
   );
+
   expect(listener).not.toHaveBeenCalled();
 
   browser.window.dispatchEvent(
@@ -563,6 +624,7 @@ test('localStorageStore ignores storage events from other storage areas', async 
       storageArea: browser.storage,
     }),
   );
+
   expect(listener).toHaveBeenCalledTimes(1);
 });
 
@@ -577,6 +639,7 @@ test('a closed client no longer hears of writes in other tabs', async () => {
   await alice.close();
   browser.storageEvent(`alice:sync:${space}`);
   browser.storageEvent(null);
+
   expect(listener).not.toHaveBeenCalled();
 });
 
@@ -599,11 +662,13 @@ test('indexedDBStore recovers from InvalidStateError and handles null abort erro
       'InvalidStateError',
     );
   });
+
   expect(await store.get('s1')).toEqual({ v: 1 });
   expect(open).toHaveBeenCalledTimes(2);
 
   // A late onclose on the old DB must not clear the newly opened connection.
   forceCloseDatabase(db1);
+
   expect(await store.get('s1')).toEqual({ v: 1 });
   expect(open).toHaveBeenCalledTimes(2);
 
@@ -618,6 +683,7 @@ test('indexedDBStore recovers from InvalidStateError and handles null abort erro
     });
     return tx;
   });
+
   await expect(store.set('s1', { v: 2 })).rejects.toThrow(
     'IndexedDB transaction aborted',
   );
@@ -662,6 +728,7 @@ test('cross-tab async reloads do not flicker, ignore untracked spaces, and survi
   const beforeUntracked = getCount;
   notifyTab(untracked);
   await new Promise((resolve) => setImmediate(resolve));
+
   expect(getCount).toBe(beforeUntracked);
 
   // While reloading a tracked space, cached rows and loaded status do not flicker.
@@ -669,8 +736,10 @@ test('cross-tab async reloads do not flicker, ignore untracked spaces, and survi
     releaseRead = resolve;
   });
   notifyTab(space);
+
   expect(alice.rows(space, 'projects')).toEqual([project]);
   expect(alice.status(space)).toMatchObject({ loaded: true, pending: 1 });
+
   releaseRead();
   holdRead = undefined;
   await alice.load(space);
@@ -686,11 +755,14 @@ test('cross-tab async reloads do not flicker, ignore untracked spaces, and survi
   failRead = true;
   notifyTab(space);
   await vi.waitFor(() => expect(alice.errors).toHaveLength(1));
+
   expect(alice.status(space).status).toBe('syncing');
+
   failRead = false;
   alice.test.intercept = undefined;
   releaseSync();
   await syncing;
+
   expect(alice.status(space)).toMatchObject({ status: 'synced', pending: 0 });
 });
 
@@ -725,6 +797,7 @@ test('a slow unlocked clear delete cannot wipe out a subsequent insert, and clea
   releaseFirstDelete();
   const project = await inserting;
   await clearing;
+
   expect(alice.rows(space, 'projects')).toEqual([project]);
   expect(values.size).toBe(1);
 
@@ -756,6 +829,7 @@ test('a slow unlocked clear delete cannot wipe out a subsequent insert, and clea
   await bob.clear(other);
   rejectRead(new Error('Stale read failed'));
   await readPromise;
+
   expect(bob.errors).toEqual([new Error('Stale read failed')]);
 
   // A read overtaken by clear returns empty without restarting load.
@@ -791,6 +865,7 @@ test('a slow unlocked clear delete cannot wipe out a subsequent insert, and clea
     store: brokenClearStore,
   });
   dave.subscribe(other, () => {});
+
   await expect(dave.clear()).rejects.toThrow('Keys failed');
   await expect(dave.clear(other)).rejects.toThrow('Delete failed');
 });
@@ -814,8 +889,11 @@ test('migrate.remove failures are reported without losing the saved write, and f
     migrate: fromStore(localStorageStore('mig')),
   });
   await moved.load(space);
+
   expect(moved.status(space)).toMatchObject({ pending: 1 });
+
   await moved.syncPending();
+
   expect(moved.status(space)).toMatchObject({ pending: 0, pulled: true });
   expect(moved.rows(space, 'projects')).toEqual([home]);
 
@@ -831,6 +909,7 @@ test('migrate.remove failures are reported without losing the saved write, and f
     },
   });
   const cabin = await removeErr.insert(space2, 'projects', { name: 'Cabin' });
+
   expect(removeErr.rows(space2, 'projects')).toEqual([cabin]);
   expect(removeErr.errors).toEqual([new Error('Cannot remove legacy')]);
 });

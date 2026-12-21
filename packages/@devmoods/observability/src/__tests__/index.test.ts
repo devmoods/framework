@@ -5,13 +5,16 @@ test('startTimer', () => {
   try {
     const timer = startTimer();
     vi.advanceTimersByTime(1);
+
     expect(timer.getDuration()).toBeGreaterThan(0);
 
     vi.advanceTimersByTime(500);
+
     expect(timer.getDuration()).toBeGreaterThanOrEqual(0.5);
 
     timer.reset();
     vi.advanceTimersByTime(1);
+
     expect(timer.getDuration()).toBeLessThan(0.01);
   } finally {
     vi.useRealTimers();
@@ -20,6 +23,7 @@ test('startTimer', () => {
 
 test('Metrics: hasSubscribers returns false with no adapters', () => {
   const m = new Metrics();
+
   expect(m.hasSubscribers()).toBe(false);
 });
 
@@ -33,9 +37,11 @@ test('Metrics: subscribe adds adapter and returns unsubscribe function', () => {
   };
 
   const unsubscribe = m.subscribe(adapter);
+
   expect(m.hasSubscribers()).toBe(true);
 
   unsubscribe();
+
   expect(m.hasSubscribers()).toBe(false);
 });
 
@@ -58,10 +64,12 @@ test('Metrics: routes increment to all adapters with default value', () => {
   m.subscribe(b);
 
   m.increment('req');
+
   expect(a.increment).toHaveBeenCalledWith('req', 1, undefined);
   expect(b.increment).toHaveBeenCalledWith('req', 1, undefined);
 
   m.increment('req', 5, { status: '200' });
+
   expect(a.increment).toHaveBeenCalledWith('req', 5, { status: '200' });
 });
 
@@ -76,6 +84,7 @@ test('Metrics: routes gauge to all adapters', () => {
   m.subscribe(adapter);
 
   m.gauge('cpu', 0.75, { host: 'web-1' });
+
   expect(adapter.gauge).toHaveBeenCalledWith('cpu', 0.75, { host: 'web-1' });
 });
 
@@ -90,6 +99,7 @@ test('Metrics: routes distribution to all adapters', () => {
   m.subscribe(adapter);
 
   m.distribution('payload.size', 1024);
+
   expect(adapter.distribution).toHaveBeenCalledWith(
     'payload.size',
     1024,
@@ -108,6 +118,7 @@ test('Metrics: routes timing to all adapters', () => {
   m.subscribe(adapter);
 
   m.timing('db.query', 42, { table: 'users' });
+
   expect(adapter.timing).toHaveBeenCalledWith('db.query', 42, {
     table: 'users',
   });
@@ -126,6 +137,7 @@ test('Metrics: does not route to unsubscribed adapters', () => {
   unsubscribe();
 
   m.increment('req');
+
   expect(adapter.increment).not.toHaveBeenCalled();
 });
 
@@ -148,19 +160,23 @@ test('metrics: copies of the package share the adapters', async () => {
   const copy = (await import('../index.js?copy' as string)) as {
     metrics: Metrics;
   };
+
   expect(copy.metrics).not.toBe(metrics);
 
   const adapter = createAdapter();
   const unsubscribe = copy.metrics.subscribe(adapter);
   try {
     expect(metrics.hasSubscribers()).toBe(true);
+
     metrics.increment('req', 2, { status: '200' });
+
     expect(adapter.increment).toHaveBeenCalledWith('req', 2, {
       status: '200',
     });
   } finally {
     unsubscribe();
   }
+
   expect(metrics.hasSubscribers()).toBe(false);
 });
 
@@ -184,6 +200,7 @@ test('metrics: copies of the package report an adapter error once', async () => 
   try {
     metrics.increment('a');
     copy.metrics.increment('b');
+
     expect(emitWarning).toHaveBeenCalledOnce();
   } finally {
     unsubscribe();
@@ -208,6 +225,7 @@ test('Metrics: calls adapter methods with the adapter as this', () => {
     increment() {
       calls.push(this);
     }
+
     gauge() {}
     distribution() {}
     timing() {}
@@ -215,6 +233,7 @@ test('Metrics: calls adapter methods with the adapter as this', () => {
   const adapter = new Adapter();
   m.subscribe(adapter);
   m.increment('req');
+
   expect(calls).toEqual([adapter]);
 });
 
@@ -231,12 +250,15 @@ test.each(['increment', 'gauge', 'distribution', 'timing'] as const)(
         increment() {
           throw error;
         }
+
         gauge() {
           throw error;
         }
+
         distribution() {
           throw error;
         }
+
         timing() {
           throw error;
         }
@@ -249,7 +271,9 @@ test.each(['increment', 'gauge', 'distribution', 'timing'] as const)(
       expect(after[method]).toHaveBeenCalledWith('req', 1, undefined);
 
       expect(emitWarning).toHaveBeenCalledOnce();
+
       const [warning] = emitWarning.mock.calls[0] as [Error];
+
       expect(warning.name).toBe('MetricsAdapterWarning');
       expect(warning.message).toBe(
         `@devmoods/observability: metrics adapter BrokenAdapter threw in ${method}("req"): metrics are down. The metric was not recorded by this adapter. Later errors from it are not reported.`,
@@ -279,7 +303,9 @@ test('Metrics: an error that cannot be shown as text is still caught', () => {
     });
 
     expect(() => m.gauge('mem', 1)).not.toThrow();
+
     const [warning] = emitWarning.mock.calls[0] as [Error];
+
     expect(warning.message).toBe(
       '@devmoods/observability: metrics adapter Object threw in gauge("mem"): an error that cannot be shown as text. The metric was not recorded by this adapter. Later errors from it are not reported.',
     );

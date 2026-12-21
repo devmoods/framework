@@ -587,6 +587,7 @@ export function asyncMiddleware<
               !Array.isArray(result[2])))
         ) {
           const [status, body, headers = {}] = result;
+
           for (const header of Object.keys(headers)) {
             res.setHeader(header, headers[header]);
           }
@@ -619,6 +620,7 @@ interface HeldResponse {
 
 function snapshotHeaders(res: Response): OutgoingHttpHeaders {
   const snapshot: OutgoingHttpHeaders = {};
+
   for (const [name, value] of Object.entries(res.getHeaders())) {
     snapshot[name] = Array.isArray(value) ? [...value] : value;
   }

@@ -21,6 +21,7 @@ import { createTestClient } from '../vitest/index.js';
 
 test('makeError()', () => {
   const error = makeError(418);
+
   expect(error).toBeInstanceOf(ApiError);
   expect(error.status).toEqual(418);
   expect(error.message).toEqual("I'm a Teapot");
@@ -136,12 +137,14 @@ test.each([
 
 test('DoesNotExistError', () => {
   const error = new DoesNotExistError('Hello World');
+
   expect(error.message).toEqual('Hello World');
   expect(error.name).toEqual('DoesNotExistError');
 });
 
 test('MultipleRowsReturnedError', () => {
   const error = new MultipleRowsReturnedError('Hello World');
+
   expect(error.message).toEqual('Hello World');
   expect(error.name).toEqual('MultipleRowsReturnedError');
 });
@@ -206,6 +209,7 @@ test('errorHandler delegates to Express when headers are already sent', async ()
 
   const client = await createTestClient(app);
   const response = await client.get('/stream', { json: false });
+
   await expect(response.text()).rejects.toThrow();
   expect(onError).toHaveBeenCalledOnce();
 });
@@ -259,6 +263,7 @@ test('errorHandler default logger warns on converted 4xx errors and handles non-
   app.use(errorHandler());
 
   const client = await createTestClient(app);
+
   await expect(client.get('/missing')).resolves.toMatchResponse(404);
   expect(warn).toHaveBeenCalledOnce();
   expect(errorSpy).not.toHaveBeenCalled();
@@ -332,6 +337,7 @@ test('logError() logs a 4xx error with its payload', () => {
   expect(warn).toHaveBeenCalledExactlyOnceWith('400: Bad', {
     reason: { field: 'name' },
   });
+
   warn.mockRestore();
 });
 
@@ -342,8 +348,10 @@ test('logError() wraps a value that is not an Error', () => {
   logError('raw string');
 
   const [logged] = errorSpy.mock.calls[0]!;
+
   expect(logged).toBeInstanceOf(Error);
   expect(logged!.message).toBe('raw string');
   expect(logged!.cause).toBe('raw string');
+
   errorSpy.mockRestore();
 });

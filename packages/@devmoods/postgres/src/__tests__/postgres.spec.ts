@@ -26,6 +26,7 @@ test('postgres select 1', async () => {
   const { postgres } = handle;
 
   const result = await postgres.query<{ n: number }>('SELECT 1 AS n');
+
   expect(result.rows[0].n).toEqual(1);
 });
 
@@ -34,6 +35,7 @@ test('postgres select 1::text', async () => {
   const { postgres } = handle;
 
   const result = await postgres.query<{ n: string }>('SELECT 1::text AS n');
+
   expect(result.rows[0].n).toEqual('1');
 });
 
@@ -93,6 +95,7 @@ test('postgres.query supports SqlStatement values and overrides without mutation
   const statement = sql`SELECT ${42}::int AS n, ${null}::text AS value`;
 
   const result = await postgres.query(statement);
+
   expect(result.rows).toEqual([{ n: 42, value: null }]);
   expect(onLogStatement).toHaveBeenCalledWith(
     statement,
@@ -102,6 +105,7 @@ test('postgres.query supports SqlStatement values and overrides without mutation
 
   const values = [7, 'updated'];
   const overridden = await postgres.query(statement, values);
+
   expect(overridden.rows).toEqual([{ n: 7, value: 'updated' }]);
   expect(statement.values).toEqual([42, null]);
   expect(onLogStatement).toHaveBeenCalledWith(
@@ -131,6 +135,7 @@ test('postgres.newPool', async () => {
     );
 
     const result = await postgres.query<{ n: number }>('SELECT 1 AS n');
+
     expect(result.rows[0].n).toEqual(1);
   });
 });
@@ -147,7 +152,9 @@ test('postgres.newPool uses an isolated pool and closes it after errors', async 
   await expect(
     postgres.newPool(postgres.connectionString, async () => {
       temporaryPool = postgres.getCurrentPool();
+
       expect(temporaryPool).not.toBe(defaultPool);
+
       temporaryPool.emit('error', poolError);
       throw new Error('callback failed');
     }),
@@ -173,11 +180,13 @@ test('postgres.connectClient opens a connection outside the pools', async () => 
     const { rows } = await client.query<{ database: string }>(
       'SELECT current_database() AS database',
     );
+
     expect(pool.options.connectionString).toContain(`/${rows[0].database}`);
     expect(pool.totalCount).toBe(0);
 
     const error = new Error('connection lost');
     client.emit('error', error);
+
     expect(onError).toHaveBeenCalledWith(error, pool);
   } finally {
     await client.end();
@@ -243,6 +252,7 @@ test('postgres.transaction rolls back when the callback throws', async () => {
   expect(rolledBackTx?.isRolledBack).toEqual(true);
 
   const posts = await postgres.all(sql`SELECT * FROM posts`);
+
   expect(posts.length).toEqual(0);
 });
 
@@ -430,6 +440,7 @@ test('postgres.insert', async () => {
   const result = await postgres.insert(
     sql`INSERT INTO posts (title) VALUES ('Hello World'), ('Goodbye') RETURNING *`,
   );
+
   expect(result.rowCount).toEqual(2);
   expect(result.rows).toEqual([
     { id: 1, title: 'Hello World' },
@@ -488,30 +499,37 @@ test('postgres.transaction commits, and nests with savepoints', async () => {
 
   await postgres.transaction(async () => {
     const tx1 = postgres.getCurrentTransaction();
+
     expect(tx1?.savepoints.length).toEqual(0);
 
     await postgres.transaction(async () => {
       const tx2 = postgres.getCurrentTransaction();
+
       expect(tx2?.savepoints.length).toEqual(1);
 
       await postgres.transaction(async () => {
         const tx3 = postgres.getCurrentTransaction();
+
         expect(tx3?.savepoints.length).toEqual(2);
       });
     });
 
     const tx4 = postgres.getCurrentTransaction();
+
     expect(tx4?.savepoints.length).toEqual(0);
 
     try {
       await postgres.transaction(async () => {
         const tx5 = postgres.getCurrentTransaction();
+
         expect(tx5?.savepoints.length).toEqual(1);
+
         throw new Error('nested rollback');
       });
     } catch {}
 
     const tx6 = postgres.getCurrentTransaction();
+
     expect(tx6?.savepoints.length).toEqual(0);
   });
 
@@ -531,6 +549,7 @@ test('postgres.transaction cleans up savepoints after deep nested rollback', asy
 
   await postgres.transaction(async () => {
     const tx = postgres.getCurrentTransaction();
+
     expect(tx?.savepoints.length).toEqual(0);
 
     await postgres.transaction(async () => {
@@ -541,7 +560,9 @@ test('postgres.transaction cleans up savepoints after deep nested rollback', asy
           await postgres.insert(
             "INSERT INTO posts (title) VALUES ('deep rollback')",
           );
+
           expect(tx?.savepoints).toEqual(['sp_1', 'sp_2']);
+
           throw new Error('rollback inner-most');
         });
       } catch {}
@@ -571,10 +592,12 @@ test('postgres.transaction manual savepoint methods keep bookkeeping in sync', a
 
   await postgres.transaction(async () => {
     const tx = postgres.getCurrentTransaction();
+
     expect(tx).not.toEqual(null);
     expect(tx?.savepoints).toEqual([]);
 
     const savepoint1 = await tx!.createSavepoint();
+
     expect(savepoint1).toEqual('sp_1');
     expect(tx?.savepoints).toEqual(['sp_1']);
 
@@ -583,6 +606,7 @@ test('postgres.transaction manual savepoint methods keep bookkeeping in sync', a
     );
 
     const savepoint2 = await tx!.createSavepoint();
+
     expect(savepoint2).toEqual('sp_2');
     expect(tx?.savepoints).toEqual(['sp_1', 'sp_2']);
 
@@ -592,6 +616,7 @@ test('postgres.transaction manual savepoint methods keep bookkeeping in sync', a
 
     // Postgres keeps the savepoint that was rolled back to
     await tx!.rollbackToSavepoint(savepoint2);
+
     expect(tx?.savepoints).toEqual(['sp_1', 'sp_2']);
 
     expect(
@@ -610,13 +635,16 @@ test('postgres.transaction manual savepoint methods keep bookkeeping in sync', a
 
     // Releasing a savepoint also releases the ones created after it
     await tx!.releaseSavepoint(savepoint1);
+
     expect(tx?.savepoints).toEqual([]);
 
     const savepoint3 = await tx!.createSavepoint();
+
     expect(savepoint3).toEqual('sp_1');
     await expect(tx!.query('RELEASE SAVEPOINT sp_2')).rejects.toThrow(
       'savepoint "sp_2" does not exist',
     );
+
     await tx!.rollbackToSavepoint(savepoint3);
     await tx!.releaseSavepoint(savepoint3);
   });
@@ -630,6 +658,7 @@ test('postgres.transaction context flags are visible inside the callback and fin
 
   await postgres.transaction(async () => {
     tx = postgres.getCurrentTransaction();
+
     expect(tx?.isCommitted).toEqual(false);
     expect(tx?.isRolledBack).toEqual(false);
   });
@@ -707,6 +736,7 @@ test('postgres.transaction preserves the original error when rollback fails', as
         message: 'rollback failed',
       }),
     });
+
     return true;
   });
 
@@ -755,6 +785,7 @@ test('postgres.transaction preserves the original error when savepoint rollback 
         message: 'savepoint rollback failed',
       }),
     });
+
     return true;
   });
 });
@@ -795,10 +826,12 @@ test('postgres.transaction queues concurrent queries', async () => {
     expect(
       await Promise.all([insert('First', 0.05), insert('Second')]),
     ).toEqual([{ title: 'First' }, { title: 'Second' }]);
+
     await postgres.transaction(async () => {
       await Promise.all([insert('Third', 0.02), insert('Fourth')]);
     });
   });
+
   // They run in the order they started
   expect(await postgres.all('SELECT id, title FROM posts ORDER BY id')).toEqual(
     [
@@ -846,6 +879,7 @@ test('postgres.transaction keeps queries from outside out of a nested transactio
         throw new Error('Roll back the nested transaction');
       }),
     ]);
+
     expect(outside).toMatchObject({
       reason: expect.any(ConcurrentTransactionQueryError),
     });
@@ -858,6 +892,7 @@ test('postgres.transaction keeps queries from outside out of a nested transactio
       postgres.transaction(() => insert('First')),
       postgres.transaction(() => insert('Second')),
     ]);
+
     expect(first.status).toEqual('fulfilled');
     expect(second).toMatchObject({
       reason: expect.any(ConcurrentTransactionQueryError),
@@ -868,6 +903,7 @@ test('postgres.transaction keeps queries from outside out of a nested transactio
       postgres.transaction(() => insert('Third')),
       postgres.transaction(() => insert('Fourth')),
     ]);
+
     expect(waiting).toMatchObject({
       reason: expect.any(ConcurrentTransactionQueryError),
     });
@@ -912,6 +948,7 @@ test('postgres.transaction keeps queries from outside out of a nested transactio
         await insert('Outside');
       })(),
     ]);
+
     expect(nested).toMatchObject({ reason: { message: 'Not a query error' } });
     expect(outside).toMatchObject({
       reason: expect.any(ConcurrentTransactionQueryError),
@@ -941,6 +978,7 @@ test('postgres.transaction rejects queries after a nested transaction is finishe
     );
 
     let strayTransaction!: Promise<unknown>;
+
     await expect(
       postgres.transaction(async () => {
         // Not awaited, so it ends after the transaction around it
@@ -974,6 +1012,7 @@ test('postgres.transaction rolls back when a nested transaction still runs as it
   const wrote = deferred();
   const later = deferred();
   let stray!: Promise<unknown>;
+
   await expect(
     postgres.transaction(async () => {
       await insert('Outer');
@@ -989,7 +1028,9 @@ test('postgres.transaction rolls back when a nested transaction still runs as it
   ).rejects.toThrow(
     'A nested postgres.transaction() still ran when the callback around it returned, so it was rolled back. Await every nested postgres.transaction().',
   );
+
   later.resolve();
+
   await expect(stray).rejects.toMatchObject({
     originalError: expect.any(TransactionFinishedError),
   });
@@ -1003,6 +1044,7 @@ test('postgres.transaction rolls back when a nested transaction still runs as it
     const wroteDeeper = deferred();
     const laterDeeper = deferred();
     let deeper!: Promise<unknown>;
+
     await expect(
       postgres.transaction(async () => {
         await insert('Nested');
@@ -1015,13 +1057,16 @@ test('postgres.transaction rolls back when a nested transaction still runs as it
         await wroteDeeper.promise;
       }),
     ).rejects.toThrow(ConcurrentTransactionQueryError);
+
     laterDeeper.resolve();
+
     await expect(deeper).rejects.toBeInstanceOf(TransactionCleanupError);
     expect(postgres.getCurrentTransaction()?.savepoints).toEqual([]);
 
     await insert('Outer');
     await postgres.onCommit(outerHook);
   });
+
   expect(hook).not.toHaveBeenCalled();
   expect(outerHook).toHaveBeenCalledOnce();
   expect(await postgres.all('SELECT title FROM posts')).toEqual([
@@ -1037,6 +1082,7 @@ test('postgres.transaction rolls back when its callback throws while a nested tr
   // it throws. It starts, but the transaction is finishing, so its query is
   // refused, and so is ROLLBACK TO SAVEPOINT. Found by the simulation.
   let stray!: Promise<unknown>;
+
   await expect(
     postgres.transaction(async () => {
       stray = postgres.transaction(async () => {
@@ -1068,6 +1114,7 @@ test('postgres.transaction keeps the savepoints when query() is wrapped', async 
       await Promise.resolve();
       return await originalQuery(...args);
     });
+
     await expect(
       postgres.transaction(async () => {
         inNested = [...tx.savepoints];
@@ -1075,8 +1122,10 @@ test('postgres.transaction keeps the savepoints when query() is wrapped', async 
         throw new Error('Nested');
       }),
     ).rejects.toThrow('Nested');
+
     after = [...tx.savepoints];
   });
+
   expect(inNested).toEqual(['sp_1']);
   expect(after).toEqual([]);
   expect(hook).not.toHaveBeenCalled();
@@ -1092,6 +1141,7 @@ test('postgres.transaction can run queries after a savepoint failed to start', a
     vi.spyOn(tx, 'runSavepoint').mockRejectedValueOnce(
       new Error('No savepoint'),
     );
+
     await expect(postgres.transaction(async () => {})).rejects.toThrow(
       'No savepoint',
     );
@@ -1105,6 +1155,7 @@ test('postgres.transaction does not send queued queries after a query_timeout', 
 
   const onLogStatement = vi.fn();
   let queued!: PromiseSettledResult<unknown>;
+
   await expect(
     postgres.transaction(async () => {
       const tx = postgres.getCurrentTransaction()!;
@@ -1166,6 +1217,7 @@ test('postgres.transaction fails when a caught query error made postgres roll ba
   ).rejects.toSatisfy((error) => {
     expect(error).toBeInstanceOf(TransactionAbortedError);
     expect((error as Error).cause).toBeInstanceOf(UniqueViolationError);
+
     return true;
   });
 
@@ -1197,6 +1249,7 @@ test('postgres.transaction commits after a failed nested transaction', async () 
           postgres.insert(sql`INSERT INTO posts (id) VALUES (${id})`),
         )
         .catch((error) => expect(error).toBeInstanceOf(UniqueViolationError));
+
       expect(tx?.abortError).toEqual(null);
       expect(tx?.savepoints).toEqual([]);
     }
@@ -1237,6 +1290,7 @@ test('postgres.onCommit runs hooks after the commit, in order', async () => {
   await postgres.onCommit(() => {
     calls.push('now');
   });
+
   expect(calls).toEqual(['now']);
 
   const result = await postgres.transaction(async () => {
@@ -1246,6 +1300,7 @@ test('postgres.onCommit runs hooks after the commit, in order', async () => {
       // which has room for only one.
       expect(postgres.getCurrentTransaction()).toBeNull();
       expect(await postgres.all('SELECT * FROM posts')).toEqual([{ id: 1 }]);
+
       calls.push('first');
       // A hook in a hook runs now.
       await postgres.onCommit(() => {
@@ -1255,7 +1310,9 @@ test('postgres.onCommit runs hooks after the commit, in order', async () => {
     await postgres.onCommit(() => {
       calls.push('second');
     });
+
     expect(calls).toEqual(['now']);
+
     return 'done';
   });
 
@@ -1305,6 +1362,7 @@ test('postgres.onCommit drops the hooks of what is rolled back', async () => {
       })
       .catch(() => {});
     await postgres.onCommit(hook('last'));
+
     expect(calls).toEqual([]);
   });
 
@@ -1353,6 +1411,7 @@ test('postgres.onCommit runs every hook when some fail', async () => {
   const serializationFailure = new SerializationFailureError('In the hook', {
     code: '40001',
   });
+
   await expect(
     postgres.transaction(async () => {
       await postgres.insert('INSERT INTO posts (id) VALUES (1)');
@@ -1371,6 +1430,7 @@ test('postgres.onCommit runs every hook when some fail', async () => {
       '1 onCommit() hook(s) failed after the transaction was committed.',
     );
     expect((error as CommitHookError).errors).toEqual([serializationFailure]);
+
     return true;
   });
   expect(calls).toEqual(['after']);
@@ -1391,6 +1451,7 @@ test('postgres.onCommit runs every hook when some fail', async () => {
     expect(
       (error as AggregateError).errors.map((cause: Error) => cause.message),
     ).toEqual(['First', 'Second']);
+
     return true;
   });
 
@@ -1424,6 +1485,7 @@ test('postgres.onCommit refuses hooks after the transaction is finished', async 
       .then(() => postgres.onCommit(hook))
       .catch((error: unknown) => error);
   });
+
   expect(await lateHook).toMatchObject({
     name: 'TransactionFinishedError',
     message:
@@ -1451,6 +1513,7 @@ test('postgres.onCommit refuses hooks from outside of a nested transaction while
         throw new Error('Roll back the nested transaction');
       }),
     ]);
+
     expect(outside).toMatchObject({
       reason: expect.objectContaining({
         name: 'ConcurrentTransactionQueryError',
@@ -1462,6 +1525,7 @@ test('postgres.onCommit refuses hooks from outside of a nested transaction while
 
     await postgres.onCommit(hook);
   });
+
   expect(hook).toHaveBeenCalledOnce();
 });
 
@@ -1479,8 +1543,10 @@ test('postgres.onCommit belongs to the transaction of its own instance', async (
     await second.onCommit(() => {
       calls.push('second');
     });
+
     expect(calls).toEqual(['first']);
   });
+
   expect(calls).toEqual(['first', 'second']);
 });
 
@@ -1525,6 +1591,7 @@ test('postgres reports errors on a connection that is in use, and stops listenin
     // An 'error' event without a listener is thrown
     connection.client.emit('error', error);
   });
+
   expect(onError).toHaveBeenCalledWith(error, pool);
 
   await postgres.query('SELECT 1');
@@ -1532,7 +1599,9 @@ test('postgres reports errors on a connection that is in use, and stops listenin
 
   // Only the pool is listening when the connection is idle
   const client = await pool.connect();
+
   expect(client.listenerCount('error')).toEqual(0);
+
   client.release();
 });
 
@@ -1606,11 +1675,14 @@ test('postgres.end lets a running transaction finish', async () => {
 
     // Still the same transaction, like during a graceful shutdown
     expect(postgres.getCurrentTransaction()).toBe(tx);
+
     await postgres.insert('INSERT INTO posts (id) VALUES (2)');
+
     expect(await postgres.all('SELECT id FROM posts ORDER BY id')).toEqual([
       { id: 1 },
       { id: 2 },
     ]);
+
     throw new Error('rollback');
   });
 
@@ -1619,7 +1691,9 @@ test('postgres.end lets a running transaction finish', async () => {
   endCalled.resolve();
 
   await expect(transaction).rejects.toThrow('rollback');
+
   await end;
+
   expect(await postgres.all('SELECT id FROM posts')).toEqual([]);
 });
 
@@ -1640,6 +1714,7 @@ test('postgres.printSql', async () => {
 
   await postgres.query(sql`SELECT * FROM posts WHERE id = ${1}`);
   await postgres.query('SELECT * FROM posts WHERE id = $1', [2n]);
+
   expect(onLogStatement).toHaveBeenCalledTimes(3);
   expect(consoleLog).toHaveBeenCalledTimes(3);
 
@@ -1706,6 +1781,7 @@ test.each(['blocking', 'polling'])(
         mode === 'blocking'
           ? await postgres.advisoryLock(123, callback)
           : await postgres.advisoryLock(123, { timeout: 100 }, callback);
+
       expect(result).toEqual('result');
       expect(callback).toHaveBeenCalledOnce();
       expect(query).toHaveBeenNthCalledWith(
@@ -1792,7 +1868,9 @@ test('postgres.advisoryLock - prevents concurrent execution with string IDs', as
 
   // Give lock2 time to retry while lock1 is still held.
   await new Promise((resolve) => setTimeout(resolve, 100));
+
   expect(executionOrder).toEqual(['lock1-start']);
+
   releaseLock1.resolve();
 
   const [result1, result2] = await Promise.all([lock1Promise, lock2Promise]);
@@ -1900,6 +1978,7 @@ test('postgres.advisoryLock - gives up after the timeout', async () => {
 
   await postgres.advisoryLock('busy', async () => {
     const startedAt = Date.now();
+
     await expect(
       postgres.advisoryLock(
         'busy',
@@ -2051,7 +2130,9 @@ test('postgres.advisoryLock - string hash consistency', async () => {
   });
 
   await waitForBlockedAdvisoryLock(postgres);
+
   expect(executionOrder).toEqual(['lock1-start']);
+
   releaseLock1.resolve();
 
   const [result1, result2] = await Promise.all([lock1Promise, lock2Promise]);
@@ -2075,6 +2156,7 @@ test('postgres error classification leaves system errors untouched and maps clas
     'CREATE TABLE items (id int primary key, code text unique)',
   );
   await postgres.insert("INSERT INTO items (id, code) VALUES (1, 'abc')");
+
   await expect(
     postgres.insert("INSERT INTO items (id, code) VALUES (2, 'abc')"),
   ).rejects.toMatchObject({
@@ -2096,6 +2178,7 @@ test('postgres error classification leaves system errors untouched and maps clas
     } as any,
     {},
   );
+
   await expect(exclusionConnection.query('SELECT 1')).rejects.toBeInstanceOf(
     IntegrityError,
   );
@@ -2113,6 +2196,7 @@ test('postgres error classification leaves system errors untouched and maps clas
     } as any,
     {},
   );
+
   await expect(passthroughConnection.query('SELECT 1')).rejects.toBe(existing);
 
   // Node.js system / network errors with string .code must NOT be wrapped as PostgresError
@@ -2142,6 +2226,7 @@ test('postgres error classification leaves system errors untouched and maps clas
       } as any,
       {},
     );
+
     await expect(conn.query('SELECT 1')).rejects.toBe(sysError);
   }
 
@@ -2154,6 +2239,7 @@ test('postgres error classification leaves system errors untouched and maps clas
     } as any,
     {},
   );
+
   await expect(nonErrorConn.query('SELECT 1')).rejects.toBe('plain string');
 });
 
@@ -2208,6 +2294,7 @@ test('postgres.transaction refuses to commit after a caught query_timeout', asyn
   // Top-level: catching query_timeout must not queue COMMIT behind the timed-out
   // statement; the transaction is aborted and the client is destroyed.
   let tx = null as ReturnType<typeof postgres.getCurrentTransaction>;
+
   await expect(
     postgres.transaction(async () => {
       tx = postgres.getCurrentTransaction();
@@ -2221,6 +2308,7 @@ test('postgres.transaction refuses to commit after a caught query_timeout', asyn
     expect((error as Error).cause).toMatchObject({
       message: 'Query read timeout',
     });
+
     return true;
   });
   expect(tx?.isCommitted).toEqual(false);
@@ -2259,6 +2347,7 @@ test('postgres.transaction destroys the client without queueing ROLLBACK on unca
   // Top-level uncaught query_timeout: rejects with the original timeout error
   // (not TransactionCleanupError) without queueing ROLLBACK behind pg_sleep.
   let tx = null as ReturnType<typeof postgres.getCurrentTransaction>;
+
   await expect(
     postgres.transaction(async () => {
       tx = postgres.getCurrentTransaction();
@@ -2303,12 +2392,14 @@ test('postgres.transaction handles BEGIN failure, COMMIT failure, and aborted ne
     ).rejects.toSatisfy((error) => {
       expect(error).toBeInstanceOf(TransactionAbortedError);
       expect((error as Error).cause).toBeInstanceOf(UniqueViolationError);
+
       return true;
     });
 
     // Outer transaction is still healthy after the aborted nested transaction was rolled back
     await postgres.insert('INSERT INTO items (id, val) VALUES (2, 20)');
   });
+
   expect(await postgres.all('SELECT id FROM items ORDER BY id')).toEqual([
     { id: 1 },
     { id: 2 },
@@ -2316,6 +2407,7 @@ test('postgres.transaction handles BEGIN failure, COMMIT failure, and aborted ne
 
   // 2. Deferred constraint violation on COMMIT -> throws UniqueViolationError directly (no redundant ROLLBACK)
   let deferredTx = null as ReturnType<typeof postgres.getCurrentTransaction>;
+
   await expect(
     postgres.transaction(async () => {
       deferredTx = postgres.getCurrentTransaction();
@@ -2329,6 +2421,7 @@ test('postgres.transaction handles BEGIN failure, COMMIT failure, and aborted ne
   // 3. Non-Postgres error on COMMIT -> destroys client and rethrows directly (not TransactionCleanupError)
   const commitDropError = new Error('connection dropped on commit');
   let commitRelease!: ReturnType<typeof vi.spyOn>;
+
   await expect(
     postgres.transaction(async () => {
       const tx = postgres.getCurrentTransaction()!;
@@ -2362,8 +2455,11 @@ test('postgres.transaction handles BEGIN failure, COMMIT failure, and aborted ne
       void realQuery;
       return client;
     });
+
   await expect(postgres.transaction(async () => {})).rejects.toBe(beginError);
+
   connectSpy.mockRestore();
+
   expect(await postgres.get('SELECT 1 AS n')).toEqual({ n: 1 });
 });
 
@@ -2379,6 +2475,7 @@ test('postgres.transaction blocks stray queries during COMMIT and escapes unusua
     const slow = postgres.query('SELECT pg_sleep(0.05)');
     strayError = slow.then(() => postgres.query('SELECT 1')).catch((e) => e);
   });
+
   expect(await strayError).toBeInstanceOf(TransactionFinishedError);
 
   // Savepoint names with special characters are safely escaped
@@ -2457,9 +2554,12 @@ test('postgres.end awaits concurrent shutdowns and reports pool end failures', a
   });
 
   await new Promise((resolve) => setTimeout(resolve, 20));
+
   expect(secondResolved).toEqual(false);
+
   releaseEnd.resolve();
   await Promise.all([end1, end2]);
+
   expect(secondResolved).toEqual(true);
 
   // Error propagation from pool.end()
@@ -2472,5 +2572,6 @@ test('postgres.end awaits concurrent shutdowns and reports pool end failures', a
     await realFailingEnd();
     throw endErr;
   });
+
   await expect(failing.end()).rejects.toBe(endErr);
 });

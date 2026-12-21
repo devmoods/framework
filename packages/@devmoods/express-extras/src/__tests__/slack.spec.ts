@@ -25,6 +25,7 @@ test('slack real', async () => {
   });
 
   const response = await slack.postMessage('Hello World');
+
   expect(response).toEqual(data);
 });
 
@@ -43,11 +44,13 @@ test('slack error', async () => {
   });
 
   const post = () => slack.postMessage('Hello World');
+
   await expect(post()).rejects.toThrow('500 Internal Server Error');
 });
 
 test('slack throws clearly when webhookUrl is missing and dryRun is false', async () => {
   const slack = createSlack({ dryRun: false, webhookUrl: '' });
+
   await expect(slack.postMessage('Hello World')).rejects.toThrow(
     'Slack: missing webhook URL',
   );

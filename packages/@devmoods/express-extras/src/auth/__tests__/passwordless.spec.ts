@@ -91,6 +91,7 @@ test.each(['application/json', 'text/html', '*/*'])(
         email: 'u1@example.com',
       }),
     });
+
     await expect(response).toMatchResponse(202);
 
     await client.post('/auth/passwordless/request-token', {
@@ -106,6 +107,7 @@ test.each(['application/json', 'text/html', '*/*'])(
         email: 'u3@example.com',
       }),
     });
+
     await expect(response).toMatchResponse(202, {
       challengeId: expect.any(String),
     });
@@ -278,6 +280,7 @@ test('auth/passwordless concurrent logins with the same credential succeed once'
         }),
       ),
     );
+
     expect(responses.map((r) => r.status).sort((a, b) => a - b)).toEqual([
       201, 401, 401, 401, 401,
     ]);
@@ -341,10 +344,12 @@ test.each(['token', 'otp'] as const)(
       const [, challengeId, token, otp] = onLoginRequest.mock.lastCall!;
       return type === 'token' ? { type, token } : { type, challengeId, otp };
     };
+
     const logIn = (body: object) =>
       client.post('/auth/passwordless/login', { body: JSON.stringify(body) });
 
     const attacker = await auth.createSession(account);
+
     await expect(me(attacker.token)).resolves.toMatchResponse(200);
 
     // Not called for a login that is not valid
@@ -359,10 +364,12 @@ test.each(['token', 'otp'] as const)(
 
     // No login if it fails
     onEmailProved.mockRejectedValueOnce(new Error('Database is down'));
+
     await expect(logIn(await requestLogin())).resolves.toMatchResponse(500);
     expect(onUserLoggedIn).not.toHaveBeenCalled();
 
     const response = await logIn(await requestLogin());
+
     await expect(response).toMatchResponse(201);
     expect(onEmailProved).toHaveBeenLastCalledWith(
       expect.objectContaining({ id: '1', isEmailVerified: false }),
@@ -373,7 +380,9 @@ test.each(['token', 'otp'] as const)(
     );
 
     await expect(me(attacker.token)).resolves.toMatchResponse(401);
+
     const { token } = response.jsonData as { token: string };
+
     await expect(me(token)).resolves.toMatchResponse(
       200,
       expect.objectContaining({ isEmailVerified: true }),
@@ -410,6 +419,7 @@ test('auth/passwordless rejects anonymous tokens and missing users as 401, propa
 
   // Anonymous token is rejected before hitting getUserById
   const anonymousToken = await auth.createTemporaryToken(null);
+
   await expect(
     client.post('/auth/passwordless/login', {
       body: JSON.stringify({ type: 'token', token: anonymousToken }),
@@ -426,6 +436,7 @@ test('auth/passwordless rejects anonymous tokens and missing users as 401, propa
     { purpose: 'passwordless-login' },
   );
   getUserById.mockRejectedValueOnce(new DoesNotExistError('User not found'));
+
   await expect(
     client.post('/auth/passwordless/login', {
       body: JSON.stringify({ type: 'token', token: token1 }),
@@ -438,6 +449,7 @@ test('auth/passwordless rejects anonymous tokens and missing users as 401, propa
     { purpose: 'passwordless-login' },
   );
   getUserById.mockResolvedValueOnce(null);
+
   await expect(
     client.post('/auth/passwordless/login', {
       body: JSON.stringify({ type: 'token', token: token2 }),
@@ -450,6 +462,7 @@ test('auth/passwordless rejects anonymous tokens and missing users as 401, propa
     { purpose: 'passwordless-login' },
   );
   getUserById.mockRejectedValueOnce(new Error('DB offline'));
+
   await expect(
     client.post('/auth/passwordless/login', {
       body: JSON.stringify({ type: 'token', token: token3 }),
@@ -512,6 +525,7 @@ test('POST /passwordless/request-token applies jitter on known, unknown and fail
 
   // A failing onLoginRequest still waits before the error is sent
   onLoginRequest.mockRejectedValueOnce(new Error('mail down'));
+
   await expect(requestToken('u1@example.com')).resolves.toMatchResponse(500);
   expect(jitter).toHaveBeenCalledTimes(3);
 

@@ -66,6 +66,7 @@ test(
     const email = `${randomUUID()}@example.com`;
 
     const user = await logInWithGoogle(email, googleId);
+
     expect(user).toMatchObject({ email, googleId, isEmailVerified: true });
     expect(await logInWithGoogle(email, googleId)).toEqual(user);
   }),
@@ -76,6 +77,7 @@ test(
   isolate.transaction(async () => {
     const account = await createAccount(true);
     const joined = await logInWithGoogle(account.email);
+
     expect(joined.id).toBe(account.id);
     expect(await password(account.id)).not.toBe('');
   }),
@@ -87,16 +89,19 @@ test(
     const app = await createApp();
     const account = await createAccount(false);
     const attacker = await app.visit(account);
+
     await expect(await attacker.get('/api/v1/auth/me')).toMatchResponse(200);
 
     const joined = await logInWithGoogle(account.email);
 
     expect(joined).toMatchObject({ id: account.id, isEmailVerified: true });
     await expect(await attacker.get('/api/v1/auth/me')).toMatchResponse(401);
+
     await attacker.post('/api/v1/auth/login', {
       email: account.email,
       password: 'password',
     });
+
     await expect(await attacker.get('/api/v1/auth/me')).toMatchResponse(401);
   }),
 );
@@ -111,6 +116,7 @@ test(
     vi.spyOn(auth, 'endSessions').mockRejectedValueOnce(
       new Error('Redis is down'),
     );
+
     await expect(logInWithGoogle(account.email)).rejects.toThrow(
       'Redis is down',
     );
@@ -120,6 +126,7 @@ test(
     });
 
     await logInWithGoogle(account.email);
+
     await expect(await attacker.get('/api/v1/auth/me')).toMatchResponse(401);
   }),
 );
@@ -142,6 +149,7 @@ test(
 
     const newPassword = await password(account.id);
     await logInWithGoogle(account.email);
+
     expect(await password(account.id)).toBe(newPassword);
   }),
 );
@@ -164,6 +172,7 @@ test(
     vi.spyOn(auth, 'endSessions').mockRejectedValueOnce(
       new Error('Redis is down'),
     );
+
     await expect(await reset()).toMatchResponse(500);
     expect((await getUserById(account.id)).isEmailVerified).toBe(false);
 
@@ -206,6 +215,7 @@ test(
       { email: account.email },
     );
     const subject = vi.mocked(sendEmailJob.delay).mock.lastCall![0]!.subject!;
+
     await expect(
       await owner.post('/api/v1/auth/passwordless/login', {
         type: 'otp',
@@ -229,6 +239,7 @@ test(
     const account = await createAccount(false);
     const before = await password(account.id);
     await (await createApp()).visit(account);
+
     expect(await password(account.id)).toBe(before);
     expect((await getUserById(account.id)).isEmailVerified).toBe(false);
   }),
@@ -246,11 +257,14 @@ test(
     ] as const) {
       const send = () =>
         visitor.post(`/api/v1/auth/${path}`, { email, password: 'password' });
+
       for (let i = 0; i < max; i++) {
         await expect(await send()).toMatchResponse(status);
       }
+
       await expect(await send()).toMatchResponse(429);
     }
+
     // The limit for emails is shared
     await expect(
       await visitor.post('/api/v1/auth/passwordless/request-token', { email }),

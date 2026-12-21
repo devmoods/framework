@@ -443,6 +443,7 @@ ${config.PUBLIC_URL}/projects/${input.projectId}
                 AND assignee_id = ${membership.user_id}
               RETURNING id
             `);
+
             for (const task of tasks) {
               live.bus.update('Task', task.id, { changed: ['assignee'] });
             }

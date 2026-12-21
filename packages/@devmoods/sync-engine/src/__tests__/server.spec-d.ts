@@ -41,6 +41,7 @@ describe('Context is inferred from authorize', () => {
           ...things,
           defaults(context) {
             expectTypeOf(context).toEqualTypeOf<Context>();
+
             return { created_by: context.userId };
           },
           beforeWrite({ context }) {
@@ -49,6 +50,7 @@ describe('Context is inferred from authorize', () => {
         },
       },
     });
+
     expectTypeOf(engine.apply).parameter(2).toEqualTypeOf<Context>();
   });
 
@@ -68,6 +70,7 @@ describe('Context is inferred from authorize', () => {
         },
       },
     });
+
     expectTypeOf(engine.apply).parameter(2).toEqualTypeOf<Context>();
   });
 
@@ -84,11 +87,13 @@ describe('Context is inferred from authorize', () => {
           ...things,
           defaults(context) {
             expectTypeOf(context).toEqualTypeOf<Context>();
+
             return { created_by: context.userId };
           },
         },
       },
     });
+
     expectTypeOf(engine.apply).parameter(2).toEqualTypeOf<Context>();
     expectTypeOf<InferEntities<typeof engine>>().toEqualTypeOf<
       Record<'things' | 'others' | 'more', { id: string } & { name: string }>
@@ -104,6 +109,7 @@ describe('Context is inferred from authorize', () => {
       },
       entities: { things: config },
     });
+
     expectTypeOf(engine.apply).parameter(2).toEqualTypeOf<Context>();
   });
 
@@ -112,6 +118,7 @@ describe('Context is inferred from authorize', () => {
       ...options,
       entities: { things: { ...things, ...withUser } },
     });
+
     expectTypeOf(shared.apply).parameter(2).toEqualTypeOf<Context>();
 
     const plain = createSyncEngine({
@@ -119,6 +126,7 @@ describe('Context is inferred from authorize', () => {
       authorize: () => ({ userId: 'alice' }),
       entities: { things: { ...things, ...withUser } },
     });
+
     expectTypeOf(plain.apply).parameter(2).toEqualTypeOf<Context>();
   });
 });

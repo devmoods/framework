@@ -274,6 +274,7 @@ const isOperation = (value: unknown): value is Operation => {
 
 function stripUndefined(data: Record<string, unknown>) {
   const clean: Record<string, unknown> = {};
+
   for (const [key, value] of Object.entries(data)) {
     if (value !== undefined) {
       clean[key] = value;
@@ -426,6 +427,7 @@ export function createSyncClient<E extends Entities<E>>({
         : isTracked(spaceId)
           ? [spaceId]
           : [];
+
     for (const id of spaceIds) {
       const result = reload(id, (state) => {
         const run = running.get(id);
@@ -450,6 +452,7 @@ export function createSyncClient<E extends Entities<E>>({
     }
     sendPending();
   };
+
   const onOffline = () => {
     for (const spaceId of listeners.keys()) {
       notify(spaceId);
@@ -507,6 +510,7 @@ export function createSyncClient<E extends Entities<E>>({
         const state = parse(stored);
         if (imported) {
           const known = new Set(state.outbox.map((item) => item.operationId));
+
           for (const operation of imported.outbox ?? []) {
             if (isOperation(operation) && !known.has(operation.operationId)) {
               const { revision: _, ...unsent } = operation as Pending;
@@ -917,6 +921,7 @@ export function createSyncClient<E extends Entities<E>>({
         const batch: Operation[] = [];
         let marked = false;
         let bytes = 0;
+
         for (const pending of state.outbox) {
           if (pending.revision !== undefined) {
             continue;
@@ -937,6 +942,7 @@ export function createSyncClient<E extends Entities<E>>({
         }
         return { value: batch, write: marked };
       });
+
     for (let batch = await unsent(); batch.length; batch = await unsent()) {
       let response: PushResponse;
       try {
@@ -998,6 +1004,7 @@ export function createSyncClient<E extends Entities<E>>({
   async function pull(run: Run) {
     let hasMore = true;
     let pulledCursor = 0;
+
     while (hasMore) {
       const { cursor, epoch } = await loadInRun(run);
       const page = await request<PullResponse>(
@@ -1220,6 +1227,7 @@ export function createSyncClient<E extends Entities<E>>({
       source?.close();
       timer ??= setTimeout(open, delay);
     };
+
     function open() {
       timer = undefined;
       if (isOffline()) {
@@ -1320,6 +1328,7 @@ export function createSyncClient<E extends Entities<E>>({
         void sync(spaceId);
       }
     };
+
     // Returning to a tab often fires `visibilitychange` followed immediately
     // by `focus`; avoid queuing a second round when one is already running.
     const wake = () => {
@@ -1338,6 +1347,7 @@ export function createSyncClient<E extends Entities<E>>({
       stream?.revive(true);
       trigger();
     };
+
     const visible = () => {
       if (document.visibilityState === 'visible' && !isOffline()) {
         stream?.revive(false);
@@ -1450,6 +1460,7 @@ export function createSyncClient<E extends Entities<E>>({
             ...transient,
             ...connections.keys(),
           ];
+
     const remove = (id: string) =>
       then(store.delete(id), () => migrate?.remove(id));
     // Track any unlocked removal started for a space so the locked removal

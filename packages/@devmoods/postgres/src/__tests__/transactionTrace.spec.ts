@@ -86,6 +86,7 @@ test('the trace has each step of a transaction, with the state before it', async
   // The state before the step
   const byStep = (step: string) =>
     events.filter((event) => event.step === step).map((event) => event.state);
+
   expect(byStep('begin')[0]).toEqual({
     queue: 0,
     savepoints: [],
@@ -103,10 +104,12 @@ test('the trace has each step of a transaction, with the state before it', async
     commitHooks: [1, 0],
     scopes: 2,
   });
+
   // The error is not in the state yet: it is part of the step
   const [failed, ignored] = events
     .filter((event) => event.step === 'queryDone' && event.kind === 'USER')
     .slice(2);
+
   expect(failed.state).toMatchObject({ queue: 1, abortError: false });
   expect(ignored.state).toMatchObject({ queue: 1, abortError: true });
   expect(byStep('end')[0]).toMatchObject({
@@ -122,6 +125,7 @@ test('the trace has a COMMIT, and the end of a failed BEGIN', async () => {
   const { postgres } = handle;
 
   const committed = await traceSteps(() => postgres.transaction(() => {}));
+
   expect(steps(committed).slice(-2)).toEqual([
     { step: 'queryDone', kind: 'COMMIT', result: 'ok' },
     { step: 'end' },
@@ -139,6 +143,7 @@ test('the trace has a COMMIT, and the end of a failed BEGIN', async () => {
   const failed = await traceSteps(() =>
     postgres.transaction(() => {}).catch(() => {}),
   );
+
   expect(steps(failed)).toEqual([
     { step: 'begin' },
     { step: 'queryDone', kind: 'BEGIN', result: 'transport' },
@@ -171,6 +176,7 @@ test('the trace has a query that is not sent, and one client error', async () =>
       }),
     ).rejects.toThrow(TransactionAbortedError),
   );
+
   expect(steps(events)).toEqual([
     { step: 'begin' },
     { step: 'queryDone', kind: 'BEGIN', result: 'ok' },
@@ -207,6 +213,7 @@ test('the savepoints are up to date when a query of a nested transaction is done
   const waited = events.find(
     (event) => event.step === 'continues' && event.frame === 1,
   );
+
   expect(waited?.state.savepoints).toEqual(['sp_1', 'sp_2']);
   expect(waited?.state.commitHooks).toEqual([0, 0, 0]);
 });
@@ -224,12 +231,15 @@ test('the queue is up to date when a query is done', async () => {
       }),
     ).rejects.toThrow(TransactionAbortedError),
   );
+
   expect(steps(events).slice(-3)).toEqual([
     { step: 'queryDone', kind: 'USER', result: 'notSent' },
     { step: 'callbackReturns', frame: 0 },
     { step: 'end' },
   ]);
+
   const returns = events.find((event) => event.step === 'callbackReturns');
+
   expect(returns?.state.queue).toBe(0);
 });
 
@@ -243,9 +253,11 @@ test('the trace says when the savepoint methods are used by hand', async () => {
       const savepoint = await tx.createSavepoint();
       await tx.rollbackToSavepoint(savepoint);
       await tx.releaseSavepoint(savepoint);
+
       expect(tx.savepoints).toEqual([]);
     }),
   );
+
   expect(steps(events).filter((event) => event.step === 'outOfModel')).toEqual([
     { step: 'outOfModel', reason: 'createSavepoint()' },
     { step: 'outOfModel', reason: 'rollbackToSavepoint()' },
@@ -264,6 +276,7 @@ test.skipIf(process.env.POSTGRES_TRACE_DIR)(
     await postgres.transaction(async () => {
       await postgres.query('SELECT 1');
     });
+
     expect(publish).not.toHaveBeenCalled();
   },
 );

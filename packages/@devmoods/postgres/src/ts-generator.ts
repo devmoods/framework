@@ -283,6 +283,7 @@ export async function generateDatabaseTypes(
   const uniqueName = (baseName: string) => {
     let candidate = baseName;
     let suffix = 2;
+
     while (usedInterfaceNames.has(candidate)) {
       candidate = `${baseName}_${suffix}`;
       suffix++;
@@ -291,11 +292,13 @@ export async function generateDatabaseTypes(
     return candidate;
   };
   const interfaceNames = new Map<Table, string>();
+
   for (const table of filteredTables) {
     interfaceNames.set(table, uniqueName(toInterfaceName(table.name)));
   }
   // After all the row names, so these never change the name of a row.
   const insertNames = new Map<Table, string>();
+
   for (const table of filteredTables) {
     insertNames.set(table, uniqueName(`New${interfaceNames.get(table)!}`));
   }

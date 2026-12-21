@@ -36,6 +36,7 @@ test('createDocsRouter', async () => {
   const client = await createTestClient(app);
 
   const defaultSpec = (await client.get('/docs-default')).jsonData as any;
+
   expect(defaultSpec.info).toEqual({
     title: 'API Documentation',
     version: '1.0.0',
@@ -43,6 +44,7 @@ test('createDocsRouter', async () => {
 
   const response = await client.get('/docs');
   const spec = response.jsonData as any;
+
   expect(Object.keys(spec.paths)).toEqual(['/api/users/{id}']);
   expect(spec.info).toEqual({
     title: 'Custom API',
@@ -64,6 +66,7 @@ test('createDocsRouter sees routes added after it', async () => {
 
   const client = await createTestClient(app);
   const spec = (await client.get('/api/docs')).jsonData as any;
+
   expect(Object.keys(spec.paths)).toEqual(['/api/later']);
 });
 
@@ -86,6 +89,7 @@ test('app.use() serves mounted routers and exposes their routes', async () => {
   );
 
   const client = await createTestClient(app);
+
   await expect(await client.get('/a/hello')).toMatchResponse(200, {
     from: 'a',
   });
@@ -151,6 +155,7 @@ test('parseRoutes() follows typed routers in the order they were added', () => {
 
 test('a missing handler throws a TypeError', () => {
   const message = /argument handler must be a function/;
+
   expect(() => createRouter().use('/x', undefined as any)).toThrow(message);
 });
 
@@ -200,6 +205,7 @@ test('parseRoutes()', () => {
   const app = createRouter();
   const api = createRouter();
   app.use('/', api);
+
   expect(parseRoutes(app)).toEqual([]);
 
   api.get('/', {}, () => 200);
@@ -333,6 +339,7 @@ test('parseRoutes() takes schemas from validateBody() and the like in the middle
   );
 
   const [item] = parseRoutes(api);
+
   expect(item.body).toEqual({
     type: 'object',
     properties: { name: { type: 'string' } },
@@ -445,6 +452,7 @@ test('toOpenAPISpec and createDocsRouter take a pathPrefix', async () => {
   app.use('/docs', createDocsRouter(app, {}, { pathPrefix: '/v2/' }));
   const client = await createTestClient(app);
   const response = await client.get<{ paths: object }>('/docs');
+
   expect(Object.keys(response.jsonData!.paths)).toEqual(['/v2/users']);
 });
 
@@ -466,6 +474,7 @@ test('toOpenAPISpec uses successStatus when provided', () => {
   app.use('/api/v1', router);
 
   const spec = toOpenAPISpec(app);
+
   expect(spec.paths['/api/v1/create'].post.responses).toHaveProperty('201');
 });
 
@@ -500,10 +509,12 @@ test('toOpenAPISpec expands optional path parameters into valid paths', () => {
 
   for (const [path, pathItem] of Object.entries(spec.paths)) {
     expect(path).not.toMatch(/[?()]/);
+
     for (const operation of Object.values(pathItem as Record<string, any>)) {
       const pathParameters = operation.parameters.filter(
         (parameter: any) => parameter.in === 'path',
       );
+
       expect(pathParameters.every((parameter: any) => parameter.required)).toBe(
         true,
       );
@@ -552,6 +563,7 @@ test('parseRoutes() and toOpenAPISpec read the path syntax', () => {
   ]);
 
   const spec = toOpenAPISpec(app);
+
   expect(Object.keys(spec.paths)).toEqual([
     '/api/users/delete',
     '/api/users/{id}/delete',
@@ -582,6 +594,7 @@ test('Express ends a param name where parseRoutes() does', async () => {
   app.use('/', api);
 
   const client = await createTestClient(app);
+
   expect((await client.get('/f/notes.txt')).jsonData).toEqual({
     file: 'notes',
     ext: 'txt',
@@ -604,6 +617,7 @@ test('toOpenAPISpec uses params schema for path parameters', () => {
   app.use('/api', router);
 
   const spec = toOpenAPISpec(app);
+
   expect(spec.paths['/api/posts/{id}/{slug}'].get.parameters).toMatchObject([
     {
       name: 'id',

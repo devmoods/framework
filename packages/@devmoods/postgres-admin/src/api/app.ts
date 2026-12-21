@@ -188,8 +188,10 @@ export function createAdminRouter({
       const aliasCounter = counter();
 
       const joins: SqlStatement[] = [];
+
       for (const column of definition.columnNames) {
         const metadata = definition.columnMetadata[column];
+
         for (const {
           tableId: fkTable,
           column: fkColumn,
@@ -286,6 +288,7 @@ export function createAdminRouter({
       const primaryKey = definition.primaryKey;
 
       const data = { ...req.body };
+
       for (const column of definition.columnNames) {
         const metadata = definition.columnMetadata[column];
         if (metadata.isGenerated || metadata.isIdentity) {

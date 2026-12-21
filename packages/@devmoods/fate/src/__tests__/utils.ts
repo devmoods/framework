@@ -247,6 +247,7 @@ export function createServer(
       const body = (await response.json()) as { results: FateResult[] };
       return body.results[0]!;
     };
+
     const one = async (operation: FateOperation) => {
       const result = await send(operation);
       if (!result.ok) {
@@ -282,6 +283,7 @@ export async function seed(postgres: Postgres) {
     const { id } = await postgres.get<{ id: string }>(
       sql`INSERT INTO projects (title) VALUES (${title}) RETURNING id`,
     );
+
     for (const [index, member] of members.entries()) {
       await postgres.query(sql`
         INSERT INTO project_members (project_id, user_id, role)
@@ -305,6 +307,7 @@ export async function seed(postgres: Postgres) {
         RETURNING id
       `)
     ).id;
+
   const comment = async (taskId: string, authorId: string, body: string) =>
     (
       await postgres.get<{ id: string }>(sql`

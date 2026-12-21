@@ -57,6 +57,7 @@ test(
     ]) {
       await expect(response).toMatchResponse(404);
     }
+
     await expect(await stranger.get('/api/v1/trips')).toMatchResponse(200, []);
   }),
 );
@@ -65,6 +66,7 @@ test(
   'syncing needs a login',
   isolate.transaction(async () => {
     const device = await (await createApp()).open();
+
     await expect(
       await device.get(`/api/v1/sync/${randomUUID()}`),
     ).toMatchResponse(401);
@@ -88,9 +90,11 @@ test(
       );
 
     await expect(await push(previous.id)).toMatchResponse(401);
+
     const { count } = await postgres.get<{ count: number }>(
       sql`SELECT count(*)::int FROM trip_members WHERE trip_id = ${tripId}`,
     );
+
     expect(count).toBe(0);
   }),
 );
@@ -150,6 +154,7 @@ test(
 
     // Before login too, to see what it is about
     const anonymous = await app.open();
+
     await expect(await anonymous.get(invite)).toMatchResponse(200, {
       tripName: 'Test trip',
       invitedBy: 'Ola',
@@ -165,6 +170,7 @@ test(
     const { jsonData: pull } = await device.get<PullResponse>(
       `/api/v1/sync/${tripId}`,
     );
+
     expect(pull!.changes).toEqual([
       expect.objectContaining({ entity: 'trips' }),
       expect.objectContaining({
@@ -201,6 +207,7 @@ test(
       sql`UPDATE trip_invites SET expires_at = now() - interval '1 second'`,
     );
     const token = jsonData!.url.split('/').at(-1);
+
     await expect(
       await device.post(`/api/v1/invites/${token}/accept`),
     ).toMatchResponse(404);
@@ -233,6 +240,7 @@ test(
 
     const path = (userId: string) =>
       `/api/v1/trips/${tripId}/members/${userId}`;
+
     await expect(await other.delete(path(kari.id))).toMatchResponse(403);
     await expect(await owner.delete(path(ola.id))).toMatchResponse(409);
     await expect(await owner.delete(path(randomUUID()))).toMatchResponse(404);
@@ -256,6 +264,7 @@ test(
     const { jsonData: after } = await owner.get<PullResponse>(
       `/api/v1/sync/${tripId}?since=${before!.cursor}`,
     );
+
     expect(after!.changes).toEqual([
       expect.objectContaining({
         id: itemId,
@@ -310,6 +319,7 @@ test(
     await postgres.query(
       sql`DELETE FROM trip_members WHERE trip_id = ${tripId}`,
     );
+
     await expect(
       await stranger.push(tripId, insertTrip(tripId)),
     ).toMatchResponse(404);
@@ -345,6 +355,7 @@ test.each(['make', 'use'])(
           SELECT count(*)::int FROM pg_locks
           WHERE NOT granted AND pg_backend_pid() = ANY (pg_blocking_pids(pid))
         `);
+
         expect(count).toBeGreaterThan(0);
       });
       await postgres.query(sql`
