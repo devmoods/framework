@@ -108,13 +108,12 @@ function CancelButton({ booking }: { booking: Booking }) {
         isOpen={modal.isOpen}
         intent="danger"
         title="Cancel the stay?"
+        description={`Others can book ${booking.cabin.name} right away.`}
         confirmLabel="Cancel stay"
         cancelLabel="Keep it"
         onCancel={modal.dismiss}
         onConfirm={cancel}
-      >
-        Others can book {booking.cabin.name} right away.
-      </Dialog>
+      />
     </>
   );
 }

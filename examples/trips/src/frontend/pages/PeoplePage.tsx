@@ -110,15 +110,14 @@ export function PeoplePage() {
           isOpen
           intent="danger"
           title="Delete the trip?"
+          description="It is deleted for everybody on the trip."
           confirmLabel="Delete trip"
           onCancel={() => setConfirm(null)}
           onConfirm={async () => {
             await deleteTrip(tripId);
             await navigate('/');
           }}
-        >
-          It is deleted for everybody on the trip.
-        </Dialog>
+        />
       )}
       {confirm?.action === 'remove' && (
         <Dialog
@@ -129,15 +128,14 @@ export function PeoplePage() {
               ? 'Leave the trip?'
               : `Remove ${confirm.member.name}?`
           }
+          description="What they should bring goes back on the list. Expenses are kept."
           confirmLabel={confirm.member.id === user.id ? 'Leave' : 'Remove'}
           onCancel={() => setConfirm(null)}
           onConfirm={async () => {
             await removeMember.run(confirm.member);
             setConfirm(null);
           }}
-        >
-          What they should bring goes back on the list. Expenses are kept.
-        </Dialog>
+        />
       )}
     </Stack>
   );

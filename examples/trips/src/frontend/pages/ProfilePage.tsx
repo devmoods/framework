@@ -89,16 +89,14 @@ export function ProfilePage() {
         isOpen={confirm.isOpen}
         intent="danger"
         title="Log out and lose changes?"
+        description="Some changes are not sent yet. They are deleted from this device if you log out now."
         confirmLabel="Log out"
         onCancel={confirm.dismiss}
         onConfirm={async () => {
           await leave.run();
           confirm.dismiss();
         }}
-      >
-        Some changes are not sent yet. They are deleted from this device if you
-        log out now.
-      </Dialog>
+      />
     </main>
   );
 }
