@@ -26,7 +26,8 @@ import {
  * - It reads the columns the request selects, and no others. Memo fields read
  *   the fields in their `select`, and `count()` is one grouped query.
  * - Relations take one query per relation and level, not one per row. A list
- *   relation with `first` reads at most `first + 1` rows per parent.
+ *   relation with a page, from `first`, `last` or `maxPageSize`, reads one
+ *   more row per parent than the page.
  * - Lists, nested ones too, page with keysets on the order of the list, both
  *   ways. fate adds the id as the last key, so the order is stable.
  * - `scope` is in every read of the table: by id, lists, relations, counts,
@@ -99,7 +100,8 @@ export interface PostgresSourcesOptions<Context> {
   tables: Record<string, PostgresTable<Context>>;
   /**
    * fate sends errors from reads as "Internal server error", and does not
-   * log them. Log them here, or turn them into a `FateRequestError`.
+   * log them unless `createFateServer()` has an `onError`. Log them here, or
+   * turn them into a `FateRequestError`.
    */
   mapError?: (error: unknown) => unknown;
 }
@@ -135,12 +137,6 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** The default of `isId`. */
 export const isUuid = (id: string) => UUID.test(id);
-
-function positiveInt(value: unknown): number | null {
-  return typeof value === 'number' && Number.isInteger(value) && value > 0
-    ? value
-    : null;
-}
 
 /** `[{ createdAt: 'desc' }]` as fate's sources want it. */
 function toSourceOrder(orderBy: DataViewOrderBy | undefined): SourceOrder {
@@ -307,22 +303,18 @@ export function createPostgresSources<Context>({
     return sql`t.${sql.identifier(name)}`;
   }
 
-  /** The fields to read for a node: selected columns, keys and memo inputs. */
+  /**
+   * The fields to read for a node: selected columns, keys of relations, and
+   * the columns that memos, resolvers and `authorize.select` need. fate puts
+   * those in `selectedFields`, and a memo path in a relation, like
+   * `author.name`, in `relations`.
+   */
   function fieldsToRead(config: TableConfig<Context>, node: PlanNode) {
     const fields = new Set<string>(['id']);
 
-    // Only the fields that are `true` in the view: relations and memos are
-    // in `relations` and `computeds`
-    for (const field of node.selectedFields) {
-      fields.add(field);
-    }
-    for (const computed of node.computeds.values()) {
-      for (const selection of Object.values(computed.select ?? {})) {
-        // A path with a dot is in a relation, and not supported
-        if (selection.kind === 'field' && !selection.path.includes('.')) {
-          fields.add(selection.path);
-        }
-      }
+    for (const path of node.selectedFields) {
+      // A memo that selects `{ meta: { color: true } }` reads the column `meta`
+      fields.add(path.split('.', 1)[0]!);
     }
     for (const field of node.relations.keys()) {
       const relation = config.relations[field]!;
@@ -496,14 +488,14 @@ export function createPostgresSources<Context>({
     const localKey = relation.localKey ?? 'id';
     const keys = [...new Set(rows.map((row) => row[localKey]))];
     const orderBy = node.orderBy;
-    const args = node.args ?? {};
-    const first = positiveInt(args.first);
-    const last = positiveInt(args.last);
-    const cursor = args.after ?? args.before;
-    const backward = args.before !== undefined || last !== null;
-    // fate takes the page from these rows. One more than the page tells it
-    // that there are more.
-    const size = last ?? first;
+    // fate makes the window from `first`, `last`, `after` and `before`, and
+    // `maxPageSize`. No window: the whole list.
+    const window = node.window;
+    const cursor = window?.cursor;
+    const backward = window?.direction === 'backward';
+    // fate takes the page from these rows. `take` is one more than the page,
+    // which tells it that there are more.
+    const take = window?.take ?? null;
     const select = selectList(child, new Set([...fields, relation.foreignKey]));
     // A cursor is for "show more" on one parent, like the tasks of a project
     const after =
@@ -522,7 +514,7 @@ export function createPostgresSources<Context>({
       ${after ? sql`AND ${after}` : sql``}
     `;
     const found =
-      size === null
+      take === null
         ? await postgres.all<AnyRecord>(sql`
             SELECT ${select} FROM ${child.table} t
             WHERE ${where}
@@ -537,7 +529,7 @@ export function createPostgresSources<Context>({
               FROM ${child.table} t
               WHERE ${where}
             ) ranked
-            WHERE "__rank" <= ${size + 1}
+            WHERE "__rank" <= ${take}
             ORDER BY "__rank" ${sql.raw(backward ? 'DESC' : 'ASC')}
           `);
 

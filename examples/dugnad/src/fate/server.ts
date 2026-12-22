@@ -10,6 +10,7 @@ import {
   FateRequestError,
   resolveSourceById,
   type SourceDefinition,
+  type SourceInput,
 } from '@nkzw/fate/server';
 import { type } from 'arktype';
 
@@ -125,17 +126,20 @@ function write<T>(change: () => Promise<T>) {
   return postgres.transaction(change);
 }
 
-/** The object as the client asked for it, read with the viewer's access. */
+/**
+ * The object as the client asked for it, read with the viewer's access.
+ * `selectionArgs` has the arguments of the fields, like `first` of a list.
+ */
 function read(
   view: SourceDefinition['view'],
   ctx: Context,
   objectId: string,
-  select: string[],
+  input: SourceInput,
 ) {
   return resolveSourceById({
     ctx,
     id: objectId,
-    input: { select },
+    input,
     registry: sources.registry,
     source: sources.getSource(view),
   });
@@ -157,6 +161,7 @@ function mutation<
     ctx: Context;
     input: Schema['infer'];
     select: Array<string>;
+    selectionArgs?: SourceInput['selectionArgs'];
     mutationId?: string;
   }) => Promise<Output>;
 }) {
@@ -175,10 +180,6 @@ export const fate = createFateServer({
   },
   live: {
     bus: live.bus,
-    // Each stream gets a secret from the server. An old client that puts a
-    // connection id in the URL is refused: anyone with the URL could add
-    // subscriptions to its stream.
-    allowLegacyConnections: false,
     // Checked when a live view subscribes, and again when it reconnects.
     // The data of an event is read with the viewer's access anyway, but the
     // event itself tells that a row changed or was deleted.
@@ -200,9 +201,11 @@ export const fate = createFateServer({
   queries: {
     viewer: {
       type: 'User',
-      resolve: ({ ctx, select }: { ctx: Context; select: Array<string> }) =>
+      // `input` has the arguments of the fields too, like `first` of
+      // `openTasks`
+      resolve: ({ ctx, input }: { ctx: Context; input: SourceInput }) =>
         guard(async () =>
-          ctx.user ? read(viewerDataView, ctx, ctx.user.id, select) : null,
+          ctx.user ? read(viewerDataView, ctx, ctx.user.id, input) : null,
         ),
     },
   },
@@ -210,14 +213,14 @@ export const fate = createFateServer({
     'user.rename': mutation({
       type: 'User',
       input: type({ name: line(60) }),
-      resolve: ({ ctx, input, select }) =>
+      resolve: ({ ctx, input, select, selectionArgs }) =>
         guard(async () => {
           const user = requireUser(ctx);
           await write(async () => {
             await updateUserName(user.id, input.name);
             live.bus.update('User', user.id, { changed: ['name'] });
           });
-          return read(userDataView, ctx, user.id, select);
+          return read(userDataView, ctx, user.id, { select, selectionArgs });
         }),
     }),
 
@@ -228,7 +231,7 @@ export const fate = createFateServer({
         'description?': '0 <= string <= 2000',
         'happensOn?': day.or('null'),
       }),
-      resolve: ({ ctx, input, select }) =>
+      resolve: ({ ctx, input, select, selectionArgs }) =>
         guard(async () => {
           const user = requireUser(ctx);
           const project = await write(async () => {
@@ -250,7 +253,10 @@ export const fate = createFateServer({
             `);
             return created;
           });
-          return read(projectDataView, ctx, project.id, select);
+          return read(projectDataView, ctx, project.id, {
+            select,
+            selectionArgs,
+          });
         }),
     }),
 
@@ -262,7 +268,7 @@ export const fate = createFateServer({
         'description?': '0 <= string <= 2000',
         'happensOn?': day.or('null'),
       }),
-      resolve: ({ ctx, input, select }) =>
+      resolve: ({ ctx, input, select, selectionArgs }) =>
         guard(async () => {
           const user = requireUser(ctx);
           const changes = {
@@ -288,7 +294,10 @@ export const fate = createFateServer({
               live.bus.update('Project', input.id, { changed });
             }
           });
-          return read(projectDataView, ctx, input.id, select);
+          return read(projectDataView, ctx, input.id, {
+            select,
+            selectionArgs,
+          });
         }),
     }),
 
@@ -324,7 +333,7 @@ export const fate = createFateServer({
     'project.invite': mutation({
       type: 'Membership',
       input: type({ projectId: id, email: 'string' }),
-      resolve: ({ ctx, input, select }) =>
+      resolve: ({ ctx, input, select, selectionArgs }) =>
         guard(async () => {
           const user = requireUser(ctx);
           const membership = await write(async () => {
@@ -392,7 +401,10 @@ ${config.PUBLIC_URL}/projects/${input.projectId}
               .appendNode('Membership', row.id);
             return row;
           });
-          return read(membershipDataView, ctx, membership.id, select);
+          return read(membershipDataView, ctx, membership.id, {
+            select,
+            selectionArgs,
+          });
         }),
     }),
 
@@ -462,7 +474,7 @@ ${config.PUBLIC_URL}/projects/${input.projectId}
         title,
         'notes?': '0 <= string <= 5000',
       }),
-      resolve: ({ ctx, input, select }) =>
+      resolve: ({ ctx, input, select, selectionArgs }) =>
         guard(async () => {
           const user = requireUser(ctx);
           const task = await write(async () => {
@@ -484,7 +496,7 @@ ${config.PUBLIC_URL}/projects/${input.projectId}
             });
             return created;
           });
-          return read(taskDataView, ctx, task.id, select);
+          return read(taskDataView, ctx, task.id, { select, selectionArgs });
         }),
     }),
 
@@ -497,7 +509,7 @@ ${config.PUBLIC_URL}/projects/${input.projectId}
         'status?': status,
         'assigneeId?': id.or('null'),
       }),
-      resolve: ({ ctx, input, select }) =>
+      resolve: ({ ctx, input, select, selectionArgs }) =>
         guard(async () => {
           const user = requireUser(ctx);
           const changes = {
@@ -573,7 +585,7 @@ ${taskLink(projectId, input.id)}
               }
             }
           });
-          return read(taskDataView, ctx, input.id, select);
+          return read(taskDataView, ctx, input.id, { select, selectionArgs });
         }),
     }),
 
@@ -600,7 +612,7 @@ ${taskLink(projectId, input.id)}
         taskId: id,
         body: type('string.trim').to('1 <= string <= 5000'),
       }),
-      resolve: ({ ctx, input, select }) =>
+      resolve: ({ ctx, input, select, selectionArgs }) =>
         guard(async () => {
           const user = requireUser(ctx);
           const comment = await write(async () => {
@@ -621,7 +633,10 @@ ${taskLink(projectId, input.id)}
             });
             return created;
           });
-          return read(commentDataView, ctx, comment.id, select);
+          return read(commentDataView, ctx, comment.id, {
+            select,
+            selectionArgs,
+          });
         }),
     }),
 

@@ -126,6 +126,47 @@ describe('reading by id', () => {
   );
 });
 
+describe('memo fields', () => {
+  test(
+    'read the relations they select, with their scope',
+    isolate.transaction(async () => {
+      const { ola, task, projects, comment, users } = await setUp();
+      const taskId = await task(projects.spring, 'Rake');
+      const kari = await comment(taskId, users.kari, 'On it');
+      // Nils is not on the project. Ola can not see him.
+      const nils = await comment(taskId, users.nils, 'Me too');
+
+      const rows = await ola.byId('Comment', [kari, nils], ['byline']);
+
+      expect(rows).toEqual(
+        expect.arrayContaining([
+          { id: kari, byline: 'by Kari' },
+          { id: nils, byline: 'by somebody' },
+        ]),
+      );
+    }),
+  );
+
+  test(
+    'read the columns of `authorize.select`, and do not send them',
+    isolate.transaction(async () => {
+      const { ola, task, projects, comment, users } = await setUp();
+      const taskId = await task(projects.spring, 'Rake');
+      const mine = await comment(taskId, users.ola, 'Mine');
+      const theirs = await comment(taskId, users.kari, 'Theirs');
+
+      const rows = await ola.byId('Comment', [mine, theirs], ['editable']);
+
+      expect(rows).toEqual(
+        expect.arrayContaining([
+          { id: mine, editable: true },
+          { id: theirs, editable: null },
+        ]),
+      );
+    }),
+  );
+});
+
 describe('relations', () => {
   test(
     'reads one-to-one relations in one query, with their scope',
@@ -238,13 +279,43 @@ describe('relations', () => {
 
       expect(nodes(before)).toEqual(['T3', 'T4']);
       expect(before.pagination).toMatchObject({ hasPrevious: true });
-      // Without a size: all of them before the cursor
+      // Without a size: a page of 20, the default of fate
       expect(nodes(await page({ before: end.items[0].cursor }))).toEqual([
         'T1',
         'T2',
         'T3',
         'T4',
       ]);
+    }),
+  );
+
+  test(
+    'reads one more child than `maxPageSize`, without `first`',
+    isolate.transaction(async () => {
+      const { sources, task, projects, users } = await setUp();
+      const ola = createServer(sources, { maxPageSize: 2 })(users.ola);
+
+      for (const title of ['T1', 'T2', 'T3', 'T4', 'T5']) {
+        await task(projects.spring, title);
+      }
+
+      const query = vi.spyOn(postgres, 'all');
+
+      const [project] = await ola.byId(
+        'Project',
+        [projects.spring],
+        ['tasks.title'],
+      );
+
+      expect(nodes(project.tasks)).toEqual(['T1', 'T2']);
+      expect(project.tasks.pagination).toMatchObject({ hasNext: true });
+
+      // The project, and three of the five tasks
+      const rows = await Promise.all(
+        query.mock.results.map(({ value }) => value as Promise<unknown[]>),
+      );
+
+      expect(rows.map((found) => found.length)).toEqual([1, 3]);
     }),
   );
 
@@ -292,7 +363,7 @@ describe('relations', () => {
           type: 'Project',
           ids: [projects.spring],
           select: ['tasks.title'],
-          args: { tasks: { first: 1, after } },
+          selectionArgs: { tasks: { first: 1, after } },
         });
 
       expect(await page(first)).toMatchObject({ ok: true });

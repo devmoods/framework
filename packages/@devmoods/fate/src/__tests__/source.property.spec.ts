@@ -150,7 +150,7 @@ function createOrderTestServer(order: SortSpec[], projectId: string) {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
-          version: 1,
+          version: 4,
           operations: [{ select: [], ...operation, id: '1' }],
         }),
       }),
@@ -181,7 +181,7 @@ function createOrderTestServer(order: SortSpec[], projectId: string) {
         type: 'PropProject',
         ids: [projectId],
         select: ['tasks.id', 'tasks.title', 'tasks.status'],
-        args: args ? { tasks: args } : undefined,
+        selectionArgs: args ? { tasks: args } : undefined,
       }).then((rows: any[]) => rows[0].tasks),
   };
 }

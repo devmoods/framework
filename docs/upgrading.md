@@ -73,6 +73,23 @@ The client no longer merges an edit into one it has sent, as that push could
 arrive late and undo the edit. Tabs that still run an older client, until
 they reload, can still do it.
 
+### `@devmoods/fate`: fate 3.3
+
+`@devmoods/fate` needs `@nkzw/fate` 3.3 (`~3.3.0`). Native fate 2 and 3
+clients and servers can not talk to each other, so upgrade `@nkzw/fate` and
+your client (`react-fate`) together, and deploy the client and the server
+together. See
+[Upgrading to fate 3.0](https://fate.technology/guide/upgrading-to-3). In
+short:
+
+- fate 3 sends the arguments of fields, like `first` of a nested list, in
+  `selectionArgs`. A query that calls `resolveSourceById()` must pass its
+  whole `input`, and a mutation `{ select, selectionArgs }`. Else nested
+  lists are not paged.
+- Remove `live.allowLegacyConnections`.
+- Requests you build by hand, like in tests, use `version: 4`, and the
+  arguments of fields go in `selectionArgs`.
+
 ### `trustProxy` checks the prefix of a subnet
 
 A subnet in `trustProxy` with a bad prefix, like `10.0.0.0/33` or

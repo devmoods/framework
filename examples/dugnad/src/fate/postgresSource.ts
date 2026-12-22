@@ -25,8 +25,8 @@ import {
  * - Reads the columns a request selects, and no others. Memo fields read the
  *   columns in their `select`, and `count()` is a grouped count query.
  * - Loads relations with one query per relation and level, not one per row.
- *   A list relation with `first` reads at most `first + 1` rows per parent,
- *   with `row_number()`.
+ *   A list relation with a page, from `first`, `last` or `maxPageSize`,
+ *   reads one more row per parent than the page, with `row_number()`.
  * - Lists, also nested ones, use keyset pagination on the list's `orderBy`.
  *   fate's cursor is the id of a row, so the row must still be there.
  * - `scope` is added to every read of a table, also nested ones and the ones
@@ -91,17 +91,6 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Ids that are not uuids match no row, and would make the cast fail. */
 const uuids = (ids: readonly unknown[]) =>
   ids.filter((id): id is string => typeof id === 'string' && UUID.test(id));
-
-const isField = (value: unknown): value is { kind: 'field'; path: string } =>
-  typeof value === 'object' &&
-  value !== null &&
-  (value as { kind?: unknown }).kind === 'field';
-
-function positiveInt(value: unknown): number | null {
-  return typeof value === 'number' && Number.isInteger(value) && value > 0
-    ? value
-    : null;
-}
 
 export function createPostgresSourceAdapter<Context>({
   postgres,
@@ -183,20 +172,17 @@ export function createPostgresSourceAdapter<Context>({
     return sql`t.${sql.identifier(name)}`;
   }
 
-  /** The fields to read for a node: selected columns, keys and memo inputs. */
+  /**
+   * The fields to read for a node: selected columns, keys and memo inputs.
+   * fate puts the columns that memos and `authorize.select` need in
+   * `selectedFields` too.
+   */
   function fieldsToRead(config: TableConfig<Context>, node: PlanNode) {
     const fields = new Set<string>(['id']);
 
     for (const field of node.selectedFields) {
       if (config.columns[field]) {
         fields.add(field);
-      }
-    }
-    for (const computed of node.computeds.values()) {
-      for (const selection of Object.values(computed.select ?? {})) {
-        if (isField(selection) && config.columns[selection.path]) {
-          fields.add(selection.path);
-        }
       }
     }
     for (const field of node.relations.keys()) {
@@ -364,13 +350,14 @@ export function createPostgresSourceAdapter<Context>({
     const localKey = relation.localKey ?? 'id';
     const keys = [...new Set(rows.map((row) => row[localKey]))];
     const orderBy = node.orderBy;
-    const args = node.args ?? {};
-    const first = positiveInt(args.first);
-    const last = positiveInt(args.last);
-    const cursor = args.after ?? args.before;
-    // fate takes the page from these rows. One more than the page tells it
-    // that there are more.
-    const limit = first ? first + 1 : last ? last + 1 : null;
+    // fate makes the window from `first`, `last`, `after` and `before`, and
+    // `maxPageSize`. No window: the whole list.
+    const window = node.window;
+    const cursor = window?.cursor;
+    const backward = window?.direction === 'backward';
+    // fate takes the page from these rows. `take` is one more than the page,
+    // which tells it that there are more.
+    const take = window?.take ?? null;
     const select = selectList(child, [
       ...new Set([...fields, relation.foreignKey]),
     ]);
@@ -380,7 +367,7 @@ export function createPostgresSourceAdapter<Context>({
           child,
           orderBy,
           await cursorRow(ctx, child, orderBy, cursor),
-          args.before !== undefined || last ? 'backward' : 'forward',
+          backward ? 'backward' : 'forward',
         )
       : null;
     const where = sql`
@@ -390,7 +377,7 @@ export function createPostgresSourceAdapter<Context>({
       ${after ? sql`AND ${after}` : sql``}
     `;
     const found =
-      limit === null
+      take === null
         ? await postgres.all<AnyRecord>(sql`
             SELECT ${select} FROM ${sql.identifier(child.table)} t
             WHERE ${where}
@@ -400,17 +387,15 @@ export function createPostgresSourceAdapter<Context>({
             SELECT * FROM (
               SELECT ${select}, row_number() OVER (
                 PARTITION BY ${column(child, relation.foreignKey)}
-                ORDER BY ${orderList(child, orderBy, Boolean(last))}
+                ORDER BY ${orderList(child, orderBy, backward)}
               ) AS "__rank"
               FROM ${sql.identifier(child.table)} t
               WHERE ${where}
             ) ranked
-            WHERE "__rank" <= ${limit}
-            ORDER BY "__rank"
+            WHERE "__rank" <= ${take}
+            ORDER BY "__rank" ${sql.raw(backward ? 'DESC' : 'ASC')}
           `);
-    if (last && limit !== null) {
-      found.reverse();
-    }
+
     for (const row of found) {
       delete row.__rank;
     }

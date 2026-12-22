@@ -77,7 +77,10 @@ const userFields = {
   name: true,
   // Only for the user themselves. The others see `null`.
   email: memo({
-    authorize: ({ id }: UserRow, ctx?: Context) => ctx?.user?.id === id,
+    authorize: {
+      check: ({ id }: Pick<UserRow, 'id'>, ctx?: Context) =>
+        ctx?.user?.id === id,
+    },
     select: { email: true },
     resolve: (_user: UserRow, { email }): string | null => email,
   }),

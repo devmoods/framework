@@ -151,6 +151,37 @@ describe('reading', () => {
   );
 
   test(
+    'pages the lists of the viewer, and of what a mutation gives back',
+    isolate.transaction(async () => {
+      const { ola, projectId, users } = await setUp();
+
+      for (const title of ['One', 'Two', 'Three']) {
+        const { id } = await ola.mutate('task.create', { projectId, title }, [
+          'id',
+        ]);
+        await ola.mutate('task.update', { id, assigneeId: users.ola.id });
+      }
+
+      const viewer = await ola.query('viewer', ['openTasks.title'], undefined, {
+        openTasks: { first: 2 },
+      });
+
+      expect(viewer.openTasks.items).toHaveLength(2);
+      expect(viewer.openTasks.pagination).toMatchObject({ hasNext: true });
+
+      const project = await ola.mutate(
+        'project.update',
+        { id: projectId, title: 'Spring' },
+        ['tasks.title'],
+        { tasks: { first: 1 } },
+      );
+
+      expect(project.tasks.items).toHaveLength(1);
+      expect(project.tasks.pagination).toMatchObject({ hasNext: true });
+    }),
+  );
+
+  test(
     'pages through the projects, both ways',
     isolate.transaction(async () => {
       const { ola } = await setUp();
@@ -225,7 +256,7 @@ describe('reading', () => {
         type: 'Project',
         ids: [projectId],
         select: ['tasks.title'],
-        args: { tasks: { first: 2 } },
+        selectionArgs: { tasks: { first: 2 } },
       });
       const [result] = response.jsonData!.results;
 
@@ -245,7 +276,7 @@ describe('reading', () => {
           type: 'Project',
           ids: [projectId],
           select: ['tasks.title'],
-          args: { tasks: { first: 2, after } },
+          selectionArgs: { tasks: { first: 2, after } },
         });
         return page.jsonData!.results[0]!;
       };
@@ -261,6 +292,16 @@ describe('reading', () => {
         hasNext: false,
         hasPrevious: true,
       });
+
+      const [last] = await ola.byId('Project', [projectId], ['tasks.title'], {
+        tasks: { last: 2 },
+      });
+
+      expect(last.tasks.items.map(({ node }: any) => node.title)).toEqual([
+        'T2',
+        'T3',
+      ]);
+      expect(last.tasks.pagination).toMatchObject({ hasPrevious: true });
 
       await ola.mutate('task.delete', { id: cursor });
 
@@ -670,7 +711,7 @@ test(
     const response = await ola.client.post('/api/v1/fate', {
       headers: { Authorization: ola.headers.Authorization! },
       body: JSON.stringify({
-        version: 1,
+        version: 4,
         operations: [
           {
             id: '1',
@@ -693,7 +734,7 @@ test(
     const { ola } = await setUp();
     const response = await ola.client.post('/api/v1/fate', {
       headers: ola.headers,
-      body: '{"version":1,',
+      body: '{"version":4,',
     });
 
     expect(response.status).toBe(400);

@@ -16,7 +16,7 @@ pnpm add @devmoods/fate @nkzw/fate @devmoods/postgres
 
 `@nkzw/fate` and `@devmoods/postgres` are peer dependencies. fate has a
 release most days, and its source types can change in a minor version, so the
-peer range takes patch versions only (`~2.9.1`). This package is tested with
+peer range takes patch versions only (`~3.3.0`). This package is tested with
 the version in its `devDependencies`.
 
 ## Sources
@@ -87,17 +87,20 @@ A table takes:
   `(id) => /^\d+$/.test(id)`.
 
 `mapError(error)` gets every error of a read. fate sends errors that are not a
-`FateRequestError` as "Internal server error", and does not log them. Log them
-here, or map them.
+`FateRequestError` as "Internal server error", and does not log them unless
+`createFateServer()` has an `onError`. Log them here, or map them.
 
 ### How it reads
 
 - It reads the selected columns, and `id`. Memo fields read the fields in
-  their `select`. A memo field path in a relation, like `author.name`, is not
-  read.
+  their `select`, and fields of `authorize.select` are read too, but not
+  sent. A memo that selects a field in a relation, like
+  `{ author: { name: true } }`, reads the relation, with its scope.
 - Each relation is one query per level, not one per row. A list relation with
   `first` or `last` reads at most one more row per parent than the page, with
-  `row_number()`.
+  `row_number()`. So does a list with only `after` or `before`, or any list
+  when `createFateServer()` has a `maxPageSize`: fate gives it a page of 20,
+  or `maxPageSize` if that is smaller. Other lists are read in full.
 - `count('comments', { where })` in a memo is one grouped query, with the
   scope of the child. `where` is an object of fields and values (`null` is
   `IS NULL`), or `sql`. Only one count per relation in a view: fate keeps one

@@ -34,9 +34,12 @@ export interface FateOperation {
   name?: string;
   type?: string;
   ids?: string[];
+  /** The arguments of the root, for a list or a query. */
   args?: Record<string, unknown>;
   input?: unknown;
   select?: string[];
+  /** The arguments of fields, by path, like `{ tasks: { first: 2 } }`. */
+  selectionArgs?: Record<string, Record<string, unknown>>;
 }
 
 export type FateResult<T = any> =
@@ -90,7 +93,7 @@ export async function createApp() {
             {
               headers,
               body: JSON.stringify({
-                version: 1,
+                version: 4,
                 operations: operations.map((operation, index) => ({
                   select: [],
                   ...operation,
@@ -122,17 +125,33 @@ export async function createApp() {
         headers,
         client,
         fate,
-        query: <T = any>(name: string, select: string[], args?: object) =>
-          one<T>({ kind: 'query', name, select, args: args as never }),
+        query: <T = any>(
+          name: string,
+          select: string[],
+          args?: object,
+          selectionArgs?: FateOperation['selectionArgs'],
+        ) =>
+          one<T>({
+            kind: 'query',
+            name,
+            select,
+            args: args as never,
+            selectionArgs,
+          }),
         list: <T = any>(name: string, select: string[], args?: object) =>
           one<T>({ kind: 'list', name, select, args: args as never }),
-        byId: <T = any>(type: string, ids: string[], select: string[]) =>
-          one<T>({ kind: 'byId', type, ids, select }),
+        byId: <T = any>(
+          type: string,
+          ids: string[],
+          select: string[],
+          selectionArgs?: FateOperation['selectionArgs'],
+        ) => one<T>({ kind: 'byId', type, ids, select, selectionArgs }),
         mutate: <T = any>(
           name: string,
           input: unknown,
           select: string[] = [],
-        ) => one<T>({ kind: 'mutation', name, input, select }),
+          selectionArgs?: FateOperation['selectionArgs'],
+        ) => one<T>({ kind: 'mutation', name, input, select, selectionArgs }),
         /** For the fate client, with the headers of the browser. */
         fetch: ((url, init) =>
           inTurn(() => {
