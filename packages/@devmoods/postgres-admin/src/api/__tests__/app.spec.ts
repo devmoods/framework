@@ -455,7 +455,9 @@ test('updated_at is set to now, unless the user changed it', async () => {
 
     const changed = '2021-06-01T12:00:00.000Z';
 
-    expect(await put({ value: 3, updated_at: changed })).toEqual(changed);
+    const kept = await put({ value: 3, updated_at: changed });
+
+    expect(new Date(kept).toISOString()).toEqual(changed);
 
     const missing = await put({ value: 4 });
 
@@ -465,4 +467,162 @@ test('updated_at is set to now, unless the user changed it', async () => {
   } finally {
     await postgres.query("DELETE FROM settings WHERE key = 'timestamps'");
   }
+});
+
+describe('values in the time zone Europe/Oslo', () => {
+  beforeAll(async () => {
+    // pg reads a date as midnight in this zone, so it is the day before in UTC.
+    vi.stubEnv('TZ', 'Europe/Oslo');
+    await postgres.query(sql`
+      CREATE SCHEMA stays;
+      CREATE TABLE stays.guests (
+        id integer PRIMARY KEY,
+        born date
+      );
+      CREATE TABLE stays.bookings (
+        id integer PRIMARY KEY,
+        guest_id integer REFERENCES stays.guests (id),
+        check_in date,
+        days date[],
+        local_time timestamp,
+        instant timestamptz,
+        data jsonb,
+        raw json,
+        list jsonb[],
+        length interval,
+        file bytea,
+        ratio double precision,
+        nights integer,
+        paid boolean
+      );
+      INSERT INTO stays.guests VALUES (1, '1990-02-01'), (2, '1980-02-01');
+      INSERT INTO stays.bookings VALUES (
+        1, 1, '2027-01-01', '{2027-01-01,NULL}', '2027-01-01 00:00',
+        '2027-01-01 00:00:00.123456+00', '{"b": 12345678901234567890}',
+        '{"a":1,  "a":2}', ARRAY['{"a": [1]}']::jsonb[], '1 day 02:00',
+        '\\x00ff', 0.1, 3, false
+      );
+      INSERT INTO stays.bookings (id, guest_id, check_in, instant)
+        VALUES (2, 2, 'infinity', '-infinity');
+    `);
+  });
+
+  afterAll(async () => {
+    vi.unstubAllEnvs();
+    await postgres.query('DROP SCHEMA IF EXISTS stays CASCADE');
+  });
+
+  const getJson = async (url: string) => {
+    const client = await createTestClient(createAdminApp());
+    const response = await client.get(`/admin/api/tables/${url}`);
+
+    expect(response.status).toEqual(200);
+
+    return response.jsonData as any;
+  };
+
+  test('dates are ISO text as they are stored, in every response with rows', async () => {
+    const [first, second] = await getJson('stays.bookings');
+
+    expect(first).toMatchObject({
+      check_in: '2027-01-01',
+      days: ['2027-01-01', null],
+      local_time: '2027-01-01T00:00:00',
+      guest__born: '1990-02-01',
+      data: { b: expect.any(Number) },
+      nights: 3,
+      paid: false,
+    });
+    expect(new Date(first.instant).toISOString()).toEqual(
+      '2027-01-01T00:00:00.123Z',
+    );
+    expect(first.instant).toContain('.123456');
+    expect(second).toMatchObject({
+      check_in: 'infinity',
+      instant: '-infinity',
+      local_time: null,
+    });
+
+    expect(await getJson('stays.bookings/1')).toMatchObject({
+      check_in: '2027-01-01',
+      data: { b: expect.any(Number) },
+    });
+    expect(await getJson('stays.guests/suggestions/born')).toEqual([
+      { id: 2, born: '1980-02-01' },
+      { id: 1, born: '1990-02-01' },
+    ]);
+  });
+
+  test('rows can be ordered by a date, also of a related table', async () => {
+    const ids = async (order: string) =>
+      (await getJson(`stays.bookings?order=${order}`)).map(
+        (row: { id: number }) => row.id,
+      );
+
+    expect(await ids('check_in')).toEqual([1, 2]);
+    expect(await ids('-check_in')).toEqual([2, 1]);
+    expect(await ids('guest__born')).toEqual([2, 1]);
+    expect(await ids('-guest__born')).toEqual([1, 2]);
+  });
+
+  test('?values=form gives values that Postgres reads back as they were', async () => {
+    const row = await getJson('stays.bookings/1?values=form');
+
+    expect(row).toEqual({
+      id: 1,
+      guest_id: 1,
+      check_in: '2027-01-01',
+      days: ['2027-01-01', null],
+      local_time: '2027-01-01T00:00:00',
+      instant: expect.stringContaining('.123456'),
+      data: '{\n    "b": 12345678901234567890\n}',
+      raw: '{"a":1,  "a":2}',
+      list: ['{"a": [1]}'],
+      length: '1 day 02:00:00',
+      file: '\\x00ff',
+      ratio: '0.1',
+      nights: 3,
+      paid: false,
+    });
+
+    const client = await createTestClient(createAdminApp());
+    const page = await client.get('/admin').then((r) => r.text());
+    const headers = {
+      'X-CSRF-Token': page.match(/name="csrf-token" content="(\w+)"/)![1],
+    };
+    const asText = () =>
+      postgres.get(sql`SELECT b::text FROM stays.bookings b WHERE id = 1`);
+    const original = await asText();
+
+    await expect(
+      client.put('/admin/api/tables/stays.bookings/1', {
+        headers,
+        body: JSON.stringify(row),
+      }),
+    ).resolves.toMatchResponse(
+      200,
+      expect.objectContaining({ check_in: '2027-01-01' }),
+    );
+    expect(await asText()).toEqual(original);
+
+    await expect(
+      client.post('/admin/api/tables/stays.bookings', {
+        headers,
+        body: JSON.stringify({ ...row, id: 3 }),
+      }),
+    ).resolves.toMatchResponse(
+      200,
+      expect.objectContaining({ id: 3, check_in: '2027-01-01' }),
+    );
+
+    await client.delete('/admin/api/tables/stays.bookings/3', { headers });
+  });
+
+  test('?values= takes only form', async () => {
+    const client = await createTestClient(createAdminApp());
+
+    await expect(
+      client.get('/admin/api/tables/stays.bookings/1?values=other'),
+    ).resolves.toMatchResponse(400);
+  });
 });

@@ -44,12 +44,13 @@ export async function fetchTableRows<Data extends UnknownTableRow>(
   );
 }
 
+/** The values are as the form edits them, so `jsonb` is text. */
 export async function fetchTableRow<Data extends UnknownTableRow>(
   tableId: string,
   pk: string | number,
 ) {
   return fetch<Data | null>(
-    `/tables/${encodeURIComponent(tableId)}/${encodeURIComponent(pk)}`,
+    `/tables/${encodeURIComponent(tableId)}/${encodeURIComponent(pk)}?values=form`,
   );
 }
 

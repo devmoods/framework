@@ -14,6 +14,12 @@ import {
 } from '@devmoods/express-extras';
 import { type } from 'arktype';
 
+import {
+  selectColumns,
+  selectValue,
+  sourceColumn,
+  sourceTable,
+} from './columns.js';
 import { countRows } from './rowCounts.js';
 import { getTable, readTables } from './structure.js';
 import {
@@ -119,10 +125,10 @@ export function createAdminRouter({
     }
 
     const statement = sql`
-        SELECT *
-        FROM ${qualifiedTable(definition)}
+        SELECT ${selectColumns(definition)}
+        FROM ${qualifiedTable(definition)} ${sourceTable}
       `;
-    statement.append(sql` ORDER BY ${sql.identifier(column)} LIMIT 500`);
+    statement.append(sql` ORDER BY ${sourceColumn(column)} LIMIT 500`);
 
     return postgres.all(statement);
   });
@@ -169,7 +175,11 @@ export function createAdminRouter({
         );
       }
 
-      const fieldsToSelect = [sql`${sql.identifier('__source')}.*`];
+      const fieldsToSelect = [selectColumns(definition)];
+      // The columns as they are stored: to_json() gives values with no order.
+      const orderColumns = new Map(
+        definition.columnNames.map((name) => [name, sourceColumn(name)]),
+      );
 
       const foreignTables = Object.fromEntries(
         await Promise.all(
@@ -197,26 +207,32 @@ export function createAdminRouter({
           column: fkColumn,
         } of metadata.foreignKeys) {
           const alias = `${fkTable}_${aliasCounter.get(fkTable)}`;
-          const foreignColumns = foreignTables[fkTable].columnNames;
+          const foreignTable = foreignTables[fkTable];
           const prefix = column.replace(/_id$/, '');
 
-          for (const foreignColumn of foreignColumns) {
+          for (const foreignColumn of foreignTable.columnNames) {
+            const name = `${prefix}__${foreignColumn}`;
+            const value = sql`${sql.identifier(alias)}.${sql.identifier(foreignColumn)}`;
+
+            if (!orderColumns.has(name)) {
+              orderColumns.set(name, value);
+            }
             fieldsToSelect.push(
-              sql`${sql.identifier(alias)}.${sql.identifier(foreignColumn)} AS ${sql.identifier(`${prefix}__${foreignColumn}`)}`,
+              sql`${selectValue(foreignTable.columnMetadata[foreignColumn], value)} AS ${sql.identifier(name)}`,
             );
           }
 
           joins.push(
             sql`
-              LEFT JOIN ${qualifiedTable(foreignTables[fkTable])} ${sql.identifier(alias)}
-              ON ${sql.identifier(alias)}.${sql.identifier(fkColumn)} = ${sql.identifier('__source')}.${sql.identifier(column)}`,
+              LEFT JOIN ${qualifiedTable(foreignTable)} ${sql.identifier(alias)}
+              ON ${sql.identifier(alias)}.${sql.identifier(fkColumn)} = ${sourceColumn(column)}`,
           );
         }
       }
 
       const statement = sql`
         SELECT ${joinStatements(fieldsToSelect, ', ')}
-        FROM ${qualifiedTable(definition)} ${sql.identifier('__source')} ${joinStatements(joins, ' ')}
+        FROM ${qualifiedTable(definition)} ${sourceTable} ${joinStatements(joins, ' ')}
       `;
 
       if (search && search.length > 2) {
@@ -225,7 +241,7 @@ export function createAdminRouter({
           joinStatements(
             definition.columnNames.map(
               (c) =>
-                sql`${sql.identifier('__source')}.${sql.identifier(c)}::text ILIKE ${`%${escapeLike(search)}%`}`,
+                sql`${sourceColumn(c)}::text ILIKE ${`%${escapeLike(search)}%`}`,
             ),
             ' OR ',
           ),
@@ -236,20 +252,16 @@ export function createAdminRouter({
         statement.append(sql` ORDER BY `);
         statement.append(
           joinStatements(
-            orderBy.map((o) => {
-              const column = definition.columnNames.includes(o.column)
-                ? sql`${sql.identifier('__source')}.${sql.identifier(o.column)}`
-                : sql`${sql.identifier(o.column)}`;
-              // oxlint-disable-next-line devmoods/sql-raw-literal -- parseOrderBy() gives 'ASC' or 'DESC'
-              return sql`${column} ${sql.raw(o.direction)}`;
-            }),
+            orderBy.map(
+              (o) =>
+                // oxlint-disable-next-line devmoods/sql-raw-literal -- parseOrderBy() gives 'ASC' or 'DESC'
+                sql`${orderColumns.get(o.column)!} ${sql.raw(o.direction)}`,
+            ),
             ', ',
           ),
         );
       } else if (definition.primaryKey) {
-        statement.append(
-          sql` ORDER BY ${sql.identifier('__source')}.${sql.identifier(definition.primaryKey)}`,
-        );
+        statement.append(sql` ORDER BY ${sourceColumn(definition.primaryKey)}`);
       }
 
       statement.append(sql` LIMIT ${limit} OFFSET ${limit * (page - 1)}`);
@@ -258,23 +270,30 @@ export function createAdminRouter({
     },
   );
 
-  router.get('/api/tables/:table/:pk', {}, async (req) => {
-    const table = req.params.table;
-    const definition = await getTable(table, postgres.connectionString);
-    const primaryKey = definition.primaryKey;
+  /**
+   * Get a row. `?values=form` gives the values as the form edits them.
+   */
+  router.get(
+    '/api/tables/:table/:pk',
+    { query: type({ values: "'form'?" }) },
+    async (req) => {
+      const table = req.params.table;
+      const definition = await getTable(table, postgres.connectionString);
+      const primaryKey = definition.primaryKey;
 
-    if (!primaryKey) {
-      throw BadRequest(`Table ${table} has no primary key`);
-    }
+      if (!primaryKey) {
+        throw BadRequest(`Table ${table} has no primary key`);
+      }
 
-    const statement = sql`
-        SELECT *
-        FROM ${qualifiedTable(definition)}
-        WHERE ${sql.identifier(primaryKey)} = ${req.params.pk}
+      const statement = sql`
+        SELECT ${selectColumns(definition, { forForm: req.query.values === 'form' })}
+        FROM ${qualifiedTable(definition)} ${sourceTable}
+        WHERE ${sourceColumn(primaryKey)} = ${req.params.pk}
       `;
 
-    return postgres.get<UnknownTableRow>(statement);
-  });
+      return postgres.get<UnknownTableRow>(statement);
+    },
+  );
 
   /**
    * Create a new row in the table.
@@ -307,8 +326,8 @@ export function createAdminRouter({
 
       const statement =
         Object.keys(data).length > 0
-          ? sql`INSERT INTO ${qualifiedTable(definition)} ${sql.spreadInsert(data)} RETURNING *`
-          : sql`INSERT INTO ${qualifiedTable(definition)} DEFAULT VALUES RETURNING *`;
+          ? sql`INSERT INTO ${qualifiedTable(definition)} AS ${sourceTable} ${sql.spreadInsert(data)} RETURNING ${selectColumns(definition)}`
+          : sql`INSERT INTO ${qualifiedTable(definition)} AS ${sourceTable} DEFAULT VALUES RETURNING ${selectColumns(definition)}`;
 
       return postgres.first(statement);
     },
@@ -374,10 +393,10 @@ export function createAdminRouter({
         }
 
         return postgres.get(sql`
-          UPDATE ${qualifiedTable(definition)}
+          UPDATE ${qualifiedTable(definition)} ${sourceTable}
           SET ${sql.spreadUpdate(data)}
-          WHERE ${sql.identifier(primaryKey)} = ${pk}
-          RETURNING *
+          WHERE ${sourceColumn(primaryKey)} = ${pk}
+          RETURNING ${selectColumns(definition)}
         `);
       });
     },

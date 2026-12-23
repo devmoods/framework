@@ -41,3 +41,157 @@ test('readTables refreshes cached table metadata', async () => {
     await postgres.end();
   }
 });
+
+test('the form fields and metadata fit the column types', async () => {
+  const postgres = createPostgres();
+
+  try {
+    await postgres.query(sql`
+      CREATE SCHEMA fields;
+      CREATE TYPE fields.mood AS ENUM ('sad', 'it''s ok');
+      CREATE TYPE fields.with_empty AS ENUM ('', 'a');
+      CREATE DOMAIN fields.day AS date;
+      CREATE DOMAIN fields.birthday AS fields.day;
+      CREATE DOMAIN fields.tags AS text[];
+      CREATE TABLE fields.items (
+        id serial PRIMARY KEY,
+        slug text NOT NULL UNIQUE,
+        body text,
+        short varchar(20),
+        long varchar,
+        day date DEFAULT '2027-01-01',
+        days date[],
+        birthday fields.birthday,
+        tags fields.tags,
+        local_time timestamp,
+        instant timestamptz,
+        data jsonb DEFAULT '{"a": 1}',
+        raw json,
+        mood fields.mood NOT NULL DEFAULT 'it''s ok',
+        moods fields.mood[],
+        with_empty fields.with_empty,
+        ratio double precision DEFAULT 1.5,
+        amount numeric DEFAULT 10,
+        count integer DEFAULT 3
+      );
+    `);
+    await readTables(postgres.connectionString);
+    const { schema, columnMetadata } = await getTable(
+      'fields.items',
+      postgres.connectionString,
+    );
+    const widgets = Object.fromEntries(
+      Object.entries(schema.properties).map(([name, property]) => {
+        const field = (property.items ?? property) as {
+          'x-form'?: { widget: string };
+        };
+        return [name, field['x-form']?.widget];
+      }),
+    );
+
+    expect(widgets).toEqual({
+      id: undefined,
+      slug: undefined,
+      body: 'LongTextWidget',
+      short: undefined,
+      long: 'LongTextWidget',
+      day: 'DateColumnWidget',
+      days: 'DateColumnWidget',
+      birthday: 'DateColumnWidget',
+      tags: undefined,
+      local_time: 'DateTimeWidget',
+      instant: 'DateTimeWidget',
+      data: 'JsonWidget',
+      raw: 'JsonWidget',
+      mood: 'ChoiceWidget',
+      moods: 'ChoiceWidget',
+      with_empty: undefined,
+      ratio: undefined,
+      amount: undefined,
+      count: undefined,
+    });
+    expect(schema.properties).toMatchObject({
+      day: { type: 'string', title: 'day', default: '2027-01-01' },
+      days: { type: 'array', items: { type: 'string' } },
+      tags: { type: 'array', items: { type: 'string' } },
+      local_time: { 'x-form': { widgetProps: { hasTimeZone: false } } },
+      instant: { 'x-form': { widgetProps: { hasTimeZone: true } } },
+      data: { type: 'string', format: 'json', default: '{"a": 1}' },
+      mood: {
+        enum: ['sad', "it's ok"],
+        default: "it's ok",
+        'x-form': { widgetProps: { nullable: false } },
+      },
+      moods: { type: 'array', items: { enum: ['sad', "it's ok"] } },
+      ratio: { type: 'string', default: '1.5' },
+      amount: { type: 'string', default: '10' },
+      count: { type: 'number', default: 3 },
+    });
+
+    expect(columnMetadata.birthday).toMatchObject({
+      dbType: 'date',
+      displayType: 'date',
+      isArray: false,
+    });
+    expect(columnMetadata.tags).toMatchObject({
+      dbType: 'text',
+      isArray: true,
+    });
+    expect(
+      Object.keys(columnMetadata).filter(
+        (name) => columnMetadata[name].allowsEmptyText,
+      ),
+    ).toEqual(['slug', 'body', 'short', 'long']);
+  } finally {
+    await postgres.query('DROP SCHEMA IF EXISTS fields CASCADE');
+    await postgres.end();
+  }
+});
+
+test('check (x in (...)) gives the choices, other checks do not', async () => {
+  const postgres = createPostgres();
+
+  try {
+    await postgres.query(sql`
+      CREATE SCHEMA checks;
+      CREATE TABLE checks.items (
+        a_text text CHECK (a_text IN ('confirmed', 'can''celled', 'a], b\\c')),
+        a_varchar varchar CHECK (a_varchar IN ('a', 'b')),
+        a_varchar_20 varchar(20) CHECK (a_varchar_20 IN ('a', 'b')),
+        a_char char(3) CHECK (a_char IN ('a', 'b')),
+        "Quoted ""name" text CHECK ("Quoted ""name" IN ('a', 'b')),
+        two_checks text CHECK (length(two_checks) = 1) CHECK (two_checks IN ('a', 'b')),
+        with_empty text CHECK (with_empty IN ('', 'a')),
+        with_or text CHECK (with_or IN ('a', 'b') OR length(with_or) > 5),
+        with_and text CHECK (with_and IN ('a', 'b') AND length(with_and) > 5),
+        with_not text CHECK (with_not NOT IN ('a', 'b')),
+        with_lower text CHECK (lower(with_lower) IN ('a', 'b')),
+        with_null text CHECK (with_null IN ('a', NULL)),
+        a_number integer CHECK (a_number IN (1, 2)),
+        other text CHECK (other <> '')
+      );
+    `);
+    await readTables(postgres.connectionString);
+    const { schema } = await getTable(
+      'checks.items',
+      postgres.connectionString,
+    );
+    const choices = Object.fromEntries(
+      Object.entries(schema.properties)
+        .filter(([, property]) => 'enum' in property)
+        .map(([name, property]) => [name, property.enum]),
+    );
+
+    expect(choices).toEqual({
+      a_text: ['confirmed', "can'celled", 'a], b\\c'],
+      a_varchar: ['a', 'b'],
+      a_varchar_20: ['a', 'b'],
+      a_char: ['a', 'b'],
+      'Quoted "name': ['a', 'b'],
+      two_checks: ['a', 'b'],
+    });
+  } finally {
+    await postgres.query('DROP SCHEMA IF EXISTS checks CASCADE');
+    await postgres.end();
+  }
+});
