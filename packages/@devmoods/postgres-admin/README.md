@@ -84,6 +84,9 @@ estimates of its partitions, as autovacuum does not analyze the parent.
   opened, changed or deleted.
 - The row list joins each foreign key table and gets all its columns.
 - The foreign key picker shows the first 500 rows of the other table.
+- A unique index on an expression, like `unique (lower(email))`, is not seen.
+  Text you clear in that column is saved as empty text, also when the column
+  can be `NULL`. So when you clear it in a second row, the save fails.
 - On save, a column named `updated_at` or `modified_time` is set to the time
   now, unless you changed its value in the form.
 
