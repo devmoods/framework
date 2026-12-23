@@ -8,6 +8,19 @@ first. For `@devmoods/postgres`, see
 
 Not released yet.
 
+### A `409` from Postgres has no values from the database
+
+When a query breaks a constraint, `errorHandler()` and `toProblem()` answered
+with the `detail` from Postgres. For a `CHECK` or `NOT NULL` constraint, that is
+the whole row, also columns like a password hash. Now the answer only has the
+message, like `duplicate key value violates unique constraint
+"users_email_key"`, and not `Key (email)=(ola@example.com) already exists.`
+after it. `logError()` leaves the values out of the log in the same way.
+
+If your client reads the values from the answer, catch the `IntegrityError` and
+throw your own `Conflict()`. If you need them in the log, read `error.detail` in
+`onError`. An answer you make yourself from `error.message` still has them.
+
 ### Fewer defaults for our own apps
 
 Some defaults were only for our own apps. Add the ones you need:

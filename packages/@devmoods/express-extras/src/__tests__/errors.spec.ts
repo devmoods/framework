@@ -1,7 +1,10 @@
+import { config } from '@devmoods/config';
 import {
+  createPostgres,
   DoesNotExistError,
   IntegrityError,
   MultipleRowsReturnedError,
+  sql,
 } from '@devmoods/postgres';
 
 import { InvalidToken } from '../auth/errors.js';
@@ -354,4 +357,95 @@ test('logError() wraps a value that is not an Error', () => {
   expect(logged!.cause).toBe('raw string');
 
   errorSpy.mockRestore();
+});
+
+describe('IntegrityError from Postgres', () => {
+  const postgres = createPostgres({
+    url: new URL('/postgres', config.POSTGRES_URL).toString(),
+  });
+
+  afterAll(() => postgres.end());
+
+  /** Runs `change` on a table with a row that has a secret. */
+  const getError = (change: ReturnType<typeof sql>) =>
+    postgres
+      .transaction(async () => {
+        await postgres.query(sql`
+          CREATE TEMP TABLE people (
+            email text NOT NULL UNIQUE,
+            age integer CHECK (age > 0),
+            password text
+          ) ON COMMIT DROP
+        `);
+        await postgres.query(sql`
+          INSERT INTO people
+          VALUES ('ola@example.com', 20, 'secret-hash'),
+            ('kari@example.com', 20, 'secret-hash')
+        `);
+        await postgres.query(change);
+      })
+      .then(
+        () => expect.unreachable('the change must fail'),
+        (error: unknown) => error as IntegrityError,
+      );
+
+  test.each([
+    [
+      'CHECK',
+      sql`UPDATE people SET age = -1 WHERE email = 'ola@example.com'`,
+      'secret-hash',
+      'new row for relation "people" violates check constraint "people_age_check"',
+    ],
+    [
+      'NOT NULL',
+      sql`UPDATE people SET email = NULL WHERE email = 'ola@example.com'`,
+      'secret-hash',
+      'null value in column "email" of relation "people" violates not-null constraint',
+    ],
+    [
+      'UNIQUE',
+      sql`UPDATE people SET email = 'kari@example.com' WHERE email = 'ola@example.com'`,
+      'kari@example.com',
+      'duplicate key value violates unique constraint "people_email_key"',
+    ],
+  ])(
+    'the answer and the log have no values from the row (%s)',
+    async (_name, change, value, detail) => {
+      const warn = vi.spyOn(getLogger(), 'warn').mockImplementation(() => {});
+      const error = await getError(change);
+      const app = createRouter();
+      app.get('/', () => {
+        throw error;
+      });
+      app.use(errorHandler());
+      const client = await createTestClient(app);
+
+      const response = await client.get('/');
+
+      // Else the test shows nothing: the value must be in the error
+      expect(error).toBeInstanceOf(IntegrityError);
+      expect(error.message).toContain(value);
+      expect(error.detail).toContain(value);
+      await expect(response).toMatchResponse(409, {
+        status: 409,
+        title: 'Conflict',
+        type: '/api/problems/conflict',
+        detail,
+      });
+      expect(warn).toHaveBeenCalledExactlyOnceWith(`409: ${detail}`, {
+        reason: {},
+      });
+    },
+  );
+});
+
+test('an IntegrityError from the app keeps its own message', () => {
+  const error = new IntegrityError('That name is taken', {
+    detail: 'Key (name)=(Ola) already exists.',
+  });
+
+  expect(toProblem(error)).toMatchObject({
+    status: 409,
+    detail: 'That name is taken',
+  });
 });

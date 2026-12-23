@@ -74,6 +74,10 @@ share one Ajv, so make each schema once, like at the top of a module.
 - An `ApiError`, like `NotFound()` or `makeError(418)`, gets its own status.
 - `DoesNotExistError` gives `404`, `IntegrityError` `409` and `InvalidToken`
   `401`.
+- The `409` names the constraint, but has no values from the database. Postgres
+  puts them in the `detail` of the error, for a `CHECK` or `NOT NULL`
+  constraint the whole row. `logError()` leaves them out too. `onError` gets
+  the original error, with `detail`.
 - A 4xx error that is safe to show (`expose === true`), like bad JSON from
   `body-parser`, gets its own status.
 - Other errors give `500` with an empty `detail`.

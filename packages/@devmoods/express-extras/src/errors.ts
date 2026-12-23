@@ -125,9 +125,21 @@ function isClientHttpError(
   );
 }
 
+/**
+ * The message without the `detail` from Postgres, which `mapPostgresError()`
+ * adds at the end. It has values from the database: for a CHECK or NOT NULL
+ * constraint it is the whole row, also columns the user must not see.
+ */
+function getMessageWithoutDetail({ message, detail }: IntegrityError): string {
+  const suffix = `: ${detail}`;
+  return detail && message.endsWith(suffix)
+    ? message.slice(0, -suffix.length)
+    : message;
+}
+
 function convertToAPIError(error: unknown): unknown {
   if (error instanceof IntegrityError) {
-    return Conflict(error.message, { cause: error });
+    return Conflict(getMessageWithoutDetail(error), { cause: error });
   }
   if (error instanceof DoesNotExistError) {
     return NotFound(error.message, { cause: error });
@@ -143,7 +155,8 @@ function convertToAPIError(error: unknown): unknown {
 
 /**
  * Maps any error to the problem `errorHandler()` answers with:
- * `DoesNotExistError` is 404, `IntegrityError` 409, `InvalidToken` 401, an
+ * `DoesNotExistError` is 404, `IntegrityError` 409 (without the `detail` from
+ * Postgres, which has values from the database), `InvalidToken` 401, an
  * `ApiError` or a 4xx error with `expose === true` has its own status, and
  * the rest is 500 with an empty `detail`. Use it to answer errors in other
  * protocols than REST.
