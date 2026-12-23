@@ -40,6 +40,35 @@ tokens. So:
 - `indexHtml`: the page template. The default is the one in the package.
 - `uiOptions.title`: the page title. The default is `Posterboi`.
 
+## Form fields
+
+The field of a column fits its type:
+
+| Column                                                | Field                                              |
+| ----------------------------------------------------- | -------------------------------------------------- |
+| `date`                                                | A date picker                                      |
+| `timestamptz`                                         | A date and a time, in the time zone of the browser |
+| `timestamp`                                           | A date and a time, with no time zone               |
+| `json`, `jsonb`                                       | A big text box that only takes valid JSON          |
+| An enum, or text with `check (status in ('a', 'b'))`  | A list of the choices                              |
+| An array of an enum                                   | A checkbox for each choice                         |
+| `text`, and `varchar` with no length or more than 255 | A text box that grows with the text                |
+| The same, with a unique index                         | A text field with one line                         |
+| A foreign key                                         | A list of the rows in the other table              |
+
+- The choices of a `check` are read when it is only a list of two or more
+  texts. A check like `status in ('a', 'b') or status is null` gives a text
+  field. So does a list with an empty text in it, and a check on a domain.
+- A date that the picker can not show, like `infinity` or a year before 100,
+  is edited as text.
+- When you edit a row, only the fields you changed are saved. If you changed
+  none, nothing is saved.
+- An empty field is `NULL`. But text you clear in a row is saved as empty text,
+  if the column is `NOT NULL` or has no unique index. A text that is `NULL`
+  stays `NULL` until you write something. In a new row, an empty field gets the
+  default of the column, or `NULL`.
+- When you change a list of texts, a `NULL` in it is saved as empty text.
+
 ## Row counts
 
 The table list counts the rows in tables the planner thinks have fewer than
@@ -55,6 +84,9 @@ estimates of its partitions, as autovacuum does not analyze the parent.
   opened, changed or deleted.
 - The row list joins each foreign key table and gets all its columns.
 - The foreign key picker shows the first 500 rows of the other table.
+- A unique index on an expression, like `unique (lower(email))`, is not seen.
+  Text you clear in that column is saved as empty text, also when the column
+  can be `NULL`. So when you clear it in a second row, the save fails.
 - On save, a column named `updated_at` or `modified_time` is set to the time
   now, unless you changed its value in the form.
 
@@ -62,6 +94,14 @@ estimates of its partitions, as autovacuum does not analyze the parent.
 
 ### After 0.27.0
 
+- The API gives `date`, `timestamp` and `timestamptz` as ISO text from
+  Postgres. Before, a `date` or `timestamp` moved with the time zone of the
+  server: `2027-01-01` was `2026-12-31T23:00:00.000Z` in Europe/Oslo, and the
+  form saved it one day back. A `timestamptz` now has microseconds and the
+  offset of the database session, not always `Z`.
+- `GET /api/tables/:table/:pk?values=form` gives the values as the form edits
+  them, so `jsonb` is text.
+- The form saves only the fields that changed.
 - `postgres` is required. Before, the admin made a pool of its own when it
   was not given, and never ended it. Pass the `createPostgres()` of your app.
 - The page and its assets are found next to the package code, not in

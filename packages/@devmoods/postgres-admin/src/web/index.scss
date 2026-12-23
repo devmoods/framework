@@ -54,6 +54,11 @@ main[data-detail-view='true'] {
   color: var(--colors-gray-70);
 }
 
+.json-input {
+  font-family: var(--fonts-mono);
+  font-size: 0.8125rem;
+}
+
 .null-badge {
   opacity: 0.55;
   font-family: var(--fonts-mono);

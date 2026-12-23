@@ -154,6 +154,10 @@ export function useTableRowData(
       }
       return fetchTableRow(tableId, pk).then((r) => r.jsonData);
     },
+    // The form saves what is not like this row. So it opens with a new one,
+    // and the row does not change while the form is open.
+    gcTime: 0,
+    refetchOnReconnect: false,
   });
 }
 

@@ -1,4 +1,4 @@
-import { formatRecordLabel, formatRowCount } from './labels.js';
+import { formatDateTime, formatRecordLabel, formatRowCount } from './labels.js';
 
 test('formatRecordLabel formats multiple and non-word column names', () => {
   expect(
@@ -23,4 +23,28 @@ test('formatRowCount marks estimates', () => {
   expect(formatRowCount(0)).toEqual('0 rows');
   expect(formatRowCount(12)).toEqual('12 rows');
   expect(formatRowCount(120000, true)).toEqual('~120000 rows');
+});
+
+test('formatDateTime uses the zone of the browser only for times with a zone', () => {
+  vi.stubEnv('TZ', 'Europe/Oslo');
+  try {
+    expect(formatDateTime('2027-01-01T00:00:00.123456+00:00')).toEqual(
+      '2027-01-01T01:00:00+01:00',
+    );
+    expect(formatDateTime('2027-01-01T00:00:00Z')).toEqual(
+      '2027-01-01T01:00:00+01:00',
+    );
+
+    for (const value of [
+      '2027-01-01T00:00:00.123456',
+      '2027-01-01',
+      'infinity',
+      '0044-03-15T00:00:00+00:43 BC',
+      '10000-01-01T00:00:00+00:00',
+    ]) {
+      expect(formatDateTime(value)).toEqual(value);
+    }
+  } finally {
+    vi.unstubAllEnvs();
+  }
 });

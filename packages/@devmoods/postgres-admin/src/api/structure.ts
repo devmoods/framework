@@ -4,10 +4,22 @@ import {
   readEnv,
   sql,
 } from '@devmoods/express-extras';
-import { type Column, type Table } from 'pg-structure';
+import {
+  type Column,
+  type Domain,
+  type EnumType,
+  type Table,
+} from 'pg-structure';
 import { pgStructure } from 'pg-structure/dist/main.js';
 
-import { type DisplayType, type TableDefinition } from '../types.js';
+import { parseCheckChoices } from './checkChoices.js';
+
+import {
+  type DisplayType,
+  type TableColumnMetadata,
+  type TableDefinition,
+  type TableSchema,
+} from '../types.js';
 
 const getDisplayType = (dbType: string): DisplayType => {
   switch (dbType) {
@@ -66,6 +78,79 @@ const getPrimitiveType = (dbType: string): PrimitiveType => {
   }
 };
 
+/** The type of the column, and for a domain the type under it. */
+function getColumnType(column: Column) {
+  let type = column.type;
+  let isArray = column.arrayDimension > 0;
+
+  while ('type' in type) {
+    const domain = type as Domain;
+    isArray ||= domain.arrayDimension > 0;
+    type = domain.type;
+  }
+
+  return { type, name: type.name, isArray };
+}
+
+const textTypes = new Set([
+  'text',
+  'character varying',
+  'character',
+  'citext',
+  'name',
+]);
+
+/**
+ * The values the column can have, for an enum or a `check (x in (...))`.
+ * With '' as a value there are none: the form can not show it, as an empty
+ * field is no choice.
+ */
+function getChoices(column: Column): string[] | null {
+  const { type } = getColumnType(column);
+  let choices: string[] | null = null;
+
+  if ('values' in type) {
+    choices = (type as EnumType).values;
+  } else {
+    for (const check of column.table?.checkConstraints ?? []) {
+      choices ??= parseCheckChoices(check.expression, column.name);
+    }
+  }
+
+  return choices?.includes('') ? null : choices;
+}
+
+function hasUniqueIndex(column: Column) {
+  return column.indexes.some((index) => index.isUnique);
+}
+
+/** An index entry has a size limit, so a unique text is a key or a name. */
+function isLongText(column: Column) {
+  const { name } = getColumnType(column);
+
+  return (
+    (name === 'text' || name === 'character varying') &&
+    (column.length ?? Infinity) > 255 &&
+    !hasUniqueIndex(column)
+  );
+}
+
+/**
+ * If '' is a value of the column or its items. Not for a unique text that can
+ * be NULL: two rows can not both have '', but they can both have NULL.
+ */
+function allowsEmptyText(column: Column) {
+  const { name, isArray } = getColumnType(column);
+  const isOptionalKey = !isArray && !column.notNull && hasUniqueIndex(column);
+
+  return (
+    textTypes.has(name) &&
+    !column.isForeignKey &&
+    !isOptionalKey &&
+    !getChoices(column)
+  );
+}
+
 function getDefault(column: Column): unknown {
   const value = column.default;
   if (typeof value !== 'string') {
@@ -76,7 +161,9 @@ function getDefault(column: Column): unknown {
     return value.slice(1, -1).replaceAll("''", "'");
   }
 
-  if (column.type.name === 'boolean') {
+  const { name } = getColumnType(column);
+
+  if (name === 'boolean') {
     if (value === 'true') {
       return true;
     }
@@ -86,13 +173,57 @@ function getDefault(column: Column): unknown {
   }
 
   if (/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(value)) {
-    return ['numeric', 'bigint'].includes(column.type.name)
-      ? value
-      : Number(value);
+    return getPrimitiveType(name) === 'number' ? Number(value) : value;
   }
 
   // Expressions must be evaluated by PostgreSQL, not copied into the form.
   return undefined;
+}
+
+/** The field for one value of the column, so for an array one item. */
+function toFieldSchema(column: Column) {
+  const { name, isArray } = getColumnType(column);
+  const type = getPrimitiveType(name);
+  const choices = getChoices(column);
+
+  if (choices) {
+    return {
+      type,
+      enum: choices,
+      'x-form': {
+        widget: 'ChoiceWidget',
+        widgetProps: { nullable: !column.notNull },
+      },
+    };
+  }
+
+  switch (name) {
+    case 'date':
+      return { type, 'x-form': { widget: 'DateColumnWidget' } };
+    case 'timestamp without time zone':
+    case 'timestamp with time zone':
+      return {
+        type,
+        'x-form': {
+          widget: 'DateTimeWidget',
+          widgetProps: { hasTimeZone: name === 'timestamp with time zone' },
+        },
+      };
+    case 'json':
+    case 'jsonb':
+      return {
+        type,
+        format: 'json',
+        'x-form': {
+          widget: 'JsonWidget',
+          errorMessages: { 'errors.invalidFormat.json': 'errors.json.invalid' },
+        },
+      };
+    default:
+      return !isArray && isLongText(column)
+        ? { type, 'x-form': { widget: 'LongTextWidget' } }
+        : { type };
+  }
 }
 
 function toJsonSchemaProperty(
@@ -100,36 +231,38 @@ function toJsonSchemaProperty(
   tableId: (table: Table) => string,
 ) {
   const defaultValue = getDefault(column);
-  const type = getPrimitiveType(column.type.name);
+  const { name, isArray } = getColumnType(column);
   const description = column.comment;
 
-  if (column.arrayDimension > 0) {
+  if (isArray) {
     return {
       type: 'array',
       title: column.name,
-      items: { type },
+      items: toFieldSchema(column),
       description,
     };
   }
-  const xForm: Record<string, unknown> = {};
-  if (column.isForeignKey) {
-    const foreignKey = column.foreignKeys.at(0);
-    xForm.widget = 'ForeignKeyWidget';
-    xForm.widgetProps = {
-      foreignTable: foreignKey
-        ? tableId(foreignKey.referencedTable)
-        : undefined,
-      foreignColumn: foreignKey?.referencedColumns.at(0)?.name,
-      nullable: !column.notNull,
-    };
-  }
+
+  const foreignKey = column.isForeignKey ? column.foreignKeys.at(0) : undefined;
+  const fieldSchema = foreignKey
+    ? {
+        type: getPrimitiveType(name),
+        'x-form': {
+          widget: 'ForeignKeyWidget',
+          widgetProps: {
+            foreignTable: tableId(foreignKey.referencedTable),
+            foreignColumn: foreignKey.referencedColumns.at(0)?.name,
+            nullable: !column.notNull,
+          },
+        },
+      }
+    : toFieldSchema(column);
 
   return {
-    type,
+    ...fieldSchema,
     title: column.name,
     ...(defaultValue === undefined ? {} : { default: defaultValue }),
     description,
-    'x-form': xForm,
   };
 }
 
@@ -142,9 +275,9 @@ function toJsonSchema(
   table: Table,
   tableId: (table: Table) => string,
   identityColumns: Set<string>,
-) {
-  const required = [];
-  const properties: Record<string, any> = {};
+): TableSchema {
+  const required: string[] = [];
+  const properties: TableSchema['properties'] = {};
 
   for (const column of table.columns) {
     const columnId = `${table.schema.name}\0${table.name}\0${column.name}`;
@@ -160,7 +293,7 @@ function toJsonSchema(
     type: 'object',
     properties,
     required,
-  } as const;
+  };
 }
 
 export async function getTable(
@@ -227,26 +360,32 @@ export async function readTables(connectionString = readEnv('POSTGRES_URL')) {
   );
   const tableId = (table: Table) => `${table.schema.name}.${table.name}`;
 
-  const toMetadata = (column: Column) => ({
-    type: getPrimitiveType(column.type.name),
-    displayType: getDisplayType(column.type.name),
-    dbType: column.type.name,
-    hasDefault: column.default != null || column.isSerial,
-    isGenerated: column.isGenerated,
-    isIdentity: identityColumns.has(
-      `${column.table!.schema.name}\0${column.table!.name}\0${column.name}`,
-    ),
-    nullable: !column.notNull,
-    foreignKeys: column.foreignKeys
-      .filter(
-        (fk) => fk.columns.length === 1 && fk.referencedColumns.length === 1,
-      )
-      .mapToArray((fk) => ({
-        table: fk.referencedTable.name,
-        tableId: tableId(fk.referencedTable),
-        column: fk.referencedColumns.at(0)!.name,
-      })),
-  });
+  const toMetadata = (column: Column): TableColumnMetadata => {
+    const { name, isArray } = getColumnType(column);
+
+    return {
+      type: getPrimitiveType(name),
+      displayType: getDisplayType(name),
+      dbType: name,
+      isArray,
+      allowsEmptyText: allowsEmptyText(column),
+      hasDefault: column.default != null || column.isSerial,
+      isGenerated: column.isGenerated,
+      isIdentity: identityColumns.has(
+        `${column.table!.schema.name}\0${column.table!.name}\0${column.name}`,
+      ),
+      nullable: !column.notNull,
+      foreignKeys: column.foreignKeys
+        .filter(
+          (fk) => fk.columns.length === 1 && fk.referencedColumns.length === 1,
+        )
+        .mapToArray((fk) => ({
+          table: fk.referencedTable.name,
+          tableId: tableId(fk.referencedTable),
+          column: fk.referencedColumns.at(0)!.name,
+        })),
+    };
+  };
 
   const toBelongsTo = (table: Table) => {
     return table.foreignKeys

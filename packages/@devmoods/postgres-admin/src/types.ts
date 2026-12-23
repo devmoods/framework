@@ -4,12 +4,22 @@ export type AnyTableRow = Record<string, any>;
 export interface TableColumnMetadata {
   type: string;
   displayType: string;
+  /** For a domain, the type under it. */
   dbType: string;
+  isArray: boolean;
+  /** If '' is a value of the column or its items. If not, '' is NULL. */
+  allowsEmptyText: boolean;
   hasDefault: boolean;
   isGenerated: boolean;
   isIdentity: boolean;
   nullable: boolean;
   foreignKeys: { table: string; tableId: string; column: string }[];
+}
+
+export interface TableSchema {
+  type: 'object';
+  properties: Record<string, { default?: unknown; [keyword: string]: unknown }>;
+  required: string[];
 }
 
 export interface TableDefinition {
@@ -23,7 +33,7 @@ export interface TableDefinition {
     belongsToTableId: string;
     includeColumnNames: string[];
   }[];
-  schema: object;
+  schema: TableSchema;
   columnNames: string[];
   relatedColumnNames: string[];
   columnMetadata: Record<string, TableColumnMetadata>;

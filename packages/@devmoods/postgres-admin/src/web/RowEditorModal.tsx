@@ -11,7 +11,11 @@ import { useNavigate, useParams } from 'react-router';
 import { FormRenderer } from './FormRenderer.js';
 import { formatRecordLabel } from './labels.js';
 import { useTableRowData, useUpdateTableRowMutation } from './queries.js';
-import { prepareRowValues } from './rowValues.js';
+import {
+  getFormSchema,
+  hasInvalidChange,
+  prepareRowValues,
+} from './rowValues.js';
 import { useTableConfig } from './state.js';
 
 import { type TableDefinition } from '../types.js';
@@ -27,22 +31,28 @@ export function RowEditorModal({ table }: RowEditorModalProps) {
   const mutation = useUpdateTableRowMutation(table.tableId);
   const tableConfig = useTableConfig();
 
-  const { data: initialValues = {}, isLoading } = useTableRowData(
-    table.tableId,
-    pk,
-  );
+  const { data, isLoading } = useTableRowData(table.tableId, pk);
+  const initialValues = data ?? {};
+  const schema = getFormSchema(table, pk == null);
 
   const handleSubmit: SubmitHandler<FormBaseSchema> = async ({
     values,
+    errors,
     isValid,
   }) => {
-    if (!isValid) {
+    const changes = prepareRowValues(
+      table,
+      values,
+      pk == null ? null : initialValues,
+    );
+
+    if (pk == null ? !isValid : hasInvalidChange(changes, errors)) {
       throw new SubmissionError({});
     }
 
-    const data = prepareRowValues(table, values, pk == null);
-
-    await mutation.mutateAsync({ pk, data });
+    if (pk == null || Object.keys(changes).length > 0) {
+      await mutation.mutateAsync({ pk, data: changes });
+    }
     void navigate('..', { replace: true });
   };
 
@@ -67,9 +77,9 @@ export function RowEditorModal({ table }: RowEditorModalProps) {
       ) : (
         <Form
           initialValues={
-            initialValues as unknown as SchemaValueType<typeof table.schema>
+            initialValues as unknown as SchemaValueType<typeof schema>
           }
-          schema={table.schema}
+          schema={schema}
           name={table.tableId}
           component={FormRenderer}
           onSubmit={handleSubmit}

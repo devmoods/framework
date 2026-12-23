@@ -12,13 +12,12 @@ import {
   useSorting,
   useThrottle,
 } from '@devmoods/ui';
-import { formatISO } from 'date-fns';
 import { memo, useEffect, type ReactNode } from 'react';
 import { IoIosAddCircleOutline } from 'react-icons/io';
 import { IoSettingsOutline } from 'react-icons/io5';
 import { Link, Route, Routes, useParams } from 'react-router';
 
-import { formatRecordLabel, formatRowCount } from './labels.js';
+import { formatDateTime, formatRecordLabel, formatRowCount } from './labels.js';
 import {
   useDatabase,
   useDeleteTableRowMutation,
@@ -62,7 +61,7 @@ function renderDisplayType(
       if (typeof value !== 'string') {
         return renderPre(value);
       }
-      return formatISO(new Date(value));
+      return formatDateTime(value);
     }
     case 'duration':
       return renderPre(value);

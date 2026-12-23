@@ -1,7 +1,8 @@
 import * as path from 'node:path';
 
 import { defineViteConfig } from '@devmoods/express-extras/vite';
-import { mergeConfig, defineConfig } from 'vite';
+import { mergeConfig } from 'vite';
+import { defineConfig } from 'vitest/config';
 
 // For tests only. The config runs in the main process, before the test
 // workers start, and they get its process.env. Variables that are set
@@ -19,6 +20,11 @@ export default mergeConfig(
     ssr: false,
   }),
   defineConfig({
+    test: {
+      // They share a database, and pg-structure fails when another test file
+      // drops a table while it reads the tables.
+      fileParallelism: false,
+    },
     build: {
       rolldownOptions: {
         input: {
