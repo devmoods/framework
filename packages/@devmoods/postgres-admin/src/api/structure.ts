@@ -349,10 +349,7 @@ export async function readTables(connectionString = readEnv('POSTGRES_URL')) {
       dbType: name,
       isArray,
       allowsEmptyText:
-        textTypes.has(name) &&
-        !isArray &&
-        !column.isForeignKey &&
-        !getChoices(column),
+        textTypes.has(name) && !column.isForeignKey && !getChoices(column),
       hasDefault: column.default != null || column.isSerial,
       isGenerated: column.isGenerated,
       isIdentity: identityColumns.has(

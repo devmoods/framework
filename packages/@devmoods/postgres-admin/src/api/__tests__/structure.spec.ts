@@ -141,7 +141,7 @@ test('the form fields and metadata fit the column types', async () => {
       Object.keys(columnMetadata).filter(
         (name) => columnMetadata[name].allowsEmptyText,
       ),
-    ).toEqual(['slug', 'body', 'short', 'long']);
+    ).toEqual(['slug', 'body', 'short', 'long', 'tags']);
   } finally {
     await postgres.query('DROP SCHEMA IF EXISTS fields CASCADE');
     await postgres.end();

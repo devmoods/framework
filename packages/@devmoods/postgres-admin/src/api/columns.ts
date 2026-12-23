@@ -36,6 +36,11 @@ export function selectValue(
  * big numbers in `jsonb`, and pg makes an `interval` or `bytea` an object.
  */
 function selectFormValue(metadata: TableColumnMetadata, column: SqlStatement) {
+  // The same as in the options of the picker, so it finds the current one.
+  if (metadata.foreignKeys.length > 0) {
+    return selectValue(metadata, column);
+  }
+
   if (dateTypes.has(metadata.dbType) || metadata.type !== 'string') {
     return sql`to_json(${column})`;
   }

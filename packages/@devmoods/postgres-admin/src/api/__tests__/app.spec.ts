@@ -479,6 +479,15 @@ describe('values in the time zone Europe/Oslo', () => {
         id integer PRIMARY KEY,
         born date
       );
+      CREATE TABLE stays.countries (code char(3) PRIMARY KEY);
+      CREATE TABLE stays.places (
+        id integer PRIMARY KEY,
+        name text,
+        country char(3) REFERENCES stays.countries (code),
+        updated_at date
+      );
+      INSERT INTO stays.countries VALUES ('no');
+      INSERT INTO stays.places VALUES (1, 'Oslo', 'no', '2027-01-01');
       CREATE TABLE stays.bookings (
         id integer PRIMARY KEY,
         guest_id integer REFERENCES stays.guests (id),
@@ -616,6 +625,38 @@ describe('values in the time zone Europe/Oslo', () => {
     );
 
     await client.delete('/admin/api/tables/stays.bookings/3', { headers });
+  });
+
+  test('a foreign key in the form is the same as in its options', async () => {
+    const [option] = await getJson('stays.countries/suggestions/code');
+    const row = await getJson('stays.places/1?values=form');
+
+    expect(row.country).toEqual(option.code);
+  });
+
+  test('updated_at of type date is set to now, unless the user changed it', async () => {
+    const client = await createTestClient(createAdminApp());
+    const page = await client.get('/admin').then((r) => r.text());
+    const headers = {
+      'X-CSRF-Token': page.match(/name="csrf-token" content="(\w+)"/)![1],
+    };
+    const put = async (body: Record<string, unknown>) => {
+      const response = await client.put('/admin/api/tables/stays.places/1', {
+        headers,
+        body: JSON.stringify(body),
+      });
+
+      expect(response.status).toEqual(200);
+
+      return response.jsonData!.updated_at as string;
+    };
+
+    expect(await put({ name: 'a', updated_at: '2026-01-02' })).toEqual(
+      '2026-01-02',
+    );
+    expect(await put({ name: 'b', updated_at: '2026-01-02' })).not.toEqual(
+      '2026-01-02',
+    );
   });
 
   test('?values= takes only form', async () => {

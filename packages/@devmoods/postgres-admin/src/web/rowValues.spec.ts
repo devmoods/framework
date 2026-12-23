@@ -32,8 +32,9 @@ const table = {
     check_in: metadata({ nullable: true, allowsEmptyText: false }),
     generated_value: metadata({ isGenerated: true }),
     identity_value: metadata({ isIdentity: true }),
-    tags: metadata({ isArray: true, allowsEmptyText: false, hasDefault: true }),
-    links: metadata({ isArray: true, allowsEmptyText: false }),
+    tags: metadata({ isArray: true, hasDefault: true }),
+    links: metadata({ isArray: true }),
+    days: metadata({ isArray: true, allowsEmptyText: false }),
   },
 };
 
@@ -89,6 +90,24 @@ test('only changed fields of a row are saved', () => {
       current,
     ),
   ).toEqual({ name: 'Eva', links: ['b', 'a'] });
+});
+
+test('NULL in a list is no change, and stays NULL if it can not be text', () => {
+  const current = { links: ['a', null], days: ['2027-01-01', null] };
+  // The form makes NULL an empty text.
+  const untouched = { links: ['a', ''], days: ['2027-01-01', ''] };
+
+  expect(prepareRowValues(table, untouched, current)).toEqual({});
+  expect(
+    prepareRowValues(
+      table,
+      { links: ['b', ''], days: ['2027-01-02', ''] },
+      current,
+    ),
+  ).toEqual({ links: ['b', ''], days: ['2027-01-02', null] });
+  expect(prepareRowValues(table, { links: ['a'] }, current)).toEqual({
+    links: ['a'],
+  });
 });
 
 test('a field that was cleared is NULL, but text is empty', () => {

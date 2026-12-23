@@ -60,15 +60,14 @@ function escapeHtml(value: string) {
 // The server is bundled into dist/index.js, next to dist/client.
 const clientDir = fileURLToPath(new URL('./client/', import.meta.url));
 
-/** Compares a value from the request body with one read from the database. */
-function isSameValue(sent: unknown, current: unknown) {
-  if (current instanceof Date) {
-    return (
-      (typeof sent === 'string' || typeof sent === 'number') &&
-      new Date(sent).getTime() === current.getTime()
-    );
-  }
-  return sent === current;
+/** Compares a time from the request body with one from `selectColumns()`. */
+function isSameTime(sent: unknown, current: unknown) {
+  return (
+    sent === current ||
+    ((typeof sent === 'string' || typeof sent === 'number') &&
+      typeof current === 'string' &&
+      new Date(sent).getTime() === new Date(current).getTime())
+  );
 }
 
 export function createAdminRouter({
@@ -380,14 +379,15 @@ export function createAdminRouter({
 
       return await postgres.transaction(async () => {
         const current = await postgres.get<UnknownTableRow>(sql`
-          SELECT * FROM ${qualifiedTable(definition)}
-          WHERE ${sql.identifier(primaryKey)} = ${req.params.pk}
+          SELECT ${selectColumns(definition)}
+          FROM ${qualifiedTable(definition)} ${sourceTable}
+          WHERE ${sourceColumn(primaryKey)} = ${pk}
           FOR UPDATE
         `);
 
         // A value the user changed is kept, else it is set to the time now.
         for (const column of updatedAtColumns) {
-          if (!(column in data) || isSameValue(data[column], current[column])) {
+          if (!(column in data) || isSameTime(data[column], current[column])) {
             data[column] = sql.raw('NOW()');
           }
         }

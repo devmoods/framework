@@ -1,5 +1,4 @@
 import { getFieldErrors, hasErrors } from '@devmoods/forms';
-import isDeepEqual from 'react-fast-compare';
 
 import {
   type TableDefinition,
@@ -9,6 +8,22 @@ import {
 
 const isEmptyFormValue = (value: unknown) =>
   value == null || value === '' || (Array.isArray(value) && value.length === 0);
+
+/** The form makes NULL an empty text or list, also in a list. */
+function isSameFormValue(value: unknown, current: unknown): boolean {
+  if (isEmptyFormValue(value) && isEmptyFormValue(current)) {
+    return true;
+  }
+
+  if (Array.isArray(value) && Array.isArray(current)) {
+    return (
+      value.length === current.length &&
+      value.every((item, index) => isSameFormValue(item, current[index]))
+    );
+  }
+
+  return value === current;
+}
 
 /**
  * The values to save. For a new row (`current` is null), empty fields are left
@@ -29,16 +44,16 @@ export function prepareRowValues(
       continue;
     }
 
-    const isEmpty = isEmptyFormValue(value);
-    // The form makes NULL an empty text or list.
     const isUntouched = current
-      ? isDeepEqual(value, current[column]) ||
-        (isEmpty && isEmptyFormValue(current[column]))
-      : isEmpty && (metadata.hasDefault || metadata.nullable);
+      ? isSameFormValue(value, current[column])
+      : isEmptyFormValue(value) && (metadata.hasDefault || metadata.nullable);
+    const toColumnValue = (item: unknown) =>
+      item === '' && !metadata.allowsEmptyText ? null : item;
 
     if (!isUntouched) {
-      prepared[column] =
-        value === '' && !metadata.allowsEmptyText ? null : value;
+      prepared[column] = Array.isArray(value)
+        ? value.map(toColumnValue)
+        : toColumnValue(value);
     }
   }
 

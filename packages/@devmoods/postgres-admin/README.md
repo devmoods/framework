@@ -66,6 +66,7 @@ The field of a column fits its type:
 - An empty field is `NULL`. But text you clear in a row is saved as empty text,
   and a text that is `NULL` stays `NULL` until you write something. In a new
   row, an empty field gets the default of the column, or `NULL`.
+- When you change a list of texts, a `NULL` in it is saved as empty text.
 
 ## Row counts
 

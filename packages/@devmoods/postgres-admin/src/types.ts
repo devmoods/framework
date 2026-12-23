@@ -7,7 +7,7 @@ export interface TableColumnMetadata {
   /** For a domain, the type under it. */
   dbType: string;
   isArray: boolean;
-  /** If '' is a value of the column. If not, an empty field is NULL. */
+  /** If '' is a value of the column or its items. If not, '' is NULL. */
   allowsEmptyText: boolean;
   hasDefault: boolean;
   isGenerated: boolean;
