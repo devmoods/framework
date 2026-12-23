@@ -254,7 +254,10 @@ test('refused operations are rejected one by one, and the rest are applied', asy
   expect(result.rejected[0].reason).toBe('Unknown entity labels');
   expect(result.rejected[1].reason).toMatch(/UUID/);
   expect(result.rejected[2].reason).toBe('name must be at most 50 characters');
-  expect(result.rejected[3].reason).toMatch(/null value in column "title"/);
+  // Without the values of the row, which Postgres gives as the detail.
+  expect(result.rejected[3].reason).toBe(
+    'null value in column "title" of relation "tasks" violates not-null constraint',
+  );
   expect((await engine.pull(space, 0)).changes).toHaveLength(1);
 });
 
