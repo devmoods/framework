@@ -120,6 +120,10 @@ function getChoices(column: Column): string[] | null {
   return choices?.includes('') ? null : choices;
 }
 
+function hasUniqueIndex(column: Column) {
+  return column.indexes.some((index) => index.isUnique);
+}
+
 /** An index entry has a size limit, so a unique text is a key or a name. */
 function isLongText(column: Column) {
   const { name } = getColumnType(column);
@@ -127,7 +131,23 @@ function isLongText(column: Column) {
   return (
     (name === 'text' || name === 'character varying') &&
     (column.length ?? Infinity) > 255 &&
-    !column.indexes.some((index) => index.isUnique)
+    !hasUniqueIndex(column)
+  );
+}
+
+/**
+ * If '' is a value of the column or its items. Not for a unique text that can
+ * be NULL: two rows can not both have '', but they can both have NULL.
+ */
+function allowsEmptyText(column: Column) {
+  const { name, isArray } = getColumnType(column);
+  const isOptionalKey = !isArray && !column.notNull && hasUniqueIndex(column);
+
+  return (
+    textTypes.has(name) &&
+    !column.isForeignKey &&
+    !isOptionalKey &&
+    !getChoices(column)
   );
 }
 
@@ -348,8 +368,7 @@ export async function readTables(connectionString = readEnv('POSTGRES_URL')) {
       displayType: getDisplayType(name),
       dbType: name,
       isArray,
-      allowsEmptyText:
-        textTypes.has(name) && !column.isForeignKey && !getChoices(column),
+      allowsEmptyText: allowsEmptyText(column),
       hasDefault: column.default != null || column.isSerial,
       isGenerated: column.isGenerated,
       isIdentity: identityColumns.has(

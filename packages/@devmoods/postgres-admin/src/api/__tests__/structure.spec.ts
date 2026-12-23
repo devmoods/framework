@@ -56,6 +56,8 @@ test('the form fields and metadata fit the column types', async () => {
       CREATE TABLE fields.items (
         id serial PRIMARY KEY,
         slug text NOT NULL UNIQUE,
+        email text UNIQUE,
+        unique_tags text[] UNIQUE,
         body text,
         short varchar(20),
         long varchar,
@@ -92,6 +94,8 @@ test('the form fields and metadata fit the column types', async () => {
     expect(widgets).toEqual({
       id: undefined,
       slug: undefined,
+      email: undefined,
+      unique_tags: undefined,
       body: 'LongTextWidget',
       short: undefined,
       long: 'LongTextWidget',
@@ -141,7 +145,7 @@ test('the form fields and metadata fit the column types', async () => {
       Object.keys(columnMetadata).filter(
         (name) => columnMetadata[name].allowsEmptyText,
       ),
-    ).toEqual(['slug', 'body', 'short', 'long', 'tags']);
+    ).toEqual(['slug', 'unique_tags', 'body', 'short', 'long', 'tags']);
   } finally {
     await postgres.query('DROP SCHEMA IF EXISTS fields CASCADE');
     await postgres.end();
