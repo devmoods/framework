@@ -5,6 +5,7 @@ import {
   IntegrityError,
   MultipleRowsReturnedError,
   sql,
+  type SqlStatement,
 } from '@devmoods/postgres';
 
 import { InvalidToken } from '../auth/errors.js';
@@ -367,7 +368,7 @@ describe('IntegrityError from Postgres', () => {
   afterAll(() => postgres.end());
 
   /** Runs `change` on a table with a row that has a secret. */
-  const getError = (change: ReturnType<typeof sql>) =>
+  const getError = (change: SqlStatement) =>
     postgres
       .transaction(async () => {
         await postgres.query(sql`
