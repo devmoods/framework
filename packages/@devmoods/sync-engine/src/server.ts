@@ -249,6 +249,19 @@ function isRejection(error: unknown): error is Error {
   return typeof code === 'string' && /^(2[23][0-9A-Z]{3}|P0001)$/.test(code);
 }
 
+/**
+ * What the client is told. Not the `detail` from Postgres, which
+ * `@devmoods/postgres` adds at the end of the message: for a check or not-null
+ * constraint it is the whole row, also columns the client must not see.
+ */
+function getReason(error: Error): string {
+  const { detail } = error as { detail?: unknown };
+  const suffix = `: ${detail}`;
+  return detail && error.message.endsWith(suffix)
+    ? error.message.slice(0, -suffix.length)
+    : error.message;
+}
+
 async function validate<Output>(
   schema: StandardSchemaV1<unknown, Output>,
   value: unknown,
@@ -699,7 +712,7 @@ export function createSyncEngine<
           if (!isRejection(error)) {
             throw error;
           }
-          rejected.push({ operationId, reason: error.message });
+          rejected.push({ operationId, reason: getReason(error) });
         }
       }
     });

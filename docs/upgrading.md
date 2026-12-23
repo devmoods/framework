@@ -21,6 +21,10 @@ If your client reads the values from the answer, catch the `IntegrityError` and
 throw your own `Conflict()`. If you need them in the log, read `error.detail` in
 `onError`. An answer you make yourself from `error.message` still has them.
 
+`@devmoods/sync-engine` does the same with the `reason` of a rejected edit, so
+`onReject` no longer gets the `detail`. That is also so for the `detail` of a
+`raise exception` in a trigger: put what the user must see in the message.
+
 ### Fewer defaults for our own apps
 
 Some defaults were only for our own apps. Add the ones you need:

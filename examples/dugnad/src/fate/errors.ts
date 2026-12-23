@@ -1,4 +1,4 @@
-import { ApiError, getLogger } from '@devmoods/express-extras';
+import { ApiError, getLogger, logError } from '@devmoods/express-extras';
 import { DoesNotExistError, IntegrityError } from '@devmoods/postgres';
 import { FateRequestError } from '@nkzw/fate/server';
 
@@ -38,9 +38,9 @@ export function toFateError(error: unknown): unknown {
     return new FateRequestError('NOT_FOUND', error.message);
   }
   if (error instanceof IntegrityError) {
-    // The text of PostgreSQL names tables and constraints. Log it, and tell
-    // the user what to do.
-    logger.warn(`409: ${error.message}`);
+    // The text of PostgreSQL names tables and constraints. Log it (without
+    // the values from the row), and tell the user what to do.
+    logError(error);
     // fate has no code for 409
     return new FateRequestError(
       'BAD_REQUEST',

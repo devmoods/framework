@@ -166,7 +166,8 @@ Options:
 An operation that can never succeed (unknown entity, a field that fails its
 validator, an insert with an ID another space uses, a database constraint error
 or an exception raised by a trigger) is rejected on its own: the rest of the
-push is applied, and the client drops it.
+push is applied, and the client drops it. For a database error, `onReject` gets
+the message without the `detail`, which can have the whole row.
 
 To a space, a row in another space is a row that doesn't exist: an update or
 delete of it does nothing, and a write that points at it as the parent is
