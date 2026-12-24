@@ -76,6 +76,72 @@ Good to know:
 - A small race is left: a login that has checked the old password, but has not
   started its session yet when the password changes, still gets a session.
 
+### List the sessions of a user
+
+Let users see where they are logged in, and log out a lost phone or a shared
+computer. There are no built-in routes for it. Make the ones you need:
+
+```ts
+export const router = createRouter();
+
+router.use(auth.protect());
+
+router.get('/', async () => {
+  const sessions = await auth.listSessions(auth.useCurrentUser()!.id);
+  return sessions.map((session) => ({
+    ...session,
+    isCurrent: session.id === auth.useSessionId(),
+  }));
+});
+
+// Log out everywhere else
+router.delete('/', { successStatus: 204 }, async () => {
+  await auth.endSessions(auth.useCurrentUser()!.id, {
+    except: auth.useSessionId(),
+  });
+  return 204;
+});
+
+router.delete('/:id', { successStatus: 204 }, async (req) => {
+  await auth.endSession(auth.useCurrentUser()!.id, String(req.params.id));
+  return 204;
+});
+```
+
+- `auth.listSessions(userId)` gives the live sessions, the last started first:
+  `id`, `startedAt`, `refreshedAt`, `ip` and `userAgent`.
+- `auth.endSession(userId, sessionId)` ends one. It never ends the session of
+  another user. It resolves to `false` when there was nothing to end.
+- `auth.endSessions(userId, { except })` ends all but one. It also ends the
+  sessions that are not listed. A session that has ended before does not come
+  back when it is the one to keep.
+- `auth.useSessionId()` is the id of the session of this request. It is
+  `undefined` when nobody is logged in.
+
+Good to know:
+
+- `refreshedAt` is not when the session was last used. It is when it last got a
+  new token: at the login, on `POST /token/refresh`, and on a request when less
+  than a quarter of `AUTH_TOKEN_EXPIRES` is left. A write for each request
+  would cost too much.
+- `ip` and `userAgent` (up to 512 characters) are from the login, and are
+  personal data. They are kept in the `tokenStorage` under `sessions:<userId>`,
+  and removed when the user logs out or the session is ended. For a session that
+  expires, they are removed at the next login or refresh of the user, or when
+  all the listed sessions have expired. Call `auth.endSessions(userId)` when you
+  delete a user.
+- `auth.createSession(user, { ip, userAgent })` takes them too. Without them the
+  session is listed without details.
+- Only the 100 last started sessions are listed. Older ones still work.
+- Sessions from before this list was added are not listed. They still work, and
+  `endSessions` ends them.
+- To end the session of this request, use `POST /logout`. It also clears the
+  cookie.
+- If you write your own `TokenStorage`, override `add()` with something atomic.
+  The default is not: two first logins at the same time can leave one of them
+  out of the list, and `endSessions(userId, { except })` can win over an
+  `endSessions(userId)` at the same time.
+
 ## Change email
 
 `ChangeEmailAuthProvider` lets a logged-in user change email. It takes a code

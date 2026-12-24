@@ -7,6 +7,12 @@ import { decodeJwt } from 'jose';
 import { prefersHtml } from './auth/contentNegotiation.js';
 import { InvalidToken, PermissionDenied } from './auth/errors.js';
 import {
+  createNextSessionEpoch,
+  createSessionIndex,
+  isInSessionEpoch,
+  updateStored,
+} from './auth/sessions.js';
+import {
   type AccessToken,
   createAccessToken,
   decodeAccessToken,
@@ -22,14 +28,18 @@ import {
   type AuthMiddlewareOptions,
   type AuthOptions,
   type AuthProviderContext,
+  type AuthSession,
+  type AuthSessionMetadata,
   type CreateTemporaryTokenOptions,
   type DecodedTemporaryToken,
+  type EndSessionsOptions,
   type OtpChallenge,
   type VerifyTemporaryTokenOptions,
 } from './auth/types.js';
 import {
   CURRENT_USER_CONTEXT_KEY,
   isSubrequest,
+  SESSION_ID_CONTEXT_KEY,
   setRequestContext,
   useRequestContext,
 } from './context.js';
@@ -57,6 +67,11 @@ export * from './auth/tokenStorage.js';
 export interface CreateAuth<UserModel extends AnyUser> {
   createRouter: () => TypedRouter;
   useCurrentUser: () => UserModel | undefined;
+  /**
+   * Id of the session this request is made with, or `undefined` when nobody is
+   * logged in. `listSessions` has the same id. It can not be used to log in.
+   */
+  useSessionId: () => string | undefined;
   middleware: (options?: AuthMiddlewareOptions<UserModel>) => RequestHandler;
   before: () => RequestHandler;
   protect: (fn?: AuthIsAllowedFn<UserModel>) => RequestHandler;
@@ -86,17 +101,39 @@ export interface CreateAuth<UserModel extends AnyUser> {
   /**
    * Start a new session for `user` and return its token. Unlike logging in
    * through a provider, this does not set the cookie or call
-   * `onUserLoggedIn`.
+   * `onUserLoggedIn`. Give it the `ip` and `userAgent` to have them in
+   * `listSessions`.
    */
-  createSession(user: UserModel): Promise<AccessToken & { sessionId: string }>;
+  createSession(
+    user: UserModel,
+    metadata?: AuthSessionMetadata,
+  ): Promise<AccessToken & { sessionId: string }>;
+  /**
+   * The live sessions of the user, the last started first. At most the 100
+   * last started, and not the ones from before the list was added to this
+   * library.
+   */
+  listSessions(userId: UserModel['id']): Promise<AuthSession[]>;
+  /**
+   * End one session of the user. Resolves to `false` when there was nothing to
+   * end. It never ends the session of another user, so the id can come from
+   * the client, as long as `userId` does not.
+   */
+  endSession(userId: UserModel['id'], sessionId: string): Promise<boolean>;
   /**
    * End all sessions of the user, also the ones started before this was
    * called for the first time. Use it when the credentials change (the
    * email and password provider does it on a password change) or for
    * "log out everywhere". Temporary tokens and OTP challenges are kept: end
    * them with `endTemporaryTokens`.
+   *
+   * `except` is the id of a session to keep, for "log out everywhere else". It
+   * does not bring back a session that has ended.
    */
-  endSessions(userId: UserModel['id']): Promise<void>;
+  endSessions(
+    userId: UserModel['id'],
+    options?: EndSessionsOptions,
+  ): Promise<void>;
   /**
    * End all temporary tokens and OTP challenges of the user, like login links
    * that are sent but not used. Use it when the email of the user changes.
@@ -201,22 +238,62 @@ export function createAuth<UserModel extends AnyUser>({
   const setCurrentUser = (user: UserModel) =>
     setRequestContext(CURRENT_USER_CONTEXT_KEY, user);
 
-  /**
-   * A session belongs to the session epoch of its user at the time it was
-   * started, and the tokens carry it as `se`. `endSessions` starts a new
-   * epoch, which ends all sessions of the older ones (and the sessions from
-   * before there was an epoch) without having to find them in the storage.
-   */
-  const getSessionEpoch = (userId: unknown) =>
-    tokenStorage.get(getSessionEpochKey(userId));
+  const useSessionId = () => useRequestContext<string>(SESSION_ID_CONTEXT_KEY);
 
-  const endSessions = async (userId: UserModel['id']) => {
-    await tokenStorage.set(
-      getSessionEpochKey(userId),
-      crypto.randomUUID(),
-      EPOCH_EXPIRES,
-    );
+  const setSessionId = (sessionId: string) =>
+    setRequestContext(SESSION_ID_CONTEXT_KEY, sessionId);
+
+  /** See `isInSessionEpoch` */
+  const getSessionEpoch = async (userId: unknown) =>
+    // A storage may answer `undefined` for a missing key
+    (await tokenStorage.get(getSessionEpochKey(userId))) ?? null;
+
+  const sessionIndex = createSessionIndex(tokenStorage, getSessionEpoch);
+
+  /**
+   * For removing sessions that have ended from the list. They have ended also
+   * when that fails, and `listSessions` leaves them out, so the call is done.
+   */
+  const logIndexError = (error: unknown) => {
+    logger.error(error, 'could not remove ended sessions from the list');
   };
+
+  const endSessions = async (
+    userId: UserModel['id'],
+    { except }: EndSessionsOptions = {},
+  ) => {
+    const key = getSessionEpochKey(userId);
+
+    if (except === undefined) {
+      await tokenStorage.set(key, crypto.randomUUID(), EPOCH_EXPIRES);
+    } else {
+      // The new epoch depends on the one before it. If the sessions are ended
+      // by another call in between, `except` must not come back.
+      await updateStored(tokenStorage, key, EPOCH_EXPIRES, (current) =>
+        createNextSessionEpoch(except, current),
+      );
+      await tokenStorage.touch(key, EPOCH_EXPIRES);
+    }
+
+    await sessionIndex.removeEnded(userId).catch(logIndexError);
+  };
+
+  const endSession = async (userId: UserModel['id'], sessionId: string) => {
+    // The value of a session is the id of its user, so this does nothing with
+    // the session of somebody else.
+    const hasEnded = await tokenStorage.compareAndSwap(
+      sessionId,
+      String(userId),
+      null,
+    );
+    if (hasEnded) {
+      await sessionIndex.remove(userId, sessionId).catch(logIndexError);
+    }
+    return hasEnded;
+  };
+
+  const listSessions = (userId: UserModel['id']) =>
+    sessionIndex.list(userId, sessionTokenVersion);
 
   /**
    * Works like the session epoch: temporary tokens and OTP challenges carry
@@ -255,14 +332,27 @@ export function createAuth<UserModel extends AnyUser>({
    * Start a new session for `user` and return its token. Unlike `login`,
    * this does not set the cookie or call `onUserLoggedIn`.
    */
-  const createSession = async (user: UserModel) => {
+  const createSession = async (
+    user: UserModel,
+    { ip, userAgent }: AuthSessionMetadata = {},
+  ) => {
     const sessionId = crypto.randomUUID();
     // Read the epoch before the session is stored: if the sessions are ended
     // in between, this one has the old epoch and ends too.
-    const accessToken = await createSessionToken(
-      user,
-      sessionId,
-      await getSessionEpoch(user.id),
+    const sessionEpoch = await getSessionEpoch(user.id);
+    const tokenVersion = sessionTokenVersion;
+    const accessToken = await createSessionToken(user, sessionId, sessionEpoch);
+    // Before the session is there, so there is never one that is not listed
+    await sessionIndex.add(
+      user.id,
+      {
+        id: sessionId,
+        se: sessionEpoch ?? undefined,
+        v: tokenVersion,
+        ip,
+        userAgent,
+      },
+      accessToken.expiresIn,
     );
     await tokenStorage.set(sessionId, String(user.id), accessToken.expiresIn);
     return { ...accessToken, sessionId };
@@ -275,6 +365,7 @@ export function createAuth<UserModel extends AnyUser>({
     isRefresh: boolean = false,
   ) => {
     let accessToken: AccessToken;
+    let sessionId: string;
     if (isRefresh) {
       // Rotate the token, but keep the session
       const previousToken = extractAccessTokenFromRequest(req);
@@ -282,33 +373,35 @@ export function createAuth<UserModel extends AnyUser>({
         throw new InvalidToken('token missing');
       }
       const previous = await decodeAccessToken(previousToken);
-      const sessionId = getSessionId(previousToken, previous);
+      sessionId = getSessionId(previousToken, previous);
       // Keep the epoch of the session, so a rotation can never move an
       // ended session into the current epoch.
       accessToken = await createSessionToken(user, sessionId, previous.se);
       if (!(await tokenStorage.touch(sessionId, accessToken.expiresIn))) {
         throw new InvalidToken('session token expired');
       }
+      await sessionIndex.refresh(user.id, sessionId, accessToken.expiresIn);
     } else {
-      const { sessionId, ...token } = await createSession(user);
-      accessToken = token;
+      const metadata = {
+        /* v8 ignore start -- @preserve */
+        ip: req.ip ?? '',
+        userAgent: req.headers['user-agent'] ?? '',
+        /* v8 ignore end -- @preserve */
+      };
+      ({ sessionId, ...accessToken } = await createSession(user, metadata));
 
       try {
-        await onUserLoggedIn?.(user, {
-          /* v8 ignore start -- @preserve */
-          ip: req.ip ?? '',
-          userAgent: req.headers['user-agent'] ?? '',
-          /* v8 ignore end -- @preserve */
-          sessionId,
-        });
+        await onUserLoggedIn?.(user, { ...metadata, sessionId });
       } catch (error) {
         await tokenStorage.invalidate(sessionId);
+        await sessionIndex.remove(user.id, sessionId).catch(logIndexError);
         throw error;
       }
     }
 
     setAccessTokenCookie(res, accessToken.token);
     setCurrentUser(user);
+    setSessionId(sessionId);
 
     return accessToken;
   };
@@ -317,10 +410,12 @@ export function createAuth<UserModel extends AnyUser>({
     const token = extractAccessTokenFromRequest(req);
     if (token) {
       const payload = await decodeAccessToken(token).catch(() => null);
-      await tokenStorage.invalidate(
-        payload ? getSessionId(token, payload) : sha256(token),
-      );
+      const sessionId = payload ? getSessionId(token, payload) : sha256(token);
+      await tokenStorage.invalidate(sessionId);
       setAccessTokenCookie(res, null);
+      if (payload) {
+        await sessionIndex.remove(payload.uid, sessionId).catch(logIndexError);
+      }
     }
   };
 
@@ -450,7 +545,7 @@ export function createAuth<UserModel extends AnyUser>({
         const unverifiedUserId = getUnverifiedUserId(token);
         const sessionEpochRead =
           unverifiedUserId === undefined
-            ? Promise.resolve(undefined)
+            ? Promise.resolve(null)
             : getSessionEpoch(unverifiedUserId);
         // Not used when the session is gone, so do not let it go unhandled
         sessionEpochRead.catch(() => {});
@@ -472,9 +567,8 @@ export function createAuth<UserModel extends AnyUser>({
           throw new InvalidToken('Invalid token version');
         }
 
-        // A storage may answer `undefined` for a missing key
-        const sessionEpoch = (await sessionEpochRead) ?? null;
-        if ((decoded.se ?? null) !== sessionEpoch) {
+        const sessionEpoch = await sessionEpochRead;
+        if (!isInSessionEpoch(verifiedSessionId, decoded.se, sessionEpoch)) {
           // Ended by `endSessions`. Treat it like a session that is gone.
           await tokenStorage.invalidate(verifiedSessionId);
           if (!authenticate) {
@@ -508,6 +602,7 @@ export function createAuth<UserModel extends AnyUser>({
         }
 
         setCurrentUser(user);
+        setSessionId(verifiedSessionId);
 
         next();
       } catch (error: any) {
@@ -816,6 +911,7 @@ export function createAuth<UserModel extends AnyUser>({
     /* v8 ignore end -- @preserve */
     createRouter: () => createAuthRouter(),
     useCurrentUser,
+    useSessionId,
     middleware,
     createTemporaryToken,
     verifyTemporaryToken,
@@ -824,6 +920,8 @@ export function createAuth<UserModel extends AnyUser>({
     verifyOtp,
     logout,
     createSession,
+    listSessions,
+    endSession,
     endSessions,
     endTemporaryTokens,
     setSessionTokenVersion: (version: string) => {

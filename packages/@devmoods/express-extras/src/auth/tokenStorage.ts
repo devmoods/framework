@@ -35,6 +35,14 @@ export class RedisTokenStorage extends TokenStorage {
     });
   }
 
+  async add(token: string, value: string, expiresInSeconds: number) {
+    const result = await this.redis.set(`${this.keyPrefix}${token}`, value, {
+      condition: 'NX',
+      expiration: { type: 'EX', value: expiresInSeconds },
+    });
+    return result !== null;
+  }
+
   async get(token: string): Promise<string | null> {
     return this.redis.get(`${this.keyPrefix}${token}`);
   }
@@ -69,6 +77,16 @@ export class MemoryTokenStorage extends TokenStorage {
 
   async set(token: string, userId: string, expiresInSeconds: number) {
     this.#tokens.set(token, [userId, Date.now() + expiresInSeconds * 1000]);
+  }
+
+  async add(token: string, value: string, expiresInSeconds: number) {
+    // No awaits between the read and the write, so this is atomic.
+    const entry = this.#tokens.get(token);
+    if (entry != null && Date.now() < entry[1]) {
+      return false;
+    }
+    this.#tokens.set(token, [value, Date.now() + expiresInSeconds * 1000]);
+    return true;
   }
 
   async get(token: string): Promise<string | null> {

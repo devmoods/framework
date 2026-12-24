@@ -1076,14 +1076,17 @@ test('a request made in the process for a logged-in request does not check the t
     tokenStorage: new MemoryTokenStorage(),
     providers: [],
   });
-  const { token } = await auth.createSession(user);
+  const { token, sessionId } = await auth.createSession(user);
 
   const app = createRouter();
   app.use(before({ auth }));
   app.get(
     '/me',
     auth.middleware(),
-    route(() => ({ id: auth.useCurrentUser()!.id })),
+    route(() => ({
+      id: auth.useCurrentUser()!.id,
+      sessionId: auth.useSessionId(),
+    })),
   );
   app.get(
     '/page',
@@ -1100,7 +1103,7 @@ test('a request made in the process for a logged-in request does not check the t
     headers: { Authorization: `Bearer ${token}` },
   });
 
-  await expect(page.json()).resolves.toEqual({ id: user.id });
+  await expect(page.json()).resolves.toEqual({ id: user.id, sessionId });
   expect(getUserById).toHaveBeenCalledTimes(1);
 
   // With no user on the page, the inner request is checked as usual.

@@ -49,6 +49,12 @@ class ScheduledTokenStorage extends TokenStorage {
     );
   }
 
+  add(token: string, value: string, expiresInSeconds: number) {
+    return this.#run('add', () =>
+      this.#storage.add(token, value, expiresInSeconds),
+    );
+  }
+
   get(token: string) {
     return this.#run('get', () => {
       this.reads.push(token);
@@ -185,7 +191,9 @@ type SessionCommand =
   | { kind: 'refresh'; pick: number }
   | { kind: 'logout'; pick: number }
   | { kind: 'forge'; pick: number; as: number; how: 'secret' | 'payload' }
-  | { kind: 'endSessions'; user: number };
+  | { kind: 'endSession'; pick: number; as: number }
+  | { kind: 'endSessions'; user: number }
+  | { kind: 'endOtherSessions'; pick: number };
 
 const sessionCommandArb: fc.Arbitrary<SessionCommand> = fc.oneof(
   fc.record({ kind: fc.constant('createSession' as const), user: userArb }),
@@ -207,10 +215,17 @@ const sessionCommandArb: fc.Arbitrary<SessionCommand> = fc.oneof(
     as: userArb,
     how: fc.constantFrom('secret' as const, 'payload' as const),
   }),
+  fc.record({
+    kind: fc.constant('endSession' as const),
+    pick: pickArb,
+    as: userArb,
+  }),
   fc.record({ kind: fc.constant('endSessions' as const), user: userArb }),
+  fc.record({ kind: fc.constant('endOtherSessions' as const), pick: pickArb }),
 );
 
 interface Session {
+  id: string;
   user: number;
   /** When `createSession()` started and ended */
   start: number;
@@ -262,13 +277,18 @@ test('sessions end when they should, and only then', async () => {
         /** Calls that the session of the token did not pass */
         const refused: (Span & { session: Session })[] = [];
         const forged: (Span & { status: number })[] = [];
-        const ended: (Span & { user: number })[] = [];
+        /** `except` is the session that was kept */
+        const ended: (Span & { user: number; except?: Session })[] = [];
+        /** Also the sessions that `endSession()` ended */
         const loggedOut: (Span & { session: Session })[] = [];
 
         const createSession = async (user: number) => {
           const start = tick();
-          const { token } = await auth.createSession(users[user]);
-          tokens.push({ token, session: { user, start, end: tick() } });
+          const { token, sessionId } = await auth.createSession(users[user]);
+          tokens.push({
+            token,
+            session: { id: sessionId, user, start, end: tick() },
+          });
         };
 
         const send = async (command: SessionCommand) => {
@@ -283,6 +303,24 @@ test('sessions end when they should, and only then', async () => {
           }
 
           const { token, session } = tokens[command.pick % tokens.length];
+          if (command.kind === 'endOtherSessions') {
+            const { user, id } = session;
+            const start = tick();
+            await auth.endSessions(users[user].id, { except: id });
+            ended.push({ user, except: session, start, end: tick() });
+            return;
+          }
+          if (command.kind === 'endSession') {
+            const start = tick();
+            const { id } = users[command.as];
+            const hasEnded = await auth.endSession(id, session.id);
+            if (command.as === session.user) {
+              loggedOut.push({ session, start, end: tick() });
+            } else {
+              expect(hasEnded).toBe(false);
+            }
+            return;
+          }
           const client = await createTestClient(app);
           const start = tick();
           if (command.kind === 'forge') {
@@ -361,6 +399,7 @@ test('sessions end when they should, and only then', async () => {
             ended.some(
               (e) =>
                 e.user === session.user &&
+                e.except !== session &&
                 session.end < e.start &&
                 e.end < call.start,
             ),
@@ -379,6 +418,7 @@ test('sessions end when they should, and only then', async () => {
             ended.some(
               (e) =>
                 e.user === session.user &&
+                e.except !== session &&
                 e.end > session.start &&
                 e.start < call.end,
             ) ||
@@ -391,6 +431,21 @@ test('sessions end when they should, and only then', async () => {
         // never ends somebody else's session either.
         for (const call of forged) {
           expect(call.status).toBe(401);
+        }
+
+        // When all is done, the sessions that work are the ones on the lists
+        const lists = Promise.all(users.map(({ id }) => auth.listSessions(id)));
+        await runAll(scheduler, settle);
+        const listed = (await lists).map((list) => list.map(({ id }) => id));
+
+        for (const { token, session } of tokens) {
+          const client = await createTestClient(app);
+          const response = client.get('/auth/me', bearer(token));
+          await runAll(scheduler, settle);
+
+          expect((await response).status).toBe(
+            listed[session.user].includes(session.id) ? 200 : 401,
+          );
         }
       },
     ),

@@ -10,6 +10,7 @@ export const requestContext = new AsyncLocalStorage<Map<string, any>>();
 export const REQUEST_ID_CONTEXT_KEY = 'requestId';
 export const JOB_ID_CONTEXT_KEY = 'jobId';
 export const CURRENT_USER_CONTEXT_KEY = 'currentUser';
+export const SESSION_ID_CONTEXT_KEY = 'sessionId';
 
 /**
  * What a request made in the same process (`createAppFetch()`) takes from
@@ -18,6 +19,7 @@ export const CURRENT_USER_CONTEXT_KEY = 'currentUser';
 const INHERITED_CONTEXT_KEYS = [
   REQUEST_ID_CONTEXT_KEY,
   CURRENT_USER_CONTEXT_KEY,
+  SESSION_ID_CONTEXT_KEY,
 ];
 
 /**

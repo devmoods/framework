@@ -20,6 +20,25 @@ export abstract class TokenStorage {
     expiresInSeconds: number,
   ): Promise<void>;
 
+  /**
+   * Store a token if it does not exist (or has expired). Resolves to `false`
+   * if it exists, and then does nothing.
+   *
+   * Override it with something atomic, like `SET` with `NX` in Redis. This one
+   * is not: of two calls at the same time, one can write over the other.
+   */
+  async add(
+    token: string,
+    value: string,
+    expiresInSeconds: number,
+  ): Promise<boolean> {
+    if ((await this.get(token)) != null) {
+      return false;
+    }
+    await this.set(token, value, expiresInSeconds);
+    return true;
+  }
+
   abstract get(token: string): Promise<string | null>;
   abstract invalidate(token: string): Promise<void>;
 
@@ -45,6 +64,30 @@ export interface AuthLoginMetadata {
   ip: string;
   userAgent: string;
   sessionId: string;
+}
+
+/** Where a session was started from. */
+export type AuthSessionMetadata = Partial<
+  Pick<AuthLoginMetadata, 'ip' | 'userAgent'>
+>;
+
+export interface AuthSession {
+  id: string;
+  startedAt: Date;
+  /**
+   * When the session last got a new token. This is not each time it is used:
+   * see "List the sessions of a user" in `docs/auth.md`.
+   */
+  refreshedAt: Date;
+  /** Of the login. Not set for a session made without it. */
+  ip?: string;
+  /** Of the login, up to 512 characters. */
+  userAgent?: string;
+}
+
+export interface EndSessionsOptions {
+  /** Id of a session to keep, like `auth.useSessionId()`. */
+  except?: string;
 }
 
 export interface AuthOptions<UserModel extends AnyUser> {
@@ -139,8 +182,11 @@ export interface AuthProviderContext<UserModel extends AnyUser> {
     user: UserModel,
     isRefresh?: boolean,
   ) => Promise<AccessToken>;
-  /** End all sessions of the user. */
-  endSessions(userId: UserModel['id']): Promise<void>;
+  /** End all sessions of the user, or all but one. */
+  endSessions(
+    userId: UserModel['id'],
+    options?: EndSessionsOptions,
+  ): Promise<void>;
   /** End all temporary tokens and OTP challenges of the user. */
   endTemporaryTokens(userId: UserModel['id']): Promise<void>;
   getUserById(id: string): Promise<UserModel>;

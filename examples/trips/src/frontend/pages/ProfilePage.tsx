@@ -12,6 +12,7 @@ import { Link, useNavigate } from 'react-router';
 
 import { changeName, logOut } from '../account.js';
 import { ChangeEmailForm } from '../components/ChangeEmailForm.js';
+import { Devices } from '../components/Devices.js';
 import { useIsOnline, useRequest } from '../hooks.js';
 import { useUser } from '../session.js';
 import { countUnsent } from '../trips.js';
@@ -63,6 +64,8 @@ export function ProfilePage() {
           </Button>
         </Stack>
         <ChangeEmailForm currentEmail={user.email} />
+        {/* A new email ends all sessions, so load the list again */}
+        <Devices key={user.email} />
         <Stack spacing="s">
           <p className="dmk-text-muted">Logged in as {user.email}</p>
           {leave.error && <Alert intent="error" title={leave.error} />}
