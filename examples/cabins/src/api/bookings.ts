@@ -16,6 +16,7 @@ import { bookingCancelledEmail, bookingConfirmedEmail } from './emails.js';
 import { postSlackMessageJob, sendEmailJob } from './jobs.js';
 import { booking, type Booking, isoDate } from './schemas.js';
 import { eventStream, postgres } from './setup.js';
+import { getUserById, type User } from './users.js';
 
 import {
   addDays,
@@ -215,35 +216,44 @@ router.post(
 router.delete(
   '/:id',
   { params: type({ id: 'string.uuid' }), response: booking },
-  async ({ params }) => {
-    const user = auth.useCurrentUser()!;
-
-    const cancelled = await postgres.transaction(async () => {
-      const result = await postgres.query(sql`
-        UPDATE bookings
-        SET status = 'cancelled', cancelled_at = now()
-        WHERE id = ${params.id}
-          AND user_id = ${user.id}
-          AND status = 'confirmed'
-          AND check_in > ${today()}::date
-      `);
-      const current = await getBooking(params.id, user.id);
-      if (result.rowCount === 0) {
-        throw Conflict('This booking can no longer be cancelled');
-      }
-      return current;
-    });
-
-    logger.info('booking cancelled', { bookingId: cancelled.id });
-
-    await afterSave(
-      () => notify(cancelled.cabin.slug),
-      () => sendEmailJob.delay(bookingCancelledEmail(user, cancelled)),
-    );
-
-    return cancelled;
-  },
+  ({ params }) => cancelBooking(params.id, auth.useCurrentUser()!),
 );
+
+async function cancelBooking(id: string, guest: User) {
+  const cancelled = await postgres.transaction(async () => {
+    const result = await postgres.query(sql`
+      UPDATE bookings
+      SET status = 'cancelled', cancelled_at = now()
+      WHERE id = ${id}
+        AND user_id = ${guest.id}
+        AND status = 'confirmed'
+        AND check_in > ${today()}::date
+    `);
+    const current = await getBooking(id, guest.id);
+    if (result.rowCount === 0) {
+      throw Conflict('This booking can no longer be cancelled');
+    }
+    return current;
+  });
+
+  logger.info('booking cancelled', { bookingId: cancelled.id });
+
+  await afterSave(
+    () => notify(cancelled.cabin.slug),
+    () => sendEmailJob.delay(bookingCancelledEmail(guest, cancelled)),
+  );
+
+  return cancelled;
+}
+
+/** For the admin: cancels the booking of any guest, who gets the email. */
+export async function cancelBookingForGuest(id: string) {
+  const { userId } = await postgres.get<{ userId: string }>(sql`
+    SELECT user_id AS "userId" FROM bookings WHERE id = ${id}
+  `);
+
+  return cancelBooking(id, await getUserById(userId));
+}
 
 /** Tell everybody looking at the cabin that the calendar changed. */
 async function notify(slug: string) {

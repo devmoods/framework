@@ -4,8 +4,10 @@ import { overrideConfig } from '@devmoods/config';
 import {
   after,
   before,
+  Conflict,
   createPostgres,
   errorHandler,
+  getLogger,
   impress,
   route,
   sql,
@@ -13,7 +15,7 @@ import {
 import { createTestClient } from '@devmoods/express-extras/vitest';
 import { afterAll } from 'vitest';
 
-import { admin } from '../../index.js';
+import { admin, type AdminRouterOptions } from '../../index.js';
 import { SUGGESTION_LIMIT } from '../../types.js';
 import { EXACT_COUNT_LIMIT } from '../rowCounts.js';
 
@@ -317,12 +319,20 @@ test("the page needs no CSRF_SECRET with strategy: 'fetch-metadata'", async () =
   }
 });
 
-function createAdminApp(basename = '/admin') {
+function createAdminApp(
+  basename = '/admin',
+  actions?: AdminRouterOptions['actions'],
+) {
   const app = impress();
   app.use(before());
   app.use(
     basename,
-    admin({ postgres, basename, indexHtml: path.resolve('./_index.html') }),
+    admin({
+      postgres,
+      basename,
+      actions,
+      indexHtml: path.resolve('./_index.html'),
+    }),
   );
   app.use(after());
   app.use(errorHandler());
@@ -1106,5 +1116,133 @@ describe('values in the time zone Europe/Oslo', () => {
     await expect(
       client.get('/admin/api/tables/stays.bookings/1?values=other'),
     ).resolves.toMatchResponse(400);
+  });
+});
+
+describe('actions of the app', () => {
+  const run = vi.fn<(id: string) => unknown>();
+
+  beforeEach(async () => {
+    run.mockReset();
+    await postgres.query(`
+      DROP SCHEMA IF EXISTS actions CASCADE;
+      CREATE SCHEMA actions;
+      CREATE TABLE actions.orders (id integer PRIMARY KEY);
+      CREATE TABLE actions.pairs (a integer, b integer, PRIMARY KEY (a, b));
+      INSERT INTO actions.orders VALUES (1);
+    `);
+  });
+
+  afterAll(async () => {
+    await postgres.query('DROP SCHEMA IF EXISTS actions CASCADE');
+  });
+
+  async function createActionClient(actions: AdminRouterOptions['actions']) {
+    const client = await createTestClient(createAdminApp('/admin', actions));
+    const page = await client.get('/admin').then((r) => r.text());
+    const headers = {
+      'X-CSRF-Token': page.match(/name="csrf-token" content="(\w+)"/)![1],
+    };
+
+    return {
+      getTables: () => client.get('/admin/api/tables'),
+      post: (row: string, body: unknown) =>
+        client.post(`/admin/api/tables/${row}/actions`, {
+          headers,
+          body: JSON.stringify(body),
+        }),
+    };
+  }
+
+  test('run gets the key of the row', async () => {
+    const other = vi.fn<() => void>();
+    const client = await createActionClient({
+      'actions.orders': [
+        { name: 'Other', run: other },
+        { name: 'Send / again', run },
+      ],
+    });
+
+    await expect(client.getTables()).resolves.toMatchResponse(
+      200,
+      expect.objectContaining({
+        rowActions: { 'actions.orders': ['Other', 'Send / again'] },
+      }),
+    );
+
+    // Postgres reads "01" as 1.
+    await expect(
+      client.post('actions.orders/01', { name: 'Send / again' }),
+    ).resolves.toMatchResponse(204);
+    expect(run.mock.calls).toEqual([['1']]);
+    expect(other).not.toHaveBeenCalled();
+  });
+
+  test('the answer waits for run, and has the error it throws', async () => {
+    run.mockImplementation(async () => {
+      await postgres.query('SELECT 1');
+      throw Conflict('Already sent');
+    });
+    const client = await createActionClient({
+      'actions.orders': [{ name: 'Send', run }],
+    });
+
+    await expect(
+      client.post('actions.orders/1', { name: 'Send' }),
+    ).resolves.toMatchResponse(
+      409,
+      expect.objectContaining({ detail: 'Already sent' }),
+    );
+  });
+
+  test('nothing runs for an unknown row, action or table', async () => {
+    const client = await createActionClient({
+      'actions.orders': [{ name: 'Send', run }],
+      'actions.pairs': [{ name: 'Send', run }],
+    });
+
+    for (const [row, body, status] of [
+      ['actions.orders/2', { name: 'Send' }, 404],
+      ['actions.orders/1', { name: 'Other' }, 400],
+      ['actions.orders/1', {}, 400],
+      ['actions.missing/1', { name: 'Send' }, 404],
+      ['actions.pairs/1', { name: 'Send' }, 400],
+      ['public.users/1', { name: 'Send' }, 400],
+    ] as const) {
+      await expect(client.post(row, body)).resolves.toMatchResponse(status);
+    }
+
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  test('logs a table that can not have actions, and still works', async () => {
+    const logError = vi.spyOn(getLogger(), 'error').mockReturnValue(undefined);
+
+    try {
+      const client = await createActionClient({
+        'actions.orders': [{ name: 'Send', run }],
+        'actions.pairs': [{ name: 'Send', run }],
+        'actions.missing': [{ name: 'Send', run }],
+      });
+
+      await expect(client.getTables()).resolves.toMatchResponse(200);
+      expect(logError.mock.calls).toEqual([
+        [expect.stringContaining('actions.pairs')],
+        [expect.stringContaining('actions.missing')],
+      ]);
+    } finally {
+      logError.mockRestore();
+    }
+  });
+
+  test('two actions of a table can not have the same name', () => {
+    expect(() =>
+      createAdminApp('/admin', {
+        'actions.orders': [
+          { name: 'Send', run },
+          { name: 'Send', run },
+        ],
+      }),
+    ).toThrow('Two actions of actions.orders have the same name');
   });
 });

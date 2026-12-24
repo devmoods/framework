@@ -8,7 +8,6 @@ import {
   Stack,
   Table,
   TableContainer,
-  useBoolean,
   useSorting,
   useThrottle,
 } from '@devmoods/ui';
@@ -37,6 +36,7 @@ import {
   useMatchingRowCount,
   useTableRows,
 } from './queries.js';
+import { ConfirmButton, RowActions } from './RowActions.js';
 import { RowEditorModal } from './RowEditorModal.js';
 import { RowFilters } from './RowFilters.js';
 import {
@@ -376,21 +376,8 @@ const TableRow = memo(function TableRow({
 }) {
   const { search } = useLocation();
   const deleteMutation = useDeleteTableRowMutation(table.tableId);
-  const confirm = useBoolean();
   const primaryKey = table.primaryKey;
   const primaryKeyValue = primaryKey ? row[primaryKey] : null;
-
-  const handleDelete = () => {
-    if (primaryKeyValue == null) {
-      return;
-    }
-    if (confirm.value) {
-      deleteMutation.mutate(String(primaryKeyValue));
-    } else {
-      confirm.enable();
-      setTimeout(() => confirm.disable(), 3000);
-    }
-  };
 
   return (
     <tr>
@@ -413,15 +400,14 @@ const TableRow = memo(function TableRow({
             >
               Edit
             </Button>
-            <Button
-              size="s"
-              variant="text"
+            <RowActions tableId={table.tableId} pk={String(primaryKeyValue)} />
+            <ConfirmButton
               intent="danger"
               disabled={deleteMutation.isPending}
-              onClick={handleDelete}
+              onConfirm={() => deleteMutation.mutate(String(primaryKeyValue))}
             >
-              {confirm.value ? 'Sure?' : 'Delete'}
-            </Button>
+              Delete
+            </ConfirmButton>
           </>
         )}
       </td>

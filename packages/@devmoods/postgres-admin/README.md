@@ -37,8 +37,50 @@ tokens. So:
 - `basename`: the path you mount it on. The default is `/admin`. It must be
   the same as the path in `app.use()`, as the page uses it for the API and its
   assets.
+- `actions`: your own buttons on the rows of a table. See
+  [Your own actions](#your-own-actions).
 - `indexHtml`: the page template. The default is the one in the package.
 - `uiOptions.title`: the page title. The default is `Posterboi`.
+
+## Your own actions
+
+To cancel a booking can be more than to change its `status`: the guest should
+also get an email. With `actions`, the rows of a table get a button that runs
+a function of your app on the server:
+
+```ts
+app.use(
+  '/superadmin',
+  auth.protect((user) => user.isSuperuser),
+  admin({
+    postgres,
+    basename: '/superadmin',
+    actions: {
+      'public.bookings': [
+        { name: 'Cancel booking', run: (id) => cancelBooking(id) },
+      ],
+    },
+  }),
+);
+```
+
+- The button is in the row list, and must be clicked twice: it asks "Cancel
+  booking, sure?" first.
+- `run` gets the primary key of the row, as text. Read the row in `run`, as it
+  can be changed after the user saw it.
+- The row was there just before `run`. All the rest is for `run` to check, like
+  if the booking is cancelled already. The button is on every row, and two
+  users can click at the same time.
+- Throw a 4xx error to tell the user why it did not work, like
+  `throw Conflict('Already cancelled')`. Other errors go to your
+  `errorHandler()`, and the user only sees that it failed.
+- `run` is not in a transaction. Use `postgres.transaction()` if you need one.
+- The page waits for `run`. Start a job if it takes long.
+- With `auth` in `before()`, `auth.useCurrentUser()` in `run` is the user that
+  clicked.
+- The table must have a primary key of one column. If not, or if there is no
+  such table, an error is logged when the page loads, and the rest of the admin
+  works.
 
 ## Form fields
 
@@ -160,6 +202,7 @@ estimates of its partitions, as autovacuum does not analyze the parent.
 
 ### After 0.27.0
 
+- `actions` adds your own buttons to the rows of a table.
 - `GET /api/tables/:table` takes `?filter=`, like `status:is:cancelled`, one or
   more times. `GET /api/counts/:table` gives how many rows match the same
   `?filter=` and `?search=`.

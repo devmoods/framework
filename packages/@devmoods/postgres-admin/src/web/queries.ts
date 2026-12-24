@@ -16,8 +16,10 @@ import {
   fetchTableRow,
   fetchTableRows,
   fetchTables,
+  runRowAction,
   updateTableRow,
 } from './api.client.js';
+import { getErrorText } from './errorText.js';
 
 import { type TableDefinition, type UnknownTableRow } from '../types.js';
 
@@ -27,6 +29,7 @@ export interface Database {
   tableIds: string[];
   rowCounts: Record<string, number>;
   estimatedRowCounts: Set<string>;
+  rowActions: Record<string, string[]>;
 }
 
 function updateCachedRowCount(
@@ -68,6 +71,7 @@ export function useDatabase() {
         estimatedRowCounts: new Set(
           response.jsonData?.estimatedRowCounts ?? [],
         ),
+        rowActions: response.jsonData?.rowActions ?? {},
         databaseName: response.jsonData?.databaseName ?? 'unknown',
       } as Database;
     },
@@ -184,6 +188,32 @@ export function useDeleteTableRowMutation(tableId: string) {
         title: 'Failed to delete row',
         description: '',
         intent: 'error',
+      });
+    },
+  });
+}
+
+export function useRowActionMutation(tableId: string, pk: string) {
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  return useMutation({
+    mutationFn: (name: string) => runRowAction(tableId, pk, name),
+    onSuccess: (_, name) => {
+      toast({ title: `${name}: done`, description: '', intent: 'success' });
+    },
+    onError: (error, name) => {
+      toast({
+        title: `${name}: failed`,
+        description: getErrorText(error),
+        intent: 'error',
+      });
+    },
+    // The app can change any table, also when it fails halfway. But not the
+    // row of an open form: the form saves what is not like it.
+    onSettled: () => {
+      void queryClient.invalidateQueries({
+        predicate: ({ queryKey }) =>
+          !(queryKey[0] === 'tables' && queryKey[2] === 'rows'),
       });
     },
   });

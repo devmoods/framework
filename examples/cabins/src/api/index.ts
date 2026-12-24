@@ -16,7 +16,7 @@ import { admin } from '@devmoods/postgres-admin';
 import { closeSentry } from '@devmoods/sentry';
 
 import { auth } from './auth.js';
-import { router as bookingsRouter } from './bookings.js';
+import { cancelBookingForGuest, router as bookingsRouter } from './bookings.js';
 import { getCabinBySlug, router as cabinsRouter } from './cabins.js';
 import { pingJob, processStripeWebhookJob } from './jobs.js';
 import { router as membershipRouter } from './membership.js';
@@ -106,6 +106,12 @@ app.use(
   admin({
     postgres,
     basename: '/superadmin',
+    actions: {
+      // Also sends the email, which a change of `status` does not.
+      'public.bookings': [
+        { name: 'Cancel booking', run: cancelBookingForGuest },
+      ],
+    },
     uiOptions: {
       title: 'Varde admin',
     },

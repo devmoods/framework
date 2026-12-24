@@ -13,6 +13,11 @@ test('gives the reason from the API, or else the message', () => {
   expect(getErrorText(createHttpError({ reason: 'Invalid filter x' }))).toEqual(
     'Invalid filter x',
   );
+  expect(
+    getErrorText(createHttpError({ detail: 'Already cancelled' }, 409)),
+  ).toEqual('Already cancelled');
+  // A 500 has an empty detail.
+  expect(getErrorText(createHttpError({ detail: '' }, 500))).toContain('500');
   // The reason of a query that has the wrong type is an object.
   expect(getErrorText(createHttpError({ reason: { query: {} } }))).toContain(
     '400',

@@ -6,6 +6,7 @@ import {
   BadRequest,
   type createPostgres,
   generateCsrfToken,
+  getLogger,
   joinStatements,
   sql,
   type SqlStatement,
@@ -40,9 +41,24 @@ import {
   type UnknownTableRow,
 } from '../types.js';
 
+const logger = getLogger();
+
+/** A button on each row of a table, that runs a function of the app. */
+export interface AdminAction {
+  /** The text on the button. Each action of a table has its own. */
+  name: string;
+  /**
+   * Gets the primary key of the row, as text. It runs outside a transaction.
+   * The user sees the message of a 4xx error that it throws.
+   */
+  run: (id: string) => unknown;
+}
+
 export interface AdminRouterOptions {
   postgres: ReturnType<typeof createPostgres>;
   basename?: string;
+  /** By table, with the schema in the name, like `public.bookings`. */
+  actions?: Record<`${string}.${string}`, AdminAction[]>;
   indexHtml?: string;
   uiOptions?: AdminUIOptions;
 }
@@ -76,6 +92,7 @@ function isSameTime(sent: unknown, current: unknown) {
 export function createAdminRouter({
   postgres,
   basename = '/admin',
+  actions = {},
   indexHtml = path.join(clientDir, '_index.html'),
   uiOptions = {},
 }: AdminRouterOptions) {
@@ -84,6 +101,15 @@ export function createAdminRouter({
   if (!basename.startsWith('/')) {
     throw new Error(`Option 'basename' must start with a slash /`);
   }
+
+  const rowActions = new Map(Object.entries(actions));
+
+  for (const [tableId, tableActions] of rowActions) {
+    if (new Set(tableActions.map((x) => x.name)).size < tableActions.length) {
+      throw new Error(`Two actions of ${tableId} have the same name`);
+    }
+  }
+
   const clientBasename = normalizeBasename(basename);
   // Relative asset URLs must resolve from the mount path, also on a reload
   // of a nested URL like /admin/public.users/edit/1.
@@ -101,6 +127,17 @@ export function createAdminRouter({
       table.schemaName === 'public'
         ? [table.tableId, table.tableName]
         : [table.tableId];
+
+    // The admin still works without them, so that a renamed table does not
+    // take it down.
+    for (const tableId of rowActions.keys()) {
+      if (!tables.some((x) => x.tableId === tableId && x.primaryKey)) {
+        logger.error(
+          `No table ${tableId} with a primary key of one column, so its actions are not shown`,
+        );
+      }
+    }
+
     return {
       databaseName,
       tables,
@@ -112,6 +149,12 @@ export function createAdminRouter({
       estimatedRowCounts: tables
         .filter((table) => estimated.has(table))
         .flatMap(keys),
+      rowActions: Object.fromEntries(
+        [...rowActions].map(([tableId, tableActions]) => [
+          tableId,
+          tableActions.map((action) => action.name),
+        ]),
+      ),
     } satisfies GetTablesApiResponse;
   });
 
@@ -531,6 +574,39 @@ export function createAdminRouter({
 
     return 204;
   });
+
+  /** Runs an action of the app on the row. */
+  router.post(
+    '/api/tables/:table/:pk/actions',
+    { request: type({ name: 'string' }) },
+    async (req) => {
+      const { table, pk } = req.params;
+      const definition = await getTable(table, postgres.connectionString);
+      const primaryKey = definition.primaryKey;
+
+      if (!primaryKey) {
+        throw BadRequest(`Table ${table} has no primary key`);
+      }
+
+      const action = rowActions
+        .get(definition.tableId)
+        ?.find((x) => x.name === req.body.name);
+
+      if (!action) {
+        throw BadRequest(`Table ${table} has no action ${req.body.name}`);
+      }
+
+      const row = await postgres.get<{ id: string }>(sql`
+        SELECT ${sourceColumn(primaryKey)}::text AS id
+        FROM ${qualifiedTable(definition)} ${sourceTable}
+        WHERE ${sourceColumn(primaryKey)} = ${pk}
+      `);
+
+      await action.run(row.id);
+
+      return 204;
+    },
+  );
 
   router.use(staticMiddleware(clientDir));
 

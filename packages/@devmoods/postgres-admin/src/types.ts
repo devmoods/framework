@@ -44,6 +44,8 @@ export interface GetTablesApiResponse {
   rowCounts: Record<string, number>;
   /** Keys in rowCounts that hold the planner's estimate, not a count. */
   estimatedRowCounts: string[];
+  /** The names of the actions that the app adds, by table. */
+  rowActions: Record<string, string[]>;
   databaseName: string;
 }
 

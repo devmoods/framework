@@ -116,6 +116,16 @@ export async function updateTableRow<Data extends UnknownTableRow>(
   );
 }
 
+export async function runRowAction(tableId: string, pk: string, name: string) {
+  return fetch<undefined>(
+    `/tables/${encodeURIComponent(tableId)}/${encodeURIComponent(pk)}/actions`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ name }),
+    },
+  );
+}
+
 /** The rows have only `foreignColumn` and `columns`. */
 export async function fetchForeignKeyOptions(
   foreignTable: string,

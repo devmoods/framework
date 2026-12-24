@@ -18,7 +18,7 @@ where search engines and slow phones should get complete pages.
 | Jobs (Faktory) for email and Slack                         | `src/api/jobs.ts`, `src/worker.ts`                          |
 | Rate limits, caching, health checks                        | `src/api/users.ts`, `src/api/cabins.ts`, `src/api/index.ts` |
 | Management commands                                        | `src/manage.ts`                                             |
-| Admin with `@devmoods/postgres-admin`                      | `/superadmin`                                               |
+| Admin with `@devmoods/postgres-admin` and its own actions  | `/superadmin`, `src/api/index.ts`                           |
 | OpenAPI, and types generated from it and from the database | `openapi.json`, `src/types`                                 |
 
 ## Run it

@@ -7,11 +7,13 @@ export function isBadRequest(error: unknown) {
 
 /** What the API says is wrong, or else the message of the error. */
 export function getErrorText(error: unknown): string {
-  const reason =
-    error instanceof HttpError ? error.response.jsonData?.reason : null;
+  const problem = error instanceof HttpError ? error.response.jsonData : null;
 
-  if (typeof reason === 'string') {
-    return reason;
+  // A 400 has a `reason`, and the other 4xx a `detail`.
+  for (const text of [problem?.reason, problem?.detail]) {
+    if (typeof text === 'string' && text) {
+      return text;
+    }
   }
 
   return error instanceof Error ? error.message : String(error);

@@ -17,6 +17,7 @@ import { sendReminders } from '../api/bookings.js';
 import { sendEmailJob } from '../api/jobs.js';
 import { type Booking } from '../api/schemas.js';
 import { postgres } from '../api/setup.js';
+import { updateUser } from '../api/users.js';
 
 vi.mock('../api/jobs.js', async (importOriginal) => {
   const original = await importOriginal<typeof JobsModule>();
@@ -206,6 +207,46 @@ test(
     await expect(await guest.delete(`/api/v1/bookings/${id}`)).toMatchResponse(
       409,
     );
+  }),
+);
+
+test(
+  'a superuser cancels a booking in the admin, and the guest gets the email',
+  isolate.transaction(async () => {
+    const app = await createApp();
+    const user = await createTestUser('Guest');
+    const superuser = await createTestUser('Boss');
+    await updateUser(superuser.id, { is_superuser: true });
+    const cabin = await createCabin();
+    const { id } = await createBooking(cabin.id, user.id, inDays(3), inDays(5));
+
+    const path = `/superadmin/api/tables/public.bookings/${id}/actions`;
+    const body = { name: 'Cancel booking' };
+    const guest = await app.visit(user);
+    const admin = await app.visit(superuser);
+
+    await expect(await guest.post(path, body)).toMatchResponse(403);
+    await expect(await admin.post(path, body)).toMatchResponse(204);
+    await expect(await guest.get(`/api/v1/bookings/${id}`)).toMatchResponse(
+      200,
+      expect.objectContaining({ status: 'cancelled' }),
+    );
+
+    // The second click changes nothing
+    await expect(await admin.post(path, body)).toMatchResponse(
+      409,
+      expect.objectContaining({
+        detail: 'This booking can no longer be cancelled',
+      }),
+    );
+    expect(vi.mocked(sendEmailJob.delay).mock.calls).toEqual([
+      [
+        expect.objectContaining({
+          to: user.email,
+          subject: 'Cancelled: Testbu',
+        }),
+      ],
+    ]);
   }),
 );
 
