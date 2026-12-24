@@ -1,10 +1,11 @@
 # Auth
 
-The built-in providers are `EmailAndPasswordAuthProvider`,
+The built-in login providers are `EmailAndPasswordAuthProvider`,
 `PasswordlessAuthProvider` and `GoogleAuthProvider`. See
 [`examples/cabins/src/api/auth.ts`](../examples/cabins/src/api/auth.ts) for all
 three, and [`examples/trips/src/api/auth.ts`](../examples/trips/src/api/auth.ts)
-for login with only an email.
+for login with only an email. `ChangeEmailAuthProvider` lets a logged-in user
+[change email](#change-email).
 
 ## Check the config at start
 
@@ -42,7 +43,7 @@ strategy, use `fetch`: a form can not send the `X-CSRF-Token` header. With
 credentials of a user change, or for "log out everywhere":
 
 ```ts
-await updateUser(user.id, { email: newEmail });
+await updateUser(user.id, { password: '' });
 await auth.endSessions(user.id);
 ```
 
@@ -56,7 +57,9 @@ Good to know:
 
 - With an ended session, a request gets `401`, and `POST /token/refresh`
   answers `{ token: null, user: null }`.
-- Temporary tokens and OTP challenges are not touched.
+- Temporary tokens and OTP challenges are not touched. End them with
+  `auth.endTemporaryTokens(userId)`, see
+  [Temporary tokens](#temporary-tokens).
 - It works with any `TokenStorage`, without a scan. `endSessions` stores a new
   "session epoch" for the user under `session-epoch:<userId>`, and a session is
   only valid in the epoch it was started in. The keys of ended sessions are
@@ -66,6 +69,65 @@ Good to know:
   time, so it does not wait longer for the storage.
 - A small race is left: a login that has checked the old password, but has not
   started its session yet when the password changes, still gets a session.
+
+## Change email
+
+`ChangeEmailAuthProvider` lets a logged-in user change email. It takes a code
+from the address the user has now, and one from the new address. So a stolen
+session is not enough to take over the account, and a typo in the new address
+does not lock the user out. It works with all the login providers:
+
+```ts
+ChangeEmailAuthProvider<User>({
+  async onEmailChangeRequest(user, { newEmail, currentEmailOtp, newEmailOtp }) {
+    // Always, also when the new address has another account
+    await sendEmail(
+      user.email,
+      `Your code to change email: ${currentEmailOtp}`,
+    );
+
+    if (await getUserByEmail(newEmail)) {
+      await sendEmail(newEmail, 'You already have an account. Log in with it.');
+    } else {
+      await sendEmail(newEmail, `Your code for this address: ${newEmailOtp}`);
+    }
+  },
+  async onEmailChanged(user, newEmail) {
+    await updateUser(user.id, { email: newEmail });
+  },
+});
+```
+
+1. `POST /change-email-request` with `{ email }` calls `onEmailChangeRequest`
+   and answers `202` with `{ challengeId }`.
+2. `POST /change-email` with `{ challengeId, currentEmailOtp, newEmailOtp }`
+   calls `onEmailChanged`. A wrong or old code gives `400`.
+
+After `onEmailChanged` (also when it throws), all sessions, temporary tokens
+and OTP challenges of the user are ended, so an old login link in the old inbox
+does not work. When it did not throw, the client gets a new session, with the
+same answer as a login (`201` and `{ token }`), and `onUserLoggedIn` is called.
+
+Good to know:
+
+- `newEmail` is what the user wrote. Check it and write it the same way as at
+  signup (like lower case) in both hooks. For something that is not an email,
+  throw `BadRequest()` in `onEmailChangeRequest`.
+- Have a unique index on the email. Somebody else can take the address between
+  the two requests, and then `onEmailChanged` must throw.
+- The codes work for `AUTH_OTP_EXPIRES` seconds, and `AUTH_OTP_MAX_ATTEMPTS`
+  wrong tries of a code.
+- Put a rate limit on `/change-email-request`, by user and by the new address.
+  Else somebody can fill an inbox with codes, or ask for new codes until a
+  guess is right. See
+  [`examples/trips/src/api/index.ts`](../examples/trips/src/api/index.ts).
+- A user who can not read the old inbox can not change email this way. After
+  you have checked who it is, change it by hand, and call `auth.endSessions()`
+  and `auth.endTemporaryTokens()`.
+- A small race is left: a login link or code that is asked for with the old
+  address, and made while the change is saved, can still work.
+- The new address is proved, so mark it as verified in `onEmailChanged` if your
+  app keeps that.
 
 ## Google login
 
@@ -122,9 +184,10 @@ PasswordlessAuthProvider({
   `claimAccount` does nothing after it. Ask the user to confirm that they made
   the account before you send the request. This is also needed when your app
   requires email verification.
-- Tokens and codes that are already sent still work when the email of a user
-  changes. Do not change it before the new address is proved, or an old token
-  proves the wrong address.
+- Tokens and codes that are already sent still work when you change the email
+  of a user yourself, and then an old token proves the wrong address. Use
+  [`ChangeEmailAuthProvider`](#change-email), which ends them, or call
+  `auth.endTemporaryTokens(user.id)` after the change.
 
 ## Unknown emails
 
@@ -172,5 +235,9 @@ change the password. Always set a purpose on tokens you make yourself.
 
 Without `purpose`, `verifyTemporaryToken` only takes tokens without one.
 `verifyTemporaryToken(token, user, false)` is the same as `{ consume: false }`.
+
+`auth.endTemporaryTokens(userId)` ends all temporary tokens and OTP challenges
+of a user, like login links that are not used yet. Sessions are kept. It works
+like `endSessions`, with an epoch stored under `token-epoch:<userId>`.
 
 The routes take tokens up to 512 characters.
