@@ -714,43 +714,153 @@ describe('rows that point to a row', () => {
 
     await postgres.query('DROP TABLE hotel.nights');
   });
+});
 
-  test('?column= and ?value= give the rows that point to the row, and their count', async () => {
-    const list = async (query: string) => {
-      const ids = (await getJson(`tables/hotel.bookings?${query}`)).map(
-        (row: { id: number }) => row.id,
+describe('filters of the row list', () => {
+  beforeAll(async () => {
+    await postgres.query(sql`
+      CREATE SCHEMA shop;
+      CREATE TYPE shop.size AS ENUM ('s', 'm', 'l');
+      CREATE TYPE shop.odd AS ENUM ('', 'x');
+      CREATE TABLE shop.customers (id bigint PRIMARY KEY, email text);
+      CREATE TABLE shop.orders (
+        id integer PRIMARY KEY,
+        customer_id integer REFERENCES shop.customers (id),
+        status text NOT NULL CHECK (status IN ('open', 'cancelled')),
+        size shop.size,
+        odd shop.odd,
+        note text,
+        price numeric,
+        weight double precision,
+        paid boolean,
+        day date,
+        created_at timestamptz,
+        details json,
+        tags text[],
+        place point,
+        "a:b" text
       );
-
-      expect(await getJson(`counts/hotel.bookings?${query}`)).toEqual(
-        rows(ids.length),
-      );
-
-      return ids;
-    };
-
-    expect(await list('column=guest_id&value=1')).toEqual([1, 2]);
-    expect(await list('column=payer_id&value=2')).toEqual([1]);
-    expect(await list('column=guest_id&value=9')).toEqual([]);
-    expect(await list('column=guest_id&value=1&search=sea')).toEqual([1]);
-    expect(await list('search=sea')).toEqual([1, 3]);
-    // Too short to search for
-    expect(await list('search=se')).toEqual([1, 2, 3]);
-    expect(await list('')).toEqual([1, 2, 3]);
+      INSERT INTO shop.customers VALUES (1, 'ann@example.com'), (2, 'bob@example.com');
+      INSERT INTO shop.orders VALUES
+        (1, 1, 'open', 's', '', '100% wool', 10, 0.5, true, '2026-07-01',
+          '2026-06-30 22:00:00Z', '{"color": "red"}', '{new,sale}', '(1,2)', 'x'),
+        (2, 1, 'cancelled', 'm', 'x', '100 wool', 20.5, 1.5, false, '2026-07-31',
+          '2026-07-31 21:59:59.5Z', '{"color": "blue"}', '{old}', '(3,4)', 'y:is:z'),
+        (3, 2, 'cancelled', NULL, NULL, '', NULL, NULL, NULL, NULL,
+          NULL, NULL, NULL, NULL, NULL);
+    `);
   });
 
-  test('a filter needs a foreign key column and a value', async () => {
-    for (const query of [
-      'column=guest_id',
-      'value=1',
-      'column=note&value=late',
-      'column=nope&value=1',
-    ]) {
-      await expect(
-        get(`tables/hotel.bookings?${query}`),
-      ).resolves.toMatchResponse(400);
-      await expect(
-        get(`counts/hotel.bookings?${query}`),
-      ).resolves.toMatchResponse(400);
+  afterAll(async () => {
+    await postgres.query('DROP SCHEMA IF EXISTS shop CASCADE');
+  });
+
+  const get = async (endpoint: string, filters: string[], search?: string) => {
+    const client = await createTestClient(createAdminApp());
+    const query = new URLSearchParams(filters.map((f) => ['filter', f]));
+
+    if (search !== undefined) {
+      query.append('search', search);
+    }
+    return client.get(`/admin/api/${endpoint}/shop.orders?${query}`);
+  };
+
+  /** The ids of the rows. Their count must be the same. */
+  const list = async (filters: string[], search?: string) => {
+    const rows = await get('tables', filters, search);
+    const count = await get('counts', filters, search);
+
+    expect(rows.status).toEqual(200);
+
+    const ids = (rows.jsonData as any).map((row: { id: number }) => row.id);
+
+    expect(count.jsonData).toEqual({ count: ids.length, isLimited: false });
+
+    return ids;
+  };
+
+  test.each([
+    ['customer_id:is:1', [1, 2]],
+    ['customer_id:not:1', [3]],
+    ['status:is:cancelled', [2, 3]],
+    ['size:is:m', [2]],
+    // Also NULL
+    ['size:not:m', [1, 3]],
+    ['odd:is:', [1]],
+    ['odd:is:not-in-the-enum', []],
+    ['note:is:', [3]],
+    ['note:contains:100', [1, 2]],
+    ['note:contains:0%', [1]],
+    ['note:contains:WOOL', [1, 2]],
+    ['price:is:20.50', [2]],
+    ['price:lt:20.5', [1]],
+    ['price:lte:20.5', [1, 2]],
+    ['price:gt:10', [2]],
+    ['price:gte:10', [1, 2]],
+    ['weight:gt:0.5', [2]],
+    ['paid:is:true', [1]],
+    ['paid:not:true', [2, 3]],
+    ['day:gte:2026-07-31', [2]],
+    ['day:lt:2026-07-31', [1]],
+    ['created_at:gte:2026-07-01T00:00:00+02:00', [1, 2]],
+    ['created_at:lt:2026-07-31T21:59:59Z', [1]],
+    ['details:contains:blue', [2]],
+    ['tags:contains:sale', [1]],
+    // `point` has no `=`
+    ['place:is:(1,2)', [1]],
+    ['place:not:(1,2)', [2, 3]],
+    ['details:null', [3]],
+    ['details:not-null', [1, 2]],
+    ['a:b:is:y:is:z', [2]],
+  ])('%s', async (filter, ids) => {
+    expect(await list([filter])).toEqual(ids);
+  });
+
+  test('a row must match all filters and the search', async () => {
+    expect(await list(['status:is:cancelled', 'customer_id:is:1'])).toEqual([
+      2,
+    ]);
+    expect(await list(['price:gte:10', 'price:lt:20'])).toEqual([1]);
+    expect(await list(['customer_id:is:1'], '% wool')).toEqual([1]);
+    expect(await list([], 'cancelled')).toEqual([2, 3]);
+    // Too short to search for
+    expect(await list([], 'ca')).toEqual([1, 2, 3]);
+    expect(await list([])).toEqual([1, 2, 3]);
+  });
+
+  test.each([
+    ['status', 'Invalid filter status.'],
+    ['status:is', 'Invalid filter status:is.'],
+    ['size:null:m', 'Invalid filter size:null:m.'],
+    ['nope:is:1', 'Invalid filter column nope.'],
+    ['toString:is:1', 'Invalid filter column toString.'],
+    ['customer__email:is:a', 'Invalid filter column customer__email.'],
+    ['details:is:{}', 'Must be one of: contains, null, not-null'],
+    ['status:lt:open', 'Must be one of: is, not, null, not-null'],
+    ['id:is:abc', 'invalid input syntax for type integer: "abc"'],
+    ['id:is:', 'invalid input syntax for type integer: ""'],
+    ['id:is:3000000000', 'out of range for type integer'],
+    ['size:is:xl', 'invalid input value for enum'],
+    ['day:lt:soon', 'invalid input syntax for type date'],
+    ['day:lt:2026-02-30', 'out of range'],
+    ['created_at:lt:2026-01-01 00:00 Nowhere/Land', 'not recognized'],
+    ['note:is:\0', 'invalid byte sequence'],
+  ])('%s gives 400 and says why', async (filter, reason) => {
+    for (const endpoint of ['tables', 'counts']) {
+      await expect(get(endpoint, [filter])).resolves.toMatchResponse(
+        400,
+        expect.objectContaining({ reason: expect.stringContaining(reason) }),
+      );
+    }
+  });
+
+  test('another error of the database is not a 400', async () => {
+    await postgres.query('ALTER TABLE shop.orders RENAME TO moved');
+
+    try {
+      await expect(get('counts', ['id:is:1'])).resolves.toMatchResponse(500);
+    } finally {
+      await postgres.query('ALTER TABLE shop.moved RENAME TO orders');
     }
   });
 });

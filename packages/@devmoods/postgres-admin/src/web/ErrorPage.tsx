@@ -1,11 +1,13 @@
 import { Alert } from '@devmoods/ui';
 import { useRouteError } from 'react-router';
 
+import { getErrorText } from './errorText.js';
+
 export function ErrorPage() {
-  const error = useRouteError() as any;
+  const error = useRouteError();
   return (
     <Alert title="Error" intent="error">
-      {error.message}
+      {getErrorText(error)}
     </Alert>
   );
 }

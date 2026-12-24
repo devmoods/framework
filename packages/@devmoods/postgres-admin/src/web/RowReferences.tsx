@@ -5,6 +5,7 @@ import { formatLimitedCount } from './labels.js';
 import { useDatabase, useRowReferences } from './queries.js';
 import { useTableConfig } from './state.js';
 
+import { formatRowFilter } from '../rowFilters.js';
 import { type RowReference, type TableDefinition } from '../types.js';
 
 const deleteTexts: Record<RowReference['onDelete'], string> = {
@@ -53,7 +54,9 @@ function RowReferenceList({ table, pk }: RowReferencesProps) {
               <Link
                 to={{
                   pathname: `/${encodeURIComponent(tableId)}`,
-                  search: new URLSearchParams({ column, value }).toString(),
+                  search: new URLSearchParams({
+                    filter: formatRowFilter({ column, operator: 'is', value }),
+                  }).toString(),
                 }}
               >
                 {tableConfig[tableId]?.displayName || tableId}

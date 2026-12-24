@@ -85,6 +85,41 @@ to search in the other table.
 - A search reads the whole table, so it can be slow in a table with millions
   of rows.
 
+## Filters
+
+"Add filter" above the row list shows only the rows that match, like `status`
+is `cancelled`. With more than one filter, a row must match all of them. The
+filters are in the URL, so you can send the link to others. The search text,
+the page and the order are not.
+
+| Column                                               | Filters                                                         |
+| ---------------------------------------------------- | --------------------------------------------------------------- |
+| Text, `uuid`, and types not in this table            | is, is not, contains                                            |
+| A number                                             | is, is not, is less than, is at most, is more than, is at least |
+| `date`                                               | is, is not, is before, is from                                  |
+| `timestamp`, `timestamptz`                           | is before, is from                                              |
+| A foreign key, a `boolean`, or a column with choices | is, is not                                                      |
+| `json`, `jsonb`, or an array                         | contains                                                        |
+| Any column that can be `NULL`                        | is NULL, is not NULL, and those above                           |
+
+- "is not" also gives the rows with `NULL`.
+- "is from" has the day or time itself in it, and "is before" has not. So July
+  is from `2026-07-01` and before `2026-08-01`.
+- "contains" looks in the value as text, and does not care about upper and
+  lower case.
+- The filters are for the columns of the table, not those of the tables it
+  points to. To find the bookings of a user, filter on `user_id`: its field
+  searches in the users.
+- With a filter or a search, the matching rows are counted. The count stops at
+  10 000 rows, shown as `10000+ rows`. It can be slow in a big table when few
+  rows match and no index fits.
+
+In the URL a filter is `column:operator:value`, like
+`?filter=status:is:cancelled&filter=cancelled_at:not-null`. The operators are
+`is`, `not`, `contains`, `lt`, `lte`, `gt`, `gte`, `null` and `not-null`. A
+time for a `timestamptz` with no offset is read in the time zone of the
+database session.
+
 ## Rows that point to a row
 
 When you edit a row, the top of the form lists the rows in other tables that
@@ -113,7 +148,8 @@ estimates of its partitions, as autovacuum does not analyze the parent.
 
 - Tables with a primary key of more than one column can be listed, but not
   opened, changed or deleted.
-- The row list joins each foreign key table and gets all its columns.
+- The row list joins each foreign key table and gets all its columns. The search
+  and the filters do not look in them.
 - A unique index on an expression, like `unique (lower(email))`, is not seen.
   Text you clear in that column is saved as empty text, also when the column
   can be `NULL`. So when you clear it in a second row, the save fails.
@@ -124,6 +160,9 @@ estimates of its partitions, as autovacuum does not analyze the parent.
 
 ### After 0.27.0
 
+- `GET /api/tables/:table` takes `?filter=`, like `status:is:cancelled`, one or
+  more times. `GET /api/counts/:table` gives how many rows match the same
+  `?filter=` and `?search=`.
 - `GET /api/tables/:table/suggestions/:column` gives at most 50 rows, not 500,
   and only `:column` and the columns in `?columns=`. Before, it gave all
   columns. `?search=` searches in them, and `?value=` gives the row with that

@@ -21,6 +21,7 @@ import {
   sourceTable,
 } from './columns.js';
 import { countUpToLimit, readRowReferences } from './references.js';
+import { getRowConditions, withValuesFromUrl } from './rowConditions.js';
 import { countRows } from './rowCounts.js';
 import { getTable, readTables } from './structure.js';
 import {
@@ -61,48 +62,6 @@ function escapeHtml(value: string) {
 
 // The server is bundled into dist/index.js, next to dist/client.
 const clientDir = fileURLToPath(new URL('./client/', import.meta.url));
-
-/**
- * The conditions of the row list. `column` and `value` give the rows that
- * point to a row, and `search` the rows with the text in one of the columns.
- */
-function getRowConditions(
-  table: TableDefinition,
-  {
-    column,
-    value,
-    search,
-  }: { column?: string; value?: string; search?: string },
-) {
-  const conditions: SqlStatement[] = [];
-
-  if ((column === undefined) !== (value === undefined)) {
-    throw BadRequest('column and value must be used together');
-  }
-
-  if (column !== undefined) {
-    const foreignKeyColumns = table.columnNames.filter(
-      (name) => table.columnMetadata[name].foreignKeys.length > 0,
-    );
-
-    if (!foreignKeyColumns.includes(column)) {
-      throw BadRequest(
-        `Invalid column ${column}. Must be a foreign key: ${foreignKeyColumns.join(', ')}`,
-      );
-    }
-    conditions.push(sql`${sourceColumn(column)} = ${value}`);
-  }
-
-  if (search && search.length > 2) {
-    const matches = table.columnNames.map(
-      (name) =>
-        sql`${sourceColumn(name)}::text ILIKE ${`%${escapeLike(search)}%`}`,
-    );
-    conditions.push(sql`(${joinStatements(matches, ' OR ')})`);
-  }
-
-  return conditions;
-}
 
 /** Compares a time from the request body with one from `selectColumns()`. */
 function isSameTime(sent: unknown, current: unknown) {
@@ -266,7 +225,7 @@ export function createAdminRouter({
   router.get(
     '/api/counts/:table',
     {
-      query: type({ column: 'string?', value: 'string?', search: 'string?' }),
+      query: type({ filter: 'string|string[]?', search: 'string?' }),
     },
     async (req) => {
       const definition = await getTable(
@@ -274,17 +233,23 @@ export function createAdminRouter({
         postgres.connectionString,
       );
       const conditions = getRowConditions(definition, req.query);
-      const [count] = await countUpToLimit(postgres, [
-        {
-          from: qualifiedTable(definition),
-          where: joinStatements([sql`TRUE`, ...conditions], ' AND '),
-        },
-      ]);
+      const [count] = await withValuesFromUrl(() =>
+        countUpToLimit(postgres, [
+          {
+            from: qualifiedTable(definition),
+            where: joinStatements([sql`TRUE`, ...conditions], ' AND '),
+          },
+        ]),
+      );
 
       return count;
     },
   );
 
+  /**
+   * Rows of the table. `?filter=` is like `status:is:cancelled` (see
+   * `rowFilters.ts`). With more than one, a row must match all of them.
+   */
   router.get(
     '/api/tables/:table',
     {
@@ -293,8 +258,7 @@ export function createAdminRouter({
         limit: 'string.numeric?',
         page: 'string.numeric?',
         search: 'string?',
-        column: 'string?',
-        value: 'string?',
+        filter: 'string|string[]?',
       }),
     },
     async (req) => {
@@ -411,7 +375,7 @@ export function createAdminRouter({
 
       statement.append(sql` LIMIT ${limit} OFFSET ${limit * (page - 1)}`);
 
-      return await postgres.all<UnknownTableRow>(statement);
+      return withValuesFromUrl(() => postgres.all<UnknownTableRow>(statement));
     },
   );
 

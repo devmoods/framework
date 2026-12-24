@@ -66,6 +66,9 @@ export interface RowReference {
   rows: LimitedCount | null;
 }
 
+/** A shorter search text in the row list gives all rows. */
+export const MIN_SEARCH_LENGTH = 3;
+
 /** The most rows the foreign key picker gets for a search. */
 export const SUGGESTION_LIMIT = 50;
 

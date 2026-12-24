@@ -10,13 +10,13 @@ import { useCallback, useMemo } from 'react';
 import isDeepEqual from 'react-fast-compare';
 
 import { FormRenderer } from './FormRenderer.js';
-import { useCloseModal } from './rowFilter.js';
 import {
   defaultConfig,
   useSetTableConfig,
   useTableConfig,
   type TableConfig,
 } from './state.js';
+import { useCloseModal } from './useCloseModal.js';
 
 import { displayTypes, type TableDefinition } from '../types.js';
 
