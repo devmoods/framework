@@ -5,6 +5,7 @@ import { DoesNotExistError } from '@devmoods/postgres';
 
 import { prefersHtml } from './contentNegotiation.js';
 import { InvalidToken } from './errors.js';
+import { getSafeNext } from './next.js';
 import { createTokenResponse } from './token.js';
 import { type AnyUser, type AuthProvider } from './types.js';
 
@@ -16,11 +17,17 @@ const logger = getLogger('auth');
 
 export interface PasswordlessAuthProviderOptions<UserModel = AnyUser> {
   getUserByEmail(email: string): Promise<UserModel | null>;
+  /**
+   * Send the email. `next` is the page to go to after the login: put it in the
+   * link, encoded. It is always a path on this site, and `/` when the client
+   * gave none.
+   */
   onLoginRequest(
     user: UserModel,
     challengeId: string,
     temporaryToken: string,
     otp: string,
+    next: string,
   ): Promise<void>;
   /**
    * Called when the token or OTP is checked, before the session is made. The
@@ -58,6 +65,7 @@ export function PasswordlessAuthProvider<UserModel extends AnyUser>(
             challengeId?: string | null;
             otp?: string | null;
             token?: string | null;
+            next?: string;
           }>({
             type: 'object',
             properties: {
@@ -65,6 +73,7 @@ export function PasswordlessAuthProvider<UserModel extends AnyUser>(
               challengeId: { type: 'string' },
               otp: { type: 'string' },
               token: { type: 'string' },
+              next: { type: 'string' },
             },
             required: ['type'],
           }),
@@ -131,7 +140,7 @@ export function PasswordlessAuthProvider<UserModel extends AnyUser>(
           logger.info('passwordless login', { tokenType, uid: user.id });
 
           if (prefersHtml(req)) {
-            return res.redirect('/');
+            return res.redirect(getSafeNext(req.body.next));
           }
 
           return createTokenResponse(accessToken);
@@ -146,16 +155,18 @@ export function PasswordlessAuthProvider<UserModel extends AnyUser>(
         {
           request: jsonSchema<{
             email: string;
+            next?: string;
           }>({
             type: 'object',
             properties: {
               email: { type: 'string' },
+              next: { type: 'string' },
             },
             required: ['email'],
           }),
         },
         async (req) => {
-          const { email } = req.body;
+          const { email, next } = req.body;
           const timer = startTimer();
 
           try {
@@ -170,7 +181,13 @@ export function PasswordlessAuthProvider<UserModel extends AnyUser>(
               purpose: 'passwordless-login',
             });
             const { challengeId, otp } = await context.createOtp(user);
-            await options.onLoginRequest(user, challengeId, token, otp);
+            await options.onLoginRequest(
+              user,
+              challengeId,
+              token,
+              otp,
+              getSafeNext(next),
+            );
             logger.info('passwordless login requested', { email });
             return [202, { challengeId }] as const;
           } finally {

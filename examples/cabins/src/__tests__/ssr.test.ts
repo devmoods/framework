@@ -123,3 +123,28 @@ test('search engines get a sitemap', async () => {
 
   expect(robots).toContain('/sitemap.xml');
 });
+
+test('the login page keeps next for Google, and says when that login failed', async () => {
+  const visitor = await (await createApp()).visit();
+  const { html } = await visitor.page(
+    '/auth/login?error=google_login&next=%2Fbookings',
+  );
+
+  expect(html).toContain('/api/v1/auth/google/login?next=%2Fbookings');
+  expect(html).toContain('You were not logged in with Google');
+
+  const other = await visitor.page('/auth/login?next=%2F%09%2Fevil.example');
+
+  expect(other.html).toContain('href="/api/v1/auth/google/login"');
+  expect(other.html).not.toContain('You were not logged in with Google');
+});
+
+test('the admin sends a visitor to the login page, and back after it', async () => {
+  const visitor = await (await createApp()).visit();
+  const { response } = await visitor.page('/superadmin/users');
+
+  expect(response.status).toBe(302);
+  expect(response.headers.get('location')).toBe(
+    '/auth/login?next=%2Fsuperadmin%2Fusers',
+  );
+});

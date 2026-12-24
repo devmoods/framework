@@ -130,17 +130,24 @@ export function loginEmail(
     challengeId,
     temporaryToken,
     otp,
-  }: { challengeId: string; temporaryToken: string; otp: string },
+    next,
+  }: {
+    challengeId: string;
+    temporaryToken: string;
+    otp: string;
+    next: string;
+  },
 ) {
+  const search = new URLSearchParams({ next });
   return createEmail(
     user,
     `${otp} is your login code`,
     `
 Use this link to log in:
-${config.PUBLIC_URL}/auth/magic-link/${temporaryToken}
+${config.PUBLIC_URL}/auth/magic-link/${temporaryToken}?${search}
 
 Or open this page and enter the code ${otp}:
-${config.PUBLIC_URL}/auth/magic-link/otp?challengeId=${challengeId}
+${config.PUBLIC_URL}/auth/magic-link/otp?challengeId=${challengeId}&${search}
 
 The link expires in 1 hour, and the code in 5 minutes.
 `,

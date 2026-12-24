@@ -100,6 +100,10 @@ export interface AuthOptions<UserModel extends AnyUser> {
   providers: AuthProvider<UserModel>[];
   tokenStorage: TokenStorage;
   filterUser(user: UserModel): Partial<UserModel>;
+  /**
+   * The login page. Pages that need a login redirect here with the path of the
+   * page as `?next=`. Default `/`.
+   */
   loginUrl?: string;
   onUserLoggedIn?: (
     user: UserModel,
@@ -155,6 +159,8 @@ export interface OtpChallenge {
 
 export interface AuthProviderContext<UserModel extends AnyUser> {
   filterUser: AuthOptions<UserModel>['filterUser'];
+  /** The login page, `/` when the app has not set it. */
+  loginUrl: string;
   tokenStorage: AuthOptions<UserModel>['tokenStorage'];
   setCurrentUser: (user: UserModel) => void;
   createTemporaryToken(

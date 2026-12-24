@@ -33,8 +33,9 @@ afterEach(() => {
 const acceptTypes = ['application/json', 'text/html', '*/*'] as const;
 
 /** Starts a login like a browser does, and returns its `state`. */
-async function startLogin(client: TestClient) {
-  const response = await client.get('/auth/google/login');
+async function startLogin(client: TestClient, next?: string) {
+  const query = next === undefined ? '' : `?next=${encodeURIComponent(next)}`;
+  const response = await client.get(`/auth/google/login${query}`);
 
   await expect(response).toMatchResponse(302);
 
@@ -112,7 +113,7 @@ test.each(acceptTypes)('auth/google', async (accept) => {
   response = await client.get('/auth/google/callback?error=failed');
 
   await expect(response).toMatchResponse(302);
-  expect(response.headers.get('location')).toEqual(redirectUri);
+  expect(response.headers.get('location')).toEqual('/?error=google_login');
 
   response = await client.get('/auth/google/callback?code=123');
 
@@ -280,7 +281,8 @@ test.each(acceptTypes)('auth/google', async (accept) => {
   );
 
   if (accept === 'text/html') {
-    await expect(response).toMatchResponse(302);
+    expect(response.status).toBe(200);
+    await expect(response.text()).resolves.toContain('content="0;url=/"');
   } else {
     await expect(response).toMatchResponse(
       201,
@@ -437,8 +439,17 @@ test('auth/google defaults missing name to empty string', async () => {
 
 async function setupGoogleLogin({
   redirectUri = '/auth/google/callback',
-}: { redirectUri?: string } = {}) {
-  resetConfig = overrideConfig({ AUTH_JWT_SECRET: 'test-secret' });
+  loginUrl,
+  sameSite = 'strict',
+}: {
+  redirectUri?: string;
+  loginUrl?: string;
+  sameSite?: 'strict' | 'lax';
+} = {}) {
+  resetConfig = overrideConfig({
+    AUTH_JWT_SECRET: 'test-secret',
+    AUTH_COOKIE_SAME_SITE: sameSite,
+  });
 
   const redis = createRedis();
   await redis.connect();
@@ -451,6 +462,7 @@ async function setupGoogleLogin({
   };
 
   const auth = createAuth({
+    loginUrl,
     async getUserById() {
       return user;
     },
@@ -590,7 +602,7 @@ test('auth/google rejects a state token that was not made by the login', async (
 test.each([
   ['empty', ''],
   ['without a code verifier', 'abc'],
-  ['with too many parts', 'a.b.c'],
+  ['with too many parts', 'a.b.c.d'],
 ])('auth/google rejects a cookie that is %s', async (_, value) => {
   const { client, exchangeSpy } = await setupGoogleLogin();
 
@@ -661,4 +673,84 @@ test('auth/google still checks the state token when the cookie matches', async (
     expect.objectContaining({ detail: 'Invalid state' }),
   );
   expect(exchangeSpy).not.toHaveBeenCalled();
+});
+
+const html = { headers: { accept: 'text/html' } };
+
+const callbackUrl = (state: string) =>
+  `/auth/google/callback?code=123&scope=email openid profile&state=${state}`;
+
+test.each([
+  [undefined, '/'],
+  ['/bookings/12?a=b&c=d', '/bookings/12?a=b&c=d'],
+  ['//evil.example', '/'],
+])('auth/google goes to next=%s after the login', async (next, expected) => {
+  const { client } = await setupGoogleLogin({ sameSite: 'lax' });
+
+  const state = await startLogin(client, next);
+  const response = await client.get(callbackUrl(state), html);
+
+  await expect(response).toMatchResponse(302);
+  expect(response.headers.get('location')).toBe(expected);
+});
+
+test('auth/google goes on from a page of its own when the session cookie is strict', async () => {
+  const { client } = await setupGoogleLogin();
+
+  const state = await startLogin(client, '/bookings?a="><script>&c=d');
+  const response = await client.get(callbackUrl(state), html);
+
+  expect(response.status).toBe(200);
+  expect(response.headers.get('content-type')).toContain('text/html');
+  expect(response.headers.get('cache-control')).toBe('no-store');
+  expect(response.headers.getSetCookie().join()).toMatch(
+    /access_token=[^;]+;.*SameSite=Strict/,
+  );
+
+  const url = '/bookings?a=%22%3E%3Cscript%3E&amp;c=d';
+
+  await expect(response.text()).resolves.toBe(
+    `<!doctype html><title>Logging in</title><meta http-equiv="refresh" content="0;url=${url}"><a href="${url}">Continue</a>`,
+  );
+});
+
+test('auth/google keeps the longest next in the cookie', async () => {
+  const { client } = await setupGoogleLogin({ sameSite: 'lax' });
+  const next = `/${'a'.repeat(2047)}`;
+
+  const response = await client.get(`/auth/google/login?next=${next}`);
+
+  // Browsers drop a cookie that is longer
+  expect(loginCookie(response)!.length).toBeLessThan(4096);
+
+  const state = await startLogin(client, next);
+  const { headers } = await client.get(callbackUrl(state), html);
+
+  expect(headers.get('location')).toBe(next);
+});
+
+test('auth/google goes to the login page with next when the user says no', async () => {
+  const { client } = await setupGoogleLogin({ loginUrl: '/login' });
+
+  const fail = async (state: string) => {
+    const response = await client.get(
+      `/auth/google/callback?error=access_denied&state=${state}`,
+      html,
+    );
+
+    await expect(response).toMatchResponse(302);
+
+    return response.headers.get('location');
+  };
+
+  const state = await startLogin(client, '/bookings');
+
+  await expect(fail(state)).resolves.toBe(
+    '/login?error=google_login&next=%2Fbookings',
+  );
+
+  // Not the page of another login
+  await startLogin(client, '/bookings');
+
+  await expect(fail('other')).resolves.toBe('/login?error=google_login');
 });

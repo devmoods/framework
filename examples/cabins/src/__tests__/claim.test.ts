@@ -234,6 +234,28 @@ test(
 );
 
 test(
+  'the links in the login email keep the page to go to',
+  isolate.transaction(async () => {
+    const app = await createApp();
+    const account = await createAccount(true);
+    const visitor = await app.visit();
+
+    await visitor.post('/api/v1/auth/passwordless/request-token', {
+      email: account.email,
+      next: '/bookings?a=b',
+    });
+    const { message } = vi.mocked(sendEmailJob.delay).mock.lastCall![0]!;
+
+    expect(message).toMatch(
+      /\/auth\/magic-link\/[\w-]+\?next=%2Fbookings%3Fa%3Db\n/,
+    );
+    expect(message).toMatch(
+      /\/otp\?challengeId=[\w-]+&next=%2Fbookings%3Fa%3Db\n/,
+    );
+  }),
+);
+
+test(
   'an ordinary login changes nothing',
   isolate.transaction(async () => {
     const account = await createAccount(false);

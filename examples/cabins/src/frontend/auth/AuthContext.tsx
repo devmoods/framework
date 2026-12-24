@@ -1,3 +1,4 @@
+import { getSafeNext } from '@devmoods/express-extras/client';
 import { createContext, use, type ReactNode } from 'react';
 import { Navigate, useSearchParams } from 'react-router';
 
@@ -19,14 +20,7 @@ export function useCurrentUser() {
   return use(AuthContext);
 }
 
-/**
- * Where to go after login. Only paths on this site, so nobody can make a
- * login link that ends on another site. Browsers read `\` as `/`.
- */
-export function getSafeNext(next: string | null) {
-  return next && /^\/(?![/\\])/.test(next) ? next : '/';
-}
-
+/** Where to go after login. Always a page on this site. */
 export function useNext() {
   const [searchParams] = useSearchParams();
   return getSafeNext(searchParams.get('next'));

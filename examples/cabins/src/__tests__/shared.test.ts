@@ -1,4 +1,3 @@
-import { getSafeNext } from '../frontend/auth/AuthContext.js';
 import { parseSearch, pickStay } from '../frontend/search.js';
 import { isNightBooked, isStayAvailable } from '../shared/availability.js';
 import {
@@ -88,19 +87,4 @@ test('a search ignores empty fields and half a date range', () => {
       parse('region=Lyngen&checkIn=2026-05-01&checkOut=2026-05-04&page=2'),
     ),
   ).toBe('?checkIn=2026-05-01&checkOut=2026-05-04');
-});
-
-test('login only continues to pages on this site', () => {
-  expect(getSafeNext('/bookings?a=b')).toBe('/bookings?a=b');
-
-  for (const next of [
-    null,
-    '',
-    'https://evil.example',
-    '//evil.example',
-    '/\\evil.example',
-    'javascript:alert(1)',
-  ]) {
-    expect(getSafeNext(next)).toBe('/');
-  }
 });

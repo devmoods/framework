@@ -6,6 +6,7 @@ import { decodeJwt } from 'jose';
 
 import { prefersHtml } from './auth/contentNegotiation.js';
 import { InvalidToken, PermissionDenied } from './auth/errors.js';
+import { createLoginUrl, getSafeNext } from './auth/next.js';
 import {
   createNextSessionEpoch,
   createSessionIndex,
@@ -63,6 +64,7 @@ export * from './auth/passwordless.js';
 export * from './auth/token.js';
 export * from './auth/google.js';
 export * from './auth/tokenStorage.js';
+export { getSafeNext } from './auth/next.js';
 
 export interface CreateAuth<UserModel extends AnyUser> {
   createRouter: () => TypedRouter;
@@ -433,10 +435,20 @@ export function createAuth<UserModel extends AnyUser>({
   };
 
   /**
+   * The login page, with the page of `req` as `next`. A login can only go back
+   * to a page that is read, not to a form post.
+   */
+  const getLoginUrl = (req: Request) =>
+    req.method === 'GET' || req.method === 'HEAD'
+      ? createLoginUrl(loginUrl, { next: getSafeNext(req.originalUrl) })
+      : loginUrl;
+
+  /**
    * API for auth providers to use
    */
   const providerContext: AuthProviderContext<UserModel> = {
     filterUser,
+    loginUrl,
     tokenStorage,
     setCurrentUser,
     createTemporaryToken,
@@ -624,7 +636,7 @@ export function createAuth<UserModel extends AnyUser>({
               });
           }
           if (prefersHtml(req)) {
-            return res.redirect(loginUrl);
+            return res.redirect(getLoginUrl(req));
           }
           return next(Unauthorized('Invalid token', { cause: error }));
         }
@@ -655,6 +667,8 @@ export function createAuth<UserModel extends AnyUser>({
         if (error instanceof PermissionDenied) {
           logger.warn(`authorization failed: ${error.message}`);
           if (prefersHtml(req)) {
+            // Without `next`: the user is logged in, so a login page that
+            // sends them on to it would make a loop.
             return res.redirect(loginUrl);
           }
           return next(Forbidden('Permission denied', { cause: error }));
@@ -663,7 +677,7 @@ export function createAuth<UserModel extends AnyUser>({
         if (error instanceof InvalidToken) {
           logger.warn(`authorization failed: ${error.message}`);
           if (prefersHtml(req)) {
-            return res.redirect(loginUrl);
+            return res.redirect(getLoginUrl(req));
           }
           return next(
             Unauthorized(`Invalid token: ${error.message}`, { cause: error }),

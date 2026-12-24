@@ -760,6 +760,27 @@ test.each([
     '/cb?code=c',
     { code: 'c' },
   ],
+  [
+    'the params of the page in `next`',
+    {},
+    '/cb?next=%2Fa%3Ftoken%3Db%26c%3Dd&other=%2Fa%3Ftoken%3Db',
+    '/cb?next=%2Fa%3Ftoken%3D%5Bredacted%5D%26c%3Dd&other=%2Fa%3Ftoken%3Db',
+    { next: '/a?token=[redacted]&c=d', other: '/a?token=b' },
+  ],
+  [
+    'only the first page when `next` has a `next`',
+    {},
+    '/cb?next=%2Fa%3Fnext%3D%2Fb%3Ftoken%3Dc',
+    '/cb?next=%2Fa%3Fnext%3D%2Fb%3Ftoken%3Dc',
+    { next: '/a?next=/b?token=c' },
+  ],
+  [
+    'nothing in a `next` without secrets',
+    {},
+    '/cb?next=/a?b=c&next',
+    '/cb?next=/a?b=c&next',
+    { next: ['/a?b=c', ''] },
+  ],
   ['nothing when there is no query', {}, '/cb', '/cb', {}],
 ] satisfies [
   string,

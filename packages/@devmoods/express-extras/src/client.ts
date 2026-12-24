@@ -5,6 +5,8 @@
 
 import { HttpError } from '@devmoods/fetch';
 
+export { getSafeNext } from './auth/next.js';
+
 /** The methods `csrf()` does not check, like on the server. */
 const safeMethods = new Set(['GET', 'HEAD', 'OPTIONS']);
 

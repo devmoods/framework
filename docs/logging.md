@@ -54,7 +54,8 @@ sent, and no `http_request_duration_seconds` metric is recorded.
   before({ redactQuery: [...DEFAULT_REDACTED_QUERY_PARAMS, 'signature'] });
   ```
 
-  The app still gets the values in `req.query`.
+  They are also hidden inside `next`, where `auth.protect()` puts the page that
+  was asked for. The app still gets the values in `req.query`.
 
 The defaults may change in the next major version.
 

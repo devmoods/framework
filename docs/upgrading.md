@@ -25,6 +25,25 @@ throw your own `Conflict()`. If you need them in the log, read `error.detail` in
 `onReject` no longer gets the `detail`. That is also so for the `detail` of a
 `raise exception` in a trigger: put what the user must see in the message.
 
+### Logins go back to the page the user came from
+
+See [Go back to the page the user came from](auth.md#go-back-to-the-page-the-user-came-from)
+for how to use it with Google and email links. These things change by themselves:
+
+- `auth.protect()` and `auth.middleware()` add `?next=` with the path of the page
+  when they redirect to `loginUrl`. Update tests that check the exact URL.
+- When Google sends an error, like when the user says no, the browser goes to
+  `loginUrl` with `?error=google_login`. Before, it went to `/`.
+- With `AUTH_COOKIE_SAME_SITE=strict` (the default), the Google callback answers
+  a browser with `200` and a page that sends it on, and not with a `302`. Before,
+  the first page after the login did not get the session cookie, so a page
+  rendered on the server looked logged out.
+- `onLoginRequest` gets a fifth argument, `next`. You can leave it out.
+
+If your login page reads `next` itself, check it with `getSafeNext()` from
+`@devmoods/express-extras/client`. A check like `/^\/(?![/\\])/` is not enough:
+browsers skip a tab in a URL, so `/<tab>/evil.example` is another site.
+
 ### Sessions are listed, with IP and user agent
 
 Each login now saves its IP address and user agent in the `tokenStorage`, for

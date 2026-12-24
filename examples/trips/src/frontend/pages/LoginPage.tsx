@@ -1,3 +1,4 @@
+import { getSafeNext } from '@devmoods/express-extras/client';
 import { Alert, Button, Input, Stack } from '@devmoods/ui';
 import { useState, type ReactNode, type SubmitEvent } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
@@ -18,11 +19,10 @@ function Frame({ children }: { children: ReactNode }) {
   );
 }
 
-/** The router only goes to pages in this app, so any path is safe. */
+/** Where to go after login. Always a page on this site. */
 function useNext() {
   const [searchParams] = useSearchParams();
-  const next = searchParams.get('next');
-  return next?.startsWith('/') && !next.startsWith('//') ? next : '/';
+  return getSafeNext(searchParams.get('next'));
 }
 
 export function LoginPage() {

@@ -30,6 +30,7 @@ import {
 export const auth = createAuth({
   tokenStorage: new RedisTokenStorage(redis, 'varde:auth:'),
   getUserById,
+  loginUrl: '/auth/login',
   async onUserLoggedIn(user, metadata) {
     await setLastLoginAt(user.id, {
       ip: metadata.ip,
@@ -43,9 +44,9 @@ export const auth = createAuth({
     }),
     PasswordlessAuthProvider({
       getUserByEmail,
-      async onLoginRequest(user, challengeId, temporaryToken, otp) {
+      async onLoginRequest(user, challengeId, temporaryToken, otp, next) {
         await sendEmailJob.delay(
-          loginEmail(user, { challengeId, temporaryToken, otp }),
+          loginEmail(user, { challengeId, temporaryToken, otp, next }),
         );
       },
       onEmailProved: claimAccount,
