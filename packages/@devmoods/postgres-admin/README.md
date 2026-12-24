@@ -79,8 +79,8 @@ app.use(
 - With `auth` in `before()`, `auth.useCurrentUser()` in `run` is the user that
   clicked.
 - The table must have a primary key of one column. If not, or if there is no
-  such table, an error is logged when the page loads, and the rest of the admin
-  works.
+  such table, an error is logged each time the page reads the tables, and the
+  rest of the admin works.
 
 ## Form fields
 
