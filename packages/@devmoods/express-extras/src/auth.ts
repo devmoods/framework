@@ -291,7 +291,8 @@ export function createAuth<UserModel extends AnyUser>({
     return hasEnded;
   };
 
-  const listSessions = (userId: UserModel['id']) => sessionIndex.list(userId);
+  const listSessions = (userId: UserModel['id']) =>
+    sessionIndex.list(userId, sessionTokenVersion);
 
   /**
    * Works like the session epoch: temporary tokens and OTP challenges carry
@@ -338,11 +339,18 @@ export function createAuth<UserModel extends AnyUser>({
     // Read the epoch before the session is stored: if the sessions are ended
     // in between, this one has the old epoch and ends too.
     const sessionEpoch = await getSessionEpoch(user.id);
+    const tokenVersion = sessionTokenVersion;
     const accessToken = await createSessionToken(user, sessionId, sessionEpoch);
     // Before the session is there, so there is never one that is not listed
     await sessionIndex.add(
       user.id,
-      { id: sessionId, se: sessionEpoch ?? undefined, ip, userAgent },
+      {
+        id: sessionId,
+        se: sessionEpoch ?? undefined,
+        v: tokenVersion,
+        ip,
+        userAgent,
+      },
       accessToken.expiresIn,
     );
     await tokenStorage.set(sessionId, String(user.id), accessToken.expiresIn);

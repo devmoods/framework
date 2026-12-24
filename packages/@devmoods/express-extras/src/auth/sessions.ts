@@ -102,6 +102,8 @@ interface StoredSession {
   id: string;
   /** Session epoch, as `se` in the tokens */
   se?: string;
+  /** Token version, as `v` in the tokens */
+  v: string;
   startedAt: number;
   refreshedAt: number;
   expiresAt: number;
@@ -114,7 +116,7 @@ const parseSessions = (stored: string | null | undefined): StoredSession[] =>
 
 /**
  * The sessions of each user, to list them. It does not say if a session is
- * live: that is the key of the session, and the session epoch.
+ * live: that is the key of the session, the session epoch and the token version.
  */
 export function createSessionIndex(
   tokenStorage: TokenStorage,
@@ -164,7 +166,7 @@ export function createSessionIndex(
   return {
     async add(
       userId: unknown,
-      session: Pick<StoredSession, 'id' | 'se' | 'ip' | 'userAgent'>,
+      session: Pick<StoredSession, 'id' | 'se' | 'v' | 'ip' | 'userAgent'>,
       expiresInSeconds: number,
     ) {
       const now = Date.now();
@@ -217,12 +219,13 @@ export function createSessionIndex(
     },
 
     /** The live sessions, the last started first. */
-    async list(userId: unknown): Promise<AuthSession[]> {
+    async list(userId: unknown, tokenVersion: string): Promise<AuthSession[]> {
       const stored = parseSessions(await tokenStorage.get(getKey(userId)));
       const epoch = await getSessionEpoch(userId);
       const isLive = await Promise.all(
         stored.map(
-          async ({ id, se }) =>
+          async ({ id, se, v }) =>
+            v === tokenVersion &&
             isInSessionEpoch(id, se, epoch) &&
             Boolean(await tokenStorage.get(id)),
         ),

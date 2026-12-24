@@ -375,6 +375,19 @@ describe.each(['redis', 'memory'])(
       }
     });
 
+    test('a session with an older token version is not listed', async () => {
+      const { auth, getStatus, listIds } = setup(tokenStorage);
+      const { token } = await auth.createSession(user);
+      auth.setSessionTokenVersion('2');
+
+      await expect(listIds()).resolves.toEqual([]);
+      await expect(getStatus(token)).resolves.toBe(401);
+
+      const { sessionId } = await auth.createSession(user);
+
+      await expect(listIds()).resolves.toEqual([sessionId]);
+    });
+
     test('a session of an epoch that the storage has lost does not work', async () => {
       const { auth, getStatus, listIds } = setup(tokenStorage);
       await auth.endSessions(user.id);
