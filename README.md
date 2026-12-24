@@ -88,8 +88,8 @@ The app:
 
 Security:
 
-- [Auth](docs/auth.md): sessions, passkeys, unverified accounts and temporary
-  tokens
+- [Auth](docs/auth.md): sessions, passkeys, changing email, unverified accounts
+  and temporary tokens
 - [CSRF protection](docs/csrf.md)
 - [Rate limiting](docs/rate-limiting.md)
 

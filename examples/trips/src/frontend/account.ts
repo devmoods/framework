@@ -69,6 +69,30 @@ export async function changeName(name: string) {
   session.set(await api<User>('PUT', '/profile', { name }));
 }
 
+/** Sends a code to the address the user has now, and one to the new one. */
+export async function requestEmailChange(email: string) {
+  const { challengeId } = await api<{ challengeId: string }>(
+    'POST',
+    '/auth/change-email-request',
+    { email },
+  );
+  return challengeId;
+}
+
+/** The other devices of the user must log in again, but not this one. */
+export async function changeEmail(
+  challengeId: string,
+  currentEmailOtp: string,
+  newEmailOtp: string,
+) {
+  await api('POST', '/auth/change-email', {
+    challengeId,
+    currentEmailOtp,
+    newEmailOtp,
+  });
+  await refreshUser();
+}
+
 /** Needs the network: else the cookie would still be good on this device. */
 export async function logOut() {
   const response = await csrfFetch('/api/v1/auth/logout', { method: 'POST' });

@@ -25,6 +25,13 @@ throw your own `Conflict()`. If you need them in the log, read `error.detail` in
 `onReject` no longer gets the `detail`. That is also so for the `detail` of a
 `raise exception` in a trigger: put what the user must see in the message.
 
+### Changing the email of a user
+
+The new `ChangeEmailAuthProvider` does it with a code from the old and the new
+address, see [Change email](auth.md#change-email). If your app changes the email
+itself, call `auth.endTemporaryTokens(user.id)` after `auth.endSessions(user.id)`,
+or a login link that is already in the old inbox still works until it expires.
+
 ### Fewer defaults for our own apps
 
 Some defaults were only for our own apps. Add the ones you need:

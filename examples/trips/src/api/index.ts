@@ -44,6 +44,20 @@ export const loginRateLimits: ReturnType<typeof rateLimit>[] = [
   }),
 ];
 
+/**
+ * The same limits, since this sends codes to an address too. And one for the
+ * user, so who has a stolen session can not try all codes.
+ */
+export const changeEmailRateLimits: ReturnType<typeof rateLimit>[] = [
+  ...loginRateLimits,
+  rateLimit(redis, {
+    namespace: 'change-email-user',
+    max: 5,
+    windowSizeInSeconds: 900,
+    getKey: () => auth.useCurrentUser()!.id,
+  }),
+];
+
 // The only job is to send some emails, so it runs in the same process.
 const worker = createJobWorker({
   backend: jobs.backend,
@@ -85,6 +99,7 @@ api.get('/csrf', { response: type({ token: 'string' }) }, (req, res) => ({
 }));
 
 api.use('/auth/passwordless/request-token', ...loginRateLimits);
+api.use('/auth/change-email-request', auth.protect(), ...changeEmailRateLimits);
 api.use('/auth', auth.createRouter());
 api.use('/profile', profileRouter);
 api.use('/trips', tripsRouter);
