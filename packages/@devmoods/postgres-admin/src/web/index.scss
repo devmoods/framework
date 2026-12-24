@@ -66,12 +66,22 @@ main[data-detail-view='true'] {
   letter-spacing: 0.03em;
 }
 
-.row-filter {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--spacing-xs);
-  overflow-wrap: anywhere;
+.row-filters {
+  margin-bottom: var(--spacing-m);
+
+  ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--spacing-xs);
+    overflow-wrap: anywhere;
+  }
 }
 
 .row-references {

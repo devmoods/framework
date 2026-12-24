@@ -1,6 +1,6 @@
 import { useToast } from '@devmoods/ui';
 import {
-  skipToken,
+  queryOptions,
   useMutation,
   useQuery,
   useQueryClient,
@@ -10,15 +10,14 @@ import {
 import {
   createTableRow,
   deleteTableRow,
-  fetchFilteredRowCount,
   fetchForeignKeyOptions,
+  fetchMatchingRowCount,
   fetchRowReferences,
   fetchTableRow,
   fetchTableRows,
   fetchTables,
   updateTableRow,
 } from './api.client.js';
-import { type RowFilter } from './rowFilter.js';
 
 import { type TableDefinition, type UnknownTableRow } from '../types.js';
 
@@ -80,37 +79,56 @@ interface UseTableRowsOptions {
   page: number;
   limit: number;
   search: string;
-  filter: RowFilter | null;
+  /** As in the URL, see `rowFilters.ts`. */
+  filters: string[];
 }
 
 export function useTableRows(
   tableId: string,
-  { order, limit, page, search, filter }: UseTableRowsOptions,
+  { order, limit, page, search, filters }: UseTableRowsOptions,
 ) {
   return useSuspenseQuery({
-    queryKey: ['tables', tableId, { order, limit, page, search, filter }],
+    queryKey: ['tables', tableId, { order, limit, page, search, filters }],
     queryFn: () =>
-      fetchTableRows(tableId, order, limit, page, search, filter).then(
+      fetchTableRows(tableId, order, limit, page, search, filters).then(
         (r) => r.jsonData!,
       ),
   });
 }
 
-/** The count of the rows in a filtered list. */
-export function useFilteredRowCount(
+function matchingRowCountOptions(
   tableId: string,
-  filter: RowFilter | null,
+  filters: string[],
   search: string,
 ) {
-  return useQuery({
-    queryKey: ['tables', tableId, 'count', filter, search],
-    queryFn: filter
-      ? () =>
-          fetchFilteredRowCount(tableId, filter, search).then(
-            (r) => r.jsonData!,
-          )
-      : skipToken,
+  return queryOptions({
+    queryKey: ['tables', tableId, 'count', filters, search],
+    queryFn: () =>
+      fetchMatchingRowCount(tableId, filters, search).then((r) => r.jsonData!),
+    // Else a new filter is counted twice: by the form and then by the list.
+    staleTime: 10_000,
   });
+}
+
+/** The count of the rows in a list with filters or a search. */
+export function useMatchingRowCount(
+  tableId: string,
+  filters: string[],
+  search: string,
+  { enabled }: { enabled: boolean },
+) {
+  return useQuery({
+    ...matchingRowCountOptions(tableId, filters, search),
+    enabled,
+  });
+}
+
+/** Gives a function that throws if the API can not read one of the filters. */
+export function useCheckFilters(tableId: string) {
+  const queryClient = useQueryClient();
+
+  return (filters: string[], search: string) =>
+    queryClient.query(matchingRowCountOptions(tableId, filters, search));
 }
 
 export function useRowReferences(tableId: string, pk: string) {

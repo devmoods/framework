@@ -34,11 +34,11 @@ import {
 import {
   useDatabase,
   useDeleteTableRowMutation,
-  useFilteredRowCount,
+  useMatchingRowCount,
   useTableRows,
 } from './queries.js';
 import { RowEditorModal } from './RowEditorModal.js';
-import { parseRowFilter, type RowFilter } from './rowFilter.js';
+import { RowFilters } from './RowFilters.js';
 import {
   defaultConfig,
   useSetTableConfig,
@@ -48,7 +48,11 @@ import {
 } from './state.js';
 import { TableConfigEditorModal } from './TableConfigEditor.js';
 
-import { type TableDefinition, type UnknownTableRow } from '../types.js';
+import {
+  MIN_SEARCH_LENGTH,
+  type TableDefinition,
+  type UnknownTableRow,
+} from '../types.js';
 
 const renderPre = (value: unknown) => {
   const text = JSON.stringify(value);
@@ -139,7 +143,7 @@ export function TableRowsPage() {
   const [searchParams] = useSearchParams();
   const { data: database } = useDatabase();
   const table = database?.tables[tableId];
-  const filter = parseRowFilter(searchParams);
+  const filters = [...new Set(searchParams.getAll('filter'))];
 
   if (!table) {
     return null;
@@ -147,9 +151,9 @@ export function TableRowsPage() {
 
   return (
     <TableDetailsInner
-      key={JSON.stringify([tableId, filter])}
+      key={JSON.stringify([tableId, filters])}
       table={table}
-      filter={filter}
+      filters={filters}
       rowCount={database.rowCounts[tableId]}
       rowCountEstimated={database.estimatedRowCounts.has(tableId)}
     />
@@ -158,27 +162,31 @@ export function TableRowsPage() {
 
 function TableDetailsInner({
   table,
-  filter,
+  filters,
   rowCount,
   rowCountEstimated,
 }: {
   table: TableDefinition;
-  filter: RowFilter | null;
+  filters: string[];
   rowCount: number;
   rowCountEstimated: boolean;
 }) {
   const tableConfig = useTableConfig();
   const state = tableConfig[table.tableId] ?? defaultConfig;
-  const { search: locationSearch } = useLocation();
+  const { search: locationSearch, state: locationState } = useLocation();
   const setTableState = useSetTableConfig();
 
   // The saved page and search are for the whole table, and could hide the rows
-  // of a filter.
-  const [filteredView, setFilteredView] = useState({ page: 1, search: '' });
-  const { page, search } = filter ? filteredView : state;
+  // of a filter. `RowFilters` sends the search that the user sees.
+  const hasFilters = filters.length > 0;
+  const [filteredView, setFilteredView] = useState({
+    page: 1,
+    search: (locationState as { search?: string } | null)?.search ?? '',
+  });
+  const { page, search } = hasFilters ? filteredView : state;
 
   const setView = (view: { page: number; search?: string }) => {
-    if (filter) {
+    if (hasFilters) {
       setFilteredView((current) => ({ ...current, ...view }));
     } else {
       setTableState(table.tableId, view);
@@ -199,18 +207,25 @@ function TableDetailsInner({
     limit: state.limit,
     order: sortColumns,
     search: throttledSearch,
-    filter,
+    filters,
   });
 
-  const { data: filteredCount } = useFilteredRowCount(
+  // Without these, the list has all rows, and they are counted already.
+  const isMatching = hasFilters || throttledSearch.length >= MIN_SEARCH_LENGTH;
+  const { data: matchingCount } = useMatchingRowCount(
     table.tableId,
-    filter,
+    filters,
     throttledSearch,
+    { enabled: isMatching },
   );
-  const filteredTotal = filteredCount
-    ? getPagedTotal(filteredCount, { page, limit: state.limit })
-    : // Until the count is here, or if it fails.
-      state.limit * (page - 1) + rows.length;
+  const matchingTotal = getPagedTotal(
+    matchingCount ?? {
+      // Until the count is here, or if it fails.
+      count: state.limit * (page - 1) + rows.length,
+      isLimited: rows.length === state.limit,
+    },
+    { page, limit: state.limit },
+  );
 
   const visibleColumns = Object.keys(state.columns).filter(
     (c) => state.columns[c].visible,
@@ -232,9 +247,9 @@ function TableDetailsInner({
           <div>
             <h1 className="dmk-text-title2">{state.displayName}</h1>
             <div className="dmk-text-subhead dmk-text-muted dmk-margin-top-xs tabular-nums">
-              {!filter
+              {!isMatching
                 ? formatRowCount(rowCount, rowCountEstimated)
-                : filteredCount && formatLimitedCount(filteredCount)}
+                : matchingCount && formatLimitedCount(matchingCount)}
             </div>
           </div>
 
@@ -258,22 +273,7 @@ function TableDetailsInner({
         </Button>
       </Stack>
 
-      {filter && (
-        <div className="row-filter dmk-margin-bottom-m">
-          <span>
-            Only rows where <code>{filter.column}</code> is{' '}
-            <code>{filter.value}</code>
-          </span>
-          <Button
-            as={Link}
-            to={`/${encodeURIComponent(table.tableId)}`}
-            variant="text"
-            size="s"
-          >
-            Remove filter
-          </Button>
-        </div>
-      )}
+      <RowFilters table={table} filters={filters} search={search} />
 
       <div className="dmk-margin-bottom-l">
         <SearchInput
@@ -317,7 +317,7 @@ function TableDetailsInner({
         limit={state.limit}
         page={page}
         onPageChange={(value) => setView({ page: value })}
-        total={filter ? filteredTotal : rowCount}
+        total={isMatching ? matchingTotal : rowCount}
         table={table}
       />
     </main>

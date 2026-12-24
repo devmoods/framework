@@ -11,7 +11,6 @@ import { useParams } from 'react-router';
 import { FormRenderer } from './FormRenderer.js';
 import { formatRecordLabel } from './labels.js';
 import { useTableRowData, useUpdateTableRowMutation } from './queries.js';
-import { useCloseModal } from './rowFilter.js';
 import { RowReferences } from './RowReferences.js';
 import {
   getFormSchema,
@@ -19,6 +18,7 @@ import {
   prepareRowValues,
 } from './rowValues.js';
 import { useTableConfig } from './state.js';
+import { useCloseModal } from './useCloseModal.js';
 
 import { type TableDefinition } from '../types.js';
 

@@ -69,9 +69,7 @@ const getText = (html: string) => html.replaceAll(/<[^>]+>/g, '');
 test('links to the filtered list, with the count and the delete rule', () => {
   const html = render({ data: [reference] });
 
-  expect(html).toContain(
-    'href="/public.bookings?column=user_id&amp;value=a%26b"',
-  );
+  expect(html).toContain('href="/public.bookings?filter=user_id%3Ais%3Aa%26b"');
   expect(getText(html)).toContain(
     'bookings 30 rows in user_id, deleted with this row',
   );
