@@ -62,10 +62,11 @@ ${config.PUBLIC_URL}/me
   });
 }
 
+/** Keeps the highest counter, since two logins can come at once. */
 export async function setPasskeyUsed({ id }: StoredPasskey, counter: number) {
   await postgres.query(sql`
     UPDATE passkeys
-    SET counter = ${counter}, last_used_at = now()
+    SET counter = greatest(counter, ${counter}), last_used_at = now()
     WHERE id = ${id}
   `);
 }

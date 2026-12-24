@@ -143,9 +143,12 @@ PasskeyAuthProvider<User>({
     `);
   },
   async onPasskeyUsed(passkey, counter) {
-    await postgres.query(
-      sql`UPDATE passkeys SET counter = ${counter} WHERE id = ${passkey.id}`,
-    );
+    // The highest, since two logins can come at once
+    await postgres.query(sql`
+      UPDATE passkeys
+      SET counter = greatest(counter, ${counter})
+      WHERE id = ${passkey.id}
+    `);
   },
 });
 ```

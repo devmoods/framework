@@ -85,8 +85,8 @@ export interface PasskeyAuthProviderOptions<UserModel = AnyUser> {
   savePasskey(user: UserModel, passkey: Passkey): Promise<void>;
   /**
    * Called on each login, before the session is made. Save the new `counter`,
-   * so a copy of a security key can be found. If it throws, the user is not
-   * logged in.
+   * so a copy of a security key can be found. Two logins can come at once, so
+   * keep the highest. If it throws, the user is not logged in.
    */
   onPasskeyUsed(passkey: StoredPasskey, counter: number): Promise<void>;
 }
@@ -134,9 +134,10 @@ function readChallenge(clientDataJSON: string): string {
 }
 
 /**
- * Runs a check from SimpleWebAuthn. It does no I/O, and throws a plain `Error`
- * for an answer that is wrong, so all its errors are a 401. The reason is
- * logged: an origin that is not in `origins` also ends up here.
+ * Runs a check from SimpleWebAuthn. It uses none of the hooks or the token
+ * storage, and throws a plain `Error` for an answer that is wrong, so all its
+ * errors are a 401. The reason is logged: an origin that is not in `origins`
+ * also ends up here.
  */
 async function check<T extends { verified: boolean }>(
   what: string,

@@ -8,6 +8,7 @@ import type * as JobsModule from '../api/jobs.js';
 import { createApp, createUser } from './utils.js';
 
 import { sendEmailJob } from '../api/jobs.js';
+import { getPasskey, setPasskeyUsed } from '../api/passkeys.js';
 import { postgres } from '../api/setup.js';
 import { type User } from '../api/users.js';
 
@@ -102,10 +103,14 @@ test(
     const browser = await openBrowser(await createApp(), await createUser());
     // More than an integer column can hold
     browser.device.options.counter = 3_000_000_000;
-    await browser.addPasskey();
+    const { jsonData } = await browser.addPasskey();
     browser.device.options.counter = 3_000_000_001;
 
     expect((await browser.logIn()).status).toBe(201);
+
+    // An older login that is saved last
+    await setPasskeyUsed((await getPasskey(jsonData.id))!, 3_000_000_000);
+
     expect(
       await postgres.first(sql`SELECT counter::text FROM passkeys`),
     ).toEqual({ counter: '3000000001' });
