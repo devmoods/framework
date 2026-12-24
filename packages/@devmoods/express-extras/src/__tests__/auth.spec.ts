@@ -1327,6 +1327,27 @@ describe('redirect to the login page', () => {
     );
   });
 
+  test.each([
+    [
+      '/login',
+      '/login?next=%2Fbookings%3Fa%3Db',
+      '/login?next=%2Fbookings%3Fa%3Db',
+    ],
+    ['/login?lang=no', '/login', '/login?lang=no'],
+    ['https://app.example/login', '/login', 'https://app.example/login'],
+    [undefined, '/?next=%2Fbookings', '/?next=%2Fbookings'],
+    ['/login', '/other?next=%2Fa', '/login?next=%2Fother%3Fnext%3D%252Fa'],
+  ])(
+    'loginUrl %s: a rejected cookie on %s goes to %s',
+    async (loginUrl, path, expected) => {
+      const { auth, open } = await setup(loginUrl);
+      const { token } = await auth.createSession({ id: '1' });
+      auth.setSessionTokenVersion('2');
+
+      await expect(open(path, { token })).resolves.toBe(expected);
+    },
+  );
+
   test('no next for a user who is logged in, but has no access', async () => {
     const { auth, open } = await setup('/login');
     const { token } = await auth.createSession({ id: '1' });

@@ -36,6 +36,20 @@ export function getSafeNext(next: unknown): string {
   return isSafe ? path : '/';
 }
 
+/**
+ * The `next` for a redirect from the page `url` to `loginUrl`. The login page
+ * redirects to itself when it gets a session cookie that is rejected. Then it
+ * keeps the `next` it has, or the user would see it again after the login.
+ */
+export function getNextFromPage(url: string, loginUrl: string): string {
+  const page = getSafeNext(url);
+  const { pathname, searchParams } = new URL(page, SITE);
+
+  return pathname === new URL(loginUrl, SITE).pathname
+    ? getSafeNext(searchParams.get('next'))
+    : page;
+}
+
 /** Adds `next` and `error` to the query of `loginUrl`. */
 export function createLoginUrl(
   loginUrl: string,

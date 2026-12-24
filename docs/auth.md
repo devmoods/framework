@@ -151,7 +151,7 @@ and not on the front page. The path is sent along as `next`:
   `${loginUrl}?next=/bookings/12` (encoded) when nobody is logged in. Set
   `loginUrl` in `createAuth()` to your login page. The default is `/`. There is
   no `next` for the front page, for a form post, or for a user who is logged in
-  but has no access.
+  but has no access. The login page keeps the `next` it has.
 - `GET /google/login?next=/bookings/12` goes there after the login.
 - `POST /passwordless/request-token` takes `next` in the body, and gives it to
   `onLoginRequest` as the last argument. Put it in the link in the email:

@@ -1,6 +1,6 @@
 import { getSafeNext } from '@devmoods/express-extras/client';
-import { createContext, use, type ReactNode } from 'react';
-import { Navigate, useSearchParams } from 'react-router';
+import { createContext, use, useEffect, type ReactNode } from 'react';
+import { useSearchParams } from 'react-router';
 
 type User = NonNullable<Window['store']['user']>;
 
@@ -33,8 +33,20 @@ export function useAuthLink() {
     next === '/' ? to : `${to}?next=${encodeURIComponent(next)}`;
 }
 
+/**
+ * A full page load, since `next` can be a page that is not in the routes, like
+ * `/superadmin`.
+ */
+function GoTo({ url }: { url: string }) {
+  useEffect(() => {
+    window.location.replace(url);
+  }, [url]);
+
+  return null;
+}
+
 export function SignedOut({ children }: { children: ReactNode }) {
   const currentUser = useCurrentUser();
   const next = useNext();
-  return currentUser ? <Navigate to={next} replace /> : children;
+  return currentUser ? <GoTo url={next} /> : children;
 }

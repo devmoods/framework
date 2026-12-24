@@ -6,7 +6,7 @@ import { decodeJwt } from 'jose';
 
 import { prefersHtml } from './auth/contentNegotiation.js';
 import { InvalidToken, PermissionDenied } from './auth/errors.js';
-import { createLoginUrl, getSafeNext } from './auth/next.js';
+import { createLoginUrl, getNextFromPage } from './auth/next.js';
 import {
   createNextSessionEpoch,
   createSessionIndex,
@@ -440,7 +440,9 @@ export function createAuth<UserModel extends AnyUser>({
    */
   const getLoginUrl = (req: Request) =>
     req.method === 'GET' || req.method === 'HEAD'
-      ? createLoginUrl(loginUrl, { next: getSafeNext(req.originalUrl) })
+      ? createLoginUrl(loginUrl, {
+          next: getNextFromPage(req.originalUrl, loginUrl),
+        })
       : loginUrl;
 
   /**
