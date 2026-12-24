@@ -86,7 +86,8 @@ export interface PasskeyAuthProviderOptions<UserModel = AnyUser> {
   /**
    * Called on each login, before the session is made. Save the new `counter`,
    * so a copy of a security key can be found. Two logins can come at once, so
-   * keep the highest. If it throws, the user is not logged in.
+   * keep the highest. If it throws, the user is not logged in: throw
+   * `Unauthorized()` when the passkey was deleted in the meantime.
    */
   onPasskeyUsed(passkey: StoredPasskey, counter: number): Promise<void>;
 }

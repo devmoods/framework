@@ -72,6 +72,24 @@ describe('the shared live bus', () => {
     controller.abort();
   });
 
+  test('closes the streams of one user in all processes', async () => {
+    const backend = new MemoryEventStreamBackend();
+    const one = await startProcess(backend);
+    const two = await startProcess(backend);
+    const ola = two.getStreamSession('ola');
+    const kari = two.getStreamSession('kari');
+
+    one.closeStreams('ola');
+    await one.flush();
+
+    expect(ola.signal.aborted).toBe(true);
+    expect(kari.signal.aborted).toBe(false);
+    // The next stream of Ola is a new one
+    expect(two.getStreamSession('ola').signal.aborted).toBe(false);
+    // The rest goes by themselves, when the message is lost
+    expect(ola.expiresAt).toBeLessThanOrEqual(Date.now() + 15 * 60 * 1000);
+  });
+
   test('sends nothing for a change that was not saved', async () => {
     const backend = new MemoryEventStreamBackend();
     // Like a transaction that is rolled back: the hook never runs
@@ -158,7 +176,9 @@ async function openLive(url: string, browser: Browser, signal: AbortSignal) {
     signal,
   });
 
-  expect(response.status).toBe(200);
+  if (response.status !== 200) {
+    throw new Error(`The live stream answered ${response.status}`);
+  }
 
   const reader = response
     .body!.pipeThrough(new TextDecoderStream())
@@ -421,10 +441,50 @@ test(
         ]),
       ).toMatchObject({ results: [{ ok: true }, refused, { ok: true }] });
 
-      const nobody = await stream();
+      await expect(stream()).rejects.toThrow('answered 401');
+    }),
+  ),
+);
 
-      expect(await nobody.control([{ id: '1', ...task }])).toMatchObject({
-        results: [refused],
+test(
+  'to delete a passkey closes the live views of that user',
+  isolate.db(() =>
+    withLive(async () => {
+      const { app, users, ola, taskId, stream } = await setUpProject();
+      const task = {
+        id: 's1',
+        kind: 'subscribe',
+        type: 'Task',
+        entityId: taskId,
+        select: ['status'],
+      };
+      // Somebody else with a session of Kari, and Ola
+      const thief = await app.open(users.kari);
+      const controller = new AbortController();
+      onTestFinished(() => controller.abort());
+      const thiefStream = await openLive(app.url, thief, controller.signal);
+      await thiefStream.control([task]);
+      const olaStream = await stream('ola');
+      await olaStream.control([task]);
+
+      const kari = await app.open(users.kari);
+      const response = await kari.client.delete('/api/v1/passkeys/any', {
+        headers: kari.headers,
+      });
+
+      expect(response.status).toBe(204);
+      await expect(thiefStream.next('next')).rejects.toThrow(
+        'The live connection closed',
+      );
+      await expect(openLive(app.url, thief, controller.signal)).rejects.toThrow(
+        'answered 401',
+      );
+
+      await ola.mutate('task.update', { id: taskId, status: 'doing' });
+
+      expect(await olaStream.next('next')).toMatchObject({
+        id: 's1',
+        event: { data: { status: 'doing' } },
       });
     }),
   ),

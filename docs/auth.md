@@ -59,6 +59,10 @@ Good to know:
 - With an ended session, a request gets `401`, and `POST /token/refresh`
   answers `{ token: null, user: null }`.
 - Temporary tokens and OTP challenges are not touched.
+- A response that is open already, like an event stream, stays open: the session
+  is only checked when a request comes in. Close them yourself, like
+  `closeStreams()` in
+  [`examples/dugnad/src/fate/live.ts`](../examples/dugnad/src/fate/live.ts).
 - It works with any `TokenStorage`, without a scan. `endSessions` stores a new
   "session epoch" for the user under `session-epoch:<userId>`, and a session is
   only valid in the epoch it was started in. The keys of ended sessions are
@@ -148,11 +152,15 @@ PasskeyAuthProvider<User>({
   },
   async onPasskeyUsed(passkey, counter) {
     // The highest, since two logins can come at once
-    await postgres.query(sql`
+    const { rowCount } = await postgres.query(sql`
       UPDATE passkeys
       SET counter = greatest(counter, ${counter})
       WHERE id = ${passkey.id}
     `);
+    if (rowCount === 0) {
+      // Deleted during this login
+      throw Unauthorized('Passkey not found');
+    }
   },
 });
 ```

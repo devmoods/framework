@@ -3,6 +3,8 @@ import { createRouter, setAccessTokenCookie } from '@devmoods/express-extras';
 import { auth } from './auth.js';
 import { deletePasskey, getPasskeys } from './passkeys.js';
 
+import { live } from '../fate/live.js';
+
 /** What the browser gets: dates are strings in JSON. */
 export interface PasskeyItem {
   id: string;
@@ -36,6 +38,7 @@ router.delete('/:id', { successStatus: 204 }, async (req, res) => {
   const user = auth.useCurrentUser()!;
   await deletePasskey(user, String(req.params.id));
   await auth.endSessions(user.id);
+  live.closeStreams(user.id);
 
   // This device stays logged in
   const { token } = await auth.createSession(user);

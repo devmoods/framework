@@ -130,6 +130,20 @@ test(
   }),
 );
 
+test(
+  'a passkey that is deleted during the login makes no session',
+  isolate.transaction(async () => {
+    const browser = await openBrowser(await createApp(), await createUser());
+    const { jsonData } = await browser.addPasskey();
+    const passkey = (await getPasskey(jsonData.id))!;
+    await browser.send('delete', `/passkeys/${jsonData.id}`);
+
+    await expect(setPasskeyUsed(passkey, 1)).rejects.toMatchObject({
+      status: 401,
+    });
+  }),
+);
+
 test('asking to log in with a passkey has a limit', async () => {
   const browser = await openBrowser(await createApp());
   const ask = () => browser.send('post', '/auth/passkey/login-options');

@@ -3,6 +3,7 @@ import {
   type Passkey,
   sql,
   type StoredPasskey,
+  Unauthorized,
 } from '@devmoods/express-extras';
 
 import { sendEmailJob } from './jobs.js';
@@ -63,13 +64,19 @@ ${config.PUBLIC_URL}/me
   });
 }
 
-/** Keeps the highest counter, since two logins can come at once. */
+/**
+ * Keeps the highest counter, since two logins can come at once. Throws when
+ * the passkey was deleted during the login, so it makes no new session.
+ */
 export async function setPasskeyUsed({ id }: StoredPasskey, counter: number) {
-  await postgres.query(sql`
+  const { rowCount } = await postgres.query(sql`
     UPDATE passkeys
     SET counter = greatest(counter, ${counter}), last_used_at = now()
     WHERE id = ${id}
   `);
+  if (rowCount === 0) {
+    throw Unauthorized('Passkey not found');
+  }
 }
 
 /** Only a passkey of `user`. Does nothing when it is deleted already. */
