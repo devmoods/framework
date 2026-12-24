@@ -66,6 +66,24 @@ main[data-detail-view='true'] {
   letter-spacing: 0.03em;
 }
 
+.row-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-xs);
+  overflow-wrap: anywhere;
+}
+
+.row-references {
+  margin-bottom: var(--spacing-l);
+
+  ul {
+    margin: var(--spacing-xs) 0 0;
+    padding: 0;
+    list-style: none;
+  }
+}
+
 [data-field-path='columns'] [data-form-object-fields] {
   display: flex;
   flex-direction: column;

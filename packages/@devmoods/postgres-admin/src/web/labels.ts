@@ -1,6 +1,10 @@
 import { formatISO, isValid } from 'date-fns';
 
-import { type TableDefinition, type UnknownTableRow } from '../types.js';
+import {
+  type LimitedCount,
+  type TableDefinition,
+  type UnknownTableRow,
+} from '../types.js';
 
 const placeholders = /\{\{\s*([^{}]+?)\s*\}\}/g;
 
@@ -56,4 +60,20 @@ export function formatDateTime(value: string): string {
 export function formatRowCount(count: number, estimated = false): string {
   const prefix = estimated ? '~' : '';
   return count === 1 && !estimated ? '1 row' : `${prefix}${count} rows`;
+}
+
+/** "12 rows", or "10000+ rows" when the count stopped at the limit. */
+export function formatLimitedCount({ count, isLimited }: LimitedCount): string {
+  return isLimited ? `${count}+ rows` : formatRowCount(count);
+}
+
+/**
+ * The total for the page controls. They stop at the last page of the total, so
+ * past a limited count there is always one page more.
+ */
+export function getPagedTotal(
+  rows: LimitedCount,
+  { page, limit }: { page: number; limit: number },
+): number {
+  return rows.isLimited ? Math.max(rows.count, page * limit + 1) : rows.count;
 }

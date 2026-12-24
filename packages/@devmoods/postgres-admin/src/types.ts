@@ -47,6 +47,25 @@ export interface GetTablesApiResponse {
   databaseName: string;
 }
 
+/** A count that stops at a limit. */
+export interface LimitedCount {
+  count: number;
+  /** If there are more rows than `count`. */
+  isLimited: boolean;
+}
+
+/** A column in another table that points to the row. */
+export interface RowReference {
+  tableId: string;
+  column: string;
+  /** The value in `column` of the rows that point to the row. */
+  value: string;
+  /** What a delete of the row does with the rows that point to it. */
+  onDelete: 'stop' | 'delete' | 'set-null' | 'set-default';
+  /** `null` when a count would read all of a big table. */
+  rows: LimitedCount | null;
+}
+
 /** The most rows the foreign key picker gets for a search. */
 export const SUGGESTION_LIMIT = 50;
 

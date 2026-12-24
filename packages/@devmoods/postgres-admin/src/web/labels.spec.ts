@@ -1,9 +1,11 @@
 import {
   formatDateTime,
+  formatLimitedCount,
   formatRecordLabel,
   formatRowCount,
   getDefaultRecordLabel,
   getLabelColumns,
+  getPagedTotal,
 } from './labels.js';
 
 import { type TableColumnMetadata } from '../types.js';
@@ -88,4 +90,21 @@ test('getLabelColumns gives the columns of the table in the label', () => {
     }),
   ).toEqual(['first', 'last']);
   expect(getLabelColumns('', { columnNames: ['id'] })).toEqual([]);
+});
+
+test('a limited count is shown with a +', () => {
+  expect(formatLimitedCount({ count: 1, isLimited: false })).toEqual('1 row');
+  expect(formatLimitedCount({ count: 100, isLimited: true })).toEqual(
+    '100+ rows',
+  );
+});
+
+test('getPagedTotal has one more page past a limited count', () => {
+  const total = (page: number, isLimited: boolean) =>
+    getPagedTotal({ count: 100, isLimited }, { page, limit: 10 });
+
+  expect(total(10, false)).toEqual(100);
+  expect(total(3, true)).toEqual(100);
+  expect(total(10, true)).toEqual(101);
+  expect(total(11, true)).toEqual(111);
 });

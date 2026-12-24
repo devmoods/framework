@@ -8,9 +8,9 @@ import {
 import { Modal } from '@devmoods/ui';
 import { useCallback, useMemo } from 'react';
 import isDeepEqual from 'react-fast-compare';
-import { useNavigate } from 'react-router';
 
 import { FormRenderer } from './FormRenderer.js';
+import { useCloseModal } from './rowFilter.js';
 import {
   defaultConfig,
   useSetTableConfig,
@@ -21,8 +21,7 @@ import {
 import { displayTypes, type TableDefinition } from '../types.js';
 
 export function TableConfigEditorModal({ table }: { table: TableDefinition }) {
-  const navigate = useNavigate();
-  const onDismiss = () => navigate('..', { replace: true });
+  const onDismiss = useCloseModal();
   return (
     <>
       <Modal title={`UI for ${table.tableName}`} onDismiss={onDismiss}>

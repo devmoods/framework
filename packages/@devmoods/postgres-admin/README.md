@@ -85,6 +85,21 @@ to search in the other table.
 - A search reads the whole table, so it can be slow in a table with millions
   of rows.
 
+## Rows that point to a row
+
+When you edit a row, the top of the form lists the rows in other tables that
+point to it, like `bookings 30 rows in user_id`. The link opens the list with
+only those rows. The filter is in the URL, so you can send the link to others.
+
+- It also says what a delete of the row does with them: they are deleted too,
+  they stop the delete, or the column is set to `NULL` or its default. It does
+  not say what a delete of those rows does in turn.
+- A count stops at 10 000 rows, shown as `10000+ rows`.
+- In a table the planner thinks has 10 000 rows or more, a column is only
+  counted when it is first in an index. If not, it says `not counted`, and the
+  link can be slow too. An index with a `where` does not count.
+- A foreign key of more than one column is not listed.
+
 ## Row counts
 
 The table list counts the rows in tables the planner thinks have fewer than

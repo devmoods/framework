@@ -20,6 +20,7 @@ import {
   sourceColumn,
   sourceTable,
 } from './columns.js';
+import { countUpToLimit, readRowReferences } from './references.js';
 import { countRows } from './rowCounts.js';
 import { getTable, readTables } from './structure.js';
 import {
@@ -60,6 +61,48 @@ function escapeHtml(value: string) {
 
 // The server is bundled into dist/index.js, next to dist/client.
 const clientDir = fileURLToPath(new URL('./client/', import.meta.url));
+
+/**
+ * The conditions of the row list. `column` and `value` give the rows that
+ * point to a row, and `search` the rows with the text in one of the columns.
+ */
+function getRowConditions(
+  table: TableDefinition,
+  {
+    column,
+    value,
+    search,
+  }: { column?: string; value?: string; search?: string },
+) {
+  const conditions: SqlStatement[] = [];
+
+  if ((column === undefined) !== (value === undefined)) {
+    throw BadRequest('column and value must be used together');
+  }
+
+  if (column !== undefined) {
+    const foreignKeyColumns = table.columnNames.filter(
+      (name) => table.columnMetadata[name].foreignKeys.length > 0,
+    );
+
+    if (!foreignKeyColumns.includes(column)) {
+      throw BadRequest(
+        `Invalid column ${column}. Must be a foreign key: ${foreignKeyColumns.join(', ')}`,
+      );
+    }
+    conditions.push(sql`${sourceColumn(column)} = ${value}`);
+  }
+
+  if (search && search.length > 2) {
+    const matches = table.columnNames.map(
+      (name) =>
+        sql`${sourceColumn(name)}::text ILIKE ${`%${escapeLike(search)}%`}`,
+    );
+    conditions.push(sql`(${joinStatements(matches, ' OR ')})`);
+  }
+
+  return conditions;
+}
 
 /** Compares a time from the request body with one from `selectColumns()`. */
 function isSameTime(sent: unknown, current: unknown) {
@@ -207,6 +250,41 @@ export function createAdminRouter({
     },
   );
 
+  /** The rows in other tables that point to the row. */
+  router.get('/api/tables/:table/references/:pk', {}, async (req) => {
+    const { table, pk } = req.params;
+    const definition = await getTable(table, postgres.connectionString);
+
+    if (!definition.primaryKey) {
+      throw BadRequest(`Table ${table} has no primary key`);
+    }
+
+    return readRowReferences(postgres, definition, definition.primaryKey, pk);
+  });
+
+  /** How many rows `/api/tables/:table` has for the same query. */
+  router.get(
+    '/api/counts/:table',
+    {
+      query: type({ column: 'string?', value: 'string?', search: 'string?' }),
+    },
+    async (req) => {
+      const definition = await getTable(
+        req.params.table,
+        postgres.connectionString,
+      );
+      const conditions = getRowConditions(definition, req.query);
+      const [count] = await countUpToLimit(postgres, [
+        {
+          from: qualifiedTable(definition),
+          where: joinStatements([sql`TRUE`, ...conditions], ' AND '),
+        },
+      ]);
+
+      return count;
+    },
+  );
+
   router.get(
     '/api/tables/:table',
     {
@@ -215,6 +293,8 @@ export function createAdminRouter({
         limit: 'string.numeric?',
         page: 'string.numeric?',
         search: 'string?',
+        column: 'string?',
+        value: 'string?',
       }),
     },
     async (req) => {
@@ -222,7 +302,6 @@ export function createAdminRouter({
       const orders = queryParamToArray(req.query.order);
       const limit = parseInt((req.query.limit ?? '50') as string);
       const page = parseInt((req.query.page ?? '1') as string);
-      const search = String(req.query.search || '');
 
       if (limit < 1 || limit > 500) {
         throw BadRequest('Limit must be between 1 and 500');
@@ -232,6 +311,7 @@ export function createAdminRouter({
       }
 
       const definition = await getTable(table, postgres.connectionString);
+      const conditions = getRowConditions(definition, req.query);
       const orderBy = orders
         .map((order) => parseOrderBy(order))
         .filter((x) => x != null);
@@ -309,17 +389,8 @@ export function createAdminRouter({
         FROM ${qualifiedTable(definition)} ${sourceTable} ${joinStatements(joins, ' ')}
       `;
 
-      if (search && search.length > 2) {
-        statement.append(' WHERE ');
-        statement.append(
-          joinStatements(
-            definition.columnNames.map(
-              (c) =>
-                sql`${sourceColumn(c)}::text ILIKE ${`%${escapeLike(search)}%`}`,
-            ),
-            ' OR ',
-          ),
-        );
+      if (conditions.length > 0) {
+        statement.append(sql` WHERE ${joinStatements(conditions, ' AND ')}`);
       }
 
       if (orderBy.length > 0) {

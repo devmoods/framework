@@ -1,7 +1,14 @@
 import { createFetch } from '@devmoods/fetch';
 
+import { type RowFilter } from './rowFilter.js';
+
 import { getApiRootUrl } from '../basename.js';
-import { type GetTablesApiResponse, type UnknownTableRow } from '../types.js';
+import {
+  type GetTablesApiResponse,
+  type LimitedCount,
+  type RowReference,
+  type UnknownTableRow,
+} from '../types.js';
 
 const fetch = createFetch({
   getRootUrl: () => {
@@ -28,8 +35,9 @@ export async function fetchTableRows<Data extends UnknownTableRow>(
   limit: number,
   page: number,
   search: string,
+  filter: RowFilter | null,
 ) {
-  const searchParams = new URLSearchParams();
+  const searchParams = new URLSearchParams({ ...filter });
 
   for (const o of order) {
     searchParams.append('order', o);
@@ -41,6 +49,24 @@ export async function fetchTableRows<Data extends UnknownTableRow>(
   }
   return fetch<Data[]>(
     `/tables/${encodeURIComponent(tableId)}?${searchParams.toString()}`,
+  );
+}
+
+/** How many rows `fetchTableRows()` has for the filter and the search. */
+export async function fetchFilteredRowCount(
+  tableId: string,
+  filter: RowFilter,
+  search: string,
+) {
+  const searchParams = new URLSearchParams({ ...filter, search });
+  return fetch<LimitedCount>(
+    `/counts/${encodeURIComponent(tableId)}?${searchParams.toString()}`,
+  );
+}
+
+export async function fetchRowReferences(tableId: string, pk: string) {
+  return fetch<RowReference[]>(
+    `/tables/${encodeURIComponent(tableId)}/references/${encodeURIComponent(pk)}`,
   );
 }
 

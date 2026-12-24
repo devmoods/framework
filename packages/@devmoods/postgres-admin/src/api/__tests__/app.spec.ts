@@ -527,6 +527,234 @@ test('big tables get the planner estimate, small tables are counted', async () =
   }
 });
 
+describe('rows that point to a row', () => {
+  beforeAll(async () => {
+    await postgres.query(sql`
+      CREATE SCHEMA hotel;
+      CREATE TABLE hotel.guests (
+        id bigint PRIMARY KEY,
+        email text UNIQUE,
+        referrer_id bigint REFERENCES hotel.guests (id) ON DELETE SET NULL,
+        UNIQUE (id, email)
+      );
+      CREATE TABLE hotel.bookings (
+        id integer PRIMARY KEY,
+        guest_id bigint NOT NULL REFERENCES hotel.guests (id) ON DELETE CASCADE,
+        payer_id integer DEFAULT 1 REFERENCES hotel.guests (id) ON DELETE SET DEFAULT,
+        note text
+      );
+      CREATE TABLE hotel.mails (
+        id integer PRIMARY KEY,
+        email text REFERENCES hotel.guests (email)
+      );
+      CREATE TABLE hotel.keys (a integer, b integer, PRIMARY KEY (a, b));
+      CREATE TABLE hotel.two_column_keys (
+        guest_id bigint,
+        email text,
+        FOREIGN KEY (guest_id, email) REFERENCES hotel.guests (id, email)
+      );
+      CREATE TABLE hotel.visits (
+        guest_id bigint REFERENCES hotel.guests (id) ON DELETE RESTRICT,
+        day integer
+      ) PARTITION BY RANGE (day);
+      CREATE TABLE hotel.visits_1 PARTITION OF hotel.visits
+        FOR VALUES FROM (1) TO (10);
+      INSERT INTO hotel.guests VALUES
+        (1, 'ann@example.com', NULL),
+        (2, NULL, 1),
+        (3000000000, 'big@example.com', NULL);
+      INSERT INTO hotel.bookings VALUES
+        (1, 1, 2, 'sea view'), (2, 1, NULL, 'late'), (3, 2, NULL, 'sea view');
+      INSERT INTO hotel.mails VALUES (1, 'ann@example.com'), (2, NULL);
+      INSERT INTO hotel.visits VALUES (1, 1), (1, 2), (1, 3);
+    `);
+  });
+
+  afterAll(async () => {
+    await postgres.query('DROP SCHEMA IF EXISTS hotel CASCADE');
+  });
+
+  const get = async (url: string) => {
+    const client = await createTestClient(createAdminApp());
+    return client.get(`/admin/api/${url}`);
+  };
+
+  const getJson = async (url: string) => {
+    const response = await get(url);
+
+    expect(response.status).toEqual(200);
+
+    return response.jsonData as any;
+  };
+
+  const rows = (count: number) => ({ count, isLimited: false });
+
+  test('gives each foreign key with its count and delete rule', async () => {
+    // Not the partition, which has a copy of the foreign key, and not the
+    // foreign key of two columns.
+    expect(await getJson('tables/hotel.guests/references/1')).toEqual([
+      {
+        tableId: 'hotel.bookings',
+        column: 'guest_id',
+        value: '1',
+        onDelete: 'delete',
+        rows: rows(2),
+      },
+      {
+        tableId: 'hotel.bookings',
+        column: 'payer_id',
+        value: '1',
+        onDelete: 'set-default',
+        rows: rows(0),
+      },
+      {
+        tableId: 'hotel.guests',
+        column: 'referrer_id',
+        value: '1',
+        onDelete: 'set-null',
+        rows: rows(1),
+      },
+      {
+        tableId: 'hotel.mails',
+        column: 'email',
+        value: 'ann@example.com',
+        onDelete: 'stop',
+        rows: rows(1),
+      },
+      {
+        tableId: 'hotel.visits',
+        column: 'guest_id',
+        value: '1',
+        onDelete: 'stop',
+        rows: rows(3),
+      },
+    ]);
+  });
+
+  test('leaves out a key that is NULL in the row', async () => {
+    const references = await getJson('tables/hotel.guests/references/2');
+
+    expect(references).toHaveLength(4);
+    expect(references).not.toContainEqual(
+      expect.objectContaining({ tableId: 'hotel.mails' }),
+    );
+  });
+
+  test('a key can be too big for the column that points to it', async () => {
+    expect(
+      await getJson('tables/hotel.guests/references/3000000000'),
+    ).toContainEqual(
+      expect.objectContaining({ column: 'payer_id', rows: rows(0) }),
+    );
+  });
+
+  test('a table that nothing points to gives an empty list', async () => {
+    expect(await getJson('tables/hotel.bookings/references/1')).toEqual([]);
+  });
+
+  test('a row that does not exist gives 404, and no primary key 400', async () => {
+    await expect(
+      get('tables/hotel.guests/references/9'),
+    ).resolves.toMatchResponse(404);
+    await expect(
+      get('tables/hotel.keys/references/1'),
+    ).resolves.toMatchResponse(400);
+  });
+
+  test('a big table is counted up to the limit, and only with an index', async () => {
+    await postgres.query(sql`
+      CREATE TABLE hotel.rooms (id integer PRIMARY KEY);
+      INSERT INTO hotel.rooms VALUES (1);
+      CREATE TABLE hotel.nights (guest_id bigint, payer_id bigint, room_id integer);
+    `);
+    await postgres.query(sql`
+      INSERT INTO hotel.nights
+        SELECT 1, 1, 1
+        FROM generate_series(1, ${EXACT_COUNT_LIMIT + 5}::int)
+    `);
+    // None of the indexes finds all rows of a payer.
+    await postgres.query(sql`
+      CREATE INDEX ON hotel.nights (guest_id, payer_id);
+      CREATE INDEX ON hotel.nights (payer_id) WHERE guest_id = 2;
+      ALTER TABLE hotel.nights
+        ADD FOREIGN KEY (guest_id) REFERENCES hotel.guests (id),
+        ADD FOREIGN KEY (payer_id) REFERENCES hotel.guests (id),
+        ADD FOREIGN KEY (room_id) REFERENCES hotel.rooms (id);
+    `);
+    await postgres.query('ANALYZE hotel.nights');
+
+    const getNights = async () =>
+      (await getJson('tables/hotel.guests/references/1')).filter(
+        (r: { tableId: string }) => r.tableId === 'hotel.nights',
+      );
+
+    expect(await getNights()).toMatchObject([
+      {
+        column: 'guest_id',
+        rows: { count: EXACT_COUNT_LIMIT, isLimited: true },
+      },
+      { column: 'payer_id', rows: null },
+    ]);
+
+    await postgres.query(
+      `DELETE FROM hotel.nights WHERE ctid IN (SELECT ctid FROM hotel.nights LIMIT 5)`,
+    );
+
+    expect(await getNights()).toMatchObject([
+      { rows: rows(EXACT_COUNT_LIMIT) },
+      { rows: null },
+    ]);
+
+    // Nothing to count
+    await getJson('tables');
+
+    expect(await getJson('tables/hotel.rooms/references/1')).toMatchObject([
+      { column: 'room_id', value: '1', rows: null },
+    ]);
+
+    await postgres.query('DROP TABLE hotel.nights');
+  });
+
+  test('?column= and ?value= give the rows that point to the row, and their count', async () => {
+    const list = async (query: string) => {
+      const ids = (await getJson(`tables/hotel.bookings?${query}`)).map(
+        (row: { id: number }) => row.id,
+      );
+
+      expect(await getJson(`counts/hotel.bookings?${query}`)).toEqual(
+        rows(ids.length),
+      );
+
+      return ids;
+    };
+
+    expect(await list('column=guest_id&value=1')).toEqual([1, 2]);
+    expect(await list('column=payer_id&value=2')).toEqual([1]);
+    expect(await list('column=guest_id&value=9')).toEqual([]);
+    expect(await list('column=guest_id&value=1&search=sea')).toEqual([1]);
+    expect(await list('search=sea')).toEqual([1, 3]);
+    // Too short to search for
+    expect(await list('search=se')).toEqual([1, 2, 3]);
+    expect(await list('')).toEqual([1, 2, 3]);
+  });
+
+  test('a filter needs a foreign key column and a value', async () => {
+    for (const query of [
+      'column=guest_id',
+      'value=1',
+      'column=note&value=late',
+      'column=nope&value=1',
+    ]) {
+      await expect(
+        get(`tables/hotel.bookings?${query}`),
+      ).resolves.toMatchResponse(400);
+      await expect(
+        get(`counts/hotel.bookings?${query}`),
+      ).resolves.toMatchResponse(400);
+    }
+  });
+});
+
 test('updated_at is set to now, unless the user changed it', async () => {
   const client = await createTestClient(createAdminApp());
   const page = await client.get('/admin').then((r) => r.text());

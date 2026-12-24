@@ -6,11 +6,13 @@ import {
   type SubmitHandler,
 } from '@devmoods/forms';
 import { CircularProgress, Modal } from '@devmoods/ui';
-import { useNavigate, useParams } from 'react-router';
+import { useParams } from 'react-router';
 
 import { FormRenderer } from './FormRenderer.js';
 import { formatRecordLabel } from './labels.js';
 import { useTableRowData, useUpdateTableRowMutation } from './queries.js';
+import { useCloseModal } from './rowFilter.js';
+import { RowReferences } from './RowReferences.js';
 import {
   getFormSchema,
   hasInvalidChange,
@@ -27,7 +29,7 @@ interface RowEditorModalProps {
 export function RowEditorModal({ table }: RowEditorModalProps) {
   const { pk = null } = useParams<'pk'>();
 
-  const navigate = useNavigate();
+  const closeModal = useCloseModal();
   const mutation = useUpdateTableRowMutation(table.tableId);
   const tableConfig = useTableConfig();
 
@@ -53,7 +55,7 @@ export function RowEditorModal({ table }: RowEditorModalProps) {
     if (pk == null || Object.keys(changes).length > 0) {
       await mutation.mutateAsync({ pk, data: changes });
     }
-    void navigate('..', { replace: true });
+    closeModal();
   };
 
   const recordLabel = tableConfig[table.tableId]?.recordLabel;
@@ -67,11 +69,9 @@ export function RowEditorModal({ table }: RowEditorModalProps) {
         }`;
 
   return (
-    <Modal
-      title={title}
-      isOpen
-      onDismiss={() => navigate('..', { replace: true })}
-    >
+    <Modal title={title} isOpen onDismiss={closeModal}>
+      {pk != null && <RowReferences table={table} pk={pk} />}
+
       {isLoading ? (
         <CircularProgress />
       ) : (

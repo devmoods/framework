@@ -12,18 +12,33 @@ import {
   useSorting,
   useThrottle,
 } from '@devmoods/ui';
-import { memo, useEffect, type ReactNode } from 'react';
+import { memo, useEffect, useState, type ReactNode } from 'react';
 import { IoIosAddCircleOutline } from 'react-icons/io';
 import { IoSettingsOutline } from 'react-icons/io5';
-import { Link, Route, Routes, useParams } from 'react-router';
+import {
+  Link,
+  Route,
+  Routes,
+  useLocation,
+  useParams,
+  useSearchParams,
+} from 'react-router';
 
-import { formatDateTime, formatRecordLabel, formatRowCount } from './labels.js';
+import {
+  formatDateTime,
+  formatLimitedCount,
+  formatRecordLabel,
+  formatRowCount,
+  getPagedTotal,
+} from './labels.js';
 import {
   useDatabase,
   useDeleteTableRowMutation,
+  useFilteredRowCount,
   useTableRows,
 } from './queries.js';
 import { RowEditorModal } from './RowEditorModal.js';
+import { parseRowFilter, type RowFilter } from './rowFilter.js';
 import {
   defaultConfig,
   useSetTableConfig,
@@ -121,8 +136,10 @@ const tableSorting = createTableSorting<UnknownTableRow>({
 
 export function TableRowsPage() {
   const { tableId = requiredProp() } = useParams();
+  const [searchParams] = useSearchParams();
   const { data: database } = useDatabase();
   const table = database?.tables[tableId];
+  const filter = parseRowFilter(searchParams);
 
   if (!table) {
     return null;
@@ -130,8 +147,9 @@ export function TableRowsPage() {
 
   return (
     <TableDetailsInner
-      key={tableId}
+      key={JSON.stringify([tableId, filter])}
       table={table}
+      filter={filter}
       rowCount={database.rowCounts[tableId]}
       rowCountEstimated={database.estimatedRowCounts.has(tableId)}
     />
@@ -140,17 +158,34 @@ export function TableRowsPage() {
 
 function TableDetailsInner({
   table,
+  filter,
   rowCount,
   rowCountEstimated,
 }: {
   table: TableDefinition;
+  filter: RowFilter | null;
   rowCount: number;
   rowCountEstimated: boolean;
 }) {
   const tableConfig = useTableConfig();
   const state = tableConfig[table.tableId] ?? defaultConfig;
-  const throttledSearch = useThrottle(state.search, 500);
+  const { search: locationSearch } = useLocation();
   const setTableState = useSetTableConfig();
+
+  // The saved page and search are for the whole table, and could hide the rows
+  // of a filter.
+  const [filteredView, setFilteredView] = useState({ page: 1, search: '' });
+  const { page, search } = filter ? filteredView : state;
+
+  const setView = (view: { page: number; search?: string }) => {
+    if (filter) {
+      setFilteredView((current) => ({ ...current, ...view }));
+    } else {
+      setTableState(table.tableId, view);
+    }
+  };
+
+  const throttledSearch = useThrottle(search, 500);
   const { sortColumns, getThProps } = useSorting(tableSorting, {
     initialSortingColumns: state.sortBy,
   });
@@ -160,11 +195,22 @@ function TableDetailsInner({
   }, [sortColumns, table.tableId, setTableState]);
 
   const { data: rows } = useTableRows(table.tableId, {
-    page: state.page,
+    page,
     limit: state.limit,
     order: sortColumns,
     search: throttledSearch,
+    filter,
   });
+
+  const { data: filteredCount } = useFilteredRowCount(
+    table.tableId,
+    filter,
+    throttledSearch,
+  );
+  const filteredTotal = filteredCount
+    ? getPagedTotal(filteredCount, { page, limit: state.limit })
+    : // Until the count is here, or if it fails.
+      state.limit * (page - 1) + rows.length;
 
   const visibleColumns = Object.keys(state.columns).filter(
     (c) => state.columns[c].visible,
@@ -186,13 +232,15 @@ function TableDetailsInner({
           <div>
             <h1 className="dmk-text-title2">{state.displayName}</h1>
             <div className="dmk-text-subhead dmk-text-muted dmk-margin-top-xs tabular-nums">
-              {formatRowCount(rowCount, rowCountEstimated)}
+              {!filter
+                ? formatRowCount(rowCount, rowCountEstimated)
+                : filteredCount && formatLimitedCount(filteredCount)}
             </div>
           </div>
 
           <Button
             as={Link}
-            to="config"
+            to={{ pathname: 'config', search: locationSearch }}
             variant="text"
             size="s"
             aria-label="Table display settings"
@@ -200,17 +248,37 @@ function TableDetailsInner({
             <IoSettingsOutline />
           </Button>
         </Stack>
-        <Button as={Link} to="new" variant="outlined" size="s">
+        <Button
+          as={Link}
+          to={{ pathname: 'new', search: locationSearch }}
+          variant="outlined"
+          size="s"
+        >
           <IoIosAddCircleOutline className="dmk-margin-right-xs" /> Insert row
         </Button>
       </Stack>
 
+      {filter && (
+        <div className="row-filter dmk-margin-bottom-m">
+          <span>
+            Only rows where <code>{filter.column}</code> is{' '}
+            <code>{filter.value}</code>
+          </span>
+          <Button
+            as={Link}
+            to={`/${encodeURIComponent(table.tableId)}`}
+            variant="text"
+            size="s"
+          >
+            Remove filter
+          </Button>
+        </div>
+      )}
+
       <div className="dmk-margin-bottom-l">
         <SearchInput
-          value={state.search}
-          onChange={(e) =>
-            setTableState(table.tableId, { search: e.currentTarget.value })
-          }
+          value={search}
+          onChange={(e) => setView({ search: e.currentTarget.value, page: 1 })}
         />
       </div>
 
@@ -247,8 +315,9 @@ function TableDetailsInner({
 
       <TableDetailsInnerFooter
         limit={state.limit}
-        page={state.page}
-        total={rowCount}
+        page={page}
+        onPageChange={(value) => setView({ page: value })}
+        total={filter ? filteredTotal : rowCount}
         table={table}
       />
     </main>
@@ -258,11 +327,13 @@ function TableDetailsInner({
 export const TableDetailsInnerFooter = memo(function TableDetailsInnerFooter({
   limit,
   page,
+  onPageChange,
   total,
   table,
 }: {
   limit: number;
   page: number;
+  onPageChange: (page: number) => void;
   total: number;
   table: TableDefinition;
 }) {
@@ -274,7 +345,7 @@ export const TableDetailsInnerFooter = memo(function TableDetailsInnerFooter({
           limit={limit}
           onLimitChange={(v) => setTableState(table.tableId, { limit: v })}
           page={page}
-          onPageChange={(p) => setTableState(table.tableId, { page: p })}
+          onPageChange={onPageChange}
           total={total}
           limits={[10, 50, 100, 500]}
         />
@@ -303,6 +374,7 @@ const TableRow = memo(function TableRow({
   row: UnknownTableRow;
   visibleColumns: string[];
 }) {
+  const { search } = useLocation();
   const deleteMutation = useDeleteTableRowMutation(table.tableId);
   const confirm = useBoolean();
   const primaryKey = table.primaryKey;
@@ -334,7 +406,10 @@ const TableRow = memo(function TableRow({
               as={Link}
               size="s"
               variant="text"
-              to={`edit/${encodeURIComponent(String(primaryKeyValue))}`}
+              to={{
+                pathname: `edit/${encodeURIComponent(String(primaryKeyValue))}`,
+                search,
+              }}
             >
               Edit
             </Button>
