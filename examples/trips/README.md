@@ -24,6 +24,7 @@ logging in and inviting others works.
 | Staying logged in offline, and changing user on a device     | `src/frontend/session.ts`, `src/frontend/account.ts` |
 | Login with only an email                                     | `src/api/auth.ts`                                    |
 | Where a user is logged in, and logging out other devices     | `src/api/sessions.ts`, `Devices.tsx`                 |
+| Changing email, with a code to the old and the new address   | `src/api/auth.ts`, `ChangeEmailForm.tsx`             |
 | Jobs in PostgreSQL, with the worker in the same process      | `src/api/setup.ts`, `db/migrations/4_jobs.sql`       |
 | A client-only app (no SSR) that the API serves in production | `src/api/index.ts`                                   |
 | Tests with the real sync client, offline and online          | `src/__tests__/offline.test.ts`                      |

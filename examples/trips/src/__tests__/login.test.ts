@@ -6,11 +6,11 @@ import type * as JobsModule from '../api/jobs.js';
 
 import { createApp, createUser } from './utils.js';
 
-import { loginRateLimits } from '../api/index.js';
+import { changeEmailRateLimits } from '../api/index.js';
 import { sendEmailJob } from '../api/jobs.js';
 import { type Session } from '../api/sessions.js';
 import { postgres } from '../api/setup.js';
-import { type User } from '../api/users.js';
+import { getUserById, type User } from '../api/users.js';
 
 vi.mock('../api/jobs.js', async (importOriginal) => {
   const original = await importOriginal<typeof JobsModule>();
@@ -24,10 +24,12 @@ const isolate = testIsolation(postgres);
 
 const requestCode = '/api/v1/auth/passwordless/request-token';
 const logIn = '/api/v1/auth/passwordless/login';
+const requestEmailChange = '/api/v1/auth/change-email-request';
+const changeEmail = '/api/v1/auth/change-email';
 
 // Only here: test files run at the same time, with the same Redis.
 beforeEach(async () => {
-  for (const limit of loginRateLimits) {
+  for (const limit of changeEmailRateLimits) {
     await limit.clearAll();
   }
 });
@@ -179,5 +181,109 @@ test(
     await expect(
       await (await app.open()).get('/api/v1/sessions'),
     ).toMatchResponse(401);
+  }),
+);
+
+const getCode = (to: string) =>
+  /\d{6}/.exec(sentEmails().find((email) => email.to === to)!.subject!)![0];
+
+test(
+  'a user can change email with a code from both addresses',
+  isolate.transaction(async () => {
+    const app = await createApp();
+    const user = await createUser();
+    const device = await app.open(user);
+    const otherDevice = await app.open(user);
+    const email = `${randomUUID()}@example.com`;
+
+    const response = await device.post<{ challengeId: string }>(
+      requestEmailChange,
+      { email: ` ${email.toUpperCase()} ` },
+    );
+
+    await expect(response).toMatchResponse(202);
+
+    const { challengeId } = response.jsonData!;
+    const currentEmailOtp = getCode(user.email);
+    const newEmailOtp = getCode(email);
+
+    await expect(
+      await device.post(changeEmail, {
+        challengeId,
+        currentEmailOtp: newEmailOtp,
+        newEmailOtp: currentEmailOtp,
+      }),
+    ).toMatchResponse(400);
+    await expect(await device.get('/api/v1/auth/me')).toMatchResponse(
+      200,
+      user,
+    );
+
+    await expect(
+      await device.post(changeEmail, {
+        challengeId,
+        currentEmailOtp,
+        newEmailOtp,
+      }),
+    ).toMatchResponse(201);
+
+    expect(await getUserById(user.id)).toEqual({ ...user, email });
+    await expect(await otherDevice.get('/api/v1/auth/me')).toMatchResponse(401);
+  }),
+);
+
+test(
+  'the answer does not tell that the new email has an account',
+  isolate.transaction(async () => {
+    const user = await createUser();
+    const other = await createUser();
+    const device = await (await createApp()).open(user);
+
+    await expect(
+      await device.post(requestEmailChange, { email: other.email }),
+    ).toMatchResponse(202, { challengeId: expect.any(String) });
+
+    // The user gets the same email as always
+    expect(getCode(user.email)).toHaveLength(6);
+
+    const toOther = sentEmails().filter(({ to }) => to === other.email);
+
+    expect(toOther).toEqual([
+      expect.objectContaining({
+        subject: 'You already have an account in Sekk',
+        message: expect.not.stringMatching(/\d{6}/),
+      }),
+    ]);
+  }),
+);
+
+test(
+  'an email change needs an email and a login, and has a limit',
+  isolate.transaction(async () => {
+    const app = await createApp();
+    const device = await app.open(await createUser());
+
+    await expect(
+      await (await app.open()).post(requestEmailChange, { email: 'a@b.no' }),
+    ).toMatchResponse(401);
+    await expect(
+      await device.post(requestEmailChange, { email: 'nobody' }),
+    ).toMatchResponse(400);
+    expect(sentEmails()).toEqual([]);
+
+    // A new address each time, so it is the limit for the user
+    for (let i = 0; i < 4; i++) {
+      await expect(
+        await device.post(requestEmailChange, {
+          email: `${randomUUID()}@example.com`,
+        }),
+      ).toMatchResponse(202);
+    }
+
+    await expect(
+      await device.post(requestEmailChange, {
+        email: `${randomUUID()}@example.com`,
+      }),
+    ).toMatchResponse(429);
   }),
 );

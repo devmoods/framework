@@ -31,8 +31,8 @@ const users: User[] = [{ id: '1' }, { id: '2' }];
 class ScheduledTokenStorage extends TokenStorage {
   #storage = new MemoryTokenStorage();
   #scheduler: fc.Scheduler;
-  /** How many times `get()` ran */
-  reads = 0;
+  /** The key of each `get()` that ran */
+  reads: string[] = [];
 
   constructor(scheduler: fc.Scheduler) {
     super();
@@ -57,7 +57,7 @@ class ScheduledTokenStorage extends TokenStorage {
 
   get(token: string) {
     return this.#run('get', () => {
-      this.reads++;
+      this.reads.push(token);
       return this.#storage.get(token);
     });
   }
@@ -511,7 +511,7 @@ test('OTP verifications at once are the same as one at a time', async () => {
         const { maxAttempts } = JSON.parse(
           (await tokenStorage.peek(`otp:${challengeId}`))!,
         );
-        const readsBefore = tokenStorage.reads;
+        tokenStorage.reads = [];
 
         const results = await runCalls(scheduler, calls, (call) =>
           auth.verifyOtp(
@@ -549,9 +549,11 @@ test('OTP verifications at once are the same as one at a time', async () => {
 
         // The compare-and-swap loop ends: a swap only fails when another call
         // swapped, and each call swaps at most once.
-        const reads = tokenStorage.reads - readsBefore;
+        const reads = tokenStorage.reads.filter(
+          (key) => key === `otp:${challengeId}`,
+        );
 
-        expect(reads).toBeLessThanOrEqual(calls.length * calls.length);
+        expect(reads.length).toBeLessThanOrEqual(calls.length * calls.length);
       },
     ),
     { numRuns: 300 },
