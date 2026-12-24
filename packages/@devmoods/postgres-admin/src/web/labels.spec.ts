@@ -1,4 +1,12 @@
-import { formatDateTime, formatRecordLabel, formatRowCount } from './labels.js';
+import {
+  formatDateTime,
+  formatRecordLabel,
+  formatRowCount,
+  getDefaultRecordLabel,
+  getLabelColumns,
+} from './labels.js';
+
+import { type TableColumnMetadata } from '../types.js';
 
 test('formatRecordLabel formats multiple and non-word column names', () => {
   expect(
@@ -47,4 +55,37 @@ test('formatDateTime uses the zone of the browser only for times with a zone', (
   } finally {
     vi.unstubAllEnvs();
   }
+});
+
+test('getDefaultRecordLabel uses a text column with a known name, else the key', () => {
+  const label = (
+    columns: Record<string, Partial<TableColumnMetadata>>,
+    primaryKey: string | null = 'id',
+  ) =>
+    getDefaultRecordLabel({
+      primaryKey,
+      columnMetadata: columns as Record<string, TableColumnMetadata>,
+    });
+  const text = { displayType: 'string', isArray: false };
+
+  expect(label({ id: text, email: text, name: text })).toEqual('{{ name }}');
+  expect(label({ id: text, email: text })).toEqual('{{ email }}');
+  expect(
+    label({
+      name: { displayType: 'json', isArray: false },
+      title: { displayType: 'string', isArray: true },
+      slug: text,
+    }),
+  ).toEqual('{{ slug }}');
+  expect(label({ id: text })).toEqual('{{ id }}');
+  expect(label({ locale: text }, null)).toEqual('');
+});
+
+test('getLabelColumns gives the columns of the table in the label', () => {
+  expect(
+    getLabelColumns('{{last}}, {{ first }} {{ org__name }} {{ last }} id', {
+      columnNames: ['id', 'first', 'last'],
+    }),
+  ).toEqual(['first', 'last']);
+  expect(getLabelColumns('', { columnNames: ['id'] })).toEqual([]);
 });

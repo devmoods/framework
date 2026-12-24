@@ -54,7 +54,7 @@ The field of a column fits its type:
 | An array of an enum                                   | A checkbox for each choice                         |
 | `text`, and `varchar` with no length or more than 255 | A text box that grows with the text                |
 | The same, with a unique index                         | A text field with one line                         |
-| A foreign key                                         | A list of the rows in the other table              |
+| A foreign key                                         | A search in the other table                        |
 
 - The choices of a `check` are read when it is only a list of two or more
   texts. A check like `status in ('a', 'b') or status is null` gives a text
@@ -68,6 +68,22 @@ The field of a column fits its type:
   stays `NULL` until you write something. In a new row, an empty field gets the
   default of the column, or `NULL`.
 - When you change a list of texts, a `NULL` in it is saved as empty text.
+
+## Foreign keys
+
+The field of a foreign key shows the label of the row it points to. Click it
+to search in the other table.
+
+- The label is the first text column named `name`, `title`, `slug` or `email`,
+  or else the primary key. Change it under "Record label" in the settings of
+  the other table, like `{{ first_name }} {{ last_name }}`. It is saved in the
+  browser.
+- The search looks in the columns of the label. Each word must be in one of
+  them, or be the start of the key.
+- It gives at most 50 rows. Exact matches come first: a column is the same as
+  the search text, or each word is the same as a column.
+- A search reads the whole table, so it can be slow in a table with millions
+  of rows.
 
 ## Row counts
 
@@ -83,7 +99,6 @@ estimates of its partitions, as autovacuum does not analyze the parent.
 - Tables with a primary key of more than one column can be listed, but not
   opened, changed or deleted.
 - The row list joins each foreign key table and gets all its columns.
-- The foreign key picker shows the first 500 rows of the other table.
 - A unique index on an expression, like `unique (lower(email))`, is not seen.
   Text you clear in that column is saved as empty text, also when the column
   can be `NULL`. So when you clear it in a second row, the save fails.
@@ -94,6 +109,12 @@ estimates of its partitions, as autovacuum does not analyze the parent.
 
 ### After 0.27.0
 
+- `GET /api/tables/:table/suggestions/:column` gives at most 50 rows, not 500,
+  and only `:column` and the columns in `?columns=`. Before, it gave all
+  columns. `?search=` searches in them, and `?value=` gives the row with that
+  key.
+- The default record label is the name of the row, not the primary key. A
+  label saved in the browser that is only the primary key is changed once.
 - The API gives `date`, `timestamp` and `timestamptz` as ISO text from
   Postgres. Before, a `date` or `timestamp` moved with the time zone of the
   server: `2027-01-01` was `2026-12-31T23:00:00.000Z` in Europe/Oslo, and the
