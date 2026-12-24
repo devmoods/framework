@@ -158,11 +158,17 @@ export function createAdminRouter({
 
       const search = (req.query.search ?? '').trim();
       const words = search ? search.split(/\s+/).map(escapeLike) : [];
+      const eachWordMatches = (
+        getPattern: (word: string, column: string) => string,
+      ) =>
+        words.map(
+          (word) => sql`(${matches((column) => getPattern(word, column))})`,
+        );
+
       // A short word is in the middle of most UUIDs, so a key that is not in
       // the label only matches from its start.
-      const conditions = words.map(
-        (word) =>
-          sql`(${matches((column) => (labelColumns.has(column) ? `%${word}%` : `${word}%`))})`,
+      const conditions = eachWordMatches((word, column) =>
+        labelColumns.has(column) ? `%${word}%` : `${word}%`,
       );
 
       if (req.query.value !== undefined) {
@@ -182,9 +188,17 @@ export function createAdminRouter({
 
       // Else a row named "Ann" can not be found among many named "Anna".
       if (search) {
-        statement.append(
-          sql`(${matches(() => escapeLike(search))}) IS TRUE DESC, `,
+        const isExact = joinStatements(
+          [
+            matches(() => escapeLike(search)),
+            joinStatements(
+              eachWordMatches((word) => word),
+              ' AND ',
+            ),
+          ],
+          ' OR ',
         );
+        statement.append(sql`(${isExact}) IS TRUE DESC, `);
       }
 
       statement.append(sql`${sourceColumn(key)} LIMIT ${SUGGESTION_LIMIT}`);

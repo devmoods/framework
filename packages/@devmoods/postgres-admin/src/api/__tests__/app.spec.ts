@@ -453,6 +453,7 @@ describe('rows to pick for a foreign key', () => {
 
   test('an exact match comes first, also with a NULL in another column', async () => {
     expect((await search('ann')).slice(0, 2)).toEqual([5005, 1001]);
+    expect((await search('berg ann')).slice(0, 2)).toEqual([5005, 1001]);
     expect((await search('berg')).slice(0, 2)).toEqual([1001, 1002]);
   });
 

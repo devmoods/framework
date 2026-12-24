@@ -80,8 +80,8 @@ to search in the other table.
   browser.
 - The search looks in the columns of the label. Each word must be in one of
   them, or be the start of the key.
-- It gives at most 50 rows. Rows where a column is the same as the search text
-  come first.
+- It gives at most 50 rows. Exact matches come first: a column is the same as
+  the search text, or each word is the same as a column.
 - A search reads the whole table, so it can be slow in a table with millions
   of rows.
 
