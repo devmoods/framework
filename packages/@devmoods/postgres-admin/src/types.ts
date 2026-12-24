@@ -47,6 +47,9 @@ export interface GetTablesApiResponse {
   databaseName: string;
 }
 
+/** The most rows the foreign key picker gets for a search. */
+export const SUGGESTION_LIMIT = 50;
+
 export const displayTypes = [
   'number',
   'string',

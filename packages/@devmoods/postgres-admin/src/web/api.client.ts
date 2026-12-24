@@ -87,11 +87,20 @@ export async function updateTableRow<Data extends UnknownTableRow>(
   );
 }
 
+/** The rows have only `foreignColumn` and `columns`. */
 export async function fetchForeignKeyOptions(
   foreignTable: string,
   foreignColumn: string,
+  columns: string[],
+  filter: { search: string } | { value: string },
 ) {
+  const searchParams = new URLSearchParams(filter);
+
+  for (const column of columns) {
+    searchParams.append('columns', column);
+  }
+
   return fetch<UnknownTableRow[]>(
-    `/tables/${encodeURIComponent(foreignTable)}/suggestions/${encodeURIComponent(foreignColumn)}`,
+    `/tables/${encodeURIComponent(foreignTable)}/suggestions/${encodeURIComponent(foreignColumn)}?${searchParams.toString()}`,
   );
 }

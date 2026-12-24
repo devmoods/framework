@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useState } from 'react';
 import { createStore, useStore } from 'zustand';
 import { devtools, persist } from 'zustand/middleware';
 
+import { getDefaultRecordLabel } from './labels.js';
 import { type Database } from './queries.js';
 
 import { type TableDefinition } from '../types.js';
@@ -62,9 +63,7 @@ function createTableConfig(
   return {
     ...defaultConfig,
     displayName: table.tableName,
-    recordLabel: table.primaryKey
-      ? `{{ ${table.primaryKey} }}`
-      : table.tableName,
+    recordLabel: getDefaultRecordLabel(table),
     ...existing,
     columns,
   };
@@ -96,7 +95,34 @@ function createDatabaseConfig(
   );
 }
 
-function createTableConfigStore(database: Database) {
+/**
+ * Before version 1 the default label was the primary key, and it was saved for
+ * every table. So it is replaced once, and a label the user wrote is kept.
+ */
+function replaceOldDefaultLabels(
+  database: Database,
+  config: AllTablesConfig,
+): AllTablesConfig {
+  return Object.fromEntries(
+    Object.entries(createDatabaseConfig(database, config)).map(
+      ([tableId, tableConfig]) => {
+        const table = database.tables[tableId];
+        const oldDefault = table.primaryKey
+          ? `{{ ${table.primaryKey} }}`
+          : table.tableName;
+
+        return [
+          tableId,
+          tableConfig.recordLabel === oldDefault
+            ? { ...tableConfig, recordLabel: getDefaultRecordLabel(table) }
+            : tableConfig,
+        ];
+      },
+    ),
+  );
+}
+
+export function createTableConfigStore(database: Database) {
   return createStore<
     TableConfigStore,
     [['zustand/devtools', never], ['zustand/persist', TableConfigStore]]
@@ -125,6 +151,14 @@ function createTableConfigStore(database: Database) {
         }),
         {
           name: `tableConfig:${database.databaseName}`,
+          version: 1,
+          migrate: (persisted) => {
+            const state = persisted as TableConfigStore;
+            return {
+              ...state,
+              config: replaceOldDefaultLabels(database, state.config),
+            };
+          },
           merge: (persisted, current) => ({
             ...current,
             config: createDatabaseConfig(

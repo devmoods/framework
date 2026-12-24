@@ -33,6 +33,7 @@ import {
 import { normalizeBasename } from '../basename.js';
 import {
   type GetTablesApiResponse,
+  SUGGESTION_LIMIT,
   type TableDefinition,
   type UnknownTableRow,
 } from '../types.js';
@@ -112,25 +113,85 @@ export function createAdminRouter({
     } satisfies GetTablesApiResponse;
   });
 
-  router.get('/api/tables/:table/suggestions/:column', {}, async (req) => {
-    const table = req.params.table;
-    const definition = await getTable(table, postgres.connectionString);
-    const column = req.params.column;
-
-    if (!definition.columnNames.includes(column)) {
-      throw BadRequest(
-        `Invalid column ${column}. Must be one of: ${definition.columnNames.join(', ')}`,
+  /**
+   * Rows to pick for a foreign key to `:column`, with only that column and
+   * `?columns=`. `?search=` finds rows where each word is in one of them or
+   * starts the key, and `?value=` the row with that key.
+   */
+  router.get(
+    '/api/tables/:table/suggestions/:column',
+    {
+      query: type({
+        columns: 'string|string[]?',
+        search: 'string?',
+        value: 'string?',
+      }),
+    },
+    async (req) => {
+      const table = req.params.table;
+      const definition = await getTable(table, postgres.connectionString);
+      const key = req.params.column;
+      const labelColumns = new Set(queryParamToArray(req.query.columns));
+      const columns = [...new Set([key, ...labelColumns])];
+      const invalidColumns = columns.filter(
+        (column) => !definition.columnNames.includes(column),
       );
-    }
 
-    const statement = sql`
-        SELECT ${selectColumns(definition)}
+      if (invalidColumns.length > 0) {
+        throw BadRequest(
+          `Invalid column ${invalidColumns.join(', ')}. Must be one of: ${definition.columnNames.join(', ')}`,
+        );
+      }
+
+      const fields = columns.map(
+        (column) =>
+          sql`${selectValue(definition.columnMetadata[column], sourceColumn(column))} AS ${sql.identifier(column)}`,
+      );
+      const matches = (getPattern: (column: string) => string) =>
+        joinStatements(
+          columns.map(
+            (column) =>
+              sql`${sourceColumn(column)}::text ILIKE ${getPattern(column)}`,
+          ),
+          ' OR ',
+        );
+
+      const search = (req.query.search ?? '').trim();
+      const words = search ? search.split(/\s+/).map(escapeLike) : [];
+      // A short word is in the middle of most UUIDs, so a key that is not in
+      // the label only matches from its start.
+      const conditions = words.map(
+        (word) =>
+          sql`(${matches((column) => (labelColumns.has(column) ? `%${word}%` : `${word}%`))})`,
+      );
+
+      if (req.query.value !== undefined) {
+        conditions.push(sql`${sourceColumn(key)} = ${req.query.value}`);
+      }
+
+      const statement = sql`
+        SELECT ${joinStatements(fields, ', ')}
         FROM ${qualifiedTable(definition)} ${sourceTable}
       `;
-    statement.append(sql` ORDER BY ${sourceColumn(column)} LIMIT 500`);
 
-    return postgres.all(statement);
-  });
+      if (conditions.length > 0) {
+        statement.append(sql` WHERE ${joinStatements(conditions, ' AND ')}`);
+      }
+
+      statement.append(' ORDER BY ');
+
+      // Else a row named "Ann" can not be found among many named "Anna".
+      if (search) {
+        statement.append(
+          sql`(${matches(() => escapeLike(search))}) IS TRUE DESC, `,
+        );
+      }
+
+      statement.append(sql`${sourceColumn(key)} LIMIT ${SUGGESTION_LIMIT}`);
+
+      return postgres.all<UnknownTableRow>(statement);
+    },
+  );
 
   router.get(
     '/api/tables/:table',

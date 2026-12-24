@@ -14,6 +14,7 @@ import { createTestClient } from '@devmoods/express-extras/vitest';
 import { afterAll } from 'vitest';
 
 import { admin } from '../../index.js';
+import { SUGGESTION_LIMIT } from '../../types.js';
 import { EXACT_COUNT_LIMIT } from '../rowCounts.js';
 
 const postgres = createPostgres();
@@ -195,13 +196,7 @@ test('app integration', async () => {
 
   await expect(
     client.get('/admin/api/tables/public.users/suggestions/id'),
-  ).resolves.toMatchResponse(
-    200,
-    expect.arrayContaining([
-      expect.objectContaining({ name: 'Hanse' }),
-      expect.objectContaining({ name: 'Editor' }),
-    ]),
-  );
+  ).resolves.toMatchResponse(200, [{ id: 1 }, { id: 2 }]);
 
   await expect(
     client.get('/admin/api/tables/public.posts?limit=501'),
@@ -370,6 +365,113 @@ test('search matches % and _ as text, not as wildcards', async () => {
   } finally {
     await postgres.query('DROP TABLE search_items');
   }
+});
+
+describe('rows to pick for a foreign key', () => {
+  beforeAll(async () => {
+    await postgres.query(sql`
+      CREATE SCHEMA crew;
+      CREATE TABLE crew.members (
+        id integer PRIMARY KEY,
+        first_name text,
+        last_name text,
+        password text NOT NULL DEFAULT 'secret'
+      );
+      INSERT INTO crew.members (id, first_name, last_name)
+        SELECT 1000 + n, 'Anna', 'Berg' FROM generate_series(1, 600) n;
+      INSERT INTO crew.members (id, first_name, last_name) VALUES
+        (5001, 'Ada', 'Lovelace'),
+        (5002, 'Ada', NULL),
+        (5003, '100%', 'a_b'),
+        (5004, NULL, 'Lovelace'),
+        (5005, 'Ann', 'Berg');
+    `);
+  });
+
+  afterAll(async () => {
+    await postgres.query('DROP SCHEMA IF EXISTS crew CASCADE');
+  });
+
+  const suggest = async (params: string[][]) => {
+    const client = await createTestClient(createAdminApp());
+    const query = new URLSearchParams([
+      ['columns', 'first_name'],
+      ['columns', 'last_name'],
+      ...params,
+    ]);
+    return client.get(
+      `/admin/api/tables/crew.members/suggestions/id?${query.toString()}`,
+    );
+  };
+
+  const search = async (text: string) => {
+    const response = await suggest([['search', text]]);
+
+    expect(response.status).toEqual(200);
+
+    return (response.jsonData as { id: number }[]).map((row) => row.id);
+  };
+
+  test('gives the first rows, with only the key and the asked columns', async () => {
+    const { jsonData: rows } = await suggest([]);
+
+    expect(rows).toHaveLength(SUGGESTION_LIMIT);
+    expect(rows[0]).toEqual({
+      id: 1001,
+      first_name: 'Anna',
+      last_name: 'Berg',
+    });
+  });
+
+  test('searches the whole table, and each word must match', async () => {
+    expect(await search('ada')).toEqual([5001, 5002]);
+    expect(await search(' lovelace  ADA ')).toEqual([5001]);
+    expect(await search('lovelace')).toEqual([5001, 5004]);
+    expect(await search('ada berg')).toEqual([]);
+    expect(await search('5002')).toEqual([5002]);
+    expect(await search('100%')).toEqual([5003]);
+    expect(await search('a_b')).toEqual([5003]);
+    expect(await search('%')).toEqual([5003]);
+    expect(await search('  ')).toHaveLength(SUGGESTION_LIMIT);
+  });
+
+  test('the key matches from its start, or anywhere when it is in the label', async () => {
+    expect(await search('500')).toEqual([5001, 5002, 5003, 5004, 5005]);
+    expect(await search('002')).toEqual([]);
+
+    const response = await suggest([
+      ['columns', 'id'],
+      ['search', '002'],
+    ]);
+
+    expect((response.jsonData as { id: number }[])[0].id).toEqual(1002);
+  });
+
+  test('does not search the columns that were not asked for', async () => {
+    expect(await search('secret')).toEqual([]);
+  });
+
+  test('an exact match comes first, also with a NULL in another column', async () => {
+    expect((await search('ann')).slice(0, 2)).toEqual([5005, 1001]);
+    expect((await search('berg')).slice(0, 2)).toEqual([1001, 1002]);
+  });
+
+  test('finds a row by its key', async () => {
+    await expect(suggest([['value', '5002']])).resolves.toMatchResponse(200, [
+      { id: 5002, first_name: 'Ada', last_name: null },
+    ]);
+    await expect(suggest([['value', '1']])).resolves.toMatchResponse(200, []);
+  });
+
+  test('a column that does not exist gives 400', async () => {
+    await expect(suggest([['columns', 'nope']])).resolves.toMatchResponse(400);
+
+    const client = await createTestClient(createAdminApp());
+
+    await expect(
+      client.get('/admin/api/tables/crew.members/suggestions/nope'),
+    ).resolves.toMatchResponse(400);
+  });
 });
 
 test('big tables get the planner estimate, small tables are counted', async () => {
@@ -556,7 +658,7 @@ describe('values in the time zone Europe/Oslo', () => {
       check_in: '2027-01-01',
       data: { b: expect.any(Number) },
     });
-    expect(await getJson('stays.guests/suggestions/born')).toEqual([
+    expect(await getJson('stays.guests/suggestions/born?columns=id')).toEqual([
       { id: 2, born: '1980-02-01' },
       { id: 1, born: '1990-02-01' },
     ]);

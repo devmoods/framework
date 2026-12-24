@@ -62,7 +62,7 @@ export function RowEditorModal({ table }: RowEditorModalProps) {
       ? `Add ${tableConfig[table.tableId]?.displayName || table.tableName}`
       : `Edit ${
           recordLabel && initialValues
-            ? formatRecordLabel(recordLabel, initialValues)
+            ? formatRecordLabel(recordLabel, initialValues).trim() || pk
             : pk
         }`;
 

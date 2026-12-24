@@ -164,12 +164,22 @@ export function useTableRowData(
 export function useForeignKeyOptions(
   foreignTable: string,
   foreignColumn: string,
+  columns: string[],
+  filter: { search: string } | { value: string },
+  { enabled }: { enabled: boolean },
 ) {
   return useQuery({
-    queryKey: ['foreign-key-options', foreignTable, foreignColumn],
+    queryKey: [
+      'foreign-key-options',
+      foreignTable,
+      foreignColumn,
+      columns,
+      filter,
+    ],
     queryFn: () =>
-      fetchForeignKeyOptions(foreignTable, foreignColumn).then(
-        (r) => r.jsonData,
+      fetchForeignKeyOptions(foreignTable, foreignColumn, columns, filter).then(
+        (r) => r.jsonData ?? [],
       ),
+    enabled,
   });
 }

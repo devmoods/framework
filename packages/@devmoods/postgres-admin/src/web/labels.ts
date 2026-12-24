@@ -1,22 +1,45 @@
 import { formatISO, isValid } from 'date-fns';
 
-import { type UnknownTableRow } from '../types.js';
+import { type TableDefinition, type UnknownTableRow } from '../types.js';
+
+const placeholders = /\{\{\s*([^{}]+?)\s*\}\}/g;
+
+/** The label of a table until the user sets one in the table settings. */
+export function getDefaultRecordLabel(
+  table: Pick<TableDefinition, 'columnMetadata' | 'primaryKey'>,
+): string {
+  const column =
+    ['name', 'title', 'slug', 'email'].find((name) => {
+      const metadata = table.columnMetadata[name];
+      return metadata?.displayType === 'string' && !metadata.isArray;
+    }) ?? table.primaryKey;
+
+  return column == null ? '' : `{{ ${column} }}`;
+}
+
+/** The columns of the table that the label shows. */
+export function getLabelColumns(
+  template: string,
+  table: Pick<TableDefinition, 'columnNames'>,
+): string[] {
+  const names = new Set(
+    Array.from(template.matchAll(placeholders), ([, name]) => name),
+  );
+  return table.columnNames.filter((name) => names.has(name));
+}
 
 export function formatRecordLabel(
   template: string,
   values: UnknownTableRow,
 ): string {
-  return template.replace(
-    /\{\{\s*([^{}]+?)\s*\}\}/g,
-    (match, variableName: string) => {
-      const key = variableName.trim();
-      if (!Object.prototype.hasOwnProperty.call(values, key)) {
-        return match;
-      }
-      const value = values[key];
-      return value == null ? '' : String(value);
-    },
-  );
+  return template.replace(placeholders, (match, variableName: string) => {
+    const key = variableName.trim();
+    if (!Object.prototype.hasOwnProperty.call(values, key)) {
+      return match;
+    }
+    const value = values[key];
+    return value == null ? '' : String(value);
+  });
 }
 
 /**
