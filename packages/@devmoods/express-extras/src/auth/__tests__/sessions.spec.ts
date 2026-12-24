@@ -180,7 +180,7 @@ describe.each(['redis', 'memory'])(
         ip: '10.0.0.1',
       });
       const other = await auth.createSession(user);
-      const [otherBefore, before_] = await auth.listSessions(user.id);
+      const [otherBefore, sessionBefore] = await auth.listSessions(user.id);
 
       await new Promise((resolve) => setTimeout(resolve, 5));
       const client = await createTestClient(app);
@@ -197,11 +197,11 @@ describe.each(['redis', 'memory'])(
       ]);
       expect(sessions[0]).toEqual(otherBefore);
       expect(sessions[1]).toEqual({
-        ...before_,
+        ...sessionBefore,
         refreshedAt: expect.any(Date),
       });
       expect(sessions[1].refreshedAt.getTime()).toBeGreaterThan(
-        before_.refreshedAt.getTime(),
+        sessionBefore.refreshedAt.getTime(),
       );
     });
 

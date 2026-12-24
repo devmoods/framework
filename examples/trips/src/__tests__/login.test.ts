@@ -174,7 +174,7 @@ test(
     await expect(await phone.delete('/api/v1/sessions')).toMatchResponse(204);
     await expect(await laptop.get(me)).toMatchResponse(401);
     await expect(await phone.get('/api/v1/sessions')).toMatchResponse(200, [
-      { ...jsonData![2] },
+      jsonData![2],
     ]);
     await expect(
       await (await app.open()).get('/api/v1/sessions'),

@@ -67,7 +67,7 @@ export interface CreateAuth<UserModel extends AnyUser> {
   useCurrentUser: () => UserModel | undefined;
   /**
    * Id of the session this request is made with, or `undefined` when nobody is
-   * logged in. It is an id in `listSessions`, and can not be used to log in.
+   * logged in. `listSessions` has the same id. It can not be used to log in.
    */
   useSessionId: () => string | undefined;
   middleware: (options?: AuthMiddlewareOptions<UserModel>) => RequestHandler;
