@@ -1,0 +1,80 @@
+import { config } from '@devmoods/config';
+import {
+  type Passkey,
+  sql,
+  type StoredPasskey,
+} from '@devmoods/express-extras';
+
+import { sendEmailJob } from './jobs.js';
+import { postgres } from './setup.js';
+import { type User } from './users.js';
+
+interface UserPasskey {
+  id: string;
+  transports: string[];
+  createdAt: Date;
+  lastUsedAt: Date | null;
+}
+
+export async function getPasskey(id: string) {
+  return postgres.first<StoredPasskey>(sql`
+    SELECT id, user_id AS "userId", public_key AS "publicKey", counter
+    FROM passkeys
+    WHERE id = ${id}
+  `);
+}
+
+export async function getPasskeys(user: User) {
+  return postgres.all<UserPasskey>(sql`
+    SELECT
+      id,
+      transports,
+      created_at AS "createdAt",
+      last_used_at AS "lastUsedAt"
+    FROM passkeys
+    WHERE user_id = ${user.id}
+    ORDER BY created_at, id
+  `);
+}
+
+/** The email is a job in the same transaction: both are saved, or none. */
+export async function savePasskey(user: User, passkey: Passkey) {
+  await postgres.transaction(async () => {
+    await postgres.query(sql`
+      INSERT INTO passkeys ${sql.spreadInsert({
+        id: passkey.id,
+        user_id: user.id,
+        public_key: passkey.publicKey,
+        counter: passkey.counter,
+        transports: passkey.transports,
+      })}
+    `);
+    await sendEmailJob.delay({
+      to: user.email,
+      subject: 'A passkey was added to your Dugnad account',
+      message: `
+Somebody added a passkey to your account, and can log in with it.
+
+If it was not you, log in and delete it under "My tasks":
+${config.PUBLIC_URL}/me
+`,
+    });
+  });
+}
+
+export async function setPasskeyUsed({ id }: StoredPasskey, counter: number) {
+  await postgres.query(sql`
+    UPDATE passkeys
+    SET counter = ${counter}, last_used_at = now()
+    WHERE id = ${id}
+  `);
+}
+
+/** Only a passkey of `user`. Returns `false` when there was none. */
+export async function deletePasskey(user: User, id: string) {
+  const { rowCount } = await postgres.query(sql`
+    DELETE FROM passkeys
+    WHERE id = ${id} AND user_id = ${user.id}
+  `);
+  return rowCount === 1;
+}

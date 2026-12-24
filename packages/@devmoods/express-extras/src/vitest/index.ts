@@ -2,6 +2,7 @@ import { type TestFunction } from 'vitest';
 
 export * from './matchers.js';
 export * from './testClient.js';
+export * from './testPasskeys.js';
 
 class RollbackError extends Error {}
 

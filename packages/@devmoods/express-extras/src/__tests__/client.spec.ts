@@ -3,7 +3,13 @@ import cookieParser from 'cookie-parser';
 import * as tough from 'tough-cookie';
 
 import { createAppFetch } from '../appFetch.js';
-import { createCsrfFetch, getProblemMessage } from '../client.js';
+import {
+  createCsrfFetch,
+  createPasskey,
+  getPasskey,
+  getProblemMessage,
+  supportsPasskeys,
+} from '../client.js';
 import { generateCsrfToken } from '../csrf.js';
 import { errorHandler, Forbidden } from '../errors.js';
 import { type RequestHandler } from '../http/types.js';
@@ -401,5 +407,77 @@ describe('getProblemMessage', () => {
     ['nothing for a string', 'Bad Gateway', undefined],
   ])('gives %s', (_, problem, expected) => {
     expect(getProblemMessage(problem)).toBe(expected);
+  });
+});
+
+describe('passkeys', () => {
+  /** A browser that answers with what it was asked. */
+  function stubBrowser() {
+    const answer = async ({ publicKey }: { publicKey: unknown }) => ({
+      toJSON: () => ({ answerTo: publicKey }),
+    });
+    const credentials = { create: vi.fn(answer), get: vi.fn(answer) };
+    const PublicKeyCredential = Object.assign(function () {}, {
+      parseCreationOptionsFromJSON: (json: unknown) => ({ creation: json }),
+      parseRequestOptionsFromJSON: (json: unknown) => ({ request: json }),
+    });
+    vi.stubGlobal('navigator', { credentials });
+    vi.stubGlobal('PublicKeyCredential', PublicKeyCredential);
+    return { credentials, PublicKeyCredential };
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  test('createPasskey() and getPasskey() take and give JSON', async () => {
+    stubBrowser();
+    const options = { challenge: 'x' };
+
+    expect(await createPasskey(options as never)).toEqual({
+      answerTo: { creation: options },
+    });
+    expect(await getPasskey(options as never)).toEqual({
+      answerTo: { request: options },
+    });
+  });
+
+  test('reject when the user says no', async () => {
+    const { credentials } = stubBrowser();
+    const error = new DOMException('no', 'NotAllowedError');
+    credentials.create.mockRejectedValue(error);
+    credentials.get.mockRejectedValue(error);
+
+    await expect(createPasskey({} as never)).rejects.toBe(error);
+    await expect(getPasskey({} as never)).rejects.toBe(error);
+  });
+
+  test('supportsPasskeys()', () => {
+    expect(supportsPasskeys()).toBe(false);
+
+    const { PublicKeyCredential } = stubBrowser();
+
+    expect(supportsPasskeys()).toBe(true);
+
+    vi.stubGlobal(
+      'PublicKeyCredential',
+      Object.assign({}, PublicKeyCredential),
+    );
+
+    expect(supportsPasskeys()).toBe(false);
+
+    // Browsers that have passkeys, but not the JSON functions
+    vi.stubGlobal(
+      'PublicKeyCredential',
+      Object.assign(function () {}, {
+        parseCreationOptionsFromJSON: () => {},
+      }),
+    );
+
+    expect(supportsPasskeys()).toBe(false);
+
+    vi.stubGlobal('PublicKeyCredential', function () {});
+
+    expect(supportsPasskeys()).toBe(false);
   });
 });

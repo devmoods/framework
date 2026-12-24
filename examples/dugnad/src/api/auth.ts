@@ -1,12 +1,19 @@
 import { config } from '@devmoods/config';
 import {
   createAuth,
+  PasskeyAuthProvider,
   PasswordlessAuthProvider,
   makeError,
   RedisTokenStorage,
   withDeadline,
 } from '@devmoods/express-extras';
 
+import {
+  getPasskey,
+  getPasskeys,
+  savePasskey,
+  setPasskeyUsed,
+} from './passkeys.js';
 import { email, redis } from './setup.js';
 import {
   getOrCreateUserByEmail,
@@ -58,6 +65,16 @@ this, you can ignore it.
           );
         });
       },
+    }),
+    // Faster than a code, and works when the mail server does not. The email
+    // is the way back in when the device is lost.
+    PasskeyAuthProvider<User>({
+      rpName: 'Dugnad',
+      getAccountName: (user) => user.email,
+      getPasskeys,
+      getPasskey,
+      savePasskey,
+      onPasskeyUsed: setPasskeyUsed,
     }),
   ],
 });

@@ -26,6 +26,7 @@ hard is in [FINDINGS.md](FINDINGS.md).
 | Views in the components, optimistic changes, live lists              | `src/frontend/views.ts`, `src/frontend/pages` |
 | The fate client with the CSRF token of express-extras                | `src/frontend/fate.ts`, `src/frontend/api.ts` |
 | Login with only an email, and a fate client per login                | `src/frontend/session.tsx`, `App.tsx`         |
+| Login with a passkey, and a panel to add and delete them             | `src/api/passkeys.ts`, `Passkeys.tsx`         |
 | `@devmoods/ui`: app shell, dark mode, `OtpInput`, `DatePicker`       | `src/frontend`                                |
 | Tests of the protocol, access, paging and live views over SSE        | `src/__tests__`                               |
 

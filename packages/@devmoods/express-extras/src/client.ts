@@ -174,3 +174,54 @@ export function getProblemMessage(problem: unknown): string | undefined {
     undefined
   );
 }
+
+/**
+ * Whether the browser can add and use passkeys. `false` in old browsers, and
+ * on a page without HTTPS that is not on `localhost`.
+ */
+export function supportsPasskeys(): boolean {
+  return (
+    typeof PublicKeyCredential === 'function' &&
+    typeof PublicKeyCredential.parseCreationOptionsFromJSON === 'function' &&
+    typeof PublicKeyCredential.parseRequestOptionsFromJSON === 'function'
+  );
+}
+
+/**
+ * Asks the user to add a passkey. Takes the answer of
+ * `POST /passkey/register-options`, and gives the body for
+ * `POST /passkey/register`.
+ *
+ * Rejects with a `DOMException`: `NotAllowedError` when the user says no or
+ * waits too long, `InvalidStateError` when the device has a passkey of the
+ * user already.
+ */
+export async function createPasskey(
+  options: PublicKeyCredentialCreationOptionsJSON,
+): Promise<RegistrationResponseJSON> {
+  const credential = await navigator.credentials.create({
+    publicKey: PublicKeyCredential.parseCreationOptionsFromJSON(options),
+  });
+  return (
+    credential as PublicKeyCredential
+  ).toJSON() as RegistrationResponseJSON;
+}
+
+/**
+ * Asks the user for a passkey. Takes the answer of
+ * `POST /passkey/login-options`, and gives the body for
+ * `POST /passkey/login`.
+ *
+ * Rejects with a `DOMException`: `NotAllowedError` when the user says no,
+ * waits too long or has no passkey here. The browser does not say which.
+ */
+export async function getPasskey(
+  options: PublicKeyCredentialRequestOptionsJSON,
+): Promise<AuthenticationResponseJSON> {
+  const credential = await navigator.credentials.get({
+    publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(options),
+  });
+  return (
+    credential as PublicKeyCredential
+  ).toJSON() as AuthenticationResponseJSON;
+}
