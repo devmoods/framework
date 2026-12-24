@@ -36,9 +36,17 @@ type LiveMessage =
       args?: Record<string, unknown>;
       method: string;
       params: unknown[];
-    };
+    }
+  | { kind: 'closeStreams'; userId: string };
 
 const CHANNEL = 'fate';
+
+/**
+ * How long a live stream can stay open. The client then connects again, and
+ * the session is checked again. So a session that ended is out by then, also
+ * when the message from `closeStreams()` is lost.
+ */
+const STREAM_EXPIRES_MS = 15 * 60 * 1000;
 
 const asError = (error: unknown) =>
   error instanceof Error ? error : new Error(String(error));
@@ -57,6 +65,8 @@ export function createSharedLiveEventBus(
   let stopped = false;
   // Kept in order, so a test or a shutdown can wait for all of them
   let pending: Promise<unknown> = Promise.resolve();
+  // Aborted to close the streams of a user, by user id
+  const streams = new Map<string, AbortController>();
 
   function deliver(raw: string) {
     let message: LiveMessage;
@@ -78,6 +88,11 @@ export function createSharedLiveEventBus(
         return;
       }
       method(...message.params);
+      return;
+    }
+    if (message.kind === 'closeStreams') {
+      streams.get(message.userId)?.abort();
+      streams.delete(message.userId);
       return;
     }
     local[message.kind](message.type, message.id, message.options as never);
@@ -180,9 +195,30 @@ export function createSharedLiveEventBus(
     },
   };
 
+  /** For `live.session` of the fate server. */
+  function getStreamSession(userId: string) {
+    let controller = streams.get(userId);
+    if (!controller) {
+      controller = new AbortController();
+      streams.set(userId, controller);
+    }
+    return {
+      key: userId,
+      expiresAt: Date.now() + STREAM_EXPIRES_MS,
+      signal: controller.signal,
+    };
+  }
+
   return {
     bus,
     resource,
+    getStreamSession,
+    /**
+     * Closes the live streams of a user in all processes. Call it after
+     * `auth.endSessions()`: an open stream does not check the session. Those
+     * who are still logged in connect again by themselves.
+     */
+    closeStreams: (userId: string) => publish({ kind: 'closeStreams', userId }),
     /** Resolves when the events sent so far are published. */
     flush: () => pending,
   };

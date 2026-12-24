@@ -180,6 +180,9 @@ export const fate = createFateServer({
   },
   live: {
     bus: live.bus,
+    // `null` refuses the stream with a 401
+    session: ({ ctx }) =>
+      ctx.user ? live.getStreamSession(ctx.user.id) : null,
     // Checked when a live view subscribes, and again when it reconnects.
     // The data of an event is read with the viewer's access anyway, but the
     // event itself tells that a row changed or was deleted.

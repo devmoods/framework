@@ -140,9 +140,11 @@ These go to the fate project, not to our trackers.
 - Up to 2.7, the live control endpoint did not check that the caller owned
   the connection id. Since 2.8 the server gives each stream a secret. Since
   3.0 it always refuses old clients that put an id in the URL.
-- A live connection keeps the user it had when it was opened. Logging out
-  on another device does not close it. Access is checked on each read, so a
-  removed member gets no new data.
+- A live connection keeps the user it had when it was opened. The app ends
+  each one after 15 minutes at most (`live.session`), and then the session is
+  checked again. So after a logout, a connection that is still open can get
+  data until then. To delete a passkey closes all connections of the user at
+  once. Access is checked on each read, so a removed member gets no new data.
 - Releases come out most days, without npm provenance. The app pins a
   version. 3.3.0 came out on the day of the upgrade, so
   `pnpm-workspace.yaml` has an exception for it in

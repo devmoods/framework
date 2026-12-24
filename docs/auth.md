@@ -1,10 +1,12 @@
 # Auth
 
 The built-in login providers are `EmailAndPasswordAuthProvider`,
-`PasswordlessAuthProvider` and `GoogleAuthProvider`. See
-[`examples/cabins/src/api/auth.ts`](../examples/cabins/src/api/auth.ts) for all
-three, and [`examples/trips/src/api/auth.ts`](../examples/trips/src/api/auth.ts)
-for login with only an email. `ChangeEmailAuthProvider` lets a logged-in user
+`PasswordlessAuthProvider`, `GoogleAuthProvider` and `PasskeyAuthProvider`. See
+[`examples/cabins/src/api/auth.ts`](../examples/cabins/src/api/auth.ts) for the
+first three, [`examples/trips/src/api/auth.ts`](../examples/trips/src/api/auth.ts)
+for login with only an email, and
+[`examples/dugnad/src/api/auth.ts`](../examples/dugnad/src/api/auth.ts) for
+passkeys. `ChangeEmailAuthProvider` lets a logged-in user
 [change email](#change-email).
 
 ## Check the config at start
@@ -60,6 +62,10 @@ Good to know:
 - Temporary tokens and OTP challenges are not touched. End them with
   `auth.endTemporaryTokens(userId)`, see
   [Temporary tokens](#temporary-tokens).
+- A response that is open already, like an event stream, stays open: the session
+  is only checked when a request comes in. Close them yourself, like
+  `closeStreams()` in
+  [`examples/dugnad/src/fate/live.ts`](../examples/dugnad/src/fate/live.ts).
 - It works with any `TokenStorage`, without a scan. `endSessions` stores a new
   "session epoch" for the user under `session-epoch:<userId>`, and a session is
   only valid in the epoch it was started in. The keys of ended sessions are
@@ -131,6 +137,8 @@ Good to know:
 - A Google account that is connected to the user still logs in after the change,
   also when it has the old address. Remove the Google id in `onEmailChanged` if
   your app does not want that.
+- The [passkeys](#passkeys) of the user also still log in after the change.
+  Delete them in `onEmailChanged` if your app does not want that.
 
 ## Google login
 
@@ -149,6 +157,144 @@ So `redirectUri` must be on the same host as `/google/login`, and the cookie
 parser in `before()` must be on (`cookies: true`, the default). A login works
 once: start a new one after an error. If you start a login in two tabs, only
 the last one works.
+
+## Passkeys
+
+`PasskeyAuthProvider` logs in with a passkey (WebAuthn): a face, a fingerprint,
+the PIN of the device or a security key. It takes no email and no code, and a
+passkey does not work on a fake site. Keep another provider next to it: a user
+must be logged in to add a passkey, and needs a way in when the device is lost.
+
+Install the package that checks the signatures:
+
+```bash
+pnpm add @simplewebauthn/server
+```
+
+Add a table:
+
+```sql
+CREATE TABLE passkeys (
+  id text primary key,
+  user_id uuid not null references users (id) on delete cascade,
+  public_key text not null,
+  counter bigint not null,
+  transports text[] not null,
+  created_at timestamptz not null default now()
+);
+
+CREATE INDEX passkeys_user_id ON passkeys (user_id);
+```
+
+And the provider:
+
+```ts
+PasskeyAuthProvider<User>({
+  rpName: 'My app',
+  getAccountName: (user) => user.email,
+  getPasskeys: (user) =>
+    postgres.all<{ id: string; transports: string[] }>(
+      sql`SELECT id, transports FROM passkeys WHERE user_id = ${user.id}`,
+    ),
+  getPasskey: (id) =>
+    postgres.first<StoredPasskey>(sql`
+      SELECT id, user_id AS "userId", public_key AS "publicKey", counter
+      FROM passkeys
+      WHERE id = ${id}
+    `),
+  async savePasskey(user, passkey) {
+    // Needed with password signup, see "Unverified accounts"
+    if (!user.isEmailVerified) {
+      throw Forbidden('Verify your email first');
+    }
+    await postgres.query(sql`
+      INSERT INTO passkeys ${sql.spreadInsert({
+        id: passkey.id,
+        user_id: user.id,
+        public_key: passkey.publicKey,
+        counter: passkey.counter,
+        transports: passkey.transports,
+      })}
+    `);
+  },
+  async onPasskeyUsed(passkey, counter) {
+    // The highest, since two logins can come at once
+    const { rowCount } = await postgres.query(sql`
+      UPDATE passkeys
+      SET counter = greatest(counter, ${counter})
+      WHERE id = ${passkey.id}
+    `);
+    if (rowCount === 0) {
+      // Deleted during this login
+      throw Unauthorized('Passkey not found');
+    }
+  },
+});
+```
+
+In the browser, `createPasskey()` and `getPasskey()` from
+`@devmoods/express-extras/client` ask the user. `post()` stands for your own
+function that sends JSON with the CSRF token, and gives the JSON of the answer:
+
+```ts
+import {
+  createPasskey,
+  getPasskey,
+  supportsPasskeys,
+} from '@devmoods/express-extras/client';
+
+// On a page for logged-in users
+async function addPasskey() {
+  const options = await post('/auth/passkey/register-options');
+  await post('/auth/passkey/register', await createPasskey(options));
+}
+
+// On the login page
+async function logInWithPasskey() {
+  const options = await post('/auth/passkey/login-options');
+  await post('/auth/passkey/login', await getPasskey(options));
+}
+```
+
+Hide the buttons when `supportsPasskeys()` is `false`. Both functions reject
+with a `DOMException` named `NotAllowedError` when the user says no.
+
+Good to know:
+
+- A passkey belongs to a domain, `rpId`. The default is the host of
+  `PUBLIC_URL`. When it changes, all passkeys stop working. For more than one
+  subdomain, set `rpId` to the parent domain and list the `origins`.
+- The passkey also holds a hash of the user id, and a login must match it. So
+  passkeys stop working for users who get a new id.
+- It needs Chrome 129, Firefox 119 or Safari 18.4, or newer.
+  `supportsPasskeys()` is `false` in older ones.
+- Browsers only allow passkeys on HTTPS and on `localhost`, not on an IP
+  address.
+- The user has 5 minutes to answer the browser, and each answer works once.
+- `POST /passkey/login-options` needs no login, and stores a challenge for those 5
+  minutes. Limit it by IP, like
+  [`examples/dugnad/src/api/index.ts`](../examples/dugnad/src/api/index.ts). Use
+  `RedisTokenStorage`: `MemoryTokenStorage` never removes the challenges that
+  nobody answers.
+- The device must check the user (`userVerification: 'required'`), so a security
+  key needs a PIN.
+- The library has no routes to list and delete passkeys. Make them in your app,
+  like in
+  [`examples/dugnad/src/api/passkeysRouter.ts`](../examples/dugnad/src/api/passkeysRouter.ts).
+  To delete a passkey does not end any sessions. Call
+  `auth.endSessions(user.id)` too, like dugnad does. Else somebody with a stolen
+  session stays logged in, and can add a new one.
+- `auth.endSessions()` and a password reset do not delete passkeys. Somebody
+  with a stolen session can add one, and get in again later. So send an email
+  when a passkey is added, like dugnad does, and let the user see and delete
+  them.
+- A counter that does not go up means that a security key may be copied: the
+  login gets `401`, and the log says why. Most phones and password managers
+  always say `0`, and that is allowed.
+
+`createTestPasskeys()` from `@devmoods/express-extras/vitest` is a device with
+passkeys for your tests. See
+[`examples/dugnad/src/__tests__/passkeys.test.ts`](../examples/dugnad/src/__tests__/passkeys.test.ts).
 
 ## Unverified accounts
 
@@ -177,6 +323,9 @@ PasswordlessAuthProvider({
 - `PasswordlessAuthProvider` calls `onEmailProved` after the token or OTP is
   checked, and before the session is made, so `endSessions` does not end the
   new one. The user is loaded again after it.
+- `claimAccount` does not delete passkeys. With `PasskeyAuthProvider`, throw
+  `Forbidden()` in `savePasskey` until the address is verified, so there are none
+  to delete.
 - `GoogleAuthProvider` has no such hook. Call `claimAccount` in
   `getOrCreateUserFromUserIdentifier` when you connect an account that has the
   same email.

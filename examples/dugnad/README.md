@@ -26,6 +26,7 @@ hard is in [FINDINGS.md](FINDINGS.md).
 | Views in the components, optimistic changes, live lists              | `src/frontend/views.ts`, `src/frontend/pages` |
 | The fate client with the CSRF token of express-extras                | `src/frontend/fate.ts`, `src/frontend/api.ts` |
 | Login with only an email, and a fate client per login                | `src/frontend/session.tsx`, `App.tsx`         |
+| Login with a passkey, and a panel to add and delete them             | `src/api/passkeys.ts`, `Passkeys.tsx`         |
 | `@devmoods/ui`: app shell, dark mode, `OtpInput`, `DatePicker`       | `src/frontend`                                |
 | Tests of the protocol, access, paging and live views over SSE        | `src/__tests__`                               |
 
@@ -71,6 +72,9 @@ log in as somebody else, and take a task: the first browser shows it.
 
 - Everybody on a dugnad can change the tasks and the dugnad. Only the owner
   can delete it or remove others, and the owner can not leave.
+- To delete a passkey logs out all other devices. fate does not check the
+  session of an open live view, so `closeStreams()` in `src/fate/live.ts` closes
+  them in all processes. The ones who are logged in connect again.
 - One person can invite 50 people a day, so the app can not be used to send
   spam.
 - The access checks of a change run in its transaction, and lock the

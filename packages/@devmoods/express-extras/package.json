@@ -72,6 +72,7 @@
     "@devmoods/config": "workspace:^",
     "@hey-api/openapi-ts": "^0.99.0",
     "@rolldown/plugin-babel": "^0.3.2",
+    "@simplewebauthn/server": "^14.2.1",
     "@vitejs/plugin-react": "^6.3.1",
     "arktype": "^3.0.10",
     "babel-plugin-react-compiler": "^1.0.0",
@@ -111,6 +112,7 @@
     "@devmoods/config": ">=0.4.0 <1",
     "@hey-api/openapi-ts": "^0.99.0",
     "@rolldown/plugin-babel": "^0.3.0",
+    "@simplewebauthn/server": "^14.2.1",
     "@vitejs/plugin-react": ">=6.0.1",
     "babel-plugin-react-compiler": ">=1.0.0",
     "faktory-worker": ">=4.5.1",
@@ -122,6 +124,9 @@
       "optional": true
     },
     "@rolldown/plugin-babel": {
+      "optional": true
+    },
+    "@simplewebauthn/server": {
       "optional": true
     },
     "@vitejs/plugin-react": {

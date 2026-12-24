@@ -47,6 +47,7 @@ const logger = getLogger('auth');
 
 export * from './auth/types.js';
 export * from './auth/emailAndPassword.js';
+export * from './auth/passkey.js';
 export * from './auth/changeEmail.js';
 export * from './auth/passwordless.js';
 export * from './auth/token.js';

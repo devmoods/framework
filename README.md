@@ -13,7 +13,8 @@ does not belong in Postgres. Background jobs run on PostgreSQL, Redis or
 - PostgreSQL with transactions and migrations, in
   [`@devmoods/postgres`](packages/@devmoods/postgres/README.md).
 - Start, health checks and graceful shutdown that work well in Kubernetes.
-- Auth with email and password, passwordless and Google, and CSRF protection.
+- Auth with email and password, passwordless, Google and passkeys, and CSRF
+  protection.
 - Jobs, server-sent events, rate limits, cache, email and Slack.
 - OpenAPI from the routes, management commands like Django's, server-side
   rendering with Vite.
@@ -87,8 +88,8 @@ The app:
 
 Security:
 
-- [Auth](docs/auth.md): sessions, changing email, unverified accounts and
-  temporary tokens
+- [Auth](docs/auth.md): sessions, passkeys, changing email, unverified accounts
+  and temporary tokens
 - [CSRF protection](docs/csrf.md)
 - [Rate limiting](docs/rate-limiting.md)
 

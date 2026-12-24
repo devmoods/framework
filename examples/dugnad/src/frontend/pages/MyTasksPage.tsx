@@ -13,6 +13,7 @@ import { useState, type SubmitEvent } from 'react';
 import { useFateClient, useListView, useRequest, useView } from 'react-fate';
 import { Link } from 'react-router';
 
+import { Passkeys } from '../components/Passkeys.js';
 import { TaskItem } from '../components/TaskItem.js';
 import { errorMessage, unwrap } from '../errors.js';
 import { useSession } from '../session.js';
@@ -114,6 +115,7 @@ export function MyTasksPage() {
           <Name name={viewer.name} />
         </Stack>
       </Panel>
+      <Passkeys />
     </Stack>
   );
 }

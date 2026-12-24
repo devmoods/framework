@@ -151,7 +151,8 @@ together. Pick the one that uses what you change:
   PostgreSQL jobs, a client-only Vite app.
 - `examples/dugnad`: the fate data client and server on express-extras, a
   fate source for `@devmoods/postgres`, live views over PostgreSQL
-  `NOTIFY`, `@devmoods/ui`. `FINDINGS.md` lists what was hard.
+  `NOTIFY`, login with passkeys, `@devmoods/ui`. `FINDINGS.md` lists what
+  was hard.
 
 Key commands (the same in all, except `openapi` and `start:worker`):
 

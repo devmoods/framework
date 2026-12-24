@@ -19,6 +19,7 @@ import { type } from 'arktype';
 import { auth } from './auth.js';
 import { router as fateRouter } from './fate.js';
 import * as appJobs from './jobs.js';
+import { router as passkeysRouter } from './passkeysRouter.js';
 import { jobs, postgres, redis } from './setup.js';
 
 import { live } from '../fate/live.js';
@@ -41,6 +42,13 @@ export const loginRateLimits: ReturnType<typeof rateLimit>[] = [
           `ip:${req.ip}`,
   }),
 ];
+
+/** Needs no login, and each call stores a challenge in Redis for 5 minutes. */
+export const passkeyRateLimit: ReturnType<typeof rateLimit> = rateLimit(redis, {
+  namespace: 'login-passkey',
+  max: 60,
+  windowSizeInSeconds: 600,
+});
 
 // The jobs send emails, so they run in the same process.
 const worker = createJobWorker({
@@ -77,7 +85,9 @@ api.get('/csrf', { response: type({ token: 'string' }) }, (req, res) => ({
 }));
 
 api.use('/auth/passwordless/request-token', ...loginRateLimits);
+api.use('/auth/passkey/login-options', passkeyRateLimit);
 api.use('/auth', auth.createRouter());
+api.use('/passkeys', passkeysRouter);
 // All reads and writes of the app. Logged out, every read finds nothing.
 api.use('/fate', fateRouter);
 api.use(notFound());

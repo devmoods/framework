@@ -11,6 +11,11 @@ import { useState, type ReactNode, type SubmitEvent } from 'react';
 import { useParams } from 'react-router';
 
 import { api, getErrorMessage } from '../api.js';
+import {
+  getPasskeyErrorMessage,
+  logInWithPasskey,
+  supportsPasskeys,
+} from '../passkeys.js';
 
 function Frame({ children }: { children: ReactNode }) {
   return (
@@ -34,6 +39,29 @@ function reload() {
   const { pathname, search } = window.location;
   window.location.assign(
     pathname.startsWith('/login') ? '/' : pathname + search,
+  );
+}
+
+/** For those who added a passkey on the page "My tasks". */
+function PasskeyLogin() {
+  const logIn = useMutation(async () => {
+    await logInWithPasskey();
+    reload();
+  });
+
+  return (
+    <>
+      {logIn.error != null && (
+        <Alert intent="error" title={getPasskeyErrorMessage(logIn.error)} />
+      )}
+      <Button
+        variant="outlined"
+        isPending={logIn.isPending}
+        onClick={() => void logIn.mutate(undefined).catch(() => {})}
+      >
+        Log in with a passkey
+      </Button>
+    </>
   );
 }
 
@@ -111,6 +139,7 @@ export function LoginPage() {
           </>
         )}
       </Stack>
+      {!challengeId && supportsPasskeys() && <PasskeyLogin />}
     </Frame>
   );
 }
