@@ -47,6 +47,7 @@ const logger = getLogger('auth');
 
 export * from './auth/types.js';
 export * from './auth/emailAndPassword.js';
+export * from './auth/changeEmail.js';
 export * from './auth/passwordless.js';
 export * from './auth/token.js';
 export * from './auth/google.js';
@@ -91,9 +92,16 @@ export interface CreateAuth<UserModel extends AnyUser> {
    * End all sessions of the user, also the ones started before this was
    * called for the first time. Use it when the credentials change (the
    * email and password provider does it on a password change) or for
-   * "log out everywhere". Temporary tokens and OTP challenges are kept.
+   * "log out everywhere". Temporary tokens and OTP challenges are kept: end
+   * them with `endTemporaryTokens`.
    */
   endSessions(userId: UserModel['id']): Promise<void>;
+  /**
+   * End all temporary tokens and OTP challenges of the user, like login links
+   * that are sent but not used. Use it when the email of the user changes.
+   * `ChangeEmailAuthProvider` does it for you. Sessions are kept.
+   */
+  endTemporaryTokens(userId: UserModel['id']): Promise<void>;
   setSessionTokenVersion: (version: string) => void;
   /**
    * Throw when config that auth needs, like `AUTH_JWT_SECRET`, is missing.
@@ -138,15 +146,21 @@ const getUnverifiedUserId = (token: string) => {
 
 /**
  * Storage key of the session epoch of a user. It can not collide with a
- * session id (UUID or hex), a temporary token (base64url) or an `otp:` key.
+ * session id (UUID or hex), a temporary token (base64url) or a key with
+ * another prefix, like `otp:`.
  */
 const getSessionEpochKey = (userId: unknown) => `session-epoch:${userId}`;
 
+/** Like `getSessionEpochKey`, for temporary tokens and OTP challenges. */
+const getTokenEpochKey = (userId: unknown) => `token-epoch:${userId}`;
+
 /**
  * The epoch must outlive every session started before it was set. Sessions
- * can be extended forever, so keep it "forever" too.
+ * can be extended forever, so keep it "forever" too. The token epoch is kept
+ * as long: a token carries the epoch it was made in, so it would stop working
+ * if the epoch expired before it.
  */
-const SESSION_EPOCH_EXPIRES = 10 * 365 * 24 * 60 * 60;
+const EPOCH_EXPIRES = 10 * 365 * 24 * 60 * 60;
 
 const hashEquals = (left: string, right: string) => {
   const leftBuffer = Buffer.from(left, 'hex');
@@ -199,9 +213,28 @@ export function createAuth<UserModel extends AnyUser>({
     await tokenStorage.set(
       getSessionEpochKey(userId),
       crypto.randomUUID(),
-      SESSION_EPOCH_EXPIRES,
+      EPOCH_EXPIRES,
     );
   };
+
+  /**
+   * Works like the session epoch: temporary tokens and OTP challenges carry
+   * the epoch they were made in as `te`, and only work in that one.
+   */
+  const getTokenEpoch = (userId: unknown) =>
+    tokenStorage.get(getTokenEpochKey(userId));
+
+  const endTemporaryTokens = async (userId: UserModel['id']) => {
+    await tokenStorage.set(
+      getTokenEpochKey(userId),
+      crypto.randomUUID(),
+      EPOCH_EXPIRES,
+    );
+  };
+
+  const isTokenEnded = async (userId: string, tokenEpoch: unknown) =>
+    // A storage may answer `undefined` for a missing key
+    ((await getTokenEpoch(userId)) ?? null) !== (tokenEpoch ?? null);
 
   const createSessionToken = (
     user: UserModel,
@@ -318,6 +351,7 @@ export function createAuth<UserModel extends AnyUser>({
     middleware,
     login,
     endSessions,
+    endTemporaryTokens,
     getUserById,
     jitter,
   };
@@ -550,6 +584,7 @@ export function createAuth<UserModel extends AnyUser>({
     const otp = crypto.randomInt(100_000, 1_000_000).toString();
     const challengeId = crypto.randomUUID();
     const otpHash = sha256(otp);
+    const tokenEpoch = await getTokenEpoch(user.id);
 
     await tokenStorage.set(
       `otp:${challengeId}`,
@@ -558,6 +593,7 @@ export function createAuth<UserModel extends AnyUser>({
         otpHash,
         attempts: 0,
         maxAttempts: config.AUTH_OTP_MAX_ATTEMPTS,
+        ...(tokenEpoch ? { te: tokenEpoch } : {}),
       }),
       config.AUTH_OTP_EXPIRES,
     );
@@ -591,6 +627,7 @@ export function createAuth<UserModel extends AnyUser>({
         otpHash: string;
         attempts: number;
         maxAttempts: number;
+        te?: string;
       };
 
       try {
@@ -601,6 +638,11 @@ export function createAuth<UserModel extends AnyUser>({
       }
 
       if (user && parsedChallenge.uid !== String(user.id)) {
+        throw new InvalidToken('Invalid OTP');
+      }
+
+      if (await isTokenEnded(parsedChallenge.uid, parsedChallenge.te)) {
+        await tokenStorage.invalidate(key);
         throw new InvalidToken('Invalid OTP');
       }
 
@@ -649,12 +691,14 @@ export function createAuth<UserModel extends AnyUser>({
         throw new Error('User ID is required to create a token');
       }
 
+      const tokenEpoch = await getTokenEpoch(uid);
       const randomBytes = crypto.randomBytes(32).toString('hex');
       const payload = {
         v: '1',
         uid,
         r: randomBytes,
         ...(purpose === undefined ? {} : { purpose }),
+        ...(tokenEpoch ? { te: tokenEpoch } : {}),
       };
       const signature = crypto
         .createHmac('sha256', getJwtSecret())
@@ -749,6 +793,11 @@ export function createAuth<UserModel extends AnyUser>({
       throw new InvalidToken(`Invalid user ${user.id}`);
     }
 
+    if (await isTokenEnded(storedUid, decoded.payload.te)) {
+      await tokenStorage.invalidate(token);
+      throw new InvalidToken('Invalid token not found');
+    }
+
     if (
       consume &&
       !(await tokenStorage.compareAndSwap(token, storedUid, null))
@@ -775,6 +824,7 @@ export function createAuth<UserModel extends AnyUser>({
     logout,
     createSession,
     endSessions,
+    endTemporaryTokens,
     setSessionTokenVersion: (version: string) => {
       sessionTokenVersion = version;
     },

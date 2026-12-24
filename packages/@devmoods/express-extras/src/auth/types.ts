@@ -66,7 +66,13 @@ export interface AuthOptions<UserModel extends AnyUser> {
 }
 
 export interface DecodedTemporaryToken {
-  payload: { v: '1'; uid: string; purpose?: string };
+  payload: {
+    v: '1';
+    uid: string;
+    purpose?: string;
+    /** See `endTemporaryTokens` */
+    te?: string;
+  };
   signature: string;
 }
 
@@ -135,6 +141,8 @@ export interface AuthProviderContext<UserModel extends AnyUser> {
   ) => Promise<AccessToken>;
   /** End all sessions of the user. */
   endSessions(userId: UserModel['id']): Promise<void>;
+  /** End all temporary tokens and OTP challenges of the user. */
+  endTemporaryTokens(userId: UserModel['id']): Promise<void>;
   getUserById(id: string): Promise<UserModel>;
   jitter(duration?: number): Promise<void>;
 }

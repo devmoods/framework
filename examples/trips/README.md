@@ -23,6 +23,7 @@ logging in and inviting others works.
 | Opening the app offline, with a small service worker         | `service-worker.js`, `vite.config.ts`                |
 | Staying logged in offline, and changing user on a device     | `src/frontend/session.ts`, `src/frontend/account.ts` |
 | Login with only an email                                     | `src/api/auth.ts`                                    |
+| Changing email, with a code to the old and the new address   | `src/api/auth.ts`, `ChangeEmailForm.tsx`             |
 | Jobs in PostgreSQL, with the worker in the same process      | `src/api/setup.ts`, `db/migrations/4_jobs.sql`       |
 | A client-only app (no SSR) that the API serves in production | `src/api/index.ts`                                   |
 | Tests with the real sync client, offline and online          | `src/__tests__/offline.test.ts`                      |
