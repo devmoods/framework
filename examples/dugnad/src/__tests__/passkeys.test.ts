@@ -13,6 +13,7 @@ import { sendEmailJob } from '../api/jobs.js';
 import { getPasskey, setPasskeyUsed } from '../api/passkeys.js';
 import { postgres } from '../api/setup.js';
 import { type User } from '../api/users.js';
+import { live } from '../fate/live.js';
 
 vi.mock('../api/jobs.js', async (importOriginal) => {
   const original = await importOriginal<typeof JobsModule>();
@@ -144,6 +145,24 @@ test(
 
     expect((await browser.send('delete', path)).status).toBe(204);
     expect(await getPasskey(jsonData.id)).toBeNull();
+  }),
+);
+
+test(
+  'live views are closed after the new session is made, also when that fails',
+  isolate.transaction(async () => {
+    const browser = await openBrowser(await createApp(), await createUser());
+    const steps: string[] = [];
+    vi.spyOn(live, 'closeStreams').mockImplementation(() => {
+      steps.push('closeStreams');
+    });
+    vi.spyOn(auth, 'createSession').mockImplementationOnce(async () => {
+      steps.push('createSession');
+      throw new Error('no redis');
+    });
+
+    expect((await browser.send('delete', '/passkeys/any')).status).toBe(500);
+    expect(steps).toEqual(['createSession', 'closeStreams']);
   }),
 );
 

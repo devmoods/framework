@@ -41,11 +41,17 @@ router.delete('/:id', { successStatus: 204 }, async (req, res) => {
     await deletePasskey(user, String(req.params.id));
     await auth.endSessions(user.id);
   });
-  live.closeStreams(user.id);
 
-  // This device stays logged in
-  const { token } = await auth.createSession(user);
-  setAccessTokenCookie(res, token);
+  try {
+    // This device stays logged in
+    const { token } = await auth.createSession(user);
+    setAccessTokenCookie(res, token);
+  } finally {
+    // Last, since this device needs the new cookie to connect again: fate
+    // stops the live views at a 401. Also when there is no new session, so
+    // the others are out.
+    live.closeStreams(user.id);
+  }
 
   return 204;
 });
