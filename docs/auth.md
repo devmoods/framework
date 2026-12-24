@@ -128,6 +128,9 @@ Good to know:
   address, and made while the change is saved, can still work.
 - The new address is proved, so mark it as verified in `onEmailChanged` if your
   app keeps that.
+- A Google account that is connected to the user still logs in after the change,
+  also when it has the old address. Remove the Google id in `onEmailChanged` if
+  your app does not want that.
 
 ## Google login
 
