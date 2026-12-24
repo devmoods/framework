@@ -7,6 +7,7 @@ import type * as JobsModule from '../api/jobs.js';
 
 import { createApp, createUser } from './utils.js';
 
+import { passkeyRateLimit } from '../api/index.js';
 import { sendEmailJob } from '../api/jobs.js';
 import { getPasskey, setPasskeyUsed } from '../api/passkeys.js';
 import { postgres } from '../api/setup.js';
@@ -21,6 +22,10 @@ vi.mock('../api/jobs.js', async (importOriginal) => {
 });
 
 const isolate = testIsolation(postgres);
+
+afterEach(async () => {
+  await passkeyRateLimit.clearAll();
+});
 
 /** A browser of `user`, on a device with passkeys. */
 async function openBrowser(
@@ -42,6 +47,7 @@ async function openBrowser(
 
   return {
     device,
+    headers,
     send,
     async addPasskey() {
       const options = await send('post', '/auth/passkey/register-options');
@@ -92,10 +98,48 @@ test(
     const path = `/passkeys/${added.jsonData.id}`;
 
     expect((await browser.send('delete', path)).status).toBe(204);
-    expect((await browser.send('delete', path)).status).toBe(404);
     expect((await browser.logIn()).status).toBe(401);
   }),
 );
+
+test(
+  'to delete a passkey logs out all other devices, but not this one',
+  isolate.transaction(async () => {
+    const app = await createApp();
+    const ola = await createUser('Ola');
+    const browser = await openBrowser(app, ola);
+    const thief = await openBrowser(app, ola);
+    const kari = await openBrowser(app, await createUser('Kari'));
+    const { jsonData } = await thief.addPasskey();
+    const path = `/passkeys/${jsonData.id}`;
+
+    const deleted = await browser.send('delete', path);
+
+    expect(deleted.status).toBe(204);
+    expect((await thief.send('get', '/passkeys')).status).toBe(401);
+    expect((await thief.logIn()).status).toBe(401);
+    expect((await kari.send('get', '/passkeys')).status).toBe(200);
+
+    // The new session of this device is in its cookie
+    delete browser.headers['Authorization'];
+
+    expect((await browser.send('get', '/passkeys')).jsonData).toEqual([]);
+    // Sent again, like after an error
+    expect((await browser.send('delete', path)).status).toBe(204);
+    expect((await browser.send('get', '/passkeys')).status).toBe(200);
+  }),
+);
+
+test('asking to log in with a passkey has a limit', async () => {
+  const browser = await openBrowser(await createApp());
+  const ask = () => browser.send('post', '/auth/passkey/login-options');
+
+  for (let i = 0; i < 60; i++) {
+    expect((await ask()).status).toBe(200);
+  }
+
+  expect((await ask()).status).toBe(429);
+});
 
 test(
   'the counter of a security key is saved, and a copy of the key is found',
@@ -129,7 +173,8 @@ test(
     const path = `/passkeys/${jsonData.id}`;
 
     expect((await kari.send('get', '/passkeys')).jsonData).toEqual([]);
-    expect((await kari.send('delete', path)).status).toBe(404);
+    // Only logs out the other devices of Kari
+    expect((await kari.send('delete', path)).status).toBe(204);
     expect((await nobody.send('get', '/passkeys')).status).toBe(401);
     expect((await nobody.send('delete', path)).status).toBe(401);
     expect((await ola.logIn()).status).toBe(201);

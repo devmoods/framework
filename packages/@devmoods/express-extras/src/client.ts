@@ -194,7 +194,8 @@ export function supportsPasskeys(): boolean {
  *
  * Rejects with a `DOMException`: `NotAllowedError` when the user says no or
  * waits too long, `InvalidStateError` when the device has a passkey of the
- * user already.
+ * user already, `ConstraintError` when it can not save one or has no PIN,
+ * fingerprint or face to check.
  */
 export async function createPasskey(
   options: PublicKeyCredentialCreationOptionsJSON,

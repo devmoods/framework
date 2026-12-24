@@ -38,7 +38,8 @@ export function Passkeys() {
     const confirmed = await confirm({
       intent: 'danger',
       title: 'Delete the passkey?',
-      description: 'It can not be used to log in here any more.',
+      description:
+        'It can not be used to log in here any more. All your other devices are logged out.',
       confirmLabel: 'Delete',
     });
     if (!confirmed) {
@@ -53,7 +54,7 @@ export function Passkeys() {
         description: getErrorMessage(error),
       });
     }
-    // Also when it failed: it can be deleted in another tab
+    // Also when it failed: it can be deleted anyway
     passkeys.refetch();
   };
 

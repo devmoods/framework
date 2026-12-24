@@ -1,4 +1,4 @@
-import { createRouter, NotFound } from '@devmoods/express-extras';
+import { createRouter, setAccessTokenCookie } from '@devmoods/express-extras';
 
 import { auth } from './auth.js';
 import { deletePasskey, getPasskeys } from './passkeys.js';
@@ -27,9 +27,19 @@ router.get('/', {}, async (): Promise<PasskeyItem[]> => {
   }));
 });
 
-router.delete('/:id', { successStatus: 204 }, async (req) => {
-  if (!(await deletePasskey(auth.useCurrentUser()!, String(req.params.id)))) {
-    throw NotFound('The passkey is deleted already');
-  }
+/**
+ * Also logs out all other devices: somebody else may have added the passkey,
+ * with a stolen session. That is done also when the passkey is gone already,
+ * so a delete that failed halfway can be sent again.
+ */
+router.delete('/:id', { successStatus: 204 }, async (req, res) => {
+  const user = auth.useCurrentUser()!;
+  await deletePasskey(user, String(req.params.id));
+  await auth.endSessions(user.id);
+
+  // This device stays logged in
+  const { token } = await auth.createSession(user);
+  setAccessTokenCookie(res, token);
+
   return 204;
 });

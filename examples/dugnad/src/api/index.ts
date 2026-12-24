@@ -43,6 +43,13 @@ export const loginRateLimits: ReturnType<typeof rateLimit>[] = [
   }),
 ];
 
+/** Needs no login, and each call stores a challenge in Redis for 5 minutes. */
+export const passkeyRateLimit: ReturnType<typeof rateLimit> = rateLimit(redis, {
+  namespace: 'login-passkey',
+  max: 60,
+  windowSizeInSeconds: 600,
+});
+
 // The jobs send emails, so they run in the same process.
 const worker = createJobWorker({
   backend: jobs.backend,
@@ -78,6 +85,7 @@ api.get('/csrf', { response: type({ token: 'string' }) }, (req, res) => ({
 }));
 
 api.use('/auth/passwordless/request-token', ...loginRateLimits);
+api.use('/auth/passkey/login-options', passkeyRateLimit);
 api.use('/auth', auth.createRouter());
 api.use('/passkeys', passkeysRouter);
 // All reads and writes of the app. Logged out, every read finds nothing.

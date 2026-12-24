@@ -55,7 +55,8 @@ export async function savePasskey(user: User, passkey: Passkey) {
       message: `
 Somebody added a passkey to your account, and can log in with it.
 
-If it was not you, log in and delete it under "My tasks":
+If it was not you, log in and delete it under "My tasks". That also logs out
+everybody else from your account:
 ${config.PUBLIC_URL}/me
 `,
     });
@@ -71,11 +72,10 @@ export async function setPasskeyUsed({ id }: StoredPasskey, counter: number) {
   `);
 }
 
-/** Only a passkey of `user`. Returns `false` when there was none. */
+/** Only a passkey of `user`. Does nothing when it is deleted already. */
 export async function deletePasskey(user: User, id: string) {
-  const { rowCount } = await postgres.query(sql`
+  await postgres.query(sql`
     DELETE FROM passkeys
     WHERE id = ${id} AND user_id = ${user.id}
   `);
-  return rowCount === 1;
 }

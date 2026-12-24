@@ -132,6 +132,10 @@ PasskeyAuthProvider<User>({
       WHERE id = ${id}
     `),
   async savePasskey(user, passkey) {
+    // Needed with password signup, see "Unverified accounts"
+    if (!user.isEmailVerified) {
+      throw Forbidden('Verify your email first');
+    }
     await postgres.query(sql`
       INSERT INTO passkeys ${sql.spreadInsert({
         id: passkey.id,
@@ -185,16 +189,26 @@ Good to know:
 - A passkey belongs to a domain, `rpId`. The default is the host of
   `PUBLIC_URL`. When it changes, all passkeys stop working. For more than one
   subdomain, set `rpId` to the parent domain and list the `origins`.
+- The passkey also holds a hash of the user id, and a login must match it. So
+  passkeys stop working for users who get a new id.
+- It needs Chrome 129, Firefox 119 or Safari 18.4, or newer.
+  `supportsPasskeys()` is `false` in older ones.
 - Browsers only allow passkeys on HTTPS and on `localhost`, not on an IP
   address.
 - The user has 5 minutes to answer the browser, and each answer works once.
+- `POST /passkey/login-options` needs no login, and stores a challenge for those 5
+  minutes. Limit it by IP, like
+  [`examples/dugnad/src/api/index.ts`](../examples/dugnad/src/api/index.ts). Use
+  `RedisTokenStorage`: `MemoryTokenStorage` never removes the challenges that
+  nobody answers.
 - The device must check the user (`userVerification: 'required'`), so a security
   key needs a PIN.
 - The library has no routes to list and delete passkeys. Make them in your app,
   like in
   [`examples/dugnad/src/api/passkeysRouter.ts`](../examples/dugnad/src/api/passkeysRouter.ts).
-  To delete a passkey does not end the sessions it started: call
-  `auth.endSessions(user.id)` for that.
+  To delete a passkey does not end any sessions. Call
+  `auth.endSessions(user.id)` too, like dugnad does. Else somebody with a stolen
+  session stays logged in, and can add a new one.
 - `auth.endSessions()` and a password reset do not delete passkeys. Somebody
   with a stolen session can add one, and get in again later. So send an email
   when a passkey is added, like dugnad does, and let the user see and delete

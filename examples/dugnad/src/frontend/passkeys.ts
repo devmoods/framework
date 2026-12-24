@@ -32,6 +32,8 @@ export function getPasskeyErrorMessage(error: unknown) {
         return 'No passkey was used. Try again, or use your email.';
       case 'InvalidStateError':
         return 'This device has a passkey for you already.';
+      case 'ConstraintError':
+        return 'This device needs a PIN, a fingerprint or a face to save a passkey.';
       default:
         return 'The browser could not use a passkey.';
     }

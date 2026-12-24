@@ -112,7 +112,8 @@ function getPublicUrl() {
 /**
  * The id of the user in the passkey. The browser keeps one passkey per id and
  * domain, so it must be the same each time. A hash, since it can be 64 bytes
- * at most.
+ * at most. Do not change it: a login must match it, so all saved passkeys
+ * would stop working.
  */
 const getUserHandle = (userId: string | number) =>
   createHash('sha256').update(String(userId)).digest();
