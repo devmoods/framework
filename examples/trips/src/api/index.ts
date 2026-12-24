@@ -19,6 +19,7 @@ import { type } from 'arktype';
 import { auth } from './auth.js';
 import * as appJobs from './jobs.js';
 import { router as profileRouter } from './profile.js';
+import { router as sessionsRouter } from './sessions.js';
 import { jobs, postgres, redis } from './setup.js';
 import { sync } from './sync.js';
 import { invitesRouter, router as tripsRouter } from './trips.js';
@@ -87,6 +88,7 @@ api.get('/csrf', { response: type({ token: 'string' }) }, (req, res) => ({
 api.use('/auth/passwordless/request-token', ...loginRateLimits);
 api.use('/auth', auth.createRouter());
 api.use('/profile', profileRouter);
+api.use('/sessions', sessionsRouter);
 api.use('/trips', tripsRouter);
 api.use('/invites', invitesRouter);
 api.use('/sync', auth.protect(), sync.router);

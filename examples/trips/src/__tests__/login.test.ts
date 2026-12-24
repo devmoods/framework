@@ -8,6 +8,7 @@ import { createApp, createUser } from './utils.js';
 
 import { loginRateLimits } from '../api/index.js';
 import { sendEmailJob } from '../api/jobs.js';
+import { type Session } from '../api/sessions.js';
 import { postgres } from '../api/setup.js';
 import { type User } from '../api/users.js';
 
@@ -136,6 +137,47 @@ test(
     ).toMatchResponse(400);
     await expect(
       await (await app.open()).put('/api/v1/profile', { name: 'Kari' }),
+    ).toMatchResponse(401);
+  }),
+);
+
+test(
+  'a user can log out other devices',
+  isolate.transaction(async () => {
+    const app = await createApp();
+    const user = await createUser();
+    const phone = await app.open(user);
+    const laptop = await app.open(user);
+    const tablet = await app.open(user);
+    const stranger = await app.open(await createUser());
+    const me = '/api/v1/auth/me';
+
+    const { jsonData } = await phone.get<Session[]>('/api/v1/sessions');
+
+    expect(jsonData!.map(({ isCurrent }) => isCurrent)).toEqual([
+      false,
+      false,
+      true,
+    ]);
+
+    const [tabletSession] = jsonData!;
+    const endTablet = `/api/v1/sessions/${tabletSession!.id}`;
+
+    // Not the session of somebody else
+    await expect(await stranger.delete(endTablet)).toMatchResponse(204);
+    await expect(await tablet.get(me)).toMatchResponse(200);
+
+    await expect(await phone.delete(endTablet)).toMatchResponse(204);
+    await expect(await tablet.get(me)).toMatchResponse(401);
+    await expect(await laptop.get(me)).toMatchResponse(200);
+
+    await expect(await phone.delete('/api/v1/sessions')).toMatchResponse(204);
+    await expect(await laptop.get(me)).toMatchResponse(401);
+    await expect(await phone.get('/api/v1/sessions')).toMatchResponse(200, [
+      { ...jsonData![2] },
+    ]);
+    await expect(
+      await (await app.open()).get('/api/v1/sessions'),
     ).toMatchResponse(401);
   }),
 );

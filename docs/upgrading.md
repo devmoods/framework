@@ -25,6 +25,21 @@ throw your own `Conflict()`. If you need them in the log, read `error.detail` in
 `onReject` no longer gets the `detail`. That is also so for the `detail` of a
 `raise exception` in a trigger: put what the user must see in the message.
 
+### Sessions are listed, with IP and user agent
+
+Each login now saves its IP address and user agent in the `tokenStorage`, for
+the new `auth.listSessions()`. They are personal data, so check if your privacy
+policy must say so. See [List the sessions of a user](auth.md#list-the-sessions-of-a-user)
+for how long they are kept. Sessions from before the upgrade still work, but are
+not listed.
+
+A `TokenStorage` of your own must extend the `TokenStorage` class, to get the
+new method `add()`. Override it with something atomic, like `SET` with `NX` in
+Redis.
+
+While servers with the old version still run, do not use
+`endSessions(userId, { except })`: they also end the session to keep.
+
 ### Fewer defaults for our own apps
 
 Some defaults were only for our own apps. Add the ones you need:

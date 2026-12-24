@@ -11,6 +11,7 @@ import {
 } from '../shared/days.js';
 import { pickChanged } from '../shared/pickChanged.js';
 import { getBalances, settle, type Expense } from '../shared/settle.js';
+import { describeUserAgent } from '../shared/userAgent.js';
 
 const expense = (
   amount: number,
@@ -144,4 +145,28 @@ test('the templates have no duplicates', () => {
 
     expect(new Set(names).size).toBe(names.length);
   }
+});
+
+test.each([
+  [
+    'Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1',
+    'Safari on iPhone',
+  ],
+  [
+    'Mozilla/5.0 (Linux; Android 16) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36',
+    'Chrome on Android',
+  ],
+  [
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0',
+    'Edge on Windows',
+  ],
+  [
+    'Mozilla/5.0 (X11; Linux x86_64; rv:145.0) Gecko/20100101 Firefox/145.0',
+    'Firefox on Linux',
+  ],
+  ['Firefox/145.0', 'Firefox'],
+  ['curl/8.7.1', 'Unknown device'],
+  [undefined, 'Unknown device'],
+])('describeUserAgent(%s)', (userAgent, expected) => {
+  expect(describeUserAgent(userAgent)).toBe(expected);
 });
