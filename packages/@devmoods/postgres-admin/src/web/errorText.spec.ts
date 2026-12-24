@@ -1,9 +1,9 @@
 import { HttpError, type HttpResponse } from '@devmoods/fetch';
 
-import { getErrorText } from './errorText.js';
+import { getErrorText, isBadRequest } from './errorText.js';
 
-function createHttpError(jsonData: unknown) {
-  const response: HttpResponse<unknown> = new Response(null, { status: 400 });
+function createHttpError(jsonData: unknown, status = 400) {
+  const response: HttpResponse<unknown> = new Response(null, { status });
   response.jsonData = jsonData;
 
   return new HttpError(response);
@@ -20,4 +20,10 @@ test('gives the reason from the API, or else the message', () => {
   expect(getErrorText(createHttpError(undefined))).toContain('400');
   expect(getErrorText(new Error('Failed to fetch'))).toEqual('Failed to fetch');
   expect(getErrorText('other')).toEqual('other');
+});
+
+test('only a 400 is a bad request', () => {
+  expect(isBadRequest(createHttpError(undefined))).toEqual(true);
+  expect(isBadRequest(createHttpError(undefined, 500))).toEqual(false);
+  expect(isBadRequest(new Error('Failed to fetch'))).toEqual(false);
 });

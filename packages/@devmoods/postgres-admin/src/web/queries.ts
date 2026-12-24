@@ -10,8 +10,8 @@ import {
 import {
   createTableRow,
   deleteTableRow,
-  fetchMatchingRowCount,
   fetchForeignKeyOptions,
+  fetchMatchingRowCount,
   fetchRowReferences,
   fetchTableRow,
   fetchTableRows,
@@ -105,6 +105,8 @@ function matchingRowCountOptions(
     queryKey: ['tables', tableId, 'count', filters, search],
     queryFn: () =>
       fetchMatchingRowCount(tableId, filters, search).then((r) => r.jsonData!),
+    // Else a new filter is counted twice: by the form and then by the list.
+    staleTime: 10_000,
   });
 }
 
@@ -125,7 +127,6 @@ export function useMatchingRowCount(
 export function useCheckFilters(tableId: string) {
   const queryClient = useQueryClient();
 
-  // The list needs the count next.
   return (filters: string[], search: string) =>
     queryClient.query(matchingRowCountOptions(tableId, filters, search));
 }

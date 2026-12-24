@@ -21,7 +21,8 @@ export interface RowFilter {
   value: string | null;
 }
 
-type FilterTable = Pick<TableDefinition, 'columnMetadata' | 'schema'>;
+/** What the filters need to know about a table. */
+export type FilterTable = Pick<TableDefinition, 'columnMetadata' | 'schema'>;
 
 const numberTypes = new Set([
   'smallint',
@@ -77,10 +78,14 @@ export function parseRowFilter(text: string): RowFilter | null {
     : null;
 }
 
-/** The values the column can have, for an enum or a `check` with a list. */
-export function getColumnChoices(table: FilterTable, column: string) {
-  const choices = table.schema.properties[column]?.enum;
-  return Array.isArray(choices) ? (choices as string[]) : null;
+/** The filters as they are in the URL of the page and of the API. */
+export function toFilterParams(filters: string[]) {
+  return new URLSearchParams(filters.map((filter) => ['filter', filter]));
+}
+
+/** If the row form has a list of choices: an enum, or a `check` with a list. */
+function hasChoices(table: FilterTable, column: string) {
+  return table.schema.properties[column]?.enum !== undefined;
 }
 
 /** If the column is compared as text, as its type may have no `=`. */
@@ -89,7 +94,7 @@ export function isComparedAsText(table: FilterTable, column: string) {
 
   return !(
     foreignKeys.length > 0 ||
-    getColumnChoices(table, column) ||
+    hasChoices(table, column) ||
     (!isArray &&
       (dbType === 'boolean' ||
         dbType === 'date' ||
@@ -113,7 +118,7 @@ export function getValueOperators(
   if (
     foreignKeys.length > 0 ||
     dbType === 'boolean' ||
-    getColumnChoices(table, column)
+    hasChoices(table, column)
   ) {
     return ['is', 'not'];
   }

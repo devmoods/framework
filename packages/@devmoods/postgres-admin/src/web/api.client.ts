@@ -1,6 +1,7 @@
 import { createFetch } from '@devmoods/fetch';
 
 import { getApiRootUrl } from '../basename.js';
+import { toFilterParams } from '../rowFilters.js';
 import {
   type GetTablesApiResponse,
   type LimitedCount,
@@ -27,10 +28,6 @@ export async function fetchTables() {
   return fetch<GetTablesApiResponse>('/tables');
 }
 
-function getFilterParams(filters: string[]) {
-  return new URLSearchParams(filters.map((filter) => ['filter', filter]));
-}
-
 export async function fetchTableRows<Data extends UnknownTableRow>(
   tableId: string,
   order: (keyof Data & string)[],
@@ -39,7 +36,7 @@ export async function fetchTableRows<Data extends UnknownTableRow>(
   search: string,
   filters: string[],
 ) {
-  const searchParams = getFilterParams(filters);
+  const searchParams = toFilterParams(filters);
 
   for (const o of order) {
     searchParams.append('order', o);
@@ -60,7 +57,7 @@ export async function fetchMatchingRowCount(
   filters: string[],
   search: string,
 ) {
-  const searchParams = getFilterParams(filters);
+  const searchParams = toFilterParams(filters);
 
   if (search) {
     searchParams.append('search', search);

@@ -9,7 +9,7 @@ import { useState } from 'react';
 import { IoIosAddCircleOutline } from 'react-icons/io';
 import { useNavigate } from 'react-router';
 
-import { getErrorText } from './errorText.js';
+import { getErrorText, isBadRequest } from './errorText.js';
 import {
   describeRowFilter,
   getOperators,
@@ -23,6 +23,7 @@ import {
   type FilterOperator,
   formatRowFilter,
   isNullOperator,
+  toFilterParams,
 } from '../rowFilters.js';
 import { type TableDefinition } from '../types.js';
 
@@ -43,9 +44,7 @@ export function RowFilters({ table, filters, search }: RowFiltersProps) {
     void navigate(
       {
         pathname: `/${encodeURIComponent(table.tableId)}`,
-        search: new URLSearchParams(
-          next.map((filter) => ['filter', filter]),
-        ).toString(),
+        search: toFilterParams(next).toString(),
       },
       { state: { search } },
     );
@@ -138,7 +137,10 @@ export function AddFilterForm({
     try {
       await checkFilters(next, search);
     } catch (error) {
-      throw new SubmissionError({ value: getErrorText(error) });
+      // Another error can be only from the count, and the list may work.
+      if (isBadRequest(error)) {
+        throw new SubmissionError({ value: getErrorText(error) });
+      }
     }
 
     onAdd(next);

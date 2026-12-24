@@ -4,13 +4,11 @@ import { formatDateTime } from './labels.js';
 
 import {
   type FilterOperator,
+  type FilterTable,
   getValueOperators,
   isNullOperator,
   parseRowFilter,
 } from '../rowFilters.js';
-import { type TableDefinition } from '../types.js';
-
-type FilterTable = Pick<TableDefinition, 'columnMetadata' | 'schema'>;
 
 const operatorTexts: Record<FilterOperator, string> = {
   is: 'is',
