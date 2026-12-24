@@ -775,6 +775,13 @@ test.each([
     { next: '/a?next=/b?token=c' },
   ],
   [
+    'the params of each page when `next` is repeated',
+    {},
+    '/cb?next=/a?token=b&next=/c?code=d',
+    '/cb?next=%2Fa%3Ftoken%3D%5Bredacted%5D&next=%2Fc%3Fcode%3D%5Bredacted%5D',
+    { next: ['/a?token=[redacted]', '/c?code=[redacted]'] },
+  ],
+  [
     'nothing in a `next` without secrets',
     {},
     '/cb?next=/a?b=c&next',

@@ -350,12 +350,11 @@ function redactQueryValues(
       if (redacted.has(name.toLowerCase())) {
         return [name, REDACTED];
       }
-      return [
-        name,
-        name === 'next' && typeof value === 'string'
-          ? redactUrl(value, redacted, true)
-          : value,
-      ];
+      if (name === 'next' && value !== undefined) {
+        const shown = [value].flat().map((x) => redactUrl(x, redacted, true));
+        return [name, Array.isArray(value) ? shown : shown[0]];
+      }
+      return [name, value];
     }),
   );
 }

@@ -262,7 +262,7 @@ only works in the browser that started it:
 
 - `/google/login` sets a `google_login` cookie (`HttpOnly`, `SameSite=Lax`,
   `Secure` in production) on the path of `redirectUri`. It holds a hash of
-  `state` and the PKCE `code_verifier`, and lives for
+  `state`, the PKCE `code_verifier` and `next`, and lives for
   `AUTH_TEMP_TOKEN_EXPIRES` seconds.
 - The callback clears the cookie, and gives `401 Invalid state` if the cookie
   is missing or does not match `state`.
