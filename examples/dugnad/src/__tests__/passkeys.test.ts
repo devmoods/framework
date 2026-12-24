@@ -7,6 +7,7 @@ import type * as JobsModule from '../api/jobs.js';
 
 import { createApp, createUser } from './utils.js';
 
+import { auth } from '../api/auth.js';
 import { passkeyRateLimit } from '../api/index.js';
 import { sendEmailJob } from '../api/jobs.js';
 import { getPasskey, setPasskeyUsed } from '../api/passkeys.js';
@@ -124,9 +125,25 @@ test(
     delete browser.headers['Authorization'];
 
     expect((await browser.send('get', '/passkeys')).jsonData).toEqual([]);
-    // Sent again, like after an error
+    // Sent again, like from another tab
     expect((await browser.send('delete', path)).status).toBe(204);
     expect((await browser.send('get', '/passkeys')).status).toBe(200);
+  }),
+);
+
+test(
+  'a passkey stays when the other devices could not be logged out',
+  isolate.transaction(async () => {
+    const browser = await openBrowser(await createApp(), await createUser());
+    const { jsonData } = await browser.addPasskey();
+    const path = `/passkeys/${jsonData.id}`;
+    vi.spyOn(auth, 'endSessions').mockRejectedValueOnce(new Error('no redis'));
+
+    expect((await browser.send('delete', path)).status).toBe(500);
+    expect((await browser.send('get', '/passkeys')).jsonData).toHaveLength(1);
+
+    expect((await browser.send('delete', path)).status).toBe(204);
+    expect(await getPasskey(jsonData.id)).toBeNull();
   }),
 );
 

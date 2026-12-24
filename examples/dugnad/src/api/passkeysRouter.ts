@@ -2,6 +2,7 @@ import { createRouter, setAccessTokenCookie } from '@devmoods/express-extras';
 
 import { auth } from './auth.js';
 import { deletePasskey, getPasskeys } from './passkeys.js';
+import { postgres } from './setup.js';
 
 import { live } from '../fate/live.js';
 
@@ -31,13 +32,15 @@ router.get('/', {}, async (): Promise<PasskeyItem[]> => {
 
 /**
  * Also logs out all other devices: somebody else may have added the passkey,
- * with a stolen session. That is done also when the passkey is gone already,
- * so a delete that failed halfway can be sent again.
+ * with a stolen session. In a transaction, so the passkey is still there to
+ * delete when the sessions could not be ended.
  */
 router.delete('/:id', { successStatus: 204 }, async (req, res) => {
   const user = auth.useCurrentUser()!;
-  await deletePasskey(user, String(req.params.id));
-  await auth.endSessions(user.id);
+  await postgres.transaction(async () => {
+    await deletePasskey(user, String(req.params.id));
+    await auth.endSessions(user.id);
+  });
   live.closeStreams(user.id);
 
   // This device stays logged in

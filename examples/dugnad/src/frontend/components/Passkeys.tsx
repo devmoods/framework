@@ -54,7 +54,7 @@ export function Passkeys() {
         description: getErrorMessage(error),
       });
     }
-    // Also when it failed: it can be deleted anyway
+    // Also when it failed: it can be deleted in another tab
     passkeys.refetch();
   };
 
