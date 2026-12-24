@@ -1,5 +1,6 @@
 import { useToast } from '@devmoods/ui';
 import {
+  skipToken,
   useMutation,
   useQuery,
   useQueryClient,
@@ -9,12 +10,15 @@ import {
 import {
   createTableRow,
   deleteTableRow,
+  fetchFilteredRowCount,
   fetchForeignKeyOptions,
+  fetchRowReferences,
   fetchTableRow,
   fetchTableRows,
   fetchTables,
   updateTableRow,
 } from './api.client.js';
+import { type RowFilter } from './rowFilter.js';
 
 import { type TableDefinition, type UnknownTableRow } from '../types.js';
 
@@ -76,18 +80,43 @@ interface UseTableRowsOptions {
   page: number;
   limit: number;
   search: string;
+  filter: RowFilter | null;
 }
 
 export function useTableRows(
   tableId: string,
-  { order, limit, page, search }: UseTableRowsOptions,
+  { order, limit, page, search, filter }: UseTableRowsOptions,
 ) {
   return useSuspenseQuery({
-    queryKey: ['tables', tableId, { order, limit, page, search }],
+    queryKey: ['tables', tableId, { order, limit, page, search, filter }],
     queryFn: () =>
-      fetchTableRows(tableId, order, limit, page, search).then(
+      fetchTableRows(tableId, order, limit, page, search, filter).then(
         (r) => r.jsonData!,
       ),
+  });
+}
+
+/** The count of the rows in a filtered list. */
+export function useFilteredRowCount(
+  tableId: string,
+  filter: RowFilter | null,
+  search: string,
+) {
+  return useQuery({
+    queryKey: ['tables', tableId, 'count', filter, search],
+    queryFn: filter
+      ? () =>
+          fetchFilteredRowCount(tableId, filter, search).then(
+            (r) => r.jsonData!,
+          )
+      : skipToken,
+  });
+}
+
+export function useRowReferences(tableId: string, pk: string) {
+  return useQuery({
+    queryKey: ['tables', tableId, 'references', pk],
+    queryFn: () => fetchRowReferences(tableId, pk).then((r) => r.jsonData!),
   });
 }
 

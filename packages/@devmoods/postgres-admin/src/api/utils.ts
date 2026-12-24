@@ -42,7 +42,9 @@ export function counter() {
   };
 }
 
-export function qualifiedTable(table: TableDefinition) {
+export function qualifiedTable(
+  table: Pick<TableDefinition, 'schemaName' | 'tableName'>,
+) {
   return sql`${sql.identifier(table.schemaName)}.${sql.identifier(table.tableName)}`;
 }
 

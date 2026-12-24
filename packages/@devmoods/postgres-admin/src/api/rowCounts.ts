@@ -14,25 +14,31 @@ import { type TableDefinition } from '../types.js';
  */
 export const EXACT_COUNT_LIMIT = 10_000;
 
+/**
+ * The planner's estimate for the table `c` in `pg_class`. reltuples is -1 for
+ * a table that was never vacuumed or analyzed. Autovacuum does not analyze a
+ * partitioned table, so it gets the sum of its partitions.
+ */
+export const estimatedRows = sql`
+  CASE WHEN c.relkind = 'p' THEN (
+    SELECT COALESCE(SUM(GREATEST(p.reltuples, 0)), -1)
+    FROM pg_partition_tree(c.oid) t
+    JOIN pg_class p ON p.oid = t.relid
+    WHERE t.isleaf
+  ) ELSE c.reltuples END::float8`;
+
 export async function countRows(
   postgres: ReturnType<typeof createPostgres>,
   tables: TableDefinition[],
 ) {
-  // reltuples is -1 for a table that was never vacuumed or analyzed.
-  // Autovacuum does not analyze a partitioned table, so it gets the sum of
-  // its partitions. If none of them is analyzed, it is counted.
+  // A table with no estimate is counted.
   const estimates = await postgres.all<{
     schema_name: string;
     table_name: string;
     estimate: number;
   }>(sql`
     SELECT n.nspname AS schema_name, c.relname AS table_name,
-      CASE WHEN c.relkind = 'p' THEN (
-        SELECT COALESCE(SUM(GREATEST(p.reltuples, 0)), -1)
-        FROM pg_partition_tree(c.oid) t
-        JOIN pg_class p ON p.oid = t.relid
-        WHERE t.isleaf
-      ) ELSE c.reltuples END::float8 AS estimate
+      ${estimatedRows} AS estimate
     FROM pg_class c
     JOIN pg_namespace n ON n.oid = c.relnamespace
     WHERE c.relkind IN ('r', 'p')
