@@ -142,6 +142,54 @@ Good to know:
   out of the list, and `endSessions(userId, { except })` can win over an
   `endSessions(userId)` at the same time.
 
+## Go back to the page the user came from
+
+A user who opens a page that needs a login should land on that page after it,
+and not on the front page. The path is sent along as `next`:
+
+- `auth.protect()` and `auth.middleware()` redirect a page to
+  `${loginUrl}?next=/bookings/12` (encoded) when nobody is logged in. Set
+  `loginUrl` in `createAuth()` to your login page. The default is `/`. There is
+  no `next` for the front page, for a form post, or for a user who is logged in
+  but has no access. The login page keeps the `next` it has.
+- `GET /google/login?next=/bookings/12` goes there after the login.
+- `POST /passwordless/request-token` takes `next` in the body, and gives it to
+  `onLoginRequest` as the last argument. Put it in the link in the email:
+
+  ```ts
+  PasswordlessAuthProvider<User>({
+    getUserByEmail,
+    async onLoginRequest(user, challengeId, temporaryToken, otp, next) {
+      const search = new URLSearchParams({ next });
+      await sendEmail(
+        user.email,
+        `${config.PUBLIC_URL}/login/${temporaryToken}?${search}`,
+      );
+    },
+  });
+  ```
+
+- `POST /passwordless/login` takes `next` in the body too. It is only used when
+  the client asks for HTML, and then the answer is a redirect.
+
+All other logins answer with a token, also when `fetch` calls
+`/passwordless/login`. There the login page goes to `next` itself. Always check it
+with `getSafeNext()`, or somebody can make a link to your login page that ends on
+another site:
+
+```ts
+import { getSafeNext } from '@devmoods/express-extras/client';
+
+const search = new URLSearchParams(window.location.search);
+window.location.assign(getSafeNext(search.get('next')));
+```
+
+`getSafeNext()` gives the path, or `/` when it is missing, longer than 2048
+characters or not a path on this site. The routes above use it too. On the
+server, import it from `@devmoods/express-extras`. See
+[`examples/cabins/src/frontend/auth`](../examples/cabins/src/frontend/auth) for
+login pages that keep `next`.
+
 ## Change email
 
 `ChangeEmailAuthProvider` lets a logged-in user change email. It takes a code
@@ -214,7 +262,7 @@ only works in the browser that started it:
 
 - `/google/login` sets a `google_login` cookie (`HttpOnly`, `SameSite=Lax`,
   `Secure` in production) on the path of `redirectUri`. It holds a hash of
-  `state` and the PKCE `code_verifier`, and lives for
+  `state`, the PKCE `code_verifier` and `next`, and lives for
   `AUTH_TEMP_TOKEN_EXPIRES` seconds.
 - The callback clears the cookie, and gives `401 Invalid state` if the cookie
   is missing or does not match `state`.
@@ -223,6 +271,18 @@ So `redirectUri` must be on the same host as `/google/login`, and the cookie
 parser in `before()` must be on (`cookies: true`, the default). A login works
 once: start a new one after an error. If you start a login in two tabs, only
 the last one works.
+
+With `?next=`, the user goes to that page after the login, see
+[Go back to the page the user came from](#go-back-to-the-page-the-user-came-from).
+
+When the user says no at Google, or Google sends another error, the browser goes
+to `loginUrl` with `?error=google_login`, and `next` if there was one. Show a
+message there. The error from Google is in the log.
+
+With `AUTH_COOKIE_SAME_SITE=strict` (the default), the callback answers a browser
+with `200` and a small page that sends it on, and not with a redirect. The browser
+does not send a `strict` cookie on a redirect that comes from Google, so the user
+would look logged out on the first page. With `lax` or `none` it is a `302`.
 
 ## Passkeys
 

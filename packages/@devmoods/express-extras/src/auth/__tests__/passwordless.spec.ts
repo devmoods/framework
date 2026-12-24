@@ -2,7 +2,11 @@ import { randomUUID } from 'node:crypto';
 
 import { DoesNotExistError } from '@devmoods/postgres';
 
-import { createAuth, RedisTokenStorage } from '../../auth.js';
+import {
+  createAuth,
+  MemoryTokenStorage,
+  RedisTokenStorage,
+} from '../../auth.js';
 import { errorHandler } from '../../errors.js';
 import { createExpressServer } from '../../listen.js';
 import { after, before } from '../../middleware.js';
@@ -393,7 +397,6 @@ test.each(['token', 'otp'] as const)(
 );
 
 test('auth/passwordless rejects anonymous tokens and missing users as 401, propagates unexpected errors', async () => {
-  const { MemoryTokenStorage } = await import('../../auth.js');
   const getUserById = vi.fn();
   const auth = createAuth({
     getUserById,
@@ -531,5 +534,53 @@ test('POST /passwordless/request-token applies jitter on known, unknown and fail
 
   for (const [duration] of jitter.mock.calls) {
     expect(duration).toEqual(expect.any(Number));
+  }
+});
+
+test('auth/passwordless keeps next from the request to the page after the login', async () => {
+  const onLoginRequest = vi.fn();
+  const auth = createAuth({
+    getUserById: async (id) => users.get(id)!,
+    providers: [
+      PasswordlessAuthProvider({
+        getUserByEmail: async () => users.get('1')!,
+        onLoginRequest,
+      }),
+    ],
+    tokenStorage: new MemoryTokenStorage(),
+    filterUser: (user) => user,
+  });
+
+  const app = createRouter();
+  app.use(before({ csrf: false }));
+  app.use('/auth', auth.createRouter());
+  app.use(after());
+  app.use(errorHandler());
+
+  const client = await createTestClient(createExpressServer(app), {
+    headers: { accept: 'text/html' },
+  });
+
+  for (const [next, expected] of [
+    [undefined, '/'],
+    ['/bookings?a=b', '/bookings?a=b'],
+    ['//evil.example', '/'],
+  ]) {
+    await expect(
+      client.post('/auth/passwordless/request-token', {
+        body: JSON.stringify({ email: 'u1@example.com', next }),
+      }),
+    ).resolves.toMatchResponse(202);
+
+    const [, , token, , nextForEmail] = onLoginRequest.mock.lastCall!;
+
+    expect(nextForEmail).toBe(expected);
+
+    const response = await client.post('/auth/passwordless/login', {
+      body: JSON.stringify({ type: 'token', token, next }),
+    });
+
+    await expect(response).toMatchResponse(302);
+    expect(response.headers.get('location')).toBe(expected);
   }
 });

@@ -308,8 +308,14 @@ const REDACTED = '[redacted]';
 /**
  * The URL with the values of the `redacted` query params replaced. The other
  * params are kept as they came, so the URL is still the one that was sent.
+ * `next` is a URL too: `auth.protect()` puts the page that was asked for there.
+ * A `next` inside that one is left as it is, so nesting them costs nothing.
  */
-function redactUrl(url: string, redacted: ReadonlySet<string>): string {
+function redactUrl(
+  url: string,
+  redacted: ReadonlySet<string>,
+  isNext = false,
+): string {
   const qIndex = url.indexOf('?');
   if (qIndex === -1 || redacted.size === 0) {
     return url;
@@ -322,9 +328,15 @@ function redactUrl(url: string, redacted: ReadonlySet<string>): string {
       const name = eqIndex === -1 ? param : param.slice(0, eqIndex);
       // Decoded like the query parser does, so `%63ode` is `code` too
       const decoded = querystring.unescape(name.replaceAll('+', ' '));
-      return redacted.has(decoded.toLowerCase())
-        ? `${name}=${REDACTED}`
-        : param;
+      if (redacted.has(decoded.toLowerCase())) {
+        return `${name}=${REDACTED}`;
+      }
+      if (decoded === 'next' && !isNext) {
+        const value = querystring.unescape(param.slice(name.length + 1));
+        const shown = redactUrl(value, redacted, true);
+        return shown === value ? param : `${name}=${encodeURIComponent(shown)}`;
+      }
+      return param;
     });
   return `${url.slice(0, qIndex + 1)}${params.join('&')}`;
 }
@@ -334,10 +346,16 @@ function redactQueryValues(
   redacted: ReadonlySet<string>,
 ): Request['query'] {
   return Object.fromEntries(
-    Object.entries(query).map(([name, value]) => [
-      name,
-      redacted.has(name.toLowerCase()) ? REDACTED : value,
-    ]),
+    Object.entries(query).map(([name, value]) => {
+      if (redacted.has(name.toLowerCase())) {
+        return [name, REDACTED];
+      }
+      if (name === 'next' && value !== undefined) {
+        const shown = [value].flat().map((x) => redactUrl(x, redacted, true));
+        return [name, Array.isArray(value) ? shown : shown[0]];
+      }
+      return [name, value];
+    }),
   );
 }
 

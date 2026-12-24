@@ -1250,3 +1250,108 @@ describe('auth failures are logged', () => {
     expect(warn).not.toHaveBeenCalled();
   });
 });
+
+describe('redirect to the login page', () => {
+  async function setup(loginUrl?: string) {
+    const auth = createAuth({
+      loginUrl,
+      getUserById: async (id) => ({ id }),
+      filterUser: (user) => user,
+      tokenStorage: new MemoryTokenStorage(),
+      providers: [],
+    });
+
+    const pages = createRouter();
+    pages.use('/protected', auth.protect());
+    pages.use('/authenticated', auth.middleware());
+    pages.use(
+      '/admin',
+      auth.protect(() => false),
+    );
+
+    const app = createRouter();
+    app.use(before({ auth, csrf: false }));
+    app.use('/pages', pages);
+    app.use(after());
+    app.use(errorHandler());
+
+    const fetch = createAppFetch(app);
+    const open = async (
+      path: string,
+      { method, token }: { method?: string; token?: string } = {},
+    ) => {
+      const response = await fetch(`http://localhost${path}`, {
+        method,
+        redirect: 'manual',
+        headers: {
+          accept: 'text/html',
+          ...(token ? { authorization: `Bearer ${token}` } : {}),
+        },
+      });
+
+      expect(response.status).toBe(302);
+
+      return response.headers.get('location');
+    };
+
+    return { auth, open };
+  }
+
+  test.each(['protected', 'authenticated'])(
+    '%s page: next is the full path of the page',
+    async (page) => {
+      const { open } = await setup('/login?lang=no');
+
+      await expect(open(`/pages/${page}/12?a=b&c=d`)).resolves.toBe(
+        `/login?lang=no&next=%2Fpages%2F${page}%2F12%3Fa%3Db%26c%3Dd`,
+      );
+    },
+  );
+
+  test('the default login page is /', async () => {
+    const { open } = await setup();
+
+    await expect(open('/pages/protected')).resolves.toBe(
+      '/?next=%2Fpages%2Fprotected',
+    );
+  });
+
+  test('a HEAD request has next, and a form post has not', async () => {
+    const { open } = await setup('/login');
+
+    await expect(open('/pages/protected', { method: 'HEAD' })).resolves.toBe(
+      '/login?next=%2Fpages%2Fprotected',
+    );
+    await expect(open('/pages/protected', { method: 'POST' })).resolves.toBe(
+      '/login',
+    );
+  });
+
+  test.each([
+    [
+      '/login',
+      '/login?next=%2Fbookings%3Fa%3Db',
+      '/login?next=%2Fbookings%3Fa%3Db',
+    ],
+    ['/login?lang=no', '/login', '/login?lang=no'],
+    ['https://app.example/login', '/login', 'https://app.example/login'],
+    [undefined, '/?next=%2Fbookings', '/?next=%2Fbookings'],
+    ['/login', '/other?next=%2Fa', '/login?next=%2Fother%3Fnext%3D%252Fa'],
+  ])(
+    'loginUrl %s: a rejected cookie on %s goes to %s',
+    async (loginUrl, path, expected) => {
+      const { auth, open } = await setup(loginUrl);
+      const { token } = await auth.createSession({ id: '1' });
+      auth.setSessionTokenVersion('2');
+
+      await expect(open(path, { token })).resolves.toBe(expected);
+    },
+  );
+
+  test('no next for a user who is logged in, but has no access', async () => {
+    const { auth, open } = await setup('/login');
+    const { token } = await auth.createSession({ id: '1' });
+
+    await expect(open('/pages/admin', { token })).resolves.toBe('/login');
+  });
+});

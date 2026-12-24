@@ -1,12 +1,15 @@
 import { Button, type PropsWithAs, type ButtonProps } from '@devmoods/ui';
 
+import { useAuthLink } from '../auth/AuthContext.js';
+
 interface SignInWithGoogleButtonProps extends PropsWithAs<ButtonProps, 'a'> {}
 
 export function SignInWithGoogleButton(props: SignInWithGoogleButtonProps) {
+  const authLink = useAuthLink();
   return (
     <Button
       as="a"
-      href="/api/v1/auth/google/login"
+      href={authLink('/api/v1/auth/google/login')}
       variant="outlined"
       color="#1F1F1F"
       {...props}

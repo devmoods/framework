@@ -188,7 +188,16 @@
       "get": {
         "operationId": "getAuthGoogleLogin",
         "tags": ["Auth"],
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "next",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful response"
@@ -314,6 +323,9 @@
                   },
                   "token": {
                     "type": "string"
+                  },
+                  "next": {
+                    "type": "string"
                   }
                 },
                 "required": ["type"]
@@ -365,6 +377,9 @@
                 "type": "object",
                 "properties": {
                   "email": {
+                    "type": "string"
+                  },
+                  "next": {
                     "type": "string"
                   }
                 },

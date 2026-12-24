@@ -127,7 +127,9 @@ export type PostAuthTokenRefreshResponses = {
 export type GetAuthGoogleLoginData = {
   body?: never;
   path?: never;
-  query?: never;
+  query?: {
+    next?: string;
+  };
   url: '/api/v1/auth/google/login';
 };
 
@@ -193,6 +195,7 @@ export type PostAuthPasswordlessLoginData = {
     challengeId?: string;
     otp?: string;
     token?: string;
+    next?: string;
   };
   path?: never;
   query?: never;
@@ -224,6 +227,7 @@ export type PostAuthPasswordlessLoginResponses = {
 export type PostAuthPasswordlessRequestTokenData = {
   body?: {
     email: string;
+    next?: string;
   };
   path?: never;
   query?: never;

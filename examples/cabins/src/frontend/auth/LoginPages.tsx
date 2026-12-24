@@ -14,10 +14,14 @@ function leave(to: string) {
 
 export function LoginPage() {
   const { type = 'password' } = useParams<'type'>();
+  const [searchParams] = useSearchParams();
   const authLink = useAuthLink();
   return (
     <Stack spacing="m">
       <h1>Log in</h1>
+      {searchParams.get('error') === 'google_login' && (
+        <Alert intent="error" title="You were not logged in with Google" />
+      )}
       {type === 'magic-link' ? <MagicLinkForm /> : <PasswordForm />}
       <Divider horizontal title="or" />
       <SignInWithGoogleButton />
@@ -79,7 +83,7 @@ function MagicLinkForm() {
   const form = useForm(async ({ email }) => {
     const response = await fetch<{ challengeId: string }>(
       '/auth/passwordless/request-token',
-      { method: 'POST', body: JSON.stringify({ email }) },
+      { method: 'POST', body: JSON.stringify({ email, next }) },
     );
     const search = new URLSearchParams({
       challengeId: response.jsonData!.challengeId,
@@ -153,6 +157,8 @@ export function OtpPage() {
 
 export function MagicLinkPage() {
   const { token = '' } = useParams<'token'>();
+  const next = useNext();
+  const authLink = useAuthLink();
 
   // A button and not an effect: email scanners open links, and the token
   // only works once.
@@ -161,7 +167,7 @@ export function MagicLinkPage() {
       method: 'POST',
       body: JSON.stringify({ type: 'token', token }),
     });
-    leave('/');
+    leave(next);
   });
 
   return (
@@ -169,7 +175,7 @@ export function MagicLinkPage() {
       <h1>Welcome back</h1>
       {form.state === 'error' && (
         <Alert intent="error" title="The link is used or too old">
-          <Link to="/auth/login/magic-link">Get a new one</Link>
+          <Link to={authLink('/auth/login/magic-link')}>Get a new one</Link>
         </Alert>
       )}
       <Button type="submit" isPending={form.isPending}>
