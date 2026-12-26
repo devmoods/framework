@@ -48,7 +48,7 @@ the path syntax of Express 5, and Connect middleware works.
 
 ## Make a small app
 
-You need Node 26 and PostgreSQL. In a new folder:
+You need Node 26, [pnpm](https://pnpm.io) and PostgreSQL. In a new folder:
 
 ```sh
 echo '{ "type": "module" }' > package.json
