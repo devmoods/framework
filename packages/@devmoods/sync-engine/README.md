@@ -461,10 +461,10 @@ If `authorize` throws `Forbidden()` for `write` but allows `read`, like for a
 viewer or somebody who lost the right to edit, the client still pulls the
 changes of others. The edits stay on the device: they show there, `status` is
 `error`, `onError` gets a `SyncHttpError` with status 403, and each sync sends
-them again. They are saved if the user may write again. `sync.clear(spaceId)`
-drops them, with the rest of the space on the device. Only a 403 works like
-this: after another error for the push, like a 401 or a 404, the client does
-not pull.
+them again, so the server gets them if the user may write again.
+`sync.clear(spaceId)` drops them, with the rest of the space on the device.
+Only a 403 works like this: after another error for the push, like a 401 or a
+404, the client does not pull.
 
 With React Query, don't wrap edits in mutations with the default
 `networkMode`: React Query holds mutations back while offline, so the edit
