@@ -331,7 +331,9 @@ pnpm --dir packages/@devmoods/express-extras run build
 
 ## Docs
 
-- `README.md` is short: what the library is, a small example, and links.
+- `README.md` is short: what the framework is, the packages, a small app, and
+  links. Run the steps of the small app when you change them. They must work
+  with the packages on npm too, not only with `main`.
 - The docs for each feature are in `docs/`, one file per topic. Update the
   one for the code you change.
 - Upgrade notes go in `docs/upgrading.md`, under "After <last version>" until

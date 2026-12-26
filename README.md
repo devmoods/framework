@@ -1,37 +1,81 @@
-# @devmoods/express-extras
+# Devmoods framework
 
-> Express evolved: Type-safe routing, elegant transactions, and production-ready patterns for modern Node.js
+A TypeScript framework for making production-ready web apps fast, on Node.js
+and PostgreSQL. It is _extremely opinionated_: it picks the database, the way
+to write routes and the way to run in production, so your app does not have to.
 
-An _extremely opinionated_ set of tools for making production-ready Node.js
-apps fast. It assumes PostgreSQL as the main database, and Redis for data that
-does not belong in Postgres. Background jobs run on PostgreSQL, Redis or
-[Faktory](https://contribsys.com/faktory/).
+This repo has all the packages, their docs, and three complete example apps.
 
-- ESM only, Node 26.
-- Its own Connect-compatible router on `node:http`, with Express 5 path syntax,
-  `async`/`await` and typed, validated routes. No `express` dependency.
-- PostgreSQL with transactions and migrations, in
-  [`@devmoods/postgres`](packages/@devmoods/postgres/README.md).
-- Start, health checks and graceful shutdown that work well in Kubernetes.
-- Auth with email and password, passwordless, Google and passkeys, and CSRF
-  protection.
-- Jobs, server-sent events, rate limits, cache, email and Slack.
-- OpenAPI from the routes, management commands like Django's, server-side
-  rendering with Vite.
-- JSON logs, request context with `AsyncLocalStorage`,
-  [RFC 7807](https://tools.ietf.org/html/rfc7807) errors and
-  [Sentry](https://sentry.io/). Follows [The Twelve-Factor App](https://12factor.net/).
+## What you get
 
-## Install
+- **Routes** with typed and validated requests, on a fast router of its own.
+  OpenAPI comes from the routes.
+- **PostgreSQL** with plain SQL, transactions, locks, migrations and types made
+  from the database.
+- **Login** with password, email code or link, Google and passkeys. CSRF
+  protection and rate limits.
+- **Background jobs** in PostgreSQL, Redis or
+  [Faktory](https://contribsys.com/faktory/).
+- **Live updates** with server-sent events, and **offline-first** sync.
+- **Server-side rendering** of React with Vite.
+- **Ready for Kubernetes**: health checks, graceful shutdown, JSON logs,
+  metrics and [Sentry](https://sentry.io/).
+- **An admin UI** for the database, and management commands like Django's.
+
+It is ESM only and needs Node 26. An app can run without Redis, but some
+features need it, like rate limits.
+
+## Packages
+
+| Package                                                                   | What                                                                           |
+| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| [`@devmoods/express-extras`](#docs)                                       | The server: routes, auth, jobs, events, start, shutdown                        |
+| [`@devmoods/postgres`](packages/@devmoods/postgres/README.md)             | PostgreSQL: queries, transactions, locks, migrations                           |
+| [`@devmoods/config`](docs/config.md)                                      | Typed config from environment variables                                        |
+| [`@devmoods/sync-engine`](packages/@devmoods/sync-engine/README.md)       | Offline-first sync between PostgreSQL and the browser                          |
+| [`@devmoods/fate`](packages/@devmoods/fate/README.md)                     | A [fate](https://fate.technology) source for PostgreSQL, and a shared live bus |
+| [`@devmoods/postgres-admin`](packages/@devmoods/postgres-admin/README.md) | An admin UI for the database, for superusers                                   |
+| [`@devmoods/observability`](packages/@devmoods/observability/README.md)   | Metrics and timers                                                             |
+| [`@devmoods/sentry`](packages/@devmoods/sentry/README.md)                 | Sentry setup                                                                   |
+| [`@devmoods/oxc`](packages/@devmoods/oxc/README.md)                       | Shared Oxlint and Oxfmt config                                                 |
+
+Start with `@devmoods/express-extras` and `@devmoods/config`. They bring
+`@devmoods/postgres` and `@devmoods/observability` with them. Add the others when
+you need them.
+
+The name `express-extras` is old. It does not use Express any more, but it has
+the path syntax of Express 5, and Connect middleware works.
+
+## Make a small app
+
+You need Node 26, [pnpm](https://pnpm.io) and PostgreSQL. In a new folder:
 
 ```sh
-pnpm add @devmoods/express-extras @devmoods/config
+echo '{ "type": "module" }' > package.json
+pnpm add --allow-build=argon2 --allow-build=bcrypt \
+  @devmoods/express-extras @devmoods/config arktype
+
+createdb my_app
+psql my_app -c 'CREATE TABLE posts (id serial PRIMARY KEY, title text NOT NULL)'
 ```
 
-Install `@devmoods/config` in your app too. It is a peer dependency, since the
-app and the library must share one copy (see [Config](docs/config.md)).
+Put the settings in `.env`:
 
-## A small app
+```sh
+PORT=4000
+POSTGRES_URL=postgresql://localhost:5432/my_app
+```
+
+Load the config in `src/config.ts`:
+
+```typescript
+import { loadConfig } from '@devmoods/config';
+import { config } from '@devmoods/express-extras/config';
+
+loadConfig(config);
+```
+
+And make the app in `src/index.ts`:
 
 ```typescript
 import {
@@ -49,22 +93,26 @@ import { type } from 'arktype';
 const postgres = createPostgres();
 
 const app = impress({ resources: [resources.postgres(postgres)] });
-app.use(before({ csrf: true }));
+app.use(before({ csrf: { strategy: 'fetch-metadata' } }));
 
 const api = createRouter();
 app.use('/api/v1', api);
 
-api.put(
-  '/posts/:id',
-  {
-    request: type({ title: 'string' }),
-    response: type({ id: 'string', title: 'string' }),
-  },
+const Post = type({ id: 'number', title: 'string' });
+
+api.get('/posts', { response: Post.array() }, async () => {
+  return await postgres.all<typeof Post.infer>(
+    sql`SELECT id, title FROM posts ORDER BY id`,
+  );
+});
+
+api.post(
+  '/posts',
+  { request: type({ title: 'string' }), response: Post },
   async (req) => {
-    await postgres.query(
-      sql`UPDATE posts SET ${sql.spreadUpdate(req.body)} WHERE id = ${req.params.id}`,
+    return await postgres.get<typeof Post.infer>(
+      sql`INSERT INTO posts (title) VALUES (${req.body.title}) RETURNING id, title`,
     );
-    return { id: req.params.id, ...req.body };
   },
 );
 
@@ -73,6 +121,34 @@ app.use(errorHandler());
 
 await app.start();
 ```
+
+Start it. Node runs TypeScript as it is, so there is no build:
+
+```sh
+node --env-file=.env --import ./src/config.ts src/index.ts
+```
+
+Then try it from another terminal:
+
+```sh
+curl localhost:4000/api/v1/posts --json '{"title": "Hello"}'
+curl localhost:4000/api/v1/posts
+curl localhost:4000/health
+```
+
+A real app makes its tables with
+[migrations](packages/@devmoods/postgres/README.md#migrations). See the examples.
+
+## Examples
+
+Three complete apps show how it all fits together. Each README says how to run
+it.
+
+| App                                | What                              | Shows                                                                                     |
+| ---------------------------------- | --------------------------------- | ----------------------------------------------------------------------------------------- |
+| [examples/cabins](examples/cabins) | Book a cabin in the mountains     | **Server-side rendering**, Stripe, Faktory jobs, the admin UI                             |
+| [examples/trips](examples/trips)   | Plan trips, also without coverage | **Offline-first** with `@devmoods/sync-engine`                                            |
+| [examples/dugnad](examples/dugnad) | Share the work in a housing co-op | **Live updates** with fate, passkeys and [`@devmoods/ui`](https://github.com/devmoods/ui) |
 
 ## Docs
 
@@ -111,42 +187,33 @@ The frontend:
 When you upgrade, read [Upgrading](docs/upgrading.md).
 
 The docs follow `main`, and can be ahead of the last release. For the docs of
-your version, open its tag, like `@devmoods/express-extras@0.82.0`.
-
-## Packages
-
-| Package                                                                   | What                                                 |
-| ------------------------------------------------------------------------- | ---------------------------------------------------- |
-| `@devmoods/express-extras`                                                | The main package. The docs above are about this one. |
-| [`@devmoods/postgres`](packages/@devmoods/postgres/README.md)             | PostgreSQL: queries, transactions, locks, migrations |
-| [`@devmoods/sync-engine`](packages/@devmoods/sync-engine/README.md)       | Offline-first sync between Postgres and the browser  |
-| [`@devmoods/fate`](packages/@devmoods/fate/README.md)                     | A fate source for Postgres, and a shared live bus    |
-| [`@devmoods/config`](docs/config.md)                                      | Typed config from environment variables              |
-| `@devmoods/observability`                                                 | Logs and metrics                                     |
-| `@devmoods/sentry`                                                        | Sentry setup                                         |
-| [`@devmoods/postgres-admin`](packages/@devmoods/postgres-admin/README.md) | An admin UI for the database, for superusers         |
-| [`@devmoods/oxc`](packages/@devmoods/oxc/README.md)                       | Shared Oxlint and Oxfmt config                       |
-
-## Examples
-
-Three complete apps show how it all fits together:
-
-- [examples/cabins](examples/cabins): a site for booking cabins, with
-  **server-side rendering**.
-- [examples/trips](examples/trips): a trip planner that is **offline-first**,
-  with `@devmoods/sync-engine`.
-- [examples/dugnad](examples/dugnad): shared work for a housing co-op, with
-  the [fate](https://fate.technology) data client, **live updates** and
-  `@devmoods/ui`.
+your version, open its tag, like `@devmoods/express-extras@0.84.0`.
 
 ## Goals
 
 - Short time to market and a great developer experience.
+- Few choices. Support for many databases and job systems is not a goal.
+- Code you can trust. CI needs 100% test coverage in all packages except the
+  admin UI. The hard parts, like transactions, jobs and sync, also have formal
+  models. See [Verification](docs/verification.md).
 
-Not a goal: support for many databases and job systems.
+## Work on the framework
 
-## Contributing
+You need Node 26 and pnpm. The tests also need PostgreSQL, Redis, Faktory and
+some databases: see [AGENTS.md](AGENTS.md#testing-and-services).
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). [Verification](docs/verification.md)
-says how the models, property tests, type tests and lint rules check the
-framework.
+```sh
+pnpm install
+pnpm run build # first, since the packages import each other from dist/
+pnpm run lint
+pnpm run test
+```
+
+| Folder                 | What                                                     |
+| ---------------------- | -------------------------------------------------------- |
+| `packages/@devmoods/*` | The packages. Each has its own version.                  |
+| `examples/*`           | The example apps. They are not published.                |
+| `docs/`                | The docs, one file per topic                             |
+| `specs/`               | Formal models, in [Quint](https://quint-lang.org) and Z3 |
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for releases and new packages.
