@@ -86,10 +86,9 @@ it doesn't do.
   writes. A sync stores an empty space before its first request to have one.
 - **Server rules are one hook.** `beforeWrite` runs in the transaction of
   the write, so it can read the row, refuse (`Rejection`) or add columns.
-  `onChange` is for side effects after the save, and gets the context, and the
-  operation and field names of each change. It is not stored: a history for
-  clients would be a table and an entity of the app. `readonly` serves columns
-  clients can't write.
+  `onChange` is for side effects after the save, and gets the context, and
+  the operation and field names of each change. The engine does not store
+  them. `readonly` serves columns clients can't write.
 - **`touch` is the way back in for writes that bypassed the engine.** It
   logs the rows at new revisions in one statement per entity, and a row that
   is gone becomes a delete.
