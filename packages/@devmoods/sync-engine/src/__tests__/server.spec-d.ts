@@ -5,6 +5,7 @@ import {
   createSyncEngine,
   type EntityConfig,
   type InferEntities,
+  type SpaceChange,
   type Write,
 } from '../server.js';
 
@@ -131,7 +132,69 @@ describe('Context is inferred from authorize', () => {
   });
 });
 
+describe('onChange gets the context', () => {
+  test('inline', () => {
+    createSyncEngine({
+      postgres,
+      async authorize({ req }) {
+        return { userId: req.ip! };
+      },
+      entities: { things },
+      onChange({ context, changes }) {
+        expectTypeOf(context).toEqualTypeOf<Context | undefined>();
+        expectTypeOf(changes[0].op).toEqualTypeOf<
+          'insert' | 'update' | 'delete' | 'touch'
+        >();
+      },
+    });
+  });
+
+  test('with a type on the parameter, which does not decide the context', () => {
+    const engine = createSyncEngine({
+      postgres,
+      async authorize({ req }) {
+        return { userId: req.ip! };
+      },
+      entities: { things },
+      onChange: (change: SpaceChange<Context>) => {
+        expectTypeOf(change.context).toEqualTypeOf<Context | undefined>();
+      },
+    });
+
+    expectTypeOf(engine.apply).parameter(2).toEqualTypeOf<Context>();
+
+    const untyped = createSyncEngine({
+      postgres,
+      async authorize({ req }) {
+        return { userId: req.ip! };
+      },
+      entities: { things },
+      onChange: (change: SpaceChange) => {
+        expectTypeOf(change.context).toBeAny();
+      },
+    });
+
+    expectTypeOf(untyped.apply).parameter(2).toEqualTypeOf<Context>();
+  });
+});
+
 describe('hooks that want another context are refused', () => {
+  test('in onChange', () => {
+    createSyncEngine({
+      postgres,
+      async authorize({ req }): Promise<Context> {
+        return { userId: req.ip! };
+      },
+      entities: { things },
+      // @ts-expect-error authorize does not return admin
+      onChange: (change: SpaceChange<Context & { admin: boolean }>) => {
+        expectTypeOf(change.context?.admin).toEqualTypeOf<
+          boolean | undefined
+        >();
+      },
+    });
+  });
+
   test('a different one', () => {
     createSyncEngine({
       postgres,
