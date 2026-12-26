@@ -66,6 +66,8 @@ Faults:
 - A push gets a 413 (the body is too large), and nothing is applied. A push
   with an operation that got a 413 on its own always gets one: the limit of
   the server is the same for every request.
+- A push gets a 403: the user may not write for now. Nothing is applied, the
+  client keeps the edits, and it still pulls.
 - A request times out while it is on its way. After a lost answer, the
   timeout is what happens next, not a fault.
 - An SSE event is lost or comes twice. Events arrive in any order.
@@ -94,6 +96,7 @@ What it leaves out:
   tab is connected, and polls.
 - Batches by bytes: a push gets a 413 at any size.
 - How long things take, and the `failed` state.
+- A user who never may write again, and a 403 for a pull.
 
 The bounds are at the top of `sync.qnt`. All have pages of 1 row, so pulls
 take more than one page, and batches of 2 operations:
@@ -113,8 +116,8 @@ poll. A backup is no reset, so `initResets` has a restore, an epoch bump, or
 a new client version. Random runs go further.
 
 TLC checks about 1.9 million states from `initSync` (4 minutes on 8
-cores), 280 000 from `initFaults`, 300 000 from `initTabs`, 1 million from
-`initResets`, and 430 000 for `liveness`. All of `check.sh` takes about 10
+cores), 340 000 from `initFaults`, 300 000 from `initTabs`, 1 million from
+`initResets`, and 460 000 for `liveness`. All of `check.sh` takes about 10
 minutes, and 21 on a GitHub runner. `initResets` with 2 resets, like a
 restore and a new client version, has 8 million states (13 minutes), and
 nothing was found there either.
@@ -160,8 +163,8 @@ And a temporal property:
   and leaves every outbox, and every device ends up with the server's rows,
   on every path where the network delivers in the end (`fairness`): requests
   and late requests arrive, answers too, runs go on and tabs poll. Also
-  after a 413 halves a push, and when a run goes another round for `again`
-  or `wantRevision`. Edits, faults and resets do not have to happen.
+  after a 413 halves a push, after a 403 for a push, and when a run goes
+  another round for `again` or `wantRevision`. Edits, faults and resets do not have to happen.
 
 ## What it found
 

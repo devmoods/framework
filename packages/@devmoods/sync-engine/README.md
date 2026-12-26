@@ -457,6 +457,15 @@ If the server can't take a push (400 or 413), the client sends it in smaller
 parts. An operation that is too large on its own (413) is dropped and
 reported through `onReject`, so it doesn't block the edits behind it.
 
+If `authorize` throws `Forbidden()` for `write` but allows `read`, like for a
+viewer or somebody who lost the right to edit, the client still pulls the
+changes of others. The edits stay on the device: they show there, `status` is
+`error`, `onError` gets a `SyncHttpError` with status 403, and each sync sends
+them again. They are saved if the user may write again. `sync.clear(spaceId)`
+drops them, with the rest of the space on the device. Only a 403 works like
+this: after another error for the push, like a 401 or a 404, the client does
+not pull.
+
 With React Query, don't wrap edits in mutations with the default
 `networkMode`: React Query holds mutations back while offline, so the edit
 wouldn't even reach the device. Use `networkMode: 'always'`, or call
