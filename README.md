@@ -29,7 +29,7 @@ features need it, like rate limits.
 
 | Package                                                                   | What                                                                           |
 | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| [`@devmoods/express-extras`](docs/router.md)                              | The server: routes, auth, jobs, events, start, shutdown                        |
+| [`@devmoods/express-extras`](#docs)                                       | The server: routes, auth, jobs, events, start, shutdown                        |
 | [`@devmoods/postgres`](packages/@devmoods/postgres/README.md)             | PostgreSQL: queries, transactions, locks, migrations                           |
 | [`@devmoods/config`](docs/config.md)                                      | Typed config from environment variables                                        |
 | [`@devmoods/sync-engine`](packages/@devmoods/sync-engine/README.md)       | Offline-first sync between PostgreSQL and the browser                          |
@@ -39,10 +39,12 @@ features need it, like rate limits.
 | [`@devmoods/sentry`](packages/@devmoods/sentry/README.md)                 | Sentry setup                                                                   |
 | [`@devmoods/oxc`](packages/@devmoods/oxc/README.md)                       | Shared Oxlint and Oxfmt config                                                 |
 
-Start with `@devmoods/express-extras`. It installs `@devmoods/postgres` and
-`@devmoods/observability`. Add the others when you need them. The name is old:
-it does not use Express any more, but it has the same path syntax as Express 5,
-and Connect middleware works.
+Start with `@devmoods/express-extras` and `@devmoods/config`. They bring
+`@devmoods/postgres` and `@devmoods/observability` with them. Add the others when
+you need them.
+
+The name `express-extras` is old. It does not use Express any more, but it has
+the path syntax of Express 5, and Connect middleware works.
 
 ## Make a small app
 
@@ -197,7 +199,8 @@ your version, open its tag, like `@devmoods/express-extras@0.84.0`.
 
 ## Work on the framework
 
-You need Node 26, pnpm, PostgreSQL, Redis and Faktory for all the tests.
+You need Node 26 and pnpm. The tests also need PostgreSQL, Redis, Faktory and
+some databases: see [AGENTS.md](AGENTS.md#testing-and-services).
 
 ```sh
 pnpm install
@@ -213,5 +216,4 @@ pnpm run test
 | `docs/`                | The docs, one file per topic                             |
 | `specs/`               | Formal models, in [Quint](https://quint-lang.org) and Z3 |
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for releases and new packages, and
-[AGENTS.md](AGENTS.md) for tips about the tests and the code.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for releases and new packages.
