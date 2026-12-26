@@ -124,12 +124,15 @@ interface InferableEntityConfig<Context> extends Omit<
 }
 
 /**
- * The strict check of `entities`, once `Context` is known. An `authorize` that
+ * The strict check of the hooks, once `Context` is known. An `authorize` that
  * returns `unknown` looks the same as not known yet, so it is not checked.
  */
-type CheckEntities<Context> = unknown extends Context
+type CheckHooks<Context> = unknown extends Context
   ? unknown
-  : { entities: Record<string, EntityConfig<Context>> };
+  : {
+      entities: Record<string, EntityConfig<Context>>;
+      onChange?: (change: SpaceChange<Context>) => void | Promise<void>;
+    };
 
 export interface Write<Context = any> {
   spaceId: string;
@@ -146,12 +149,38 @@ export interface Write<Context = any> {
   context: Context;
 }
 
+/** One change of a row. */
+export interface RowChange {
+  entity: string;
+  id: string;
+  /** The row is deleted, or for a `touch`, gone from the space. */
+  deleted: boolean;
+  /**
+   * What happened to the row, which can differ from what the client sent: an
+   * insert of a row that exists is an `update`. Children deleted with their
+   * parent are a `delete` each, after the parent. `touch` is from
+   * `engine.touch()`, which doesn't know what was done to the row.
+   */
+  op: 'insert' | 'update' | 'delete' | 'touch';
+  /**
+   * The names of the fields in the insert or update, also those that got the
+   * value they had. Without columns from `defaults` and `beforeWrite`. Empty
+   * for a `delete` and a `touch`.
+   */
+  fields: string[];
+}
+
 /** What changed in a space, in order. A row can be there more than once. */
-export interface SpaceChange {
+export interface SpaceChange<Context = any> {
   spaceId: string;
   /** The space's revision after the changes. */
   revision: number;
-  changes: { entity: string; id: string; deleted: boolean }[];
+  /**
+   * Who did it: what `authorize` returned for the push, or what `apply` was
+   * given. Undefined for `touch`, which has no context.
+   */
+  context: Context | undefined;
+  changes: RowChange[];
 }
 
 export interface SyncEngineOptions<
@@ -161,7 +190,8 @@ export interface SyncEngineOptions<
   postgres: Postgres;
   /**
    * Checks that the request may read or write the space, and returns the
-   * context passed to `defaults`. Throw (e.g. `Forbidden()`) to deny access.
+   * context passed to `defaults`, `beforeWrite` and `onChange`. Throw (e.g.
+   * `Forbidden()`) to deny access.
    */
   authorize: (request: {
     spaceId: string;
@@ -177,7 +207,8 @@ export interface SyncEngineOptions<
    * doesn't fail the write. The push is not answered
    * until it is done, so keep it fast: clients give up after 15 seconds.
    */
-  onChange?: (change: SpaceChange) => void | Promise<void>;
+  // A method, for the same reason as in `InferableEntityConfig`.
+  onChange?(change: SpaceChange<NoInfer<Context>>): void | Promise<void>;
   /** The column in each entity table that holds the space ID. */
   spaceColumn?: string;
   /** Validates space IDs. Defaults to a string of 1–128 characters. */
@@ -342,7 +373,7 @@ export function createSyncEngine<
   spaceId: spaceIdSchema = stringOfLength('Space ID'),
   pageSize = 500,
   batchSize = 100,
-}: SyncEngineOptions<Context, Entities> & CheckEntities<NoInfer<Context>>) {
+}: SyncEngineOptions<Context, Entities> & CheckHooks<NoInfer<Context>>) {
   const space = sql.identifier(spaceColumn);
   const defaultId = stringOfLength('ID');
 
@@ -385,16 +416,12 @@ export function createSyncEngine<
       })
     : undefined;
 
-  type RecordChange = (
-    entity: string,
-    id: string,
-    deleted: boolean,
-  ) => Promise<void>;
+  type RecordChange = (change: RowChange) => Promise<void>;
 
   /** The changes made in a transaction, and the revision they got to. */
   interface ChangeLog {
     revision: number;
-    changes: SpaceChange['changes'];
+    changes: RowChange[];
   }
 
   /**
@@ -485,7 +512,13 @@ export function createSyncEngine<
       `);
 
       for (const row of rows) {
-        await record(child.entity, String(row.id), true);
+        await record({
+          entity: child.entity,
+          id: String(row.id),
+          deleted: true,
+          op: 'delete',
+          fields: [],
+        });
         await deleteChildren(spaceId, child.entity, String(row.id), record);
       }
     }
@@ -548,7 +581,13 @@ export function createSyncEngine<
         returning id
       `);
       if (deleted) {
-        await record(operation.entity, String(deleted.id), true);
+        await record({
+          entity: operation.entity,
+          id: String(deleted.id),
+          deleted: true,
+          op: 'delete',
+          fields: [],
+        });
         await deleteChildren(
           spaceId,
           operation.entity,
@@ -566,6 +605,8 @@ export function createSyncEngine<
       throw new Rejection('data must be an object');
     }
     const { columns, fields } = await toColumns(entity, data!);
+    // Read before `beforeWrite` gets the object, as it could change it.
+    const fieldNames = Object.keys(fields);
     if (!(await checkParent(entity, columns, spaceId))) {
       // Deletion wins over writes from clients that missed it.
       return;
@@ -589,7 +630,7 @@ export function createSyncEngine<
     );
     const row =
       operation.op === 'insert'
-        ? await postgres.first<{ id: string }>(sql`
+        ? await postgres.first<{ id: string; existed: boolean }>(sql`
             insert into ${table} ${sql.spreadInsert({
               ...entity.defaults?.(context),
               ...columns,
@@ -598,15 +639,24 @@ export function createSyncEngine<
             })}
             on conflict (id) do update set ${assignments}
             where ${table}.${space} = ${spaceId} and ${table}.deleted_at is null
-            returning id
+            -- The subquery sees the table as it was before this statement.
+            returning id, exists (
+              select 1 from ${table} earlier where earlier.id = ${id}
+            ) as existed
           `)
-        : await postgres.first<{ id: string }>(sql`
+        : await postgres.first<{ id: string; existed: boolean }>(sql`
             update ${table} set ${assignments}
             where id = ${id} and ${space} = ${spaceId} and deleted_at is null
-            returning id
+            returning id, true as existed
           `);
     if (row) {
-      await record(operation.entity, String(row.id), false);
+      await record({
+        entity: operation.entity,
+        id: String(row.id),
+        deleted: false,
+        op: row.existed ? 'update' : 'insert',
+        fields: fieldNames,
+      });
     } else if (
       operation.op === 'insert' &&
       !(await findRow(entity.table, id, spaceId))
@@ -625,6 +675,7 @@ export function createSyncEngine<
    */
   async function write(
     spaceId: string,
+    context: Context | undefined,
     work: (log: ChangeLog) => Promise<void>,
   ): Promise<{ revision: number }> {
     const { revision, changes } = await postgres.transaction(async () => {
@@ -656,7 +707,7 @@ export function createSyncEngine<
           getLogger().error(error as Error);
         }
         try {
-          await onChange?.({ spaceId, revision, changes });
+          await onChange?.({ spaceId, revision, context, changes });
         } catch (error) {
           getLogger().error(error as Error);
         }
@@ -677,8 +728,9 @@ export function createSyncEngine<
     context: Context,
   ): Promise<PushResponse> {
     const rejected: PushResponse['rejected'] = [];
-    const { revision } = await write(spaceId, async (log) => {
-      const record: RecordChange = async (entity, id, deleted) => {
+    const { revision } = await write(spaceId, context, async (log) => {
+      const record: RecordChange = async (change) => {
+        const { entity, id, deleted } = change;
         log.revision += 1;
         await postgres.query(sql`
           insert into sync_engine_changes (space_id, entity, entity_id, revision, deleted)
@@ -686,7 +738,7 @@ export function createSyncEngine<
           on conflict (space_id, entity, entity_id) do update
           set revision = excluded.revision, deleted = excluded.deleted
         `);
-        log.changes.push({ entity, id, deleted });
+        log.changes.push(change);
       };
 
       for (const operation of operations) {
@@ -745,7 +797,7 @@ export function createSyncEngine<
     if (!rows) {
       Object.keys(entities).forEach((name) => ids.set(name, undefined));
     }
-    const { revision } = await write(spaceId, async (log) => {
+    const { revision } = await write(spaceId, undefined, async (log) => {
       for (const [name, list] of ids) {
         const table = sql.identifier(entities[name].table);
         const source = list
@@ -782,7 +834,7 @@ export function createSyncEngine<
         `);
         log.revision += logged.length;
         for (const row of logged) {
-          log.changes.push({ entity: name, ...row });
+          log.changes.push({ entity: name, ...row, op: 'touch', fields: [] });
         }
       }
     });

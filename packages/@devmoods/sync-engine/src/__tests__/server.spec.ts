@@ -1011,17 +1011,37 @@ test('onChange gets the saved changes, and its errors do not fail the write', as
     {
       spaceId: space,
       revision: 2,
+      context: alice,
       changes: [
-        { entity: 'projects', id: project, deleted: false },
-        { entity: 'tasks', id: task, deleted: false },
+        {
+          entity: 'projects',
+          id: project,
+          deleted: false,
+          op: 'insert',
+          fields: ['name'],
+        },
+        {
+          entity: 'tasks',
+          id: task,
+          deleted: false,
+          op: 'insert',
+          fields: ['projectId', 'title', 'done'],
+        },
       ],
     },
     {
       spaceId: space,
       revision: 4,
+      context: alice,
       changes: [
-        { entity: 'projects', id: project, deleted: true },
-        { entity: 'tasks', id: task, deleted: true },
+        {
+          entity: 'projects',
+          id: project,
+          deleted: true,
+          op: 'delete',
+          fields: [],
+        },
+        { entity: 'tasks', id: task, deleted: true, op: 'delete', fields: [] },
       ],
     },
   ]);
@@ -1056,6 +1076,101 @@ test('onChange gets the saved changes, and its errors do not fail the write', as
   expect(
     await postgres.first(sql`select name from projects where id = ${kept}`),
   ).toEqual({ name: 'Boat' });
+});
+
+test('onChange tells who changed what, by what happened to the row', async () => {
+  const seen: SpaceChange<Context>[] = [];
+  const engine = createSyncEngine({
+    ...typed,
+    entities: {
+      projects: {
+        ...entities.projects,
+        beforeWrite({ op: operation, data }) {
+          // What the hook adds is not a field from the client.
+          data.added = true;
+          return operation === 'delete' ? undefined : { created_by: 'hook' };
+        },
+      },
+    },
+    onChange(change) {
+      seen.push(change);
+    },
+  });
+  const space = id();
+  const project = id();
+  const bob = { userId: 'bob' };
+  const created = insert('projects', project, { name: 'Home' });
+
+  await engine.apply(
+    space,
+    [
+      created,
+      // The row exists now, so this insert is an update.
+      insert('projects', project, { name: 'Cabin' }),
+      // The same value is still a write. Unknown fields are not written.
+      update('projects', project, { name: 'Cabin', createdBy: 'mallory' }),
+      update('projects', project, {}),
+    ],
+    bob,
+  );
+  // Nothing happens in these: a retry, a row that is not there, and a write
+  // to a deleted row.
+  await engine.apply(
+    space,
+    [created, update('projects', id(), { name: 'Boat' })],
+    alice,
+  );
+  await engine.apply(space, [remove('projects', project)], alice);
+  await engine.apply(
+    space,
+    [insert('projects', project, { name: 'Again' })],
+    bob,
+  );
+
+  const row = { entity: 'projects', id: project, deleted: false };
+
+  expect(seen).toEqual([
+    {
+      spaceId: space,
+      revision: 4,
+      context: bob,
+      changes: [
+        { ...row, op: 'insert', fields: ['name'] },
+        { ...row, op: 'update', fields: ['name'] },
+        { ...row, op: 'update', fields: ['name'] },
+        { ...row, op: 'update', fields: [] },
+      ],
+    },
+    {
+      spaceId: space,
+      revision: 5,
+      context: alice,
+      changes: [{ ...row, deleted: true, op: 'delete', fields: [] }],
+    },
+  ]);
+});
+
+test('onChange gets what authorize returned for a push', async () => {
+  const seen: SpaceChange<Context>[] = [];
+  const engine = createTestEngine({
+    onChange(change) {
+      seen.push(change);
+    },
+  });
+  const { url, close } = await serve(engine);
+
+  try {
+    const response = await fetch(`${url}/${id()}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-user': 'carol' },
+      body: JSON.stringify([insert('projects', id(), { name: 'Home' })]),
+    });
+
+    expect(response.status).toBe(200);
+    expect(seen.map((change) => change.context)).toEqual([{ userId: 'carol' }]);
+  } finally {
+    await close();
+  }
 });
 
 test("in the caller's transaction, clients and onChange hear of changes when it commits", async () => {
@@ -1192,11 +1307,14 @@ test('touch makes clients pull rows that were written without the engine', async
     [moved]: 'delete',
   });
   expect(seen).toHaveLength(1);
+  expect(seen[0].context).toBeUndefined();
   expect(seen[0].changes).toHaveLength(5);
   expect(seen[0].changes).toContainEqual({
     entity: 'tasks',
     id: hardDeleted,
     deleted: true,
+    op: 'touch',
+    fields: [],
   });
 
   // Without rows, it is every row in the space, and the ones clients have

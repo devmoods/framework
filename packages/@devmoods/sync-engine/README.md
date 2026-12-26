@@ -97,7 +97,7 @@ export const sync = createSyncEngine({
   postgres,
   events: new RedisEventStreamBackend(redis),
   spaceColumn: 'list_id',
-  // Throw to deny access. The result is passed to `defaults`.
+  // Throw to deny access. The result is the `context` of the hooks.
   async authorize({ spaceId, access, req }) {
     const user = auth.useCurrentUser()!;
     await requireListMember(spaceId, user.id);
@@ -156,10 +156,8 @@ Options:
   validators only give the types. They are optional in the row type, since a
   row the client just made doesn't have them until it is pulled.
 - `entities.*.beforeWrite`: see [Rules for writes](#rules-for-writes).
-- `onChange`: called after changes are saved, with
-  `{ spaceId, revision, changes: [{ entity, id, deleted }] }`. Use it for side
-  effects such as push notifications. An error in it is logged and doesn't
-  fail the write. The push is answered after it is done, so keep it fast.
+- `onChange`: called after changes are saved, see
+  [Who changed what](#who-changed-what).
 - `spaceId`: a validator for space IDs. Defaults to 1–128 characters.
 - `pageSize` (500) and `batchSize` (100).
 
@@ -214,6 +212,45 @@ Columns returned by `beforeWrite` are written on deletes too (e.g.
 change it on a delete.
 
 It is not called for children deleted with their parent.
+
+### Who changed what
+
+`onChange` runs after changes are saved. Use it for side effects such as push
+notifications:
+
+```ts
+async onChange({ spaceId, context, changes }) {
+  const added = changes.filter(
+    (change) => change.entity === 'items' && change.op === 'insert',
+  );
+  // No user: `touch`, or an `apply` from a job.
+  if (!context?.userId || added.length === 0) {
+    return;
+  }
+  // Your own function. A row can be deleted again before it is read.
+  await notifyMembers(spaceId, {
+    except: context.userId,
+    itemIds: added.map((change) => change.id),
+  });
+},
+```
+
+- `context`: what `authorize` returned for the push, or what `apply` was given.
+  It is `undefined` for `touch`.
+- `revision`: the revision of the space after the changes.
+- `changes`: `{ entity, id, deleted, op, fields }` for each write, in order. A
+  row written twice is there twice.
+  - `op`: what happened to the row: `insert`, `update`, `delete` or `touch`. An
+    insert of a row that exists is an `update`. Children deleted with their
+    parent are there too, after the parent.
+  - `fields`: the names of the fields in the insert or update, also those that
+    got the value they had. Columns from `defaults` and `beforeWrite` are not
+    there. Empty for `delete` and `touch`.
+
+Edits that did nothing (rejected, sent again, or to a deleted row) are not
+there, and with no changes `onChange` is not called. An error in it is logged
+and doesn't fail the write. The push is answered after it is done, so keep it
+fast.
 
 ### Writing from the server
 
