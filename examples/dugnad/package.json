@@ -23,7 +23,7 @@
     "@devmoods/express-extras": "workspace:*",
     "@devmoods/fetch": "^4.3.2",
     "@devmoods/postgres": "workspace:*",
-    "@devmoods/ui": "^2.29.0",
+    "@devmoods/ui": "^2.30.0",
     "@nkzw/fate": "3.3.0",
     "@simplewebauthn/server": "^14.2.1",
     "arktype": "^3.0.10",

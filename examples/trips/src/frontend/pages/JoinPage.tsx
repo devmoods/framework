@@ -13,6 +13,8 @@ export function JoinPage() {
     () =>
       api<{ tripName: string; invitedBy: string }>('GET', `/invites/${token}`),
     [token],
+    // The button joins the trip of the new link, so do not show the old one
+    { keepData: false },
   );
   const join = useRequest(async () => {
     const { tripId } = await api<{ tripId: string }>(
