@@ -322,6 +322,11 @@ const { operations, rows } = await sync.prune({
   decides what happens to the rows there: with `on delete cascade` they are
   deleted too. If a foreign key doesn't allow a delete, `prune` throws and
   nothing is deleted.
+- The same goes for a foreign key between two entities, if the child is not
+  deleted: it has no `parent`, or the parent was deleted with SQL. With
+  `on delete cascade` the child is then deleted, and clients are not told.
+  Delete the children through the engine first, or call `touch` for the space
+  after the prune.
 - Children are only deleted with their parent if the entity has `parent`. The
   other rows in a space stay when a row that stands for the whole space is
   deleted.

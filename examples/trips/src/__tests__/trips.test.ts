@@ -14,6 +14,7 @@ import {
 } from './utils.js';
 
 import { postgres } from '../api/setup.js';
+import { sync } from '../api/sync.js';
 
 const isolate = testIsolation(postgres);
 
@@ -323,6 +324,26 @@ test(
     await expect(
       await stranger.push(tripId, insertTrip(tripId)),
     ).toMatchResponse(404);
+
+    // And not after `manage prune` has deleted the row of the trip
+    await postgres.query(sql`
+      UPDATE trips SET deleted_at = now() - interval '100 days'
+      WHERE id = ${tripId}
+    `);
+    await sync.prune({
+      before: new Date(Date.now() - 90 * 24 * 60 * 60 * 1000),
+      deletedRows: true,
+    });
+
+    expect(
+      await postgres.first(sql`SELECT 1 FROM trips WHERE id = ${tripId}`),
+    ).toBeNull();
+
+    for (const id of [tripId, tripId.toUpperCase()]) {
+      await expect(await stranger.push(id, insertTrip(id))).toMatchResponse(
+        404,
+      );
+    }
   }),
 );
 
