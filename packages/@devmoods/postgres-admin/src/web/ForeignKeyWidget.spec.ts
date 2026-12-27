@@ -225,7 +225,7 @@ test('the list says when there can be more rows', async () => {
   expect(fewer.every((option) => option.group === undefined)).toBe(true);
 });
 
-test('a search that fails is shown by the picker', async () => {
+test('a failed search is passed on to the picker, which shows it', async () => {
   renderWidget('number');
   vi.mocked(searchForeignKeyRows).mockRejectedValue(new Error('offline'));
   const load = picker.props.options as PickerLoadOptions;
