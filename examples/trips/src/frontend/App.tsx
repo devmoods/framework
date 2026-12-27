@@ -31,7 +31,7 @@ import { ProfilePage } from './pages/ProfilePage.js';
 import { TripLayout } from './pages/TripLayout.js';
 import { TripsPage } from './pages/TripsPage.js';
 import { expired, useUser } from './session.js';
-import { onSyncProblem, sync } from './sync.js';
+import { onSyncProblem } from './sync.js';
 import { forgetIfGone, syncEverything } from './trips.js';
 
 const theme = createTheme({
@@ -82,8 +82,7 @@ function Background() {
         } else if (problem.type === 'noAccess') {
           forgetIfGone(problem.tripId).then(
             (trip) => {
-              // Nobody needs to hear that about what they deleted themselves
-              if (trip && sync.get(trip.id, 'trips', trip.id)) {
+              if (trip) {
                 toast({
                   title: `You are not on ${trip.name} any more`,
                   description: 'It is deleted, or you are removed from it.',

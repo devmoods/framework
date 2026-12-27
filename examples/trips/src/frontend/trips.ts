@@ -69,20 +69,45 @@ async function loadTrips() {
   await Promise.all(trips.get().map((trip) => sync.load(trip.id)));
 }
 
+/**
+ * Takes the rows of trips the user is not on any more off the device. Changes
+ * that are not sent are kept until the user logs out, with the rows they
+ * belong to. If the user joins the trip again before that, they are sent.
+ */
+async function clearLost(tripIds: string[]) {
+  await Promise.all(
+    tripIds
+      .filter(
+        (tripId) => sync.status(tripId).pending === 0 || isDeleted(tripId),
+      )
+      .map((tripId) => sync.clear(tripId)),
+  );
+}
+
 export async function refreshTrips() {
-  const before = new Set(trips.get().map((trip) => trip.id));
   await loadTrips();
+  const sent = new Set(
+    trips
+      .get()
+      .map((trip) => trip.id)
+      .filter((tripId) => sync.status(tripId).pending === 0),
+  );
   const server = await api<Trip[]>('GET', '/trips');
-  trips.set(
+
+  const merge = () =>
     mergeTrips(
       trips.get(),
       server,
       (tripId) =>
         sync.status(tripId).pending > 0 ||
         // Made or sent while the server was answering
-        !before.has(tripId),
-    ),
-  );
+        !sent.has(tripId),
+    );
+  const kept = new Set(merge().map((trip) => trip.id));
+
+  // Before they are out of the list, so it is tried again if it fails
+  await clearLost([...sent].filter((tripId) => !kept.has(tripId)));
+  trips.set(merge());
 }
 
 /**
@@ -92,11 +117,8 @@ export async function refreshTrips() {
  * A trip that is made here and never sent is not in the list anyway, so it is
  * kept, and sent later.
  *
- * The sync client can not remove one space, so the rows and the edits that are
- * not sent stay on the device until the user logs out. If they join the trip
- * again before that, the old edits are sent.
- *
- * Resolves to the trip when it is forgotten.
+ * Resolves to the trip when it is forgotten, but not when the user deleted it
+ * on this device: they know that already.
  */
 export async function forgetIfGone(tripId: string) {
   await sync.load(tripId);
@@ -108,8 +130,11 @@ export async function forgetIfGone(tripId: string) {
   if (!lost || server.some((trip) => trip.id === tripId)) {
     return undefined;
   }
+  const row = sync.get(tripId, 'trips', tripId);
+
+  await clearLost([tripId]);
   trips.set(trips.get().filter((trip) => trip.id !== tripId));
-  return lost;
+  return row && lost;
 }
 
 /**

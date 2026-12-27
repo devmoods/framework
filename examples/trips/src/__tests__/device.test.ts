@@ -27,6 +27,7 @@ import {
   createTrip,
   deleteTrip,
   forgetIfGone,
+  refreshTrips,
   syncEverything,
   trips,
 } from '../frontend/trips.js';
@@ -44,7 +45,7 @@ beforeEach(async () => {
 });
 
 /** Makes this the device of a user. */
-function use(url: string, device: Device, user: User) {
+function switchTo(url: string, device: Device, user: User) {
   const NodeRequest = Request;
   class PageRequest extends NodeRequest {
     constructor(input: RequestInfo | URL, init?: RequestInit) {
@@ -106,7 +107,7 @@ test(
     const app = await createApp();
     const user = await createUser();
     const device = await app.open(user);
-    use(app.url, device, user);
+    switchTo(app.url, device, user);
 
     const tripId = await createTrip(newTrip);
     await syncEverything();
@@ -134,7 +135,7 @@ test(
   isolate.transaction(async () => {
     const app = await createApp();
     const user = await createUser();
-    use(app.url, await app.open(user), user);
+    switchTo(app.url, await app.open(user), user);
     const lostTrips = collectLostTrips();
 
     setOnline(false);
@@ -146,9 +147,10 @@ test(
 
     expect(lostTrips).toContain(tripId);
 
-    await forgetIfGone(tripId);
-
+    // Not something to tell the user, who deleted it
+    expect(await forgetIfGone(tripId)).toBeUndefined();
     expect(trips.get()).toEqual([]);
+    expect(await indexedDBStore('sekk').keys()).toEqual([]);
   }),
 );
 
@@ -162,14 +164,14 @@ test(
     const member = await app.open(kari);
     const lostTrips = collectLostTrips();
 
-    use(app.url, owner, ola);
+    switchTo(app.url, owner, ola);
     const tripId = await createTrip(newTrip);
     await syncEverything();
     await join(owner, tripId, member);
 
     trips.clear();
     await sync.clear();
-    use(app.url, member, kari);
+    switchTo(app.url, member, kari);
     await syncEverything();
     await owner.delete(`/api/v1/trips/${tripId}/members/${kari.id}`);
     await sync.update(tripId, 'trips', tripId, { name: 'Not for me' });
@@ -182,6 +184,118 @@ test(
     await syncEverything();
 
     expect(trips.get()).toEqual([]);
+
+    // The changes are sent if they join again
+    expect(sync.status(tripId).pending).toBe(1);
+
+    await join(owner, tripId, member);
+    await syncEverything();
+
+    expect(sync.status(tripId).pending).toBe(0);
+    expect(sync.get(tripId, 'trips', tripId)).toMatchObject({
+      name: 'Not for me',
+    });
+  }),
+);
+
+/** Makes this the device of Kari, with a trip that Ola removed them from. */
+async function loseTrip() {
+  const app = await createApp();
+  const ola = await createUser('Ola');
+  const kari = await createUser('Kari');
+  const owner = await app.open(ola);
+  const member = await app.open(kari);
+
+  switchTo(app.url, owner, ola);
+  const tripId = await createTrip(newTrip);
+  await syncEverything();
+  await join(owner, tripId, member);
+
+  trips.clear();
+  await sync.clear();
+  switchTo(app.url, member, kari);
+  const ownTripId = await createTrip(newTrip);
+  await syncEverything();
+
+  expect(await indexedDBStore('sekk').keys()).toEqual(
+    [tripId, ownTripId].sort(),
+  );
+
+  await owner.delete(`/api/v1/trips/${tripId}/members/${kari.id}`);
+  return { tripId, ownTripId };
+}
+
+test(
+  'a trip that is gone from the list is removed from the device',
+  isolate.transaction(async () => {
+    const { ownTripId } = await loseTrip();
+
+    await refreshTrips();
+
+    expect(trips.get()).toEqual([expect.objectContaining({ id: ownTripId })]);
+    expect(await indexedDBStore('sekk').keys()).toEqual([ownTripId]);
+  }),
+);
+
+test(
+  'a trip that can not be synced any more is removed from the device',
+  isolate.transaction(async () => {
+    const { tripId, ownTripId } = await loseTrip();
+
+    // The app tells the user about this one
+    expect(await forgetIfGone(tripId)).toMatchObject({ id: tripId });
+    expect(trips.get()).toEqual([expect.objectContaining({ id: ownTripId })]);
+    expect(await indexedDBStore('sekk').keys()).toEqual([ownTripId]);
+  }),
+);
+
+test(
+  'a trip that can not be removed from the device is tried again',
+  isolate.transaction(async () => {
+    const { tripId, ownTripId } = await loseTrip();
+    const clear = vi
+      .spyOn(sync, 'clear')
+      .mockRejectedValueOnce(new Error('No disk'));
+    onTestFinished(() => clear.mockRestore());
+
+    await expect(refreshTrips()).rejects.toThrow('No disk');
+
+    expect(trips.get().map((trip) => trip.id)).toContain(tripId);
+
+    await refreshTrips();
+
+    expect(trips.get()).toEqual([expect.objectContaining({ id: ownTripId })]);
+    expect(await indexedDBStore('sekk').keys()).toEqual([ownTripId]);
+  }),
+);
+
+test(
+  'a trip that is sent while the server answers is kept',
+  isolate.transaction(async () => {
+    const app = await createApp();
+    const user = await createUser();
+    switchTo(app.url, await app.open(user), user);
+    const tripId = await createTrip(newTrip);
+
+    // The server made the list right before it got the trip
+    const send = vi.fn(() => sync.sync(tripId));
+    const deviceFetch = fetch;
+    vi.stubGlobal('fetch', async (...args: Parameters<typeof fetch>) => {
+      const [input] = args;
+      const url = input instanceof Request ? input.url : String(input);
+      const response = await deviceFetch(...args);
+      if (url.endsWith('/api/v1/trips')) {
+        await send();
+      }
+      return response;
+    });
+
+    await refreshTrips();
+
+    expect(send).toHaveBeenCalledOnce();
+    expect(await countUnsent()).toBe(0);
+    expect(trips.get()).toEqual([expect.objectContaining({ id: tripId })]);
+    expect(sync.get(tripId, 'trips', tripId)).toBeDefined();
   }),
 );
 
@@ -190,7 +304,7 @@ test(
   isolate.transaction(async () => {
     const app = await createApp();
     const user = await createUser();
-    use(app.url, await app.open(user), user);
+    switchTo(app.url, await app.open(user), user);
     const tripId = await createTrip(newTrip);
     await syncEverything();
 
@@ -205,7 +319,7 @@ test(
     const app = await createApp();
     const user = await createUser();
     const device = await app.open(user);
-    use(app.url, device, user);
+    switchTo(app.url, device, user);
     const lostTrips = collectLostTrips();
 
     // A server from before, during a deploy
@@ -234,7 +348,7 @@ test(
     const app = await createApp();
     const user = await createUser();
     const device = await app.open(user);
-    use(app.url, device, user);
+    switchTo(app.url, device, user);
 
     // Made offline, before the app kept trips in IndexedDB
     setOnline(false);
@@ -271,7 +385,7 @@ test(
   isolate.transaction(async () => {
     const app = await createApp();
     const user = await createUser();
-    use(app.url, await app.open(user), user);
+    switchTo(app.url, await app.open(user), user);
     await createTrip(newTrip);
 
     respond = (path) =>
