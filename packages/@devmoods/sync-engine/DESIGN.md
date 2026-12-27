@@ -35,6 +35,9 @@ it doesn't do.
   shows an older state between a push and the pull that follows it.
 - **Refused operations are rejected one at a time.** The rest of the push is
   applied, and the client drops the refused one (`onReject`).
+- **A push with a 403 does not stop the pull.** The user may still be allowed
+  to read. The edits are kept, as the access can come back, and the sync is
+  an error.
 - **Clients can start over without losing edits.** Bumping the epoch in SQL
   makes every client re-download; bumping `version` on the client does it per
   device; a cursor ahead of the server (a backup restore) does it
@@ -175,6 +178,8 @@ Of the engine:
 - **Two tabs on different client `version`s reset each other's copy** for as
   long as both are open, e.g. an old tab left open across a deploy that
   bumps it. Nothing is lost, but both pull everything on each sync.
+- **The client is not told if the user may write.** It finds out from the 403
+  after an edit. An app with viewers must hide its edit buttons by itself.
 - **Refused edits are dropped, and only logged to the console** unless the
   app tells the user through `onReject`.
 - **The server doesn't remember refusals.** A push that timed out can still

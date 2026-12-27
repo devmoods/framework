@@ -228,6 +228,10 @@ const isTransient = (error: unknown) =>
   error.status === 408 ||
   error.status === 429;
 
+/** The user may not write to the space, but may still be allowed to read it. */
+const isForbidden = (error: unknown) =>
+  error instanceof SyncHttpError && error.status === 403;
+
 /** Combines two abort signals, falling back when `AbortSignal.any` is absent (Safari < 17.4). */
 function combineSignals(
   a: AbortSignal,
@@ -1057,9 +1061,10 @@ export function createSyncClient<E extends Entities<E>>({
   }
 
   /**
-   * Pushes local edits, then pulls changes. Concurrent calls share a run, and
-   * one tab syncs a space at a time. Never rejects: errors go to `onError`
-   * and show in the status until a later sync succeeds.
+   * Pushes local edits, then pulls changes, also when the server answers the
+   * push with a 403. Concurrent calls share a run, and one tab syncs a space
+   * at a time. Never rejects: errors go to `onError` and show in the status
+   * until a later sync succeeds.
    */
   function sync(spaceId: string): Promise<void> {
     if (closed) {
@@ -1089,12 +1094,30 @@ export function createSyncClient<E extends Entities<E>>({
               return;
             }
             const rounds = async () => {
+              let refused: unknown;
+
               do {
                 run.again = false;
                 run.wantRevision = 0;
-                await push(run);
+                refused = undefined;
+
+                try {
+                  await push(run);
+                } catch (error) {
+                  if (!isForbidden(error)) {
+                    throw error;
+                  }
+                  // Pull all the same, so a user who may only read still gets
+                  // the changes of others.
+                  refused = error;
+                }
                 pulledCursor = await pull(run);
               } while (run.again || run.wantRevision > pulledCursor);
+
+              // The edits are not saved, so the sync has failed.
+              if (refused) {
+                throw refused;
+              }
             };
             // A stopped run lets go of the lock at once, so the next one need
             // not wait for its request.

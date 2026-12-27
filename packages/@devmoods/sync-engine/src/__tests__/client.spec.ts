@@ -1,4 +1,4 @@
-import { sql } from '@devmoods/express-extras';
+import { Forbidden, sql } from '@devmoods/express-extras';
 
 import { createTestClient, stubBrowser, type TestEntities } from './browser.js';
 import { createTestEngine, id, postgres, serve } from './utils.js';
@@ -491,6 +491,99 @@ test('a failed push to a space that is not open is tried again, unless the serve
   expect(await retried(503)).toBe(true);
   // The server said no. Asking again by itself would not help.
   expect(await retried(403)).toBe(false);
+});
+
+test('a user who may only read gets the changes of others, also with an edit that is refused', async () => {
+  stubBrowser();
+  const access = { read: true, write: false };
+  const guarded = await serve(
+    createTestEngine({
+      authorize({ access: wanted, req }) {
+        const userId = req.get('x-user')!;
+        if (userId === 'viewer' && !access[wanted]) {
+          throw Forbidden();
+        }
+        return { userId };
+      },
+    }),
+  );
+
+  try {
+    const alice = createTestClient({ name: 'alice', url: guarded.url });
+    const viewer = createTestClient({
+      name: 'viewer',
+      user: 'viewer',
+      url: guarded.url,
+    });
+    const space = id();
+    const home = await alice.insert(space, 'projects', { name: 'Home' });
+    await alice.sync(space);
+
+    const mine = await viewer.insert(space, 'projects', { name: 'Mine' });
+    await viewer.sync(space);
+
+    expect(viewer.requests.map((request) => request.method)).toEqual([
+      'POST',
+      'GET',
+    ]);
+    expect(viewer.rows(space, 'projects')).toEqual([home, mine]);
+    // The edit is not saved, so it is still an error. It is kept.
+    expect(viewer.errors).toEqual([new SyncHttpError(403)]);
+    expect(viewer.rejections).toEqual([]);
+    expect(viewer.status(space)).toEqual({
+      status: 'error',
+      pending: 1,
+      pulled: true,
+      loaded: true,
+    });
+
+    // Without read access there is nothing to pull. It is one error a sync.
+    access.read = false;
+    await viewer.sync(space);
+
+    expect(viewer.errors).toHaveLength(2);
+    expect(viewer.errors[1]).toEqual(new SyncHttpError(403));
+
+    // Access to write sends the edit.
+    access.read = true;
+    access.write = true;
+    await viewer.sync(space);
+    await alice.sync(space);
+
+    expect(viewer.errors).toHaveLength(2);
+    expect(viewer.status(space)).toMatchObject({
+      status: 'synced',
+      pending: 0,
+    });
+    expect(alice.rows(space, 'projects')).toEqual([home, mine]);
+  } finally {
+    await guarded.close();
+  }
+});
+
+test('a push that is refused and then taken in the same sync is not an error', async () => {
+  stubBrowser();
+  const alice = device('alice');
+  const space = id();
+  await alice.insert(space, 'projects', { name: 'Home' });
+  let pushes = 0;
+  alice.test.intercept = (request) => {
+    if (request.method !== 'POST') {
+      return undefined;
+    }
+    pushes += 1;
+    if (pushes > 1) {
+      return undefined;
+    }
+    // Asks for another round.
+    void alice.sync(space);
+    return new Response(null, { status: 403 });
+  };
+  await alice.sync(space);
+
+  expect(pushes).toBe(2);
+  expect(alice.errors).toEqual([]);
+  expect(alice.status(space)).toMatchObject({ status: 'synced', pending: 0 });
 });
 
 test('a push the server cannot take is sent in smaller parts', async () => {

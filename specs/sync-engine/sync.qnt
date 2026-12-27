@@ -40,8 +40,8 @@ module sync {
     /** Edits the server refuses (`beforeWrite` throws a `Rejection`). */
     maxBad: int,
     /**
-     * Lost, delayed and duplicated requests and responses, 413s, lost SSE
-     * events, timeouts, and crashes.
+     * Lost, delayed and duplicated requests and responses, 413s, 403s, lost
+     * SSE events, timeouts, and crashes.
      */
     maxFaults: int,
     /** `clear(spaceId)` calls. */
@@ -230,9 +230,9 @@ module sync {
   type Change = { row: str, upsert: bool, v: int, parent: str }
 
   /**
-   * The answer to a push or a pull. Status 200 or 413 (the body is too
-   * large, and nothing was applied). A push has `revision` and `rejected`,
-   * a pull the rest.
+   * The answer to a push or a pull. Status 200, 413 (the body is too large)
+   * or 403 (the user may not write). Nothing was applied with a 413 or a
+   * 403. A push has `revision` and `rejected`, a pull the rest.
    */
   type Response = {
     status: int,
@@ -262,6 +262,8 @@ module sync {
    * - `again`, `want`: `run.again` and `run.wantRevision`
    * - `limit`: the batch size of `push()`, halved after a 413
    * - `batch`: the ids of the operations in the push
+   * - `forbidden`: the push of this round got a 403, so the run fails after
+   *   the pull (`refused` in `sync()`)
    * - `since`: the cursor the pull was asked with
    * - `pulled`: `pulledCursor`
    * - `response`: the answer, when `answered`
@@ -276,6 +278,7 @@ module sync {
     want: int,
     limit: int,
     batch: List[int],
+    forbidden: bool,
     since: int,
     pulled: int,
     answered: bool,
@@ -362,6 +365,7 @@ module sync {
     want: 0,
     limit: 0,
     batch: [],
+    forbidden: false,
     since: 0,
     pulled: 0,
     answered: false,
@@ -833,9 +837,9 @@ module sync {
 
   /**
    * The answer to a push. A 413 for more than one operation halves the
-   * batch. A 413 for one drops it. Otherwise, in `updateInRun`: drop the
-   * rejected, set `revision` on the sent, and settle if the server has not
-   * gone back.
+   * batch. A 413 for one drops it. A 403 keeps the outbox as it is, and the
+   * run goes on to the pull. Otherwise, in `updateInRun`: drop the rejected,
+   * set `revision` on the sent, and settle if the server has not gone back.
    */
   action pushAnswered(t: int): bool = {
     val d = deviceOf(s, t)
@@ -859,7 +863,19 @@ module sync {
       tab.pc == "pushWait",
       tab.answered,
       not(cleared(s, t)),
-      if (split)
+      if (r.status == 403)
+        s' = {
+          ...s,
+          tabs: s.tabs.set(t, {
+            ...tab,
+            pc: "pull",
+            batch: [],
+            forbidden: true,
+            answered: false,
+            response: NO_RESPONSE,
+          }),
+        }
+      else if (split)
         s' = {
           ...s,
           tabs: s.tabs.set(t, {
@@ -944,6 +960,7 @@ module sync {
             again: if (roundDone and anotherRound) false else again,
             want: if (roundDone and anotherRound) 0 else tab.want,
             limit: s.bounds.batchSize,
+            forbidden: if (roundDone and anotherRound) false else tab.forbidden,
             pc: if (not(roundDone)) "pull" else if (anotherRound) "push" else "finish",
           }),
           lock: if (roundDone and not(anotherRound)) s.lock.set(d, NONE) else s.lock,
@@ -954,7 +971,8 @@ module sync {
 
   /**
    * The `finally` of the run. A sync or a newer revision asked for since
-   * the rounds ended starts a new run.
+   * the rounds ended starts a new run, unless the push of the last round got
+   * a 403: the run failed then.
    */
   action runFinishes(t: int): bool = {
     val tab = s.tabs.get(t)
@@ -966,7 +984,7 @@ module sync {
           ...IDLE,
           clear: tab.clear,
           clearCopies: tab.clearCopies,
-          pc: if (tab.again or tab.want > tab.pulled) "start" else "idle",
+          pc: if (not(tab.forbidden) and (tab.again or tab.want > tab.pulled)) "start" else "idle",
         }),
       },
     }
@@ -995,10 +1013,11 @@ module sync {
 
   /**
    * The server handles a request. Faults: the answer is lost (the client
-   * times out), the request comes again later (`dup`), or a push is too
-   * large (413). A push with an operation that got a 413 on its own always
-   * gets one, and that is no fault. A push that changed rows announces the
-   * new revision to every tab over SSE, after it commits.
+   * times out), the request comes again later (`dup`), a push is too large
+   * (413), or the user may not write for now (403). A push with an operation
+   * that got a 413 on its own always gets one, and that is no fault. A push
+   * that changed rows announces the new revision to every tab over SSE, after
+   * it commits.
    */
   action serve(q: Request, fault: str): bool = {
     val delivered = fault != "lost"
@@ -1012,11 +1031,14 @@ module sync {
     all {
       fault == "none" or s.faults < s.bounds.maxFaults or huge,
       fault != "tooLarge" or (q.kind == "push" and q.ops.length() > 0),
+      fault != "forbidden" or q.kind == "push",
       not(huge) or fault == "tooLarge",
       if (q.kind == "pull")
         s' = answer(st, q, page(s.server, q.since, q.epoch, s.bounds.pageSize), delivered)
       else if (fault == "tooLarge")
         s' = answer(st, q, { ...NO_RESPONSE, status: 413 }, true)
+      else if (fault == "forbidden")
+        s' = answer(st, q, { ...NO_RESPONSE, status: 403 }, true)
       else {
         val a = applyPush(s.server, q.ops, s.restored, s.droppedInserts)
         val changed = a.server.revision != s.server.revision
@@ -1035,7 +1057,7 @@ module sync {
   action serveStep = all {
     s.requests.size() > 0,
     nondet q = s.requests.oneOf()
-    nondet fault = Set("none", "lost", "dup", "tooLarge").oneOf()
+    nondet fault = Set("none", "lost", "dup", "tooLarge", "forbidden").oneOf()
     serve(q, fault),
   }
 
@@ -1421,7 +1443,7 @@ module sync {
    * Liveness: every edit that is not refused reaches the server and leaves
    * every outbox, and every device ends up with the server's rows, on every
    * path where the network delivers in the end (`fairness`). Also after a
-   * 413 halves a push, and when a run goes another round for `again` or
+   * 413 halves a push, after a 403 for a push, and when a run goes another round for `again` or
    * `wantRevision`.
    */
   temporal editsArrive = fairness implies eventually(always(synced))

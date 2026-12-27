@@ -217,6 +217,36 @@ module sync_test {
       .expect(and { allInvariants, outbox(0).length() == 1, s.droppedInserts == Set("c1") })
 
   /**
+   * A push of a user who may not write gets a 403. The edit is kept, and the
+   * pull still brings the changes of others. The run fails, so a sync asked
+   * for as it ends does not start another. The edit arrives once the user
+   * may write.
+   */
+  run forbiddenPushTest =
+    initDevices
+      .then(edit(0, "insert", "p1", 1, "", false))
+      .then(syncOnce(0))
+      .then(edit(1, "insert", "c1", 2, "p1", false))
+      .then(begin(1))
+      .then(pushStarts(1))
+      .then(serveTab(1, "forbidden"))
+      .then(pushAnswered(1))
+      .expect(and { s.tabs.get(1).pc == "pull", outbox(1).length() == 1, s.server.revision == 1 })
+      .then(pullPage(1))
+      .expect(and {
+        allInvariants,
+        s.tabs.get(1).pc == "finish",
+        s.store.get(1).rows == liveRows(s.server),
+        outbox(1).length() == 1,
+        view(1) == Map("p1" -> { v: 1, parent: "" }, "c1" -> { v: 2, parent: "p1" }),
+      })
+      .then(poll(1))
+      .then(runFinishes(1))
+      .expect(and { allInvariants, s.tabs.get(1).pc == "idle" })
+      .then(syncOnce(1))
+      .expect(and { allInvariants, outbox(1).length() == 0, view(1) == liveRows(s.server), s.server.revision == 2 })
+
+  /**
    * An edit is not merged into an operation that was sent. Here the push
    * times out, the user edits the row again, and the first push arrives
    * after the second.

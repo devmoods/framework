@@ -11,6 +11,7 @@ import { localStorageStore, type SyncStore } from '../store.js';
  * - `unavailable`: a proxy answers 503 without passing it on. Not 500: the
  *   server answers 500 for its own bugs, and the test must see those.
  * - `tooLarge`: a proxy answers 413 to a push without passing it on.
+ * - `forbidden`: the user may not write for now: a push gets a 403.
  * - `lost`: the server does it, but the answer is lost: a network error.
  * - `twice`: the server gets it twice, e.g. retried by a proxy. The client
  *   gets the second answer.
@@ -20,12 +21,20 @@ export type Fault =
   | 'refused'
   | 'unavailable'
   | 'tooLarge'
+  | 'forbidden'
   | 'lost'
   | 'twice';
 
 export const faultArb: fc.Arbitrary<Fault> = fc.oneof(
   { weight: 2, arbitrary: fc.constant('none' as const) },
-  fc.constantFrom('refused', 'unavailable', 'tooLarge', 'lost', 'twice'),
+  fc.constantFrom(
+    'refused',
+    'unavailable',
+    'tooLarge',
+    'forbidden',
+    'lost',
+    'twice',
+  ),
 );
 
 /** An error the network made, not the client. */
@@ -76,7 +85,10 @@ export function createNetwork(scheduler: fc.Scheduler) {
         const label = `${device} ${method} ${url.search || 'push'}`;
         await scheduler.schedule(Promise.resolve(), `${label}: send`);
         let fault = faults[sent++] ?? 'none';
-        if (fault === 'tooLarge' && method !== 'POST') {
+        if (
+          (fault === 'tooLarge' || fault === 'forbidden') &&
+          method !== 'POST'
+        ) {
           fault = 'unavailable';
         }
         const request = () =>
@@ -97,6 +109,8 @@ export function createNetwork(scheduler: fc.Scheduler) {
               return { response: new Response(null, { status: 503 }) };
             case 'tooLarge':
               return { response: new Response(null, { status: 413 }) };
+            case 'forbidden':
+              return { response: new Response(null, { status: 403 }) };
             case 'lost':
               await request();
               return { error: new InjectedFault(fault) };
