@@ -85,8 +85,11 @@ What it leaves out:
   space. One field per row, so "last writer wins, per field" is not checked
   for two fields at once.
 - A child that moves to another parent: `parent` is only set by an insert.
-- `beforeWrite` that adds columns, `onChange`, `touch`, `prune` (operation
-  ids are kept), `migrate`, readonly columns, and unknown entities.
+- `beforeWrite` that adds columns, `onChange`, `touch`, `migrate`, readonly
+  columns, and unknown entities.
+- `prune`: operation ids and deleted rows are kept. For a deleted row that is
+  in the change log as deleted, the only ones `prune` takes, `findRow` gives
+  the same answer before and after, so a prune changes nothing in the model.
 - Two tabs on different client versions.
 - The `pulled` flag, the status, and the caches of the rows in the tabs. The
   view is computed from the stored space.

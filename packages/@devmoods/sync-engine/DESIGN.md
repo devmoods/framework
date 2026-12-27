@@ -89,6 +89,10 @@ it doesn't do.
   `onChange` is for side effects after the save, and gets the context, and
   the operation and field names of each change. The engine does not store
   them. `readonly` serves columns clients can't write.
+- **A pruned row is still deleted.** `prune({ deletedRows: true })` deletes
+  old soft-deleted rows, but not their log entries. The server looks in the log
+  when a row is not in the table, so an old insert doesn't bring the row back,
+  and writes to its children are dropped, as before the prune.
 - **`touch` is the way back in for writes that bypassed the engine.** It
   logs the rows at new revisions in one statement per entity, and a row that
   is gone becomes a delete.
@@ -161,8 +165,11 @@ Of the engine:
 - **`engine.pull()` called in-process returns Postgres types** (`Date`),
   while HTTP returns JSON strings. `bigint` columns come back as strings.
 - **Log entries of deleted rows are never pruned.** `prune()` only deletes
-  old operation IDs. Dropping old delete entries needs a way to tell clients
-  with an older cursor to start over (a column on `sync_engine_spaces`).
+  old operation IDs and, with `deletedRows`, the rows themselves. Dropping old
+  delete entries needs a way to tell clients with an older cursor to start over
+  (a column on `sync_engine_spaces`).
+- **There's no way to delete a whole space.** `prune()` only takes rows that
+  are deleted one by one, or with their parent.
 - **A push that fails with a 5xx every time blocks the outbox.** The client
   can't tell a server bug from an outage, so it keeps the edits and retries.
 - **Two tabs on different client `version`s reset each other's copy** for as

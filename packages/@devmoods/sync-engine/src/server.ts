@@ -63,8 +63,8 @@ create table sync_engine_operations (
 export interface EntityConfig<Context = any> {
   /**
    * The table must have an `id` primary key, the space column, `updated_at`
-   * and a nullable `deleted_at`. Rows are soft-deleted and their IDs are
-   * never reused.
+   * and a nullable `deleted_at`. Rows are soft-deleted, until `prune`
+   * deletes them, and their IDs are never reused.
    */
   table: string;
   /**
@@ -425,14 +425,22 @@ export function createSyncEngine<
   }
 
   /**
-   * The row in the space, deleted or not. Null if the space has no such row,
-   * also when another space has it: what clients are told must not show
-   * which IDs other spaces use.
+   * The row in the space, deleted or not. A row that is gone from the table
+   * is still deleted when the change log says so (see `prune`). Null if the
+   * space has no such row, also when another space has it: what clients are
+   * told must not show which IDs other spaces use.
    */
-  async function findRow(table: string, id: string, spaceId: string) {
+  async function findRow(name: string, id: string, spaceId: string) {
     return postgres.first<{ deleted: boolean }>(sql`
       select deleted_at is not null as deleted
-      from ${sql.identifier(table)} where id = ${id} and ${space} = ${spaceId}
+      from ${sql.identifier(entities[name].table)}
+      where id = ${id} and ${space} = ${spaceId}
+      union all
+      select true as deleted from sync_engine_changes
+      where space_id = ${spaceId} and entity = ${name}
+        and entity_id = ${id} and deleted
+      -- The row itself goes before the log, if it is not deleted.
+      order by deleted limit 1
     `);
   }
 
@@ -485,11 +493,7 @@ export function createSyncEngine<
     if (parentId == null) {
       return true;
     }
-    const row = await findRow(
-      entities[parent!.entity].table,
-      String(parentId),
-      spaceId,
-    );
+    const row = await findRow(parent!.entity, String(parentId), spaceId);
     if (!row) {
       throw new Rejection(`The ${parent!.entity} row does not exist`);
     }
@@ -553,7 +557,7 @@ export function createSyncEngine<
       if (!entity.beforeWrite) {
         return undefined;
       }
-      const row = await findRow(entity.table, id, spaceId);
+      const row = await findRow(operation.entity, id, spaceId);
       const exists = row !== null && !row.deleted;
       return entity.beforeWrite({ spaceId, op, id, exists, data, context });
     };
@@ -612,6 +616,13 @@ export function createSyncEngine<
       return;
     }
     assignColumns(columns, await beforeWrite(fields));
+    if (
+      operation.op === 'insert' &&
+      (await findRow(operation.entity, id, spaceId))?.deleted
+    ) {
+      // Deletion wins, also when the row is pruned and the ID is free again.
+      return;
+    }
     const assignments = joinStatements(
       [
         ...Object.keys(columns).map(
@@ -657,16 +668,14 @@ export function createSyncEngine<
         op: row.existed ? 'update' : 'insert',
         fields: fieldNames,
       });
-    } else if (
-      operation.op === 'insert' &&
-      !(await findRow(entity.table, id, spaceId))
-    ) {
+    } else if (operation.op === 'insert') {
+      // Another space has the row: one deleted in this space returned above.
       // IDs are unique across spaces, so this can't be hidden. Use random
       // IDs, and don't say where the ID is used.
       throw new Rejection('The ID is already in use');
     }
-    // Otherwise the row is deleted (deletion wins) or, for an update, gone or
-    // in another space.
+    // Otherwise it is an update of a row that is deleted (deletion wins), gone
+    // or in another space.
   }
 
   /**
@@ -845,15 +854,56 @@ export function createSyncEngine<
    * Deletes the IDs of operations applied before `before`. Run it now and
    * then, with a date older than any client could still retry a push from
    * (e.g. 90 days ago): an operation retried after that is applied again.
+   *
+   * With `deletedRows`, it also deletes the rows that were soft-deleted
+   * before `before` from the entity tables, in all spaces. This can't be
+   * undone. Their entries in the change log are kept, so clients still hear
+   * that the rows are gone, and an old insert doesn't bring them back. Rows
+   * the log doesn't know are deleted (`deleted_at` set with SQL) are kept
+   * until `touch` logs them.
+   *
+   * It is one statement, so an error, like a foreign key that still points at
+   * a row, means that nothing was deleted.
    */
-  async function prune({ before }: { before: Date }) {
-    const { count } = await postgres.get<{ count: string }>(sql`
-      with gone as (
+  async function prune({
+    before,
+    deletedRows = false,
+  }: {
+    before: Date;
+    deletedRows?: boolean;
+  }) {
+    // All entities at once, so foreign keys between them are checked after
+    // both the parents and the children are gone.
+    const tables = deletedRows ? Object.entries(entities) : [];
+    const deletes = tables.map(
+      ([name, { table }], index) => sql`,
+        ${sql.identifier(`gone_${index}`)} as (
+          delete from ${sql.identifier(table)} gone
+          using sync_engine_changes logged
+          where gone.deleted_at < ${before}
+            and logged.deleted and logged.entity = ${name}
+            -- As text, since the columns can have different types.
+            and logged.space_id::text = gone.${space}::text
+            and logged.entity_id = gone.id::text
+          returning 1
+        )`,
+    );
+    const counts = tables.map(
+      (_, index) =>
+        sql` + (select count(*) from ${sql.identifier(`gone_${index}`)})`,
+    );
+
+    const { operations, rows } = await postgres.get<{
+      operations: string;
+      rows: string;
+    }>(sql`
+      with gone_operations as (
         delete from sync_engine_operations where created_at < ${before} returning 1
-      )
-      select count(*) from gone
+      )${joinStatements(deletes, '')}
+      select (select count(*) from gone_operations) as operations,
+        0${joinStatements(counts, '')} as rows
     `);
-    return { operations: Number(count) };
+    return { operations: Number(operations), rows: Number(rows) };
   }
 
   async function loadRows(

@@ -43,6 +43,11 @@ async function claim(tripId: string, userId: string) {
       SELECT 1 FROM trip_members WHERE trip_id = ${tripId}::uuid
     )
     AND NOT EXISTS (SELECT 1 FROM trips WHERE id = ${tripId}::uuid)
+    -- Still there after the trip is pruned. The IDs are text, and our client
+    -- makes them in lower case.
+    AND NOT EXISTS (
+      SELECT 1 FROM sync_engine_spaces WHERE space_id = ${tripId}::uuid::text
+    )
     ON CONFLICT DO NOTHING
   `);
   return result.rowCount === 1;
