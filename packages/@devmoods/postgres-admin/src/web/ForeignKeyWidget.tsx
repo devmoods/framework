@@ -3,26 +3,21 @@ import {
   type PrimitiveSchema,
   useSchemaWidget,
 } from '@devmoods/forms';
-import {
-  CommandPalette,
-  type CommandPaletteItem,
-  HelperText,
-  Label,
-  TextErrorMessage,
-  useDebounce,
-} from '@devmoods/ui';
-import { useState } from 'react';
-import { HiChevronUpDown } from 'react-icons/hi2';
+import { Picker, type PickerOption } from '@devmoods/ui';
 
 import { formatRecordLabel, getLabelColumns } from './labels.js';
-import { useDatabase, useForeignKeyOptions } from './queries.js';
+import {
+  searchForeignKeyRows,
+  useDatabase,
+  useForeignKeyRow,
+} from './queries.js';
 import { useTableConfig } from './state.js';
 
 import { SUGGESTION_LIMIT, type UnknownTableRow } from '../types.js';
 
 interface ForeignKeyWidgetProps extends FieldProps<PrimitiveSchema> {}
 
-/** A button with the chosen row. It opens a search in the other table. */
+/** Shows the label of the chosen row, and searches in the other table. */
 export function ForeignKeyWidget(props: ForeignKeyWidgetProps) {
   const { id, name, schema, xForm, value, error, disabled, onBlur, onChange } =
     useSchemaWidget(props);
@@ -37,128 +32,64 @@ export function ForeignKeyWidget(props: ForeignKeyWidgetProps) {
     recordLabel,
     database.tables[foreignTable],
   );
-
-  const [isOpen, setIsOpen] = useState(false);
-  const [search, setSearch] = useState('');
-  const [pickedRow, setPickedRow] = useState<UnknownTableRow | null>(null);
-
-  const getKey = (row: UnknownTableRow) => String(row[foreignColumn]);
-
-  const getLabel = (row: UnknownTableRow) =>
-    formatRecordLabel(recordLabel, row).trim() || getKey(row);
-
-  const isPicked = pickedRow != null && getKey(pickedRow) === currentKey;
-  const { data: currentRows = [] } = useForeignKeyOptions(
+  const { data: currentRow } = useForeignKeyRow(
     foreignTable,
     foreignColumn,
     labelColumns,
-    { value: currentKey },
-    { enabled: currentKey !== '' && !isPicked },
+    currentKey,
   );
-  const currentRow = isPicked ? pickedRow : currentRows.at(0);
 
-  const trimmedSearch = search.trim();
-  const debouncedSearch = useDebounce(trimmedSearch, 200);
-  const options = useForeignKeyOptions(
-    foreignTable,
-    foreignColumn,
-    labelColumns,
-    { search: debouncedSearch },
-    { enabled: isOpen },
-  );
-  const isLoading = options.isFetching || debouncedSearch !== trimmedSearch;
-  const rows = (!isLoading && options.data) || [];
+  const toOption = (row: UnknownTableRow): PickerOption => {
+    const key = String(row[foreignColumn]);
+    const label = formatRecordLabel(recordLabel, row).trim() || key;
+    return {
+      value: key,
+      label,
+      description: label === key ? undefined : key,
+    };
+  };
 
-  const pick = (row: UnknownTableRow | null) => {
-    const key = row && getKey(row);
+  const search = async (text: string, signal: AbortSignal) => {
+    const rows = await searchForeignKeyRows(
+      foreignTable,
+      foreignColumn,
+      labelColumns,
+      text,
+      signal,
+    );
+    // An empty value means that nothing is chosen, so it would save NULL.
+    const options = rows.map(toOption).filter((option) => option.value !== '');
+
+    if (rows.length < SUGGESTION_LIMIT) {
+      return options;
+    }
+    const group = `The first ${SUGGESTION_LIMIT} rows. Write more to find others.`;
+    return options.map((option) => ({ ...option, group }));
+  };
+
+  const pick = (key: string | null) => {
     const isNumber = schema.type === 'number' || schema.type === 'integer';
 
-    setPickedRow(row);
     onChange({
       target: { name, value: key != null && isNumber ? Number(key) : key },
     });
     onBlur();
   };
 
-  const items = rows.map((row): CommandPaletteItem => {
-    const key = getKey(row);
-    const label = getLabel(row);
-    return {
-      id: `row:${key}`,
-      label,
-      description: label === key ? undefined : key,
-      onSelect: () => pick(row),
-    };
-  });
-
   return (
     <div data-field-path={props.path}>
-      <Label id={`${id}_label`} htmlFor={id}>
-        {schema.title}
-      </Label>
-      {schema.description && (
-        <HelperText id={`${id}_hint`}>{schema.description}</HelperText>
-      )}
-      <button
+      <Picker
         id={id}
-        type="button"
-        className="foreign-key-field"
-        aria-haspopup="dialog"
-        aria-labelledby={`${id}_label ${id}`}
-        data-error={!!error || undefined}
-        data-placeholder={currentKey === '' || undefined}
-        aria-describedby={
-          [schema.description && `${id}_hint`, error && `${id}_error`]
-            .filter(Boolean)
-            .join(' ') || undefined
-        }
+        label={schema.title}
+        hint={schema.description}
+        error={error}
         disabled={disabled}
-        onClick={() => {
-          setSearch('');
-          setIsOpen(true);
-        }}
-      >
-        <span>
-          {currentKey === ''
-            ? nullable
-              ? 'NULL'
-              : 'Select…'
-            : currentRow
-              ? getLabel(currentRow)
-              : currentKey}
-        </span>
-        <HiChevronUpDown aria-hidden />
-      </button>
-      {error && (
-        <TextErrorMessage id={`${id}_error`} role="alert">
-          {error}
-        </TextErrorMessage>
-      )}
-      <CommandPalette
-        aria-label={`Pick a row for ${schema.title ?? name}`}
-        isOpen={isOpen}
-        onDismiss={() => setIsOpen(false)}
-        search={search}
-        onSearchChange={setSearch}
-        filter={false}
-        loading={isLoading}
-        placeholder={`Search in ${[...new Set([...labelColumns, foreignColumn])].join(', ')}`}
-        emptyText={
-          options.isError ? 'The search failed. Try again.' : undefined
-        }
-        items={[
-          ...(nullable && trimmedSearch === ''
-            ? [{ id: 'null', label: 'NULL', onSelect: () => pick(null) }]
-            : []),
-          ...(rows.length === SUGGESTION_LIMIT
-            ? [
-                {
-                  label: `The first ${SUGGESTION_LIMIT} rows. Write more to find others.`,
-                  items,
-                },
-              ]
-            : items),
-        ]}
+        placeholder={nullable ? 'NULL' : 'Select…'}
+        clearable={nullable}
+        options={search}
+        selectedOptions={currentRow ? [toOption(currentRow)] : []}
+        value={currentKey === '' ? null : currentKey}
+        onChange={pick}
       />
     </div>
   );

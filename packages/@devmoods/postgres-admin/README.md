@@ -82,6 +82,7 @@ to search in the other table.
   them, or be the start of the key.
 - It gives at most 50 rows. Exact matches come first: a column is the same as
   the search text, or each word is the same as a column.
+- When the column can be `NULL`, the X in the field sets it to `NULL`.
 - A search reads the whole table, so it can be slow in a table with millions
   of rows.
 

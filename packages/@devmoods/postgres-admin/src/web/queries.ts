@@ -208,25 +208,43 @@ export function useTableRowData(
   });
 }
 
-export function useForeignKeyOptions(
+/** The rows a foreign key can point to that match the text, best first. */
+export async function searchForeignKeyRows(
   foreignTable: string,
   foreignColumn: string,
   columns: string[],
-  filter: { search: string } | { value: string },
-  { enabled }: { enabled: boolean },
+  search: string,
+  signal: AbortSignal,
+) {
+  const { jsonData } = await fetchForeignKeyOptions(
+    foreignTable,
+    foreignColumn,
+    columns,
+    { search },
+    signal,
+  );
+  return jsonData ?? [];
+}
+
+/** The row that a foreign key points to, with the columns of its label. */
+export function useForeignKeyRow(
+  foreignTable: string,
+  foreignColumn: string,
+  columns: string[],
+  key: string,
 ) {
   return useQuery({
-    queryKey: [
-      'foreign-key-options',
-      foreignTable,
-      foreignColumn,
-      columns,
-      filter,
-    ],
-    queryFn: () =>
-      fetchForeignKeyOptions(foreignTable, foreignColumn, columns, filter).then(
-        (r) => r.jsonData ?? [],
-      ),
-    enabled,
+    queryKey: ['foreign-key-row', foreignTable, foreignColumn, columns, key],
+    queryFn: async ({ signal }) => {
+      const { jsonData } = await fetchForeignKeyOptions(
+        foreignTable,
+        foreignColumn,
+        columns,
+        { value: key },
+        signal,
+      );
+      return jsonData?.[0] ?? null;
+    },
+    enabled: key !== '',
   });
 }

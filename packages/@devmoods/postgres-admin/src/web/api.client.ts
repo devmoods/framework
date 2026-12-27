@@ -122,6 +122,7 @@ export async function fetchForeignKeyOptions(
   foreignColumn: string,
   columns: string[],
   filter: { search: string } | { value: string },
+  signal: AbortSignal,
 ) {
   const searchParams = new URLSearchParams(filter);
 
@@ -131,5 +132,6 @@ export async function fetchForeignKeyOptions(
 
   return fetch<UnknownTableRow[]>(
     `/tables/${encodeURIComponent(foreignTable)}/suggestions/${encodeURIComponent(foreignColumn)}?${searchParams.toString()}`,
+    { signal },
   );
 }
