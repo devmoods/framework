@@ -25,6 +25,15 @@ function isDeleted(tripId: string) {
   return (pulled || pending > 0) && !sync.get(tripId, 'trips', tripId);
 }
 
+/**
+ * Whether the server has all changes. Not when the trip could not be read from
+ * IndexedDB: then `pending` is 0, but nobody knows.
+ */
+function isSent(tripId: string) {
+  const { loaded, pending } = sync.status(tripId);
+  return loaded && pending === 0;
+}
+
 /** The trips to show. */
 export function useTrips() {
   const all = useStore(trips);
@@ -49,18 +58,18 @@ export function useTrip(tripId: string) {
 }
 
 /**
- * What the server says, and the trips made on this device that it has not
- * heard of yet.
+ * What the server says, and the trips on this device to keep that it does not
+ * have, like one that is made here and not sent.
  */
 export function mergeTrips(
   local: Trip[],
   server: Trip[],
-  isUnsent: (tripId: string) => boolean,
+  isKept: (tripId: string) => boolean,
 ): Trip[] {
   const known = new Set(server.map((trip) => trip.id));
   return [
     ...server,
-    ...local.filter((trip) => !known.has(trip.id) && isUnsent(trip.id)),
+    ...local.filter((trip) => !known.has(trip.id) && isKept(trip.id)),
   ];
 }
 
@@ -70,19 +79,33 @@ async function loadTrips() {
 }
 
 export async function refreshTrips() {
-  const before = new Set(trips.get().map((trip) => trip.id));
   await loadTrips();
+  const sent = new Set(
+    trips
+      .get()
+      .map((trip) => trip.id)
+      .filter(isSent),
+  );
   const server = await api<Trip[]>('GET', '/trips');
-  trips.set(
-    mergeTrips(
-      trips.get(),
-      server,
-      (tripId) =>
-        sync.status(tripId).pending > 0 ||
-        // Made or sent while the server was answering
-        !before.has(tripId),
+
+  // Not the ones that are made, changed or sent while the server was answering
+  const known = new Set(server.map((trip) => trip.id));
+  const lost = new Set(
+    [...sent].filter((tripId) => !known.has(tripId) && isSent(tripId)),
+  );
+
+  // One that fails stays in the list, so it is tried again on the next refresh.
+  // The rest of the answer is used anyway.
+  await Promise.all(
+    [...lost].map((tripId) =>
+      sync.clear(tripId).catch((error: unknown) => {
+        lost.delete(tripId);
+        // oxlint-disable-next-line no-console
+        console.error('Failed to remove a trip from the device:', error);
+      }),
     ),
   );
+  trips.set(mergeTrips(trips.get(), server, (tripId) => !lost.has(tripId)));
 }
 
 /**
@@ -92,15 +115,17 @@ export async function refreshTrips() {
  * A trip that is made here and never sent is not in the list anyway, so it is
  * kept, and sent later.
  *
- * The sync client can not remove one space, so the rows and the edits that are
- * not sent stay on the device until the user logs out. If they join the trip
- * again before that, the old edits are sent.
+ * Its rows are removed from the device. Changes that are not sent are kept
+ * until the user logs out, with the rows. If the user joins the trip again
+ * before that, they are sent.
  *
- * Resolves to the trip when it is forgotten.
+ * Resolves to the trip when it is forgotten, but not when the user deleted it
+ * on this device: they know that already.
  */
 export async function forgetIfGone(tripId: string) {
   await sync.load(tripId);
-  if (!sync.status(tripId).pulled && sync.get(tripId, 'trips', tripId)) {
+  const { loaded, pulled } = sync.status(tripId);
+  if (!loaded || (!pulled && sync.get(tripId, 'trips', tripId))) {
     return undefined;
   }
   const server = await api<Trip[]>('GET', '/trips');
@@ -108,8 +133,13 @@ export async function forgetIfGone(tripId: string) {
   if (!lost || server.some((trip) => trip.id === tripId)) {
     return undefined;
   }
+  const row = sync.get(tripId, 'trips', tripId);
+
+  if (isSent(tripId) || isDeleted(tripId)) {
+    await sync.clear(tripId);
+  }
   trips.set(trips.get().filter((trip) => trip.id !== tripId));
-  return lost;
+  return row && lost;
 }
 
 /**
