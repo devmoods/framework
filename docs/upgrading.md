@@ -138,10 +138,10 @@ deleted before `before`. Without `deletedRows` it only deletes operation IDs, as
 before. See "Housekeeping" in
 [its README](../packages/@devmoods/sync-engine/README.md).
 
-An insert of a row, or of a child of a row, that is gone from the table but
-that the change log says is deleted (you deleted it with SQL and called
-`touch`) is now dropped. Before, the insert of the row made it again, and the
-insert of the child was rejected.
+The change log now decides for a row that is gone from the space, like one you
+deleted or moved to another space with SQL and then called `touch` for. An
+insert of it, or of a child of it, is dropped. Before, the insert made the row
+again, or was rejected if another space has the ID, and the child was rejected.
 
 ### `@devmoods/fate`: fate 3.3
 

@@ -1515,6 +1515,46 @@ describe('prune with deletedRows', () => {
     ]);
   });
 
+  test('a row that was moved to another space is deleted in the old one', async () => {
+    const engine = createTestEngine();
+    const space = id();
+    const task = id();
+    await engine.apply(
+      space,
+      [insert('tasks', task, { title: 'Moved', done: false })],
+      alice,
+    );
+    const moved = id();
+    await postgres.query(sql`
+      update tasks set space_id = ${moved} where id = ${task}
+    `);
+    await engine.touch(space);
+
+    await engine.prune({ before, deletedRows: true });
+
+    expect(await storedIds(moved)).toEqual([task]);
+    expect(
+      await engine.apply(
+        space,
+        [insert('tasks', task, { title: 'Stale', done: false })],
+        alice,
+      ),
+    ).toEqual({ revision: 2, rejected: [] });
+    expect(
+      await postgres.get(sql`select title from tasks where id = ${task}`),
+    ).toEqual({ title: 'Moved' });
+  });
+
+  test('an invalid date deletes nothing', async () => {
+    const engine = createTestEngine();
+    const { space } = await deletedProject(engine);
+
+    await expect(
+      engine.prune({ before: new Date('x'), deletedRows: true }),
+    ).rejects.toThrow();
+    expect(await storedIds(space)).toHaveLength(3);
+  });
+
   test('a row that was deleted and brought back is kept, and can be written', async () => {
     const engine = createTestEngine();
     const { space, project } = await deletedProject(engine);
