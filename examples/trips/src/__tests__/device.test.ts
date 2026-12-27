@@ -269,6 +269,35 @@ test(
   }),
 );
 
+/** Runs `action` when the server has made the list, before the device gets it. */
+function beforeList(action: () => Promise<unknown>) {
+  const deviceFetch = fetch;
+  vi.stubGlobal('fetch', async (...args: Parameters<typeof fetch>) => {
+    const [input] = args;
+    const url = input instanceof Request ? input.url : String(input);
+    const response = await deviceFetch(...args);
+    if (url.endsWith('/api/v1/trips')) {
+      await action();
+    }
+    return response;
+  });
+}
+
+test(
+  'a lost trip that is changed while the server answers is kept',
+  isolate.transaction(async () => {
+    const { tripId } = await loseTrip();
+    beforeList(() =>
+      sync.update(tripId, 'trips', tripId, { name: 'Not for me' }),
+    );
+
+    await refreshTrips();
+
+    expect(trips.get().map((trip) => trip.id)).toContain(tripId);
+    expect(sync.status(tripId).pending).toBe(1);
+  }),
+);
+
 test(
   'a trip that is sent while the server answers is kept',
   isolate.transaction(async () => {
@@ -277,18 +306,8 @@ test(
     switchTo(app.url, await app.open(user), user);
     const tripId = await createTrip(newTrip);
 
-    // The server made the list right before it got the trip
     const send = vi.fn(() => sync.sync(tripId));
-    const deviceFetch = fetch;
-    vi.stubGlobal('fetch', async (...args: Parameters<typeof fetch>) => {
-      const [input] = args;
-      const url = input instanceof Request ? input.url : String(input);
-      const response = await deviceFetch(...args);
-      if (url.endsWith('/api/v1/trips')) {
-        await send();
-      }
-      return response;
-    });
+    beforeList(send);
 
     await refreshTrips();
 
@@ -296,6 +315,39 @@ test(
     expect(await countUnsent()).toBe(0);
     expect(trips.get()).toEqual([expect.objectContaining({ id: tripId })]);
     expect(sync.get(tripId, 'trips', tripId)).toBeDefined();
+  }),
+);
+
+test(
+  'a trip that can not be read from the device is kept',
+  isolate.transaction(async () => {
+    const app = await createApp();
+    const user = await createUser();
+    switchTo(app.url, await app.open(user), user);
+    setOnline(false);
+    const tripId = await createTrip(newTrip);
+    setOnline(true);
+
+    // The app is opened again, and has nothing in memory
+    vi.resetModules();
+    const fresh = await import('../frontend/trips.js');
+    const read = vi
+      .spyOn(IDBObjectStore.prototype, 'get')
+      .mockImplementation(() => {
+        throw new Error('No disk');
+      });
+    onTestFinished(() => read.mockRestore());
+
+    await fresh.refreshTrips();
+
+    expect(await fresh.forgetIfGone(tripId)).toBeUndefined();
+    expect(read).toHaveBeenCalled();
+
+    read.mockRestore();
+
+    expect(trips.get()).toEqual([expect.objectContaining({ id: tripId })]);
+    expect(await indexedDBStore('sekk').keys()).toEqual([tripId]);
+    expect(await fresh.countUnsent()).toBe(1);
   }),
 );
 
