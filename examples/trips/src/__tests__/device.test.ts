@@ -222,7 +222,7 @@ async function loseTrip() {
   );
 
   await owner.delete(`/api/v1/trips/${tripId}/members/${kari.id}`);
-  return { tripId, ownTripId };
+  return { tripId, ownTripId, device: member };
 }
 
 test(
@@ -252,20 +252,48 @@ test(
 test(
   'a trip that can not be removed from the device is tried again',
   isolate.transaction(async () => {
-    const { tripId, ownTripId } = await loseTrip();
-    const clear = vi
-      .spyOn(sync, 'clear')
-      .mockRejectedValueOnce(new Error('No disk'));
-    onTestFinished(() => clear.mockRestore());
+    const { tripId, ownTripId, device } = await loseTrip();
+    // Made on another device
+    const newTripId = crypto.randomUUID();
+    const { items: _, ...trip } = newTrip;
 
-    await expect(refreshTrips()).rejects.toThrow('No disk');
+    await expect(
+      await device.post(`/api/v1/sync/${newTripId}`, [
+        {
+          operationId: crypto.randomUUID(),
+          entity: 'trips',
+          id: newTripId,
+          op: 'insert',
+          data: trip,
+        },
+      ]),
+    ).toMatchResponse(200);
 
-    expect(trips.get().map((trip) => trip.id)).toContain(tripId);
+    // The trips have no order here: all are made in one transaction
+    const listIds = () =>
+      trips
+        .get()
+        .map(({ id }) => id)
+        .sort();
+    const error = new Error('No disk');
+    const clear = vi.spyOn(sync, 'clear').mockRejectedValueOnce(error);
+    const log = vi.spyOn(console, 'error').mockReturnValue();
+    onTestFinished(() => {
+      clear.mockRestore();
+      log.mockRestore();
+    });
+
+    await syncEverything();
+
+    // The new trip is there all the same, with its rows
+    expect(listIds()).toEqual([ownTripId, newTripId, tripId].sort());
+    expect(sync.get(newTripId, 'trips', newTripId)).toMatchObject(trip);
+    expect(log).toHaveBeenCalledExactlyOnceWith(expect.any(String), error);
 
     await refreshTrips();
 
-    expect(trips.get()).toEqual([expect.objectContaining({ id: ownTripId })]);
-    expect(await indexedDBStore('sekk').keys()).toEqual([ownTripId]);
+    expect(listIds()).toEqual([ownTripId, newTripId].sort());
+    expect(await indexedDBStore('sekk').keys()).toEqual(listIds());
   }),
 );
 

@@ -94,8 +94,17 @@ export async function refreshTrips() {
     [...sent].filter((tripId) => !known.has(tripId) && isSent(tripId)),
   );
 
-  // Before they are out of the list, so it is tried again if it fails
-  await Promise.all([...lost].map((tripId) => sync.clear(tripId)));
+  // One that fails stays in the list, so it is tried again on the next refresh.
+  // The rest of the answer is used anyway.
+  await Promise.all(
+    [...lost].map((tripId) =>
+      sync.clear(tripId).catch((error: unknown) => {
+        lost.delete(tripId);
+        // oxlint-disable-next-line no-console
+        console.error('Failed to remove a trip from the device:', error);
+      }),
+    ),
+  );
   trips.set(mergeTrips(trips.get(), server, (tripId) => !lost.has(tripId)));
 }
 
