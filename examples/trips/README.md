@@ -72,7 +72,8 @@ developer tools.
   something like `tailscale serve`.
 
 ```bash
-# Delete what the sync engine does not need any more. Run it from cron.
+# Really delete rows that were deleted 90 days ago, and what else is too old
+# to be needed. Run it from cron.
 bin/server manage prune
 
 # Emails that used up their retries, and why. They are login codes, which stop

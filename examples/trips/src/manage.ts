@@ -11,6 +11,7 @@ import {
 import { app } from './api/index.js';
 import { seed } from './api/seed.js';
 import { jobBackend, postgres, redis } from './api/setup.js';
+import { sync } from './api/sync.js';
 
 registerDefaultCommands(app);
 // manage jobs failed, jobs retry and jobs delete-failed
@@ -30,12 +31,13 @@ registerManagementCommand((command, cli) => {
     .description('Delete what is too old to be needed. Run it once a day.')
     .action(
       cli.wrap(async () => {
-        // They make sure that an operation that is sent twice is applied once.
-        // Nobody sends one again after this long.
-        const { rowCount } = await postgres.query(sql`
-          DELETE FROM sync_engine_operations
-          WHERE created_at < now() - interval '90 days'
-        `);
+        // The IDs of operations make sure that one that is sent twice is
+        // applied once. Nobody sends one again after this long. What users
+        // deleted that long ago is really deleted.
+        const { operations, rows } = await sync.prune({
+          before: new Date(Date.now() - 90 * 24 * 60 * 60 * 1000),
+          deletedRows: true,
+        });
         await postgres.query(
           sql`DELETE FROM trip_invites WHERE expires_at < now()`,
         );
@@ -45,7 +47,7 @@ registerManagementCommand((command, cli) => {
           before: new Date(Date.now() - 24 * 60 * 60 * 1000),
         });
         cli.writeLine(
-          `Deleted ${rowCount} operations and ${failedJobs} failed jobs\n`,
+          `Deleted ${operations} operations, ${rows} rows and ${failedJobs} failed jobs\n`,
         );
       }),
     );

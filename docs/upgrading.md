@@ -131,6 +131,18 @@ The client no longer merges an edit into one it has sent, as that push could
 arrive late and undo the edit. Tabs that still run an older client, until
 they reload, can still do it.
 
+### `@devmoods/sync-engine`: really delete old deleted rows
+
+`prune({ before, deletedRows: true })` now also deletes the rows that users
+deleted before `before`. Without `deletedRows` it only deletes operation IDs, as
+before. See "Housekeeping" in
+[its README](../packages/@devmoods/sync-engine/README.md).
+
+An insert of a row, or of a child of a row, that is gone from the table but
+that the change log says is deleted (you deleted it with SQL and called
+`touch`) is now dropped. Before, the insert of the row made it again, and the
+insert of the child was rejected.
+
 ### `@devmoods/fate`: fate 3.3
 
 `@devmoods/fate` needs `@nkzw/fate` 3.3 (`~3.3.0`). Native fate 2 and 3

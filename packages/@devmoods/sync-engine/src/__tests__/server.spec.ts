@@ -1367,6 +1367,228 @@ test('prune forgets old operation IDs', async () => {
   ).toEqual([{ operation_id: recent.operationId }]);
 });
 
+describe('prune with deletedRows', () => {
+  const before = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
+
+  beforeEach(async () => {
+    // Old rows from the other tests, so the counts are for one test.
+    await createTestEngine().prune({ before, deletedRows: true });
+  });
+
+  /** A project with a task and a subtask, deleted 100 days ago. */
+  async function deletedProject(engine: ReturnType<typeof createTestEngine>) {
+    const space = id();
+    const project = id();
+    const task = id();
+    const subtask = id();
+    const taskInsert = insert('tasks', task, {
+      projectId: project,
+      title: 'Paint',
+      done: false,
+    });
+    await engine.apply(
+      space,
+      [
+        insert('projects', project, { name: 'Home' }),
+        taskInsert,
+        insert('subtasks', subtask, { taskId: task, title: 'Buy paint' }),
+        remove('projects', project),
+      ],
+      alice,
+    );
+
+    for (const table of ['projects', 'tasks', 'subtasks']) {
+      await postgres.query(sql`
+        update ${sql.identifier(table)}
+        set deleted_at = now() - interval '100 days' where space_id = ${space}
+      `);
+    }
+    return { space, project, task, subtask, taskInsert };
+  }
+
+  /** The IDs in the tables, deleted or not. */
+  async function storedIds(space: string) {
+    const rows = await postgres.all<{ id: string }>(sql`
+      select id::text as id from projects where space_id = ${space}
+      union all select id from tasks where space_id = ${space}
+      union all select id from subtasks where space_id = ${space}
+    `);
+    return rows.map((row) => row.id).sort();
+  }
+
+  test('deletes old deleted rows, parents and children, and clients still hear of it', async () => {
+    const engine = createTestEngine();
+    const { space, project, task, subtask } = await deletedProject(engine);
+    const live = id();
+    const recent = id();
+    await engine.apply(
+      space,
+      [
+        insert('projects', live, { name: 'Live' }),
+        insert('projects', recent, { name: 'Deleted today' }),
+        remove('projects', recent),
+      ],
+      alice,
+    );
+    const pulled = await engine.pull(space, 3);
+
+    // Only when asked for.
+    expect((await engine.prune({ before })).rows).toBe(0);
+    expect(await storedIds(space)).toHaveLength(5);
+
+    expect((await engine.prune({ before, deletedRows: true })).rows).toBe(3);
+    expect(await storedIds(space)).toEqual([live, recent].sort());
+
+    expect(await engine.pull(space, 3)).toEqual(pulled);
+    expect(pulled.changes).toEqual(
+      expect.arrayContaining([
+        { entity: 'projects', id: project, op: 'delete' },
+        { entity: 'tasks', id: task, op: 'delete' },
+        { entity: 'subtasks', id: subtask, op: 'delete' },
+      ]),
+    );
+    expect((await engine.prune({ before, deletedRows: true })).rows).toBe(0);
+  });
+
+  test('a pruned row is still deleted for clients that missed it', async () => {
+    const exists: boolean[] = [];
+    const engine = createTestEngine({
+      entities: {
+        ...entities,
+        tasks: {
+          ...entities.tasks,
+          beforeWrite: (write: { exists: boolean }) => {
+            exists.push(write.exists);
+          },
+        },
+      } as typeof entities,
+    });
+    const { space, project, task, taskInsert } = await deletedProject(engine);
+    await engine.prune({ before, deletedRows: true });
+    exists.length = 0;
+    const { cursor } = await engine.pull(space, 0);
+
+    const stale = [
+      // The operation ID is forgotten too.
+      { ...taskInsert, operationId: id(), data: { title: 'Again' } },
+      update('tasks', task, { title: 'Stale' }),
+      remove('tasks', task),
+      insert('tasks', id(), {
+        projectId: project,
+        title: 'Late',
+        done: false,
+      }),
+    ];
+
+    expect(await engine.apply(space, stale, alice)).toEqual({
+      revision: cursor,
+      rejected: [],
+    });
+    expect(exists).toEqual([false, false, false]);
+    expect(await storedIds(space)).toEqual([]);
+  });
+
+  test('a row deleted with SQL is kept until touch logs it', async () => {
+    const engine = createTestEngine();
+    const space = id();
+    const project = id();
+    await engine.apply(
+      space,
+      [insert('projects', project, { name: 'Home' })],
+      alice,
+    );
+    await postgres.query(sql`
+      update projects set deleted_at = now() - interval '100 days'
+      where id = ${project}
+    `);
+
+    await engine.prune({ before, deletedRows: true });
+
+    expect(await storedIds(space)).toEqual([project]);
+
+    await engine.touch(space);
+    await engine.prune({ before, deletedRows: true });
+
+    expect(await storedIds(space)).toEqual([]);
+    expect((await engine.pull(space, 1)).changes).toEqual([
+      { entity: 'projects', id: project, op: 'delete' },
+    ]);
+  });
+
+  test('a row that was deleted and brought back is kept, and can be written', async () => {
+    const engine = createTestEngine();
+    const { space, project } = await deletedProject(engine);
+    await postgres.query(sql`
+      update projects set deleted_at = null where id = ${project}
+    `);
+
+    await engine.prune({ before, deletedRows: true });
+    await engine.apply(
+      space,
+      [insert('projects', project, { name: 'Back' })],
+      alice,
+    );
+
+    expect(
+      await postgres.get(sql`select name from projects where id = ${project}`),
+    ).toEqual({ name: 'Back' });
+  });
+
+  test('nothing is deleted when a foreign key still points at a row', async () => {
+    const engine = createTestEngine();
+    const { space, project, taskInsert } = await deletedProject(engine);
+    await postgres.query(sql`
+      insert into tasks (id, space_id, project_id, title)
+      values (${id()}, 'elsewhere', ${project}, 'Points at it')
+    `);
+    await postgres.query(sql`
+      update sync_engine_operations set created_at = now() - interval '100 days'
+      where operation_id = ${taskInsert.operationId}
+    `);
+
+    await expect(engine.prune({ before, deletedRows: true })).rejects.toThrow(
+      'tasks_project_id_fkey',
+    );
+    expect(await storedIds(space)).toHaveLength(3);
+    expect(
+      await postgres.first(sql`
+        select 1 from sync_engine_operations
+        where operation_id = ${taskInsert.operationId}
+      `),
+    ).not.toBeNull();
+
+    // Else it stops the other tests from pruning.
+    await postgres.query(sql`delete from tasks where space_id = 'elsewhere'`);
+  });
+
+  test('works with other column types and names for the space', async () => {
+    await postgres.query(`
+      create table if not exists trips (
+        id bigint primary key,
+        trip_id uuid not null,
+        updated_at timestamptz not null default now(),
+        deleted_at timestamptz
+      )
+    `);
+    const engine = createSyncEngine({
+      ...typed,
+      spaceColumn: 'trip_id',
+      entities: { trips: { table: 'trips', fields: {} } },
+    });
+    const space = id();
+    await engine.apply(
+      space,
+      [insert('trips', '12', {}), remove('trips', '12')],
+      alice,
+    );
+    await postgres.query(sql`
+      update trips set deleted_at = now() - interval '100 days'
+    `);
+
+    expect((await engine.prune({ before, deletedRows: true })).rows).toBe(1);
+  });
+});
+
 describe('the router', () => {
   test('pulls and pushes for authorized users', async () => {
     const accesses: string[] = [];

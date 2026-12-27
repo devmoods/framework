@@ -298,7 +298,33 @@ is not applied twice. Delete the old ones now and then, e.g. in a daily job:
 await sync.prune({ before: new Date(Date.now() - 90 * 24 * 60 * 60 * 1000) });
 ```
 
-Pick a date older than any client could still retry a push from.
+Pick a date older than any client could still retry a push from. An operation
+that is retried after its ID is deleted is applied again.
+
+A delete only sets `deleted_at`, so the row stays in the table with all its
+data. Pass `deletedRows` to also delete the rows that were deleted before that
+date, in all spaces and entities:
+
+```ts
+const { operations, rows } = await sync.prune({
+  before: new Date(Date.now() - 90 * 24 * 60 * 60 * 1000),
+  deletedRows: true,
+});
+```
+
+- This can't be undone.
+- The entity, the ID and the revision of a row stay in `sync_engine_changes`.
+  So devices that were offline still hear that the row is gone, and an old
+  insert from one of them doesn't bring it back.
+- A row that got its `deleted_at` with SQL is kept until you call `touch` for
+  it, since clients have not heard of the delete.
+- Only the tables in `entities` are pruned. A foreign key from another table
+  decides what happens to the rows there: with `on delete cascade` they are
+  deleted too. If a foreign key doesn't allow a delete, `prune` throws and
+  nothing is deleted.
+- Children are only deleted with their parent if the entity has `parent`. The
+  other rows in a space stay when a row that stands for the whole space is
+  deleted.
 
 ## Client
 
@@ -545,7 +571,8 @@ changes need no coordination.
   fields with their validators.
 - Every row that was ever deleted keeps an entry in `sync_engine_changes`, and every
   operation one in `sync_engine_operations`. `sync.prune` deletes old
-  operations. Entries of deleted rows are kept.
+  operations, and deleted rows from your tables if you ask for it. Entries of
+  deleted rows are kept.
 - Writes that bypass the engine (SQL, an admin panel such as
   `@devmoods/postgres-admin`) aren't seen by clients until the row changes
   through the engine. Write through `sync.apply`, call `sync.touch`, or bump
