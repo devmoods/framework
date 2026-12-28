@@ -80,7 +80,7 @@ function Sessions() {
                     size="s"
                     intent="danger"
                     aria-label={`Log out ${describeUserAgent(session.userAgent)}`}
-                    // Until the new list is here, it can be logged out already
+                    // While a new list loads, this one may be logged out already
                     disabled={end.isPending || sessions.loading}
                     onClick={() => void end.run(`/sessions/${session.id}`)}
                   >

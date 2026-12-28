@@ -71,7 +71,8 @@ export function RequireSession({
   if (me.lastError) {
     return failed(me.refetch, me.loading);
   }
-  if (user === undefined) {
+  // `data` is null both before the answer and when nobody is logged in
+  if (!user && me.loading) {
     return loading;
   }
   if (!session) {
