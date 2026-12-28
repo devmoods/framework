@@ -112,12 +112,29 @@ export function devmoodsHttpIntegration() {
   };
 }
 
+/**
+ * Incoming webhooks of Slack and Discord. The path has the secret: anyone with
+ * the URL can post to the channel.
+ */
+function isWebhookUrl(url: string): boolean {
+  const { hostname, pathname } = new URL(url);
+
+  return (
+    /^hooks\.slack(-gov)?\.com$/.test(hostname) ||
+    (/^(.+\.)?discord(app)?\.com$/.test(hostname) &&
+      /^\/api\/(v\d+\/)?webhooks\//.test(pathname))
+  );
+}
+
 export async function sentryOptions(
   options: SentryOptions = {},
 ): Promise<SentryOptions> {
   const builtIn = [
     ...(await getNativeIntegrations()),
     devmoodsHttpIntegration(),
+    // Takes the place of the Sentry default with the same name. That one
+    // records the full path of each `fetch`, in a span and a breadcrumb.
+    Sentry.nativeNodeFetchIntegration({ ignoreOutgoingRequests: isWebhookUrl }),
   ];
 
   return {
