@@ -260,7 +260,15 @@ export function createPostgresSourceAdapter<Context>({
     return row;
   }
 
-  /** Rows that come after (or before) `cursor` in `orderBy`. */
+  /**
+   * Rows that come after (or before) `cursor` in `orderBy`.
+   *
+   * Consecutive columns with the same direction use a row-value comparison
+   * `(a, b) > ($1, $2)` so PostgreSQL seeks into a composite B-tree index
+   * instead of scanning from the start. When directions alternate (such as
+   * `created_at DESC, id ASC`), a leading inclusive bound lets the index skip
+   * rows before the cursor's leading key.
+   */
   function keyset(
     config: TableConfig<Context>,
     orderBy: SourceOrder,
@@ -268,16 +276,48 @@ export function createPostgresSourceAdapter<Context>({
     direction: 'forward' | 'backward',
   ) {
     const value = (field: string) => sql`${cursor[field] as string}`;
-    const alternatives = orderBy.map((entry, index) => {
-      const equal = orderBy
-        .slice(0, index)
-        .map(({ field }) => sql`${column(config, field)} = ${value(field)}`);
-      const forwardIsGreater = entry.direction === 'asc';
-      const greater = (direction === 'forward') === forwardIsGreater;
-      const compare = sql`${column(config, entry.field)} ${sql.raw(greater ? '>' : '<')} ${value(entry.field)}`;
-      return sql`(${joinStatements([...equal, compare], ' AND ')})`;
+    const runs: Array<{ fields: string[]; greater: boolean }> = [];
+
+    for (const entry of orderBy) {
+      const greater = (direction === 'forward') === (entry.direction === 'asc');
+      const previous = runs.at(-1);
+      if (previous && previous.greater === greater) {
+        previous.fields.push(entry.field);
+      } else {
+        runs.push({ fields: [entry.field], greater });
+      }
+    }
+
+    const compare = (fields: string[], greater: boolean, inclusive = false) => {
+      const op = inclusive
+        ? sql.raw(greater ? '>=' : '<=')
+        : sql.raw(greater ? '>' : '<');
+      if (fields.length === 1) {
+        const field = fields[0]!;
+        return sql`${column(config, field)} ${op} ${value(field)}`;
+      }
+      const cols = joinStatements(
+        fields.map((field) => column(config, field)),
+        ', ',
+      );
+      const vals = joinStatements(fields.map(value), ', ');
+      return sql`(${cols}) ${op} (${vals})`;
+    };
+
+    if (runs.length === 1) {
+      return sql`(${compare(runs[0]!.fields, runs[0]!.greater)})`;
+    }
+
+    const equalFields: string[] = [];
+    const alternatives = runs.map((run) => {
+      const equal = equalFields.map(
+        (field) => sql`${column(config, field)} = ${value(field)}`,
+      );
+      equalFields.push(...run.fields);
+      return sql`(${joinStatements([...equal, compare(run.fields, run.greater)], ' AND ')})`;
     });
-    return sql`(${joinStatements(alternatives, ' OR ')})`;
+    const leading = compare(runs[0]!.fields, runs[0]!.greater, true);
+    return sql`(${leading} AND (${joinStatements(alternatives, ' OR ')}))`;
   }
 
   /** Reads the relations and counts of `node` for `rows`, in place. */
