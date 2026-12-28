@@ -19,8 +19,9 @@ export interface SlackOptions {
 export class SlackError extends Error {
   /**
    * The HTTP status the webhook answered with. `undefined` when there was no
-   * answer, or a good answer that broke off. It is not named `status`, as the router answers with the `status`
-   * of an error: a 404 from Slack is not a 404 from the app.
+   * answer, or a good answer that broke off. It is not named `status`, as the
+   * router answers with the `status` of an error: a 404 from Slack is not a
+   * 404 from the app.
    */
   readonly httpStatus: number | undefined;
 
