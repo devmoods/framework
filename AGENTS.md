@@ -232,18 +232,18 @@ When making code changes:
 - `@devmoods/postgres-admin` has a different build setup:
   - client: `vite build`
   - server: `tsup-node src/index.ts --format esm`, and `tsc` for the types
-- `@devmoods/postgres-admin` tests have no DOM. Render components with
-  `renderToStaticMarkup` and `createElement`, and try clicks in a browser.
-  `src/web/api.client.ts` reads `document` at import, so mock
-  `./api.client.js` or `./queries.js`. Name the file `.spec.ts`, not
-  `.spec.tsx`: `tsconfig.json` only leaves out `.spec.ts`, so the types of
-  the other end up in `dist/`.
 - Most other packages build with `tsc`.
 - `examples/cabins` builds three pieces: `build:tsc`, `build:client` and
   `build:server`. `examples/trips` has no `build:server`.
 - `examples/dugnad` builds the client first: the fate Vite plugin writes
   `.fate/client.generated.ts`, which the client types need. The server is
   built with `tsconfig.build.json`.
+- `@devmoods/postgres-admin` tests have no DOM. Render components with
+  `renderToStaticMarkup` and `createElement`, and try clicks in a browser.
+  `src/web/api.client.ts` reads `document` at import, so mock
+  `./api.client.js` or `./queries.js`. Name the file `.spec.ts`, not
+  `.spec.tsx`: `tsconfig.json` only leaves out `.spec.ts`, so the types of
+  the other end up in `dist/`.
 
 ## Releases
 
