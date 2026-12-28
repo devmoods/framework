@@ -367,7 +367,8 @@ function redactQueryValues(
             )
           : item;
       return [
-        name,
+        // `/login?<token>` has the token as a name
+        hideTemporaryTokens(name),
         Array.isArray(value) ? value.map(getShown) : getShown(value),
       ];
     }),

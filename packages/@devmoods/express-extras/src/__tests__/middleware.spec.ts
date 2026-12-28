@@ -939,6 +939,22 @@ describe('temporary tokens in the request log', () => {
     expect(status).toBe(404);
     expect(warnings).toEqual(['404: Could not GET /old/[redacted]']);
   });
+
+  test('are hidden when they are the name of a query param', async () => {
+    const { request } = await getLoggedLines((x) => `/login/a?${x}`);
+
+    expect(request).toMatchObject({
+      url: '/login/a?[redacted]',
+      query: { '[redacted]': '' },
+    });
+  });
+
+  test('are hidden in the message of a 400 for a broken path', async () => {
+    const { status, warnings } = await getLoggedLines((x) => `/login/${x}%`);
+
+    expect(status).toBe(400);
+    expect(warnings).toEqual(["400: Failed to decode param '[redacted]%'"]);
+  });
 });
 
 test('before() logs query values that are not text as they are', async () => {

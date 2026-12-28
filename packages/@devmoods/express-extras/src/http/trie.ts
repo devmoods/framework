@@ -20,6 +20,7 @@ import {
   type TrustProxyOption,
 } from './types.js';
 
+import { hideTemporaryTokens } from '../auth/temporaryToken.js';
 import { parentStores } from '../subrequest.js';
 
 const ROUTE_BASE = Symbol('devmoods.routeBase');
@@ -208,7 +209,11 @@ function decodeSegment(raw: string): string {
   try {
     return decodeURIComponent(raw);
   } catch {
-    const err = new URIError(`Failed to decode param '${raw}'`) as URIError & {
+    // The message is logged too
+    const shown = hideTemporaryTokens(raw);
+    const err = new URIError(
+      `Failed to decode param '${shown}'`,
+    ) as URIError & {
       status: number;
       expose: boolean;
     };

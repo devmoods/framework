@@ -60,8 +60,9 @@ sent, and no `http_request_duration_seconds` metric is recorded.
 Tokens from `auth.createTemporaryToken()`, like the ones in login and password
 reset links, are logged as `[redacted]` too, also with `redactQuery: []`. They are
 hidden in the `url`, `path`, `query` and `referer` of the request log, in the
-`path` that `csrf` logs, and in the message of the 404 from `notFound()`. Lines
-your app logs itself are not changed.
+`path` that `csrf` logs, and in the messages of the 404 from `notFound()` and the
+400 for a path param with a broken `%`. Lines your app logs itself are not
+changed.
 
 Other secrets in a path are logged, like an invite code your app makes itself.
 Send them in a query param that is in `redactQuery`.
