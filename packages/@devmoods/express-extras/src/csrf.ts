@@ -2,6 +2,7 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 
 import { config } from '@devmoods/config';
 
+import { hideTemporaryTokens } from './auth/temporaryToken.js';
 import {
   requestContext,
   setRequestContext,
@@ -389,7 +390,7 @@ const checkFetchMetadata = (
   if (secFetchSite) {
     logger.warn('CSRF: cross-origin request rejected', {
       method: req.method,
-      path: req.path,
+      path: hideTemporaryTokens(req.path),
       secFetchSite,
       origin,
       trustedOrigins,
@@ -407,7 +408,7 @@ const checkFetchMetadata = (
   // A wrong PUBLIC_URL or `trust proxy` ends here, so show what we expected.
   logger.warn('CSRF: Origin does not match', {
     method: req.method,
-    path: req.path,
+    path: hideTemporaryTokens(req.path),
     origin,
     expected: [...expected],
     trustedOrigins,
