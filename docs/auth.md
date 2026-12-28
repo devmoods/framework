@@ -471,7 +471,7 @@ PasswordlessAuthProvider({
 
 `POST /login`, `/verify-email-request`, `/reset` and
 `/passwordless/request-token` answer the same for an unknown email as for a
-known one (but see the error case below). So nobody can tell from the answer
+known one (but see the error cases below). So nobody can tell from the answer
 if an email has an account.
 
 They also wait before they answer, so the time does not tell either: until
@@ -479,6 +479,45 @@ They also wait before they answer, so the time does not tell either: until
 `NODE_ENV` is `test`. A hook that takes longer than 0.3 s, like an
 `onLoginRequest` that sends the email itself, still makes known emails
 slower.
+
+### Errors in `login` of `EmailAndPasswordAuthProvider`
+
+`POST /login` answers `401` with `Invalid email or password`, and logs a `warn`,
+when:
+
+- `verifyPassword` throws because the password is wrong, or the stored one is
+  empty or not a bcrypt or argon2 hash. Let the error through.
+- `login` throws a `DoesNotExistError` from `@devmoods/postgres`, or returns
+  `null`. Do this for an unknown email.
+- `login` or `onUserLoggedIn` throws another error that `errorHandler()` answers
+  with a 4xx, like `Unauthorized()` or `Forbidden()`. An `IntegrityError` is not
+  one of them here.
+
+All other errors go to your error handler. With `errorHandler()`, a database or
+`tokenStorage` that is down gives a `500` with an empty `detail`, and is logged
+as an error. A query that breaks a constraint gives a `409`.
+
+So do not throw a plain `Error` for an unknown email, and do not read
+`user.password` when there is no user. Both give a `500`, which shows that the
+email has no account:
+
+```ts
+EmailAndPasswordAuthProvider<User>({
+  async login(email, verifyPassword) {
+    const user = await findUserByEmail(email); // null when there is none
+    if (!user) {
+      return null;
+    }
+    await verifyPassword(user.password);
+    return user;
+  },
+});
+```
+
+`/verify-email-request` and `/reset` use `login` too. They answer `202` also when
+something is down, and log the error. `/verify-email` answers `401` then.
+
+### Errors in `onLoginRequest`
 
 When `onLoginRequest` throws, `/passwordless/request-token` answers with the
 error (`500`, or the status of an HTTP error) for a known email, and `202` for

@@ -45,9 +45,7 @@ function PasswordForm() {
 
   return (
     <Stack as="form" action={form.action}>
-      {form.state === 'error' && (
-        <Alert intent="error" title="Wrong email or password" />
-      )}
+      {form.state === 'error' && <Alert intent="error" title={form.error} />}
       <Input
         name="email"
         type="email"

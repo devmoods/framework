@@ -25,6 +25,28 @@ throw your own `Conflict()`. If you need them in the log, read `error.detail` in
 `onReject` no longer gets the `detail`. That is also so for the `detail` of a
 `raise exception` in a trigger: put what the user must see in the message.
 
+### A password login no longer hides that something is down
+
+`POST /login` of `EmailAndPasswordAuthProvider` answered `401` for every error,
+also when the database or the `tokenStorage` was down. Now such an error goes to
+your error handler, and `errorHandler()` answers `500`. Change this:
+
+- **Check what your `login` does for an unknown email.** Throw a
+  `DoesNotExistError` from `@devmoods/postgres` or `Unauthorized()`, or return
+  `null` (this is new). A plain `Error`, or a `TypeError` from reading
+  `user.password` when there is no user, now gives a `500`. That shows which
+  emails have an account.
+- If your `login` catches the error from `verifyPassword`, throw the same error
+  again, or `Unauthorized()`. A new plain `Error` gives a `500`.
+- `onUserLoggedIn` that throws a plain `Error` to stop a login now gives a `500`.
+  Throw `Forbidden()` to answer `401` as before.
+- If your login page says "wrong password" for every error, check that the status
+  is `401`.
+
+A wrong password or an unknown email is now logged as a `warn`, and not as an
+error, so it is not sent to Sentry. See
+[Errors in `login`](auth.md#errors-in-login-of-emailandpasswordauthprovider).
+
 ### Logins go back to the page the user came from
 
 See [Go back to the page the user came from](auth.md#go-back-to-the-page-the-user-came-from)

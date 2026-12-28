@@ -1,11 +1,13 @@
 import { startTimer } from '@devmoods/observability';
+import { DoesNotExistError, IntegrityError } from '@devmoods/postgres';
 import argon2 from 'argon2';
 import bcrypt from 'bcrypt';
 
+import { InvalidPassword } from './errors.js';
 import { createTokenResponse, tokenSchema } from './token.js';
 import { type AnyUser, type AuthProvider } from './types.js';
 
-import { Unauthorized } from '../errors.js';
+import { toProblem, Unauthorized } from '../errors.js';
 import { getLogger } from '../logger.js';
 import { jsonSchema, type ValidationSchema } from '../validate.js';
 
@@ -20,10 +22,21 @@ export interface AuthPasswordChangedMetadata {
 }
 
 export interface EmailAndPasswordOptions<UserModel = AnyUser> {
+  /**
+   * Find the user with this email, and call `verifyPassword` with the stored
+   * hash. It throws when the password is wrong: let that error through.
+   *
+   * When there is no such user, throw a `DoesNotExistError` from
+   * `@devmoods/postgres`, or return `null`. `POST /login` then answers `401`,
+   * the same as for a wrong password. It does so for `Unauthorized()` and the
+   * other 4xx errors of this library too. Every other error, like a lost
+   * database connection, goes to your error handler. So do not throw a plain
+   * `Error` for an unknown email: the `500` shows that it has no account.
+   */
   login: (
     email: string,
     verifyPassword: (realPassword: string) => Promise<string>,
-  ) => Promise<UserModel>;
+  ) => Promise<UserModel | null>;
   onPasswordResetRequest?(
     user: UserModel,
     temporaryToken: string,
@@ -51,10 +64,39 @@ export interface EmailAndPasswordOptions<UserModel = AnyUser> {
   onEmailVerified?(user: UserModel): Promise<void>;
 }
 
+/**
+ * Whether `error` says no to the login, and not that something is broken: a
+ * wrong password, or an error that `errorHandler()` answers with a 4xx, like
+ * `DoesNotExistError`. An `IntegrityError` is a 4xx there too, but here it is
+ * a query that failed.
+ */
+function isLoginRejection(error: unknown): error is Error {
+  return (
+    error instanceof InvalidPassword ||
+    (!(error instanceof IntegrityError) && toProblem(error).status < 500)
+  );
+}
+
 export function EmailAndPasswordAuthProvider<UserModel extends AnyUser>(
   options: EmailAndPasswordOptions<UserModel>,
 ): AuthProvider<UserModel> {
   const skipPasswordCheck = async () => '';
+
+  const findUser = async (
+    email: string,
+    verifyPassword: (realPassword: string) => Promise<string>,
+  ) => {
+    // Postgres fails on text with a NUL character, so no user has it
+    const user = email.includes('\0')
+      ? null
+      : await options.login(email, verifyPassword);
+
+    if (!user) {
+      throw new DoesNotExistError('User not found');
+    }
+
+    return user;
+  };
 
   return {
     setupRoutes(router, context) {
@@ -76,19 +118,25 @@ export function EmailAndPasswordAuthProvider<UserModel extends AnyUser>(
         async (req, res) => {
           const { email, password } = req.body;
           const timer = startTimer();
+
           try {
-            const user = await options.login(email, (realPassword) =>
+            const user = await findUser(email, (realPassword) =>
               checkIfPasswordsMatch(realPassword, password),
             );
-
             const accessToken = await context.login(req, res, user);
-            await context.jitter(timer.getDuration());
             logger.info('access token created');
+
             return createTokenResponse(accessToken);
-          } catch (error: any) {
-            logger.error(error);
-            await context.jitter(timer.getDuration());
+          } catch (error) {
+            if (!isLoginRejection(error)) {
+              throw error;
+            }
+
+            logger.warn(`login failed: ${error.message}`);
             throw Unauthorized('Invalid email or password', { cause: error });
+          } finally {
+            // Unknown emails would answer faster than wrong passwords
+            await context.jitter(timer.getDuration());
           }
         },
       );
@@ -169,7 +217,7 @@ export function EmailAndPasswordAuthProvider<UserModel extends AnyUser>(
           const timer = startTimer();
 
           try {
-            const user = await options.login(email, skipPasswordCheck);
+            const user = await findUser(email, skipPasswordCheck);
             const temporaryToken = await context.createTemporaryToken(user, {
               purpose: 'verify-email',
             });
@@ -210,7 +258,7 @@ export function EmailAndPasswordAuthProvider<UserModel extends AnyUser>(
             if (uid === 'anonymous') {
               throw new Error('Anonymous token');
             }
-            user = await options.login(email, skipPasswordCheck);
+            user = await findUser(email, skipPasswordCheck);
             await context.verifyTemporaryToken(token, user, {
               purpose: 'verify-email',
             });
@@ -246,7 +294,7 @@ export function EmailAndPasswordAuthProvider<UserModel extends AnyUser>(
           const timer = startTimer();
 
           try {
-            const user = await options.login(email, skipPasswordCheck);
+            const user = await findUser(email, skipPasswordCheck);
             const temporaryToken = await context.createTemporaryToken(user, {
               purpose: 'password-reset',
             });
@@ -279,7 +327,7 @@ export async function checkIfPasswordsMatch(
   attemptedPassword: string,
 ): Promise<string> {
   if (!hashedUserPassword) {
-    throw new Error('User has no defined password');
+    throw new InvalidPassword('User has no defined password');
   }
 
   // Migrate from bcrypt to argon2id
@@ -290,11 +338,14 @@ export async function checkIfPasswordsMatch(
     );
 
     if (!validPassword) {
-      throw new Error(`Passwords do not match`);
+      throw new InvalidPassword('Passwords do not match');
     }
 
     // Return the new argon2id hash
     return hashPassword(attemptedPassword);
+  } else if (!hashedUserPassword.startsWith('$argon2')) {
+    // Like `!` for a locked account. argon2 would throw a plain `TypeError`.
+    throw new InvalidPassword('The stored password is not a known hash');
   } else {
     const validPassword = await argon2.verify(
       hashedUserPassword,
@@ -302,7 +353,7 @@ export async function checkIfPasswordsMatch(
     );
 
     if (!validPassword) {
-      throw new Error(`Passwords do not match`);
+      throw new InvalidPassword('Passwords do not match');
     }
   }
 
