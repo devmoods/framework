@@ -84,53 +84,20 @@ class ScheduledTokenStorage extends TokenStorage {
   }
 }
 
-/**
- * jose signs and verifies with WebCrypto, which answers from a thread. Run
- * those calls one at a time, in the order they are made, so they answer in
- * the same order each time. Returns a function that waits until they have
- * answered, and the code has run until it waits for the scheduler again.
- */
-function orderWebCrypto() {
-  const subtle = globalThis.crypto.subtle as unknown as Record<
-    string,
-    (...args: unknown[]) => Promise<unknown>
-  >;
-  const inflight = new Set<Promise<unknown>>();
-  let last: Promise<unknown> = Promise.resolve();
-
-  for (const name of ['importKey', 'sign', 'verify']) {
-    const original = subtle[name];
-    const ordered = (...args: unknown[]) => {
-      const result = last.then(() => original.apply(subtle, args));
-      const done = result.catch(() => {});
-      last = done;
-      inflight.add(done);
-      void done.then(() => inflight.delete(done));
-      return result;
-    };
-    subtle[name] = ordered;
-    onTestFinished(() => {
-      subtle[name] = original;
-    });
-  }
-
-  return async function settle() {
-    do {
-      await Promise.all([...inflight]);
-      await new Promise((resolve) => setImmediate(resolve));
-    } while (inflight.size);
-  };
-}
+const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 /** Let the scheduler run every task, one at a time, until none is left. */
-async function runAll(scheduler: fc.Scheduler, settle: () => Promise<void>) {
-  await settle();
+async function runAll(
+  scheduler: fc.Scheduler,
+  wait: () => Promise<void> = settle,
+) {
+  await wait();
   for (let count = 0; scheduler.count() > 0; count++) {
     if (count === 5000) {
       throw new Error('Still busy after 5000 tasks');
     }
     await scheduler.waitNext(1);
-    await settle();
+    await wait();
   }
 }
 
@@ -250,8 +217,6 @@ const bearer = (token: string) => ({
 });
 
 test('sessions end when they should, and only then', async () => {
-  const settle = orderWebCrypto();
-
   await fc.assert(
     fc.property(
       fc.scheduler(),
@@ -480,7 +445,6 @@ async function runCalls<Call>(
   run: (call: Call) => Promise<string>,
 ) {
   const tick = createClock();
-  const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
   const results = calls.map((call) =>
     scheduler.schedule(Promise.resolve(), 'start').then(async () => {
       const start = tick();
@@ -488,7 +452,7 @@ async function runCalls<Call>(
       return { call, start, end: tick(), answer };
     }),
   );
-  await runAll(scheduler, settle);
+  await runAll(scheduler);
   return Promise.all(results);
 }
 
