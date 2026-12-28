@@ -1,4 +1,4 @@
-import { Text } from '@devmoods/ui';
+import { LoadError, Text } from '@devmoods/ui';
 import { Link } from 'react-router';
 
 import { formatLimitedCount } from './labels.js';
@@ -33,7 +33,12 @@ export function RowReferences({ table, pk }: RowReferencesProps) {
 function RowReferenceList({ table, pk }: RowReferencesProps) {
   const { data: database } = useDatabase();
   const tableConfig = useTableConfig();
-  const { data, isError } = useRowReferences(table.tableId, pk);
+  const { data, errorUpdateCount, isFetching, refetch } = useRowReferences(
+    table.tableId,
+    pk,
+  );
+  // `isError` is false while a new try runs, and the button would go away.
+  const hasFailed = !data && errorUpdateCount > 0;
 
   // A table that is newer than the page has no list to link to.
   const references = data?.filter(
@@ -68,10 +73,16 @@ function RowReferenceList({ table, pk }: RowReferencesProps) {
             </li>
           ))}
         </ul>
+      ) : hasFailed ? (
+        <LoadError
+          size="s"
+          titleAs="h3"
+          title="Could not read them"
+          onRetry={() => void refetch()}
+          isPending={isFetching}
+        />
       ) : (
-        <Text muted>
-          {isError ? 'Could not read them.' : references ? 'None' : 'Loading…'}
-        </Text>
+        <Text muted>{references ? 'None' : 'Loading…'}</Text>
       )}
     </section>
   );

@@ -36,7 +36,7 @@ export function RequireSession({
   children: ReactNode;
   login: ReactNode;
   loading: ReactNode;
-  failed: (retry: () => void) => ReactNode;
+  failed: (retry: () => void, isRetrying: boolean) => ReactNode;
 }) {
   const me = useQuery(async (signal) => {
     try {
@@ -67,10 +67,12 @@ export function RequireSession({
     [user, refetch],
   );
 
-  if (me.error) {
-    return failed(me.refetch);
+  // Unlike `error`, it stays while a new try runs, so the button does too
+  if (me.lastError) {
+    return failed(me.refetch, me.loading);
   }
-  if (user === undefined) {
+  // `data` is null both before the answer and when nobody is logged in
+  if (!user && me.loading) {
     return loading;
   }
   if (!session) {

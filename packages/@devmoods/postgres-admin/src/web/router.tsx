@@ -9,6 +9,7 @@ export const routes: RouteObject[] = [
   {
     path: '/',
     element: <App />,
+    errorElement: <ErrorPage />,
     children: [
       {
         path: ':tableId/*',

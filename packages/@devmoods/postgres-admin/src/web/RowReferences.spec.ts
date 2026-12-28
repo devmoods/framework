@@ -44,12 +44,19 @@ const reference: RowReference = {
 };
 
 function render(
-  result: { data?: RowReference[]; isError?: boolean },
+  result: Partial<
+    Pick<
+      ReturnType<typeof useRowReferences>,
+      'data' | 'errorUpdateCount' | 'isFetching'
+    >
+  >,
   table = users,
 ) {
-  vi.mocked(useRowReferences).mockReturnValue(
-    result as ReturnType<typeof useRowReferences>,
-  );
+  vi.mocked(useRowReferences).mockReturnValue({
+    errorUpdateCount: 0,
+    isFetching: false,
+    ...result,
+  } as ReturnType<typeof useRowReferences>);
 
   return renderToStaticMarkup(
     createElement(
@@ -100,9 +107,29 @@ test('says when there are none, also when the page does not know the table', () 
   ).toContain('None');
 });
 
-test('says when it loads and when it fails', () => {
-  expect(getText(render({}))).toContain('Loading…');
-  expect(getText(render({ isError: true }))).toContain('Could not read them.');
+test('says when it loads', () => {
+  expect(getText(render({ isFetching: true }))).toContain('Loading…');
+});
+
+test('has a button to try again when it fails, also while it tries', () => {
+  const failed = render({ errorUpdateCount: 1 });
+
+  expect(getText(failed)).toContain('Could not read them');
+  expect(getText(failed)).toContain('Try again');
+  expect(failed).not.toContain('data-state="pending"');
+
+  const trying = render({ errorUpdateCount: 1, isFetching: true });
+
+  expect(getText(trying)).toContain('Try again');
+  expect(getText(trying)).not.toContain('Loading…');
+  expect(trying).toContain('data-state="pending"');
+});
+
+test('keeps the list when a later request fails', () => {
+  const text = getText(render({ data: [reference], errorUpdateCount: 1 }));
+
+  expect(text).toContain('bookings 30 rows');
+  expect(text).not.toContain('Try again');
 });
 
 test('shows nothing for a table that no table points to', () => {

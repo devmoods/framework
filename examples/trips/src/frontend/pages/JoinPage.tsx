@@ -1,7 +1,7 @@
-import { Alert, Button, Stack, useQuery } from '@devmoods/ui';
+import { Alert, Button, LoadError, Stack, useQuery } from '@devmoods/ui';
 import { Link, useNavigate, useParams } from 'react-router';
 
-import { api } from '../api.js';
+import { api, getErrorMessage, getStatus } from '../api.js';
 import { useRequest } from '../hooks.js';
 import { syncEverything } from '../trips.js';
 
@@ -16,6 +16,9 @@ export function JoinPage() {
     // The button joins the trip of the new link, so do not show the old one
     { keepData: false },
   );
+  // Too old, or it never was one. To try again does not help.
+  const isGone = getStatus(invite.lastError) === 404;
+
   const join = useRequest(async () => {
     const { tripId } = await api<{ tripId: string }>(
       'POST',
@@ -28,10 +31,18 @@ export function JoinPage() {
   return (
     <main className="login">
       <Stack>
-        {invite.error ? (
-          <Alert intent="error" title="You can not use this invitation">
-            It is too old, or you are offline.
-          </Alert>
+        {invite.lastError ? (
+          <LoadError
+            titleAs="h1"
+            title={
+              isGone
+                ? 'You can not use this invitation'
+                : 'Could not open the invitation'
+            }
+            description={getErrorMessage(invite.lastError)}
+            onRetry={isGone ? undefined : invite.refetch}
+            isPending={invite.loading}
+          />
         ) : invite.data ? (
           <>
             <h1>{invite.data.tripName}</h1>
