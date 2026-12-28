@@ -128,9 +128,7 @@ check the runs of the transaction and job simulations against the models too
 
 The auth simulation has no network faults. It uses a `MemoryTokenStorage`
 where each read and write is a task for the scheduler, and so is the start of
-each call, so it needs no Redis. jose signs with WebCrypto, which answers from
-a thread: the test runs those calls one at a time, so they answer in the same
-order and a seed gives the same run.
+each call, so it needs no Redis.
 
 ### Type tests
 
