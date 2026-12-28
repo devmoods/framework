@@ -35,7 +35,7 @@ logs and throws a `SlackError`. The webhook URL is a secret, so the error does
 not have the URL, the request, the response or the error from `fetch`. It has:
 
 - `httpStatus`: the HTTP status, like `404`. It is `undefined` when there was no
-  answer.
+  answer, or when a good answer broke off. The message may still be posted then.
 - `message`: with the status, or a code like `ECONNREFUSED` if there is one.
 
 `@devmoods/sentry` does not record requests to Slack and Discord webhooks, see

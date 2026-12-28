@@ -19,7 +19,7 @@ export interface SlackOptions {
 export class SlackError extends Error {
   /**
    * The HTTP status the webhook answered with. `undefined` when there was no
-   * answer. It is not named `status`, as the router answers with the `status`
+   * answer, or a good answer that broke off. It is not named `status`, as the router answers with the `status`
    * of an error: a 404 from Slack is not a 404 from the app.
    */
   readonly httpStatus: number | undefined;
@@ -46,7 +46,7 @@ function toSlackError(error: any): SlackError {
     typeof code === 'string' && /^[A-Z][A-Z0-9_]*$/.test(code)
       ? ` (${code})`
       : '';
-  return new SlackError(`Slack: could not send to the webhook${reason}`);
+  return new SlackError(`Slack: the request to the webhook failed${reason}`);
 }
 
 type Message = string;

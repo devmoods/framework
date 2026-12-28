@@ -155,7 +155,7 @@ describe('the webhook URL stays secret', () => {
     expectSafe(failure);
 
     expect(failure.error).toMatchObject({
-      message: 'Slack: could not send to the webhook (ECONNREFUSED)',
+      message: 'Slack: the request to the webhook failed (ECONNREFUSED)',
       httpStatus: undefined,
     });
   });
@@ -176,7 +176,23 @@ describe('the webhook URL stays secret', () => {
     expectSafe(failure);
 
     expect(failure.error).toMatchObject({
-      message: 'Slack: could not send to the webhook',
+      message: 'Slack: the request to the webhook failed',
+      httpStatus: undefined,
+    });
+  });
+
+  test('when a good answer breaks off', async () => {
+    const body = new ReadableStream({
+      start: (controller) => controller.error(new Error(webhookUrl)),
+    });
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(body));
+
+    const failure = await postAndFail();
+
+    expectSafe(failure);
+
+    expect(failure.error).toMatchObject({
+      message: 'Slack: the request to the webhook failed',
       httpStatus: undefined,
     });
   });
@@ -188,7 +204,7 @@ describe('the webhook URL stays secret', () => {
     expectSafe(failure);
 
     expect(failure.error).toMatchObject({
-      message: 'Slack: could not send to the webhook (ERR_INVALID_URL)',
+      message: 'Slack: the request to the webhook failed (ERR_INVALID_URL)',
     });
   });
 });
