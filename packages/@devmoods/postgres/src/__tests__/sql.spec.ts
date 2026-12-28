@@ -268,13 +268,39 @@ test('SqlStatement.append handles appending a statement to itself', () => {
 });
 
 test('sql.spreadInsert ignores inherited prototype properties on rows', () => {
+  const withInherited = Object.assign(Object.create({ inherited: 'skip' }), {
+    name: 'b',
+  });
   const statement = sql`INSERT INTO items ${sql.spreadInsert([
     { name: 'a', constructor: 'custom' },
-    { name: 'b' },
+    withInherited,
   ])}`;
 
   expect(statement.text).toEqual(
     'INSERT INTO items ("name", "constructor") VALUES ($1, $2), ($3, DEFAULT)',
   );
   expect(statement.values).toEqual(['a', 'custom', 'b']);
+});
+
+test('sql.spreadUpdate and sql.spreadInsert support raw SQL and nested statements', () => {
+  const update = sql`UPDATE items SET ${sql.spreadUpdate({
+    updated_at: sql.raw('NOW()'),
+    name: sql`lower(${'Alice'})`,
+    count: 2,
+  })}`;
+
+  expect(update.text).toEqual(
+    'UPDATE items SET "updated_at" = NOW(), "name" = lower($1), "count" = $2',
+  );
+  expect(update.values).toEqual(['Alice', 2]);
+
+  const insert = sql`INSERT INTO items ${sql.spreadInsert([
+    { updated_at: sql.raw('NOW()'), name: sql`lower(${'Alice'})`, count: 1 },
+    { updated_at: undefined, name: null, count: 2 },
+  ])}`;
+
+  expect(insert.text).toEqual(
+    'INSERT INTO items ("updated_at", "name", "count") VALUES (NOW(), lower($1), $2), (DEFAULT, NULL, $3)',
+  );
+  expect(insert.values).toEqual(['Alice', 1, 2]);
 });
