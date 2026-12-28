@@ -1,6 +1,7 @@
 import {
   Alert,
   Button,
+  LoadError,
   Panel,
   Stack,
   Text,
@@ -67,8 +68,15 @@ export function Passkeys() {
           Log in with your face, your fingerprint or a PIN, without a code by
           email.
         </Text>
-        {passkeys.error != null && (
-          <Alert intent="error" title={getErrorMessage(passkeys.error)} />
+        {passkeys.lastError && (
+          <LoadError
+            size="s"
+            titleAs="h2"
+            title="Could not load the passkeys"
+            description={getErrorMessage(passkeys.lastError)}
+            onRetry={passkeys.refetch}
+            isPending={passkeys.loading}
+          />
         )}
         {passkeys.data?.map(({ id, createdAt, lastUsedAt }) => (
           <Stack

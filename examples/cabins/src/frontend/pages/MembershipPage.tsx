@@ -4,6 +4,7 @@ import {
   Card,
   EmptyState,
   Grid,
+  LoadError,
   Money,
   Stack,
   useMutation,
@@ -125,11 +126,14 @@ export function WelcomePage() {
   return (
     <Stack spacing="m">
       <Seo title="Welcome" noIndex />
-      {sync.error ? (
-        <Alert intent="warning" title="We could not see the payment yet">
-          It can take some minutes. You get an email from Stripe when it is
-          done.
-        </Alert>
+      {sync.lastError ? (
+        <LoadError
+          titleAs="h1"
+          title="We could not see the payment yet"
+          description="It can take some minutes. You get an email from Stripe when it is done."
+          onRetry={sync.refetch}
+          isPending={sync.loading}
+        />
       ) : sync.data ? (
         <>
           <h1>Welcome as a member</h1>

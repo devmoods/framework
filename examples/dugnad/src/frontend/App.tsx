@@ -2,7 +2,6 @@ import '@devmoods/ui/global.css';
 import '@devmoods/ui/styles.css';
 import './index.css';
 import {
-  Alert,
   Button,
   CircularProgress,
   ConfirmProvider,
@@ -12,6 +11,7 @@ import {
   ErrorBoundary,
   type ErrorBoundaryFallbackProps,
   Loader,
+  LoadError,
   LocaleProvider,
   ResponsiveSidebarAppHeader,
   ResponsiveSidebarAppLayout,
@@ -22,7 +22,7 @@ import {
   ToastProvider,
 } from '@devmoods/ui';
 import { StrictMode, Suspense, useState, type ReactNode } from 'react';
-import { FateClient } from 'react-fate';
+import { FateClient, useFateClient } from 'react-fate';
 import {
   createBrowserRouter,
   NavLink,
@@ -57,21 +57,31 @@ function Spinner() {
 }
 
 /** What a page shows when its fate request fails. */
-function ErrorView({ error, retry }: { error: unknown; retry?: () => void }) {
+function ErrorView({
+  error,
+  retry,
+  isRetrying,
+}: {
+  error: unknown;
+  retry?: () => void;
+  isRetrying?: boolean;
+}) {
+  const mustLogIn = isLoggedOut(error);
+
   return (
-    <Stack padding="l" spacing="m">
-      <Alert intent="error" title="Could not load the page">
-        {errorMessage(error)}
-      </Alert>
-      {isLoggedOut(error) ? (
-        // The page asks who is logged in again, and shows the login
-        <Button onClick={() => window.location.reload()}>Log in</Button>
-      ) : retry ? (
-        <Button variant="outlined" onClick={retry}>
-          Try again
-        </Button>
-      ) : null}
-    </Stack>
+    <LoadError
+      titleAs="h1"
+      title="Could not load the page"
+      description={errorMessage(error)}
+      onRetry={mustLogIn ? undefined : retry}
+      isPending={isRetrying}
+      actions={
+        mustLogIn && (
+          // The page asks who is logged in again, and shows the login
+          <Button onClick={() => window.location.reload()}>Log in</Button>
+        )
+      }
+    />
   );
 }
 
@@ -79,7 +89,15 @@ function BoundaryFallback({
   error,
   resetErrorBoundary,
 }: ErrorBoundaryFallbackProps) {
-  return <ErrorView error={error} retry={resetErrorBoundary} />;
+  const client = useFateClient();
+
+  const retry = () => {
+    // fate keeps the failed request, and would throw the same error again
+    client.clearFailedReads();
+    resetErrorBoundary();
+  };
+
+  return <ErrorView error={error} retry={retry} />;
 }
 
 /**
@@ -157,8 +175,12 @@ const router = createBrowserRouter([
       <RequireSession
         login={<LoginPage />}
         loading={<Spinner />}
-        failed={(retry) => (
-          <ErrorView error={new TypeError('offline')} retry={retry} />
+        failed={(retry, isRetrying) => (
+          <ErrorView
+            error={new TypeError('offline')}
+            retry={retry}
+            isRetrying={isRetrying}
+          />
         )}
       >
         <LoggedIn />

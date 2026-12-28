@@ -1,13 +1,18 @@
-import { Alert } from '@devmoods/ui';
+import { LoadError } from '@devmoods/ui';
 import { useRouteError } from 'react-router';
 
-import { getErrorText } from './errorText.js';
+import { getErrorText, isBadRequest } from './errorText.js';
 
 export function ErrorPage() {
   const error = useRouteError();
+
   return (
-    <Alert title="Error" intent="error">
-      {getErrorText(error)}
-    </Alert>
+    <LoadError
+      titleAs="h1"
+      title="Could not show the page"
+      description={getErrorText(error)}
+      // A reload also clears the failed request from the query cache.
+      onRetry={isBadRequest(error) ? undefined : () => window.location.reload()}
+    />
   );
 }
