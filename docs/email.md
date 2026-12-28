@@ -29,3 +29,14 @@ await slack.postMessage('A new booking :tada:');
 
 Outside production, `dryRun` is on by default, and messages are only logged.
 When `dryRun` is off and there is no `webhookUrl`, `postMessage()` throws.
+
+When the webhook answers with an error, or the request fails, `postMessage()`
+logs and throws a `SlackError`. The webhook URL is a secret, so the error does
+not have the URL, the request, the response or the error from `fetch`. It has:
+
+- `httpStatus`: the HTTP status, like `404`. It is `undefined` when there was no
+  answer.
+- `message`: with the status, or a code like `ECONNREFUSED` if there is one.
+
+`@devmoods/sentry` does not record requests to Slack and Discord webhooks, see
+[Logging](logging.md#webhook-urls).

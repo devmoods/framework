@@ -112,10 +112,11 @@ last at shutdown (see [Start, health and shutdown](app.md)).
 
 `initSentry(options)` and `sentryOptions(options)` set up the Sentry
 integrations for profiling (`ProfilingIntegration`), blocked event loops
-(`ThreadBlocked`) and route names (`DevmoodsHttp`). Your `integrations` are
-added to these, the way Sentry adds them to its defaults. An array is added
-after ours, and one with the same name replaces ours. A function gets the
-Sentry defaults and ours, and returns the ones to use. To turn profiling off:
+(`ThreadBlocked`), route names (`DevmoodsHttp`) and `fetch` (`NodeFetch`, see
+[Webhook URLs](#webhook-urls)). Your `integrations` are added to these, the way
+Sentry adds them to its defaults. An array is added after ours, and one with the
+same name replaces ours. A function gets the Sentry defaults and ours, and
+returns the ones to use. To turn profiling off:
 
 ```ts
 import { initSentry } from '@devmoods/sentry';
@@ -123,5 +124,36 @@ import { initSentry } from '@devmoods/sentry';
 await initSentry({
   integrations: (integrations) =>
     integrations.filter(({ name }) => name !== 'ProfilingIntegration'),
+});
+```
+
+### Webhook URLs
+
+Sentry records the full path of each `fetch`, as a span and a breadcrumb. The
+path of an incoming webhook is a secret, so `initSentry()` and
+`sentryOptions()` set up `NodeFetch` to skip these URLs. They get no span and no
+breadcrumb:
+
+- `hooks.slack.com` and `hooks.slack-gov.com`
+- `/api/webhooks/` and `/api/v<number>/webhooks/` on `discord.com`,
+  `discordapp.com` and their subdomains
+
+A webhook on another host, like a proxy of your own, is still recorded. To skip
+it too, add `@sentry/node` to your app and give your own `NodeFetch`. It
+replaces ours, so list all hosts:
+
+```ts
+import { initSentry } from '@devmoods/sentry';
+import { nativeNodeFetchIntegration } from '@sentry/node';
+
+await initSentry({
+  integrations: [
+    nativeNodeFetchIntegration({
+      ignoreOutgoingRequests: (url) =>
+        ['hooks.slack.com', 'slack-proxy.example.com'].includes(
+          new URL(url).hostname,
+        ),
+    }),
+  ],
 });
 ```

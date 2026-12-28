@@ -8,6 +8,20 @@ first. For `@devmoods/postgres`, see
 
 Not released yet.
 
+### Slack errors no longer have the webhook URL
+
+When a post failed, `postMessage()` from `createSlack()` logged and threw the
+error from `fetch`, which can have the webhook URL. Now it is a `SlackError`
+without the URL, see [Slack](email.md#slack). If you read
+`error.response.status`, read `error.httpStatus`.
+
+Upgrade `@devmoods/sentry` too. Sentry also got the URL of each post, as a span
+and a breadcrumb. Now requests to Slack and Discord webhooks are not recorded,
+see [Webhook URLs](logging.md#webhook-urls).
+
+Old logs, failed jobs and Sentry events can still have the URL. If others can
+read them, make a new webhook and delete the old one.
+
 ### A `409` from Postgres has no values from the database
 
 When a query breaks a constraint, `errorHandler()` and `toProblem()` answered

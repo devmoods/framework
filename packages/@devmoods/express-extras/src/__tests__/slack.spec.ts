@@ -1,7 +1,14 @@
 import * as http from 'node:http';
 import { type AddressInfo } from 'node:net';
+import { inspect } from 'node:util';
 
-import { createSlack } from '../slack.js';
+import { jobErrorText } from '../jobs.js';
+import { createLoggerFactory } from '../logger.js';
+import { createSlack, SlackError } from '../slack.js';
+
+// Not a real webhook. No test here sends anything to Slack.
+const secret = 'T00000000/B00000000/synthetic-secret';
+const webhookUrl = `https://hooks.slack.com/services/${secret}`;
 
 test('slack', async () => {
   const slack = createSlack();
@@ -45,7 +52,9 @@ test('slack error', async () => {
 
   const post = () => slack.postMessage('Hello World');
 
-  await expect(post()).rejects.toThrow('500 Internal Server Error');
+  await expect(post()).rejects.toThrow(
+    'Slack: the webhook answered with HTTP 500',
+  );
 });
 
 test('slack throws clearly when webhookUrl is missing and dryRun is false', async () => {
@@ -54,4 +63,140 @@ test('slack throws clearly when webhookUrl is missing and dryRun is false', asyn
   await expect(slack.postMessage('Hello World')).rejects.toThrow(
     'Slack: missing webhook URL',
   );
+});
+
+describe('the webhook URL stays secret', () => {
+  /** Everything a log, Sentry or a job backend could read from the error. */
+  function textOf(error: unknown) {
+    return [
+      inspect(error, { depth: Infinity, showHidden: true, getters: true }),
+      JSON.stringify(error),
+      String(error),
+      jobErrorText(error),
+    ].join('\n');
+  }
+
+  async function postAndFail(url = webhookUrl) {
+    const captured: (Error | null)[] = [];
+    const lines: Record<string, any>[] = [];
+    const logs = createLoggerFactory({
+      level: 'info',
+      outputs: [
+        {
+          captureError: (error) => captured.push(error),
+          write: (line) => lines.push(line) > 0,
+        },
+      ],
+    });
+    const slack = createSlack({ dryRun: false, webhookUrl: url });
+
+    const error = await logs.run(() =>
+      slack.postMessage('Private message').then(
+        () => expect.unreachable('postMessage() did not reject'),
+        (reason: unknown) => reason,
+      ),
+    );
+
+    return { error, captured, lines };
+  }
+
+  type Failure = Awaited<ReturnType<typeof postAndFail>>;
+
+  function expectSafe({ error, captured, lines }: Failure) {
+    expect(error).toBeInstanceOf(SlackError);
+    expect(error).not.toHaveProperty('cause');
+    expect(error).not.toHaveProperty('request');
+    expect(error).not.toHaveProperty('response');
+
+    // Logged once, and the same safe error goes to Sentry
+    expect(captured).toEqual([error]);
+    expect(captured[0]).toBe(error);
+    expect(lines).toHaveLength(1);
+
+    const seen = [textOf(error), JSON.stringify(lines)].join('\n');
+
+    expect(seen).toContain('SlackError');
+    expect(seen).not.toContain('synthetic-secret');
+    expect(seen).not.toContain('hooks.slack.com');
+    expect(seen).not.toContain('Private message');
+    expect(seen).not.toContain('response body');
+  }
+
+  test.each([400, 404, 500])('when Slack answers with %i', async (status) => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+      const response = new Response(`response body ${webhookUrl}`, {
+        status,
+        statusText: webhookUrl,
+      });
+      Object.defineProperty(response, 'url', { value: webhookUrl });
+      return response;
+    });
+
+    const failure = await postAndFail();
+
+    expectSafe(failure);
+
+    expect(failure.error).toMatchObject({
+      message: `Slack: the webhook answered with HTTP ${status}`,
+      httpStatus: status,
+    });
+  });
+
+  test('when the request fails, with the code of the failure', async () => {
+    const cause = Object.assign(new Error(`connect ${webhookUrl}`), {
+      code: 'ECONNREFUSED',
+    });
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(
+      new TypeError(`fetch failed ${webhookUrl}`, { cause }),
+    );
+
+    const failure = await postAndFail();
+
+    expectSafe(failure);
+
+    expect(failure.error).toMatchObject({
+      message: 'Slack: could not send to the webhook (ECONNREFUSED)',
+      httpStatus: undefined,
+    });
+  });
+
+  test.each([
+    ['an error without a cause', new TypeError(webhookUrl)],
+    [
+      'a code that is not a plain code',
+      new TypeError(webhookUrl, { cause: { code: webhookUrl } }),
+    ],
+    ['a thrown string', webhookUrl],
+    ['a thrown undefined', undefined],
+  ])('when the request fails with %s', async (_name, reason) => {
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(reason);
+
+    const failure = await postAndFail();
+
+    expectSafe(failure);
+
+    expect(failure.error).toMatchObject({
+      message: 'Slack: could not send to the webhook',
+      httpStatus: undefined,
+    });
+  });
+
+  test('when the URL is not valid', async () => {
+    // Fails before anything is sent: there is no `https://`
+    const failure = await postAndFail(`hooks.slack.com/services/${secret}`);
+
+    expectSafe(failure);
+
+    expect(failure.error).toMatchObject({
+      message: 'Slack: could not send to the webhook (ERR_INVALID_URL)',
+    });
+  });
+});
+
+test('blocks that are not JSON throw their own error', async () => {
+  const fetch = vi.spyOn(globalThis, 'fetch');
+  const slack = createSlack({ dryRun: false, webhookUrl });
+
+  await expect(slack.postMessage('Hello', [1n])).rejects.toThrow('BigInt');
+  expect(fetch).not.toHaveBeenCalled();
 });
