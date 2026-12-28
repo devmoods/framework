@@ -151,19 +151,16 @@ export function createSsrMiddleware<InitialData = unknown>({
       vite = created;
       middlewares.push(created.middlewares);
     } else {
-      assetLinks = await getAssetLinks(
-        resolve('dist/client/.vite/manifest.json'),
-        'src/entry-client.tsx',
+      const clientDir = resolve('dist/client');
+      const manifest = await readManifest(
+        path.join(clientDir, '.vite/manifest.json'),
       );
+      assetLinks = getAssetLinks(manifest, 'src/entry-client.tsx');
       if (generation !== myGen) {
         throw new Error('SSR middleware was stopped during startup');
       }
 
-      middlewares.push(
-        staticMiddleware(resolve('dist/client'), {
-          index: false,
-        }) as RequestHandler,
-      );
+      middlewares.push(serveClientFiles(clientDir, manifest));
     }
 
     middlewares.push(
@@ -446,17 +443,71 @@ export function replaceSsrPlaceholders(
   });
 }
 
-type AssetLinks = Awaited<ReturnType<typeof getAssetLinks>>;
+async function readManifest(manifestPath: string): Promise<Manifest> {
+  return JSON.parse(await fs.readFile(manifestPath, 'utf-8'));
+}
 
-async function getAssetLinks(
-  manifestPath: string,
-  input: string,
-  publicPath = '/',
-) {
-  const manifest = JSON.parse(
-    await fs.readFile(manifestPath, 'utf-8'),
-  ) as Manifest;
+/**
+ * The end of a file name with the default hash of Vite, `-[hash]`: 8
+ * characters. It must have an upper case letter, a digit or `_`, so
+ * `app-settings.js` has no hash.
+ */
+const HASHED_FILE = /-(?=[\w-]*[A-Z\d_])[\w-]{8}\.\w+$/;
 
+/**
+ * Serves the built client. Browsers can keep the files with a hash in the
+ * name, so a page load does not ask for them again. The name changes when the
+ * content does.
+ *
+ * Only for files in the manifest: a file from `public/` can have a name that
+ * looks the same, and it keeps its name when it changes.
+ */
+function serveClientFiles(
+  clientDir: string,
+  manifest: Manifest,
+): RequestHandler {
+  const files = Object.values(manifest).flatMap((chunk) => [
+    chunk.file,
+    ...(chunk.css ?? []),
+    ...(chunk.assets ?? []),
+  ]);
+  const hashedFiles = new Set(
+    files
+      .filter((file) => HASHED_FILE.test(file))
+      .map((file) => path.join(clientDir, file)),
+  );
+
+  const serveFile = staticMiddleware(clientDir, {
+    index: false,
+    setHeaders(res, file) {
+      if (
+        hashedFiles.has(file) &&
+        !res.hasHeader('Cache-Control') &&
+        // A proxy that caches the file must not give the cookie to others
+        !res.hasHeader('Set-Cookie')
+      ) {
+        res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      }
+    },
+  });
+
+  return (req, res, next) => {
+    const isSetByApp = res.hasHeader('Cache-Control');
+
+    serveFile(req, res, (error?: unknown) => {
+      // The headers of the file are already set when `If-Match` or `Range`
+      // fails, or the file can not be read. The error must not be kept.
+      if (error && !isSetByApp && !res.headersSent) {
+        res.setHeader('Cache-Control', 'public, max-age=0');
+      }
+      next(error);
+    });
+  };
+}
+
+type AssetLinks = ReturnType<typeof getAssetLinks>;
+
+function getAssetLinks(manifest: Manifest, input: string, publicPath = '/') {
   /* v8 ignore next -- @preserve */
   if (!manifest[input]) {
     throw Error('Entry not found in the manifest.json file');

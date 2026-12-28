@@ -8,6 +8,14 @@ first. For `@devmoods/postgres`, see
 
 Not released yet.
 
+### Browsers keep the JS and CSS of an SSR app
+
+`createSsrMiddleware()` sent all files with `Cache-Control: public, max-age=0`, so
+a browser asked for the JS and CSS again on each page load. Now files with a Vite
+hash in the name get `public, max-age=31536000, immutable`. You need to do
+something if you have your own file names in the Vite config, or do not want a CDN
+to keep the files, see [Caching of JS and CSS](ssr.md#caching-of-js-and-css).
+
 ### Slack errors no longer have the webhook URL
 
 When a post failed, `postMessage()` from `createSlack()` logged and threw the

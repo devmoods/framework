@@ -1,5 +1,10 @@
+import nodeFs from 'node:fs';
+import * as fs from 'node:fs/promises';
 import * as http from 'node:http';
+import * as os from 'node:os';
 import * as path from 'node:path';
+import { Readable } from 'node:stream';
+import { setTimeout } from 'node:timers/promises';
 
 import type * as Vite from 'vite';
 
@@ -7,6 +12,7 @@ import { overrideConfig } from '@devmoods/config';
 
 import { useRequestId } from '../../context.js';
 import { errorHandler } from '../../errors.js';
+import { type RequestHandler } from '../../http/types.js';
 import { getLogger } from '../../logger.js';
 import { after, before, route } from '../../middleware.js';
 import { createRouter, type TypedRouter } from '../../router.js';
@@ -676,6 +682,162 @@ test('replaceSsrPlaceholders()', () => {
       </body>
     </html>
   `);
+});
+
+describe('Cache-Control of the files in dist/client', () => {
+  const REVALIDATED = 'public, max-age=0';
+  const IMMUTABLE = 'public, max-age=31536000, immutable';
+  let root: string;
+
+  beforeEach(async () => {
+    root = await fs.mkdtemp(path.join(os.tmpdir(), 'ssr-cache-'));
+    const clientDir = path.join(root, 'dist', 'client');
+    const manifest: Vite.Manifest = {
+      'src/entry-client.tsx': {
+        file: 'assets/index-CaLz5gig.js',
+        css: ['assets/index-ZoK--bcs.css'],
+        assets: ['assets/hero-D3adB_ef.png'],
+      },
+      'src/admin.ts': { file: 'assets/app-settings.js' },
+    };
+    const files = {
+      '.vite/manifest.json': JSON.stringify(manifest),
+      'assets/index-CaLz5gig.js': 'js',
+      'assets/index-ZoK--bcs.css': 'css',
+      'assets/hero-D3adB_ef.png': 'png',
+      'assets/app-settings.js': 'no hash in the name',
+      'assets/photo-Ab12Cd34.png': 'from public/, not in the manifest',
+      'favicon.svg': 'svg',
+    };
+
+    for (const [name, content] of Object.entries(files)) {
+      const file = path.join(clientDir, name);
+      await fs.mkdir(path.dirname(file), { recursive: true });
+      await fs.writeFile(file, content);
+    }
+  });
+
+  afterEach(async () => {
+    await fs.rm(root, { recursive: true });
+  });
+
+  function createClient(...middleware: RequestHandler[]) {
+    const app = createRouter();
+    app.use(before({ cookies: false }));
+    app.use(...middleware, createSsrMiddleware({ root, useDevServer: false }));
+    app.use(after(), errorHandler());
+    return createTestClient(app);
+  }
+
+  // `send` reads the files with `createReadStream()`
+  function mockRead(read: (stream: Readable) => Promise<void>) {
+    vi.spyOn(nodeFs, 'createReadStream').mockImplementation(() => {
+      const stream = new Readable({ read() {} });
+      read(stream).catch((error: Error) => stream.destroy(error));
+      return stream as nodeFs.ReadStream;
+    });
+  }
+
+  test.each([
+    ['/assets/index-CaLz5gig.js', IMMUTABLE],
+    ['/assets/index-ZoK--bcs.css', IMMUTABLE],
+    ['/assets/hero-D3adB_ef.png', IMMUTABLE],
+    ['/assets/app-settings.js', REVALIDATED],
+    ['/assets/photo-Ab12Cd34.png', REVALIDATED],
+    ['/favicon.svg', REVALIDATED],
+  ])('%s gets %s', async (url, expected) => {
+    const client = await createClient();
+
+    const response = await client.get(url);
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe(expected);
+    expect(response.headers.get('etag')).not.toBeNull();
+  });
+
+  test('a response that sets a cookie is not kept', async () => {
+    const client = await createClient((req, res, next) => {
+      res.cookie('aid', '1');
+      next();
+    });
+
+    const response = await client.get('/assets/index-CaLz5gig.js');
+
+    expect(response.headers.getSetCookie()).toHaveLength(1);
+    expect(response.headers.get('cache-control')).toBe(REVALIDATED);
+  });
+
+  test('a Cache-Control that the app has set is kept', async () => {
+    const client = await createClient((req, res, next) => {
+      res.setHeader('Cache-Control', 'no-store');
+      next();
+    });
+
+    const response = await client.get('/assets/index-CaLz5gig.js');
+
+    expect(response.headers.get('cache-control')).toBe('no-store');
+  });
+
+  test.each([
+    [412, { 'If-Match': '"x"' }],
+    [416, { Range: 'bytes=99999999-' }],
+  ])('a %i for a hashed file is not kept', async (status, headers) => {
+    const client = await createClient();
+
+    const response = await client.get('/assets/index-CaLz5gig.js', {
+      headers,
+    });
+
+    expect(response.status).toBe(status);
+    expect(response.headers.get('cache-control')).toBe(REVALIDATED);
+  });
+
+  test('an error for a hashed file keeps the Cache-Control of the app', async () => {
+    const client = await createClient((req, res, next) => {
+      res.setHeader('Cache-Control', 'no-store');
+      next();
+    });
+
+    const response = await client.get('/assets/index-CaLz5gig.js', {
+      headers: { 'If-Match': '"x"' },
+    });
+
+    expect(response.status).toBe(412);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+  });
+
+  test('a file that can not be read is not kept', async () => {
+    mockRead(() => Promise.reject(new Error('read failed')));
+    const client = await createClient();
+
+    const response = await client.get('/assets/index-CaLz5gig.js');
+
+    expect(response.status).toBe(500);
+    expect(response.headers.get('cache-control')).toBe(REVALIDATED);
+  });
+
+  test('a read that fails after the headers are sent gives the error of the read', async () => {
+    mockRead(async (stream) => {
+      stream.push('j');
+      // The first chunk, and the headers with it, are sent before this
+      await setTimeout(20);
+      throw new Error('read failed');
+    });
+    const errors: unknown[] = [];
+    const app = createRouter();
+    app.use(before({ cookies: false }));
+    app.use(createSsrMiddleware({ root, useDevServer: false }));
+    app.use(errorHandler({ onError: (error) => errors.push(error) }));
+    await using client = await createTestClient(http.createServer(app));
+
+    await expect(
+      client.get('/assets/index-CaLz5gig.js').then((r) => r.text()),
+    ).rejects.toThrow();
+
+    expect(errors).toEqual([
+      expect.objectContaining({ message: 'read failed' }),
+    ]);
+  });
 });
 
 describe('createSsrMiddleware lifecycle', () => {

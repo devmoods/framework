@@ -38,6 +38,24 @@ app.use(errorHandler());
 
 Without `start()`, as in tests, it starts on the first request.
 
+## Caching of JS and CSS
+
+In production, the middleware serves `dist/client`. Files that Vite gave a hash
+in the name, like `assets/index-CaLz5gig.js`, are sent with
+`Cache-Control: public, max-age=31536000, immutable`. Browsers then keep them,
+and do not ask for them again on the next page load. All other files, like those
+from `public/`, get `public, max-age=0`.
+
+- The file must be in the Vite manifest and have the default `-[hash]` name of
+  Vite. If you set `entryFileNames` or the like, keep `-[hash]` last in the name,
+  and never use names like `-Settings.js` with no hash: 8 characters with an
+  upper case letter, a digit or `_` are read as a hash.
+- A response with `Set-Cookie` gets `public, max-age=0`. That is so for a
+  request with no `aid` cookie, when `before()` sets one. An error, like `416`
+  for a wrong `Range`, gets it too.
+- `public` lets a CDN keep the files too, also when the app has a login in front
+  of the page. To change it, set `Cache-Control` in a middleware before this one.
+
 ## render()
 
 Return a `Response` with the whole document as a stream from
