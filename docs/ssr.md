@@ -51,7 +51,8 @@ from `public/`, get `public, max-age=0`.
   and never use names like `-Settings.js` with no hash: 8 characters with an
   upper case letter, a digit or `_` are read as a hash.
 - A response with `Set-Cookie` gets `public, max-age=0`. That is so for a
-  request with no `aid` cookie, when `before()` sets one.
+  request with no `aid` cookie, when `before()` sets one. An error, like `416`
+  for a wrong `Range`, gets it too.
 - `public` lets a CDN keep the files too, also when the app has a login in front
   of the page. To change it, set `Cache-Control` in a middleware before this one.
 

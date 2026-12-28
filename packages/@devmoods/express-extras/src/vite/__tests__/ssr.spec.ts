@@ -1,7 +1,10 @@
+import nodeFs from 'node:fs';
 import * as fs from 'node:fs/promises';
 import * as http from 'node:http';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { Readable } from 'node:stream';
+import { setTimeout } from 'node:timers/promises';
 
 import type * as Vite from 'vite';
 
@@ -722,8 +725,17 @@ describe('Cache-Control of the files in dist/client', () => {
     const app = createRouter();
     app.use(before({ cookies: false }));
     app.use(...middleware, createSsrMiddleware({ root, useDevServer: false }));
-    app.use(after());
+    app.use(after(), errorHandler());
     return createTestClient(app);
+  }
+
+  // `send` reads the files with `createReadStream()`
+  function mockRead(read: (stream: Readable) => Promise<void>) {
+    vi.spyOn(nodeFs, 'createReadStream').mockImplementation(() => {
+      const stream = new Readable({ read() {} });
+      read(stream).catch((error: Error) => stream.destroy(error));
+      return stream as nodeFs.ReadStream;
+    });
   }
 
   test.each([
@@ -764,6 +776,67 @@ describe('Cache-Control of the files in dist/client', () => {
     const response = await client.get('/assets/index-CaLz5gig.js');
 
     expect(response.headers.get('cache-control')).toBe('no-store');
+  });
+
+  test.each([
+    [412, { 'If-Match': '"x"' }],
+    [416, { Range: 'bytes=99999999-' }],
+  ])('a %i for a hashed file is not kept', async (status, headers) => {
+    const client = await createClient();
+
+    const response = await client.get('/assets/index-CaLz5gig.js', {
+      headers,
+    });
+
+    expect(response.status).toBe(status);
+    expect(response.headers.get('cache-control')).toBe(REVALIDATED);
+  });
+
+  test('an error for a hashed file keeps the Cache-Control of the app', async () => {
+    const client = await createClient((req, res, next) => {
+      res.setHeader('Cache-Control', 'no-store');
+      next();
+    });
+
+    const response = await client.get('/assets/index-CaLz5gig.js', {
+      headers: { 'If-Match': '"x"' },
+    });
+
+    expect(response.status).toBe(412);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+  });
+
+  test('a file that can not be read is not kept', async () => {
+    mockRead(() => Promise.reject(new Error('read failed')));
+    const client = await createClient();
+
+    const response = await client.get('/assets/index-CaLz5gig.js');
+
+    expect(response.status).toBe(500);
+    expect(response.headers.get('cache-control')).toBe(REVALIDATED);
+  });
+
+  test('a read that fails after the headers are sent gives the error of the read', async () => {
+    mockRead(async (stream) => {
+      stream.push('j');
+      // The first chunk, and the headers with it, are sent before this
+      await setTimeout(20);
+      throw new Error('read failed');
+    });
+    const errors: unknown[] = [];
+    const app = createRouter();
+    app.use(before({ cookies: false }));
+    app.use(createSsrMiddleware({ root, useDevServer: false }));
+    app.use(errorHandler({ onError: (error) => errors.push(error) }));
+    await using client = await createTestClient(http.createServer(app));
+
+    await expect(
+      client.get('/assets/index-CaLz5gig.js').then((r) => r.text()),
+    ).rejects.toThrow();
+
+    expect(errors).toEqual([
+      expect.objectContaining({ message: 'read failed' }),
+    ]);
   });
 });
 

@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import * as fs from 'node:fs/promises';
-import { type Server, type ServerResponse } from 'node:http';
+import { type Server } from 'node:http';
 import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -160,12 +160,7 @@ export function createSsrMiddleware<InitialData = unknown>({
         throw new Error('SSR middleware was stopped during startup');
       }
 
-      middlewares.push(
-        staticMiddleware(clientDir, {
-          index: false,
-          setHeaders: cacheHashedFiles(clientDir, manifest),
-        }) as RequestHandler,
-      );
+      middlewares.push(serveClientFiles(clientDir, manifest));
     }
 
     middlewares.push(
@@ -460,13 +455,17 @@ async function readManifest(manifestPath: string): Promise<Manifest> {
 const HASHED_FILE = /-(?=[\w-]*[A-Z\d_])[\w-]{8}\.\w+$/;
 
 /**
- * Lets browsers keep the files with a hash in the name, so a page load does
- * not ask for them again. The name changes when the content does.
+ * Serves the built client. Browsers can keep the files with a hash in the
+ * name, so a page load does not ask for them again. The name changes when the
+ * content does.
  *
  * Only for files in the manifest: a file from `public/` can have a name that
  * looks the same, and it keeps its name when it changes.
  */
-function cacheHashedFiles(clientDir: string, manifest: Manifest) {
+function serveClientFiles(
+  clientDir: string,
+  manifest: Manifest,
+): RequestHandler {
   const files = Object.values(manifest).flatMap((chunk) => [
     chunk.file,
     ...(chunk.css ?? []),
@@ -478,15 +477,31 @@ function cacheHashedFiles(clientDir: string, manifest: Manifest) {
       .map((file) => path.join(clientDir, file)),
   );
 
-  return (res: ServerResponse, file: string) => {
-    if (
-      hashedFiles.has(file) &&
-      !res.hasHeader('Cache-Control') &&
-      // A proxy that caches the file must not give the cookie to others
-      !res.hasHeader('Set-Cookie')
-    ) {
-      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
-    }
+  const serveFile = staticMiddleware(clientDir, {
+    index: false,
+    setHeaders(res, file) {
+      if (
+        hashedFiles.has(file) &&
+        !res.hasHeader('Cache-Control') &&
+        // A proxy that caches the file must not give the cookie to others
+        !res.hasHeader('Set-Cookie')
+      ) {
+        res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      }
+    },
+  });
+
+  return (req, res, next) => {
+    const isSetByApp = res.hasHeader('Cache-Control');
+
+    serveFile(req, res, (error?: unknown) => {
+      // The headers of the file are already set when `If-Match` or `Range`
+      // fails, or the file can not be read. The error must not be kept.
+      if (error && !isSetByApp && !res.headersSent) {
+        res.setHeader('Cache-Control', 'public, max-age=0');
+      }
+      next(error);
+    });
   };
 }
 
