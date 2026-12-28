@@ -1529,6 +1529,135 @@ test('a no-op mutate or update does not write to storage or notify listeners', a
   expect(listener).not.toHaveBeenCalled();
 });
 
+test('a sync that finds nothing new does not write to storage or change the rows', async () => {
+  const { storage } = stubBrowser();
+  const alice = device('alice');
+  const bob = device('bob');
+  const space = id();
+  const project = await alice.insert(space, 'projects', { name: 'Home' });
+  await alice.sync(space);
+  const rows = alice.rows(space, 'projects');
+  const setItem = vi.spyOn(storage, 'setItem');
+
+  await alice.sync(space);
+
+  expect(alice.requests).toHaveLength(3);
+  expect(setItem).not.toHaveBeenCalled();
+  expect(alice.rows(space, 'projects')).toBe(rows);
+  expect(alice.status(space).status).toBe('synced');
+
+  await bob.sync(space);
+  await bob.update(space, 'projects', project.id, { name: 'Cabin' });
+  await bob.sync(space);
+  await alice.sync(space);
+
+  expect(alice.rows(space, 'projects')).toEqual([
+    { ...project, name: 'Cabin' },
+  ]);
+});
+
+test('a sync that finds nothing new shows what another tab wrote without an event', async () => {
+  stubBrowser();
+  const tab = device('alice');
+  const other = device('alice');
+  const bob = device('bob');
+  const space = id();
+  const project = await tab.insert(space, 'projects', { name: 'Home' });
+  await tab.sync(space);
+  await bob.sync(space);
+  await bob.update(space, 'projects', project.id, { name: 'Cabin' });
+  await bob.sync(space);
+
+  // It pulls the change, so there is nothing left to pull for this tab.
+  await other.sync(space);
+
+  expect(tab.rows(space, 'projects')).toEqual([project]);
+
+  await tab.sync(space);
+
+  expect(tab.rows(space, 'projects')).toEqual([{ ...project, name: 'Cabin' }]);
+});
+
+test('a sync that finds nothing new drops an edit another tab has sent', async () => {
+  stubBrowser();
+  const tab = device('alice');
+  const other = device('alice');
+  const space = id();
+  await tab.insert(space, 'projects', { name: 'Home' });
+  await tab.sync(space);
+  // This edit is refused, so the revision stays the same.
+  await tab.insert(space, 'projects', { name: '' });
+
+  await other.sync(space);
+
+  expect(other.rejections).toHaveLength(1);
+  expect(tab.status(space).pending).toBe(1);
+
+  await tab.sync(space);
+
+  expect(tab.status(space).pending).toBe(0);
+  expect(tab.rows(space, 'projects')).toHaveLength(1);
+});
+
+test.each([
+  ['has no epoch, from an older client', { epoch: undefined }],
+  ['is not marked as pulled', { pulled: false }],
+])(
+  'a sync that finds nothing new saves a copy that %s',
+  async (_name, change) => {
+    const { storage } = stubBrowser();
+    const alice = device('alice');
+    const space = id();
+    const key = `alice:sync:${space}`;
+    await alice.insert(space, 'projects', { name: 'Home' });
+    await alice.sync(space);
+    const synced = JSON.parse(storage.getItem(key)!);
+    storage.setItem(key, JSON.stringify({ ...synced, ...change }));
+
+    await alice.sync(space);
+
+    expect(JSON.parse(storage.getItem(key)!)).toEqual(synced);
+    expect(alice.status(space).pulled).toBe(true);
+  },
+);
+
+test('a sync that finds nothing new shows an edit from another tab that can not be sent', async () => {
+  stubBrowser();
+  const tab = device('alice');
+  const other = device('alice');
+  const space = id();
+  const project = await tab.insert(space, 'projects', { name: 'Home' });
+  await tab.sync(space);
+  await other.update(space, 'projects', project.id, { name: 'Cabin' });
+  tab.test.intercept = ({ method }) =>
+    method === 'POST' ? new Response(null, { status: 403 }) : undefined;
+
+  await tab.sync(space);
+
+  expect(tab.status(space).pending).toBe(1);
+  expect(tab.rows(space, 'projects')).toEqual([{ ...project, name: 'Cabin' }]);
+});
+
+test('changes are saved also when the cursor stays the same', async () => {
+  stubBrowser();
+  const alice = device('alice');
+  const space = id();
+  const project = await alice.insert(space, 'projects', { name: 'Home' });
+  await alice.sync(space);
+  const data = { ...project, name: 'Cabin' };
+  alice.test.intercept = () =>
+    Response.json({
+      changes: [{ entity: 'projects', id: project.id, op: 'upsert', data }],
+      cursor: 1,
+      epoch: 0,
+      hasMore: false,
+    });
+
+  await alice.sync(space);
+
+  expect(alice.rows(space, 'projects')).toEqual([data]);
+});
+
 test('trailing slash on url and missing navigator work cleanly', async () => {
   stubBrowser();
   vi.stubGlobal('navigator', undefined);

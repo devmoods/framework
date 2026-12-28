@@ -1005,6 +1005,26 @@ export function createSyncClient<E extends Entities<E>>({
     }
   }
 
+  /**
+   * True if the page changes nothing in the stored space, and this tab shows
+   * that copy of it. The tab can have missed a write in another tab, e.g.
+   * with a store without `subscribe`. With edits in an outbox it is false:
+   * `settle` may drop some of them.
+   */
+  function isUpToDate(spaceId: string, state: LocalState, page: PullResponse) {
+    const shown = entries.get(spaceId)?.state;
+    return (
+      page.changes.length === 0 &&
+      [state, shown].every(
+        (local) =>
+          local?.pulled &&
+          local.outbox.length === 0 &&
+          local.cursor === page.cursor &&
+          local.epoch === page.epoch,
+      )
+    );
+  }
+
   async function pull(run: Run) {
     let hasMore = true;
     let pulledCursor = 0;
@@ -1034,6 +1054,11 @@ export function createSyncClient<E extends Entities<E>>({
           // ones brought in by `migrate`.
           state.rows = {};
           state.pulled = false;
+        } else if (isUpToDate(run.spaceId, state, page)) {
+          // Most syncs find nothing new. A write would store the whole space
+          // again, and give new rows to render in every tab that has it open.
+          pulledCursor = cursor;
+          return { value: true, write: false };
         }
         for (const change of page.changes) {
           const table =

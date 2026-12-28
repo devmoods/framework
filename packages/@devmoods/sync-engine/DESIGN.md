@@ -67,6 +67,12 @@ it doesn't do.
   on focus, when coming online and every 30 seconds. A stream that is closed
   reconnects with a 5 to 15 s backoff, and one that has gone silent for 35 s
   is replaced. Connections are shared per space and counted.
+- **A sync that finds nothing new does not write to the store.** Most syncs
+  are like that, and a write stores the whole space and renders its rows again
+  in every tab that has it open. Some still write: when the space is at
+  revision 0, when edits wait in the outbox, when the stored copy has no epoch
+  or is not fully pulled, and when the tab does not show the stored copy. It
+  can have missed a write in another tab.
 
 - **A bad operation never blocks the ones behind it.** The server checks the
   shape of each operation by itself and rejects it, instead of answering 400
