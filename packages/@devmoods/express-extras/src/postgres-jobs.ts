@@ -527,7 +527,10 @@ export class PostgresJobBackend implements JobBackend {
             SELECT id, priority, run_at FROM ${this.table}
             WHERE queue = q.queue AND failed_at IS NULL
               AND locked_by IS NULL AND run_at <= now()
-            ORDER BY priority DESC, run_at, id
+            -- No id here: it is not in the index. Jobs added without a
+            -- schedule in one transaction have the same run_at, and each
+            -- claim would then read and sort all of them.
+            ORDER BY priority DESC, run_at
             LIMIT $2
           ) AS waiting)
         UNION ALL

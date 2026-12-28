@@ -248,6 +248,80 @@ test('a Postgres worker takes the highest priority first, from all its queues', 
   await vi.waitFor(() => expect(received).toEqual(['high', 'low']));
 });
 
+test('a Postgres worker takes the job that was due first, with the same priority', async () => {
+  const queue = newQueue();
+  const backend = newBackend();
+  const jobs = createJobs({ queues: [queue], backend });
+  const received: string[] = [];
+  const task = jobs.job(async function task(name: string) {
+    received.push(name);
+  });
+  const secondsAgo = (seconds: number) =>
+    new Date(Date.now() - seconds * 1000).toISOString();
+  await task.delay('second', { at: secondsAgo(20) });
+  await task.delay('third', { at: secondsAgo(10) });
+  await task.delay('first', { at: secondsAgo(30) });
+
+  await startWorker(backend, { queues: [queue], jobs: [task] });
+
+  await vi.waitFor(() =>
+    expect(received).toEqual(['first', 'second', 'third']),
+  );
+});
+
+interface PlanNode {
+  'Relation Name'?: string;
+  'Actual Rows': number;
+  'Actual Loops': number;
+  'Rows Removed by Filter'?: number;
+  Plans?: PlanNode[];
+}
+
+/** How many rows a plan read from tables, also those a filter removed. */
+const rowsRead = (node: PlanNode): number => {
+  const own = node['Relation Name']
+    ? (node['Actual Rows'] + (node['Rows Removed by Filter'] ?? 0)) *
+      node['Actual Loops']
+    : 0;
+  return (node.Plans ?? []).reduce((sum, plan) => sum + rowsRead(plan), own);
+};
+
+test('a Postgres claim does not read all jobs that are due at the same time', async () => {
+  const queue = newQueue();
+  const query = vi.spyOn(postgres, 'query');
+  onTestFinished(() => query.mockRestore());
+  const findClaim = () =>
+    query.mock.calls.find(([sql]) => String(sql).includes('SKIP LOCKED'));
+
+  // The claim of a worker without jobs, to run again by hand.
+  const worker = await startWorker(newBackend(), { queues: [queue], jobs: [] });
+  await vi.waitFor(() => expect(findClaim()).toBeDefined());
+  await worker.stop();
+  const [claim, values] = findClaim()!;
+
+  // One statement, so all get the same run_at, like in one transaction.
+  await postgres.query(
+    `INSERT INTO ${table} (id, queue, job_name)
+    SELECT gen_random_uuid(), $1, 'task' FROM generate_series(1, 2000)`,
+    [queue],
+  );
+  onTestFinished(async () => {
+    await postgres.query(`DELETE FROM ${table} WHERE queue = $1`, [queue]);
+  });
+  await postgres.query(`ANALYZE ${table}`);
+
+  const explained = await postgres.get<{ 'QUERY PLAN': [{ Plan: PlanNode }] }>(
+    `EXPLAIN (ANALYZE, FORMAT JSON) ${String(claim)}`,
+    values,
+  );
+
+  // It took one job.
+  expect(
+    (await rows(queue)).filter((row) => row.locked_by !== null),
+  ).toHaveLength(1);
+  expect(rowsRead(explained['QUERY PLAN'][0].Plan)).toBeLessThan(20);
+});
+
 test('Postgres backend rejects a bad schedule, priority or retry count', async () => {
   const backend = newBackend();
   const job = { jid: randomUUID(), jobName: 'task', args: {}, queue: 'q' };
