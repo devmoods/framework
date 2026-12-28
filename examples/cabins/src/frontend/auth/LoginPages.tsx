@@ -45,14 +45,13 @@ function PasswordForm() {
 
   return (
     <Stack as="form" action={form.action}>
-      {form.state === 'error' && (
-        <Alert intent="error" title="Wrong email or password" />
-      )}
+      {form.state === 'error' && <Alert intent="error" title={form.error} />}
       <Input
         name="email"
         type="email"
         label="Email"
         autoComplete="email"
+        minLength={4}
         required
         defaultValue={form.values.email}
       />
@@ -61,6 +60,7 @@ function PasswordForm() {
         type="password"
         label="Password"
         autoComplete="current-password"
+        minLength={8}
         required
       />
       <Button type="submit" isPending={form.isPending}>
