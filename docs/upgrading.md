@@ -22,6 +22,18 @@ see [Webhook URLs](logging.md#webhook-urls).
 Old logs, failed jobs and Sentry events can still have the URL. If others can
 read them, make a new webhook and delete the old one.
 
+### Login and password reset tokens are hidden in the request log
+
+A token from `auth.createTemporaryToken()` in the path, like in
+`/auth/forgot/<token>`, was logged in the `url` and `path` of the request log.
+Who could read the log could use the token until it was used or too old. Now it
+is logged as `[redacted]`, see [Request logs](logging.md#request-logs). The
+`referer` now hides the query params in `redactQuery` too.
+
+The tokens in old logs stop working after `AUTH_TEMP_TOKEN_EXPIRES` seconds
+(default one hour). The log of a proxy in front of the app, and Sentry, can still
+have new ones.
+
 ### A `409` from Postgres has no values from the database
 
 When a query breaks a constraint, `errorHandler()` and `toProblem()` answered

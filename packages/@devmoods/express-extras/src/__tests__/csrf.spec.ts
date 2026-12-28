@@ -798,6 +798,27 @@ describe("strategy: 'fetch-metadata'", () => {
     }
   });
 
+  test.each([
+    ['Origin', { Origin: 'https://evil.example' }],
+    ['Sec-Fetch-Site', { 'Sec-Fetch-Site': 'cross-site' }],
+  ])(
+    'hides a temporary token in the path when it logs a wrong %s',
+    async (_, headers) => {
+      const warn = vi.spyOn(getLogger('csrf'), 'warn');
+      const client = await createTestClient(createFetchMetadataApp());
+      const token = Buffer.from('{"payload":{"v":"1"}}').toString('base64url');
+
+      await expect(
+        client.post(`/invites/${token}/accept`, { headers }),
+      ).resolves.toMatchResponse(403);
+
+      expect(warn).toHaveBeenLastCalledWith(
+        expect.stringMatching(/^CSRF: /),
+        expect.objectContaining({ path: '/invites/[redacted]/accept' }),
+      );
+    },
+  );
+
   test('logs the expected and the received origin', async () => {
     const warn = vi.spyOn(getLogger('csrf'), 'warn');
     const client = await createTestClient(createFetchMetadataApp());

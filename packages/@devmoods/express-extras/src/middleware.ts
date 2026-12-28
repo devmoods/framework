@@ -16,6 +16,7 @@ import helmet from 'helmet';
 import serveStatic from 'serve-static';
 
 import { type createAuth } from './auth.js';
+import { hideTemporaryTokens } from './auth/temporaryToken.js';
 import { compose, type Middleware } from './composeMiddleware.js';
 import {
   ANONYMOUS_SESSION_KEY,
@@ -117,6 +118,8 @@ export interface BeforeMiddlewareOptions {
    *
    * Replaces the default list. To add to it, spread
    * `DEFAULT_REDACTED_QUERY_PARAMS`. Pass `[]` to log all query params.
+   * Tokens from `auth.createTemporaryToken()` are hidden in any case, also in
+   * the path.
    *
    * Defaults to `DEFAULT_REDACTED_QUERY_PARAMS`.
    */
@@ -305,6 +308,11 @@ function getFullPath(req: Request): string {
 
 const REDACTED = '[redacted]';
 
+/** A URL as the request log shows it. */
+function getLoggedUrl(url: string, redacted: ReadonlySet<string>): string {
+  return hideTemporaryTokens(redactUrl(url, redacted));
+}
+
 /**
  * The URL with the values of the `redacted` query params replaced. The other
  * params are kept as they came, so the URL is still the one that was sent.
@@ -344,17 +352,25 @@ function redactUrl(
 function redactQueryValues(
   query: Request['query'],
   redacted: ReadonlySet<string>,
-): Request['query'] {
+): Record<string, unknown> {
   return Object.fromEntries(
     Object.entries(query).map(([name, value]) => {
       if (redacted.has(name.toLowerCase())) {
         return [name, REDACTED];
       }
-      if (name === 'next' && value !== undefined) {
-        const shown = [value].flat().map((x) => redactUrl(x, redacted, true));
-        return [name, Array.isArray(value) ? shown : shown[0]];
-      }
-      return [name, value];
+
+      const getShown = (item: unknown) =>
+        // A middleware before `before()` can put anything in the query
+        typeof item === 'string'
+          ? hideTemporaryTokens(
+              name === 'next' ? redactUrl(item, redacted, true) : item,
+            )
+          : item;
+      return [
+        // `/login?<token>` has the token as a name
+        hideTemporaryTokens(name),
+        Array.isArray(value) ? value.map(getShown) : getShown(value),
+      ];
     }),
   );
 }
@@ -397,8 +413,8 @@ function logResponse(
         const finished = res.writableFinished;
         logger.info('http response', {
           method: req.method,
-          url: redactUrl(req.originalUrl, redacted),
-          path,
+          url: getLoggedUrl(req.originalUrl, redacted),
+          path: hideTemporaryTokens(path),
           route,
           duration,
           // Node's default 200 is not a response the client got
@@ -434,15 +450,15 @@ function logRequest(
 
     logger[level]('http request', {
       method: req.method,
-      url: redactUrl(req.originalUrl, redacted),
-      path: getFullPath(req),
+      url: getLoggedUrl(req.originalUrl, redacted),
+      path: hideTemporaryTokens(getFullPath(req)),
       query: redactQueryValues(req.query, redacted),
       ip: req.ip,
       /* v8 ignore start -- @preserve */
       userAgent: req.headers['user-agent'] ?? 'unknown',
       accept: req.headers['accept'] ?? 'unknown',
       host: req.headers['host'] ?? 'unknown',
-      referer: req.headers['referer'] ?? 'unknown',
+      referer: getLoggedUrl(req.headers['referer'] ?? 'unknown', redacted),
       origin: req.headers['origin'] ?? 'unknown',
       /* v8 ignore end -- @preserve */
     });
@@ -459,7 +475,9 @@ function logRequest(
  */
 export function notFound(): RequestHandler {
   return function notFoundMiddleware(req, res, next) {
-    next(NotFound(`Could not ${req.method} ${req.path}`));
+    // The message is logged too
+    const path = hideTemporaryTokens(req.path);
+    next(NotFound(`Could not ${req.method} ${path}`));
   };
 }
 

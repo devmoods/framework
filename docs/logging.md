@@ -57,6 +57,19 @@ sent, and no `http_request_duration_seconds` metric is recorded.
   They are also hidden inside `next`, where `auth.protect()` puts the page that
   was asked for. The app still gets the values in `req.query`.
 
+Tokens from `auth.createTemporaryToken()`, like the ones in login and password
+reset links, are logged as `[redacted]` too, also with `redactQuery: []`. They are
+hidden in the `url`, `path`, `query` and `referer` of the request log, in the
+`path` that `csrf` logs, and in the messages of the 404 from `notFound()` and the
+400 for a path param with a broken `%`. Lines your app logs itself are not
+changed.
+
+Other secrets in a path are logged, like an invite code your app makes itself.
+Send them in a query param that is in `redactQuery`.
+
+Nothing is hidden in the log of a proxy in front of the app, like nginx. Sentry
+also records the URL of each request by itself, with tokens in the path.
+
 The defaults may change in the next major version.
 
 ## Logger factories

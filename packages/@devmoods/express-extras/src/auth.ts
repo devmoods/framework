@@ -818,6 +818,7 @@ export function createAuth<UserModel extends AnyUser>({
         .digest('base64')
         .slice(0, 12);
 
+      // `hideTemporaryTokens()` finds them in the logs by how they start
       const temporaryToken = Buffer.from(
         JSON.stringify({ payload, signature }),
       ).toString('base64url');

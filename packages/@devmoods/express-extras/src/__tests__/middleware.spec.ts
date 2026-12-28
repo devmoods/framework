@@ -6,6 +6,7 @@ import { loadConfig, overrideConfig, resetConfig } from '@devmoods/config';
 import { metrics } from '@devmoods/observability';
 import { CommitHookError } from '@devmoods/postgres';
 
+import { createAuth, MemoryTokenStorage } from '../auth.js';
 import { config } from '../config.js';
 import { useAnonymousSession, useRequestId } from '../context.js';
 import { errorHandler } from '../errors.js';
@@ -15,6 +16,7 @@ import { getLogger } from '../logger.js';
 import {
   after,
   before,
+  notFound,
   route,
   useCspNonce,
   withTransaction,
@@ -830,6 +832,158 @@ test.each([
     info.mockRestore();
   },
 );
+
+describe('temporary tokens in the request log', () => {
+  const auth = createAuth({
+    tokenStorage: new MemoryTokenStorage(),
+    getUserById: async (id) => ({ id }),
+    filterUser: (user) => user,
+    providers: [],
+  });
+
+  async function getLoggedLines(
+    getUrl: (token: string) => string,
+    {
+      options,
+      getReferer,
+    }: {
+      options?: BeforeMiddlewareOptions;
+      getReferer?: (token: string) => string;
+    } = {},
+  ) {
+    const info = vi.spyOn(getLogger('http'), 'info');
+    const warn = vi.spyOn(getLogger(), 'warn');
+    const token = await auth.createTemporaryToken(
+      { id: '1' },
+      { purpose: 'passwordless-login' },
+    );
+    let params: Record<string, unknown> = {};
+
+    const app = createRouter();
+    app.use(before(options));
+    app.get('/login/:token', (req, res) => {
+      params = req.params;
+      res.status(204).end();
+    });
+    app.use(notFound());
+    app.use(errorHandler());
+
+    const client = await createTestClient(app);
+    const response = await client.get(getUrl(token), {
+      headers: getReferer ? { Referer: getReferer(token) } : {},
+    });
+    await client.close();
+
+    const line = (message: string) =>
+      info.mock.calls.find(([m]) => m === message)?.[1];
+    const lines = {
+      request: line('http request'),
+      response: line('http response'),
+      warnings: warn.mock.calls.map(([message]) => message),
+    };
+
+    info.mockRestore();
+    warn.mockRestore();
+
+    // Not a part of it either
+    expect(JSON.stringify(lines)).not.toContain(token.slice(-40));
+
+    return { ...lines, token, params, status: response.status };
+  }
+
+  test('are hidden in the path, and the route still gets them', async () => {
+    const { request, response, params, token } = await getLoggedLines(
+      (x) => `/login/${x}?page=2`,
+    );
+
+    expect(request).toMatchObject({
+      url: '/login/[redacted]?page=2',
+      path: '/login/[redacted]',
+      query: { page: '2' },
+    });
+    expect(response).toMatchObject({
+      url: '/login/[redacted]?page=2',
+      path: '/login/[redacted]',
+      route: '/login/:token',
+      status: 204,
+    });
+    expect(params).toEqual({ token });
+  });
+
+  test('are hidden in query params, also with no redacted params', async () => {
+    const { request } = await getLoggedLines(
+      (x) =>
+        `/login/a?next=${encodeURIComponent(`/login/${x}?a=b`)}&t=${x}&t=c`,
+      { options: { redactQuery: [] } },
+    );
+
+    expect(request).toMatchObject({
+      url: '/login/a?next=%2Flogin%2F[redacted]%3Fa%3Db&t=[redacted]&t=c',
+      query: { next: '/login/[redacted]?a=b', t: ['[redacted]', 'c'] },
+    });
+  });
+
+  test('are hidden in the referer, with the redacted params', async () => {
+    const { request } = await getLoggedLines(() => '/login/a', {
+      getReferer: (x) => `https://example.com/login/${x}?code=abc`,
+    });
+
+    expect(request).toMatchObject({
+      referer: 'https://example.com/login/[redacted]?code=[redacted]',
+    });
+  });
+
+  test('are hidden in the message of a 404', async () => {
+    const { status, warnings } = await getLoggedLines((x) => `/old/${x}`);
+
+    expect(status).toBe(404);
+    expect(warnings).toEqual(['404: Could not GET /old/[redacted]']);
+  });
+
+  test('are hidden when they are the name of a query param', async () => {
+    const { request } = await getLoggedLines((x) => `/login/a?${x}`);
+
+    expect(request).toMatchObject({
+      url: '/login/a?[redacted]',
+      query: { '[redacted]': '' },
+    });
+  });
+
+  test('are hidden in the message of a 400 for a broken path', async () => {
+    const { status, warnings } = await getLoggedLines((x) => `/login/${x}%`);
+
+    expect(status).toBe(400);
+    expect(warnings).toEqual(["400: Failed to decode param '[redacted]%'"]);
+  });
+});
+
+test('before() logs query values that are not text as they are', async () => {
+  const info = vi.spyOn(getLogger('http'), 'info');
+
+  const app = createRouter();
+  app.use((req, _res, next) => {
+    req.query = { page: 2 } as unknown as typeof req.query;
+    next();
+  });
+  app.use(before());
+  app.get(
+    '/',
+    route(() => 204),
+  );
+
+  const client = await createTestClient(app);
+
+  await expect(client.get('/')).resolves.toMatchResponse(204);
+
+  await client.close();
+
+  expect(info).toHaveBeenCalledWith(
+    'http request',
+    expect.objectContaining({ query: { page: 2 } }),
+  );
+
+  info.mockRestore();
+});
 
 test('before() logs the http response when a middleware in before() fails', async () => {
   const info = vi.spyOn(getLogger('http'), 'info');
