@@ -2,6 +2,7 @@ import * as crypto from 'node:crypto';
 
 import { overrideConfig } from '@devmoods/config';
 import { DoesNotExistError } from '@devmoods/postgres';
+import { jwtVerify, SignJWT } from 'jose';
 
 import { createAppFetch } from '../appFetch.js';
 import {
@@ -606,6 +607,115 @@ test('decodeAccessToken() wrong secret', async () => {
   await expect(decodeAccessToken(token, 'b4r')).rejects.toThrow(
     'Failed to decode auth token: signature verification failed',
   );
+});
+
+test('createAccessToken() and decodeAccessToken() interoperate with jose', async () => {
+  const secret = 'interop-secret';
+  const { token } = await createAccessToken({ uid: '42' }, '2', secret);
+  const { payload } = await jwtVerify(token, new TextEncoder().encode(secret), {
+    algorithms: ['HS256'],
+  });
+
+  expect(payload).toMatchObject({ uid: '42', v: '2' });
+
+  const joseToken = await new SignJWT({ uid: '99', v: '1' })
+    .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
+    .setIssuedAt()
+    .setNotBefore(Math.floor(Date.now() / 1000) - 5)
+    .setExpirationTime('1h')
+    .sign(new TextEncoder().encode(secret));
+
+  await expect(
+    decodeAccessToken(`  ${joseToken}  `, secret),
+  ).resolves.toMatchObject({
+    uid: '99',
+    v: '1',
+  });
+});
+
+test('decodeAccessToken() rejects malformed tokens, bad headers, and invalid time claims', async () => {
+  const secret = 'test-secret';
+  const signRaw = (header: unknown, payload: unknown) => {
+    const encodedHeader = Buffer.from(JSON.stringify(header)).toString(
+      'base64url',
+    );
+    const encodedPayload = Buffer.from(JSON.stringify(payload)).toString(
+      'base64url',
+    );
+    const sig = crypto
+      .createHmac('sha256', secret)
+      .update(`${encodedHeader}.${encodedPayload}`)
+      .digest('base64url');
+
+    return `${encodedHeader}.${encodedPayload}.${sig}`;
+  };
+
+  await expect(decodeAccessToken('not.a.valid.jwt', secret)).rejects.toThrow(
+    'Failed to decode auth token: Invalid Compact JWS',
+  );
+
+  await expect(
+    decodeAccessToken('bad+char.payload.sig', secret),
+  ).rejects.toThrow('Failed to decode auth token: Invalid Compact JWS');
+
+  await expect(
+    decodeAccessToken(signRaw(['HS256'], { uid: '1' }), secret),
+  ).rejects.toThrow('Failed to decode auth token: JWT must be a JSON object');
+
+  await expect(
+    decodeAccessToken(signRaw({ alg: 'HS256' }, ['not-an-object']), secret),
+  ).rejects.toThrow('Failed to decode auth token: JWT must be a JSON object');
+
+  await expect(
+    decodeAccessToken(signRaw({ alg: 'none' }, { uid: '1' }), secret),
+  ).rejects.toThrow('Failed to decode auth token: unexpected "alg" value');
+
+  await expect(
+    decodeAccessToken(
+      signRaw({ alg: 'HS256', crit: ['exp'] }, { uid: '1' }),
+      secret,
+    ),
+  ).rejects.toThrow('Failed to decode auth token: unexpected "alg" value');
+
+  const valid = signRaw({ alg: 'HS256' }, { uid: '1' });
+
+  await expect(decodeAccessToken(valid.slice(0, -4), secret)).rejects.toThrow(
+    'Failed to decode auth token: signature verification failed',
+  );
+
+  await expect(
+    decodeAccessToken(signRaw({ alg: 'HS256' }, { exp: 'soon' }), secret),
+  ).rejects.toThrow(
+    'Failed to decode auth token: unexpected "exp" claim value',
+  );
+
+  await expect(
+    decodeAccessToken(
+      signRaw({ alg: 'HS256' }, { exp: Math.floor(Date.now() / 1000) - 10 }),
+      secret,
+    ),
+  ).rejects.toThrow(
+    'Failed to decode auth token: "exp" claim timestamp check failed',
+  );
+
+  await expect(
+    decodeAccessToken(signRaw({ alg: 'HS256' }, { nbf: 'later' }), secret),
+  ).rejects.toThrow(
+    'Failed to decode auth token: unexpected "nbf" claim value',
+  );
+
+  await expect(
+    decodeAccessToken(
+      signRaw({ alg: 'HS256' }, { nbf: Math.floor(Date.now() / 1000) + 60 }),
+      secret,
+    ),
+  ).rejects.toThrow(
+    'Failed to decode auth token: "nbf" claim timestamp check failed',
+  );
+
+  await expect(decodeAccessToken(valid, secret)).resolves.toEqual({
+    uid: '1',
+  });
 });
 
 test('checkIfPasswordsMatch()', async () => {

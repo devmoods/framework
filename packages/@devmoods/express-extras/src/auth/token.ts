@@ -1,7 +1,7 @@
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 
 import { config } from '@devmoods/config';
-import { SignJWT, jwtVerify } from 'jose';
+import { type JWTPayload } from 'jose';
 
 import { InvalidToken } from './errors.js';
 
@@ -9,6 +9,26 @@ import { type Request, type Response } from '../http/types.js';
 import { type ValidationSchema } from '../validate.js';
 
 const ACCESS_TOKEN_COOKIE_NAME = 'access_token';
+const HS256_HEADER = Buffer.from(JSON.stringify({ alg: 'HS256' })).toString(
+  'base64url',
+);
+const BASE64URL_RE = /^[A-Za-z0-9_-]+$/;
+
+function parseJwtJson(segment: string): Record<string, unknown> {
+  if (!BASE64URL_RE.test(segment)) {
+    throw new Error('Invalid Compact JWS');
+  }
+
+  const parsed: unknown = JSON.parse(
+    Buffer.from(segment, 'base64url').toString('utf8'),
+  );
+
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    throw new Error('JWT must be a JSON object');
+  }
+
+  return parsed as Record<string, unknown>;
+}
 
 export function getJwtSecret(secret = config.AUTH_JWT_SECRET) {
   if (!secret) {
@@ -46,15 +66,28 @@ export async function createAccessToken(
   secret = config.AUTH_JWT_SECRET,
 ) {
   const expiresIn = config.AUTH_TOKEN_EXPIRES;
-  const secretKey = new TextEncoder().encode(getJwtSecret(secret));
+  const resolvedSecret = getJwtSecret(secret);
+  const iat = Math.floor(Date.now() / 1000);
+  const claims = {
+    jti: randomUUID(),
+    v: version,
+    ...payload,
+    exp: iat + expiresIn,
+    iat,
+  };
+  const encodedPayload = Buffer.from(JSON.stringify(claims)).toString(
+    'base64url',
+  );
+  const signingInput = `${HS256_HEADER}.${encodedPayload}`;
+  const signature = createHmac('sha256', resolvedSecret)
+    .update(signingInput)
+    .digest('base64url');
 
-  const token = await new SignJWT({ jti: randomUUID(), v: version, ...payload })
-    .setProtectedHeader({ alg: 'HS256' })
-    .setExpirationTime(`${expiresIn}s`)
-    .setIssuedAt(new Date())
-    .sign(secretKey);
-
-  return { token, tokenType: 'Bearer' as const, expiresIn };
+  return {
+    token: `${signingInput}.${signature}`,
+    tokenType: 'Bearer' as const,
+    expiresIn,
+  };
 }
 
 /**
@@ -63,14 +96,55 @@ export async function createAccessToken(
 export async function decodeAccessToken(
   token: string,
   secret = config.AUTH_JWT_SECRET,
-) {
+): Promise<JWTPayload> {
   const resolvedSecret = getJwtSecret(secret);
   try {
-    const secretKey = new TextEncoder().encode(resolvedSecret);
-    const { payload } = await jwtVerify(token.trim(), secretKey, {
-      algorithms: ['HS256'],
-    });
-    return { ...payload };
+    const parts = token.trim().split('.');
+    if (parts.length !== 3) {
+      throw new Error('Invalid Compact JWS');
+    }
+
+    const [encodedHeader, encodedPayload, encodedSignature] = parts;
+    const header = parseJwtJson(encodedHeader);
+    if (header.alg !== 'HS256' || header.crit !== undefined) {
+      throw new Error('unexpected "alg" value');
+    }
+
+    const expectedSignature = Buffer.from(
+      createHmac('sha256', resolvedSecret)
+        .update(`${encodedHeader}.${encodedPayload}`)
+        .digest('base64url'),
+    );
+    const actualSignature = Buffer.from(encodedSignature);
+    if (
+      actualSignature.length !== expectedSignature.length ||
+      !timingSafeEqual(actualSignature, expectedSignature)
+    ) {
+      throw new Error('signature verification failed');
+    }
+
+    const payload = parseJwtJson(encodedPayload) as JWTPayload;
+    const now = Math.floor(Date.now() / 1000);
+
+    if (payload.exp !== undefined) {
+      if (typeof payload.exp !== 'number' || !Number.isFinite(payload.exp)) {
+        throw new Error('unexpected "exp" claim value');
+      }
+      if (payload.exp <= now) {
+        throw new Error('"exp" claim timestamp check failed');
+      }
+    }
+
+    if (payload.nbf !== undefined) {
+      if (typeof payload.nbf !== 'number' || !Number.isFinite(payload.nbf)) {
+        throw new Error('unexpected "nbf" claim value');
+      }
+      if (payload.nbf > now) {
+        throw new Error('"nbf" claim timestamp check failed');
+      }
+    }
+
+    return payload;
   } catch (error: any) {
     throw new InvalidToken(`Failed to decode auth token: ${error.message}`, {
       cause: error,
