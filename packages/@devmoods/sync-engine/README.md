@@ -579,8 +579,7 @@ changes need no coordination.
 - Every edit writes the whole space to the store again. `localStorage` holds
   a few megabytes per origin, so with it this suits spaces with thousands of
   rows, not millions. IndexedDB holds much more, but large spaces are still
-  slow to write.
-  Most syncs that find nothing new do not write: see
+  slow to write. Most syncs that find nothing new do not write: see
   [DESIGN.md](./DESIGN.md#design-decisions).
 - Pushes are batched to stay under 64 kB, but a single operation must fit in
   the server's JSON body limit (100 kB by default in Express). Limit long text
