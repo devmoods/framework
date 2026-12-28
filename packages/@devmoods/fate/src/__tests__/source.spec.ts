@@ -1,4 +1,4 @@
-import { sql } from '@devmoods/postgres';
+import { sql, type SqlStatement } from '@devmoods/postgres';
 import { testIsolation } from '@devmoods/postgres/vitest';
 import {
   count,
@@ -9,6 +9,7 @@ import {
   resolveSourceById,
   resolveSourceConnection,
   type SourceDefinition,
+  type SourceOrder,
 } from '@nkzw/fate/server';
 
 import {
@@ -537,6 +538,301 @@ describe('lists', () => {
       });
 
       expect(nodes(next, 'name')).toEqual(['c']);
+    }),
+  );
+
+  test(
+    'pages with same-direction and mixed-direction multi-column orders and nulls',
+    isolate.transaction(async () => {
+      const { sources, task, projects, users } = await setUp();
+      await task(projects.spring, 'A', {
+        status: 'alpha',
+        dueOn: '2026-05-01',
+      });
+      await task(projects.spring, 'B', {
+        status: 'alpha',
+        dueOn: '2026-05-01',
+      });
+      await task(projects.spring, 'C', { status: 'beta', dueOn: '2026-06-01' });
+      await task(projects.spring, 'D', { status: 'beta' });
+      await postgres.query(
+        sql`UPDATE tasks SET created_at = '2026-01-01T00:00:00Z'`,
+      );
+
+      const ctx: Context = { userId: users.ola };
+      const source = sources.getSource(taskView);
+
+      const readAll = async (
+        orderBy: SourceOrder,
+        direction: 'forward' | 'backward',
+      ) => {
+        const ids: string[] = [];
+        let cursor: string | undefined;
+
+        for (let step = 0; step < 10; step++) {
+          const page = await resolveSourceConnection({
+            ctx,
+            cursor,
+            direction,
+            input: { select: ['title'] },
+            orderBy,
+            registry: sources.registry,
+            source,
+            take: 2,
+          });
+          const pageIds = page.map((row) => row.id as string);
+          if (direction === 'forward') {
+            ids.push(...pageIds);
+          } else {
+            ids.unshift(...pageIds);
+          }
+          if (page.length < 2) {
+            break;
+          }
+          cursor = direction === 'forward' ? pageIds.at(-1) : pageIds[0];
+        }
+        return ids;
+      };
+
+      // Same direction (desc, desc), mixed (asc, desc, desc), and nullable dueOn
+      const sameDesc: SourceOrder = [
+        { field: 'createdAt', direction: 'desc' },
+        { field: 'id', direction: 'desc' },
+      ];
+      const expectedSameDesc = (
+        await postgres.all<{ id: string }>(
+          sql`SELECT id FROM tasks ORDER BY created_at DESC, id DESC`,
+        )
+      ).map((r) => r.id);
+
+      expect(await readAll(sameDesc, 'forward')).toEqual(expectedSameDesc);
+      expect(await readAll(sameDesc, 'backward')).toEqual(expectedSameDesc);
+
+      const mixed: SourceOrder = [
+        { field: 'status', direction: 'asc' },
+        { field: 'createdAt', direction: 'desc' },
+        { field: 'id', direction: 'desc' },
+      ];
+      const expectedMixed = (
+        await postgres.all<{ id: string }>(
+          sql`SELECT id FROM tasks ORDER BY status ASC, created_at DESC, id DESC`,
+        )
+      ).map((r) => r.id);
+
+      expect(await readAll(mixed, 'forward')).toEqual(expectedMixed);
+      expect(await readAll(mixed, 'backward')).toEqual(expectedMixed);
+
+      // Multi-column leading run before a direction change: (status, title) >= ...
+      const multiLead: SourceOrder = [
+        { field: 'status', direction: 'asc' },
+        { field: 'title', direction: 'asc' },
+        { field: 'createdAt', direction: 'desc' },
+        { field: 'id', direction: 'asc' },
+      ];
+      const expectedMultiLead = (
+        await postgres.all<{ id: string }>(
+          sql`SELECT id FROM tasks ORDER BY status ASC, title ASC, created_at DESC, id ASC`,
+        )
+      ).map((r) => r.id);
+
+      expect(await readAll(multiLead, 'forward')).toEqual(expectedMultiLead);
+      expect(await readAll(multiLead, 'backward')).toEqual(expectedMultiLead);
+
+      // With NULL due_on: cursor paging excludes rows with NULL due_on
+      const dated = await resolveSourceConnection({
+        ctx,
+        direction: 'forward',
+        input: { select: ['title'] },
+        orderBy: [
+          { field: 'dueOn', direction: 'asc' },
+          { field: 'id', direction: 'asc' },
+        ],
+        registry: sources.registry,
+        source,
+        take: 1,
+      });
+      const afterFirst = await resolveSourceConnection({
+        ctx,
+        cursor: dated[0]!.id as string,
+        direction: 'forward',
+        input: { select: ['title'] },
+        orderBy: [
+          { field: 'dueOn', direction: 'asc' },
+          { field: 'id', direction: 'asc' },
+        ],
+        registry: sources.registry,
+        source,
+        take: 10,
+      });
+
+      const expectedDated = (
+        await postgres.all<{ title: string }>(
+          sql`SELECT title FROM tasks WHERE due_on IS NOT NULL ORDER BY due_on ASC, id ASC`,
+        )
+      ).map((r) => r.title);
+
+      expect([dated[0]!.title, ...afterFirst.map((r) => r.title)]).toEqual(
+        expectedDated,
+      );
+    }),
+  );
+
+  test(
+    'seeks into the index for keyset pagination',
+    isolate.transaction(async () => {
+      const { projects, users } = await setUp();
+      await postgres.query(sql`
+        INSERT INTO tasks (project_id, title, status, created_at)
+        SELECT
+          ${projects.spring},
+          'T' || g,
+          CASE WHEN g <= 15 THEN 'alpha' WHEN g <= 30 THEN 'beta' ELSE 'gamma' END,
+          timestamptz '2026-01-01' + (g * interval '1 second')
+        FROM generate_series(1, 45) g
+      `);
+      await postgres.query(
+        sql`CREATE INDEX tasks_created_asc_id_asc ON tasks (created_at ASC, id ASC)`,
+      );
+      await postgres.query(
+        sql`CREATE INDEX tasks_created_desc_id_asc ON tasks (created_at DESC, id ASC)`,
+      );
+      await postgres.query(
+        sql`CREATE INDEX tasks_status_created_id ON tasks (status ASC, created_at DESC, id DESC)`,
+      );
+      await postgres.query(sql`ANALYZE tasks`);
+      await postgres.query(sql`SET LOCAL enable_seqscan = off`);
+
+      const sources = createPostgresSources<Context>({
+        postgres,
+        tables: {
+          ...tables(),
+          tasks: { ...tables().tasks!, scope: null },
+        },
+      });
+      const source = sources.getSource(taskView);
+      const ctx: Context = { userId: users.ola };
+
+      interface PlanNode {
+        'Node Type': string;
+        'Index Cond'?: string;
+        'Rows Removed by Filter'?: number;
+        Plans?: PlanNode[];
+      }
+
+      const findIndexScan = (node: PlanNode): PlanNode | undefined => {
+        if (node['Node Type'].includes('Index')) {
+          return node;
+        }
+        for (const child of node.Plans ?? []) {
+          const found = findIndexScan(child);
+          if (found) {
+            return found;
+          }
+        }
+        return undefined;
+      };
+
+      const totalFiltered = (node: PlanNode): number =>
+        (node['Rows Removed by Filter'] ?? 0) +
+        (node.Plans ?? []).reduce(
+          (sum, child) => sum + totalFiltered(child),
+          0,
+        );
+
+      const explainPage = async (
+        orderBy: SourceOrder,
+        cursor: string,
+        direction: 'forward' | 'backward',
+      ) => {
+        const spy = vi.spyOn(postgres, 'all');
+        await resolveSourceConnection({
+          ctx,
+          cursor,
+          direction,
+          input: { select: ['title'] },
+          orderBy,
+          registry: sources.registry,
+          source,
+          take: 5,
+        });
+        const statement = spy.mock.calls[0]![0] as SqlStatement;
+        spy.mockRestore();
+        const [
+          {
+            'QUERY PLAN': [plan],
+          },
+        ] = await postgres.all<{
+          'QUERY PLAN': [{ Plan: PlanNode }];
+        }>(sql`EXPLAIN (ANALYZE, FORMAT JSON) ${statement}`);
+        return {
+          indexScan: findIndexScan(plan.Plan)!,
+          filtered: totalFiltered(plan.Plan),
+        };
+      };
+
+      const midAsc = (
+        await postgres.get<{ id: string }>(
+          sql`SELECT id FROM tasks ORDER BY created_at ASC, id ASC OFFSET 22 LIMIT 1`,
+        )
+      ).id;
+
+      // Same-direction order: row-value Index Cond skips all prior rows
+      const ascPlan = await explainPage(
+        [
+          { field: 'createdAt', direction: 'asc' },
+          { field: 'id', direction: 'asc' },
+        ],
+        midAsc,
+        'forward',
+      );
+
+      expect(ascPlan.indexScan['Index Cond']).toContain('created_at');
+      expect(ascPlan.filtered).toBe(0);
+
+      // Backward same-direction order also seeks directly via Index Cond
+      const ascBackPlan = await explainPage(
+        [
+          { field: 'createdAt', direction: 'asc' },
+          { field: 'id', direction: 'asc' },
+        ],
+        midAsc,
+        'backward',
+      );
+
+      expect(ascBackPlan.indexScan['Index Cond']).toContain('created_at');
+      expect(ascBackPlan.filtered).toBe(0);
+
+      // Mixed direction (e.g. orderBy: [{ createdAt: 'desc' }] + fate's id ASC)
+      const descPlan = await explainPage(
+        [
+          { field: 'createdAt', direction: 'desc' },
+          { field: 'id', direction: 'asc' },
+        ],
+        midAsc,
+        'forward',
+      );
+
+      expect(descPlan.indexScan['Index Cond']).toContain('created_at');
+      expect(descPlan.filtered).toBeLessThanOrEqual(1);
+
+      // Multi-column mixed direction skips earlier leading-key partitions
+      const midMixed = (
+        await postgres.get<{ id: string }>(
+          sql`SELECT id FROM tasks ORDER BY status ASC, created_at DESC, id DESC OFFSET 22 LIMIT 1`,
+        )
+      ).id;
+      const mixedPlan = await explainPage(
+        [
+          { field: 'status', direction: 'asc' },
+          { field: 'createdAt', direction: 'desc' },
+          { field: 'id', direction: 'desc' },
+        ],
+        midMixed,
+        'forward',
+      );
+
+      expect(mixedPlan.indexScan['Index Cond']).toContain('status');
+      expect(mixedPlan.filtered).toBeLessThan(15);
     }),
   );
 });
