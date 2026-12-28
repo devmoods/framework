@@ -40,8 +40,9 @@ your error handler, and `errorHandler()` answers `500`. Change this:
   again, or `Unauthorized()`. A new plain `Error` gives a `500`.
 - `onUserLoggedIn` that throws a plain `Error` to stop a login now gives a `500`.
   Throw `Forbidden()` to answer `401` as before.
-- If your login page says "wrong password" for every error, check that the status
-  is `401`.
+- If your login page says "wrong password" for every error, only do so for `401`,
+  and for `400`: an email under 4 characters or a password under 8 gives that, as
+  before. Or set `minLength` on the inputs.
 
 A wrong password or an unknown email is now logged as a `warn`, and not as an
 error, so it is not sent to Sentry. See

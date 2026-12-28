@@ -51,6 +51,7 @@ function PasswordForm() {
         type="email"
         label="Email"
         autoComplete="email"
+        minLength={4}
         required
         defaultValue={form.values.email}
       />
@@ -59,6 +60,7 @@ function PasswordForm() {
         type="password"
         label="Password"
         autoComplete="current-password"
+        minLength={8}
         required
       />
       <Button type="submit" isPending={form.isPending}>
