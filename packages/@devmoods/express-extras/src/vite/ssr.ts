@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import * as fs from 'node:fs/promises';
-import { type Server } from 'node:http';
+import { type Server, type ServerResponse } from 'node:http';
 import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -151,17 +151,19 @@ export function createSsrMiddleware<InitialData = unknown>({
       vite = created;
       middlewares.push(created.middlewares);
     } else {
-      assetLinks = await getAssetLinks(
-        resolve('dist/client/.vite/manifest.json'),
-        'src/entry-client.tsx',
+      const clientDir = resolve('dist/client');
+      const manifest = await readManifest(
+        path.join(clientDir, '.vite/manifest.json'),
       );
+      assetLinks = getAssetLinks(manifest, 'src/entry-client.tsx');
       if (generation !== myGen) {
         throw new Error('SSR middleware was stopped during startup');
       }
 
       middlewares.push(
-        staticMiddleware(resolve('dist/client'), {
+        staticMiddleware(clientDir, {
           index: false,
+          setHeaders: cacheHashedFiles(clientDir, manifest),
         }) as RequestHandler,
       );
     }
@@ -446,17 +448,51 @@ export function replaceSsrPlaceholders(
   });
 }
 
-type AssetLinks = Awaited<ReturnType<typeof getAssetLinks>>;
+async function readManifest(manifestPath: string): Promise<Manifest> {
+  return JSON.parse(await fs.readFile(manifestPath, 'utf-8'));
+}
 
-async function getAssetLinks(
-  manifestPath: string,
-  input: string,
-  publicPath = '/',
-) {
-  const manifest = JSON.parse(
-    await fs.readFile(manifestPath, 'utf-8'),
-  ) as Manifest;
+/**
+ * The end of a file name with the default hash of Vite, `-[hash]`: 8
+ * characters. It must have an upper case letter, a digit or `_`, so
+ * `app-settings.js` has no hash.
+ */
+const HASHED_FILE = /-(?=[\w-]*[A-Z\d_])[\w-]{8}\.\w+$/;
 
+/**
+ * Lets browsers keep the files with a hash in the name, so a page load does
+ * not ask for them again. The name changes when the content does.
+ *
+ * Only for files in the manifest: a file from `public/` can have a name that
+ * looks the same, and it keeps its name when it changes.
+ */
+function cacheHashedFiles(clientDir: string, manifest: Manifest) {
+  const files = Object.values(manifest).flatMap((chunk) => [
+    chunk.file,
+    ...(chunk.css ?? []),
+    ...(chunk.assets ?? []),
+  ]);
+  const hashedFiles = new Set(
+    files
+      .filter((file) => HASHED_FILE.test(file))
+      .map((file) => path.join(clientDir, file)),
+  );
+
+  return (res: ServerResponse, file: string) => {
+    if (
+      hashedFiles.has(file) &&
+      !res.hasHeader('Cache-Control') &&
+      // A proxy that caches the file must not give the cookie to others
+      !res.hasHeader('Set-Cookie')
+    ) {
+      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    }
+  };
+}
+
+type AssetLinks = ReturnType<typeof getAssetLinks>;
+
+function getAssetLinks(manifest: Manifest, input: string, publicPath = '/') {
   /* v8 ignore next -- @preserve */
   if (!manifest[input]) {
     throw Error('Entry not found in the manifest.json file');
