@@ -26,17 +26,28 @@ function pushAll(target: StringAndValue[], source: StringAndValue[]) {
   }
 }
 
+function appendValue(target: StringAndValue[], prefix: string, value: unknown) {
+  if (isRaw(value)) {
+    target.push([prefix + value.name, undefined]);
+  } else if (value instanceof SqlStatement) {
+    target.push([prefix, undefined]);
+    pushAll(target, value.stringsAndValues);
+  } else {
+    target.push([prefix, value]);
+  }
+}
+
 export class SqlStatement {
   stringsAndValues: StringAndValue[];
   #valuesCache: unknown[] | null = null;
   #textCache: string | null = null;
 
-  constructor(strings: string[], values: unknown[]) {
+  constructor(strings: readonly string[], values: unknown[]) {
     this.stringsAndValues = [];
     this._extract(strings, values);
   }
 
-  _extract(strings: string[], values: unknown[]) {
+  _extract(strings: readonly string[], values: unknown[]) {
     for (let i = 0; i < strings.length; i++) {
       const string = strings[i]!;
       if (i >= values.length) {
@@ -51,14 +62,7 @@ export class SqlStatement {
         );
       }
 
-      if (isRaw(value)) {
-        this.stringsAndValues.push([string + value.name, undefined]);
-      } else if (value instanceof SqlStatement) {
-        this.stringsAndValues.push([string, undefined]);
-        pushAll(this.stringsAndValues, value.stringsAndValues);
-      } else {
-        this.stringsAndValues.push([string, value]);
-      }
+      appendValue(this.stringsAndValues, string, value);
     }
   }
 
@@ -78,9 +82,16 @@ export class SqlStatement {
     // Cache the values array to avoid recomputation - this is the biggest performance win
     /* v8 ignore next -- @preserve */
     if (this.#valuesCache === null) {
-      this.#valuesCache = this.stringsAndValues
-        .map(([, value]) => value)
-        .filter((x) => x !== undefined);
+      const pairs = this.stringsAndValues;
+      const values: unknown[] = [];
+
+      for (let i = 0; i < pairs.length; i++) {
+        const value = pairs[i]![1];
+        if (value !== undefined) {
+          values.push(value);
+        }
+      }
+      this.#valuesCache = values;
     }
     return this.#valuesCache;
   }
@@ -96,15 +107,19 @@ export class SqlStatement {
   private _buildText(): string {
     // For small strings, concatenation is actually faster than array.join()
     // Use array.join() only for larger strings
-    if (this.stringsAndValues.length <= 10) {
+    const pairs = this.stringsAndValues;
+    const length = pairs.length;
+
+    if (length <= 10) {
       let result = '';
       let paramIndex = 1;
 
-      for (const [string, value] of this.stringsAndValues) {
-        if (value === undefined) {
-          result += string;
+      for (let i = 0; i < length; i++) {
+        const pair = pairs[i]!;
+        if (pair[1] === undefined) {
+          result += pair[0];
         } else {
-          result += `${string}$${paramIndex}`;
+          result += `${pair[0]}$${paramIndex}`;
           paramIndex++;
         }
       }
@@ -114,11 +129,12 @@ export class SqlStatement {
       const parts: string[] = [];
       let paramIndex = 1;
 
-      for (const [string, value] of this.stringsAndValues) {
-        if (value === undefined) {
-          parts.push(string);
+      for (let i = 0; i < length; i++) {
+        const pair = pairs[i]!;
+        if (pair[1] === undefined) {
+          parts.push(pair[0]);
         } else {
-          parts.push(string, `$${paramIndex}`);
+          parts.push(pair[0], `$${paramIndex}`);
           paramIndex++;
         }
       }
@@ -132,7 +148,7 @@ export class SqlStatement {
  * with safe interpolation of values.
  */
 export const sql = (strings: TemplateStringsArray, ...values: unknown[]) => {
-  return new SqlStatement(Array.from(strings), values);
+  return new SqlStatement(strings, values);
 };
 
 /**
@@ -143,21 +159,29 @@ function spreadUpdate<TData extends Record<string, any> = Record<string, any>>(
   // `& object`: a string would fit `Partial<Record<string, any>>`.
   data: Partial<TData> & object,
 ): SqlStatement {
-  const entries = Object.entries(data).filter(
-    ([, value]) => typeof value !== 'undefined',
-  );
+  const statement = new SqlStatement([], []);
+  const pairs = statement.stringsAndValues;
+  let count = 0;
 
-  if (entries.length === 0) {
+  for (const [key, value] of Object.entries(data)) {
+    if (value === undefined) {
+      continue;
+    }
+
+    const prefix = `${count > 0 ? ', ' : ''}${escapePostgresIdentifier(key)} = `;
+    if (value === null) {
+      pairs.push([`${prefix}NULL`, undefined]);
+    } else {
+      appendValue(pairs, prefix, value);
+    }
+    count++;
+  }
+
+  if (count === 0) {
     throw new Error('Invalid SQL, no values to update');
   }
 
-  return joinStatements(
-    entries.map(
-      ([key, value]) =>
-        sql`${sql.identifier(key)} = ${value == null ? sql.raw('NULL') : value}`,
-    ),
-    ', ',
-  );
+  return statement;
 }
 
 /**
@@ -174,9 +198,13 @@ function spreadInsert<TData extends Record<string, any>>(
 
   const columnSet = new Set<string>();
 
-  for (const row of rows) {
-    for (const key of Object.keys(row)) {
-      columnSet.add(key);
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i]!;
+
+    for (const key in row) {
+      if (Object.hasOwn(row, key)) {
+        columnSet.add(key);
+      }
     }
   }
   const columns = [...columnSet];
@@ -184,25 +212,44 @@ function spreadInsert<TData extends Record<string, any>>(
     throw new Error('Invalid SQL, no values to insert');
   }
 
-  const statement = sql`(`;
-  statement.append(columns.map((k) => escapePostgresIdentifier(k)).join(', '));
-  statement.append(sql`) VALUES `);
+  const statement = new SqlStatement([], []);
+  const pairs = statement.stringsAndValues;
+  const header = `(${columns.map((k) => escapePostgresIdentifier(k)).join(', ')}) VALUES `;
 
-  const toInsert = rows.map(
-    (row) =>
-      sql`(${joinStatements(
-        columns.map((key) => {
-          const value = Object.hasOwn(row, key) ? row[key] : undefined;
-          if (value === undefined) {
-            return sql`${sql.raw('DEFAULT')}`;
-          }
-          return sql`${value === null ? sql.raw('NULL') : value}`;
-        }),
-        ', ',
-      )})`,
-  );
+  for (let r = 0; r < rows.length; r++) {
+    const row = rows[r]!;
+    let prefix = r === 0 ? `${header}(` : '), (';
 
-  statement.append(joinStatements(toInsert, ', '));
+    for (let c = 0; c < columns.length; c++) {
+      const key = columns[c]!;
+      const value = Object.hasOwn(row, key) ? row[key] : undefined;
+
+      if (value === undefined) {
+        prefix += 'DEFAULT';
+      } else if (value === null) {
+        prefix += 'NULL';
+      } else if (isRaw(value)) {
+        prefix += value.name;
+      } else if (value instanceof SqlStatement) {
+        pairs.push([prefix, undefined]);
+        pushAll(pairs, value.stringsAndValues);
+        prefix = '';
+      } else {
+        pairs.push([prefix, value]);
+        prefix = '';
+      }
+
+      if (c < columns.length - 1) {
+        prefix += ', ';
+      }
+    }
+
+    if (prefix) {
+      pairs.push([prefix, undefined]);
+    }
+  }
+
+  pairs.push([')', undefined]);
 
   return statement;
 }
@@ -236,13 +283,14 @@ sql.spreadInsert = spreadInsert;
 
 export function joinStatements(statements: SqlStatement[], separator: string) {
   // Always a new statement, so appending to the result never changes an input.
-  const statement = sql``;
+  const statement = new SqlStatement([], []);
+  const pairs = statement.stringsAndValues;
 
   for (let i = 0; i < statements.length; i++) {
     if (i > 0) {
-      statement.append(separator);
+      pairs.push([separator, undefined]);
     }
-    statement.append(statements[i]);
+    pushAll(pairs, statements[i]!.stringsAndValues);
   }
 
   return statement;
