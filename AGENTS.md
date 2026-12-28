@@ -231,7 +231,13 @@ When making code changes:
   `TypedRouter` (`createRouter()`).
 - `@devmoods/postgres-admin` has a different build setup:
   - client: `vite build`
-  - server: `tsup-node src/index.ts --format esm --dts`
+  - server: `tsup-node src/index.ts --format esm`, and `tsc` for the types
+- `@devmoods/postgres-admin` tests have no DOM. Render components with
+  `renderToStaticMarkup` and `createElement`, and try clicks in a browser.
+  `src/web/api.client.ts` reads `document` at import, so mock
+  `./api.client.js` or `./queries.js`. Name the file `.spec.ts`, not
+  `.spec.tsx`: `tsconfig.json` only leaves out `.spec.ts`, so the types of
+  the other end up in `dist/`.
 - Most other packages build with `tsc`.
 - `examples/cabins` builds three pieces: `build:tsc`, `build:client` and
   `build:server`. `examples/trips` has no `build:server`.
@@ -279,6 +285,7 @@ For realistic usage patterns:
 
 ## Safe agent workflow
 
+- Write English, never Norwegian, also in messages to the user.
 - Read the nearest `package.json` before changing a package.
 - Check existing tests before inventing patterns.
 - Prefer minimal, source-level edits over broad rewrites.
@@ -340,16 +347,27 @@ pnpm --dir packages/@devmoods/express-extras run build
   the release. Do not link to that heading: it is renamed at the release (see
   `CONTRIBUTING.md`).
 - The docs follow `main`, not the last release.
-- Each claim in docs, comments and upgrade notes must hold on every path,
-  also when a hook throws or the app gets a signal before it listens, and
-  must match the public types. Open the code you describe and check it:
-  "the same answer for known and unknown emails" was false when
-  `onLoginRequest` throws, and "or return nothing" was not allowed by the
-  type of `getUserById`. A comment that names a file or function must name
-  the one that does it.
+- Before you ship, go through each sentence you added or changed in docs,
+  comments, upgrade notes and this file, with the code it describes open:
+  - Look for a case where it is false: another login provider, a token from
+    before a change, a hook that throws, a signal before the app listens.
+    Then fix the code, or name the case in the text. "An old login link
+    stops working" after a change of email was not the whole truth: a linked
+    Google account still logs in.
+  - Do not say more than the code does. "Middleware compares paths with
+    `getFullPath(req)`" was only true for `before()`.
+  - It must match the public types, and a file or function it names must be
+    the one that does it.
+  - A limit or a change for users that is in the PR text must be in the docs
+    or the README of the package too. Users do not read the PR.
 - Write docs, comments and test titles in short, plain sentences. Give the
   bound itself ("N calls read it at most N² times"), not a phrase around it.
-- Code examples get copied as they are. Each must run, and be safe to run:
+- Code examples get copied as they are, also those in comments. Each must
+  run, and be safe to run:
+  - Name every tool the steps use in the list of what you need. Node 26 comes
+    without pnpm and Corepack.
+  - Do not use a deprecated API. `typescript/no-deprecated` does not look in
+    comments and Markdown, so check the docs of the version we use.
   - Show alternatives as alternatives (`// Or, for a RedisJobBackend:`),
     not as lines that read like calls in a row.
   - Check every case the text seems to cover, not only the one you tried.
@@ -390,13 +408,41 @@ pnpm --dir packages/@devmoods/express-extras run build
   `--coverage.reportOnFailure` to still see coverage per file, or limit it
   with `--coverage.include=src/<file>.ts <spec files>`. Without Faktory,
   add `--exclude src/__tests__/faktory.spec.ts` in express-extras.
+- The local Faktory can answer on 7419 but be broken (`ERR dial unix
+  .../redis.sock`). Then `faktory.spec.ts` and 6 tests in `examples/cabins`
+  (`app.test.ts` and `auth.test.ts`) fail, also on `main`. For cabins, set
+  `FAKTORY_URL` to a small TCP server that sends `+HI {"v":2}` first and
+  then `+OK` for each line it gets.
+- Do not start a second `faktory` for tests. It uses `~/.faktory/db` on any
+  port, and that is the user's own data.
+- `pnpm run -r test` stops at the first package that fails, and with
+  `--no-bail` it still skips the packages that depend on it. Run those one by
+  one with `pnpm --dir <path> run test --run --coverage`.
+- To log in to an example app in a browser, read the email from Mailpit (SMTP
+  on 1025, API on 8025). Find the ID with
+  `curl 'http://localhost:8025/api/v1/search?query=to:<email>&limit=1'`, then
+  read `.Text` of `http://localhost:8025/api/v1/message/<ID>`. Cabins only
+  sends emails when its worker runs. An address gets 5 login emails per 15
+  minutes.
+- `verify` and `liveness` in the `check.sh` files in `specs/` need Java 17 or
+  newer. On macOS, `/usr/bin/java` is there also without Java. Then unpack a
+  Temurin JDK 21 from `api.adoptium.net` in a scratch folder, and set
+  `JAVA_HOME` to its `Contents/Home` and `PATH` to `$JAVA_HOME/bin:$PATH`.
+- macOS has no `shuf`: use `sort -R | head -1`.
+- zsh does not split `$files` into words. Run commands that need it with
+  `bash -c`.
 - These express-extras tests can fail under full-suite load and pass
   alone: `redis.spec.ts` (late reply of a timed-out command),
   `postgresJobs.spec.ts` (an idle Postgres worker does not poll) and
   `resources.spec.ts`. Rerun them alone before you blame your change.
   The same goes for the `examples/dugnad` tests in a full `pnpm run test`,
-  "keeps hearing other tabs when one closes" in sync-engine `store.spec.ts`,
-  and timeouts in `createTestPostgres` in `@devmoods/postgres`. A coverage
+  "keeps hearing other tabs when one closes" and "with IndexedDB, a listener
+  that throws does not stop the others" in sync-engine `store.spec.ts`,
+  "stoppable.inspect() with inflight request" in express-extras
+  `listen.spec.ts`, "the device is only cleared when the server has logged
+  out" in trips, "app integration" in postgres-admin, the tests that
+  `specs/postgres-transactions/check.sh traces` runs, and timeouts in
+  `createTestPostgres` in `@devmoods/postgres`. A coverage
   run of express-extras can miss lines in `src/http/trie.ts` from the
   random seed of `trie.property.spec.ts`: rerun before you look for a gap.
   When the load is high (check `uptime`), add
