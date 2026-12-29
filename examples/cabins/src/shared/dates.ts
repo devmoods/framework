@@ -18,11 +18,20 @@ export function isIsoDate(value: string) {
   return !Number.isNaN(date.getTime()) && toIsoDate(date) === value;
 }
 
+function dateFormatter(locale: string, options: Intl.DateTimeFormatOptions) {
+  let formatter: Intl.DateTimeFormat;
+
+  return (date: Date) => {
+    formatter ??= new Intl.DateTimeFormat(locale, options);
+    return formatter.format(date);
+  };
+}
+
+const formatOsloDate = dateFormatter('sv-SE', { timeZone: 'Europe/Oslo' });
+
 /** Today where the cabins are. */
 export function today(now = new Date()) {
-  return new Intl.DateTimeFormat('sv-SE', {
-    timeZone: 'Europe/Oslo',
-  }).format(now);
+  return formatOsloDate(now);
 }
 
 export function addDays(date: string, days: number) {
@@ -35,21 +44,29 @@ export function countNights(checkIn: string, checkOut: string) {
   );
 }
 
-const format = (date: string, options: Intl.DateTimeFormatOptions) =>
-  new Intl.DateTimeFormat('en-GB', { ...options, timeZone: 'UTC' }).format(
-    toUtc(date),
-  );
+const formatDay = dateFormatter('en-GB', { day: 'numeric', timeZone: 'UTC' });
+const formatDayMonth = dateFormatter('en-GB', {
+  day: 'numeric',
+  month: 'short',
+  timeZone: 'UTC',
+});
+const formatDayMonthYear = dateFormatter('en-GB', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  timeZone: 'UTC',
+});
 
 export function formatDate(date: string) {
-  return format(date, { day: 'numeric', month: 'short', year: 'numeric' });
+  return formatDayMonthYear(toUtc(date));
 }
 
 export function formatDateRange(from: string, to: string) {
   if (from.slice(0, 7) === to.slice(0, 7)) {
-    return `${format(from, { day: 'numeric' })}–${formatDate(to)}`;
+    return `${formatDay(toUtc(from))}–${formatDate(to)}`;
   }
   if (from.slice(0, 4) === to.slice(0, 4)) {
-    return `${format(from, { day: 'numeric', month: 'short' })} – ${formatDate(to)}`;
+    return `${formatDayMonth(toUtc(from))} – ${formatDate(to)}`;
   }
   return `${formatDate(from)} – ${formatDate(to)}`;
 }

@@ -3,6 +3,7 @@ import { isNightBooked, isStayAvailable } from '../shared/availability.js';
 import {
   addDays,
   countNights,
+  formatDate,
   formatDateRange,
   fromLocalDate,
   isIsoDate,
@@ -31,6 +32,23 @@ describe('dates', () => {
 
   test('a local date keeps its day', () => {
     expect(fromLocalDate(new Date(2026, 0, 5))).toBe('2026-01-05');
+  });
+
+  test('a bad date does not affect the next one', () => {
+    expect(() => formatDate('invalid')).toThrow(RangeError);
+    expect(formatDate('2028-02-29')).toBe('29 Feb 2028');
+  });
+
+  test('stays share the four date formats', () => {
+    const formatter = vi.spyOn(Intl, 'DateTimeFormat');
+
+    for (let year = 2024; year <= 2029; year++) {
+      today(new Date(`${year}-05-01T12:00:00Z`));
+      formatDateRange(`${year}-05-01`, `${year}-05-04`);
+      formatDateRange(`${year}-05-30`, `${year}-06-02`);
+    }
+
+    expect(formatter.mock.calls.length).toBeLessThanOrEqual(4);
   });
 
   test('a range does not say the same thing twice', () => {

@@ -12,6 +12,7 @@ where search engines and slow phones should get complete pages.
 | Titles and meta tags, `sitemap.xml`, `robots.txt`          | `src/frontend/components/Seo.tsx`, `src/api/index.ts`       |
 | Search, filters and pages in the URL, as a plain form      | `src/frontend/search.ts`, `src/api/cabins.ts`               |
 | No double bookings, with an exclusion constraint           | `db/migrations/2_cabins.sql`, `src/api/bookings.ts`         |
+| Reusing date formatters for the booking list and emails    | `src/shared/dates.ts`                                       |
 | Live calendar with server-sent events                      | `src/frontend/pages/CabinPage.tsx`                          |
 | Login with password, magic link, code and Google           | `src/api/auth.ts`, `src/frontend/auth`                      |
 | Membership with Stripe Checkout and webhooks               | `src/api/membership.ts`, `src/api/stripe.ts`                |
