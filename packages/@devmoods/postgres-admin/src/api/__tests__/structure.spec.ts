@@ -1,5 +1,5 @@
 import { createPostgres, sql } from '@devmoods/express-extras';
-import { afterAll, expect, test } from 'vitest';
+import { afterAll, expect, test, vi } from 'vitest';
 
 import { getTable, readTables } from '../structure.js';
 
@@ -196,6 +196,49 @@ test('check (x in (...)) gives the choices, other checks do not', async () => {
     });
   } finally {
     await postgres.query('DROP SCHEMA IF EXISTS checks CASCADE');
+    await postgres.end();
+  }
+});
+
+test('readTables reuses the given pool without logging SQL', async () => {
+  const onLogStatement = vi.fn();
+  const postgres = createPostgres({ printSql: true, onLogStatement });
+
+  try {
+    const querySpy = vi.spyOn(postgres.getCurrentPool(), 'query');
+    const result = await readTables(postgres.connectionString, postgres);
+
+    expect(result.tables.length).toBeGreaterThan(0);
+    expect(querySpy).toHaveBeenCalled();
+    expect(onLogStatement).not.toHaveBeenCalled();
+
+    // The caller's pool stays open.
+    await expect(postgres.query(sql`SELECT 1`)).resolves.toBeDefined();
+  } finally {
+    await postgres.end();
+  }
+});
+
+test('readTables keeps cached metadata when reading fails', async () => {
+  const postgres = createPostgres();
+
+  try {
+    const { tables } = await readTables(postgres.connectionString, postgres);
+    const existing = tables[0];
+
+    expect(existing).toBeDefined();
+
+    vi.spyOn(postgres.getCurrentPool(), 'query').mockRejectedValueOnce(
+      new Error('db down'),
+    );
+
+    await expect(
+      readTables(postgres.connectionString, postgres),
+    ).rejects.toThrow('db down');
+    await expect(
+      getTable(existing.tableId, postgres.connectionString, postgres),
+    ).resolves.toEqual(existing);
+  } finally {
     await postgres.end();
   }
 });

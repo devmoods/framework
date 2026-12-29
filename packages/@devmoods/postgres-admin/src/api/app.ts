@@ -94,6 +94,7 @@ export function createAdminRouter({
   router.get('/api/tables', {}, async () => {
     const { databaseName, tables } = await readTables(
       postgres.connectionString,
+      postgres,
     );
     const { rowCounts, estimated } = await countRows(postgres, tables);
     // Public tables can also be named without the schema.
@@ -131,7 +132,11 @@ export function createAdminRouter({
     },
     async (req) => {
       const table = req.params.table;
-      const definition = await getTable(table, postgres.connectionString);
+      const definition = await getTable(
+        table,
+        postgres.connectionString,
+        postgres,
+      );
       const key = req.params.column;
       const labelColumns = new Set(queryParamToArray(req.query.columns));
       const columns = [...new Set([key, ...labelColumns])];
@@ -212,7 +217,11 @@ export function createAdminRouter({
   /** The rows in other tables that point to the row. */
   router.get('/api/tables/:table/references/:pk', {}, async (req) => {
     const { table, pk } = req.params;
-    const definition = await getTable(table, postgres.connectionString);
+    const definition = await getTable(
+      table,
+      postgres.connectionString,
+      postgres,
+    );
 
     if (!definition.primaryKey) {
       throw BadRequest(`Table ${table} has no primary key`);
@@ -231,6 +240,7 @@ export function createAdminRouter({
       const definition = await getTable(
         req.params.table,
         postgres.connectionString,
+        postgres,
       );
       const conditions = getRowConditions(definition, req.query);
       const [count] = await withValuesFromUrl(() =>
@@ -274,7 +284,11 @@ export function createAdminRouter({
         throw BadRequest('Page must be 1 or greater');
       }
 
-      const definition = await getTable(table, postgres.connectionString);
+      const definition = await getTable(
+        table,
+        postgres.connectionString,
+        postgres,
+      );
       const conditions = getRowConditions(definition, req.query);
       const orderBy = orders
         .map((order) => parseOrderBy(order))
@@ -308,7 +322,10 @@ export function createAdminRouter({
             })
             .map(
               async (t) =>
-                [t, await getTable(t, postgres.connectionString)] as const,
+                [
+                  t,
+                  await getTable(t, postgres.connectionString, postgres),
+                ] as const,
             ),
         ),
       );
@@ -387,7 +404,11 @@ export function createAdminRouter({
     { query: type({ values: "'form'?" }) },
     async (req) => {
       const table = req.params.table;
-      const definition = await getTable(table, postgres.connectionString);
+      const definition = await getTable(
+        table,
+        postgres.connectionString,
+        postgres,
+      );
       const primaryKey = definition.primaryKey;
 
       if (!primaryKey) {
@@ -412,7 +433,11 @@ export function createAdminRouter({
     { request: unknownTableRow },
     async (req) => {
       const table = req.params.table;
-      const definition = await getTable(table, postgres.connectionString);
+      const definition = await getTable(
+        table,
+        postgres.connectionString,
+        postgres,
+      );
       const primaryKey = definition.primaryKey;
 
       const data = { ...req.body };
@@ -451,7 +476,11 @@ export function createAdminRouter({
     async (req) => {
       const table = req.params.table;
       const pk = req.params.pk;
-      const definition = await getTable(table, postgres.connectionString);
+      const definition = await getTable(
+        table,
+        postgres.connectionString,
+        postgres,
+      );
       const primaryKey = definition.primaryKey;
 
       if (!primaryKey) {
@@ -515,7 +544,11 @@ export function createAdminRouter({
   router.delete('/api/tables/:table/:pk', {}, async (req) => {
     const table = req.params.table;
     const pk = req.params.pk;
-    const definition = await getTable(table, postgres.connectionString);
+    const definition = await getTable(
+      table,
+      postgres.connectionString,
+      postgres,
+    );
     const primaryKey = definition.primaryKey;
 
     if (!primaryKey) {

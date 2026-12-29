@@ -1,9 +1,4 @@
-import {
-  createPostgres,
-  NotFound,
-  readEnv,
-  sql,
-} from '@devmoods/express-extras';
+import { createPostgres, NotFound, readEnv } from '@devmoods/express-extras';
 import {
   type Column,
   type Domain,
@@ -296,13 +291,16 @@ function toJsonSchema(
   };
 }
 
+type Postgres = ReturnType<typeof createPostgres>;
+
 export async function getTable(
   tableId: string,
   connectionString = readEnv('POSTGRES_URL'),
+  postgres?: Postgres,
 ) {
   const cacheKey = `${connectionString}\0${tableId}`;
   if (!tableCache.has(cacheKey)) {
-    await readTables(connectionString);
+    await readTables(connectionString, postgres);
   }
 
   const value = tableCache.get(cacheKey);
@@ -316,42 +314,57 @@ export async function getTable(
 
 /**
  * pg-structure runs its queries in parallel on one client, which pg 9 removes.
- * A pool with one connection runs them one at a time instead.
+ * Passing `pool.query` checks out a client per query instead, and reuses the
+ * caller's pool when given one.
  */
-async function readDatabase(connectionString: string | undefined) {
-  const postgres = createPostgres({
-    url: connectionString,
-    max: 1,
-    printSql: false,
-  });
+async function readDatabase(
+  connectionString: string | undefined,
+  postgres?: Postgres,
+) {
+  const ownPostgres = postgres
+    ? undefined
+    : createPostgres({
+        url: connectionString,
+        max: 1,
+        printSql: false,
+      });
+  const pool = (postgres ?? ownPostgres!).getCurrentPool();
   const client = {
     connect: async () => {},
-    query: postgres.query,
-    // pg-structure does not wait for this, so the pool is ended below.
+    query: pool.query.bind(pool),
+    // pg-structure does not wait for this, so ownPostgres is ended below.
     end: async () => {},
   };
   try {
-    return {
-      structure: await pgStructure(
-        client as unknown as Parameters<typeof pgStructure>[0],
-      ),
-      identityRows: await postgres.all<{
+    const [structure, identityResult] = await Promise.all([
+      pgStructure(client as unknown as Parameters<typeof pgStructure>[0]),
+      pool.query<{
         table_schema: string;
         table_name: string;
         column_name: string;
-      }>(sql`
+      }>(`
         SELECT table_schema, table_name, column_name
         FROM information_schema.columns
         WHERE is_identity = 'YES'
       `),
+    ]);
+    return {
+      structure,
+      identityRows: identityResult.rows,
     };
   } finally {
-    await postgres.end();
+    await ownPostgres?.end();
   }
 }
 
-export async function readTables(connectionString = readEnv('POSTGRES_URL')) {
-  const { structure, identityRows } = await readDatabase(connectionString);
+export async function readTables(
+  connectionString = readEnv('POSTGRES_URL'),
+  postgres?: Postgres,
+) {
+  const { structure, identityRows } = await readDatabase(
+    connectionString,
+    postgres,
+  );
 
   const identityColumns = new Set(
     identityRows.map(
