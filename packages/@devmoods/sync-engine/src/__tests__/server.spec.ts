@@ -450,6 +450,134 @@ test('a parent can be the entity itself or loop back, and deletes still end', as
   ]);
 });
 
+test('deleting a parent deletes all children and grandchildren in the space', async () => {
+  const seen: SpaceChange[] = [];
+  const engine = createTestEngine({
+    onChange: (change) => {
+      seen.push(change);
+    },
+  });
+  const space = id();
+  const otherSpace = id();
+  const project = id();
+  const otherProject = id();
+  const tasks = Array.from({ length: 5 }, () => id());
+  const alreadyDeletedTask = id();
+  const otherSpaceTask = id();
+  const subtasks = tasks.flatMap((taskId) => [
+    { id: id(), taskId },
+    { id: id(), taskId },
+  ]);
+
+  await engine.apply(
+    otherSpace,
+    [
+      insert('projects', otherProject, { name: 'Other' }),
+      insert('tasks', otherSpaceTask, {
+        projectId: otherProject,
+        title: 'Other task',
+        done: false,
+      }),
+    ],
+    alice,
+  );
+
+  const setup = await engine.apply(
+    space,
+    [
+      insert('projects', project, { name: 'Big project' }),
+      ...tasks.map((taskId, index) =>
+        insert('tasks', taskId, {
+          projectId: project,
+          title: `Task ${index}`,
+          done: false,
+        }),
+      ),
+      insert('tasks', alreadyDeletedTask, {
+        projectId: project,
+        title: 'Already gone',
+        done: false,
+      }),
+      ...subtasks.map((subtask, index) =>
+        insert('subtasks', subtask.id, {
+          taskId: subtask.taskId,
+          title: `Subtask ${index}`,
+        }),
+      ),
+      remove('tasks', alreadyDeletedTask),
+    ],
+    alice,
+  );
+  seen.length = 0;
+
+  const querySpy = vi.spyOn(postgres, 'query');
+  const allSpy = vi.spyOn(postgres, 'all');
+  const deleted = await engine.apply(
+    space,
+    [remove('projects', project)],
+    alice,
+  );
+  const expectedCount = 1 + tasks.length + subtasks.length;
+
+  // One statement per child entity level (tasks, subtasks), not per row.
+  expect(allSpy).toHaveBeenCalledTimes(2);
+  expect(querySpy).toHaveBeenCalledTimes(3);
+
+  expect(deleted).toEqual({
+    revision: setup.revision + expectedCount,
+    rejected: [],
+  });
+
+  const pulled = await engine.pull(space, setup.revision);
+
+  expect(pulled.cursor).toBe(setup.revision + expectedCount);
+  expect(pulled.changes).toHaveLength(expectedCount);
+  expect(pulled.changes[0]).toEqual({
+    entity: 'projects',
+    id: project,
+    op: 'delete',
+  });
+
+  const changeIndex = new Map(
+    pulled.changes.map((change, index) => [
+      `${change.entity}:${change.id}`,
+      index,
+    ]),
+  );
+
+  for (const subtask of subtasks) {
+    expect(changeIndex.get(`tasks:${subtask.taskId}`)).toBeLessThan(
+      changeIndex.get(`subtasks:${subtask.id}`)!,
+    );
+  }
+
+  expect(seen).toHaveLength(1);
+  expect(seen[0].revision).toBe(setup.revision + expectedCount);
+  expect(seen[0].changes).toEqual(
+    pulled.changes.map((change) => ({
+      entity: change.entity,
+      id: change.id,
+      deleted: true,
+      op: 'delete',
+      fields: [],
+    })),
+  );
+
+  // Rows in another space are untouched.
+  expect((await engine.pull(otherSpace, 0)).changes).toEqual([
+    expect.objectContaining({
+      entity: 'projects',
+      id: otherProject,
+      op: 'upsert',
+    }),
+    expect.objectContaining({
+      entity: 'tasks',
+      id: otherSpaceTask,
+      op: 'upsert',
+    }),
+  ]);
+});
+
 test('pulls page through changes and skip deletes when starting from scratch', async () => {
   const engine = createTestEngine({ pageSize: 2 });
   const space = id();

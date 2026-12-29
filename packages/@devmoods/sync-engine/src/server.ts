@@ -416,12 +416,22 @@ export function createSyncEngine<
       })
     : undefined;
 
-  type RecordChange = (change: RowChange) => Promise<void>;
-
   /** The changes made in a transaction, and the revision they got to. */
   interface ChangeLog {
     revision: number;
     changes: RowChange[];
+  }
+
+  async function record(spaceId: string, log: ChangeLog, change: RowChange) {
+    const { entity, id, deleted } = change;
+    log.revision += 1;
+    await postgres.query(sql`
+      insert into sync_engine_changes (space_id, entity, entity_id, revision, deleted)
+      values (${spaceId}, ${entity}, ${id}, ${log.revision}, ${deleted})
+      on conflict (space_id, entity, entity_id) do update
+      set revision = excluded.revision, deleted = excluded.deleted
+    `);
+    log.changes.push(change);
   }
 
   /**
@@ -503,27 +513,45 @@ export function createSyncEngine<
   async function deleteChildren(
     spaceId: string,
     name: string,
-    id: string,
-    record: RecordChange,
+    parentIds: string[],
+    log: ChangeLog,
   ) {
     for (const child of children.get(name) ?? []) {
+      // One statement per child entity level, with the revisions numbered in it.
       const rows = await postgres.all<{ id: string }>(sql`
-        update ${sql.identifier(entities[child.entity].table)}
-        set deleted_at = now(), updated_at = now()
-        where ${sql.identifier(child.column)} = ${id}
-          and ${space} = ${spaceId} and deleted_at is null
-        returning id
+        with deleted as (
+          update ${sql.identifier(entities[child.entity].table)}
+          set deleted_at = now(), updated_at = now()
+          where ${sql.identifier(child.column)} = any(${parentIds})
+            and ${space} = ${spaceId} and deleted_at is null
+          returning id::text as id
+        )
+        insert into sync_engine_changes (space_id, entity, entity_id, revision, deleted)
+        select ${spaceId}, ${child.entity}::text, deleted.id,
+          ${log.revision}::bigint + row_number() over (), true
+        from deleted
+        on conflict (space_id, entity, entity_id) do update
+        set revision = excluded.revision, deleted = excluded.deleted
+        returning entity_id as id
       `);
+      if (rows.length === 0) {
+        continue;
+      }
+      log.revision += rows.length;
+      const ids: string[] = [];
 
       for (const row of rows) {
-        await record({
+        ids.push(row.id);
+        log.changes.push({
           entity: child.entity,
-          id: String(row.id),
+          id: row.id,
           deleted: true,
           op: 'delete',
           fields: [],
         });
-        await deleteChildren(spaceId, child.entity, String(row.id), record);
+      }
+      if (children.has(child.entity)) {
+        await deleteChildren(spaceId, child.entity, ids, log);
       }
     }
   }
@@ -532,7 +560,7 @@ export function createSyncEngine<
     spaceId: string,
     operation: ServerOperation,
     context: Context,
-    record: RecordChange,
+    log: ChangeLog,
   ) {
     // Checked here and not by the router, so that one bad operation is
     // rejected on its own instead of failing the whole push.
@@ -585,7 +613,7 @@ export function createSyncEngine<
         returning id
       `);
       if (deleted) {
-        await record({
+        await record(spaceId, log, {
           entity: operation.entity,
           id: String(deleted.id),
           deleted: true,
@@ -595,8 +623,8 @@ export function createSyncEngine<
         await deleteChildren(
           spaceId,
           operation.entity,
-          String(deleted.id),
-          record,
+          [String(deleted.id)],
+          log,
         );
       }
       // Otherwise the row is gone, deleted or in another space: the same to
@@ -661,7 +689,7 @@ export function createSyncEngine<
             returning id, true as existed
           `);
     if (row) {
-      await record({
+      await record(spaceId, log, {
         entity: operation.entity,
         id: String(row.id),
         deleted: false,
@@ -738,18 +766,6 @@ export function createSyncEngine<
   ): Promise<PushResponse> {
     const rejected: PushResponse['rejected'] = [];
     const { revision } = await write(spaceId, context, async (log) => {
-      const record: RecordChange = async (change) => {
-        const { entity, id, deleted } = change;
-        log.revision += 1;
-        await postgres.query(sql`
-          insert into sync_engine_changes (space_id, entity, entity_id, revision, deleted)
-          values (${spaceId}, ${entity}, ${id}, ${log.revision}, ${deleted})
-          on conflict (space_id, entity, entity_id) do update
-          set revision = excluded.revision, deleted = excluded.deleted
-        `);
-        log.changes.push(change);
-      };
-
       for (const operation of operations) {
         const operationId = operation.operationId ?? randomUUID();
         const before = { revision: log.revision, changes: log.changes.length };
@@ -764,7 +780,7 @@ export function createSyncEngine<
               on conflict do nothing returning operation_id
             `);
             if (fresh) {
-              await applyOperation(spaceId, operation, context, record);
+              await applyOperation(spaceId, operation, context, log);
             }
           });
         } catch (error) {
