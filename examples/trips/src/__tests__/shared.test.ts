@@ -3,6 +3,7 @@ import { templates } from '../frontend/templates.js';
 import { mergeTrips } from '../frontend/trips.js';
 import {
   addDays,
+  formatDay,
   formatDays,
   fromDay,
   isDay,
@@ -111,6 +112,30 @@ test('days', () => {
   expect(formatDays('2026-05-01', '2026-05-01')).toBe('1 May');
   expect(formatDays('2026-05-01', '2026-05-03')).toBe('1–3 May');
   expect(formatDays('2026-04-30', '2026-05-03')).toBe('30 Apr – 3 May');
+});
+
+test('the plan shows the weekday and expenses show a short date', () => {
+  expect(formatDay('2028-02-29')).toBe('Tuesday 29 February');
+  expect(formatDays('2028-02-29', null)).toBe('29 Feb');
+});
+
+test('formatting an invalid day throws', () => {
+  expect(() => formatDay('invalid')).toThrow(RangeError);
+  expect(() => formatDays('2026-05-01', '2026-05-99')).toThrow(RangeError);
+});
+
+test('more days reuse the date formatters', () => {
+  function formatTrip(year: number) {
+    formatDay(`${year}-05-01`);
+    formatDays(`${year}-05-01`, `${year}-05-03`);
+  }
+
+  formatTrip(2026);
+  const formatter = vi.spyOn(Intl, 'DateTimeFormat');
+
+  formatTrip(2027);
+
+  expect(formatter).not.toHaveBeenCalled();
 });
 
 test('pickChanged', () => {
