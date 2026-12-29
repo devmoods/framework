@@ -144,18 +144,30 @@ router.get('/regions', { response: type('string[]') }, async () =>
   }),
 );
 
-/** Throws `DoesNotExistError`, which becomes a 404. */
-export function getCabinBySlug(slug: string) {
-  return postgres.get<CabinDetails>(sql`
-    SELECT ${summaryColumns}, cabins.description, cabins.amenities
-    FROM cabins ${ratingsJoin}
-    WHERE cabins.slug = ${slug} AND cabins.is_published
-  `);
-}
+const publishedCabin = (slug: string) =>
+  sql`cabins.slug = ${slug} AND cabins.is_published`;
 
 router.get('/:slug', { response: cabinDetails }, ({ params }) =>
-  getCabinBySlug(params.slug),
+  postgres.get<CabinDetails>(sql`
+    SELECT ${summaryColumns}, cabins.description, cabins.amenities
+    FROM cabins ${ratingsJoin}
+    WHERE ${publishedCabin(params.slug)}
+  `),
 );
+
+type CabinLookup = Pick<
+  CabinSummary,
+  'id' | 'slug' | 'name' | 'guests' | 'pricePerNight'
+>;
+
+/** Bookings, reviews and live updates do not need the rating. */
+export function getCabinBySlug(slug: string) {
+  return postgres.get<CabinLookup>(sql`
+    SELECT id, slug, name, guests, price_per_night AS "pricePerNight"
+    FROM cabins
+    WHERE ${publishedCabin(slug)}
+  `);
+}
 
 router.get(
   '/:slug/bookings',
