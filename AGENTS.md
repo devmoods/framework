@@ -252,8 +252,14 @@ workflow opens a PR that bumps versions, and the Publish workflow publishes
 the new versions from `main` and tags them `@devmoods/<name>@<version>`.
 
 - Do not bump versions or run `npm publish` by hand.
-- A failed Publish run is not retried by itself. Fix it on `main` if
-  needed, then run Publish by hand (`workflow_dispatch`) on `main`.
+- A failed Publish run is not retried by itself. If only the `publish` job
+  failed and the code needs no fix, use "Re-run failed jobs" on that run (for
+  30 days): it publishes the files packed from the release commit. Otherwise
+  fix it on `main` if needed, then run Publish by hand (`workflow_dispatch`)
+  on `main`. That packs what is on `main` now.
+- `ENEEDAUTH` in Publish: npm did not accept the login from GitHub. Most often
+  the trusted publisher on npm has an old repo name or has expired. Only
+  someone with write access on npm can fix that, see `CONTRIBUTING.md`.
 - `release.yml` and `publish.yml` call the reusable workflows in
   devmoods/actions. The release logic is there, see its README. Pin them
   to a commit SHA, both to the same one.
