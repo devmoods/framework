@@ -399,9 +399,11 @@ Good to know:
 - The user has 5 minutes to answer the browser, and each answer works once.
 - `POST /passkey/login-options` needs no login, and stores a challenge for those 5
   minutes. Limit it by IP, like
-  [`examples/dugnad/src/api/index.ts`](../examples/dugnad/src/api/index.ts). Use
-  `RedisTokenStorage`: `MemoryTokenStorage` never removes the challenges that
-  nobody answers.
+  [`examples/dugnad/src/api/index.ts`](../examples/dugnad/src/api/index.ts).
+  Each time `MemoryTokenStorage` saves or consumes a challenge, it also
+  checks up to two entries for expired tokens.
+  Expired challenges can stay in memory while the store is idle. Use
+  `RedisTokenStorage` to share challenges across processes.
 - The device must check the user (`userVerification: 'required'`), so a security
   key needs a PIN.
 - The library has no routes to list and delete passkeys. Make them in your app,

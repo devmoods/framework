@@ -74,9 +74,39 @@ export class RedisTokenStorage extends TokenStorage {
 
 export class MemoryTokenStorage extends TokenStorage {
   #tokens: Map<string, [string, number]> = new Map();
+  #sweep = this.#tokens.entries();
+
+  #store(token: string, value: string, expiresInSeconds: number) {
+    const now = Date.now();
+    this.#tokens.set(token, [value, now + expiresInSeconds * 1000]);
+    this.#removeExpired(now);
+  }
+
+  #remove(token: string) {
+    // A paused iterator can keep the old backing store when the map shrinks.
+    if (this.#tokens.delete(token)) {
+      this.#removeExpired(Date.now());
+    }
+  }
+
+  #removeExpired(now: number) {
+    // Unanswered challenges may never be read. The iterator sees new keys
+    // too, so visit two per write to catch up even if every key is new.
+    for (let i = 0; i < 2; i++) {
+      const next = this.#sweep.next();
+      if (next.done) {
+        this.#sweep = this.#tokens.entries();
+        break;
+      }
+      const [key, [, expires]] = next.value;
+      if (now >= expires) {
+        this.#tokens.delete(key);
+      }
+    }
+  }
 
   async set(token: string, userId: string, expiresInSeconds: number) {
-    this.#tokens.set(token, [userId, Date.now() + expiresInSeconds * 1000]);
+    this.#store(token, userId, expiresInSeconds);
   }
 
   async add(token: string, value: string, expiresInSeconds: number) {
@@ -85,7 +115,7 @@ export class MemoryTokenStorage extends TokenStorage {
     if (entry != null && Date.now() < entry[1]) {
       return false;
     }
-    this.#tokens.set(token, [value, Date.now() + expiresInSeconds * 1000]);
+    this.#store(token, value, expiresInSeconds);
     return true;
   }
 
@@ -96,7 +126,7 @@ export class MemoryTokenStorage extends TokenStorage {
     }
     const [value, expires] = entry;
     if (expires != null && Date.now() >= expires) {
-      this.#tokens.delete(token);
+      this.#remove(token);
       return null;
     }
 
@@ -104,7 +134,7 @@ export class MemoryTokenStorage extends TokenStorage {
   }
 
   async invalidate(token: string): Promise<void> {
-    this.#tokens.delete(token);
+    this.#remove(token);
   }
 
   async compareAndSwap(
@@ -115,14 +145,14 @@ export class MemoryTokenStorage extends TokenStorage {
     // No awaits between the read and the write, so this is atomic.
     const entry = this.#tokens.get(token);
     if (entry == null || Date.now() >= entry[1]) {
-      this.#tokens.delete(token);
+      this.#remove(token);
       return false;
     }
     if (entry[0] !== expected) {
       return false;
     }
     if (value === null) {
-      this.#tokens.delete(token);
+      this.#remove(token);
     } else {
       this.#tokens.set(token, [value, entry[1]]);
     }
@@ -132,7 +162,7 @@ export class MemoryTokenStorage extends TokenStorage {
   async touch(token: string, expiresInSeconds: number): Promise<boolean> {
     const entry = this.#tokens.get(token);
     if (entry == null || Date.now() >= entry[1]) {
-      this.#tokens.delete(token);
+      this.#remove(token);
       return false;
     }
     this.#tokens.set(token, [entry[0], Date.now() + expiresInSeconds * 1000]);
