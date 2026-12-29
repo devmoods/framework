@@ -137,7 +137,10 @@ commits, and dropped when it rolls back. So there is no job for data that was
 not saved, and no data without its job.
 
 Workers take jobs with `FOR UPDATE SKIP LOCKED`, the highest `priority` first,
-from all their queues. An idle worker does not poll: `enqueue()` sends a
+from all their queues. With more than one queue (or expired leases), a claim
+briefly locks more candidate rows than it takes, so another worker claiming at
+the same time may skip them and take a lower-priority job first. An idle worker
+does not poll: `enqueue()` sends a
 `NOTIFY`, and the worker listens on a connection of its own, outside the pool.
 Between wakeups it waits for the next scheduled job or lease, but at most
 `idleMs` (default 5 seconds). While it can not listen, it polls every second

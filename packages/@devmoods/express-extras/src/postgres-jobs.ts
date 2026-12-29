@@ -523,8 +523,11 @@ export class PostgresJobBackend implements JobBackend {
       `WITH waiting AS (
         -- One queue at a time, so each can read its index in order. Lock here
         -- with SKIP LOCKED so concurrent workers do not pick the same rows and
-        -- retry. DISTINCT avoids locking the same row twice if a queue is
-        -- listed more than once.
+        -- retry. With more than one queue (or with expired leases) this locks
+        -- more rows than the claim takes; another worker claiming at the same
+        -- time skips those too, so it can take a lower-priority job first.
+        -- DISTINCT avoids locking the same row twice if a queue is listed more
+        -- than once.
         SELECT waiting.* FROM (
           SELECT DISTINCT queue FROM unnest($1::text[]) AS q (queue)
         ) AS q,
