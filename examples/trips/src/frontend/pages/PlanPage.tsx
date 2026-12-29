@@ -50,15 +50,16 @@ export function PlanPage() {
         />
       )}
       {days.map((day) => {
+        const label = formatDay(day);
         const dayPlans = plans.filter((plan) => plan.day === day).sort(byTime);
         return (
-          <section key={day} aria-label={formatDay(day)}>
+          <section key={day} aria-label={label}>
             <div className="section-row">
-              <h2>{formatDay(day)}</h2>
+              <h2>{label}</h2>
               <Button
                 variant="text"
                 size="s"
-                aria-label={`Add to ${formatDay(day)}`}
+                aria-label={`Add to ${label}`}
                 onClick={() => add(day)}
               >
                 <HiOutlinePlus aria-hidden />

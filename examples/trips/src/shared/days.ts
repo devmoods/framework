@@ -43,24 +43,35 @@ export function listDays(from: string, to: string) {
   return days;
 }
 
-const format = (day: string, options: Intl.DateTimeFormatOptions) =>
-  new Intl.DateTimeFormat('en-GB', { ...options, timeZone: 'UTC' }).format(
-    toUtc(day),
-  );
+function dayFormatter(options: Intl.DateTimeFormatOptions) {
+  let formatter: Intl.DateTimeFormat | undefined;
 
-export function formatDay(day: string) {
-  return format(day, { weekday: 'long', day: 'numeric', month: 'long' });
+  return (day: string) => {
+    formatter ??= new Intl.DateTimeFormat('en-GB', {
+      ...options,
+      timeZone: 'UTC',
+    });
+    return formatter.format(toUtc(day));
+  };
 }
+
+export const formatDay = dayFormatter({
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+});
+
+const shortDay = dayFormatter({ day: 'numeric', month: 'short' });
+const dayOfMonth = dayFormatter({ day: 'numeric' });
 
 export function formatDays(from: string | null, to: string | null) {
   if (!from) {
     return 'No dates yet';
   }
-  const start = format(from, { day: 'numeric', month: 'short' });
   if (!to || to === from) {
-    return start;
+    return shortDay(from);
   }
   return from.slice(0, 7) === to.slice(0, 7)
-    ? `${format(from, { day: 'numeric' })}–${format(to, { day: 'numeric', month: 'short' })}`
-    : `${start} – ${format(to, { day: 'numeric', month: 'short' })}`;
+    ? `${dayOfMonth(from)}–${shortDay(to)}`
+    : `${shortDay(from)} – ${shortDay(to)}`;
 }
