@@ -1,4 +1,6 @@
-import { format } from 'sql-formatter';
+import { createRequire } from 'node:module';
+
+import type * as sqlFormatter from 'sql-formatter';
 
 import { escapePostgresIdentifier, escapePostgresLiteral } from './postgres.js';
 
@@ -296,6 +298,9 @@ export function joinStatements(statements: SqlStatement[], separator: string) {
   return statement;
 }
 
+// formatSql() is synchronous. Load the formatter and its dialects on first use.
+let formatter: typeof sqlFormatter;
+
 /**
  * Returns a pretty-printed SQL statement.
  *
@@ -304,8 +309,9 @@ export function joinStatements(statements: SqlStatement[], separator: string) {
  */
 export const formatSql = (statement: SqlStatement | string) => {
   const value = statement instanceof SqlStatement ? statement.text : statement;
+  formatter ??= createRequire(import.meta.url)('sql-formatter');
   try {
-    return format(value, {
+    return formatter.format(value, {
       language: 'postgresql',
       keywordCase: 'upper',
       tabWidth: 2,
