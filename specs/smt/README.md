@@ -64,6 +64,9 @@ on the inputs it tries.
 - With `trustProxy`: from a peer that is not trusted, the own origins are
   `PUBLIC_URL` and the protocol of the socket with `Host`, and
   `X-Forwarded-Proto` and `X-Forwarded-Host` change nothing.
+- For a trusted proxy, Z3 finds an `Origin` accepted for only one of two
+  requests that differ only in `X-Forwarded-Host`. This counterexample uses
+  the real string and URL helpers on fixed headers.
 
 `trust-proxy.ts`:
 
