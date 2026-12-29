@@ -497,6 +497,52 @@ test('memory subscribers can be closed repeatedly, including before subscribing'
   expect(await backend.publish('one', 'ignored')).toBe(0);
 });
 
+test('the memory backend checks listeners when each subscriber gets its turn', async () => {
+  const backend = new MemoryEventStreamBackend();
+  const first = await backend.createSubscriber();
+  const second = await backend.createSubscriber();
+  const addedToFirst = vi.fn();
+  const addedToSecond = vi.fn();
+
+  await first.subscribe(['shared'], () => {
+    void first.subscribe(['shared'], addedToFirst);
+    void second.subscribe(['shared'], addedToSecond);
+  });
+  await second.subscribe(['other'], vi.fn());
+
+  expect(await backend.publish('shared', 'one')).toBe(2);
+  expect(addedToFirst).not.toHaveBeenCalled();
+  expect(addedToSecond).toHaveBeenCalledExactlyOnceWith('one');
+
+  await backend.publish('shared', 'two');
+
+  expect(addedToFirst).toHaveBeenCalledExactlyOnceWith('two');
+
+  await backend.close();
+});
+
+test('a throwing memory listener stops only the current publish', async () => {
+  const backend = new MemoryEventStreamBackend();
+  const subscriber = await backend.createSubscriber();
+  const error = new Error('delivery failed');
+  const listener = vi.fn();
+
+  await subscriber.subscribe(['one'], (message) => {
+    if (message === 'first') {
+      throw error;
+    }
+  });
+  await subscriber.subscribe(['one'], listener);
+
+  await expect(backend.publish('one', 'first')).rejects.toBe(error);
+
+  await backend.publish('one', 'second');
+
+  expect(listener).toHaveBeenCalledExactlyOnceWith('second');
+
+  await backend.close();
+});
+
 test('a memory subscriber that a listener closes gets no more messages', async () => {
   const backend = new MemoryEventStreamBackend();
   const first = await backend.createSubscriber();

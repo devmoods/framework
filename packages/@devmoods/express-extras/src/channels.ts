@@ -75,16 +75,22 @@ export class MemoryEventStreamBackend implements EventStreamBackend {
     let count = 0;
 
     for (const subscriptions of [...this.subscribers]) {
-      const listeners = [...(subscriptions.get(channel) ?? [])];
-      if (listeners.length > 0) {
-        count++;
+      const listeners = subscriptions.get(channel);
+      if (!listeners) {
+        continue;
       }
+      count++;
+
+      // Listeners can only be added, or the whole subscriber closed.
+      // Stop at the original size so additions wait for the next message.
+      let remaining = listeners.size;
+
       for (const listener of listeners) {
-        // A listener may have closed it, which clears its subscriptions.
-        if (subscriptions.size === 0) {
+        listener(message);
+        remaining--;
+        if (remaining === 0 || subscriptions.size === 0) {
           break;
         }
-        listener(message);
       }
     }
     return count;

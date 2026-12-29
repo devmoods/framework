@@ -32,6 +32,11 @@ are applied.
 backend instance. Use the same instance to connect more event streams in the
 same process. Messages go to the current subscribers, and are not kept.
 
+`backend.publish()` checks each subscriber in turn. It calls the listeners
+on that channel without copying the list. A listener added during its own
+subscriber's turn waits for the next message. Closing the subscriber stops
+delivery to its remaining listeners.
+
 ## Redis
 
 `new RedisEventStreamBackend(redis)` shares events between processes. All
