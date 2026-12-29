@@ -21,6 +21,54 @@ import {
 } from '../trustProxy.js';
 
 describe('trustProxy', () => {
+  test('a change to trustProxy applies to the next request', async () => {
+    const app = createRouter().setTrustProxy(true);
+    const client = await createTestClient(app);
+    const headers = {
+      'x-forwarded-for': '203.0.113.5',
+      'x-forwarded-proto': 'https',
+      'x-forwarded-host': 'proxy.example',
+    };
+    app.get('/', (req) => {
+      app.setTrustProxy(false);
+      return { ip: req.ip, secure: req.secure, host: req.host };
+    });
+
+    await expect(client.get('/', { headers })).resolves.toMatchResponse(200, {
+      ip: '203.0.113.5',
+      secure: true,
+      host: 'proxy.example',
+    });
+    await expect(client.get('/', { headers })).resolves.toMatchResponse(200, {
+      ip: '127.0.0.1',
+      secure: false,
+      host: 'localhost',
+    });
+  });
+
+  test('requests reuse the proxy getters and read their own headers', async () => {
+    const app = createRouter().setTrustProxy(true);
+    const client = await createTestClient(app);
+    const descriptors: PropertyDescriptorMap[] = [];
+    app.get('/', (req) => {
+      descriptors.push(Object.getOwnPropertyDescriptors(req));
+      return { host: req.host };
+    });
+
+    for (const host of ['one.example', 'two.example']) {
+      await expect(
+        client.get('/', { headers: { 'x-forwarded-host': host } }),
+      ).resolves.toMatchResponse(200, { host });
+    }
+
+    for (const name of ['ip', 'protocol', 'secure', 'host']) {
+      const getter = descriptors[0][name].get;
+
+      expect(getter, name).toBeTypeOf('function');
+      expect(descriptors[1][name].get, name).toBe(getter);
+    }
+  });
+
   test('compileTrustProxy supports booleans, numbers, functions, presets, IPs, and CIDRs', () => {
     expect(compileTrustProxy(false)('127.0.0.1', 0)).toBe(false);
     expect(compileTrustProxy(true)('1.2.3.4', 0)).toBe(true);
