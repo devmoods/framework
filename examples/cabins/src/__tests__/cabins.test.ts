@@ -1,3 +1,4 @@
+import { sql } from '@devmoods/express-extras';
 import { testIsolation } from '@devmoods/postgres/vitest';
 
 import {
@@ -8,7 +9,7 @@ import {
   inDays,
 } from './utils.js';
 
-import { type CabinSummary } from '../api/schemas.js';
+import { type cabinSearchResult, type CabinSummary } from '../api/schemas.js';
 import { postgres } from '../api/setup.js';
 
 const isolate = testIsolation(postgres);
@@ -37,6 +38,86 @@ test(
       200,
       ['Far away', 'Testheimen'],
     );
+  }),
+);
+
+test(
+  'price and altitude keep the order and ratings on the second page',
+  isolate.transaction(async () => {
+    const visitor = await (await createApp()).visit();
+    const user = await createTestUser();
+
+    for (let i = 0; i < 9; i++) {
+      await createCabin({ name: `High ${i}` });
+    }
+
+    const birch = await createCabin({
+      name: 'Birch',
+      price_per_night: 1500,
+      altitude: 800,
+    });
+    await createCabin({ name: 'Ash', price_per_night: 1500, altitude: 600 });
+    await createCabin({ name: 'Hidden', is_published: false });
+    await createCabin({ name: 'Small', guests: 2 });
+    const stay = await createBooking(birch.id, user.id, inDays(-3), inDays(-1));
+    await postgres.query(sql`
+      INSERT INTO reviews (cabin_id, booking_id, user_id, rating, title, content)
+      VALUES (${birch.id}, ${stay.id}, ${user.id}, 5, 'Great', 'A lovely stay')
+    `);
+
+    const search = async (query: string) => {
+      const response = await visitor.get<typeof cabinSearchResult.infer>(
+        `/api/v1/cabins?guests=3&${query}`,
+      );
+      return response.jsonData!;
+    };
+
+    const rated = { name: 'Birch', rating: 5, reviewCount: 1 };
+    const unrated = { name: 'Ash', rating: null, reviewCount: 0 };
+
+    expect(await search('sort=price&page=2')).toMatchObject({
+      cabins: [unrated, rated],
+      total: 11,
+      page: 2,
+      pageSize: 9,
+    });
+    expect((await search('sort=altitude&page=2')).cabins).toMatchObject([
+      rated,
+      unrated,
+    ]);
+    expect((await search('sort=recommended')).cabins[0]).toMatchObject(rated);
+    expect((await search('sort=price&page=3')).cabins).toEqual([]);
+  }),
+);
+
+test.each(['price', 'altitude'])(
+  'sorting by %s reads reviews only for the cabins on the page',
+  isolate.transaction(async (sort: string) => {
+    const visitor = await (await createApp()).visit();
+
+    for (let i = 0; i < 11; i++) {
+      await createCabin({ name: `Cabin ${i}` });
+    }
+
+    interface Plan {
+      'Relation Name'?: string;
+      'Actual Loops': number;
+      Plans?: Plan[];
+    }
+
+    const reviewScans = (node: Plan): number =>
+      node['Relation Name'] === 'reviews'
+        ? node['Actual Loops']
+        : (node.Plans ?? []).reduce((n, child) => n + reviewScans(child), 0);
+
+    const queries = vi.spyOn(postgres, 'all');
+    await visitor.get(`/api/v1/cabins?sort=${sort}&page=2`);
+    const statement = queries.mock.lastCall![0];
+    const result = await postgres.get<{ 'QUERY PLAN': [{ Plan: Plan }] }>(
+      sql`EXPLAIN (ANALYZE, FORMAT JSON) ${statement}`,
+    );
+
+    expect(reviewScans(result['QUERY PLAN'][0].Plan)).toBe(2);
   }),
 );
 
