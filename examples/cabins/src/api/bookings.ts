@@ -64,19 +64,14 @@ const bookingQuery = sql`
   FROM bookings JOIN cabins ON cabins.id = bookings.cabin_id
 `;
 
-function toBooking({
-  slug,
-  name,
-  region,
-  isReviewed,
-  ...row
-}: BookingRow): Booking {
+function toBooking(row: BookingRow, currentDay = today()): Booking {
+  const { slug, name, region, isReviewed, ...stay } = row;
   const isConfirmed = row.status === 'confirmed';
   return {
-    ...row,
+    ...stay,
     cabin: { slug, name, region },
-    canCancel: isConfirmed && row.checkIn > today(),
-    canReview: isConfirmed && row.checkOut <= today() && !isReviewed,
+    canCancel: isConfirmed && row.checkIn > currentDay,
+    canReview: isConfirmed && row.checkOut <= currentDay && !isReviewed,
   };
 }
 
@@ -120,7 +115,8 @@ router.get('/', { response: booking.array() }, async () => {
     WHERE bookings.user_id = ${user.id}
     ORDER BY bookings.check_in DESC, bookings.created_at DESC
   `);
-  return rows.map(toBooking);
+  const currentDay = today();
+  return rows.map((row) => toBooking(row, currentDay));
 });
 
 router.get(

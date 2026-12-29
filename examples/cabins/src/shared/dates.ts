@@ -1,3 +1,5 @@
+import { formatDate as format } from '@devmoods/ui/format';
+
 /**
  * A stay is whole days, so dates are plain `YYYY-MM-DD` strings everywhere.
  * That keeps time zones out of it, and they sort and compare as strings.
@@ -18,20 +20,9 @@ export function isIsoDate(value: string) {
   return !Number.isNaN(date.getTime()) && toIsoDate(date) === value;
 }
 
-function dateFormatter(locale: string, options: Intl.DateTimeFormatOptions) {
-  let formatter: Intl.DateTimeFormat;
-
-  return (date: Date) => {
-    formatter ??= new Intl.DateTimeFormat(locale, options);
-    return formatter.format(date);
-  };
-}
-
-const formatOsloDate = dateFormatter('sv-SE', { timeZone: 'Europe/Oslo' });
-
 /** Today where the cabins are. */
 export function today(now = new Date()) {
-  return formatOsloDate(now);
+  return format(now, { timeZone: 'Europe/Oslo' });
 }
 
 export function addDays(date: string, days: number) {
@@ -44,36 +35,27 @@ export function countNights(checkIn: string, checkOut: string) {
   );
 }
 
-const formatDay = dateFormatter('en-GB', { day: 'numeric', timeZone: 'UTC' });
-const formatDayMonth = dateFormatter('en-GB', {
-  day: 'numeric',
-  month: 'short',
-  timeZone: 'UTC',
-});
-const formatDayMonthYear = dateFormatter('en-GB', {
-  day: 'numeric',
-  month: 'short',
-  year: 'numeric',
-  timeZone: 'UTC',
-});
-
 export function formatDate(date: string) {
-  return formatDayMonthYear(toUtc(date));
+  return format(date, { format: 'd MMM yyyy' });
 }
 
 export function formatDateRange(from: string, to: string) {
-  if (from.slice(0, 7) === to.slice(0, 7)) {
-    return `${formatDay(toUtc(from))}–${formatDate(to)}`;
+  const sameMonth = from.slice(0, 7) === to.slice(0, 7);
+  const sameYear = from.slice(0, 4) === to.slice(0, 4);
+  const start = sameMonth
+    ? format(from, { format: 'd' })
+    : sameYear
+      ? format(from, { format: 'd MMM' })
+      : formatDate(from);
+  const end = formatDate(to);
+
+  if (!start || !end) {
+    return '';
   }
-  if (from.slice(0, 4) === to.slice(0, 4)) {
-    return `${formatDayMonth(toUtc(from))} – ${formatDate(to)}`;
-  }
-  return `${formatDate(from)} – ${formatDate(to)}`;
+  return sameMonth ? `${start}–${end}` : `${start} – ${end}`;
 }
 
 /** A `YYYY-MM-DD` string from a date picker, which uses local time. */
 export function fromLocalDate(date: Date) {
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${date.getFullYear()}-${month}-${day}`;
+  return format(date);
 }

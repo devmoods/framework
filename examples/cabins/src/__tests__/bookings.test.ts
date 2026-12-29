@@ -17,6 +17,7 @@ import { sendReminders } from '../api/bookings.js';
 import { sendEmailJob } from '../api/jobs.js';
 import { type Booking } from '../api/schemas.js';
 import { postgres } from '../api/setup.js';
+import * as dates from '../shared/dates.js';
 
 vi.mock('../api/jobs.js', async (importOriginal) => {
   const original = await importOriginal<typeof JobsModule>();
@@ -93,6 +94,35 @@ test(
     await expect(await stranger.post('/api/v1/bookings', stay)).toMatchResponse(
       201,
     );
+  }),
+);
+
+test(
+  'the booking list reads the Oslo date once per request',
+  isolate.transaction(async () => {
+    const user = await createTestUser();
+    const guest = await (await createApp()).visit(user);
+    const cabin = await createCabin();
+    await createBooking(cabin.id, user.id, '2026-05-01', '2026-05-03');
+    await createBooking(cabin.id, user.id, '2026-05-03', '2026-05-05');
+    const today = vi.spyOn(dates, 'today').mockReturnValue('2026-05-02');
+
+    const list = async () =>
+      (await guest.get<Booking[]>('/api/v1/bookings')).jsonData;
+
+    expect(await list()).toMatchObject([
+      { canCancel: true, canReview: false },
+      { canCancel: false, canReview: false },
+    ]);
+    expect(today).toHaveBeenCalledOnce();
+
+    today.mockReturnValue('2026-05-03');
+
+    expect(await list()).toMatchObject([
+      { canCancel: false, canReview: false },
+      { canCancel: false, canReview: true },
+    ]);
+    expect(today).toHaveBeenCalledTimes(2);
   }),
 );
 
