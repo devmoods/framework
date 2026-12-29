@@ -2,10 +2,9 @@ import * as crypto from 'node:crypto';
 
 import { inject, onTestFinished, type TestContext } from 'vitest';
 
-import { copyDatabase, withDatabase } from './database.js';
+import { copyDatabase, dropDatabase, withDatabase } from './database.js';
 
 import { createPostgres, type Postgres } from '../postgres.js';
-import { sql } from '../sql.js';
 
 /**
  * Run something that can not run inside the database it is about.
@@ -38,11 +37,7 @@ export async function createTestPostgres() {
   return {
     connectionString: withDatabase(templateUrl, dbName),
     destroy: async () => {
-      await runOnServer((setup) =>
-        setup.query(
-          sql`DROP DATABASE IF EXISTS ${sql.identifier(dbName)} WITH (FORCE)`,
-        ),
-      );
+      await runOnServer((setup) => dropDatabase(setup, dbName));
     },
   };
 }

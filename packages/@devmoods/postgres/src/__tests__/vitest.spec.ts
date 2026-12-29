@@ -1,10 +1,18 @@
+import * as crypto from 'node:crypto';
+
+import { type QueryResultRow } from 'pg';
 import { inject } from 'vitest';
 
 import { createTestPostgres } from './utils.js';
 
 import { createPostgres, PostgresError } from '../postgres.js';
-import { sql } from '../sql.js';
-import { closeTemplate, copyDatabase } from '../vitest/database.js';
+import { sql, type SqlStatement } from '../sql.js';
+import {
+  closeDatabase,
+  copyDatabase,
+  dropDatabase,
+  withDatabase,
+} from '../vitest/database.js';
 import { testIsolation } from '../vitest/index.js';
 
 const postgres = createPostgres();
@@ -90,7 +98,7 @@ describe('copyDatabase', () => {
     const template = await currentDatabase(handle.postgres);
     const copy = `${template}_copy`;
 
-    await closeTemplate(admin, template);
+    await closeDatabase(admin, template);
     await copyDatabase(admin, template, copy);
 
     await admin.query(sql`DROP DATABASE ${sql.identifier(copy)}`);
@@ -172,6 +180,97 @@ describe('copyDatabase', () => {
     await expect(
       copyDatabase(admin, 'does_not_exist', 'copy'),
     ).rejects.toMatchObject({ code: '3D000' });
+  });
+});
+
+describe('dropDatabase', () => {
+  const admin = createPostgres();
+  // A user that can create databases, but is not a superuser.
+  const user = `test_user_${crypto.randomBytes(8).toString('hex')}`;
+  const owner = createPostgres({ url: userUrl('postgres') });
+
+  function userUrl(dbName: string) {
+    const url = new URL(withDatabase(inject('connectionString'), dbName));
+    url.username = user;
+    url.password = user;
+    return url.toString();
+  }
+
+  beforeAll(async () => {
+    await admin.query(`CREATE ROLE ${user} LOGIN CREATEDB PASSWORD '${user}'`);
+  });
+
+  afterAll(async () => {
+    await owner.end();
+    await admin.query(`DROP DATABASE IF EXISTS ${user} WITH (FORCE)`);
+    await admin.query(`DROP ROLE ${user}`);
+    await admin.end();
+  });
+
+  test('drops when FORCE meets a session that the user can not end', async ({
+    onTestFinished,
+  }) => {
+    await owner.query(`CREATE DATABASE ${user}`);
+
+    const leftOpen = createPostgres({ url: userUrl(user) });
+    onTestFinished(() => leftOpen.end());
+    leftOpen.getCurrentPool().on('error', () => {});
+    await leftOpen.query('SELECT 1');
+
+    // Instead of an autovacuum worker, which can take a minute to start. The
+    // user can not end this session either.
+    const worker = createPostgres({
+      url: withDatabase(inject('connectionString'), user),
+    });
+    onTestFinished(() => worker.end());
+    await worker.query('SELECT 1');
+
+    const errors: unknown[] = [];
+    const reconnects: unknown[] = [];
+    const query = async <T extends QueryResultRow>(
+      statement: string | SqlStatement,
+    ) => {
+      const result = await owner.query<T>(statement).catch((error: unknown) => {
+        errors.push(error);
+        throw error;
+      });
+
+      // Like a client that connects again when its session is ended.
+      const client = createPostgres({ url: userUrl(user) });
+      reconnects.push(
+        await client.query('SELECT 1').catch((error: unknown) => error),
+      );
+      await client.end();
+
+      // Postgres ends an autovacuum worker in the drop without FORCE, which is
+      // the next query when the sessions are ended.
+      if (reconnects.length === 2) {
+        await worker.end();
+      }
+
+      return result;
+    };
+
+    await dropDatabase({ query }, user);
+
+    expect(errors).toEqual([expect.objectContaining({ code: '42501' })]);
+    expect(reconnects).toEqual([
+      // After the database is closed, and after the sessions are ended.
+      expect.objectContaining({ code: '55000' }),
+      expect.objectContaining({ code: '55000' }),
+      // After the drop.
+      expect.objectContaining({ code: '3D000' }),
+    ]);
+  });
+
+  test('does not try again after other errors', async () => {
+    const error = new PostgresError('the server is out of memory', {
+      code: '53200',
+    });
+    const query = vi.fn().mockRejectedValue(error);
+
+    await expect(dropDatabase({ query }, 'name')).rejects.toBe(error);
+    expect(query).toHaveBeenCalledTimes(1);
   });
 });
 
