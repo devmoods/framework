@@ -204,8 +204,10 @@ export function scrubBreadcrumb(
     breadcrumb.message = hideTemporaryTokens(breadcrumb.message);
   }
 
-  const { data } = breadcrumb;
+  // Copied: `data` can be an object the app still uses.
+  const data = breadcrumb.data && { ...breadcrumb.data };
   if (data) {
+    breadcrumb.data = data;
     for (const key of ['url', 'from', 'to'] as const) {
       if (typeof data[key] === 'string') {
         data[key] = redactUrl(data[key]);
@@ -216,6 +218,9 @@ export function scrubBreadcrumb(
     }
     if (typeof data['url.fragment'] === 'string') {
       data['url.fragment'] = hideTemporaryTokens(data['url.fragment']);
+    }
+    if (Array.isArray(data.arguments)) {
+      data.arguments = scrubStringOrArray(data.arguments, hideTemporaryTokens);
     }
   }
 

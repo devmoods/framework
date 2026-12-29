@@ -56,6 +56,7 @@ function sendRawGet(
 async function captureWithLifecycle(traceLifecycle?: 'stream' | 'static') {
   const envelopes: string[] = [];
   const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  vi.spyOn(console, 'log').mockImplementation(() => {});
 
   Sentry.init(
     await sentryOptions({
@@ -80,6 +81,7 @@ async function captureWithLifecycle(traceLifecycle?: 'stream' | 'static') {
   const refererToken = makeTemporaryToken(randomUUID());
   const nextToken = makeTemporaryToken(randomUUID());
   const fetchToken = makeTemporaryToken(randomUUID());
+  const consoleToken = makeTemporaryToken(randomUUID());
   const oauthCode = `code-${randomUUID()}`;
   const oauthState = `state-${randomUUID()}`;
   const nextCode = `next-${randomUUID()}`;
@@ -89,6 +91,8 @@ async function captureWithLifecycle(traceLifecycle?: 'stream' | 'static') {
 
   const server = http.createServer(async (req, res) => {
     if (req.url?.startsWith('/auth/reset/')) {
+      // oxlint-disable-next-line no-console -- verifies Sentry console breadcrumbs redact tokens
+      console.log(`login link /auth/reset/${consoleToken}`);
       Sentry.captureException(new Error(errorTag));
     } else if (req.url === '/outbound') {
       const response = await fetch(
@@ -129,6 +133,7 @@ async function captureWithLifecycle(traceLifecycle?: 'stream' | 'static') {
       refererToken,
       nextToken,
       fetchToken,
+      consoleToken,
       oauthCode,
       oauthState,
       nextCode,
@@ -143,9 +148,11 @@ describe('Sentry end-to-end URL and token redaction', () => {
     const { sent, warnSpy, errorTag, secrets } = await captureWithLifecycle();
 
     expect(warnSpy).not.toHaveBeenCalled();
-    // Both error events and spans were sent, so a leak would show up here.
+    // Both error events, console breadcrumbs and spans were sent, so a leak would show up here.
     expect(sent).toContain(errorTag);
     expect(sent).toContain(`after-${errorTag}`);
+    expect(sent).toContain('"category":"console"');
+    expect(sent).toContain('login link /auth/reset/[redacted]');
     expect(sent).toContain('auto.http.http_server');
     expect(sent).toContain('auto.http.node_fetch');
     expect(sent).toContain('/auth/reset/[redacted]');
@@ -255,26 +262,16 @@ describe('sentryOptions hook composition', () => {
     expect(result.attributes['url.path']).toBe('/auth/reset/[redacted]');
   });
 
-  test('ignores a static beforeSendSpan when traceLifecycle is stream', async () => {
+  test('throws when a static beforeSendSpan is given for traceLifecycle stream', async () => {
     const staticHook = vi.fn((span: StaticSpan) => span);
-    const options = await sentryOptions({
-      beforeSendSpan: Sentry.withStaticSpan(staticHook),
-    });
 
-    const span: StreamedSpan = {
-      trace_id: 't',
-      span_id: 's',
-      name: 'GET /ok',
-      start_timestamp: 0,
-      status: 'ok',
-      is_segment: true,
-      attributes: {},
-    };
-
-    const result = options.beforeSendSpan!(span);
-
-    expect(staticHook).not.toHaveBeenCalled();
-    expect(result.name).toBe('GET /ok');
+    await expect(
+      sentryOptions({
+        beforeSendSpan: Sentry.withStaticSpan(staticHook),
+      }),
+    ).rejects.toThrow(
+      'beforeSendSpan does not match traceLifecycle "stream": remove Sentry.withStaticSpan()',
+    );
   });
 
   test('scrubs before calling app static beforeSendSpan and beforeSendTransaction', async () => {
@@ -325,26 +322,17 @@ describe('sentryOptions hook composition', () => {
     expect(txResult?.tags).toEqual({ tx: 'kept' });
   });
 
-  test('ignores a streamed beforeSendSpan when traceLifecycle is static', async () => {
+  test('throws when a streamed beforeSendSpan is given for traceLifecycle static', async () => {
     const streamHook = vi.fn((span: StreamedSpan) => span);
-    const options = await sentryOptions({
-      traceLifecycle: 'static',
-      beforeSendSpan: streamHook,
-    });
 
-    const staticSpanFn = options.beforeSendSpan as unknown as (
-      input: StaticSpan,
-    ) => StaticSpan;
-    const result = staticSpanFn({
-      trace_id: 't',
-      span_id: 's',
-      start_timestamp: 0,
-      status: 'ok',
-      data: { 'url.query': 'code=secret' },
-    });
-
-    expect(streamHook).not.toHaveBeenCalled();
-    expect(result.data['url.query']).toBe('code=[redacted]');
+    await expect(
+      sentryOptions({
+        traceLifecycle: 'static',
+        beforeSendSpan: streamHook,
+      }),
+    ).rejects.toThrow(
+      'beforeSendSpan does not match traceLifecycle "static": wrap it with Sentry.withStaticSpan()',
+    );
   });
 
   test('does not set beforeSendTransaction in stream mode', async () => {
@@ -455,18 +443,21 @@ describe('redact helpers', () => {
     });
   });
 
-  test('scrubBreadcrumb scrubs message and all URL data fields', () => {
+  test('scrubBreadcrumb scrubs message, arguments and URL fields without mutating data', () => {
     const token = makeTemporaryToken('b');
+    const originalArgs = Object.freeze([`link /auth/reset/${token}`, 42]);
+    const originalData = Object.freeze({
+      url: `https://example.com/auth/reset/${token}?code=c1`,
+      from: `/magic/${token}`,
+      to: '/cb?state=s1',
+      'url.query': 'code=c2&keep=1',
+      'url.fragment': token,
+      arguments: originalArgs,
+    });
 
     const crumb = scrubBreadcrumb({
       message: `Visited /auth/reset/${token}`,
-      data: {
-        url: `https://example.com/auth/reset/${token}?code=c1`,
-        from: `/magic/${token}`,
-        to: '/cb?state=s1',
-        'url.query': 'code=c2&keep=1',
-        'url.fragment': token,
-      },
+      data: originalData,
     });
 
     expect(crumb).toEqual({
@@ -477,8 +468,11 @@ describe('redact helpers', () => {
         to: '/cb?state=[redacted]',
         'url.query': 'code=[redacted]&keep=1',
         'url.fragment': '[redacted]',
+        arguments: ['link /auth/reset/[redacted]', 42],
       },
     });
+    expect(originalData.url).toContain(token);
+    expect(originalArgs[0]).toContain(token);
     expect(scrubBreadcrumb({})).toEqual({});
   });
 

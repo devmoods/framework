@@ -150,22 +150,32 @@ function withBeforeSendSpan(
   options: SentryOptions,
 ): SentryOptions['beforeSendSpan'] {
   const appCallback = options.beforeSendSpan;
+  const lifecycle = options.traceLifecycle ?? 'stream';
 
-  if (options.traceLifecycle === 'static') {
-    const staticCallback = isStaticSpanCallback(appCallback)
-      ? appCallback
-      : undefined;
+  if (
+    appCallback &&
+    isStaticSpanCallback(appCallback) !== (lifecycle === 'static')
+  ) {
+    const fix =
+      lifecycle === 'static'
+        ? 'wrap it with Sentry.withStaticSpan()'
+        : 'remove Sentry.withStaticSpan()';
+    throw new TypeError(
+      `beforeSendSpan does not match traceLifecycle "${lifecycle}": ${fix}`,
+    );
+  }
+
+  if (lifecycle === 'static') {
+    const staticCallback = appCallback as StaticSpanCallback | undefined;
     return Sentry.withStaticSpan((span) => {
       const scrubbed = scrubStaticSpan(span);
       return staticCallback ? staticCallback(scrubbed) : scrubbed;
     });
   }
 
-  const streamCallback =
-    appCallback && !isStaticSpanCallback(appCallback) ? appCallback : undefined;
   return (span) => {
     const scrubbed = scrubStreamedSpan(span);
-    return streamCallback ? streamCallback(scrubbed) : scrubbed;
+    return appCallback ? appCallback(scrubbed) : scrubbed;
   };
 }
 

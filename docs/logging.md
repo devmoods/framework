@@ -153,7 +153,8 @@ headers, transaction names, span URL and header attributes, and breadcrumbs.
 Your own `beforeSend`, `beforeBreadcrumb`, `beforeSendSpan` and
 `beforeSendTransaction` hooks still run, and receive the redacted event,
 breadcrumb or span. Other secrets in a path, like an invite code your app
-makes itself, are not hidden.
+makes itself, are not hidden. The `redactQuery` option of `before()` is not used
+here: hide other query params in your own hooks.
 
 ### Webhook URLs
 
