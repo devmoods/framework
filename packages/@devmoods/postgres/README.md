@@ -212,6 +212,8 @@ test.each([
 
 Postgres can not copy a database that something is connected to. `isolate.db` waits up to 3 seconds for it to leave, and then fails with an error that tells what it is.
 
+The test user needs `CREATEDB`, but does not have to be a superuser. A connection that a test leaves open is ended when the database is dropped, if it belongs to the test user. If it belongs to a user whose sessions the test user can not end, the drop fails.
+
 **TimescaleDB:** it works, because its background workers can not connect to the template either. If your migrations create the extension, the test user must be a superuser, so `setupTestTemplate()` can stop the worker that already runs.
 
 **Migration:** `inject('connectionString')` used to be the template, and is now the shared database. A global setup that does not use `setupTestTemplate()` must also provide `templateConnectionString` for `isolate.db`. Settings from `ALTER DATABASE … SET` in a migration are not copied to the shared database.

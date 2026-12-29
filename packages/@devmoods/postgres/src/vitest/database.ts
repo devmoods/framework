@@ -13,22 +13,63 @@ export function withDatabase(baseUrl: string, dbName: string) {
 }
 
 /**
- * Make a database that is only used as a template. Postgres can not copy a
- * database that someone is connected to, so nobody is allowed to connect.
+ * End the sessions in a database, and let nobody connect to it again. Postgres
+ * can not copy or drop a database that someone is connected to.
  */
-export async function closeTemplate(postgres: Postgres, dbName: string) {
+export async function closeDatabase(
+  postgres: Pick<Postgres, 'query'>,
+  dbName: string,
+) {
   // Without this, the background workers of TimescaleDB connect again.
   await postgres.query(
     sql`ALTER DATABASE ${sql.identifier(dbName)} ALLOW_CONNECTIONS false`,
   );
   try {
     await postgres.query(
-      sql`SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = ${dbName}`,
+      // One session we may not end makes the whole query fail, so only take
+      // those we may. Autovacuum workers have no user, so they are left out:
+      // Postgres ends them by itself before it copies or drops.
+      sql`
+        SELECT pg_terminate_backend(pid)
+        FROM pg_stat_activity
+        WHERE datname = ${dbName}
+          AND usesysid IS NOT NULL
+          AND (pg_has_role(usesysid, 'USAGE') OR pg_has_role('pg_signal_backend', 'USAGE'))
+      `,
     );
     /* v8 ignore next 4 -- @preserve */
   } catch {
-    // Only a superuser can end the sessions of another user. If they stay
-    // connected, `copyDatabase()` fails and tells who they are.
+    // Only a superuser can end the sessions of a superuser. If they stay
+    // connected, the copy or the drop fails.
+  }
+}
+
+/**
+ * Drop a database, also when someone is still connected to it.
+ *
+ * `WITH (FORCE)` fails with 42501 when there is a session we may not end. For a
+ * user that is not a superuser, an autovacuum worker is such a session. A drop
+ * without it ends autovacuum workers, but not the other sessions, so end those
+ * we may first.
+ */
+export async function dropDatabase(
+  postgres: Pick<Postgres, 'query'>,
+  dbName: string,
+) {
+  try {
+    await postgres.query(
+      sql`DROP DATABASE IF EXISTS ${sql.identifier(dbName)} WITH (FORCE)`,
+    );
+  } catch (error) {
+    if (!(error instanceof PostgresError && error.code === '42501')) {
+      throw error;
+    }
+
+    await closeDatabase(postgres, dbName);
+    // Postgres waits up to 5 seconds for the sessions to end.
+    await postgres.query(
+      sql`DROP DATABASE IF EXISTS ${sql.identifier(dbName)}`,
+    );
   }
 }
 

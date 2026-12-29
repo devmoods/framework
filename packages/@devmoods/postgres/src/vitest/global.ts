@@ -4,7 +4,12 @@ import * as crypto from 'node:crypto';
 import { config } from '@devmoods/config';
 import { type TestProject } from 'vitest/node';
 
-import { closeTemplate, copyDatabase, withDatabase } from './database.js';
+import {
+  closeDatabase,
+  copyDatabase,
+  dropDatabase,
+  withDatabase,
+} from './database.js';
 
 import { Migrator } from '../migrate.js';
 import { createPostgres } from '../postgres.js';
@@ -42,11 +47,7 @@ export async function setupTestTemplate(
         sql`SELECT datname FROM pg_database WHERE starts_with(datname, ${dbName})`,
       );
       const results = await Promise.allSettled(
-        databases.map(({ datname }) =>
-          admin.query(
-            sql`DROP DATABASE IF EXISTS ${sql.identifier(datname)} WITH (FORCE)`,
-          ),
-        ),
+        databases.map(({ datname }) => dropDatabase(admin, datname)),
       );
       const failed = results.find(({ status }) => status === 'rejected');
       if (failed?.status === 'rejected') {
@@ -78,7 +79,7 @@ export async function setupTestTemplate(
       }
     }
 
-    await closeTemplate(admin, templateDbName);
+    await closeDatabase(admin, templateDbName);
     // No test timeout here, so there is time to try again.
     await copyDatabase(admin, templateDbName, dbName, 15_000);
 
