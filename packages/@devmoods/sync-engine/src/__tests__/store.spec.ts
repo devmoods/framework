@@ -203,6 +203,10 @@ test('with IndexedDB, a closed client lets go of the database and other tabs', a
 
   expect(first.rows(space, 'projects')).toEqual([]);
 
+  // Close `second` before running timers so its scheduled sync does not race
+  // with `next` or leak BroadcastChannel messages into the following test.
+  await second.close();
+
   // Edits still work on this device, and wait for the next client.
   await first.insert(space, 'projects', { name: 'Cabin' });
   await vi.runAllTimersAsync();
@@ -213,6 +217,8 @@ test('with IndexedDB, a closed client lets go of the database and other tabs', a
   await next.load(space);
 
   expect(next.status(space)).toMatchObject({ pending: 2 });
+
+  await next.close();
 });
 
 test('with IndexedDB, a store shared by clients keeps hearing other tabs when one closes', async () => {
@@ -247,6 +253,8 @@ test('with IndexedDB, a store shared by clients keeps hearing other tabs when on
 
   expect(posted.mock.contexts).toHaveLength(1);
   expect(closed.mock.contexts).toContain(posted.mock.contexts[0]);
+
+  await other.close();
 });
 
 test('with IndexedDB, a listener that throws does not stop the others', async () => {
