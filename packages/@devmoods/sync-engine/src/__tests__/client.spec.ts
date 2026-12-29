@@ -6,6 +6,7 @@ import { createTestEngine, id, postgres, serve } from './utils.js';
 import {
   createSyncClient,
   type ImportedSpace,
+  localStorageStore,
   type Operation,
   type Row,
   SyncHttpError,
@@ -1878,4 +1879,93 @@ test('clear aborts in-flight fetch signal and stops another tab before it sends 
 
   expect(tabB.requests).toEqual([]);
   expect(tabB.errors).toEqual([]);
+});
+
+test('sync avoids redundant store reads on idle sync, push, and multi-page pull', async () => {
+  stubBrowser();
+  const baseStore = localStorageStore('reads');
+  let reads = 0;
+  const store = {
+    ...baseStore,
+    get(spaceId: string) {
+      reads++;
+      return baseStore.get(spaceId);
+    },
+  };
+  const alice = createTestClient({
+    name: 'reads',
+    user: 'alice',
+    url: paged.url,
+    store,
+  });
+  const space = id();
+
+  // Seed 5 rows on the server so a fresh pull takes 3 pages (pageSize: 2).
+  await engine.apply(
+    space,
+    Array.from({ length: 5 }, (_, index) => ({
+      operationId: id(),
+      entity: 'projects',
+      id: id(),
+      op: 'insert',
+      data: { name: `Project ${index}` },
+    })),
+    { userId: 'bob' },
+  );
+
+  // First sync: 1 load for copy + 1 updateInRun to persist copy + 1 push check
+  // + 3 pull page updates = 6 reads (down from 9 with loadInRun per page).
+  reads = 0;
+  await alice.sync(space);
+
+  expect(alice.rows(space, 'projects')).toHaveLength(5);
+  expect(reads).toBe(6);
+
+  // Idle sync: 1 load for copy + 1 push check + 1 pull update = 3 reads (down from 4).
+  reads = 0;
+  await alice.sync(space);
+
+  expect(reads).toBe(3);
+
+  // Edit + sync: 1 load for copy + 1 push pick + 1 push settle + 1 pull update = 4 reads (down from 6).
+  await alice.insert(space, 'projects', { name: 'Local' });
+  reads = 0;
+  await alice.sync(space);
+
+  expect(alice.rows(space, 'projects')).toHaveLength(6);
+  expect(reads).toBe(4);
+});
+
+test('a push that rejects an operation still sends edits added during onReject', async () => {
+  stubBrowser();
+  const space = id();
+  const rejected: string[] = [];
+  const client = createTestClient({
+    name: 'reject-followup',
+    user: 'alice',
+    url: server.url,
+    onReject(operation) {
+      rejected.push(operation.id);
+      if (rejected.length === 1) {
+        void client.insert(space, 'projects', { name: 'Fallback' });
+      }
+    },
+  });
+
+  // Trigger a 413 rejection on a single oversized operation.
+  await client.insert(space, 'projects', { name: 'Oversized' });
+  client.test.intercept = (request) => {
+    if (request.method === 'POST' && rejected.length === 0) {
+      return new Response(null, { status: 413 });
+    }
+    return undefined;
+  };
+
+  await client.sync(space);
+
+  expect(rejected).toHaveLength(1);
+  expect(client.rows(space, 'projects')).toEqual([
+    expect.objectContaining({ name: 'Fallback' }),
+  ]);
+  expect(client.status(space).pending).toBe(0);
 });

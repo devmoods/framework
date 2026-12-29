@@ -153,6 +153,12 @@ interface LocalState {
   outbox: Pending[];
 }
 
+/** The server position last read from the store. */
+interface Position {
+  cursor: number;
+  epoch?: number;
+}
+
 /** A sync of a space that is going on. */
 interface Run {
   spaceId: string;
@@ -914,7 +920,7 @@ export function createSyncClient<E extends Entities<E>>({
     }
   }
 
-  async function push(run: Run) {
+  async function push(run: Run): Promise<Position> {
     const { spaceId } = run;
     const encoder = new TextEncoder();
     let limit = pushBatchSize;
@@ -944,10 +950,17 @@ export function createSyncClient<E extends Entities<E>>({
             marked = true;
           }
         }
-        return { value: batch, write: marked };
+        return {
+          value: { batch, cursor: state.cursor, epoch: state.epoch },
+          write: marked,
+        };
       });
 
-    for (let batch = await unsent(); batch.length; batch = await unsent()) {
+    for (let next = await unsent(); ; next = await unsent()) {
+      const { batch } = next;
+      if (batch.length === 0) {
+        return { cursor: next.cursor, epoch: next.epoch };
+      }
       let response: PushResponse;
       try {
         response = await request<PushResponse>(run, '', {
@@ -980,7 +993,7 @@ export function createSyncClient<E extends Entities<E>>({
       const rejected = new Map(
         response.rejected.map((item) => [item.operationId, item.reason]),
       );
-      await updateInRun(run, (state) => {
+      const after = await updateInRun(run, (state) => {
         state.outbox = state.outbox.filter(
           (operation) => !rejected.has(operation.operationId),
         );
@@ -994,13 +1007,26 @@ export function createSyncClient<E extends Entities<E>>({
         if (response.revision >= state.cursor) {
           settle(state);
         }
-        return { value: undefined };
+        return {
+          value: {
+            hasMore: state.outbox.some(
+              (operation) => operation.revision === undefined,
+            ),
+            cursor: state.cursor,
+            epoch: state.epoch,
+          },
+        };
       });
+
       for (const operation of batch) {
         const reason = rejected.get(operation.operationId);
         if (reason !== undefined) {
           onReject(operation, reason, spaceId);
         }
+      }
+      // If `onReject` ran, it may have added or cleared edits, so check again.
+      if (!after.hasMore && rejected.size === 0) {
+        return { cursor: after.cursor, epoch: after.epoch };
       }
     }
   }
@@ -1025,17 +1051,23 @@ export function createSyncClient<E extends Entities<E>>({
     );
   }
 
-  async function pull(run: Run) {
+  async function pull(run: Run, initial?: Position) {
+    let position = initial;
     let hasMore = true;
     let pulledCursor = 0;
 
     while (hasMore) {
-      const { cursor, epoch } = await loadInRun(run);
+      const { cursor, epoch } = position ?? (await loadInRun(run));
       const page = await request<PullResponse>(
         run,
         `?since=${cursor}${epoch === undefined ? '' : `&epoch=${epoch}`}`,
       );
-      const applied = await updateInRun(run, (state) => {
+      const result = await updateInRun(run, (state) => {
+        const next = (applied: boolean) => ({
+          applied,
+          cursor: state.cursor,
+          epoch: state.epoch,
+        });
         if (page.reset) {
           state.rows = {};
           state.pulled = false;
@@ -1048,7 +1080,7 @@ export function createSyncClient<E extends Entities<E>>({
           }
         } else if (state.cursor !== cursor) {
           // Someone else moved the cursor meanwhile. Pull from there.
-          return { value: false, write: false };
+          return { value: next(false), write: false };
         } else if (cursor === 0) {
           // A pull from scratch has no deletes, so it replaces the rows, e.g.
           // ones brought in by `migrate`.
@@ -1058,7 +1090,7 @@ export function createSyncClient<E extends Entities<E>>({
           // Most syncs find nothing new. A write would store the whole space
           // again, and give new rows to render in every tab that has it open.
           pulledCursor = cursor;
-          return { value: true, write: false };
+          return { value: next(true), write: false };
         }
         for (const change of page.changes) {
           const table =
@@ -1075,12 +1107,17 @@ export function createSyncClient<E extends Entities<E>>({
         state.pulled ||= !page.hasMore;
         settle(state);
         pulledCursor = state.cursor;
-        return { value: true };
+        return { value: next(true) };
       });
-      if (applied && page.hasMore && page.cursor <= (page.reset ? 0 : cursor)) {
+      if (
+        result.applied &&
+        page.hasMore &&
+        page.cursor <= (page.reset ? 0 : cursor)
+      ) {
         throw new Error('Sync page did not advance');
       }
-      hasMore = page.hasMore || !applied;
+      position = { cursor: result.cursor, epoch: result.epoch };
+      hasMore = page.hasMore || !result.applied;
     }
     return pulledCursor;
   }
@@ -1126,8 +1163,9 @@ export function createSyncClient<E extends Entities<E>>({
                 run.wantRevision = 0;
                 refused = undefined;
 
+                let position: Position | undefined;
                 try {
-                  await push(run);
+                  position = await push(run);
                 } catch (error) {
                   if (!isForbidden(error)) {
                     throw error;
@@ -1136,7 +1174,7 @@ export function createSyncClient<E extends Entities<E>>({
                   // the changes of others.
                   refused = error;
                 }
-                pulledCursor = await pull(run);
+                pulledCursor = await pull(run, position);
               } while (run.again || run.wantRevision > pulledCursor);
 
               // The edits are not saved, so the sync has failed.
