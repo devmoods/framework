@@ -322,6 +322,50 @@ test('a Postgres claim does not read all jobs that are due at the same time', as
   expect(rowsRead(explained['QUERY PLAN'][0].Plan)).toBeLessThan(20);
 });
 
+test('a Postgres claim skips a locked job and takes the next due one', async () => {
+  const queue = newQueue();
+  const backend = newBackend({ idleMs: 60_000 });
+  jobsOutOfModel(backend, 'locks a job row in a transaction');
+  const jobs = createJobs({ queues: [queue], backend });
+  const ran: string[] = [];
+  const task = jobs.job(async function task(name: string) {
+    ran.push(name);
+  });
+
+  const first = await task.delay('first', { priority: 10 });
+  await task.delay('second', { priority: 5 });
+
+  let releaseLock!: () => void;
+  const locked = new Promise<void>((resolve) => {
+    releaseLock = resolve;
+  });
+  let lockAcquired!: () => void;
+  const acquired = new Promise<void>((resolve) => {
+    lockAcquired = resolve;
+  });
+  const holder = postgres.transaction(async () => {
+    await postgres.query(`SELECT id FROM ${table} WHERE id = $1 FOR UPDATE`, [
+      first,
+    ]);
+    lockAcquired();
+    await locked;
+  });
+  onTestFinished(async () => {
+    releaseLock();
+    await holder;
+  });
+  await acquired;
+
+  await startWorker(backend, { queues: [queue], jobs: [task] });
+
+  await vi.waitFor(() => expect(ran).toEqual(['second']));
+
+  releaseLock();
+  await holder;
+
+  await vi.waitFor(() => expect(ran).toEqual(['second', 'first']));
+});
+
 test('Postgres backend rejects a bad schedule, priority or retry count', async () => {
   const backend = newBackend();
   const job = { jid: randomUUID(), jobName: 'task', args: {}, queue: 'q' };
