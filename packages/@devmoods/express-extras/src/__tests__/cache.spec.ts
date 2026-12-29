@@ -4,6 +4,7 @@ import {
   createCache,
   createMemoryCacheAdapter,
   createRedisCacheAdapter,
+  MemoryCacheAdapter,
 } from '../cache.js';
 import { createRedis } from '../redis.js';
 
@@ -197,6 +198,69 @@ test('cache memory handles negative maxSize without crashing', async () => {
   await cache.set('a', 1);
 
   expect(await cache.get('a')).toEqual(null);
+});
+
+test('cache memory keeps the eviction order across expiry and removal', async () => {
+  const now = vi.spyOn(Date, 'now').mockReturnValue(0);
+  const cache = createCache(createMemoryCacheAdapter({ maxSize: 3 }));
+
+  await cache.set('a', 1);
+  await cache.set('b', 2, 10);
+  await cache.set('c', 3);
+  now.mockReturnValue(10);
+
+  expect(await cache.get('b')).toBeNull();
+
+  await cache.set('d', 4);
+
+  expect(await cache.get('a')).toBe(1);
+
+  await cache.clear('c');
+  await cache.set('a', 5, 0);
+  await cache.set('e', 6);
+  await cache.set('f', 7);
+
+  expect(await cache.get('d')).toBe(4);
+
+  await cache.set('g', 8);
+
+  expect(await cache.get('e')).toBeNull();
+});
+
+test('cache memory keeps the most recent keys when the limit drops', async () => {
+  const cache = new MemoryCacheAdapter();
+
+  await cache.set('a', 1);
+  await cache.set('', 2);
+  await cache.set('b', 3);
+  await cache.set('c', 4);
+  await cache.get('');
+
+  cache.maxSize = 2;
+  await cache.set('d', 5);
+
+  expect(await cache.get('a')).toBeNull();
+  expect(await cache.get('b')).toBeNull();
+  expect(await cache.get('c')).toBeNull();
+  expect(await cache.get('')).toBe(2);
+  expect(await cache.get('d')).toBe(5);
+});
+
+test('cache memory does not restart a map scan for each eviction', async () => {
+  const cache = new MemoryCacheAdapter({ maxSize: 100 });
+
+  for (let i = 0; i < 100; i++) {
+    await cache.set(String(i), i);
+  }
+
+  cache.maxSize = 1;
+  const keys = vi.spyOn(Map.prototype, 'keys');
+  const write = cache.set('last', 100);
+  const scans = keys.mock.calls.length;
+  keys.mockRestore();
+  await write;
+
+  expect(scans).toBeLessThanOrEqual(1);
 });
 
 test('cache.wrap(expiresMs)', async () => {

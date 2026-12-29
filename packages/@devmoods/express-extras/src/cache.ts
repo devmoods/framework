@@ -135,9 +135,21 @@ export function createRedisCacheAdapter(
   return new RedisCacheAdapter(redis, options);
 }
 
+interface MemoryEntry {
+  key: string;
+  value: unknown;
+  expires: number | null;
+  older: MemoryEntry | undefined;
+  newer: MemoryEntry | undefined;
+}
+
 export class MemoryCacheAdapter extends CacheAdapter {
   maxSize?: number;
-  #cache = new Map<string, [unknown, number | null]>();
+  #cache = new Map<string, MemoryEntry>();
+  // A fresh Map iterator can scan past many deleted keys on each eviction.
+  // Keep the entries linked in order of use, even if maxSize is set later.
+  #oldest?: MemoryEntry;
+  #newest?: MemoryEntry;
 
   constructor({ maxSize }: MemoryCacheAdapterOptions = {}) {
     super();
@@ -149,15 +161,17 @@ export class MemoryCacheAdapter extends CacheAdapter {
     if (entry == null) {
       return null;
     }
-    const [value, expires] = entry;
+    const { value, expires } = entry;
     if (expires != null && Date.now() >= expires) {
-      this.#cache.delete(key);
+      this.#remove(entry);
       return null;
     }
 
-    // Mark as recently used by deleting the entry and adding it back to the cache
-    this.#cache.delete(key);
-    this.#cache.set(key, entry);
+    if (entry !== this.#newest) {
+      this.#unlink(entry);
+      this.#append(entry);
+    }
+
     return { value };
   }
 
@@ -167,40 +181,79 @@ export class MemoryCacheAdapter extends CacheAdapter {
         throw new RangeError('Cache expiration must be a finite number');
       }
       if (expires <= 0) {
-        this.#cache.delete(key);
+        this.#remove(this.#cache.get(key));
         return;
       }
     }
 
-    this.#cache.delete(key);
-    this.#cache.set(key, [
-      value,
-      expires == null ? null : Date.now() + expires,
-    ]);
-    this.evictLeastRecentlyUsedEntries();
+    const expiresAt = expires == null ? null : Date.now() + expires;
+    let entry = this.#cache.get(key);
+    if (entry) {
+      this.#unlink(entry);
+      entry.value = value;
+      entry.expires = expiresAt;
+    } else {
+      entry = {
+        key,
+        value,
+        expires: expiresAt,
+        older: undefined,
+        newer: undefined,
+      };
+      this.#cache.set(key, entry);
+    }
+
+    this.#append(entry);
+
+    while (
+      this.maxSize != null &&
+      this.#cache.size > this.maxSize &&
+      this.#oldest
+    ) {
+      this.#remove(this.#oldest);
+    }
   }
 
   async clear(key?: string) {
     if (key !== undefined) {
-      this.#cache.delete(key);
+      this.#remove(this.#cache.get(key));
     } else {
       this.#cache.clear();
+      this.#oldest = undefined;
+      this.#newest = undefined;
     }
   }
 
-  private evictLeastRecentlyUsedEntries() {
-    if (this.maxSize == null) {
-      return;
+  #remove(entry: MemoryEntry | undefined) {
+    if (entry) {
+      this.#unlink(entry);
+      this.#cache.delete(entry.key);
+    }
+  }
+
+  #unlink({ older, newer }: MemoryEntry) {
+    if (older) {
+      older.newer = newer;
+    } else {
+      this.#oldest = newer;
     }
 
-    while (this.#cache.size > this.maxSize) {
-      const oldestKey = this.#cache.keys().next().value;
-      if (oldestKey == null) {
-        return;
-      }
-
-      this.#cache.delete(oldestKey);
+    if (newer) {
+      newer.older = older;
+    } else {
+      this.#newest = older;
     }
+  }
+
+  #append(entry: MemoryEntry) {
+    entry.older = this.#newest;
+    entry.newer = undefined;
+    if (this.#newest) {
+      this.#newest.newer = entry;
+    } else {
+      this.#oldest = entry;
+    }
+    this.#newest = entry;
   }
 }
 
