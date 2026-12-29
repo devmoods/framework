@@ -114,6 +114,10 @@ created_at timestamptz NOT NULL DEFAULT clock_timestamp()
 
 **Migration:** interpolating `undefined` in `` sql`...` `` now throws a `TypeError`. It used to drop the value silently, which made invalid SQL. Pass `null` for SQL `NULL`, or ` sql`` ` for an empty fragment.
 
+`formatSql()` formats a string or a `SqlStatement`. If parsing fails, it returns
+the original SQL text. The first call loads `sql-formatter`. The migration
+runner and query logging with `printSql: true` call it too.
+
 ## Migrations
 
 A SQL migration has the `up` part first, then a `-- ROLLBACK --` line, then the `down` part. Add a `-- NO TRANSACTION --` line to run it outside a transaction. Both markers must be on a line of their own.
