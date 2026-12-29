@@ -16,6 +16,9 @@ interface ManifestChunk {
  * The end of a file name with the default hash of Vite, `-[hash]`: 8
  * characters. It must have an upper case letter, a digit or `_`, so
  * `app-settings.js` has no hash.
+ *
+ * Keep `HASHED_FILE`, `setHeaders` and the error reset in sync with
+ * `serveClientFiles()` in `packages/@devmoods/express-extras/src/vite/ssr.ts`.
  */
 const HASHED_FILE = /-(?=[\w-]*[A-Z\d_])[\w-]{8}\.\w+$/;
 

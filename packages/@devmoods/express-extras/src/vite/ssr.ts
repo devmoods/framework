@@ -451,6 +451,9 @@ async function readManifest(manifestPath: string): Promise<Manifest> {
  * The end of a file name with the default hash of Vite, `-[hash]`: 8
  * characters. It must have an upper case letter, a digit or `_`, so
  * `app-settings.js` has no hash.
+ *
+ * Keep `HASHED_FILE`, `setHeaders` and the error reset in sync with
+ * `serveClientFiles()` in `packages/@devmoods/postgres-admin/src/api/static.ts`.
  */
 const HASHED_FILE = /-(?=[\w-]*[A-Z\d_])[\w-]{8}\.\w+$/;
 
