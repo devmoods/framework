@@ -9,6 +9,11 @@ When all addresses in `X-Forwarded-For` are trusted, `req.ip` is the first
 one, from the left. A client with a trusted address, like one on the private
 network, can write that one itself.
 
+The router shares the getters for `req.ip`, `req.protocol`, `req.secure` and
+`req.host` across requests. Each read uses that request's headers and socket.
+If you call `app.setTrustProxy(option)` during a request, the new setting
+applies to later requests.
+
 ## Behind Cloudflare and nginx
 
 With Cloudflare and nginx on the same server, `req.ip` is the client address,

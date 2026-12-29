@@ -206,36 +206,50 @@ export function enhanceRequest(
     return negotiateAccept(this.get('accept'), types);
   };
 
-  Object.defineProperties(req, {
+  Object.defineProperties(req, proxyProperties(trustProxy));
+  return req;
+}
+
+// Share the getters for a compiled trust policy. Each read still uses the
+// headers and socket of the request it was called on.
+const propertiesByTrust = new WeakMap<TrustProxyFn, PropertyDescriptorMap>();
+
+function proxyProperties(trustProxy: TrustProxyFn): PropertyDescriptorMap {
+  const cached = propertiesByTrust.get(trustProxy);
+  if (cached) {
+    return cached;
+  }
+
+  const properties = {
     ip: {
       configurable: true,
       enumerable: true,
-      get() {
+      get(this: Request) {
         return resolveClientIp(this, trustProxy);
       },
     },
     protocol: {
       configurable: true,
       enumerable: true,
-      get() {
+      get(this: Request) {
         return resolveProtocol(this, trustProxy);
       },
     },
     secure: {
       configurable: true,
       enumerable: true,
-      get() {
+      get(this: Request) {
         return this.protocol === 'https';
       },
     },
     host: {
       configurable: true,
       enumerable: true,
-      get() {
+      get(this: Request) {
         return resolveHost(this, trustProxy);
       },
     },
-  });
-
-  return req;
+  };
+  propertiesByTrust.set(trustProxy, properties);
+  return properties;
 }
