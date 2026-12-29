@@ -65,6 +65,18 @@ test('the label of a table is its name column', () => {
   });
 });
 
+test('a new search keeps the same column settings', () => {
+  setup();
+  const store = createTableConfigStore(database);
+  const { columns } = store.getState().config['public.users'];
+
+  store.getState().setConfig('public.users', { search: 'alice', page: 1 });
+  const updated = store.getState().config['public.users'];
+
+  expect(updated.search).toBe('alice');
+  expect(updated.columns).toBe(columns);
+});
+
 test('old default labels are replaced once, and labels of the user are kept', () => {
   const config = {
     'public.users': { recordLabel: '{{ id }}', columns: {}, limit: 50 },
