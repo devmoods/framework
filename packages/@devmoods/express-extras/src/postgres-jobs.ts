@@ -520,34 +520,40 @@ export class PostgresJobBackend implements JobBackend {
    */
   private async claim(queues: string[], limit: number, lockId: string) {
     const result = await this.postgres.query<JobRow>(
-      `WITH candidates AS (
-        -- One queue at a time, so each can read its index in order.
-        (SELECT waiting.* FROM unnest($1::text[]) AS q (queue),
-          LATERAL (
-            SELECT id, priority, run_at FROM ${this.table}
-            WHERE queue = q.queue AND failed_at IS NULL
-              AND locked_by IS NULL AND run_at <= now()
-            -- No id here: it is not in the index. Jobs added without a
-            -- schedule in one transaction have the same run_at, and each
-            -- claim would then read and sort all of them.
-            ORDER BY priority DESC, run_at
-            LIMIT $2
-          ) AS waiting)
-        UNION ALL
-        (SELECT id, priority, run_at FROM ${this.table}
-          WHERE queue = ANY($1::text[]) AND locked_by IS NOT NULL
-            AND locked_until <= now()
-          ORDER BY priority DESC, run_at, id
-          LIMIT $2)
-      ), due AS (
-        -- Checked again on the newest row: another worker may have taken it.
-        SELECT job.id FROM ${this.table} AS job
-        JOIN candidates USING (id)
-        WHERE job.failed_at IS NULL AND job.run_at <= now()
-          AND (job.locked_until IS NULL OR job.locked_until <= now())
-        ORDER BY candidates.priority DESC, candidates.run_at, job.id
+      `WITH waiting AS (
+        -- One queue at a time, so each can read its index in order. Lock here
+        -- with SKIP LOCKED so concurrent workers do not pick the same rows and
+        -- retry. DISTINCT avoids locking the same row twice if a queue is
+        -- listed more than once.
+        SELECT waiting.* FROM (
+          SELECT DISTINCT queue FROM unnest($1::text[]) AS q (queue)
+        ) AS q,
+        LATERAL (
+          SELECT id, priority, run_at FROM ${this.table}
+          WHERE queue = q.queue AND failed_at IS NULL
+            AND locked_by IS NULL AND run_at <= now()
+          -- No id here: it is not in the index. Jobs added without a
+          -- schedule in one transaction have the same run_at, and each
+          -- claim would then read and sort all of them.
+          ORDER BY priority DESC, run_at
+          LIMIT $2
+          FOR UPDATE SKIP LOCKED
+        ) AS waiting
+      ), expired AS (
+        SELECT id, priority, run_at FROM ${this.table}
+        WHERE queue = ANY($1::text[]) AND locked_by IS NOT NULL
+          AND locked_until <= now()
+        ORDER BY priority DESC, run_at, id
         LIMIT $2
-        FOR UPDATE OF job SKIP LOCKED
+        FOR UPDATE SKIP LOCKED
+      ), due AS (
+        SELECT id FROM (
+          SELECT id, priority, run_at FROM waiting
+          UNION ALL
+          SELECT id, priority, run_at FROM expired
+        ) AS candidates
+        ORDER BY priority DESC, run_at, id
+        LIMIT $2
       )
       UPDATE ${this.table} AS job
       SET locked_by = $3, locked_until = now() + $4::double precision * interval '1 millisecond'
