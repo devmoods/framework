@@ -42,6 +42,8 @@ cat "$(ls .cache/emails/*.txt | tail -1)"
   `EMAIL_DIR` empty and run a mail server like
   [Mailpit](https://mailpit.axllent.org).
 - With `NODE_ENV=production`, `EMAIL_DIR` is not used, and emails go to SMTP.
+- Do not set it on a server without `NODE_ENV=production`, like staging: `send`
+  works, but nobody gets the emails.
 
 ## Slack
 
