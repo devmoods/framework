@@ -548,35 +548,49 @@ export function createPostgresSources<Context>({
             backward ? 'backward' : 'forward',
           )
         : null;
-    const where = sql`
-      ${column(child, relation.foreignKey)} = ANY(${keys})
-      AND ${scopeOf(child, ctx)}
+    const filters = sql`
+      ${scopeOf(child, ctx)}
       ${relation.where ? sql`AND (${relation.where})` : sql``}
       ${after ? sql`AND ${after}` : sql``}
     `;
-    const found =
-      take === null
-        ? await postgres.all<AnyRecord>(sql`
-            SELECT ${select} FROM ${child.table} t
-            WHERE ${where}
-            ORDER BY ${orderList(child, orderBy)}
-          `)
-        : await postgres.all<AnyRecord>(sql`
-            SELECT * FROM (
-              SELECT ${select}, row_number() OVER (
-                PARTITION BY ${column(child, relation.foreignKey)}
-                ORDER BY ${orderList(child, orderBy, backward)}
-              ) AS "__rank"
-              FROM ${child.table} t
-              WHERE ${where}
-            ) ranked
-            WHERE "__rank" <= ${take}
-            ORDER BY "__rank" ${sql.raw(backward ? 'DESC' : 'ASC')}
-          `);
+    let found: AnyRecord[];
 
-    for (const row of found) {
-      delete row.__rank;
+    if (take === null) {
+      found = await postgres.all<AnyRecord>(sql`
+        SELECT ${select} FROM ${child.table} t
+        WHERE ${column(child, relation.foreignKey)} = ANY(${keys})
+          AND ${filters}
+        ORDER BY ${orderList(child, orderBy)}
+      `);
+    } else if (keys.length === 1) {
+      found = await postgres.all<AnyRecord>(sql`
+        SELECT ${select} FROM ${child.table} t
+        WHERE ${column(child, relation.foreignKey)} = ${keys[0]}
+          AND ${filters}
+        ORDER BY ${orderList(child, orderBy, backward)}
+        LIMIT ${take}
+      `);
+    } else {
+      // CASE WHEN false gives `keys` the column's array type at parse time,
+      // and Postgres folds the branch away before planning.
+      found = await postgres.all<AnyRecord>(sql`
+        SELECT __fate_child.*
+        FROM unnest(
+          CASE WHEN false
+            THEN ARRAY[(SELECT ${column(child, relation.foreignKey)} FROM ${child.table} t LIMIT 1)]
+            ELSE ${keys}
+          END
+        ) AS __fate_parents(__key)
+        JOIN LATERAL (
+          SELECT ${select} FROM ${child.table} t
+          WHERE ${column(child, relation.foreignKey)} = __fate_parents.__key
+            AND ${filters}
+          ORDER BY ${orderList(child, orderBy, backward)}
+          LIMIT ${take}
+        ) __fate_child ON true
+      `);
     }
+
     await hydrate(ctx, child, node, found);
     const byParent = new Map<unknown, AnyRecord[]>();
 
@@ -587,6 +601,11 @@ export function createPostgresSources<Context>({
         siblings.push(row);
       } else {
         byParent.set(parent, [row]);
+      }
+    }
+    if (take !== null && backward) {
+      for (const siblings of byParent.values()) {
+        siblings.reverse();
       }
     }
     for (const row of rows) {

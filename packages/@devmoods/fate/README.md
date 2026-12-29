@@ -98,9 +98,11 @@ A table takes:
   `{ author: { name: true } }`, reads the relation, with its scope.
 - Each relation is one query per level, not one per row. A list relation with
   `first` or `last` reads at most one more row per parent than the page, with
-  `row_number()`. So does a list with only `after` or `before`, or any list
-  when `createFateServer()` has a `maxPageSize`: fate gives it a page of 20,
-  or `maxPageSize` if that is smaller. Other lists are read in full.
+  `JOIN LATERAL ... LIMIT` (or `LIMIT` for one parent), so an index on the
+  foreign key and order stops after the page. So does a list with only `after`
+  or `before`, or any list when `createFateServer()` has a `maxPageSize`: fate
+  gives it a page of 20, or `maxPageSize` if that is smaller. Other lists are
+  read in full.
 - `count('comments', { where })` in a memo is one grouped query, with the
   scope of the child. `where` is an object of fields and values (`null` is
   `IS NULL`), or `sql`. Only one count per relation in a view: fate keeps one

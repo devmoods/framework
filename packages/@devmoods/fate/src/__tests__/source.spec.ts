@@ -349,6 +349,146 @@ describe('relations', () => {
         One: [['a', 'b'], 3],
         Two: [['A', 'B'], 3],
       });
+
+      const lastRows = await ola.byId(
+        'Task',
+        [one, two],
+        ['title', 'comments.body'],
+        { comments: { last: 2 } },
+      );
+      const lastByTitle = Object.fromEntries(
+        lastRows.map((row: any) => [
+          row.title,
+          {
+            bodies: nodes(row.comments, 'body'),
+            hasPrevious: row.comments.pagination.hasPrevious,
+          },
+        ]),
+      );
+
+      expect(lastByTitle).toEqual({
+        One: { bodies: ['b', 'c'], hasPrevious: true },
+        Two: { bodies: ['B', 'C'], hasPrevious: true },
+      });
+    }),
+  );
+
+  test(
+    'stops the index scan at the page size for nested lists',
+    isolate.transaction(async () => {
+      const { users } = await setUp();
+      const projectIds: string[] = [];
+
+      for (const title of ['P1', 'P2', 'P3']) {
+        const { id } = await postgres.get<{ id: string }>(
+          sql`INSERT INTO projects (title) VALUES (${title}) RETURNING id`,
+        );
+        await postgres.query(sql`
+          INSERT INTO project_members (project_id, user_id, role)
+          VALUES (${id}, ${users.ola}, 'owner')
+        `);
+        await postgres.query(sql`
+          INSERT INTO tasks (project_id, title, created_at)
+          SELECT
+            ${id},
+            'T' || g,
+            timestamptz '2026-01-01' + (g * interval '1 second')
+          FROM generate_series(1, 50) g
+        `);
+        projectIds.push(id);
+      }
+
+      await postgres.query(
+        sql`CREATE INDEX tasks_project_created_id ON tasks (project_id, created_at ASC, id ASC)`,
+      );
+      await postgres.query(sql`ANALYZE tasks`);
+      await postgres.query(sql`SET LOCAL enable_seqscan = off`);
+
+      const sources = createPostgresSources<Context>({
+        postgres,
+        tables: {
+          ...tables(),
+          tasks: { ...tables().tasks!, scope: null },
+        },
+      });
+      const ola = createServer(sources)(users.ola);
+
+      interface PlanNode {
+        'Node Type': string;
+        'Actual Rows'?: number;
+        'Actual Loops'?: number;
+        Plans?: PlanNode[];
+      }
+
+      const findIndexScan = (node: PlanNode): PlanNode | undefined => {
+        if (node['Node Type'].includes('Index')) {
+          return node;
+        }
+        for (const child of node.Plans ?? []) {
+          const found = findIndexScan(child);
+          if (found) {
+            return found;
+          }
+        }
+        return undefined;
+      };
+
+      const explainNested = async (
+        ids: string[],
+        taskArgs: Record<string, unknown>,
+      ) => {
+        const spy = vi.spyOn(postgres, 'all');
+        const result = await ola.byId(
+          'Project',
+          ids,
+          ['title', 'tasks.title'],
+          { tasks: taskArgs },
+        );
+        // Call 0 loads projects, call 1 loads nested tasks
+        const statement = spy.mock.calls[1]![0] as SqlStatement;
+        spy.mockRestore();
+        const [
+          {
+            'QUERY PLAN': [plan],
+          },
+        ] = await postgres.all<{
+          'QUERY PLAN': [{ Plan: PlanNode }];
+        }>(sql`EXPLAIN (ANALYZE, FORMAT JSON) ${statement}`);
+        return { result, indexScan: findIndexScan(plan.Plan)! };
+      };
+
+      // Multiple parents, forward page: 3 rows per parent (first + 1), not 50
+      const forward = await explainNested(projectIds, { first: 2 });
+
+      expect(forward.indexScan['Actual Rows']).toBe(3);
+      expect(forward.indexScan['Actual Loops']).toBe(3);
+      expect(
+        forward.result.map((project: any) => nodes(project.tasks)),
+      ).toEqual([
+        ['T1', 'T2'],
+        ['T1', 'T2'],
+        ['T1', 'T2'],
+      ]);
+
+      // Multiple parents, backward page: backward index scan stops at 3 per parent
+      const backward = await explainNested(projectIds, { last: 2 });
+
+      expect(backward.indexScan['Actual Rows']).toBe(3);
+      expect(backward.indexScan['Actual Loops']).toBe(3);
+      expect(
+        backward.result.map((project: any) => nodes(project.tasks)),
+      ).toEqual([
+        ['T49', 'T50'],
+        ['T49', 'T50'],
+        ['T49', 'T50'],
+      ]);
+
+      // Single parent: direct LIMIT stops at 3 rows
+      const single = await explainNested([projectIds[0]!], { first: 2 });
+
+      expect(single.indexScan['Actual Rows']).toBe(3);
+      expect(single.indexScan['Actual Loops']).toBe(1);
+      expect(nodes(single.result[0].tasks)).toEqual(['T1', 'T2']);
     }),
   );
 
