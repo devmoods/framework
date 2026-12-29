@@ -3,6 +3,7 @@ import {
   type Column,
   type Domain,
   type EnumType,
+  type ForeignKey,
   type Table,
 } from 'pg-structure';
 import { pgStructure } from 'pg-structure/dist/main.js';
@@ -134,13 +135,13 @@ function isLongText(column: Column) {
  * If '' is a value of the column or its items. Not for a unique text that can
  * be NULL: two rows can not both have '', but they can both have NULL.
  */
-function allowsEmptyText(column: Column) {
+function allowsEmptyText(column: Column, isForeignKey: boolean) {
   const { name, isArray } = getColumnType(column);
   const isOptionalKey = !isArray && !column.notNull && hasUniqueIndex(column);
 
   return (
     textTypes.has(name) &&
-    !column.isForeignKey &&
+    !isForeignKey &&
     !isOptionalKey &&
     !getChoices(column)
   );
@@ -224,6 +225,7 @@ function toFieldSchema(column: Column) {
 function toJsonSchemaProperty(
   column: Column,
   tableId: (table: Table) => string,
+  foreignKey: ForeignKey | undefined,
 ) {
   const defaultValue = getDefault(column);
   const { name, isArray } = getColumnType(column);
@@ -238,7 +240,6 @@ function toJsonSchemaProperty(
     };
   }
 
-  const foreignKey = column.isForeignKey ? column.foreignKeys.at(0) : undefined;
   const fieldSchema = foreignKey
     ? {
         type: getPrimitiveType(name),
@@ -270,6 +271,7 @@ function toJsonSchema(
   table: Table,
   tableId: (table: Table) => string,
   identityColumns: Set<string>,
+  keysByColumn: Map<string, ForeignKey[]>,
 ): TableSchema {
   const required: string[] = [];
   const properties: TableSchema['properties'] = {};
@@ -279,7 +281,11 @@ function toJsonSchema(
     if (column.isGenerated || identityColumns.has(columnId)) {
       continue;
     }
-    properties[column.name] = toJsonSchemaProperty(column, tableId);
+    properties[column.name] = toJsonSchemaProperty(
+      column,
+      tableId,
+      keysByColumn.get(column.name)?.[0],
+    );
     if (column.notNull && !column.isSerial && column.default == null) {
       required.push(column.name);
     }
@@ -357,6 +363,29 @@ async function readDatabase(
   }
 }
 
+// pg-structure filters the table's constraints for each column.foreignKeys.
+// Keep the order of the keys, including composite ones, for the form.
+function groupForeignKeys(keys: readonly ForeignKey[]) {
+  const byColumn = new Map<string, ForeignKey[]>();
+
+  for (const key of keys) {
+    for (const column of key.columns) {
+      const group = byColumn.get(column.name);
+      if (group) {
+        group.push(key);
+      } else {
+        byColumn.set(column.name, [key]);
+      }
+    }
+  }
+
+  return byColumn;
+}
+
+function isSingleColumn(key: ForeignKey) {
+  return key.columns.length === 1 && key.referencedColumns.length === 1;
+}
+
 export async function readTables(
   connectionString = readEnv('POSTGRES_URL'),
   postgres?: Postgres,
@@ -373,7 +402,10 @@ export async function readTables(
   );
   const tableId = (table: Table) => `${table.schema.name}.${table.name}`;
 
-  const toMetadata = (column: Column): TableColumnMetadata => {
+  const toMetadata = (
+    column: Column,
+    foreignKeys: ForeignKey[] = [],
+  ): TableColumnMetadata => {
     const { name, isArray } = getColumnType(column);
 
     return {
@@ -381,51 +413,45 @@ export async function readTables(
       displayType: getDisplayType(name),
       dbType: name,
       isArray,
-      allowsEmptyText: allowsEmptyText(column),
+      allowsEmptyText: allowsEmptyText(column, foreignKeys.length > 0),
       hasDefault: column.default != null || column.isSerial,
       isGenerated: column.isGenerated,
       isIdentity: identityColumns.has(
         `${column.table!.schema.name}\0${column.table!.name}\0${column.name}`,
       ),
       nullable: !column.notNull,
-      foreignKeys: column.foreignKeys
-        .filter(
-          (fk) => fk.columns.length === 1 && fk.referencedColumns.length === 1,
-        )
-        .mapToArray((fk) => ({
-          table: fk.referencedTable.name,
-          tableId: tableId(fk.referencedTable),
-          column: fk.referencedColumns.at(0)!.name,
-        })),
+      foreignKeys: foreignKeys.filter(isSingleColumn).map((fk) => ({
+        table: fk.referencedTable.name,
+        tableId: tableId(fk.referencedTable),
+        column: fk.referencedColumns.at(0)!.name,
+      })),
     };
   };
 
-  const toBelongsTo = (table: Table) => {
-    return table.foreignKeys
-      .filter(
-        (fk) => fk.columns.length === 1 && fk.referencedColumns.length === 1,
-      )
-      .mapToArray((fk) => {
-        const foreignKey = fk.columns.at(0)!.name;
-        const referencedTable = fk.referencedTable;
-        const belongsToTableColumns = referencedTable.columns.mapToArray(
-          (c) => c.name,
-        );
-        return {
-          foreignKey,
-          belongsToTable: referencedTable.name,
-          belongsToTableId: tableId(referencedTable),
-          includeColumnNames: belongsToTableColumns.map(
-            (c) => `${foreignKey.replace(/_id$/, '')}__${c}`,
-          ),
-        };
-      });
+  const toBelongsTo = (foreignKeys: Table['foreignKeys']) => {
+    return foreignKeys.filter(isSingleColumn).mapToArray((fk) => {
+      const foreignKey = fk.columns.at(0)!.name;
+      const referencedTable = fk.referencedTable;
+      const belongsToTableColumns = referencedTable.columns.mapToArray(
+        (c) => c.name,
+      );
+      return {
+        foreignKey,
+        belongsToTable: referencedTable.name,
+        belongsToTableId: tableId(referencedTable),
+        includeColumnNames: belongsToTableColumns.map(
+          (c) => `${foreignKey.replace(/_id$/, '')}__${c}`,
+        ),
+      };
+    });
   };
 
   const tables: TableDefinition[] = [];
 
   for (const table of structure.tables) {
-    const belongsTo = toBelongsTo(table);
+    const foreignKeys = table.foreignKeys;
+    const keysByColumn = groupForeignKeys(foreignKeys);
+    const belongsTo = toBelongsTo(foreignKeys);
     const columnsArray = table.columns.mapToArray((column) => column);
     const primaryKeyColumns =
       table.primaryKey?.columns.mapToArray((column) => column.name) ?? [];
@@ -439,9 +465,12 @@ export async function readTables(
       columnNames: columnsArray.map((column) => column.name),
       relatedColumnNames: belongsTo.flatMap((b) => b.includeColumnNames),
       columnMetadata: Object.fromEntries(
-        columnsArray.map((column) => [column.name, toMetadata(column)]),
+        columnsArray.map((column) => [
+          column.name,
+          toMetadata(column, keysByColumn.get(column.name)),
+        ]),
       ),
-      schema: toJsonSchema(table, tableId, identityColumns),
+      schema: toJsonSchema(table, tableId, identityColumns, keysByColumn),
     });
   }
 
