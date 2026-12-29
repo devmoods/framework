@@ -64,6 +64,9 @@ When you sort by price or altitude, the search calculates ratings only for
 the cabins on the page (up to nine). The default sort ranks all matching
 cabins by rating before it picks the page.
 
+The cabin page loads details, booked dates and reviews in parallel. Only
+the details request calculates the average rating and review count.
+
 The booking list checks every stay against the same Oslo date per request.
 Pages and emails show ranges like `30 Sep – 2 Oct 2026`. If the formatter
 cannot read either date, the range is blank.

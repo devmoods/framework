@@ -1,4 +1,4 @@
-import { sql } from '@devmoods/express-extras';
+import { sql, type SqlStatement } from '@devmoods/express-extras';
 import { testIsolation } from '@devmoods/postgres/vitest';
 
 import {
@@ -90,6 +90,24 @@ test(
   }),
 );
 
+async function countReviewScans(statement: SqlStatement | string) {
+  interface Plan {
+    'Relation Name'?: string;
+    'Actual Loops': number;
+    Plans?: Plan[];
+  }
+
+  const reviewScans = (node: Plan): number =>
+    node['Relation Name'] === 'reviews'
+      ? node['Actual Loops']
+      : (node.Plans ?? []).reduce((n, child) => n + reviewScans(child), 0);
+
+  const result = await postgres.get<{ 'QUERY PLAN': [{ Plan: Plan }] }>(
+    sql`EXPLAIN (ANALYZE, FORMAT JSON) `.append(statement),
+  );
+  return reviewScans(result['QUERY PLAN'][0].Plan);
+}
+
 test.each(['price', 'altitude'])(
   'sorting by %s reads reviews only for the cabins on the page',
   isolate.transaction(async (sort: string) => {
@@ -99,25 +117,10 @@ test.each(['price', 'altitude'])(
       await createCabin({ name: `Cabin ${i}` });
     }
 
-    interface Plan {
-      'Relation Name'?: string;
-      'Actual Loops': number;
-      Plans?: Plan[];
-    }
-
-    const reviewScans = (node: Plan): number =>
-      node['Relation Name'] === 'reviews'
-        ? node['Actual Loops']
-        : (node.Plans ?? []).reduce((n, child) => n + reviewScans(child), 0);
-
     const queries = vi.spyOn(postgres, 'all');
     await visitor.get(`/api/v1/cabins?sort=${sort}&page=2`);
-    const statement = queries.mock.lastCall![0];
-    const result = await postgres.get<{ 'QUERY PLAN': [{ Plan: Plan }] }>(
-      sql`EXPLAIN (ANALYZE, FORMAT JSON) ${statement}`,
-    );
 
-    expect(reviewScans(result['QUERY PLAN'][0].Plan)).toBe(2);
+    expect(await countReviewScans(queries.mock.lastCall![0])).toBe(2);
   }),
 );
 
@@ -185,6 +188,34 @@ test(
     await expect(
       await visitor.get(`/api/v1/cabins/${hidden.slug}`),
     ).toMatchResponse(404);
+  }),
+);
+
+test.each(['bookings', 'reviews'])(
+  'GET /api/v1/cabins/:slug/%s distinguishes an empty list from a hidden or missing cabin',
+  isolate.transaction(async (list: string) => {
+    const visitor = await (await createApp()).visit();
+    const cabin = await createCabin();
+    const hidden = await createCabin({ is_published: false });
+
+    const get = (slug: string) => visitor.get(`/api/v1/cabins/${slug}/${list}`);
+
+    await expect(await get(cabin.slug)).toMatchResponse(200, []);
+    await expect(await get(hidden.slug)).toMatchResponse(404);
+    await expect(await get('unknown')).toMatchResponse(404);
+  }),
+);
+
+test.each(['bookings', 'reviews'])(
+  'looking up the cabin for %s skips the ratings',
+  isolate.transaction(async (list: string) => {
+    const visitor = await (await createApp()).visit();
+    const { slug } = await createCabin();
+    const lookups = vi.spyOn(postgres, 'get');
+
+    await visitor.get(`/api/v1/cabins/${slug}/${list}`);
+
+    expect(await countReviewScans(lookups.mock.lastCall![0])).toBe(0);
   }),
 );
 
