@@ -44,6 +44,8 @@ const app = define({
     // Read NODE_ENV when the config is loaded, the .env file may set it.
     parse: (raw) => t.boolean(process.env.NODE_ENV === 'production').parse(raw),
   },
+  // Save emails in this folder, and do not send them. Not used in production.
+  EMAIL_DIR: t.string(),
 
   /**
    * Google configuration

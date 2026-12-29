@@ -17,6 +17,34 @@ TLS, `send` throws, and no login or mail is sent.
 Set `EMAIL_REQUIRE_TLS` to `true` or `false` (or pass `requireTLS`) to choose
 yourself, like `false` for Mailpit or a mail relay on localhost.
 
+### Without a mail server
+
+In development, set `EMAIL_DIR` (or pass `dir`) to save the emails in a folder
+and not send them:
+
+```bash
+EMAIL_DIR=.cache/emails
+```
+
+Each email is a text file with the sender, the recipients, the subject and the
+text. A relative path starts in the folder the process runs in. An app and a
+worker that run in the same folder save to the same place. The log line
+`email-sent` has the path of the file. When the file can not be saved, `send`
+throws. To read the newest email:
+
+```bash
+cat "$(ls .cache/emails/*.txt | tail -1)"
+```
+
+- The files can have login codes and links. Put the folder in `.gitignore`.
+- Old files are not removed. You can delete the folder at any time.
+- HTML and attachments are not saved. To see them, or to test SMTP, leave
+  `EMAIL_DIR` empty and run a mail server like
+  [Mailpit](https://mailpit.axllent.org).
+- With `NODE_ENV=production`, `EMAIL_DIR` is not used, and emails go to SMTP.
+- Do not set it on a server without `NODE_ENV=production`, like staging: `send`
+  works, but nobody gets the emails.
+
 ## Slack
 
 `createSlack()` posts messages to a Slack webhook, for example for alerts. It

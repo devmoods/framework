@@ -32,8 +32,7 @@ hard is in [FINDINGS.md](FINDINGS.md).
 
 ## Run it
 
-You need PostgreSQL and Redis. The login code comes by email, so also run
-[Mailpit](https://mailpit.axllent.org), with SMTP on port 1025.
+You need PostgreSQL and Redis.
 
 ```bash
 pnpm install && pnpm run build # in the repo root, once
@@ -51,6 +50,16 @@ pnpm run start
 Log in as `ola@example.com`, `kari@example.com` or `nils@example.com` to see
 the demo dugnad. Any other email makes a new account. Open a second browser,
 log in as somebody else, and take a task: the first browser shows it.
+
+The login code comes by email. Emails are saved as text files in
+`.cache/emails`. To read the newest one:
+
+```bash
+cat "$(ls .cache/emails/*.txt | tail -1)"
+```
+
+To send them to [Mailpit](https://mailpit.axllent.org) on port 1025, leave
+`EMAIL_DIR` in `.env` empty.
 
 ## How it fits together
 

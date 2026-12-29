@@ -23,8 +23,7 @@ where search engines and slow phones should get complete pages.
 
 ## Run it
 
-You need PostgreSQL, Redis and [Faktory](https://contribsys.com/faktory/). To
-read the emails, run [Mailpit](https://mailpit.axllent.org) on port 1025.
+You need PostgreSQL, Redis and [Faktory](https://contribsys.com/faktory/).
 
 ```bash
 pnpm install && pnpm run build # in the repo root, once
@@ -44,6 +43,16 @@ bin/server worker
 
 Log in as `ola@example.com` or `admin@example.com` (the admin sees
 `/superadmin`), with the password `password`.
+
+The worker saves emails as text files in `.cache/emails`. To read the newest
+one:
+
+```bash
+cat "$(ls .cache/emails/*.txt | tail -1)"
+```
+
+To send them to [Mailpit](https://mailpit.axllent.org) on port 1025, leave
+`EMAIL_DIR` in `.env` empty.
 
 Without Stripe keys in `.env` there are no plans on the membership page. To try
 it, add your test keys and make a recurring price with a lookup key.
