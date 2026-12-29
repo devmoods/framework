@@ -192,3 +192,8 @@ estimates of its partitions, as autovacuum does not analyze the parent.
 - The search matches `%` and `_` as text.
 - React and the other packages of the web app are no longer dependencies, as
   they are built into `dist/client`.
+- Hashed client assets from the Vite manifest are sent with
+  `Cache-Control: public, max-age=31536000, immutable` unless the response sets
+  a cookie or already has `Cache-Control`. Unhashed files get
+  `public, max-age=0`, and errors before headers are sent reset `Cache-Control`
+  to `public, max-age=0` unless the app set it.

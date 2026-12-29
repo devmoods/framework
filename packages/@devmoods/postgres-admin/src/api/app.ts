@@ -9,7 +9,6 @@ import {
   joinStatements,
   sql,
   type SqlStatement,
-  staticMiddleware,
   createRouter,
 } from '@devmoods/express-extras';
 import { type } from 'arktype';
@@ -23,6 +22,7 @@ import {
 import { countUpToLimit, readRowReferences } from './references.js';
 import { getRowConditions, withValuesFromUrl } from './rowConditions.js';
 import { countRows } from './rowCounts.js';
+import { serveClientFiles } from './static.js';
 import { getTable, readTables } from './structure.js';
 import {
   counter,
@@ -565,7 +565,7 @@ export function createAdminRouter({
     return 204;
   });
 
-  router.use(staticMiddleware(clientDir));
+  router.use(serveClientFiles(clientDir));
 
   // Every other GET gets the client. '/{*splat}' also matches '/'.
   router.get('/{*splat}', {}, async (req, res) => {
