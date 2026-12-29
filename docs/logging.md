@@ -67,8 +67,8 @@ changed.
 Other secrets in a path are logged, like an invite code your app makes itself.
 Send them in a query param that is in `redactQuery`.
 
-Nothing is hidden in the log of a proxy in front of the app, like nginx. Sentry
-also records the URL of each request by itself, with tokens in the path.
+Nothing is hidden in the log of a proxy in front of the app, like nginx. For
+Sentry, see [Redacting URLs in Sentry](#redacting-urls-in-sentry).
 
 The defaults may change in the next major version.
 
@@ -139,6 +139,21 @@ await initSentry({
     integrations.filter(({ name }) => name !== 'ProfilingIntegration'),
 });
 ```
+
+### Redacting URLs in Sentry
+
+`initSentry()` and `sentryOptions()` replace tokens from
+`auth.createTemporaryToken()` and the values of `code`, `state`, `token`,
+`access_token`, `id_token` and `refresh_token` query params (also inside
+`next`) with `[redacted]`. This runs in `beforeSend`, `beforeBreadcrumb` and
+`beforeSendSpan`, and in `beforeSendTransaction` when `traceLifecycle` is
+`'static'`. It covers request URLs, query strings, `referer` and `location`
+headers, transaction names, span URL and header attributes, and breadcrumbs.
+
+Your own `beforeSend`, `beforeBreadcrumb`, `beforeSendSpan` and
+`beforeSendTransaction` hooks still run, and receive the redacted event,
+breadcrumb or span. Other secrets in a path, like an invite code your app
+makes itself, are not hidden.
 
 ### Webhook URLs
 
