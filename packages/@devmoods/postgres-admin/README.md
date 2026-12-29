@@ -95,6 +95,10 @@ is `cancelled`. With more than one filter, a row must match all of them. The
 filters are in the URL, so you can send the link to others. The search text,
 the page and the order are not.
 
+The browser saves the search for each table. A search with filters leaves
+the saved search alone. When only the saved search changes, the table
+reuses the rows on screen while you type.
+
 | Column                                               | Filters                                                         |
 | ---------------------------------------------------- | --------------------------------------------------------------- |
 | Text, `uuid`, and types not in this table            | is, is not, contains                                            |

@@ -12,7 +12,7 @@ import {
   useSorting,
   useThrottle,
 } from '@devmoods/ui';
-import { memo, useEffect, useState, type ReactNode } from 'react';
+import { memo, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { IoIosAddCircleOutline } from 'react-icons/io';
 import { IoSettingsOutline } from 'react-icons/io5';
 import {
@@ -43,7 +43,6 @@ import {
   defaultConfig,
   useSetTableConfig,
   useTableConfig,
-  type AllTablesConfig,
   type TableConfig,
 } from './state.js';
 import { TableConfigEditorModal } from './TableConfigEditor.js';
@@ -63,10 +62,12 @@ const renderPre = (value: unknown) => {
   );
 };
 
+type ColumnConfig = TableConfig['columns'][string];
+
 function renderDisplayType(
   columnName: string,
   row: UnknownTableRow,
-  columnConfig: TableConfig['columns'][string],
+  columnConfig: ColumnConfig,
 ) {
   const value = row[columnName];
   switch (columnConfig.displayType) {
@@ -105,7 +106,7 @@ function renderColumnValue(
   columnName: string,
   row: UnknownTableRow,
   table: TableDefinition,
-  tableConfig: AllTablesConfig,
+  columnConfig: ColumnConfig,
 ): ReactNode {
   const rowValue = row[columnName];
   if (rowValue === null) {
@@ -113,7 +114,6 @@ function renderColumnValue(
   }
 
   const metadata = table.columnMetadata[columnName] || undefined;
-  const columnConfig = tableConfig[table.tableId].columns[columnName];
 
   if (metadata && metadata.foreignKeys.length > 0) {
     const fk = metadata.foreignKeys.at(0)!;
@@ -127,11 +127,7 @@ function renderColumnValue(
     );
   }
 
-  return renderDisplayType(
-    columnName,
-    row,
-    tableConfig[table.tableId].columns[columnName],
-  );
+  return renderDisplayType(columnName, row, columnConfig);
 }
 
 const tableSorting = createTableSorting<UnknownTableRow>({
@@ -171,8 +167,7 @@ function TableDetailsInner({
   rowCount: number;
   rowCountEstimated: boolean;
 }) {
-  const tableConfig = useTableConfig();
-  const state = tableConfig[table.tableId] ?? defaultConfig;
+  const state = useTableConfig()[table.tableId] ?? defaultConfig;
   const { search: locationSearch, state: locationState } = useLocation();
   const setTableState = useSetTableConfig();
 
@@ -227,8 +222,10 @@ function TableDetailsInner({
     { page, limit: state.limit },
   );
 
-  const visibleColumns = Object.keys(state.columns).filter(
-    (c) => state.columns[c].visible,
+  // Keep row props stable when a keystroke changes only the saved search.
+  const visibleColumns = useMemo(
+    () => Object.entries(state.columns).filter(([, column]) => column.visible),
+    [state.columns],
   );
 
   if (!table) {
@@ -286,13 +283,10 @@ function TableDetailsInner({
         <Table
           renderHeaderRow={() => (
             <tr>
-              {visibleColumns.map((columnName) => (
+              {visibleColumns.map(([columnName, column]) => (
                 <th
                   key={columnName}
-                  {...getThProps(
-                    columnName,
-                    state.columns[columnName].displayName,
-                  )}
+                  {...getThProps(columnName, column.displayName)}
                 />
               ))}
               <th style={{ width: 200 }} />
@@ -306,7 +300,6 @@ function TableDetailsInner({
               table={table}
               row={row}
               visibleColumns={visibleColumns}
-              tableConfig={tableConfig}
             />
           )}
           items={rows}
@@ -365,14 +358,12 @@ export const TableDetailsInnerFooter = memo(function TableDetailsInnerFooter({
 
 const TableRow = memo(function TableRow({
   table,
-  tableConfig,
   row,
   visibleColumns,
 }: {
   table: TableDefinition;
-  tableConfig: AllTablesConfig;
   row: UnknownTableRow;
-  visibleColumns: string[];
+  visibleColumns: [string, ColumnConfig][];
 }) {
   const { search } = useLocation();
   const deleteMutation = useDeleteTableRowMutation(table.tableId);
@@ -394,9 +385,9 @@ const TableRow = memo(function TableRow({
 
   return (
     <tr>
-      {visibleColumns.map((columnName) => (
+      {visibleColumns.map(([columnName, column]) => (
         <td key={columnName}>
-          {renderColumnValue(columnName, row, table, tableConfig)}
+          {renderColumnValue(columnName, row, table, column)}
         </td>
       ))}
       <td>
