@@ -103,7 +103,18 @@ module traces {
     userNested(f),
   }
 
-  action stepCallbackReturns(f: int): bool = all { hasFrame(f), callbackReturns(f) }
+  /**
+   * `codeScopes` is the number of open scopes in the code. With one more after
+   * the scope of the callback, the code sees a nested transaction that runs.
+   * When the model has closed that one already, it is `callbackReturnsInGap`.
+   */
+  action stepCallbackReturns(f: int, codeScopes: int): bool = all {
+    hasFrame(f),
+    val i = indexOf(s.scopes, frame(s, f).scope)
+    if (i != -1 and i == s.scopes.length() - 1 and codeScopes > s.scopes.length())
+      callbackReturnsInGap(f)
+    else callbackReturns(f),
+  }
 
   action stepCallbackThrows(f: int): bool = all { hasFrame(f), callbackThrows(f) }
 

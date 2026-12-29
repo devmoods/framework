@@ -535,17 +535,34 @@ module transactions {
   }
 
   /** The callback of frame `f` resolves. */
-  action callbackReturns(f: int): bool = all {
+  action callbackReturns(f: int): bool =
+    callbackReturnsWith(f, hasNestedScope(s, frame(s, f).scope))
+
+  /**
+   * The same, just after the last query of a nested transaction that the
+   * callback did not await. The code closes the scope of that one some ticks
+   * after the query, so `hasNestedScope()` is still true. The model has closed
+   * it already.
+   */
+  action callbackReturnsInGap(f: int): bool = all {
+    // Its scope is open, and no nested transaction in it runs
+    lastOf(s.scopes) == frame(s, f).scope,
+    s.frames.keys().exists(g => frame(s, g).parent == f and frame(s, g).outcome != ""),
+    callbackReturnsWith(f, true),
+  }
+
+  /** `nestedRuns` is what `hasNestedScope()` says in the code. */
+  action callbackReturnsWith(f: int, nestedRuns: bool): bool = all {
     frame(s, f).pc == "running",
     if (f == 0)
       if (s.isBroken) s' = finishTop({ ...s, isRolledBack: true }, true, "err")
       // A nested transaction still runs: ROLLBACK
-      else if (hasNestedScope(s, 0)) s' = setPc({ ...s, isFinishing: true }, 0, "waitRollback")
+      else if (nestedRuns) s' = setPc({ ...s, isFinishing: true }, 0, "waitRollback")
       // runFinalQuery('COMMIT') sets isFinishing, then waits for the queue
       else s' = setPc({ ...s, isFinishing: true }, 0, "waitCommit")
     else {
       val s1 = replaceScope(s, f)
-      if (not(hasNestedScope(s, frame(s, f).scope))) s' = setPc(s1, f, "relWait")
+      if (not(nestedRuns)) s' = setPc(s1, f, "relWait")
       // A nested transaction still runs: roll back, like when the callback throws
       else if (s1.isBroken) s' = finishFrame(closeScope(s1, frame(s1, f).cleanup), f, "err")
       else s' = setPc(s1, f, "rbWait")
@@ -627,7 +644,7 @@ module transactions {
   /** A callback ends, or the code of a transaction goes on. */
   action frameSteps = {
     nondet f = s.frames.keys().oneOf()
-    any { callbackReturns(f), callbackThrows(f), frameContinues(f), topFinishes }
+    any { callbackReturns(f), callbackReturnsInGap(f), callbackThrows(f), frameContinues(f), topFinishes }
   }
 
   action step = any { runQuery, clientError, finished, userCalls, frameSteps }
