@@ -12,6 +12,7 @@ where search engines and slow phones should get complete pages.
 | Titles and meta tags, `sitemap.xml`, `robots.txt`          | `src/frontend/components/Seo.tsx`, `src/api/index.ts`       |
 | Search, filters and pages in the URL, as a plain form      | `src/frontend/search.ts`, `src/api/cabins.ts`               |
 | No double bookings, with an exclusion constraint           | `db/migrations/2_cabins.sql`, `src/api/bookings.ts`         |
+| Booking dates with `@devmoods/ui/format`                   | `src/shared/dates.ts`                                       |
 | Live calendar with server-sent events                      | `src/frontend/pages/CabinPage.tsx`                          |
 | Login with password, magic link, code and Google           | `src/api/auth.ts`, `src/frontend/auth`                      |
 | Membership with Stripe Checkout and webhooks               | `src/api/membership.ts`, `src/api/stripe.ts`                |
@@ -58,6 +59,10 @@ Without Stripe keys in `.env` there are no plans on the membership page. To try
 it, add your test keys and make a recurring price with a lookup key.
 
 ## Good to know
+
+The booking list checks every stay against the same Oslo date per request.
+Pages and emails show ranges like `30 Sep – 2 Oct 2026`. If the formatter
+cannot read either date, the range is blank.
 
 ```bash
 # Email the guests that arrive tomorrow. Run it from cron, some times a day.

@@ -3,6 +3,7 @@ import { isNightBooked, isStayAvailable } from '../shared/availability.js';
 import {
   addDays,
   countNights,
+  formatDate,
   formatDateRange,
   fromLocalDate,
   isIsoDate,
@@ -33,10 +34,35 @@ describe('dates', () => {
     expect(fromLocalDate(new Date(2026, 0, 5))).toBe('2026-01-05');
   });
 
+  test('invalid dates and incomplete ranges display no text', () => {
+    expect(formatDate('invalid')).toBe('');
+    expect(formatDateRange('invalid', '2026-05-04')).toBe('');
+    expect(formatDateRange('2026-05-01', '2026-05-99')).toBe('');
+    expect(formatDate('2028-02-29')).toBe('29 Feb 2028');
+  });
+
+  test('more stays reuse the date formatters', () => {
+    function formatStays(year: number) {
+      today(new Date(`${year}-05-01T12:00:00Z`));
+      formatDateRange(`${year}-05-01`, `${year}-05-04`);
+      formatDateRange(`${year}-05-30`, `${year}-06-02`);
+    }
+
+    formatStays(2026);
+    const formatter = vi.spyOn(Intl, 'DateTimeFormat');
+
+    formatStays(2027);
+
+    expect(formatter).not.toHaveBeenCalled();
+  });
+
   test('a range does not say the same thing twice', () => {
     expect(formatDateRange('2026-05-01', '2026-05-04')).toBe('1–4 May 2026');
     expect(formatDateRange('2026-05-30', '2026-06-02')).toBe(
       '30 May – 2 Jun 2026',
+    );
+    expect(formatDateRange('2026-09-30', '2026-10-02')).toBe(
+      '30 Sep – 2 Oct 2026',
     );
     expect(formatDateRange('2026-12-30', '2027-01-02')).toBe(
       '30 Dec 2026 – 2 Jan 2027',
