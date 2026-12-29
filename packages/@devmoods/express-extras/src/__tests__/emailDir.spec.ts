@@ -35,6 +35,7 @@ async function readEmails() {
 
 test('EMAIL_DIR saves emails as text files, with long links in one piece', async () => {
   onTestFinished(overrideConfig({ EMAIL_DIR: dir }));
+
   const url = `https://example.com/login?token=${'a1='.repeat(100)}&next=/`;
   const onEmailSent = vi.fn();
   const email = createEmail({ onEmailSent });
@@ -102,6 +103,32 @@ test('emails sent with the transporter are saved too', async () => {
   });
 });
 
+test('the subject is one line, and can be left out', async () => {
+  const email = createEmail({ dir });
+
+  await email.send({
+    to: 'ola@example.com',
+    subject: 'Hi\r\nTo: kari@example.com',
+    message: '',
+  });
+  await email.send({ to: 'ola@example.com', message: 'Hello' });
+
+  expect((await readEmails()).toSorted()).toEqual([
+    'From: ci@example.com\nTo: ola@example.com\nSubject: \n\nHello\n',
+    'From: ci@example.com\nTo: ola@example.com\nSubject: Hi To: kari@example.com\n\n\n',
+  ]);
+});
+
+test('send throws when there are no recipients, like with SMTP', async () => {
+  const email = createEmail({ dir });
+
+  await expect(email.send({ subject: 'Hi', message: 'Hello' })).rejects.toThrow(
+    'Email: no recipients',
+  );
+
+  await expect(readdir(dir)).rejects.toThrow('ENOENT');
+});
+
 test('send throws when the file can not be saved', async () => {
   const file = path.join(root, 'file');
   await writeFile(file, '');
@@ -118,6 +145,7 @@ test('send throws when the file can not be saved', async () => {
 test('in production, dir is not used and the email goes to SMTP', async () => {
   vi.stubEnv('NODE_ENV', 'production');
   onTestFinished(() => void vi.unstubAllEnvs());
+
   let connections = 0;
   const smtp = createServer((socket) => {
     connections += 1;
@@ -125,6 +153,7 @@ test('in production, dir is not used and the email goes to SMTP', async () => {
   });
   await new Promise<void>((resolve) => smtp.listen(0, '127.0.0.1', resolve));
   onTestFinished(() => void smtp.close());
+
   const { port } = smtp.address() as AddressInfo;
   const email = createEmail({ dir, host: '127.0.0.1', port });
 

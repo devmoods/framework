@@ -40,6 +40,13 @@ function createFileTransporter(dir: string) {
     mail: nodemailer.MailMessage<nodemailer.SMTPSentMessageInfo>,
   ): Promise<nodemailer.SMTPSentMessageInfo> {
     const envelope = mail.message.getEnvelope();
+    if (envelope.to.length === 0) {
+      // SMTP refuses it too, so the mistake is seen before production
+      throw new Error('Email: no recipients');
+    }
+
+    // One line, so it can not look like another header
+    const subject = (mail.data.subject ?? '').replaceAll(/\s+/g, ' ');
     const text = await mail.resolveContent(mail.data, 'text');
 
     // Starts with the time, so the last file in the list is the newest email
@@ -49,7 +56,7 @@ function createFileTransporter(dir: string) {
     const content = [
       `From: ${envelope.from}`,
       `To: ${envelope.to.join(', ')}`,
-      `Subject: ${mail.data.subject}`,
+      `Subject: ${subject}`,
       '',
       text,
       '',
