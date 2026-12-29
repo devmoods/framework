@@ -8,7 +8,8 @@ name: Publish
 #
 # Keep this file name and the npm environment: npm trusted publishing on
 # npmjs.com allows this repo, publish.yml and npm. Only main can deploy to the
-# npm environment.
+# npm environment. After a rename of the repo, set the trusted publishers
+# again, see CONTRIBUTING.md.
 
 on:
   push:

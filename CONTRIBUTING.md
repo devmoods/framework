@@ -47,7 +47,54 @@ Merge one bump PR before you run Release for other packages. Two open bump
 PRs can bump the same package.
 
 If Publish fails, merge a fix if the code needs one, and run Publish by hand
-on `main`. It does not publish a version twice.
+on `main`. It does not publish a version twice. That run packs what is on
+`main` now. If only the `publish` job failed and the code needs no fix, use
+"Re-run failed jobs" on the failed run instead: it publishes the files packed
+from the release commit. This works for 30 days.
+
+If npm says `ENEEDAUTH`, npm did not accept the login from GitHub. npm does not
+say why. Most often the trusted publisher of the package is missing, has
+expired, or has another repo, workflow file or environment. See below.
+
+## Set the trusted publishers again
+
+npm knows this repo by its name, `devmoods/framework`. After a rename, Publish
+fails with `ENEEDAUTH` until each package has a trusted publisher with the new
+name. A trusted publisher can not be changed, so remove the old one and add a
+new one. Change `repository` in each `package.json`, and `--repo` below, too.
+
+You need npm 11.15.0 or newer, write access to the packages on npm, and 2FA on
+your npm account. Log in, and list one package. npm asks for 2FA in the
+browser: choose to skip it for the next 5 minutes, since `npm trust list` can
+not ask for it inside the loop.
+
+```sh
+npm login
+npm trust list @devmoods/config
+```
+
+Then run this from the root of the repo. It stops at the first error, and you
+can run it again.
+
+```sh
+for dir in packages/@devmoods/*; do
+  pkg="@devmoods/$(basename "$dir")"
+  trust=$(npm trust list "$pkg") || break
+
+  for id in $(printf '%s\n' "$trust" | awk '/^id:/ { print $2 }'); do
+    npm trust revoke "$pkg" --id "$id" || break 2
+  done
+
+  npm trust github "$pkg" --repo devmoods/framework --file publish.yml \
+    --env npm --allow-publish --yes || break
+  sleep 2
+done
+```
+
+A new trusted publisher expires if it has not published its package within 2
+days. So do this when Publish has failed, or right before a release. A package
+that is not in that release needs it again before its next one: run the loop
+with only those folders.
 
 ## Add a package
 
