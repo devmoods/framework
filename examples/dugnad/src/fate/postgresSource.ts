@@ -26,7 +26,8 @@ import {
  *   columns in their `select`, and `count()` is a grouped count query.
  * - Loads relations with one query per relation and level, not one per row.
  *   A list relation with a page, from `first`, `last` or `maxPageSize`,
- *   reads one more row per parent than the page, with `row_number()`.
+ *   reads one more row per parent than the page, with `JOIN LATERAL ... LIMIT`
+ *   (or `LIMIT` for one parent).
  * - Lists, also nested ones, use keyset pagination on the list's `orderBy`.
  *   fate's cursor is the id of a row, so the row must still be there.
  * - `scope` is added to every read of a table, also nested ones and the ones
@@ -410,41 +411,60 @@ export function createPostgresSourceAdapter<Context>({
           backward ? 'backward' : 'forward',
         )
       : null;
-    const where = sql`
-      ${column(child, relation.foreignKey)} = ANY(${keys})
-      AND ${scopeOf(child, ctx)}
+    const filters = sql`
+      ${scopeOf(child, ctx)}
       ${relation.where ? sql`AND (${relation.where})` : sql``}
       ${after ? sql`AND ${after}` : sql``}
     `;
-    const found =
-      take === null
-        ? await postgres.all<AnyRecord>(sql`
-            SELECT ${select} FROM ${sql.identifier(child.table)} t
-            WHERE ${where}
-            ORDER BY ${orderList(child, orderBy)}
-          `)
-        : await postgres.all<AnyRecord>(sql`
-            SELECT * FROM (
-              SELECT ${select}, row_number() OVER (
-                PARTITION BY ${column(child, relation.foreignKey)}
-                ORDER BY ${orderList(child, orderBy, backward)}
-              ) AS "__rank"
-              FROM ${sql.identifier(child.table)} t
-              WHERE ${where}
-            ) ranked
-            WHERE "__rank" <= ${take}
-            ORDER BY "__rank" ${sql.raw(backward ? 'DESC' : 'ASC')}
-          `);
+    let found: AnyRecord[];
 
-    for (const row of found) {
-      delete row.__rank;
+    if (take === null) {
+      found = await postgres.all<AnyRecord>(sql`
+        SELECT ${select} FROM ${sql.identifier(child.table)} t
+        WHERE ${column(child, relation.foreignKey)} = ANY(${keys})
+          AND ${filters}
+        ORDER BY ${orderList(child, orderBy)}
+      `);
+    } else if (keys.length === 1) {
+      found = await postgres.all<AnyRecord>(sql`
+        SELECT ${select} FROM ${sql.identifier(child.table)} t
+        WHERE ${column(child, relation.foreignKey)} = ${keys[0]}
+          AND ${filters}
+        ORDER BY ${orderList(child, orderBy, backward)}
+        LIMIT ${take}
+      `);
+    } else {
+      // CASE WHEN false gives `keys` the column's array type at parse time,
+      // and Postgres folds the branch away before planning.
+      found = await postgres.all<AnyRecord>(sql`
+        SELECT __fate_child.*
+        FROM unnest(
+          CASE WHEN false
+            THEN ARRAY[(SELECT ${column(child, relation.foreignKey)} FROM ${sql.identifier(child.table)} t LIMIT 1)]
+            ELSE ${keys}
+          END
+        ) AS __fate_parents(__key)
+        JOIN LATERAL (
+          SELECT ${select} FROM ${sql.identifier(child.table)} t
+          WHERE ${column(child, relation.foreignKey)} = __fate_parents.__key
+            AND ${filters}
+          ORDER BY ${orderList(child, orderBy, backward)}
+          LIMIT ${take}
+        ) __fate_child ON true
+      `);
     }
+
     await hydrate(ctx, child, node, found);
     const byParent = new Map<unknown, AnyRecord[]>();
 
     for (const row of found) {
       const parent = row[relation.foreignKey];
       byParent.set(parent, [...(byParent.get(parent) ?? []), row]);
+    }
+    if (take !== null && backward) {
+      for (const siblings of byParent.values()) {
+        siblings.reverse();
+      }
     }
     for (const row of rows) {
       row[field] = byParent.get(row[localKey]) ?? [];
