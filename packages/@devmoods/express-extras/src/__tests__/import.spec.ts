@@ -1,3 +1,5 @@
+import { registerHooks } from 'node:module';
+
 import {
   config as configProxy,
   loadConfig,
@@ -10,6 +12,33 @@ import { config } from '../config.js';
 // loading the config. The modules must not read it at import.
 afterEach(() => {
   loadConfig(config);
+});
+
+test('resolves redis only on the first call to createRedis()', async () => {
+  // vi.doMock() does not intercept createRequire().
+  let resolutions = 0;
+  const hooks = registerHooks({
+    resolve(specifier, context, next) {
+      if (specifier === 'redis') {
+        resolutions++;
+      }
+      return next(specifier, context);
+    },
+  });
+
+  try {
+    vi.resetModules();
+    const { createRedis } = await import('../index.js');
+
+    expect(resolutions).toBe(0);
+
+    createRedis();
+    createRedis();
+
+    expect(resolutions).toBe(1);
+  } finally {
+    hooks.deregister();
+  }
 });
 
 test.each([
@@ -40,9 +69,8 @@ test('a logger reads LOG_LEVEL when it logs', async () => {
   expect(() => factoryLogger.info('hello')).toThrow('access before init');
 });
 
-// Optional peer dependencies: an app that does not use them does not need
-// them installed.
-test.each(['faktory-worker', 'arktype'])(
+// Keep optional peers and the Redis client out of the main import.
+test.each(['faktory-worker', 'arktype', 'redis'])(
   'imports ../index.js without loading %s',
   async (name) => {
     vi.resetModules();
