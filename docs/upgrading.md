@@ -39,8 +39,15 @@ is logged as `[redacted]`, see [Request logs](logging.md#request-logs). The
 `referer` now hides the query params in `redactQuery` too.
 
 The tokens in old logs stop working after `AUTH_TEMP_TOKEN_EXPIRES` seconds
-(default one hour). The log of a proxy in front of the app, and Sentry, can still
-have new ones.
+(default one hour). Upgrade `@devmoods/sentry` too so Sentry hides tokens,
+`referer` and OAuth query params (`code`, `state`, and so on) in error events,
+spans and breadcrumbs, see
+[Redacting URLs in Sentry](logging.md#redacting-urls-in-sentry). The log of a
+proxy in front of the app can still have new ones.
+
+`initSentry()` and `sentryOptions()` now throw a `TypeError` when your
+`beforeSendSpan` does not match `traceLifecycle`. Wrap it with
+`Sentry.withStaticSpan()` when `traceLifecycle` is `'static'`, and only then.
 
 ### A `409` from Postgres has no values from the database
 

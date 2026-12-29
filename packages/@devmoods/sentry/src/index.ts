@@ -8,6 +8,14 @@ import {
 } from '@devmoods/observability';
 import * as Sentry from '@sentry/node';
 
+import {
+  scrubBreadcrumb,
+  scrubEvent,
+  scrubStaticSpan,
+  scrubStreamedSpan,
+  scrubTransaction,
+} from './redact.js';
+
 declare module '@devmoods/config' {
   interface Config extends ConfigFromDefs<typeof sentryConfig> {}
 }
@@ -126,6 +134,51 @@ function isWebhookUrl(url: string): boolean {
   );
 }
 
+type StaticSpanCallback = Parameters<typeof Sentry.withStaticSpan>[0];
+
+function isStaticSpanCallback(
+  callback: unknown,
+): callback is StaticSpanCallback {
+  return (
+    typeof callback === 'function' &&
+    '_static' in callback &&
+    Boolean((callback as { _static?: unknown })._static)
+  );
+}
+
+function withBeforeSendSpan(
+  options: SentryOptions,
+): SentryOptions['beforeSendSpan'] {
+  const appCallback = options.beforeSendSpan;
+  const lifecycle = options.traceLifecycle ?? 'stream';
+
+  if (
+    appCallback &&
+    isStaticSpanCallback(appCallback) !== (lifecycle === 'static')
+  ) {
+    const fix =
+      lifecycle === 'static'
+        ? 'wrap it with Sentry.withStaticSpan()'
+        : 'remove Sentry.withStaticSpan()';
+    throw new TypeError(
+      `beforeSendSpan does not match traceLifecycle "${lifecycle}": ${fix}`,
+    );
+  }
+
+  if (lifecycle === 'static') {
+    const staticCallback = appCallback as StaticSpanCallback | undefined;
+    return Sentry.withStaticSpan((span) => {
+      const scrubbed = scrubStaticSpan(span);
+      return staticCallback ? staticCallback(scrubbed) : scrubbed;
+    });
+  }
+
+  return (span) => {
+    const scrubbed = scrubStreamedSpan(span);
+    return appCallback ? appCallback(scrubbed) : scrubbed;
+  };
+}
+
 export async function sentryOptions(
   options: SentryOptions = {},
 ): Promise<SentryOptions> {
@@ -137,11 +190,48 @@ export async function sentryOptions(
     Sentry.nativeNodeFetchIntegration({ ignoreOutgoingRequests: isWebhookUrl }),
   ];
 
+  // Scrub tokens and OAuth query params before the app's own hooks run.
+  // Only set `beforeSendTransaction` with `traceLifecycle: 'static'`, since
+  // Sentry warns when it is set with the default `'stream'` lifecycle.
+  const hooks: Pick<
+    SentryOptions,
+    | 'beforeSend'
+    | 'beforeBreadcrumb'
+    | 'beforeSendSpan'
+    // oxlint-disable-next-line typescript/no-deprecated -- supported for traceLifecycle: 'static'
+    | 'beforeSendTransaction'
+  > = {
+    beforeSend: (event, hint) => {
+      const scrubbed = scrubEvent(event);
+      return options.beforeSend ? options.beforeSend(scrubbed, hint) : scrubbed;
+    },
+    beforeBreadcrumb: (breadcrumb, hint) => {
+      const scrubbed = scrubBreadcrumb(breadcrumb);
+      return options.beforeBreadcrumb
+        ? options.beforeBreadcrumb(scrubbed, hint)
+        : scrubbed;
+    },
+    beforeSendSpan: withBeforeSendSpan(options),
+  };
+
+  if (options.traceLifecycle === 'static') {
+    // oxlint-disable-next-line typescript/no-deprecated -- supported for traceLifecycle: 'static'
+    const appBeforeSendTransaction = options.beforeSendTransaction;
+    // oxlint-disable-next-line typescript/no-deprecated -- supported for traceLifecycle: 'static'
+    hooks.beforeSendTransaction = (event, hint) => {
+      const scrubbed = scrubTransaction(event);
+      return appBeforeSendTransaction
+        ? appBeforeSendTransaction(scrubbed, hint)
+        : scrubbed;
+    };
+  }
+
   return {
     dsn: config.SENTRY_DSN,
     tracesSampleRate: config.SENTRY_TRACES_SAMPLE_RATE,
     profileSessionSampleRate: config.SENTRY_PROFILES_SAMPLE_RATE,
     ...options,
+    ...hooks,
     integrations: withBuiltInIntegrations(builtIn, options.integrations),
     dataCollection: {
       // Sentry sends request and response bodies by default. They hold
