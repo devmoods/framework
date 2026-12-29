@@ -128,6 +128,15 @@ describe('show-config', () => {
     SLACK_TOKEN: t.string(),
     STRIPE_SECRET_KEY: t.string(),
     AUTH_TOKEN_EXPIRES: t.number(),
+    AUTH: t.string(),
+    BASIC_AUTH: t.string(''),
+    HTTP_BASIC_AUTH: t.string(),
+    EMPTY_AUTH: t.string(),
+    REQUIRE_AUTH: t.boolean(),
+    AUTH_COOKIE_SAME_SITE: t.string(),
+    GOOGLE_AUTH_CLIENT_ID: t.string(),
+    GOOGLE_OAUTH: t.string(),
+    AUTH_PARAM_URL: t.string(),
     POSTGRES_URL: t.string(),
     REDIS_URL: t.string(),
     SENTRY_DSN: t.string(),
@@ -160,6 +169,16 @@ describe('show-config', () => {
     SLACK_TOKEN: 'slack-token',
     STRIPE_SECRET_KEY: 'sk_test',
     AUTH_TOKEN_EXPIRES: '3600',
+    AUTH: 'auth-user:auth-pass',
+    BASIC_AUTH: 'me:basic-pass',
+    HTTP_BASIC_AUTH: 'me:http-pass',
+    EMPTY_AUTH: '',
+    REQUIRE_AUTH: 'true',
+    AUTH_COOKIE_SAME_SITE: 'lax',
+    GOOGLE_AUTH_CLIENT_ID: 'client-id',
+    GOOGLE_OAUTH: 'enabled',
+    AUTH_PARAM_URL:
+      'https://example.com/db?authSource=admin&auth_type=basic&oauth=on&auth=param-1&basic%5Fauth=param-2&X-Auth=param-3',
     POSTGRES_URL:
       'postgres://user:p@ss@localhost:5432/db?sslmode=require&password=pg-pass',
     REDIS_URL: 'redis://:redis-pass@localhost:6379',
@@ -177,6 +196,12 @@ describe('show-config', () => {
     'email-pass',
     'slack-token',
     'sk_test',
+    'auth-pass',
+    'basic-pass',
+    'http-pass',
+    'param-1',
+    'param-2',
+    'param-3',
     'p@ss',
     'pg-pass',
     'redis-pass',
@@ -204,6 +229,16 @@ describe('show-config', () => {
     SLACK_TOKEN: '[redacted]',
     STRIPE_SECRET_KEY: '[redacted]',
     AUTH_TOKEN_EXPIRES: 3600,
+    AUTH: '[redacted]',
+    BASIC_AUTH: '[redacted]',
+    HTTP_BASIC_AUTH: '[redacted]',
+    EMPTY_AUTH: '',
+    REQUIRE_AUTH: true,
+    AUTH_COOKIE_SAME_SITE: 'lax',
+    GOOGLE_AUTH_CLIENT_ID: 'client-id',
+    GOOGLE_OAUTH: 'enabled',
+    AUTH_PARAM_URL:
+      'https://example.com/db?authSource=admin&auth_type=basic&oauth=on&auth=[redacted]&basic%5Fauth=[redacted]&X-Auth=[redacted]',
     POSTGRES_URL:
       'postgres://user:[redacted]@localhost:5432/db?sslmode=require&password=[redacted]',
     REDIS_URL: 'redis://:[redacted]@localhost:6379',
@@ -280,10 +315,18 @@ describe('show-config', () => {
 
     expect(JSON.parse(output)).toMatchObject({
       AUTH_JWT_SECRET: 'jwt-secret',
+      AUTH: source.AUTH,
+      BASIC_AUTH: source.BASIC_AUTH,
+      HTTP_BASIC_AUTH: source.HTTP_BASIC_AUTH,
+      AUTH_PARAM_URL: source.AUTH_PARAM_URL,
       POSTGRES_URL: source.POSTGRES_URL,
       NESTED: { apiKey: 'k1' },
     });
-    expect(await showConfig('--reveal')).toContain('EMAIL_PASS=email-pass\n');
+
+    const text = await showConfig('--reveal');
+
+    expect(text).toContain('EMAIL_PASS=email-pass\n');
+    expect(text).toContain('BASIC_AUTH=me:basic-pass\n');
   });
 });
 

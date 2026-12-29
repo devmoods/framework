@@ -370,9 +370,13 @@ export function registerJobCommands(
 
 const REDACTED = '[redacted]';
 
-/** Config keys and query params whose values `show-config` hides. */
+/**
+ * Config keys and query params whose values `show-config` hides. `AUTH` only
+ * counts as the last word, as in `BASIC_AUTH`: `AUTH_COOKIE_SAME_SITE` is not
+ * a secret.
+ */
 const SECRET_NAME =
-  /SECRET|PASS|TOKEN|KEY|PRIVATE|CREDENTIAL|WEBHOOK|SIGNATURE/i;
+  /SECRET|PASS|TOKEN|KEY|PRIVATE|CREDENTIAL|WEBHOOK|SIGNATURE|(?:^|[_-])AUTH$/i;
 
 /**
  * The config with secret values replaced by `[redacted]`: strings and objects
