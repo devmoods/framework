@@ -418,8 +418,11 @@ pnpm --dir packages/@devmoods/express-extras run build
 - `pnpm run -r test` stops at the first package that fails, and with
   `--no-bail` it still skips the packages that depend on it. Run those one by
   one with `pnpm --dir <path> run test --run --coverage`.
-- To log in to an example app in a browser, read the email from Mailpit (SMTP
-  on 1025, API on 8025). Find the ID with
+- To log in to an example app in a browser, read the email. With `EMAIL_DIR` in
+  `.env` (it is in `.env.example`), find the file with
+  `grep -l '^To: .*<email>' .cache/emails/*.txt | tail -1` in the folder of the
+  app. Else it is in Mailpit (SMTP on 1025, API on 8025). Find the
+  ID with
   `curl 'http://localhost:8025/api/v1/search?query=to:<email>&limit=1'`, then
   read `.Text` of `http://localhost:8025/api/v1/message/<ID>`. Cabins only
   sends emails when its worker runs. An address gets 5 login emails per 15

@@ -1,3 +1,7 @@
+import { randomUUID } from 'node:crypto';
+import { mkdir, writeFile } from 'node:fs/promises';
+import * as path from 'node:path';
+
 import { config } from '@devmoods/config';
 import * as nodemailer from 'nodemailer';
 
@@ -17,11 +21,66 @@ export interface EmailOptions {
    * which is on in production.
    */
   requireTLS?: boolean;
+  /**
+   * Save each email as a text file in this folder, and do not use SMTP.
+   * Defaults to `EMAIL_DIR`. Not used in production.
+   */
+  dir?: string;
   onEmailSent?: (payload: Record<string, any>) => void | Promise<void>;
 }
 
 export interface SendEmailOptions extends nodemailer.SendMailOptions {
   message: string;
+}
+
+function createFileTransporter(dir: string) {
+  const folder = path.resolve(dir);
+
+  async function save(
+    mail: nodemailer.MailMessage<nodemailer.SMTPSentMessageInfo>,
+  ): Promise<nodemailer.SMTPSentMessageInfo> {
+    const envelope = mail.message.getEnvelope();
+    const text = await mail.resolveContent(mail.data, 'text');
+
+    // Starts with the time, so the last file in the list is the newest email
+    const time = new Date().toISOString().replaceAll(/[:.]/g, '-');
+    const file = path.join(folder, `${time}-${randomUUID()}.txt`);
+
+    const content = [
+      `From: ${envelope.from}`,
+      `To: ${envelope.to.join(', ')}`,
+      `Subject: ${mail.data.subject}`,
+      '',
+      text,
+      '',
+    ].join('\n');
+
+    // Only for the user that runs the app: emails can have login codes
+    await mkdir(folder, { recursive: true, mode: 0o700 });
+    await writeFile(file, content, { mode: 0o600 });
+
+    return {
+      envelope,
+      messageId: mail.message.messageId(),
+      accepted: envelope.to,
+      rejected: [],
+      envelopeTime: 0,
+      messageTime: 0,
+      messageSize: Buffer.byteLength(content),
+      response: `Saved in ${file}`,
+    };
+  }
+
+  return nodemailer.createTransport<
+    nodemailer.SMTPSentMessageInfo,
+    nodemailer.SMTPTransportOptions
+  >({
+    name: 'file',
+    version: '1',
+    send(mail, callback) {
+      save(mail).then((info) => callback(null, info), callback);
+    },
+  });
 }
 
 export function createEmail({
@@ -32,16 +91,20 @@ export function createEmail({
   senderName = config.EMAIL_SENDER_NAME,
   senderAddress = config.EMAIL_SENDER_ADDRESS,
   requireTLS = config.EMAIL_REQUIRE_TLS,
+  dir = config.EMAIL_DIR,
   onEmailSent,
 }: EmailOptions = {}) {
-  const transporter = nodemailer.createTransport({
-    host,
-    port,
-    // Port 465 uses TLS from the start. Other ports upgrade with STARTTLS.
-    secure: port === 465,
-    requireTLS,
-    auth: user && pass ? { user, pass } : undefined,
-  });
+  const transporter =
+    dir && process.env.NODE_ENV !== 'production'
+      ? createFileTransporter(dir)
+      : nodemailer.createTransport({
+          host,
+          port,
+          // Port 465 uses TLS from the start. Other ports upgrade with STARTTLS.
+          secure: port === 465,
+          requireTLS,
+          auth: user && pass ? { user, pass } : undefined,
+        });
 
   if (!senderName || !senderAddress) {
     throw new Error('Email: missing sender name or address');
