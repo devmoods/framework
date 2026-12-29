@@ -154,6 +154,15 @@ describe('show-config', () => {
     NESTED: {
       parse: () => ({ name: 'app', apiKey: 'k1', deep: { value: 'v' } }),
     },
+    NESTED_AUTH_NAMES: {
+      parse: () => ({
+        basicAuth: 'me:camel-pass',
+        s3Auth: 'me:digit-pass',
+        oAuth: 'on',
+        googleOAuth: 'on',
+        authSource: 'admin',
+      }),
+    },
     PRIVATE_KEYS: { parse: () => ({ main: 'k2' }) },
     DATE: { parse: () => new Date('2026-12-01T10:00:00.000Z') },
     SECRET_BUFFER: { parse: () => Buffer.from('k3') },
@@ -178,7 +187,7 @@ describe('show-config', () => {
     GOOGLE_AUTH_CLIENT_ID: 'client-id',
     GOOGLE_OAUTH: 'enabled',
     AUTH_PARAM_URL:
-      'https://example.com/db?authSource=admin&auth_type=basic&oauth=on&auth=param-1&basic%5Fauth=param-2&X-Auth=param-3',
+      'https://example.com/db?authSource=admin&auth_type=basic&oauth=on&auth=param-1&basic%5Fauth=param-2&X-Auth=param-3&proxyAuth=param-4&oAuth=on',
     POSTGRES_URL:
       'postgres://user:p@ss@localhost:5432/db?sslmode=require&password=pg-pass',
     REDIS_URL: 'redis://:redis-pass@localhost:6379',
@@ -202,6 +211,9 @@ describe('show-config', () => {
     'param-1',
     'param-2',
     'param-3',
+    'param-4',
+    'camel-pass',
+    'digit-pass',
     'p@ss',
     'pg-pass',
     'redis-pass',
@@ -238,7 +250,7 @@ describe('show-config', () => {
     GOOGLE_AUTH_CLIENT_ID: 'client-id',
     GOOGLE_OAUTH: 'enabled',
     AUTH_PARAM_URL:
-      'https://example.com/db?authSource=admin&auth_type=basic&oauth=on&auth=[redacted]&basic%5Fauth=[redacted]&X-Auth=[redacted]',
+      'https://example.com/db?authSource=admin&auth_type=basic&oauth=on&auth=[redacted]&basic%5Fauth=[redacted]&X-Auth=[redacted]&proxyAuth=[redacted]&oAuth=on',
     POSTGRES_URL:
       'postgres://user:[redacted]@localhost:5432/db?sslmode=require&password=[redacted]',
     REDIS_URL: 'redis://:[redacted]@localhost:6379',
@@ -254,6 +266,13 @@ describe('show-config', () => {
     PRIVATE_URL: '[redacted]',
     LIST: ['https://[redacted]@example.com', 'plain'],
     NESTED: { name: 'app', apiKey: '[redacted]', deep: { value: 'v' } },
+    NESTED_AUTH_NAMES: {
+      basicAuth: '[redacted]',
+      s3Auth: '[redacted]',
+      oAuth: 'on',
+      googleOAuth: 'on',
+      authSource: 'admin',
+    },
     PRIVATE_KEYS: { main: '[redacted]' },
     DATE: '2026-12-01T10:00:00.000Z',
     SECRET_BUFFER: '[redacted]',

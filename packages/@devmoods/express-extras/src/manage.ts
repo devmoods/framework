@@ -378,6 +378,13 @@ const REDACTED = '[redacted]';
 const SECRET_NAME =
   /SECRET|PASS|TOKEN|KEY|PRIVATE|CREDENTIAL|WEBHOOK|SIGNATURE|(?:^|[_-])AUTH$/i;
 
+/** The same for camelCase, like `basicAuth`, but not `oAuth`. */
+const SECRET_CAMEL_CASE_NAME = /[a-z0-9](?<!^o)Auth$/;
+
+function isSecretName(name: string): boolean {
+  return SECRET_NAME.test(name) || SECRET_CAMEL_CASE_NAME.test(name);
+}
+
 /**
  * The config with secret values replaced by `[redacted]`: strings and objects
  * under a secret name, and the user info and secret query params in URLs.
@@ -388,7 +395,7 @@ function redactConfig(values: object): Record<string, unknown> {
   return Object.fromEntries(
     Object.entries(values).map(([key, value]) => [
       key,
-      redact(value, SECRET_NAME.test(key)),
+      redact(value, isSecretName(key)),
     ]),
   );
 }
@@ -416,7 +423,7 @@ function redact(value: unknown, secret: boolean): unknown {
   return Object.fromEntries(
     Object.entries(value).map(([key, item]) => [
       key,
-      redact(item, secret || SECRET_NAME.test(key)),
+      redact(item, secret || isSecretName(key)),
     ]),
   );
 }
@@ -468,5 +475,5 @@ function redactUrl(value: string): string {
 
 /** `sig` is the signature in Azure SAS URLs. */
 function isSecretParam(name: string): boolean {
-  return SECRET_NAME.test(name) || name.toLowerCase() === 'sig';
+  return isSecretName(name) || name.toLowerCase() === 'sig';
 }
