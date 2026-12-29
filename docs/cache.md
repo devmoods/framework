@@ -21,3 +21,11 @@ that expires under load runs `fn` once per process, not once per request.
   and its result is not stored.
 - Calls in other processes do not share it.
 - Give `fn` a timeout. While it runs, all calls for the key wait on it.
+
+## Limit the memory cache
+
+`createMemoryCacheAdapter({ maxSize: 1000 })` keeps at most 1,000 entries.
+When a write puts it over the limit, it evicts the least recently used entry.
+Reads and writes both count as use. The cache tracks the next entry to evict
+so it can remove it without scanning the keys. Without `maxSize`, there is no
+limit on the entry count.
