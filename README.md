@@ -1,4 +1,4 @@
-# Devmoods framework
+# @devmoods/framework
 
 A TypeScript framework for making production-ready web apps fast, on Node.js
 and PostgreSQL. It is _extremely opinionated_: it picks the database, the way
