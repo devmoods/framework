@@ -45,7 +45,8 @@ sent, and no `http_request_duration_seconds` metric is recorded.
   on every request without one, and read with `useAnonymousSession()`. It
   defaults to `cookies`.
 - `redactQuery` lists the query params whose values are logged as
-  `[redacted]`, in both `url` and `query`. The names are not case-sensitive.
+  `[redacted]`, in both `url` and `query`. Names match regardless of case.
+  In a URL, `%63ode` matches `code`, and `+` in a name means a space.
   It defaults to `DEFAULT_REDACTED_QUERY_PARAMS`: `code`, `state`, `token`,
   `access_token`, `id_token` and `refresh_token`. A list replaces the
   defaults, so spread them to add to them:
