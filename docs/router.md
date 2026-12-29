@@ -29,6 +29,9 @@ Paths use the Express 5 syntax:
 - `/*path` is a named wildcard. The param is a `string[]`.
 - `/{*path}` is the same, but also matches `/`.
 
+Routes and middleware match in registration order. If a path matches both
+with and without an optional part, it counts as one match per registration.
+
 ## Typed routes
 
 Give a schema for the request and the response, and the handler gets a typed

@@ -927,6 +927,27 @@ describe('TrieRouter differential & property-based tests', () => {
     );
   });
 
+  test('overlapping path variants match once per registration in order', () => {
+    const router = new TrieRouter();
+    const events: TraceEvent[] = [];
+    const route = makeHandler('route', { kind: 'pass' }, events);
+    const middleware = makeHandler('middleware', { kind: 'pass' }, events);
+    router.addRoute('GET', '/files{/:folder}/*path', [route]);
+    router.addMiddleware('/files{/:folder}', [middleware]);
+    router.addRoute('GET', '/files{/:folder}/*path', [route]);
+
+    const { rawReq, rawRes } = createMockReqRes('GET', '/files/a/b');
+    router.handle(rawReq, rawRes, {} as Application);
+
+    expect(
+      events.map(({ id, params, baseUrl }) => ({ id, params, baseUrl })),
+    ).toEqual([
+      { id: 'route', params: { folder: 'a', path: ['b'] }, baseUrl: '' },
+      { id: 'middleware', params: {}, baseUrl: '/files' },
+      { id: 'route', params: { folder: 'a', path: ['b'] }, baseUrl: '' },
+    ]);
+  });
+
   test('partial-segment patterns match lazy regex semantics without backtracking', async () => {
     const literalArb = fc.stringMatching(/^[a-z.-]{0,3}$/);
     const segmentArb = fc.stringMatching(/^[a-z0-9.-]{0,20}$/);

@@ -40,6 +40,7 @@ export const routeChannel = diagnosticsChannel.channel('devmoods:http:route');
 
 interface Layer {
   order: number;
+  hasVariants: boolean;
   handlers: MiddlewareHandler[];
   isMiddleware: boolean;
   /** Uppercase HTTP method (e.g. `GET`, `POST`, `*`) for route layers. */
@@ -419,6 +420,7 @@ export class TrieRouter {
       path === '' || path === '/' ? '' : path.replace(/\/+$/, '');
     const layer: Layer = {
       order: this.nextOrder++,
+      hasVariants: variants.length > 1,
       handlers: [...handlers],
       isMiddleware: true,
       mountPath: normalizedMount,
@@ -446,6 +448,7 @@ export class TrieRouter {
 
     const layer: Layer = {
       order: this.nextOrder++,
+      hasVariants: variants.length > 1,
       handlers: [...handlers],
       isMiddleware: false,
       method: upperMethod,
@@ -460,7 +463,7 @@ export class TrieRouter {
 
   private match(segments: string[]): MatchedLayer[] {
     const matched: MatchedLayer[] = [];
-    const seenOrders = new Set<number>();
+    let seenOrders: Set<number> | undefined;
 
     const pushLayers = (
       layers: Layer[] | undefined,
@@ -471,10 +474,15 @@ export class TrieRouter {
         return;
       }
       for (const layer of layers) {
-        if (!seenOrders.has(layer.order)) {
+        // Only a path with optional parts can put the same layer in the trie twice.
+        if (layer.hasVariants) {
+          seenOrders ??= new Set();
+          if (seenOrders.has(layer.order)) {
+            continue;
+          }
           seenOrders.add(layer.order);
-          matched.push({ layer, params, prefixSegmentCount });
         }
+        matched.push({ layer, params, prefixSegmentCount });
       }
     };
 
