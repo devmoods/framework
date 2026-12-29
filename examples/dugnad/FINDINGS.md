@@ -105,7 +105,7 @@ These go to the fate project, not to our trackers.
   `useView`. Easy to get wrong, but the error message says what to do.
 - A failed request stays in the cache, so "Try again" in an `ErrorBoundary`
   shows the same error and sends nothing. Call `client.clearFailedReads()`
-  before the reset, as in `BoundaryFallback` in `src/frontend/App.tsx`.
+  before the reset, as in `BoundaryFallback` in `src/frontend/LoggedIn.tsx`.
 - `useView` does not subscribe. Each live card needs its own `useLiveView`,
   so a board of 200 tasks is 200 subscriptions.
 - A live view is read again only when a field it shows changed. A member who

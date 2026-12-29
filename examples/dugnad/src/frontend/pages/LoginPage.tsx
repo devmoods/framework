@@ -42,9 +42,16 @@ function reload() {
   );
 }
 
+// Give the browser time to cache the script while we wait for the code or
+// passkey. After login the new page tries again and shows any load error.
+function preloadPages() {
+  void import('../LoggedIn.js').catch(() => {});
+}
+
 /** For those who added a passkey on the page "My tasks". */
 function PasskeyLogin() {
   const logIn = useMutation(async () => {
+    preloadPages();
     await logInWithPasskey();
     reload();
   });
@@ -77,6 +84,7 @@ export function LoginPage() {
       { email },
     );
     setChallengeId(id);
+    preloadPages();
   });
   const logIn = useMutation(async (code: string) => {
     await api('POST', '/auth/passwordless/login', {

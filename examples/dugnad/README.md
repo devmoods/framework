@@ -25,7 +25,7 @@ hard is in [FINDINGS.md](FINDINGS.md).
 | Live events and emails sent only when the transaction commits        | `write()` in `src/fate/server.ts`, `live.ts`  |
 | Views in the components, optimistic changes, live lists              | `src/frontend/views.ts`, `src/frontend/pages` |
 | The fate client with the CSRF token of express-extras                | `src/frontend/fate.ts`, `src/frontend/api.ts` |
-| Login with only an email, and a fate client per login                | `src/frontend/session.tsx`, `App.tsx`         |
+| Login with only an email, and a fate client per login                | `src/frontend/session.tsx`, `LoggedIn.tsx`    |
 | Login with a passkey, and a panel to add and delete them             | `src/api/passkeys.ts`, `Passkeys.tsx`         |
 | `@devmoods/ui`: app shell, dark mode, `OtpInput`, `DatePicker`       | `src/frontend`                                |
 | Tests of the protocol, access, paging and live views over SSE        | `src/__tests__`                               |
@@ -75,7 +75,12 @@ To send them to [Mailpit](https://mailpit.axllent.org) on port 1025, leave
   reaches the viewers in the others. A browser still needs to talk to the
   same process for its whole live connection: use sticky sessions behind a
   load balancer.
-- Who is logged in comes from express-extras (`/auth/me`), not from fate.
+- The login screens can open without downloading fate or the four
+  signed-in pages. `LoginPage.tsx` starts loading that script while you
+  wait for an email code or a passkey. If the script is not cached, the
+  first signed-in page needs one more request for JavaScript.
+  `LoggedIn.tsx` creates the fate client only after `/api/v1/auth/me`
+  returns a user.
 
 ## Good to know
 
