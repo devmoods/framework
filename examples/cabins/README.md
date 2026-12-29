@@ -60,6 +60,10 @@ it, add your test keys and make a recurring price with a lookup key.
 
 ## Good to know
 
+When you sort by price or altitude, the search calculates ratings only for
+the cabins on the page (up to nine). The default sort ranks all matching
+cabins by rating before it picks the page.
+
 The booking list checks every stay against the same Oslo date per request.
 Pages and emails show ranges like `30 Sep – 2 Oct 2026`. If the formatter
 cannot read either date, the range is blank.

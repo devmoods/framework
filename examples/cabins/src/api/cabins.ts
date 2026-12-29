@@ -107,13 +107,29 @@ router.get(
       SELECT count(*)::int AS total FROM cabins WHERE ${where}
     `);
 
-    const cabins = await postgres.all<CabinSummary>(sql`
-      SELECT ${summaryColumns}
-      FROM cabins ${ratingsJoin}
-      WHERE ${where}
-      ORDER BY ${sortOrders[query.sort ?? 'recommended']}
-      LIMIT ${PAGE_SIZE} OFFSET ${(page - 1) * PAGE_SIZE}
-    `);
+    const sort = query.sort ?? 'recommended';
+    const order = sql`ORDER BY ${sortOrders[sort]}`;
+    const pagination = sql`LIMIT ${PAGE_SIZE} OFFSET ${(page - 1) * PAGE_SIZE}`;
+
+    // Only the recommended order needs ratings to pick the page.
+    const cabins = await postgres.all<CabinSummary>(
+      sort === 'recommended'
+        ? sql`
+            SELECT ${summaryColumns}
+            FROM cabins ${ratingsJoin}
+            WHERE ${where}
+            ${order} ${pagination}
+          `
+        : sql`
+            SELECT ${summaryColumns}
+            FROM (
+              SELECT * FROM cabins
+              WHERE ${where}
+              ${order} ${pagination}
+            ) cabins ${ratingsJoin}
+            ${order}
+          `,
+    );
 
     return { cabins, total, page, pageSize: PAGE_SIZE };
   },
