@@ -45,6 +45,10 @@ spans and breadcrumbs, see
 [Redacting URLs in Sentry](logging.md#redacting-urls-in-sentry). The log of a
 proxy in front of the app can still have new ones.
 
+`initSentry()` and `sentryOptions()` now throw a `TypeError` when your
+`beforeSendSpan` does not match `traceLifecycle`. Wrap it with
+`Sentry.withStaticSpan()` when `traceLifecycle` is `'static'`, and only then.
+
 ### A `409` from Postgres has no values from the database
 
 When a query breaks a constraint, `errorHandler()` and `toProblem()` answered

@@ -148,13 +148,18 @@ await initSentry({
 `next`) with `[redacted]`. This runs in `beforeSend`, `beforeBreadcrumb` and
 `beforeSendSpan`, and in `beforeSendTransaction` when `traceLifecycle` is
 `'static'`. It covers request URLs, query strings, `referer` and `location`
-headers, transaction names, span URL and header attributes, and breadcrumbs.
+headers, transaction names, span URL and header attributes, and HTTP and
+navigation breadcrumbs. In console breadcrumbs, only tokens from
+`auth.createTemporaryToken()` in `message` and string `arguments` are hidden,
+not query params or values inside objects.
 
 Your own `beforeSend`, `beforeBreadcrumb`, `beforeSendSpan` and
 `beforeSendTransaction` hooks still run, and receive the redacted event,
-breadcrumb or span. Other secrets in a path, like an invite code your app
-makes itself, are not hidden. The `redactQuery` option of `before()` is not used
-here: hide other query params in your own hooks.
+breadcrumb or span. `initSentry()` and `sentryOptions()` throw a `TypeError`
+when `beforeSendSpan` does not match `traceLifecycle`. Other secrets in a path,
+like an invite code your app makes itself, are not hidden. The `redactQuery`
+option of `before()` is not used here: hide other query params in your own
+hooks.
 
 ### Webhook URLs
 
