@@ -46,9 +46,12 @@ bin/server manage hello
 - `show-config`: the config. `--json` gives JSON. It shows `[redacted]` for
   secret values: strings in keys with `SECRET`, `PASS`, `TOKEN`, `KEY`,
   `PRIVATE`, `CREDENTIAL`, `WEBHOOK` or `SIGNATURE` in the name (also
-  `REDIS_KEY_PREFIX`), and in URLs the password (the user name when there is
-  no password) and such query params, and `sig` (`POSTGRES_URL`, `REDIS_URL`,
-  signed URLs). `--reveal` shows them.
+  `REDIS_KEY_PREFIX`), and in keys named `AUTH` or that end in `_AUTH`
+  (`BASIC_AUTH`, also `basicAuth` in an object, but not
+  `AUTH_COOKIE_SAME_SITE` or `oAuth`). In URLs it hides the password (the user
+  name when there is no password), query params with such names (also
+  `x-auth`), and `sig` (`POSTGRES_URL`, `REDIS_URL`, signed URLs). `--reveal`
+  shows them.
 - `generate-api`: TypeScript types and a client (SDK) from `openapi.json`,
   in `src/types/api-gen`. `--no-sdk` gives only the types. Needs
   `@hey-api/openapi-ts` (see [Vite and build tools](vite.md)).

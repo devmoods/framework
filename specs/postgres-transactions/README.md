@@ -23,7 +23,8 @@ Each step is one thing that can happen next in the event loop:
 - user code in a callback starts a query, calls `onCommit()` or starts a
   nested `postgres.transaction()`, also when it would not await them, and
   also after its callback has returned
-- a callback returns or throws
+- a callback returns or throws, also just after the last query of a nested
+  transaction that it did not await (`callbackReturnsInGap`)
 - the code that ends a transaction goes on, like after `waitForIdle()`
 - the top-level transaction ends after its last query (`topFinishes`): the
   `catch` and `finally` of `postgres.transaction()`. A nested transaction
@@ -49,7 +50,7 @@ What it leaves out:
 The bounds are in the module `bounded` at the end of `transactions.qnt`: 4 transactions (so up to 3
 levels of nesting, or nested ones next to each other), 5 user calls, and 1
 fault (a lost connection, a client error, or an internal statement that
-fails). TLC then checks about 1.7 million states, in a few minutes.
+fails). TLC then checks about 2.3 million states, in a few minutes.
 
 ## Properties
 
@@ -137,7 +138,11 @@ What it can not check:
 - The code closes the query scope of a nested transaction some ticks after
   its last query, and other code can run first. The model closes it in the
   same step. So the code may have more open scopes than the model, not
-  fewer. In that time, it only refuses more queries.
+  fewer. In that time, it refuses more queries, and a callback that returns
+  sees a nested transaction that still runs and rolls back. The model has a
+  step for that (`callbackReturnsInGap`), and the trace check takes it when
+  the code has the extra scope. So it does not find a scope that the code
+  closes too late.
 - A test that mocks `query()`, or uses the manual savepoint methods, is not in
   the model. The code adds an `outOfModel` step for the manual savepoint
   methods, and such tests call `tx.trace({ step: 'outOfModel', ... })`. The
@@ -173,6 +178,10 @@ The trace check, with the runs of the simulation, found these:
   await can run before that: when the callback throws while the nested one
   creates its savepoint. The code did no harm there, so the model now has a
   step of its own for it (`topFinishes`).
+- When a callback returned just after the last query of a nested transaction
+  that it did not await, the code still saw that one as running and rolled
+  back. The model took it as done. The code did no harm there, so the model
+  now has a step of its own for it (`callbackReturnsInGap`).
 
 The trace check found this, and it is fixed:
 

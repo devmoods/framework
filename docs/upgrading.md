@@ -4,9 +4,20 @@ What to change in your app when you upgrade `@devmoods/express-extras`, newest
 first. For `@devmoods/postgres`, see
 [its README](../packages/@devmoods/postgres/README.md).
 
-## After 0.84.0
+## After 0.85.0
 
 Not released yet.
+
+### `manage show-config` hides `BASIC_AUTH`
+
+`show-config` now also shows `[redacted]` for strings in keys named `AUTH` or
+that end in `_AUTH`, like `BASIC_AUTH` (also `basicAuth` in an object), and for
+such query params in URLs (see [Management commands](management-commands.md)).
+A script that reads them from its output must add `--reveal`. 0.85.0 and older
+printed them in full. If you ran it where others can read the output, like in a
+CI log, change the password.
+
+## 0.85.0
 
 ### Browsers keep the JS and CSS of an SSR app
 

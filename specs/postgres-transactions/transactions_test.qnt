@@ -114,6 +114,99 @@ module transactions_test {
       })
 
   /**
+   * The callback returns just after the last query of a nested transaction it
+   * did not await. The code has not closed the scope of that one yet, so it
+   * rolls back, also what the nested one wrote.
+   */
+  run topLevelReturnsInGapTest =
+    init
+      .then(ok) // BEGIN
+      .then(userNested(0))
+      .then(ok) // SAVEPOINT sp_1
+      .then(userQuery(1))
+      .then(ok)
+      .then(userOnCommit(1))
+      .then(callbackReturns(1))
+      .then(frameContinues(1))
+      .then(ok) // RELEASE SAVEPOINT sp_1
+      .then(callbackReturnsInGap(0))
+      .expect(frame(s, 0).pc == "waitRollback")
+      .then(frameContinues(0))
+      .then(ok) // ROLLBACK
+      .then(topFinishes)
+      .expect(and {
+        isDone(s),
+        allInvariants,
+        s.isRolledBack,
+        s.hooksRun == [],
+        s.srvCommitted == Set(),
+      })
+
+  /** The same, one level down: the savepoint is rolled back, not released. */
+  run nestedReturnsInGapTest =
+    init
+      .then(ok) // BEGIN
+      .then(userNested(0))
+      .then(ok) // SAVEPOINT sp_1
+      .then(userNested(1))
+      .then(ok) // SAVEPOINT sp_2
+      .then(userQuery(2))
+      .then(ok)
+      .then(callbackReturns(2))
+      .then(frameContinues(2))
+      .then(ok) // RELEASE SAVEPOINT sp_2
+      .then(callbackReturnsInGap(1))
+      .expect(frame(s, 1).pc == "rbWait")
+      .then(frameContinues(1))
+      .then(ok) // ROLLBACK TO SAVEPOINT sp_1
+      .then(frameContinues(1))
+      .then(ok) // RELEASE SAVEPOINT sp_1
+      .then(callbackReturns(0))
+      .then(frameContinues(0))
+      .then(ok) // COMMIT
+      .then(topFinishes)
+      .expect(and {
+        isDone(s),
+        allInvariants,
+        s.isCommitted,
+        s.srvCommitted == Set(),
+        frame(s, 1).outcome == "err",
+        frame(s, 2).outcome == "ok",
+      })
+
+  /**
+   * The same on a broken connection: the nested transaction ends at once.
+   * Found by the simulation (transaction.simulation.spec.ts in the postgres
+   * tests).
+   */
+  run brokenReturnsInGapTest =
+    init
+      .then(ok) // BEGIN
+      .then(userNested(0))
+      .then(ok) // SAVEPOINT sp_1
+      .then(userQuery(1))
+      .then(runQueryWith("transport"))
+      .then(userNested(1))
+      .then(ok) // SAVEPOINT sp_2 is not sent
+      .then(callbackReturnsInGap(1))
+      .expect(and { frame(s, 1).outcome == "err", s.scopes == [0] })
+      .then(callbackReturns(0))
+      .expect(and {
+        isDone(s),
+        allInvariants,
+        s.isRolledBack,
+        s.srvCommitted == Set(),
+        not(s.releasedAsReusable),
+      })
+
+  /** Without a nested transaction that is done, there is no gap. */
+  run noGapWithoutNestedTest =
+    init
+      .then(ok) // BEGIN
+      .then(callbackReturnsInGap(0))
+      .fail()
+
+  /**
    * The callback throws while a nested transaction it did not await creates
    * its savepoint. The nested one starts, but its queries are refused. It
    * fails after the ROLLBACK, but before the top-level one is done. Found by

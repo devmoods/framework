@@ -107,7 +107,7 @@ function quintStep(event: TransactionEvent): string {
     case 'nested':
       return `stepNested(${frame(event)}, ${int(event.child, 'a frame')})`;
     case 'callbackReturns':
-      return `stepCallbackReturns(${frame(event)})`;
+      return `stepCallbackReturns(${frame(event)}, ${int(event.state.scopes)})`;
     case 'callbackThrows':
       return `stepCallbackThrows(${frame(event)})`;
     case 'continues':

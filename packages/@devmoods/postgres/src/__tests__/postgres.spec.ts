@@ -17,6 +17,8 @@ import {
   TransactionAbortedError,
   TransactionCleanupError,
   TransactionFinishedError,
+  type TransactionTraceEvent,
+  transactionTraceChannel,
   UniqueViolationError,
 } from '../postgres.js';
 import { sql } from '../sql.js';
@@ -1072,6 +1074,116 @@ test('postgres.transaction rolls back when a nested transaction still runs as it
   expect(await postgres.all('SELECT title FROM posts')).toEqual([
     { title: 'Outer' },
   ]);
+});
+
+describe('a callback returns after the last query of a nested transaction it did not await, but before that one is done', () => {
+  /** Resolves in the same tick as the next result of a `kind` query. */
+  function nextResult(kind: string) {
+    const { promise, resolve } = deferred();
+    const listener = (message: unknown) => {
+      const event = message as TransactionTraceEvent;
+
+      if (event.step === 'queryDone' && event.kind === kind) {
+        transactionTraceChannel.unsubscribe(listener);
+        resolve();
+      }
+    };
+    transactionTraceChannel.subscribe(listener);
+    return promise;
+  }
+
+  test('rolls back the top-level transaction', async () => {
+    await using handle = await createTestPostgres();
+    const { postgres } = handle;
+    await postgres.query('CREATE TABLE posts (title text)');
+    const hook = vi.fn();
+    let stray!: Promise<unknown>;
+
+    await expect(
+      postgres.transaction(async () => {
+        const released = nextResult('RELEASE');
+        stray = postgres.transaction(async () => {
+          await postgres.query("INSERT INTO posts (title) VALUES ('Nested')");
+          await postgres.onCommit(hook);
+        });
+        await released;
+      }),
+    ).rejects.toThrow(ConcurrentTransactionQueryError);
+
+    await stray;
+
+    expect(hook).not.toHaveBeenCalled();
+    expect(await postgres.all('SELECT title FROM posts')).toEqual([]);
+  });
+
+  test('rolls back the nested transaction around it', async () => {
+    await using handle = await createTestPostgres();
+    const { postgres } = handle;
+    await postgres.query('CREATE TABLE posts (title text)');
+    const hook = vi.fn();
+    let stray!: Promise<unknown>;
+
+    await postgres.transaction(async () => {
+      await postgres.query("INSERT INTO posts (title) VALUES ('Outer')");
+
+      await expect(
+        postgres.transaction(async () => {
+          const released = nextResult('RELEASE');
+          stray = postgres.transaction(async () => {
+            await postgres.query("INSERT INTO posts (title) VALUES ('Nested')");
+            await postgres.onCommit(hook);
+          });
+          await released;
+        }),
+      ).rejects.toThrow(ConcurrentTransactionQueryError);
+
+      await stray;
+    });
+
+    expect(hook).not.toHaveBeenCalled();
+    expect(await postgres.all('SELECT title FROM posts')).toEqual([
+      { title: 'Outer' },
+    ]);
+  });
+
+  // Found by the simulation
+  test('sends nothing more on a broken connection', async () => {
+    await using handle = await createTestPostgres({
+      max: 1,
+      query_timeout: 50,
+    });
+    const { postgres } = handle;
+    const onLogStatement = vi.fn();
+    let stray!: Promise<unknown>;
+
+    await expect(
+      postgres.transaction(async () => {
+        await expect(
+          postgres.transaction(async () => {
+            const tx = postgres.getCurrentTransaction()!;
+            tx.options.onLogStatement = onLogStatement;
+
+            await expect(
+              postgres.query('SELECT pg_sleep(0.2)'),
+            ).rejects.toThrow('Query read timeout');
+
+            const refused = nextResult('SAVEPOINT');
+            stray = postgres.transaction(async () => {});
+            stray.catch(() => {});
+            await refused;
+          }),
+        ).rejects.toThrow(ConcurrentTransactionQueryError);
+
+        // The outer transaction can go on, but nothing is sent.
+        await postgres.transaction(async () => {});
+      }),
+    ).rejects.toThrow(TransactionAbortedError);
+    await expect(stray).rejects.toThrow(TransactionAbortedError);
+
+    expect(onLogStatement.mock.calls.map(([text]) => text)).toEqual([
+      'SELECT pg_sleep(0.2)',
+    ]);
+  });
 });
 
 test('postgres.transaction rolls back when its callback throws while a nested transaction starts', async () => {
