@@ -109,7 +109,7 @@ export function PackingPage() {
                 key={item.id}
                 item={item}
                 tripId={tripId}
-                onEdit={() => setEditingId(item.id)}
+                onEdit={setEditingId}
               />
             ))}
           </ListGroup>
@@ -176,7 +176,7 @@ function Item({
 }: {
   item: ItemRow;
   tripId: string;
-  onEdit: () => void;
+  onEdit: (id: string) => void;
 }) {
   const { members } = useTripContext();
   const user = useUser()!;
@@ -214,7 +214,7 @@ function Item({
           variant="text"
           size="s"
           aria-label={`Edit ${item.name}`}
-          onClick={onEdit}
+          onClick={() => onEdit(item.id)}
         >
           <HiOutlinePencil aria-hidden />
         </Button>
