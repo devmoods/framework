@@ -1,8 +1,13 @@
 import { createHash } from 'node:crypto';
+import { createRequire } from 'node:module';
+
+import type * as redis from 'redis';
 
 import { config } from '@devmoods/config';
 import { TimeoutError, withTimeout } from '@devmoods/fetch';
-import { createClient } from 'redis';
+
+// createRedis() is synchronous. Load the client and its commands on first use.
+let redisModule: typeof redis;
 
 export interface RedisOptions {
   url?: string;
@@ -31,7 +36,8 @@ export function createRedis({
     throw new RangeError('commandTimeoutMs must be a positive finite number');
   }
 
-  const client = createClient({
+  redisModule ??= createRequire(import.meta.url)('redis');
+  const client = redisModule.createClient({
     url,
     commandOptions:
       commandTimeoutMs === undefined
