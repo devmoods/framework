@@ -163,24 +163,16 @@ const sha256 = (value: string) =>
 const getSessionId = (token: string, payload: Record<string, unknown>) =>
   typeof payload.sid === 'string' ? payload.sid : sha256(token);
 
-/** Like `getSessionId`, but without verifying the token. */
-const getUnverifiedSessionId = (token: string) => {
-  try {
-    return getSessionId(token, decodeJwt(token));
-  } catch {
-    return sha256(token);
-  }
-};
-
 /**
- * `uid` of `token`, without verifying it. Decoded from the same text as
- * `decodeAccessToken()` verifies, so for a valid token it is the verified uid.
+ * Only for the two storage reads. Decode the same text as `decodeAccessToken()`
+ * verifies, but keep the original token for the hash of an old session.
  */
-const getUnverifiedUserId = (token: string) => {
+const getUnverifiedIds = (token: string) => {
   try {
-    return decodeJwt(token.trim()).uid;
+    const payload = decodeJwt(token.trim());
+    return { userId: payload.uid, sessionId: getSessionId(token, payload) };
   } catch {
-    return undefined;
+    return { userId: undefined, sessionId: sha256(token) };
   }
 };
 
@@ -551,20 +543,17 @@ export function createAuth<UserModel extends AnyUser>({
           throw new InvalidToken('token missing');
         }
 
-        // Read the session epoch at the same time as the session, to save a
-        // round trip to the storage. It is only used after the token is
-        // verified, and then this is the verified uid.
-        // A token that does not decode can not be verified either, so it
-        // gets no read.
-        const unverifiedUserId = getUnverifiedUserId(token);
+        // Read the epoch and the session together to save a round trip.
+        // Only use the epoch after verifying the token.
+        const unverified = getUnverifiedIds(token);
         const sessionEpochRead =
-          unverifiedUserId === undefined
+          unverified.userId === undefined
             ? Promise.resolve(null)
-            : getSessionEpoch(unverifiedUserId);
+            : getSessionEpoch(unverified.userId);
         // Not used when the session is gone, so do not let it go unhandled
         sessionEpochRead.catch(() => {});
 
-        const value = await tokenStorage.get(getUnverifiedSessionId(token));
+        const value = await tokenStorage.get(unverified.sessionId);
 
         if (!value) {
           if (!authenticate) {
