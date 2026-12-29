@@ -155,7 +155,21 @@ export class Migrator {
         case 'sql':
           return `-- Migration ${name} created ${new Date()}\n\nSELECT 1;\n\n-- ROLLBACK --\n\nSELECT 1;\n`;
         case 'ts':
-          return `// Migration ${name} created ${new Date()}\n\nexport function up(query: any) {}\n\nexport function down(query: any) {}\n`;
+          // Must pass the lint rules in `@devmoods/oxc`: no unused params, and
+          // `type` inside the braces. Node keeps such an import as
+          // `import {} from '...'`, so the app needs the package at run time.
+          return `// Migration ${name} created ${new Date()}
+
+import { type MigrationQuery } from '@devmoods/postgres';
+
+export async function up(query: MigrationQuery) {
+  await query('SELECT 1');
+}
+
+export async function down(query: MigrationQuery) {
+  await query('SELECT 1');
+}
+`;
       }
     };
 

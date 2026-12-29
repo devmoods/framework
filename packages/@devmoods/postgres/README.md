@@ -130,6 +130,24 @@ CREATE TABLE posts (id serial PRIMARY KEY, title text);
 DROP TABLE posts;
 ```
 
+`migrate create <name> --typescript` makes a TypeScript migration. `up` and `down` get a `query` function. They can also return the SQL to run. Add `export const useTransaction = false` to run it outside a transaction.
+
+```ts
+import { type MigrationQuery } from '@devmoods/postgres';
+
+export async function up(query: MigrationQuery) {
+  await query('CREATE TABLE tags (id serial PRIMARY KEY, name text)');
+}
+
+export async function down(query: MigrationQuery) {
+  await query('DROP TABLE tags');
+}
+```
+
+Node only strips the type, and still loads `@devmoods/postgres` when it runs this file. So the app must have it in `dependencies`, not only get it through `@devmoods/express-extras`.
+
+**Migration:** the file from `--typescript` used to have `query: any` and unused params, which the lint rules in `@devmoods/oxc` do not allow. Old files still run. To make one pass the lint, use `MigrationQuery` as above, and remove `query` where it is not used.
+
 Migrations run in the order of their versions, and each one stores its version in the `migrations` table. When two branches add migrations, and the one with the higher version is deployed first, the other one comes below the current version. `migrate up` and `migrate down` then throw and name the file. Give it a version above the last one, in the filename, and run `migrate up` again.
 
 `migrate up` and `migrate down` take a lock, so only one process runs migrations at a time. The others wait for it, for example the pods of a rolling deploy, and then find nothing to run. They wait up to 10 minutes, and then throw. Change this with `--lock-timeout <ms>`, or `new Migrator({ lockTimeout })`. `0` throws at once.

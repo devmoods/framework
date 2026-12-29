@@ -1,5 +1,8 @@
+import { execFile } from 'node:child_process';
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { promisify } from 'node:util';
 
 import { overrideConfig } from '@devmoods/config';
 import { Command } from 'commander';
@@ -306,6 +309,63 @@ test('migrate.create', async () => {
 
   fs.writeFile = oldFn;
 });
+
+test('a new TypeScript migration runs, and passes tsc and the shared lint and format configs', async () => {
+  await using handle = await createTestPostgres();
+  const { postgres } = handle;
+  // In the package, so `@devmoods/postgres` and the tools are found
+  await using directory = await fs.mkdtempDisposable('migrations');
+
+  const migrator = new Migrator({
+    postgres,
+    pathToMigrations: path.resolve(directory.path),
+    verbose: false,
+  });
+
+  const filename = await migrator.create('foo', 'ts');
+
+  expect(await migrator.runMigrations('up')).toEqual(1);
+  expect(await migrator.runMigrations('down')).toEqual(0);
+
+  const writeConfig = (tool: 'oxlint' | 'oxfmt') =>
+    fs.writeFile(
+      path.join(directory.path, `${tool}.config.ts`),
+      `export { ${tool}Config as default } from '@devmoods/oxc';\n`,
+    );
+  await writeConfig('oxlint');
+  await writeConfig('oxfmt');
+  await fs.writeFile(
+    path.join(directory.path, 'tsconfig.json'),
+    JSON.stringify({
+      extends: path.resolve('../../../tsconfig.json'),
+      compilerOptions: { types: ['node'] },
+      include: ['*_*.ts'],
+    }),
+  );
+
+  // Rejects with the output of the tool when it finds a problem
+  const run = (command: string, ...args: string[]) =>
+    promisify(execFile)(command, args, { cwd: directory.path });
+
+  const bin = (name: string) =>
+    path.resolve('../../../node_modules/.bin', name);
+
+  const file = path.basename(filename);
+
+  await run(bin('oxlint'), '-c', 'oxlint.config.ts', file);
+  await run(bin('oxfmt'), '-c', 'oxfmt.config.ts', '--check', file);
+  await run(bin('tsc'), '-p', 'tsconfig.json');
+
+  // Vitest compiles the file. An app runs it with Node, which strips the types.
+  const { stdout } = await run(
+    process.execPath,
+    '--input-type=module',
+    '--eval',
+    `console.log(Object.keys(await import(${JSON.stringify(pathToFileURL(filename).href)})).join())`,
+  );
+
+  expect(stdout.trim()).toEqual('down,up');
+}, 60_000);
 
 test('migrate empty', async () => {
   await using handle = await createTestPostgres();
