@@ -66,6 +66,10 @@ In production, `bin/server` loads `instrument-server.js` before it runs
 the server, worker or command. The server loads Sentry at shutdown if
 it has not already loaded it.
 
+Search counts and pages the same set of cabins in one query. With both
+check-in and check-out dates, the count and the page share one availability
+check. A page past the last match still gives the total.
+
 When you sort by price or altitude, the search calculates ratings only for
 the cabins on the page (up to nine). The default sort ranks all matching
 cabins by rating before it picks the page.

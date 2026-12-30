@@ -145,7 +145,7 @@ test(
     await postgres.query(sql`SET LOCAL enable_seqscan = off`);
     await postgres.query(sql`SET LOCAL enable_bitmapscan = off`);
 
-    const queries = vi.spyOn(postgres, 'all');
+    const queries = vi.spyOn(postgres, 'get');
     await visitor.get('/api/v1/cabins');
 
     expect(
@@ -163,7 +163,7 @@ test.each(['price', 'altitude'])(
       await createCabin({ name: `Cabin ${i}` });
     }
 
-    const queries = vi.spyOn(postgres, 'all');
+    const queries = vi.spyOn(postgres, 'get');
     await visitor.get(`/api/v1/cabins?sort=${sort}&page=2`);
 
     expect(
@@ -192,6 +192,43 @@ test(
     // The old guests leave the day the new ones arrive
     expect(await search(8, 10)).toBe(1);
     expect(await search(13, 15)).toBe(1);
+  }),
+);
+
+test.each(['recommended', 'price', 'altitude'])(
+  'sorting by %s checks bookings once and keeps the total past the last page',
+  isolate.transaction(async (sort: string) => {
+    const visitor = await (await createApp()).visit();
+    const user = await createTestUser();
+    const taken = await createCabin({ name: 'Booked' });
+    await createBooking(taken.id, user.id, '2027-02-10', '2027-02-13');
+
+    for (let i = 0; i < 10; i++) {
+      await createCabin({ name: `Cabin ${i}` });
+    }
+
+    const search = async (page: number) => {
+      const response = await visitor.get<typeof cabinSearchResult.infer>(
+        `/api/v1/cabins?checkIn=2027-02-11&checkOut=2027-02-12&sort=${sort}&page=${page}`,
+      );
+      return response.jsonData!;
+    };
+
+    const single = vi.spyOn(postgres, 'get');
+    const lists = vi.spyOn(postgres, 'all');
+
+    const second = await search(2);
+    const statements = [...single.mock.calls, ...lists.mock.calls];
+
+    expect(second).toMatchObject({ cabins: [{ name: 'Cabin 9' }], total: 10 });
+    expect(statements).toHaveLength(1);
+    expect(await tableScans('bookings', statements[0]![0])).toHaveLength(1);
+    expect(await search(3)).toEqual({
+      cabins: [],
+      total: 10,
+      page: 3,
+      pageSize: 9,
+    });
   }),
 );
 

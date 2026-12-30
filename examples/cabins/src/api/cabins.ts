@@ -31,7 +31,7 @@ export const router = createRouter();
 
 const PAGE_SIZE = 9;
 
-const summaryColumns = sql`
+const cabinColumns = sql`
   cabins.id,
   cabins.slug,
   cabins.name,
@@ -40,25 +40,23 @@ const summaryColumns = sql`
   cabins.guests,
   cabins.bedrooms,
   cabins.altitude,
-  cabins.price_per_night AS "pricePerNight",
-  ratings.rating,
-  ratings.count AS "reviewCount"
+  cabins.price_per_night AS "pricePerNight"
 `;
 
 const ratingsJoin = sql`
   CROSS JOIN LATERAL (
     SELECT
       round(avg(reviews.rating), 1)::float8 AS rating,
-      count(*)::int AS count
+      count(*)::int AS "reviewCount"
     FROM reviews
     WHERE reviews.cabin_id = cabins.id
   ) ratings
 `;
 
 const sortOrders = {
-  recommended: sql`ratings.rating DESC NULLS LAST, ratings.count DESC, cabins.name`,
-  price: sql`cabins.price_per_night, cabins.name`,
-  altitude: sql`cabins.altitude DESC, cabins.name`,
+  recommended: sql`rating DESC NULLS LAST, "reviewCount" DESC, name`,
+  price: sql`"pricePerNight", name`,
+  altitude: sql`altitude DESC, name`,
 };
 
 const searchQuery = type({
@@ -102,34 +100,39 @@ router.get(
     }
 
     const where = joinStatements(conditions, ' AND ');
-
-    const { total } = await postgres.get<{ total: number }>(sql`
-      SELECT count(*)::int AS total FROM cabins WHERE ${where}
-    `);
-
     const sort = query.sort ?? 'recommended';
     const order = sql`ORDER BY ${sortOrders[sort]}`;
     const pagination = sql`LIMIT ${PAGE_SIZE} OFFSET ${(page - 1) * PAGE_SIZE}`;
 
     // Only the recommended order needs ratings to pick the page.
-    const cabins = await postgres.all<CabinSummary>(
+    const results =
       sort === 'recommended'
         ? sql`
-            SELECT ${summaryColumns}
-            FROM cabins ${ratingsJoin}
-            WHERE ${where}
+            SELECT cabins.*, ratings.*
+            FROM matches cabins ${ratingsJoin}
             ${order} ${pagination}
           `
         : sql`
-            SELECT ${summaryColumns}
+            SELECT cabins.*, ratings.*
             FROM (
-              SELECT * FROM cabins
-              WHERE ${where}
+              SELECT * FROM matches
               ${order} ${pagination}
             ) cabins ${ratingsJoin}
-            ${order}
-          `,
-    );
+          `;
+
+    // Share the availability check. Counting all matches also gives the
+    // total when the requested page is empty.
+    const { cabins, total } = await postgres.get<{
+      cabins: CabinSummary[];
+      total: number;
+    }>(sql`
+      WITH matches AS (
+        SELECT ${cabinColumns} FROM cabins WHERE ${where}
+      )
+      SELECT (SELECT count(*)::int FROM matches) AS total,
+             coalesce(json_agg(page ${order}), '[]') AS cabins
+      FROM (${results}) page
+    `);
 
     return { cabins, total, page, pageSize: PAGE_SIZE };
   },
@@ -149,7 +152,7 @@ const publishedCabin = (slug: string) =>
 
 router.get('/:slug', { response: cabinDetails }, ({ params }) =>
   postgres.get<CabinDetails>(sql`
-    SELECT ${summaryColumns}, cabins.description, cabins.amenities
+    SELECT ${cabinColumns}, ratings.*, cabins.description, cabins.amenities
     FROM cabins ${ratingsJoin}
     WHERE ${publishedCabin(params.slug)}
   `),
