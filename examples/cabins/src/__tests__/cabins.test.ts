@@ -90,23 +90,42 @@ test(
   }),
 );
 
-async function countReviewScans(statement: SqlStatement | string) {
+async function reviewScans(statement: SqlStatement | string) {
   interface Plan {
+    'Node Type': string;
     'Relation Name'?: string;
     'Actual Loops': number;
     Plans?: Plan[];
   }
 
-  const reviewScans = (node: Plan): number =>
+  const scans = (node: Plan): Plan[] =>
     node['Relation Name'] === 'reviews'
-      ? node['Actual Loops']
-      : (node.Plans ?? []).reduce((n, child) => n + reviewScans(child), 0);
+      ? [node]
+      : (node.Plans ?? []).flatMap(scans);
 
   const result = await postgres.get<{ 'QUERY PLAN': [{ Plan: Plan }] }>(
     sql`EXPLAIN (ANALYZE, FORMAT JSON) `.append(statement),
   );
-  return reviewScans(result['QUERY PLAN'][0].Plan);
+  return scans(result['QUERY PLAN'][0].Plan);
 }
+
+test(
+  'the default search can read ratings from the index alone',
+  isolate.transaction(async () => {
+    const visitor = await (await createApp()).visit();
+    await createCabin();
+    // Check which index scan is possible even on a tiny table.
+    await postgres.query(sql`SET LOCAL enable_seqscan = off`);
+    await postgres.query(sql`SET LOCAL enable_bitmapscan = off`);
+
+    const queries = vi.spyOn(postgres, 'all');
+    await visitor.get('/api/v1/cabins');
+
+    expect(await reviewScans(queries.mock.lastCall![0])).toMatchObject([
+      { 'Node Type': 'Index Only Scan' },
+    ]);
+  }),
+);
 
 test.each(['price', 'altitude'])(
   'sorting by %s reads reviews only for the cabins on the page',
@@ -120,7 +139,9 @@ test.each(['price', 'altitude'])(
     const queries = vi.spyOn(postgres, 'all');
     await visitor.get(`/api/v1/cabins?sort=${sort}&page=2`);
 
-    expect(await countReviewScans(queries.mock.lastCall![0])).toBe(2);
+    expect(await reviewScans(queries.mock.lastCall![0])).toMatchObject([
+      { 'Actual Loops': 2 },
+    ]);
   }),
 );
 
@@ -215,7 +236,7 @@ test.each(['bookings', 'reviews'])(
 
     await visitor.get(`/api/v1/cabins/${slug}/${list}`);
 
-    expect(await countReviewScans(lookups.mock.lastCall![0])).toBe(0);
+    expect(await reviewScans(lookups.mock.lastCall![0])).toEqual([]);
   }),
 );
 
