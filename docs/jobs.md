@@ -66,7 +66,9 @@ await sendReminder.delay(booking.id, {
 - `at` is a `Date` or an ISO 8601 string.
 - Faktory runs the highest `priority` from 1 to 9 first, default 5. Redis and
   Postgres take any number, default 0.
-- `delay()` returns the job id.
+- `delay()` returns the job id. When `enqueue()` fails, `delay()` logs the
+  error with `jobId` and `jobName` (not `args`, which can hold secrets like
+  login links or one-time codes) and rethrows it.
 
 With Redis and Postgres, delivery is at least once, so a job must be fine to
 run twice.

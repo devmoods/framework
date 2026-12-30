@@ -8,6 +8,14 @@ first. For `@devmoods/postgres`, see
 
 Not released yet.
 
+### A failed `delay()` no longer logs job `args`
+
+When `enqueue()` failed, `delay()` logged the serialized `args` in the
+`failed to create job` error log (and sent them to logger outputs such as
+Sentry). For email jobs that included password reset links, magic-link tokens
+and one-time codes. Now `delay()` logs `jobId` and `jobName` without `args`,
+matching the worker logs (see [Jobs](jobs.md#options)).
+
 ### `manage show-config` hides `BASIC_AUTH`
 
 `show-config` now also shows `[redacted]` for strings in keys named `AUTH` or

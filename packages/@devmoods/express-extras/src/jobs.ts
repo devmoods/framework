@@ -396,16 +396,11 @@ export function createJobs<
             queue,
           });
         } catch (error: any) {
-          let serializedArgs: string | undefined;
-          try {
-            serializedArgs = JSON.stringify(args);
-          } catch {
-            serializedArgs = '[unserializable]';
-          }
+          // Do not log `args`: jobs can carry secrets such as login links or
+          // one-time codes, and error logs go to logger outputs such as Sentry.
           logger.error(error, 'failed to create job', {
             jobId: jid,
             jobName,
-            args: serializedArgs,
           });
           throw error;
         }
