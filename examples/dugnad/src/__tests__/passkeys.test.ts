@@ -3,25 +3,14 @@ import { createTestPasskeys } from '@devmoods/express-extras/vitest';
 import { sql } from '@devmoods/postgres';
 import { testIsolation } from '@devmoods/postgres/vitest';
 
-import type * as JobsModule from '../api/jobs.js';
-
-import { createApp, createUser } from './utils.js';
+import { createApp, createUser, takeEmails } from './utils.js';
 
 import { auth } from '../api/auth.js';
 import { passkeyRateLimit } from '../api/index.js';
-import { sendEmailJob } from '../api/jobs.js';
 import { getPasskey, setPasskeyUsed } from '../api/passkeys.js';
 import { postgres } from '../api/setup.js';
 import { type User } from '../api/users.js';
 import { live } from '../fate/live.js';
-
-vi.mock('../api/jobs.js', async (importOriginal) => {
-  const original = await importOriginal<typeof JobsModule>();
-  return {
-    ...original,
-    sendEmailJob: { ...original.sendEmailJob, delay: vi.fn() },
-  };
-});
 
 const isolate = testIsolation(postgres);
 
@@ -75,12 +64,12 @@ test(
     const added = await browser.addPasskey();
 
     expect(added.status).toBe(201);
-    expect(sendEmailJob.delay).toHaveBeenCalledExactlyOnceWith(
+    expect(await takeEmails()).toEqual([
       expect.objectContaining({
         to: ola.email,
         subject: 'A passkey was added to your Dugnad account',
       }),
-    );
+    ]);
     expect((await browser.send('get', '/passkeys')).jsonData).toEqual([
       {
         id: added.jsonData.id,

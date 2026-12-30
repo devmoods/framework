@@ -1,30 +1,16 @@
 import { IntegrityError, sql } from '@devmoods/postgres';
 import { testIsolation } from '@devmoods/postgres/vitest';
 
-import type * as JobsModule from '../api/jobs.js';
-
-import { createApp, createProject, createUser } from './utils.js';
+import { createApp, createProject, createUser, takeEmails } from './utils.js';
 
 import { loginRateLimits } from '../api/index.js';
-import { sendEmailJob } from '../api/jobs.js';
 import { seed } from '../api/seed.js';
 import { email, postgres } from '../api/setup.js';
 import { toFateError } from '../fate/errors.js';
 import { live } from '../fate/live.js';
 import { INVITES_PER_DAY } from '../fate/server.js';
 
-vi.mock('../api/jobs.js', async (importOriginal) => {
-  const original = await importOriginal<typeof JobsModule>();
-  return {
-    ...original,
-    sendEmailJob: { ...original.sendEmailJob, delay: vi.fn() },
-  };
-});
-
 const isolate = testIsolation(postgres);
-
-const sentEmails = () =>
-  vi.mocked(sendEmailJob.delay).mock.calls.map(([sent]) => sent!);
 
 /** Ola owns a project, Kari is on it, and Nils is not. */
 async function setUp() {
@@ -41,7 +27,8 @@ async function setUp() {
     nobody: await app.open(),
   };
   const projectId = await createProject(browsers.ola, kari);
-  vi.mocked(sendEmailJob.delay).mockClear();
+  // The invite of Kari
+  await takeEmails();
   return { app, users: { ola, kari, nils }, projectId, ...browsers };
 }
 
@@ -441,7 +428,7 @@ describe('people', () => {
         role: 'member',
         user: { name: 'new.person' },
       });
-      expect(sentEmails()).toEqual([
+      expect(await takeEmails()).toEqual([
         expect.objectContaining({
           to: 'new.person@example.com',
           subject: 'Kari wants you on "Spring dugnad"',
@@ -461,7 +448,7 @@ describe('people', () => {
         code: 'BAD_REQUEST',
         message: `${users.kari.email} is in this dugnad already`,
       });
-      expect(sentEmails()).toEqual([]);
+      expect(await takeEmails()).toEqual([]);
     }),
   );
 
@@ -487,7 +474,7 @@ describe('people', () => {
         code: 'BAD_REQUEST',
         message: `You have invited ${INVITES_PER_DAY} people today. Try again tomorrow.`,
       });
-      expect(sentEmails()).toEqual([]);
+      expect(await takeEmails()).toEqual([]);
 
       // Invites from yesterday do not count
       await postgres.query(sql`
@@ -499,7 +486,7 @@ describe('people', () => {
         email: users.nils.email,
       });
 
-      expect(sentEmails()).toHaveLength(1);
+      expect(await takeEmails()).toHaveLength(1);
     }),
   );
 
@@ -517,7 +504,7 @@ describe('people', () => {
       await expect(
         ola.mutate('project.invite', { projectId, email: 'not an email' }),
       ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
-      expect(sentEmails()).toEqual([]);
+      expect(await takeEmails()).toEqual([]);
     }),
   );
 
@@ -610,7 +597,7 @@ describe('tasks', () => {
         status: 'doing',
         assignee: { name: 'Kari' },
       });
-      expect(sentEmails()).toEqual([
+      expect(await takeEmails()).toEqual([
         expect.objectContaining({
           to: users.kari.email,
           subject: 'Ola gave you "Rake the lawn"',
@@ -618,10 +605,9 @@ describe('tasks', () => {
       ]);
 
       // Taking it yourself sends nothing
-      vi.mocked(sendEmailJob.delay).mockClear();
       await kari.mutate('task.update', { id, assigneeId: users.kari.id });
 
-      expect(sentEmails()).toEqual([]);
+      expect(await takeEmails()).toEqual([]);
 
       await expect(
         ola.mutate('task.update', { id, assigneeId: users.nils.id }),
@@ -865,7 +851,7 @@ describe('at the same time', () => {
         code: 'VALIDATION_ERROR',
         message: 'They are not on this dugnad',
       });
-      expect(sentEmails()).toEqual([]);
+      expect(await takeEmails()).toEqual([]);
     }),
   );
 });
@@ -875,7 +861,6 @@ test(
   isolate.transaction(async () => {
     const app = await createApp();
     const browser = await app.open();
-    vi.mocked(sendEmailJob.delay).mockClear();
     const send = vi.spyOn(email, 'send').mockResolvedValue();
     onTestFinished(() => send.mockRestore());
 
@@ -898,7 +883,9 @@ test(
         subject: expect.stringMatching(/^\d+ is your code for Dugnad$/),
       }),
     );
-    expect(sendEmailJob.delay).not.toHaveBeenCalled();
+    expect(
+      await postgres.all(sql`SELECT job_name FROM express_extras_jobs`),
+    ).toEqual([]);
   }),
 );
 

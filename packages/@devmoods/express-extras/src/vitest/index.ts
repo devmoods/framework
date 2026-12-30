@@ -1,6 +1,7 @@
 import { type TestFunction } from 'vitest';
 
 export * from './matchers.js';
+export * from './runPostgresJobs.js';
 export * from './testClient.js';
 export * from './testPasskeys.js';
 

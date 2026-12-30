@@ -1,24 +1,14 @@
 import { randomUUID } from 'node:crypto';
 
+import { type SendEmailOptions } from '@devmoods/express-extras';
 import { testIsolation } from '@devmoods/postgres/vitest';
 
-import type * as JobsModule from '../api/jobs.js';
-
-import { createApp, createUser } from './utils.js';
+import { createApp, createUser, takeEmails } from './utils.js';
 
 import { changeEmailRateLimits } from '../api/index.js';
-import { sendEmailJob } from '../api/jobs.js';
 import { type Session } from '../api/sessions.js';
 import { postgres } from '../api/setup.js';
 import { getUserById, type User } from '../api/users.js';
-
-vi.mock('../api/jobs.js', async (importOriginal) => {
-  const original = await importOriginal<typeof JobsModule>();
-  return {
-    ...original,
-    sendEmailJob: { ...original.sendEmailJob, delay: vi.fn() },
-  };
-});
 
 const isolate = testIsolation(postgres);
 
@@ -34,9 +24,6 @@ beforeEach(async () => {
   }
 });
 
-const sentEmails = () =>
-  vi.mocked(sendEmailJob.delay).mock.calls.map(([email]) => email!);
-
 test(
   'the first login makes the account',
   isolate.transaction(async () => {
@@ -48,10 +35,13 @@ test(
     });
 
     await expect(response).toMatchResponse(202);
-    expect(sentEmails()).toEqual([expect.objectContaining({ to: email })]);
+
+    const emails = await takeEmails();
+
+    expect(emails).toEqual([expect.objectContaining({ to: email })]);
 
     const { challengeId } = response.jsonData!;
-    const otp = /\d{6}/.exec(sentEmails()[0]!.subject!)![0];
+    const otp = /\d{6}/.exec(emails[0]!.subject!)![0];
 
     const wrong = otp === '123456' ? '654321' : '123456';
 
@@ -81,7 +71,8 @@ test(
     const user = await createUser();
     await device.post(requestCode, { email: user.email });
 
-    const token = /\/login\/(\S+)/.exec(sentEmails()[0]!.message)![1];
+    const [sent] = await takeEmails();
+    const token = /\/login\/(\S+)/.exec(sent!.message)![1];
 
     await expect(
       await device.post(logIn, { type: 'token', token }),
@@ -101,7 +92,7 @@ test(
     await expect(
       await device.post(requestCode, { email: 'nobody' }),
     ).toMatchResponse(202);
-    expect(sentEmails()).toEqual([]);
+    expect(await takeEmails()).toEqual([]);
   }),
 );
 
@@ -120,7 +111,7 @@ test(
     await expect(
       await device.post(requestCode, { email: email.toUpperCase() }),
     ).toMatchResponse(429);
-    expect(sentEmails()).toHaveLength(5);
+    expect(await takeEmails()).toHaveLength(5);
   }),
 );
 
@@ -184,8 +175,8 @@ test(
   }),
 );
 
-const getCode = (to: string) =>
-  /\d{6}/.exec(sentEmails().find((email) => email.to === to)!.subject!)![0];
+const getCode = (emails: SendEmailOptions[], to: string) =>
+  /\d{6}/.exec(emails.find((email) => email.to === to)!.subject!)![0];
 
 test(
   'a user can change email with a code from both addresses',
@@ -204,8 +195,9 @@ test(
     await expect(response).toMatchResponse(202);
 
     const { challengeId } = response.jsonData!;
-    const currentEmailOtp = getCode(user.email);
-    const newEmailOtp = getCode(email);
+    const emails = await takeEmails();
+    const currentEmailOtp = getCode(emails, user.email);
+    const newEmailOtp = getCode(emails, email);
 
     await expect(
       await device.post(changeEmail, {
@@ -243,10 +235,12 @@ test(
       await device.post(requestEmailChange, { email: other.email }),
     ).toMatchResponse(202, { challengeId: expect.any(String) });
 
-    // The user gets the same email as always
-    expect(getCode(user.email)).toHaveLength(6);
+    const emails = await takeEmails();
 
-    const toOther = sentEmails().filter(({ to }) => to === other.email);
+    // The user gets the same email as always
+    expect(getCode(emails, user.email)).toHaveLength(6);
+
+    const toOther = emails.filter(({ to }) => to === other.email);
 
     expect(toOther).toEqual([
       expect.objectContaining({
@@ -269,7 +263,7 @@ test(
     await expect(
       await device.post(requestEmailChange, { email: 'nobody' }),
     ).toMatchResponse(400);
-    expect(sentEmails()).toEqual([]);
+    expect(await takeEmails()).toEqual([]);
 
     // A new address each time, so it is the limit for the user
     for (let i = 0; i < 4; i++) {
