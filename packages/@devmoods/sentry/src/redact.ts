@@ -179,12 +179,12 @@ function scrubRequest(request: Sentry.RequestEventData) {
 }
 
 function scrubAttributes(attributes: Record<string, unknown>) {
-  for (const [key, value] of Object.entries(attributes)) {
+  for (const key of Object.keys(attributes)) {
     const lower = key.toLowerCase();
     if (URL_SPAN_ATTRIBUTES.has(lower)) {
-      attributes[key] = scrubStringOrArray(value, redactUrl);
+      attributes[key] = scrubStringOrArray(attributes[key], redactUrl);
     } else if (lower === 'url.query') {
-      attributes[key] = scrubStringOrArray(value, redactQueryString);
+      attributes[key] = scrubStringOrArray(attributes[key], redactQueryString);
     } else if (
       lower === 'url.path' ||
       lower === 'url.fragment' ||
@@ -192,7 +192,10 @@ function scrubAttributes(attributes: Record<string, unknown>) {
       lower.startsWith('http.request.header.') ||
       lower.startsWith('http.response.header.')
     ) {
-      attributes[key] = scrubStringOrArray(value, hideTemporaryTokens);
+      attributes[key] = scrubStringOrArray(
+        attributes[key],
+        hideTemporaryTokens,
+      );
     }
   }
 }
