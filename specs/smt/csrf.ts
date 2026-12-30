@@ -6,6 +6,7 @@
 import {
   type Bool,
   type Str,
+  concrete,
   prove,
   refute,
   S,
@@ -543,22 +544,40 @@ async function fetchMetadataProofs() {
     'from an untrusted peer, X-Forwarded-Proto and X-Forwarded-Host change nothing',
     Z3.Implies(untrustedPeer, result.eq(await checkRequest(other, h))),
   );
-  const proxied = Z3.And(
-    peer.remoteAddress.neq(S('')),
-    await h.trust(peer.remoteAddress, 0),
-  );
+
+  // Searching over arbitrary proxy headers can time out. Only change the
+  // forwarded host and let Z3 find an Origin accepted for just one host.
+  const proxied = (forwardedHost: string) =>
+    checkRequest(
+      {
+        ...req,
+        method: S('POST'),
+        fetchMetadata: Z3.Bool.val(true),
+        secFetchSite: S(''),
+        publicUrl: S(''),
+        peer: {
+          remoteAddress: S('127.0.0.1'),
+          encrypted: Z3.Bool.val(false),
+          host: S('localhost'),
+          forwardedProto: S('https'),
+          forwardedHost: S(forwardedHost),
+        },
+      },
+      {
+        ...h,
+        trust: async () => Z3.Bool.val(true),
+        trim: concrete((s) => s.trim()),
+        lower: concrete((s) => s.toLowerCase()),
+        originOf: concrete((url) => URL.parse(url)?.origin ?? ''),
+      },
+    );
+
+  const first = await proxied('proxied.example');
+  const second = await proxied('other.example');
+
   await refute(
     'behind a trusted proxy, X-Forwarded-Host changes nothing (it does, the proxy sets it)',
-    Z3.Implies(proxied, result.eq(await checkRequest(other, h))),
-    {
-      origin,
-      Host: peer.host,
-      'X-Forwarded-Proto': peer.forwardedProto,
-      'X-Forwarded-Proto, other': other.peer.forwardedProto,
-      'X-Forwarded-Host': peer.forwardedHost,
-      'X-Forwarded-Host, other': other.peer.forwardedHost,
-      result,
-      'result, other': await checkRequest(other, h),
-    },
+    first.eq(second),
+    { origin, 'proxied.example': first, 'other.example': second },
   );
 }

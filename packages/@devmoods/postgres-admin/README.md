@@ -71,6 +71,9 @@ The field of a column fits its type:
 
 ## Foreign keys
 
+Each `GET /api/tables` reads the schema afresh. The admin groups the foreign
+keys of each table by column once for the form and the row list.
+
 The field of a foreign key shows the label of the row it points to. Click it
 to search in the other table.
 
@@ -155,8 +158,8 @@ estimates of its partitions, as autovacuum does not analyze the parent.
 
 - Tables with a primary key of more than one column can be listed, but not
   opened, changed or deleted.
-- The row list joins each foreign key table and gets all its columns. The search
-  and the filters do not look in them.
+- For each single-column foreign key, the row list joins the table it points
+  to and gets all its columns. The search and the filters do not look in them.
 - A unique index on an expression, like `unique (lower(email))`, is not seen.
   Text you clear in that column is saved as empty text, also when the column
   can be `NULL`. So when you clear it in a second row, the save fails.

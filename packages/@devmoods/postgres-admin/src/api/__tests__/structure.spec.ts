@@ -1,4 +1,5 @@
 import { createPostgres, sql } from '@devmoods/express-extras';
+import { Table } from 'pg-structure';
 import { afterAll, expect, test, vi } from 'vitest';
 
 import { getTable, readTables } from '../structure.js';
@@ -17,10 +18,60 @@ afterAll(async () => {
   );
 });
 
-test('readTables', async () => {
-  const tables = await readTables();
+test('readTables reads foreign keys once per table', async () => {
+  const keys = vi.spyOn(Table.prototype, 'foreignKeys', 'get');
 
-  expect(tables).toBeDefined();
+  try {
+    const { tables } = await readTables();
+
+    expect(keys).toHaveBeenCalledTimes(tables.length);
+  } finally {
+    keys.mockRestore();
+  }
+});
+
+test('the form uses the first key and row metadata keeps each single-column key', async () => {
+  const postgres = createPostgres();
+
+  try {
+    await postgres.query(sql`
+      CREATE SCHEMA links;
+      CREATE TABLE links.people (name text PRIMARY KEY);
+      CREATE TABLE links.members (name text PRIMARY KEY REFERENCES links.people);
+      CREATE TABLE links.teams (name text, region text, PRIMARY KEY (name, region));
+      CREATE TABLE links.tasks (
+        owner text,
+        team text,
+        region text,
+        CONSTRAINT a_member FOREIGN KEY (owner) REFERENCES links.members,
+        CONSTRAINT b_person FOREIGN KEY (owner) REFERENCES links.people,
+        FOREIGN KEY (team, region) REFERENCES links.teams
+      );
+    `);
+
+    const { tables } = await readTables(postgres.connectionString, postgres);
+    const { columnMetadata, schema } = tables.find(
+      (table) => table.tableId === 'links.tasks',
+    )!;
+
+    expect(columnMetadata.owner.foreignKeys.map((key) => key.tableId)).toEqual([
+      'links.members',
+      'links.people',
+    ]);
+    expect(schema.properties.owner).toMatchObject({
+      'x-form': { widgetProps: { foreignTable: 'links.members' } },
+    });
+    expect(columnMetadata.region).toMatchObject({
+      allowsEmptyText: false,
+      foreignKeys: [],
+    });
+    expect(schema.properties.region).toMatchObject({
+      'x-form': { widgetProps: { foreignTable: 'links.teams' } },
+    });
+  } finally {
+    await postgres.query('DROP SCHEMA IF EXISTS links CASCADE');
+    await postgres.end();
+  }
 });
 
 test('readTables refreshes cached table metadata', async () => {
