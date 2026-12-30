@@ -78,6 +78,26 @@ test('a trip can disappear and come back while offline', async () => {
   expect(names()).toEqual(['Skiing', 'Hiking']);
 });
 
+test('reading a deleted trip after a failed clear hides it again', async () => {
+  const names = await showTrips();
+  await act(async () => deleteTrip(ski.id));
+
+  const error = new Error('No disk');
+  vi.spyOn(IDBObjectStore.prototype, 'delete').mockImplementation(() => {
+    throw error;
+  });
+
+  await expect(sync.clear(ski.id)).rejects.toBe(error);
+
+  // Render the page again while the trip is missing from memory.
+  await act(async () => {
+    session.set({ ...session.get()!, name: 'Kari' });
+  });
+  await act(async () => sync.load(ski.id));
+
+  expect(names()).toEqual(['Hiking']);
+});
+
 test('the next change retries a failed read of another trip', async () => {
   const read = vi
     .spyOn(IDBObjectStore.prototype, 'get')

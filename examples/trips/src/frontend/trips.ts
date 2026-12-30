@@ -1,4 +1,4 @@
-import { useCallback, useSyncExternalStore } from 'react';
+import { useMemo, useSyncExternalStore } from 'react';
 
 import { api } from './api.js';
 import { session } from './session.js';
@@ -34,37 +34,44 @@ function isSent(tripId: string) {
   return loaded && pending === 0;
 }
 
+function tripDeletions(all: Trip[]) {
+  // A failed clear can drop a trip from memory without notifying us.
+  // Compare each change with the last snapshot React read.
+  let deleted: boolean[] = [];
+
+  function getSnapshot() {
+    const next = all.map(({ id }) => isDeleted(id));
+    if (next.some((value, i) => value !== deleted[i])) {
+      deleted = next;
+    }
+    return deleted;
+  }
+
+  function subscribe(listener: () => void) {
+    // Each card follows its own row. After an error, check the whole list
+    // again to retry failed reads.
+    let seenErrors = getSyncErrorCount();
+    const stops = all.map(({ id }, i) =>
+      sync.subscribe(id, () => {
+        const errors = getSyncErrorCount();
+        if (isDeleted(id) !== deleted[i] || errors !== seenErrors) {
+          seenErrors = errors;
+          listener();
+        }
+      }),
+    );
+    return () => stops.forEach((stop) => stop());
+  }
+
+  return { getSnapshot, subscribe };
+}
+
 /** The trips to show. */
 export function useTrips() {
   const all = useStore(trips);
-  const subscribe = useCallback(
-    (listener: () => void) => {
-      // Each card follows its own row. Ask React to check the list when a
-      // trip appears or disappears, or after an error to retry failed reads.
-      let seenErrors = getSyncErrorCount();
-      const stops = all.map(({ id }) => {
-        let deleted = isDeleted(id);
-        return sync.subscribe(id, () => {
-          const next = isDeleted(id);
-          const errors = getSyncErrorCount();
-          if (next !== deleted || errors !== seenErrors) {
-            deleted = next;
-            seenErrors = errors;
-            listener();
-          }
-        });
-      });
-      return () => stops.forEach((stop) => stop());
-    },
-    [all],
-  );
-  const deleted = useSyncExternalStore(subscribe, () =>
-    all
-      .map((trip) => trip.id)
-      .filter(isDeleted)
-      .join(),
-  );
-  return all.filter((trip) => !deleted.includes(trip.id));
+  const { subscribe, getSnapshot } = useMemo(() => tripDeletions(all), [all]);
+  const deleted = useSyncExternalStore(subscribe, getSnapshot);
+  return all.filter((_, i) => !deleted[i]);
 }
 
 /**
