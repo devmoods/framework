@@ -13,7 +13,6 @@ import {
 } from '@devmoods/express-extras';
 import { createSsrMiddleware } from '@devmoods/express-extras/vite/ssr';
 import { admin } from '@devmoods/postgres-admin';
-import { closeSentry } from '@devmoods/sentry';
 
 import { auth } from './auth.js';
 import { router as bookingsRouter } from './bookings.js';
@@ -61,7 +60,14 @@ const pingJobQueue = () => {
 export const app = impress({
   resources: [
     // First, so it is flushed last.
-    { name: 'sentry', afterShutdown: () => closeSentry() },
+    {
+      name: 'sentry',
+      async afterShutdown() {
+        // Only production preloads Sentry. Keep it out of local commands.
+        const { closeSentry } = await import('@devmoods/sentry');
+        await closeSentry();
+      },
+    },
     resources.postgres(postgres),
     resources.redis(redis, { connectTimeoutMs: 10_000, stopTimeoutMs: 5000 }),
     {

@@ -60,6 +60,12 @@ it, add your test keys and make a recurring price with a lookup key.
 
 ## Good to know
 
+Local management commands read the Sentry settings from
+`@devmoods/express-extras/config` without loading the Sentry SDK.
+In production, `bin/server` loads `instrument-server.js` before it runs
+the server, worker or command. The server loads Sentry at shutdown if
+it has not already loaded it.
+
 When you sort by price or altitude, the search calculates ratings only for
 the cabins on the page (up to nine). The default sort ranks all matching
 cabins by rating before it picks the page.
