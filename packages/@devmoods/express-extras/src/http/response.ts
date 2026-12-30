@@ -111,12 +111,23 @@ export function enhanceResponse(rawRes: ServerResponse): Response {
   }
   res[ENHANCED_RESPONSE] = true;
 
-  res.status = function status(code: number) {
+  // Keep own properties so middleware can replace a method on one response.
+  res.status = methods.status;
+  res.append = methods.append;
+  res.cookie = methods.cookie;
+  res.json = methods.json;
+  res.send = methods.send;
+  res.redirect = methods.redirect;
+  return res;
+}
+
+const methods = {
+  status(this: Response, code: number) {
     this.statusCode = code;
     return this;
-  };
+  },
 
-  res.append = function append(field: string, value: string | string[]) {
+  append(this: Response, field: string, value: string | string[]) {
     const prev = this.getHeader(field);
     let nextValue: string | string[] | number = value;
 
@@ -132,18 +143,14 @@ export function enhanceResponse(rawRes: ServerResponse): Response {
 
     this.setHeader(field, nextValue);
     return this;
-  };
+  },
 
-  res.cookie = function cookie(
-    name: string,
-    value: string,
-    options?: CookieOptions,
-  ) {
+  cookie(this: Response, name: string, value: string, options?: CookieOptions) {
     this.append('Set-Cookie', serializeCookie(name, value, options));
     return this;
-  };
+  },
 
-  res.json = function json(body: unknown) {
+  json(this: Response, body: unknown) {
     // JSON.stringify() gives undefined for undefined, a function or a
     // symbol. Send an empty body then, like Express.
     const payload = JSON.stringify(body) ?? '';
@@ -158,9 +165,9 @@ export function enhanceResponse(rawRes: ServerResponse): Response {
       this.end(buf);
     }
     return this;
-  };
+  },
 
-  res.send = function send(body?: unknown) {
+  send(this: Response, body?: unknown) {
     if (body === undefined || body === null) {
       if (this.statusCode !== 204 && this.statusCode !== 304) {
         if (this.getHeader('content-length') === undefined) {
@@ -206,13 +213,9 @@ export function enhanceResponse(rawRes: ServerResponse): Response {
     }
 
     return this.json(body);
-  };
+  },
 
-  res.redirect = function redirect(
-    this: Response,
-    statusOrUrl: number | string,
-    maybeUrl?: string,
-  ) {
+  redirect(this: Response, statusOrUrl: number | string, maybeUrl?: string) {
     const status = typeof statusOrUrl === 'number' ? statusOrUrl : 302;
     const url = typeof statusOrUrl === 'number' ? maybeUrl! : statusOrUrl;
     const encoded = encodeUrl(url);
@@ -231,7 +234,5 @@ export function enhanceResponse(rawRes: ServerResponse): Response {
     } else {
       this.end(body);
     }
-  } as Response['redirect'];
-
-  return res;
-}
+  },
+};

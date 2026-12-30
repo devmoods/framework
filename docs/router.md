@@ -20,6 +20,11 @@ api.use('/users', usersRouter);
 
 A router has `get()`, `post()`, `put()`, `patch()`, `delete()` and `all()`.
 
+Responses share the functions for `res.status()`, `res.append()`, `res.cookie()`,
+`res.json()`, `res.send()` and `res.redirect()`. Middleware can replace a method
+on one response, even before a mounted router handles it. Keep request data
+off the functions themselves.
+
 ## Paths
 
 Paths use the Express 5 syntax:
