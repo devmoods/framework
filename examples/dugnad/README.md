@@ -98,11 +98,8 @@ To send them to [Mailpit](https://mailpit.axllent.org) on port 1025, leave
 
 ## Good to know
 
-- Everybody on a dugnad can change the tasks and the dugnad. The server lets
-  only the owner delete it or remove others. The owner can not leave.
-  Confirming Remove or Leave in the browser currently shows “Could not
-  remove”. No request is sent. fate needs a membership view ref and the page
-  passes a plain object.
+- Everybody on a dugnad can change the tasks and the dugnad. Only the owner
+  can delete it or remove others, and the owner can not leave.
 - To delete a passkey logs out all other devices. fate does not check the
   session of an open live view, so `closeStreams()` in `src/fate/live.ts` closes
   them in all processes. The ones who are logged in connect again.

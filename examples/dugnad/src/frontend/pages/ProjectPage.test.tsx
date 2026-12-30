@@ -37,6 +37,7 @@ async function renderBoard() {
 
   const roots = { project: fate.clientRoot('Project') };
   const mutations = { 'member.remove': fate.mutation('Membership') };
+  const mutate = vi.fn().mockResolvedValue({ id: neighbour.id });
   const client = fate.createClient<[typeof roots, typeof mutations]>({
     roots,
     mutations,
@@ -53,6 +54,7 @@ async function renderBoard() {
       { type: 'Membership', fields: { user: { type: 'User' } } },
     ],
     transport: {
+      mutate,
       fetchById: async () => [
         {
           id: 'p',
@@ -121,7 +123,7 @@ async function renderBoard() {
     ),
   );
 
-  return { container, client, tasks, updates, join, leave };
+  return { container, client, tasks, updates, join, leave, mutate };
 }
 
 test('moving a task skips the other card, which still gets live updates', async () => {
@@ -178,11 +180,10 @@ test('joining and leaving skip the owner row, which still shows a new name', asy
   expect(useView).not.toHaveBeenCalledWith(MembershipView, owner);
 });
 
-test('removing a new neighbour uses the list at the time of the click', async () => {
-  const { container, client, join } = await renderBoard();
-  const remove = vi
-    .spyOn(client.mutations.member, 'remove')
-    .mockRejectedValue(new TypeError('offline'));
+test('removing a new neighbour uses the current list and can be retried', async () => {
+  const { container, client, join, mutate } = await renderBoard();
+  const remove = vi.spyOn(client.mutations.member, 'remove');
+  mutate.mockRejectedValueOnce(new TypeError('offline'));
 
   await act(async () => join());
 
@@ -193,9 +194,13 @@ test('removing a new neighbour uses the list at the time of the click', async ()
     button!.click();
   }
 
-  await act(async () => clickRemove(container));
-  // The confirmation dialog opens in a portal.
-  await act(async () => clickRemove(document));
+  async function confirmRemoval() {
+    await act(async () => clickRemove(container));
+    // The confirmation dialog opens in a portal.
+    await act(async () => clickRemove(document));
+  }
+
+  await confirmRemoval();
 
   expect(remove.mock.calls[0]?.[0]).toMatchObject({
     input: { id: 'member' },
@@ -204,6 +209,15 @@ test('removing a new neighbour uses the list at the time of the click', async ()
       node: { id: 'member' },
     },
   });
+  expect(mutate.mock.calls[0]?.slice(0, 2)).toEqual([
+    'member.remove',
+    { id: 'member' },
+  ]);
   expect(container.textContent).toContain('Could not remove');
   expect(container.textContent).toContain('Kari');
+
+  await confirmRemoval();
+
+  expect(mutate).toHaveBeenCalledTimes(2);
+  expect(container.textContent).not.toContain('Kari');
 });
