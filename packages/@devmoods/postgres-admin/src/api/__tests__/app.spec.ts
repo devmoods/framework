@@ -865,6 +865,44 @@ describe('filters of the row list', () => {
   });
 });
 
+test('a save returns the full row and compares only the times sent', async () => {
+  const client = await createTestClient(createAdminApp());
+  const page = await client.get('/admin').then((r) => r.text());
+  const headers = {
+    'X-CSRF-Token': page.match(/name="csrf-token" content="(\w+)"/)![1],
+  };
+
+  await postgres.query(sql`
+    CREATE TABLE catalogs (
+      id int PRIMARY KEY, title text, products jsonb,
+      updated_at date, modified_time date
+    );
+    INSERT INTO catalogs VALUES (1, 'Old', '[{"sku":42}]', NULL, '2020-01-01');
+  `);
+
+  try {
+    const put = (id: number) =>
+      client.put(`/admin/api/tables/catalogs/${id}`, {
+        headers,
+        body: JSON.stringify({ title: 'New', modified_time: '2021-02-03' }),
+      });
+
+    const get = vi.spyOn(postgres, 'get');
+
+    await expect(put(1)).resolves.toMatchResponse(200, {
+      id: 1,
+      title: 'New',
+      products: [{ sku: 42 }],
+      updated_at: expect.any(String),
+      modified_time: '2021-02-03',
+    });
+    expect(get).toHaveNthResolvedWith(1, { modified_time: '2020-01-01' });
+    await expect(put(2)).resolves.toMatchResponse(404);
+  } finally {
+    await postgres.query('DROP TABLE catalogs');
+  }
+});
+
 test('updated_at is set to now, unless the user changed it', async () => {
   const client = await createTestClient(createAdminApp());
   const page = await client.get('/admin').then((r) => r.text());
@@ -900,8 +938,12 @@ test('updated_at is set to now, unless the user changed it', async () => {
 
     expect(new Date(kept).toISOString()).toEqual(changed);
 
+    const get = vi.spyOn(postgres, 'get');
     const missing = await put({ value: 4 });
 
+    expect(get.mock.calls[0][0]).toMatchObject({
+      text: expect.stringMatching(/SELECT 1\s+FROM .*FOR UPDATE/s),
+    });
     expect(new Date(missing).getTime()).toBeGreaterThan(
       new Date(changed).getTime(),
     );
