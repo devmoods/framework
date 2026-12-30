@@ -29,3 +29,9 @@ When a write puts it over the limit, it evicts the least recently used entry.
 Reads and writes both count as use. The cache tracks the next entry to evict
 so it can remove it without scanning the keys. Without `maxSize`, there is no
 limit on the entry count.
+
+Reading an expired entry removes it and returns a miss. Before storing a
+value, the memory cache also removes up to two expired entries, starting
+with the least recently used. This cleanup stops at the first live entry.
+A key with no expiry can therefore keep expired entries behind it in
+memory. Set `maxSize` to bound the count even in that case.
