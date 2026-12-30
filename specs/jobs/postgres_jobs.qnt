@@ -36,7 +36,7 @@ module postgres_jobs {
     owner: int,
   }
 
-  /** One run of a job, in `processJob()`. `phase`: running, or finishing. */
+  /** One run in `processJob()`. Its result is "running" until the job returns. */
   type Run = {
     worker: int,
     row: int,
@@ -44,8 +44,7 @@ module postgres_jobs {
     lock: int,
     /** `attempts` of the row when it was claimed */
     attempts: int,
-    phase: str,
-    threw: bool,
+    result: str,
   }
 
   type State = {
@@ -211,7 +210,7 @@ module postgres_jobs {
     val s1 = retried.fold({ ...s, adminCalls: s.adminCalls + 1 }, (acc, r) => {
       val x = row(acc, r)
       val acc1 = setRow(acc, r, { ...x, failed: false, attempts: 0, due: true })
-      { ...acc1, jobs: acc1.jobs.set(x.job, { ...acc1.jobs.get(x.job), failedRuns: 0 }) }
+      { ...acc1, jobs: acc1.jobs.set(x.job, { ...acc1.jobs.get(x.job), failedRuns: 0, permanent: false }) }
     })
     { st: if (retried.size() > 0) notifyAll(s1) else s1, count: retried.size() }
   }
@@ -310,7 +309,7 @@ module postgres_jobs {
     val s1 = setRow(s, r, { ...x, lockedBy: lock, leaseEnded: false, owner: id })
     {
       ...s1,
-      runs: s1.runs.put(id, { worker: w, row: r, job: x.job, lock: lock, attempts: x.attempts, phase: "running", threw: false }),
+      runs: s1.runs.put(id, { worker: w, row: r, job: x.job, lock: lock, attempts: x.attempts, result: "running" }),
     }
   }
 
@@ -339,7 +338,6 @@ module postgres_jobs {
     val rn = s.runs.get(id)
     val x = row(s, rn.row)
     all {
-      rn.phase == "running" or rn.phase == "finishing",
       s.workers.get(rn.worker).alive,
       // WHERE id = $1 AND locked_by = $2
       if (x.present and x.lockedBy == rn.lock)
@@ -352,16 +350,17 @@ module postgres_jobs {
   }
 
   /** The job function returns, or throws. */
-  action jobReturns(id: int, threw: bool): bool = {
+  action jobReturns(id: int, result: str): bool = {
     val rn = s.runs.get(id)
     all {
-      rn.phase == "running",
+      rn.result == "running",
+      JOB_RESULTS.contains(result),
       s.workers.get(rn.worker).alive,
       val info = s.jobs.get(rn.job)
       s' = {
         ...s,
-        runs: s.runs.set(id, { ...rn, phase: "finishing", threw: threw }),
-        jobs: s.jobs.set(rn.job, { ...info, failedRuns: if (threw) info.failedRuns + 1 else info.failedRuns }),
+        runs: s.runs.set(id, { ...rn, result: result }),
+        jobs: s.jobs.set(rn.job, { ...info, failedRuns: if (result == "success") info.failedRuns else info.failedRuns + 1 }),
       },
     }
   }
@@ -375,7 +374,7 @@ module postgres_jobs {
     val rn = s.runs.get(id)
     val x = row(s, rn.row)
     all {
-      rn.phase == "finishing",
+      rn.result != "running",
       s.workers.get(rn.worker).alive,
       outcome != "ok" implies s.faults < s.bounds.maxFaults,
       val s0 = if (outcome == "ok") s else { ...s, faults: s.faults + 1 }
@@ -383,16 +382,18 @@ module postgres_jobs {
       val applies = outcome != "error" and x.present and x.lockedBy == rn.lock
       val s1 =
         if (not(applies)) s0
-        else if (not(rn.threw)) {
+        else if (rn.result == "success") {
           // succeed(): DELETE
           val s2 = setRow(s0, rn.row, NO_ROW)
           { ...s2, jobs: s2.jobs.set(rn.job, { ...s2.jobs.get(rn.job), done: true }) }
         }
         else {
           // fail(): a retry after a delay, or failed
-          val failed = rn.attempts + 1 > s.bounds.maxRetries
+          val failed = rn.result == "permanent" or rn.attempts + 1 > s.bounds.maxRetries
+          val info = { ...s0.jobs.get(rn.job), permanent: rn.result == "permanent" }
+          val t = { ...s0, jobs: s0.jobs.set(rn.job, info) }
           forgetDue(
-            setRow(s0, rn.row, { ...x, attempts: x.attempts + 1, failed: failed, due: failed, lockedBy: -1, leaseEnded: false, owner: -1 }),
+            setRow(t, rn.row, { ...x, attempts: x.attempts + 1, failed: failed, due: failed, lockedBy: -1, leaseEnded: false, owner: -1 }),
             rn.row,
           )
         }
@@ -542,9 +543,9 @@ module postgres_jobs {
   action runSteps = all {
     s.runs.keys().size() > 0,
     nondet id = s.runs.keys().oneOf()
-    nondet threw = Set(false, true).oneOf()
+    nondet result = JOB_RESULTS.oneOf()
     nondet outcome = OUTCOMES.oneOf()
-    any { heartbeat(id), jobReturns(id, threw), finishStep(id, outcome) },
+    any { heartbeat(id), jobReturns(id, result), finishStep(id, outcome) },
   }
 
   action enqueueSteps = {
@@ -590,8 +591,8 @@ module postgres_jobs {
   action runProgress = all {
     s.runs.keys().size() > 0,
     nondet id = s.runs.keys().oneOf()
-    nondet threw = Set(false, true).oneOf()
-    any { jobReturns(id, threw), finishStep(id, "ok") },
+    nondet result = JOB_RESULTS.oneOf()
+    any { jobReturns(id, result), finishStep(id, "ok") },
   }
 
   action timeProgress = {
@@ -632,10 +633,10 @@ module postgres_jobs {
     rows + (if (info.done) 1 else 0) + (if (info.removed) 1 else 0) == 1
   })
 
-  /** A job is only failed when its last `retry + 1` runs failed. */
-  val failedAfterAllAttempts = rowIds(s).forall(r => {
+  /** Only a permanent error or the last attempt ends retries. */
+  val failedWhenFinal = rowIds(s).forall(r => {
     val x = row(s, r)
-    (x.present and x.failed) implies s.jobs.get(x.job).failedRuns >= s.bounds.maxRetries + 1
+    x.present implies (x.failed iff (s.jobs.get(x.job).permanent or x.attempts == s.bounds.maxRetries + 1))
   })
 
   /** `attempts` only counts runs that failed. */
@@ -677,7 +678,7 @@ module postgres_jobs {
 
   val allInvariants = and {
     noLostJobs,
-    failedAfterAllAttempts,
+    failedWhenFinal,
     attemptsCountFailedRuns,
     leaseFencing,
     keyExclusivity,

@@ -247,7 +247,7 @@ export function registerJobCommands(
 
     jobs
       .command('failed')
-      .description('List jobs that used up their retries, the last first')
+      .description('List failed jobs, the last to fail first')
       .option('--queue <name>', 'Only jobs in this queue')
       .option('--limit <number>', 'At most this many jobs', Number, 100)
       .option('--json', 'Output JSON, with the whole error')

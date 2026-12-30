@@ -219,7 +219,7 @@ module redis_jobs_traces {
       attemptOf(raw) == attempts,
       s' = {
         ...setWorker(s2, w, { ...wk, inFlight: wk.inFlight + 1 }),
-        runs: s2.runs.put(id, { worker: w, raw: raw, lock: lock, phase: "running", threw: false }),
+        runs: s2.runs.put(id, { worker: w, raw: raw, lock: lock, result: "running" }),
       },
     }
   }
@@ -291,7 +291,10 @@ module redis_jobs_traces {
     if (wk.alive and wk.sub == "connecting") s' = s else listenFails(w)
   }
 
-  action stepJobReturns(id: int, threw: bool): bool = jobReturns(id, threw)
+  action stepJobReturns(id: int, threw: bool, permanent: bool): bool = all {
+    permanent implies threw,
+    jobReturns(id, if (permanent) "permanent" else if (threw) "error" else "success"),
+  }
 
   /**
    * The heartbeat returned. One that renewed must hold the lock. One that

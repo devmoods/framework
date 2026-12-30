@@ -17,6 +17,9 @@ TLS, `send` throws, and no login or mail is sent.
 Set `EMAIL_REQUIRE_TLS` to `true` or `false` (or pass `requireTLS`) to choose
 yourself, like `false` for Mailpit or a mail relay on localhost.
 
+If a job sends to a mailbox that does not exist, see how to
+[skip retries for a permanent error](jobs.md#skip-retries-for-a-permanent-error).
+
 ### Without a mail server
 
 In development, set `EMAIL_DIR` (or pass `dir`) to save the emails in a folder

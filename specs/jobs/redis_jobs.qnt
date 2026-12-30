@@ -24,16 +24,12 @@ module redis_jobs {
   // Types
   // ---------------------------------------------------------------------
 
-  /**
-   * One run of a job, in `processJob()`. `phase`: running, or finishing (the
-   * job function is done).
-   */
+  /** One run in `processJob()`. Its result is "running" until the job returns. */
   type Run = {
     worker: int,
     raw: int,
     lock: int,
-    phase: str,
-    threw: bool,
+    result: str,
   }
 
   type State = {
@@ -233,7 +229,7 @@ module redis_jobs {
           ready: t.ready.union(Set(retried)),
           keyHeld: t.keyHeld or isKeyed(t, raw),
         }
-        { st: setJob(t1, jobOf(raw), { ...t1.jobs.get(jobOf(raw)), failedRuns: 0 }), moved: acc.moved + 1 }
+        { st: setJob(t1, jobOf(raw), { ...t1.jobs.get(jobOf(raw)), failedRuns: 0, permanent: false }), moved: acc.moved + 1 }
       }
       else acc
     })
@@ -354,7 +350,7 @@ module redis_jobs {
             nondet raw = picked.oneOf()
             s' = {
               ...setWorker(s2, w, { ...wk, jobsChanged: false, inFlight: wk.inFlight + 1 }),
-              runs: s2.runs.put(id, { worker: w, raw: raw, lock: lock, phase: "running", threw: false }),
+              runs: s2.runs.put(id, { worker: w, raw: raw, lock: lock, result: "running" }),
             }
           }
           // A wakeup while it claimed comes after this step, and wakes it
@@ -387,15 +383,16 @@ module redis_jobs {
   }
 
   /** The job function returns, or throws. */
-  action jobReturns(id: int, threw: bool): bool = {
+  action jobReturns(id: int, result: str): bool = {
     val rn = s.runs.get(id)
     val j = jobOf(rn.raw)
     all {
-      rn.phase == "running",
+      rn.result == "running",
+      JOB_RESULTS.contains(result),
       s.workers.get(rn.worker).alive,
       s' = {
-        ...setJob(s, j, { ...s.jobs.get(j), failedRuns: s.jobs.get(j).failedRuns + (if (threw) 1 else 0) }),
-        runs: s.runs.set(id, { ...rn, phase: "finishing", threw: threw }),
+        ...setJob(s, j, { ...s.jobs.get(j), failedRuns: s.jobs.get(j).failedRuns + (if (result == "success") 0 else 1) }),
+        runs: s.runs.set(id, { ...rn, result: result }),
       },
     }
   }
@@ -411,8 +408,9 @@ module redis_jobs {
       val t = unlock(s, rn.raw)
       if (not(t.processing.contains(rn.raw))) t
       else {
+        val j = jobOf(rn.raw)
         val t1 = {
-          ...t,
+          ...setJob(t, j, { ...t.jobs.get(j), permanent: rn.result == "permanent" }),
           processing: t.processing.exclude(Set(rn.raw)),
           leaseEnded: t.leaseEnded.exclude(Set(rn.raw)),
           keyHeld: t.keyHeld and not(delKey),
@@ -420,7 +418,7 @@ module redis_jobs {
         }
         if (nextSet == "failed") { ...t1, failed: t1.failed.union(Set(nextRaw)) }
         else if (nextSet == "scheduled") { ...t1, scheduled: t1.scheduled.union(Set(nextRaw)) }
-        else setJob(t1, jobOf(rn.raw), { ...t1.jobs.get(jobOf(rn.raw)), done: true })
+        else setJob(t1, j, { ...t1.jobs.get(j), done: true })
       }
     }
   }
@@ -435,16 +433,16 @@ module redis_jobs {
   action finishStep(id: int, outcome: str): bool = {
     val rn = s.runs.get(id)
     all {
-      rn.phase == "finishing",
+      rn.result != "running",
       s.workers.get(rn.worker).alive,
       outcome != "ok" implies s.faults < s.bounds.maxFaults,
       val s0 = if (outcome == "ok") s else { ...s, faults: s.faults + 1 }
       val attempt = attemptOf(rn.raw) + 1
-      val failed = attempt > s.bounds.maxRetries
+      val failed = rn.result == "permanent" or attempt > s.bounds.maxRetries
       val keyed = isKeyed(s0, rn.raw)
       val s1 =
         if (outcome == "error") s0
-        else if (not(rn.threw)) finishScript(s0, id, -1, "", keyed)
+        else if (rn.result == "success") finishScript(s0, id, -1, "", keyed)
         else finishScript(
           s0,
           id,
@@ -586,9 +584,9 @@ module redis_jobs {
   action runSteps = all {
     s.runs.keys().size() > 0,
     nondet id = s.runs.keys().oneOf()
-    nondet threw = Set(false, true).oneOf()
+    nondet result = JOB_RESULTS.oneOf()
     nondet outcome = OUTCOMES.oneOf()
-    any { heartbeat(id), jobReturns(id, threw), finishStep(id, outcome) },
+    any { heartbeat(id), jobReturns(id, result), finishStep(id, outcome) },
   }
 
   action step = any { enqueueSteps, adminSteps, publish, timeSteps, workerSteps, runSteps }
@@ -626,8 +624,8 @@ module redis_jobs {
   action runProgress = all {
     s.runs.keys().size() > 0,
     nondet id = s.runs.keys().oneOf()
-    nondet threw = Set(false, true).oneOf()
-    any { jobReturns(id, threw), finishStep(id, "ok") },
+    nondet result = JOB_RESULTS.oneOf()
+    any { jobReturns(id, result), finishStep(id, "ok") },
   }
 
   action timeProgress = all {
@@ -672,9 +670,11 @@ module redis_jobs {
     places + (if (info.done) 1 else 0) + (if (info.removed) 1 else 0) == 1
   })
 
-  /** A job is only failed when its last `retry + 1` runs failed. */
-  val failedAfterAllAttempts =
-    s.failed.forall(raw => s.jobs.get(jobOf(raw)).failedRuns >= s.bounds.maxRetries + 1)
+  /** Only a permanent error or the last attempt ends retries. */
+  val failedWhenFinal =
+    inStore(s).forall(raw =>
+      s.failed.contains(raw) iff (s.jobs.get(jobOf(raw)).permanent or attemptOf(raw) == s.bounds.maxRetries + 1)
+    )
 
   /** `attempt` only counts runs that failed. */
   val attemptsCountFailedRuns =
@@ -714,7 +714,7 @@ module redis_jobs {
 
   val allInvariants = and {
     noLostJobs,
-    failedAfterAllAttempts,
+    failedWhenFinal,
     attemptsCountFailedRuns,
     leaseFencing,
     keyExclusivity,

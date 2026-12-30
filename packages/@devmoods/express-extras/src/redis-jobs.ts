@@ -22,6 +22,7 @@ import {
   type JobWorkerOptions,
   type JobWorkerTraceState,
   type JobWorkerTraceStep,
+  PermanentJobError,
   recordJobLag,
   recordJobRun,
   type ListFailedJobsOptions,
@@ -901,7 +902,14 @@ export class RedisJobBackend implements JobBackend {
       } finally {
         clearInterval(heartbeat);
       }
-      trace({ step: 'jobReturns', worker, run: number, threw: !succeeded });
+      const permanent = jobError instanceof PermanentJobError;
+      trace({
+        step: 'jobReturns',
+        worker,
+        run: number,
+        threw: !succeeded,
+        permanent,
+      });
       if (succeeded) {
         recordJobRun(job.jobName, job.queue, 'succeeded', timer.getDuration());
         const finished = await finish(raw, job, lockId);
@@ -924,7 +932,8 @@ export class RedisJobBackend implements JobBackend {
         attempt: originalJob.attempt + 1,
         lastError: jobErrorText(jobError),
       };
-      const failed = next.attempt > (originalJob.retry ?? 25) || !registered;
+      const failed =
+        !registered || permanent || next.attempt > (originalJob.retry ?? 25);
       recordJobRun(
         job.jobName,
         job.queue,

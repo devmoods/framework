@@ -24,7 +24,7 @@ module postgres_jobs_test {
       .expect(s.workers.get(0).inbox and allInvariants)
       .then(deliver(0))
       .then(claimStep(0, "ok"))
-      .then(jobReturns(0, false))
+      .then(jobReturns(0, "success"))
       .then(finishStep(0, "ok"))
       .expect(and {
         allInvariants,
@@ -32,6 +32,23 @@ module postgres_jobs_test {
         not(row(s, 0).present),
         s.workers.get(0).inFlight == 0,
       })
+
+  /** PermanentJobError skips the retry. A manual retry gets it back. */
+  run permanentErrorTest =
+    init
+      .then(bothIdle)
+      .then(enqueue(true, false))
+      .then(deliver(0))
+      .then(claimStep(0, "ok"))
+      .then(jobReturns(0, "permanent"))
+      .then(finishStep(0, "ok"))
+      .expect(and { allInvariants, row(s, KEY_ID).failed, row(s, KEY_ID).attempts == 1 })
+      .then(retryFailed(KEY_ID))
+      .expect(allInvariants)
+      .then(claimStep(0, "ok"))
+      .then(jobReturns(0, "error"))
+      .then(finishStep(0, "ok"))
+      .expect(and { allInvariants, not(row(s, KEY_ID).failed), row(s, KEY_ID).attempts == 1 })
 
   /**
    * Worker 0 stalls longer than the lease, and worker 1 takes the job.
@@ -48,10 +65,10 @@ module postgres_jobs_test {
       .then(deliver(1))
       .then(claimStep(1, "ok"))
       .then(heartbeat(0))
-      .then(jobReturns(0, true))
+      .then(jobReturns(0, "error"))
       .then(finishStep(0, "ok"))
       .expect(and { allInvariants, row(s, 0).owner == 1, row(s, 0).attempts == 0 })
-      .then(jobReturns(1, false))
+      .then(jobReturns(1, "success"))
       .then(finishStep(1, "ok"))
       .expect(allInvariants and s.jobs.get(0).done)
 
@@ -65,12 +82,12 @@ module postgres_jobs_test {
       .then(enqueue(true, false))
       .then(deliver(0))
       .then(claimStep(0, "ok"))
-      .then(jobReturns(0, true))
+      .then(jobReturns(0, "error"))
       .then(finishStep(0, "ok"))
       .expect(not(row(s, KEY_ID).due))
       .then(becomesDue(KEY_ID))
       .then(claimStep(0, "ok"))
-      .then(jobReturns(0, true))
+      .then(jobReturns(0, "error"))
       .then(finishStep(0, "ok"))
       .expect(row(s, KEY_ID).failed and allInvariants)
       .then(enqueue(true, false))
@@ -116,11 +133,11 @@ module postgres_jobs_test {
       .then(enqueue(false, false))
       .then(deliver(0))
       .then(claimStep(0, "ok"))
-      .then(jobReturns(0, true))
+      .then(jobReturns(0, "error"))
       .then(finishStep(0, "ok"))
       .then(becomesDue(0))
       .then(claimStep(0, "ok"))
-      .then(jobReturns(0, true))
+      .then(jobReturns(0, "error"))
       .then(finishStep(0, "ok"))
       .expect(row(s, 0).failed and row(s, 0).attempts == 2)
       .then(retryFailed(0))

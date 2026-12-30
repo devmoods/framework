@@ -31,8 +31,9 @@ thread of Redis make it.
   the script.
 - Workers with their loop: the claim, `nextDueMs()` (Postgres), `wait()` and its
   timer, `jobsChanged`, `wake()`, and `concurrency`
-- A run of a job: the heartbeat (`renew()`), the job function that returns or
-  throws, and `succeed()` and `fail()` (Postgres) or `finishScript` (Redis)
+- A run includes the heartbeat (`renew()`), the job function and the final
+  `succeed()` or `fail()` (Postgres) or `finishScript` (Redis). The function
+  returns, throws an ordinary error or throws `PermanentJobError`.
 - The wakeups: `pg_notify()` on commit, `PUBLISH` after the command that adds
   the job, and the connection that listens: it connects, works, breaks without
   a sign, or fails with an error. A `NOTIFY` reaches a worker in a later step.
@@ -82,8 +83,9 @@ is a failed job, since one that finds none does nothing.
 - `noLostJobs`: at least once. Every job that was added waits, runs, is done,
   or is failed, in one place, or was deleted while it was failed (by
   `deleteFailedJobs()`, or by a new job with the same key in Postgres).
-- `failedAfterAllAttempts`: a job is only failed when `retry + 1` runs of it
-  failed.
+- `failedWhenFinal` checks that a stored job is failed exactly when it has
+  `retry + 1` failed attempts or the worker saved a permanent error. A manual
+  retry clears both the attempt count and the permanent error flag in the model.
 - `attemptsCountFailedRuns`: `attempts` (Postgres) and `attempt` (Redis) only
   count runs that failed.
 - `leaseFencing`: only the run that holds the lease renews, ends or fails the

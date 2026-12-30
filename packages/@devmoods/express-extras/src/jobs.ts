@@ -15,6 +15,15 @@ const logger = getLogger('jobs');
 
 export type AnyJobContext = Record<string, any>;
 
+/**
+ * Throw from a job to skip its remaining automatic retries in Postgres and
+ * Redis. The failed job can still be retried by hand. Faktory decides its
+ * own retries.
+ */
+export class PermanentJobError extends Error {
+  override name = 'PermanentJobError';
+}
+
 export interface JobOptions<QueueName extends string> {
   retry?: number;
   priority?: number;
@@ -33,8 +42,8 @@ export interface DelayOptions<
    * Adds the job only if no job of the same name with this key waits or runs.
    * The job id is then the job name and the key, `<jobName>:<key>`, and
    * `delay()` returns it also when it did not add the job. The job that waits
-   * keeps its own options, also `at`. A job that is done, or used up its
-   * retries, does not hold the key. Not for Faktory.
+   * keeps its own options, also `at`. A job that is done or in the failed
+   * list does not hold the key. Not for Faktory.
    */
   key?: string;
 }
@@ -63,7 +72,7 @@ export interface JobWorker {
   stop(): Promise<void>;
 }
 
-/** A job that used up its retries. */
+/** A failed job with no automatic retry scheduled. */
 export interface FailedJob {
   id: string;
   jobName: string;
@@ -102,7 +111,7 @@ export interface JobBackend {
   createWorker(options: JobWorkerOptions<any>): JobWorker;
   /** Closes what the backend keeps open to add jobs, if anything. */
   close?(): Promise<void>;
-  /** Jobs that used up their retries, the last to fail first. */
+  /** Failed jobs, the last to fail first. */
   listFailedJobs?(options?: ListFailedJobsOptions): Promise<FailedJob[]>;
   /**
    * Runs a failed job again now, with all its retries. Returns `false` when no
@@ -212,7 +221,13 @@ export type JobWorkerTraceStep =
         | 'listenFails';
       worker: number;
     }
-  | { step: 'jobReturns'; worker: number; run: number; threw: boolean }
+  | {
+      step: 'jobReturns';
+      worker: number;
+      run: number;
+      threw: boolean;
+      permanent: boolean;
+    }
   | {
       step: 'heartbeat';
       worker: number;
@@ -420,8 +435,11 @@ export function createJobs<
       async execute(args: Arguments, context: GlobalContext) {
         try {
           return await fn(args, context);
-        } catch (error: any) {
-          logger.error(error);
+        } catch (error) {
+          // Each worker reports PermanentJobError once with the job id.
+          if (!(error instanceof PermanentJobError)) {
+            logger.error(error);
+          }
           throw error;
         }
       },

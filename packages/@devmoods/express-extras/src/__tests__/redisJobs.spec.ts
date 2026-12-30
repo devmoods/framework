@@ -7,6 +7,7 @@ import { metrics } from '@devmoods/observability';
 import { TimeoutError, TimeoutReadError } from 'redis';
 
 import { jobsOutOfModel } from './jobsOutOfModel.js';
+import { checkPermanentJobError } from './permanentJobError.js';
 
 import { useJobId } from '../context.js';
 import { createJobWorker, createJobs } from '../jobs.js';
@@ -101,6 +102,10 @@ test('Redis jobs take queue, priority and schedule from delay()', async () => {
   } finally {
     await worker.stop();
   }
+});
+
+test('Redis skips automatic retries for PermanentJobError', async () => {
+  await checkPermanentJobError(backend);
 });
 
 test('Redis worker retries failures and recovers an expired reservation', async () => {

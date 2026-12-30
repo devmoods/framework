@@ -42,6 +42,7 @@ export interface JobsEvent extends TraceEvent {
   added?: boolean;
   run?: number;
   threw?: boolean;
+  permanent?: boolean;
   renewed?: boolean;
   leaseEnds?: number;
   outcome?: string;
@@ -374,7 +375,8 @@ export function workerStep(event: JobsEvent, a: Analysis): string | null {
     case 'listenFails':
       return `stepListenFails(${w()})`;
     case 'jobReturns':
-      return `stepJobReturns(${run()}, ${bool(event.threw)})`;
+      // The original bug fixtures predate PermanentJobError.
+      return `stepJobReturns(${run()}, ${bool(event.threw)}, ${bool(event.permanent ?? false)})`;
     case 'heartbeat':
       return `stepHeartbeat(${run()}, ${bool(event.renewed)})`;
     case 'finish':

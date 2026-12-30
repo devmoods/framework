@@ -22,6 +22,7 @@ import {
   type JobBackend,
   type JobSubmission,
   type JobWorkerOptions,
+  PermanentJobError,
   recordJobLag,
   recordJobRun,
 } from './jobs.js';
@@ -41,6 +42,7 @@ export {
   type JobWorkerOptions,
   type JobsOptions,
   type ListFailedJobsOptions,
+  PermanentJobError,
   type RetryFailedJobsOptions,
 } from './jobs.js';
 
@@ -271,6 +273,12 @@ export function createFaktoryWorker<GlobalContext>({
                 await next();
               });
             } catch (error) {
+              if (error instanceof PermanentJobError) {
+                logger.error(error, 'job failed', {
+                  jobName: job.jobtype,
+                  jobId,
+                });
+              }
               recordJobRun(
                 job.jobtype,
                 job.queue,
