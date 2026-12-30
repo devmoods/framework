@@ -1,6 +1,7 @@
 import { once } from 'node:events';
 import * as http from 'node:http';
 import { type AddressInfo } from 'node:net';
+import * as querystring from 'node:querystring';
 
 import { loadConfig, overrideConfig, resetConfig } from '@devmoods/config';
 import { metrics } from '@devmoods/observability';
@@ -24,6 +25,11 @@ import {
 } from '../middleware.js';
 import { createRouter } from '../router.js';
 import { createTestClient } from '../vitest/index.js';
+
+vi.mock(import('node:querystring'), async (importOriginal) => {
+  const original = await importOriginal();
+  return { ...original, unescape: vi.fn(original.unescape) };
+});
 
 test('middleware before()', async () => {
   const app = createRouter();
@@ -720,6 +726,20 @@ test.each([
   },
 );
 
+test('before() skips decoding plain query names in the logs', async () => {
+  vi.mocked(querystring.unescape).mockClear();
+  const app = createRouter();
+  app.use(before());
+  app.get('/cb', () => 204);
+  const client = await createTestClient(app);
+
+  await client.get('/cb?page=2&%63ode=a');
+  await client.close();
+
+  expect(querystring.unescape).toHaveBeenCalledWith('%63ode');
+  expect(querystring.unescape).not.toHaveBeenCalledWith('page');
+});
+
 test.each([
   [
     'the default params',
@@ -740,6 +760,13 @@ test.each([
       'access token': 'e',
       q: 'a b',
     },
+  ],
+  [
+    'values for a name with a space but not a literal plus',
+    { redactQuery: ['access key'] },
+    '/cb?access+key=a&access%20key=b&access%2Bkey=c',
+    '/cb?access+key=[redacted]&access%20key=[redacted]&access%2Bkey=c',
+    { 'access key': '[redacted]', 'access+key': 'c' },
   ],
   [
     'a param with no value',

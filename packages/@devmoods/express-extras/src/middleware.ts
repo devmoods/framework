@@ -328,25 +328,32 @@ function redactUrl(
   if (qIndex === -1 || redacted.size === 0) {
     return url;
   }
-  const params = url
-    .slice(qIndex + 1)
-    .split('&')
-    .map((param) => {
-      const eqIndex = param.indexOf('=');
-      const name = eqIndex === -1 ? param : param.slice(0, eqIndex);
-      // Decoded like the query parser does, so `%63ode` is `code` too
-      const decoded = querystring.unescape(name.replaceAll('+', ' '));
-      if (redacted.has(decoded.toLowerCase())) {
-        return `${name}=${REDACTED}`;
+  const params = url.slice(qIndex + 1).split('&');
+  let changed = false;
+
+  for (let i = 0; i < params.length; i++) {
+    const param = params[i];
+    const eqIndex = param.indexOf('=');
+    const name = eqIndex === -1 ? param : param.slice(0, eqIndex);
+    // Like the query parser, read `+` as a space and `%63ode` as `code`.
+    const decoded =
+      name.includes('+') || name.includes('%')
+        ? querystring.unescape(name.replaceAll('+', ' '))
+        : name;
+    if (redacted.has(decoded.toLowerCase())) {
+      params[i] = `${name}=${REDACTED}`;
+      changed = true;
+    } else if (decoded === 'next' && !isNext) {
+      const value = querystring.unescape(param.slice(name.length + 1));
+      const shown = redactUrl(value, redacted, true);
+      if (shown !== value) {
+        params[i] = `${name}=${encodeURIComponent(shown)}`;
+        changed = true;
       }
-      if (decoded === 'next' && !isNext) {
-        const value = querystring.unescape(param.slice(name.length + 1));
-        const shown = redactUrl(value, redacted, true);
-        return shown === value ? param : `${name}=${encodeURIComponent(shown)}`;
-      }
-      return param;
-    });
-  return `${url.slice(0, qIndex + 1)}${params.join('&')}`;
+    }
+  }
+
+  return changed ? `${url.slice(0, qIndex + 1)}${params.join('&')}` : url;
 }
 
 function redactQueryValues(
