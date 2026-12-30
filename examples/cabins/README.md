@@ -93,6 +93,10 @@ one night left. It checks for overlap from today in Oslo onward. PostgreSQL
 can use the index that prevents double bookings to skip stays that end
 today or earlier.
 
+Changing the guest count reuses the calendar while the selected dates,
+bookings and local day stay the same. The calendar checks the dates again
+when a live update brings in a new list of bookings.
+
 The booking list checks every stay against the same Oslo date per request.
 Pages and emails show ranges like `30 Sep – 2 Oct 2026`. If the formatter
 cannot read either date, the range is blank.

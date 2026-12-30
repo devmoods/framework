@@ -10,7 +10,7 @@ import {
   Stack,
   type DateRange,
 } from '@devmoods/ui';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   Link,
   useNavigate,
@@ -72,14 +72,29 @@ export function BookingPanel({
   const isAvailable =
     isComplete && isStayAvailable(bookedRanges, checkIn, checkOut);
 
-  const isDateDisabled = (date: Date) => {
-    const day = fromLocalDate(date);
-    if (checkIn && !checkOut && day > checkIn) {
-      // Picking when to leave: no booked nights on the way there
-      return !isStayAvailable(bookedRanges, checkIn, day);
-    }
-    return isNightBooked(bookedRanges, day);
-  };
+  // The calendar compares whole local days. Changing guests on the same
+  // day need not check every night in the calendar again.
+  const minDay = new Date().setHours(0, 0, 0, 0);
+  const calendar = useMemo(() => {
+    const isDateDisabled = (date: Date) => {
+      const day = fromLocalDate(date);
+      if (checkIn && !checkOut && day > checkIn) {
+        // Picking when to leave: no booked nights on the way there
+        return !isStayAvailable(bookedRanges, checkIn, day);
+      }
+      return isNightBooked(bookedRanges, day);
+    };
+
+    return (
+      <DateRangeCalendar
+        aria-label="Pick your dates"
+        value={range}
+        onChange={setRange}
+        minDate={new Date(minDay)}
+        isDateDisabled={isDateDisabled}
+      />
+    );
+  }, [bookedRanges, checkIn, checkOut, minDay, range, setRange]);
 
   const book = async () => {
     setIsPending(true);
@@ -115,13 +130,7 @@ export function BookingPanel({
         <small>a night</small>
       </h2>
       <Stack spacing="m">
-        <DateRangeCalendar
-          aria-label="Pick your dates"
-          value={range}
-          onChange={setRange}
-          minDate={new Date()}
-          isDateDisabled={isDateDisabled}
-        />
+        {calendar}
         <Stack horizontal alignItems="center" justifyContent="space-between">
           <label htmlFor="guests">Guests</label>
           <Counter
