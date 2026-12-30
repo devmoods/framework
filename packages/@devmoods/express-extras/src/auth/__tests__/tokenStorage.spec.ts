@@ -23,6 +23,59 @@ test('MemoryTokenStorage expires tokens in seconds', async () => {
   }
 });
 
+test('MemoryTokenStorage keeps touched and replaced tokens past their old expiry', async () => {
+  const now = vi.spyOn(Date, 'now').mockReturnValue(0);
+  const storage = new MemoryTokenStorage();
+  await storage.set('session', 'user', 1);
+  await storage.set('code', 'old', 1);
+
+  now.mockReturnValue(500);
+  await storage.touch('session', 60);
+  await storage.set('code', 'new', 60);
+  now.mockReturnValue(1000);
+
+  for (let i = 0; i < 20; i++) {
+    await storage.add(`challenge:${i}`, 'login', 1);
+  }
+
+  expect(await storage.get('session')).toBe('user');
+  expect(await storage.get('code')).toBe('new');
+});
+
+test.each(['set', 'add', 'invalidate'] as const)(
+  'MemoryTokenStorage.%s removes expired tokens that nobody reads',
+  async (method) => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(0);
+    const storage = new MemoryTokenStorage();
+
+    for (let i = 0; i < 20; i++) {
+      await storage.set(`session:${i}`, 'user', 60);
+    }
+
+    await storage.set('unanswered', 'login', 1);
+    now.mockReturnValue(1000);
+
+    // get() would remove the token itself.
+    const remove = vi.spyOn(Map.prototype, 'delete');
+
+    try {
+      if (method === 'invalidate') {
+        for (let i = 0; i < 20; i++) {
+          await storage.invalidate(`session:${i}`);
+        }
+      } else {
+        for (let i = 0; i < 40; i++) {
+          await storage[method](`challenge:${i}`, 'login', 1);
+        }
+      }
+
+      expect(remove).toHaveBeenCalledWith('unanswered');
+    } finally {
+      remove.mockRestore();
+    }
+  },
+);
+
 test('MemoryTokenStorage.compareAndSwap keeps expiry and ignores expired tokens', async () => {
   vi.useFakeTimers();
 
