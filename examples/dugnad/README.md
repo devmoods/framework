@@ -78,9 +78,11 @@ To send them to [Mailpit](https://mailpit.axllent.org) on port 1025, leave
   fate ref. Each comment still reads its own data with `useView`.
 - fate keeps the live connections in memory. `src/fate/live.ts` sends each
   event through PostgreSQL `NOTIFY` first, so a change made in one process
-  reaches the viewers in the others. A browser still needs to talk to the
-  same process for its whole live connection: use sticky sessions behind a
-  load balancer.
+  reaches the viewers in the others. The bus tracks each broadcast until
+  it finishes. At shutdown it waits for the broadcasts in progress when
+  it closes its subscription. A browser still needs to talk to the same
+  process for its whole live connection: use sticky sessions behind a load
+  balancer.
 - The login screens can open without downloading fate or the four
   signed-in pages. `LoginPage.tsx` starts loading that script while you
   wait for an email code or a passkey. If the script is not cached, the

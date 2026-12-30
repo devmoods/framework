@@ -63,8 +63,8 @@ export function createSharedLiveEventBus(
   const local = createLiveEventBus();
   let subscriber: EventStreamSubscriber | null = null;
   let stopped = false;
-  // Kept in order, so a test or a shutdown can wait for all of them
-  let pending: Promise<unknown> = Promise.resolve();
+  // Chaining Promise.all([pending, sent]) kept one result array per event.
+  const pending = new Set<Promise<void>>();
   // Aborted to close the streams of a user, by user id
   const streams = new Map<string, AbortController>();
 
@@ -108,8 +108,12 @@ export function createSharedLiveEventBus(
           // the next change.
           logger.error(asError(error), 'fate live: could not publish');
         });
-      pending = Promise.all([pending, sent]);
-      await sent;
+      pending.add(sent);
+      try {
+        await sent;
+      } finally {
+        pending.delete(sent);
+      }
     };
     void afterCommit(send).catch((error: unknown) => {
       logger.error(asError(error), 'fate live: could not publish');
@@ -181,6 +185,9 @@ export function createSharedLiveEventBus(
     connection: connectionHandle,
   };
 
+  /** Wait for the publishes in progress when flush is called. */
+  const flush = () => Promise.all(pending);
+
   const resource: AppResource = {
     name: 'fate-live',
     async start() {
@@ -191,7 +198,7 @@ export function createSharedLiveEventBus(
       stopped = true;
       subscriber?.close();
       subscriber = null;
-      await pending;
+      await flush();
     },
   };
 
@@ -219,8 +226,7 @@ export function createSharedLiveEventBus(
      * who are still logged in connect again by themselves.
      */
     closeStreams: (userId: string) => publish({ kind: 'closeStreams', userId }),
-    /** Resolves when the events sent so far are published. */
-    flush: () => pending,
+    flush,
   };
 }
 
