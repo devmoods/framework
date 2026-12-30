@@ -219,6 +219,26 @@ test(
 );
 
 test(
+  'Postgres can use an index to revoke invitations for one trip',
+  isolate.transaction(async () => {
+    // A scan of the whole table can be cheaper in the test database.
+    await postgres.query(sql`SET LOCAL enable_seqscan = off`);
+    await postgres.query(sql`SET LOCAL enable_bitmapscan = off`);
+
+    const result = await postgres.get<{ 'QUERY PLAN': unknown }>(sql`
+      EXPLAIN (FORMAT JSON)
+      DELETE FROM trip_invites WHERE trip_id = ${randomUUID()}
+    `);
+
+    expect(result['QUERY PLAN']).toMatchObject([
+      {
+        Plan: { Plans: [{ 'Index Cond': expect.stringContaining('trip_id') }] },
+      },
+    ]);
+  }),
+);
+
+test(
   'who is removed is out, and brings nothing',
   isolate.transaction(async () => {
     const app = await createApp();
