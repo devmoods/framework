@@ -227,6 +227,50 @@ test('cache memory keeps the eviction order across expiry and removal', async ()
   expect(await cache.get('e')).toBeNull();
 });
 
+test('cache memory keeps a replacement when the old value expires', async () => {
+  const now = vi.spyOn(Date, 'now').mockReturnValue(0);
+  const cache = new MemoryCacheAdapter();
+  await cache.set('a', 1, 10);
+  await cache.set('b', 2, 10);
+
+  now.mockReturnValue(10);
+  await cache.set('b', 3, 20);
+  await cache.set('c', 4);
+
+  expect(await cache.get('b')).toBe(3);
+
+  now.mockReturnValue(30);
+
+  expect(await cache.get('b')).toBeNull();
+  expect(await cache.get('c')).toBe(4);
+});
+
+test('cache memory removes two expired keys per write until it reaches a live one', async () => {
+  const now = vi.spyOn(Date, 'now').mockReturnValue(0);
+  const cache = new MemoryCacheAdapter();
+  await cache.set('a', 1, 10);
+  await cache.set('b', 2, 10);
+  await cache.set('c', 3, 10);
+  await cache.set('live', 4, 20);
+
+  now.mockReturnValue(10);
+  // Reading an expired key would remove it too.
+  const remove = vi.spyOn(Map.prototype, 'delete');
+
+  try {
+    await cache.set('d', 5, 10);
+
+    expect(remove.mock.calls).toEqual([['a'], ['b']]);
+
+    remove.mockClear();
+    await cache.set('e', 6);
+
+    expect(remove.mock.calls).toEqual([['c']]);
+  } finally {
+    remove.mockRestore();
+  }
+});
+
 test('cache memory keeps the most recent keys when the limit drops', async () => {
   const cache = new MemoryCacheAdapter();
 

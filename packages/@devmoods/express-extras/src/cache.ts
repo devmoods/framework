@@ -186,7 +186,13 @@ export class MemoryCacheAdapter extends CacheAdapter {
       }
     }
 
-    const expiresAt = expires == null ? null : Date.now() + expires;
+    let expiresAt: number | null = null;
+    if (expires != null || this.#oldest?.expires != null) {
+      const now = Date.now();
+      expiresAt = expires == null ? null : now + expires;
+      this.#removeExpired(now);
+    }
+
     let entry = this.#cache.get(key);
     if (entry) {
       this.#unlink(entry);
@@ -221,6 +227,18 @@ export class MemoryCacheAdapter extends CacheAdapter {
       this.#cache.clear();
       this.#oldest = undefined;
       this.#newest = undefined;
+    }
+  }
+
+  #removeExpired(now: number) {
+    // Two removals per write can catch up after a burst of expirations.
+    // Stop at the first live entry to keep the same LRU evictions.
+    for (let i = 0; i < 2; i++) {
+      const oldest = this.#oldest;
+      if (oldest?.expires == null || oldest.expires > now) {
+        break;
+      }
+      this.#remove(oldest);
     }
   }
 
