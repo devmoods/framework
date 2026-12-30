@@ -260,6 +260,63 @@ bin/server manage jobs retry --all --job-name sendEmail # also --queue
 bin/server manage jobs delete-failed --before 2026-12-01 # default: now
 ```
 
+## Testing
+
+With `PostgresJobBackend`, a test that runs in a transaction can run the jobs it
+added. No worker can see them, since the transaction never commits.
+`runPostgresJobs()` from `@devmoods/express-extras/vitest` runs them inside it:
+
+```typescript
+import { runPostgresJobs } from '@devmoods/express-extras/vitest';
+import { testIsolation } from '@devmoods/postgres/vitest';
+
+const isolate = testIsolation(postgres);
+
+test(
+  'a booking sends an email',
+  isolate.transaction(async () => {
+    // `email` is what `createEmail()` returned, and `sendEmailJob` calls
+    // `email.send()`. Nothing is sent.
+    const send = vi.spyOn(email, 'send').mockResolvedValue();
+    onTestFinished(() => send.mockRestore());
+    await createBooking({ email: 'ola@example.com' });
+
+    // The names of the jobs it ran
+    expect(await runPostgresJobs(postgres, { jobs: [sendEmailJob] })).toEqual([
+      'sendEmail',
+    ]);
+
+    expect(send).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ to: 'ola@example.com' }),
+    );
+  }),
+);
+```
+
+So the test also sees when a job is dropped with a transaction that rolls back,
+and what the arguments look like after JSON.
+
+- It runs the jobs one at a time until none is due, also the jobs that these
+  jobs add. The highest `priority` is first, then the earliest `at`. Jobs without
+  `at` run in the order they were added. A worker does not promise that for jobs
+  from one transaction.
+- It runs jobs from all queues, also those no worker takes.
+- `jobs` and `jobContext` are the same as for `createJobWorker()`. It rejects
+  when it finds a job that is not in `jobs`.
+- When a job fails, it rejects with the error of the job, and the jobs after it
+  do not run. There are no retries, but the job stays, so the next call runs it
+  again. Not when a query in the job failed: then Postgres refuses all queries
+  until the transaction is rolled back.
+- A job with an `at` that is later than now stays in the table.
+- Give `table` if the backend has another one than `express_extras_jobs`.
+- It runs and deletes all jobs it can see. Only call it in a transaction or a
+  database that is for the test, like with `testIsolation()`. Wait for one call
+  before the next, else a job can run twice.
+
+There is no such helper for Redis and Faktory. [`examples/trips`](../examples/trips)
+has `takeEmails()` in `src/__tests__/utils.ts`, which runs the jobs and returns
+the emails.
+
 ## Metrics
 
 All three backends record metrics with `metrics` from

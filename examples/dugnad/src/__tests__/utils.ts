@@ -3,11 +3,15 @@ import { createServer } from 'node:http';
 import { type AddressInfo } from 'node:net';
 
 import { sql } from '@devmoods/express-extras';
-import { createTestClient } from '@devmoods/express-extras/vitest';
+import {
+  createTestClient,
+  runPostgresJobs,
+} from '@devmoods/express-extras/vitest';
 
 import { auth } from '../api/auth.js';
 import { app } from '../api/index.js';
-import { postgres } from '../api/setup.js';
+import * as appJobs from '../api/jobs.js';
+import { email, postgres } from '../api/setup.js';
 import { getOrCreateUserByEmail, type User } from '../api/users.js';
 
 export async function createUser(name = 'Test User') {
@@ -16,6 +20,19 @@ export async function createUser(name = 'Test User') {
     sql`UPDATE users SET name = ${name} WHERE id = ${user.id}`,
   );
   return { ...user, name };
+}
+
+/**
+ * Runs the jobs the test added since the last call, and returns the emails
+ * they sent. A job from a transaction that was rolled back sends nothing.
+ */
+export async function takeEmails() {
+  const send = vi.spyOn(email, 'send').mockResolvedValue();
+  await runPostgresJobs(postgres, { jobs: Object.values(appJobs) });
+
+  const emails = send.mock.calls.map(([sent]) => sent);
+  send.mockRestore();
+  return emails;
 }
 
 /**

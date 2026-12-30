@@ -45,6 +45,11 @@ cat "$(ls .cache/emails/*.txt | tail -1)"
 - Do not set it on a server without `NODE_ENV=production`, like staging: `send`
   works, but nobody gets the emails.
 
+### In tests
+
+Replace `send` with `vi.spyOn(email, 'send').mockResolvedValue()`. When a job
+sends the email, run the job in the test too, see [Testing](jobs.md#testing).
+
 ## Slack
 
 `createSlack()` posts messages to a Slack webhook, for example for alerts. It
