@@ -69,10 +69,12 @@ it.
 A `403` from the check of the token has `code: 'csrf_token'` in the problem.
 Then it gets a new token and sends the change once more: the cookie of the
 token can be gone. Other `403`s, like a `Forbidden()` from the app, are not
-sent again.
+sent again. With a token URL, `createCsrfFetch()` clones the request once
+before the first send to keep the body for a possible retry.
 
-Or give the token, like from the `<meta>` tag that SSR put in the page. Then
-a `403` is not tried again:
+Or give the token, like from the `<meta>` tag that SSR put in the page.
+Then `createCsrfFetch()` sends the request once without cloning it and
+returns any `403` to the caller.
 
 ```ts
 const csrfFetch = createCsrfFetch({
