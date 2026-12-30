@@ -82,6 +82,9 @@ To send them to [Mailpit](https://mailpit.axllent.org) on port 1025, leave
 - In `TaskPage.tsx`, the list passes the same delete function to every
   comment. When a reply arrives, React can skip comments with the same
   fate ref. Each comment still reads its own data with `useView`.
+- On “My tasks”, `MyTasksPage.tsx` starts loading passkeys over REST while
+  fate loads the viewer and their tasks. The panel stays hidden until
+  there is a viewer. A failed passkey request can be retried on its own.
 - fate keeps the live connections in memory. `src/fate/live.ts` sends each
   event through PostgreSQL `NOTIFY` first, so a change made in one process
   reaches the viewers in the others. The bus tracks each broadcast until
