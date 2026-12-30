@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 
 import { isJson } from './columnWidgets.js';
 import { FormRenderer } from './FormRenderer.js';
-import { Root } from './Root.js';
+import { FormProvider } from './Forms.js';
 
 // It reads the CSRF token from the document when it is imported.
 vi.mock('./api.client.js', () => ({}));
@@ -29,7 +29,7 @@ function render(property: object, value: unknown) {
   });
 
   // oxlint-disable-next-line react/no-children-prop -- no JSX in .spec.ts
-  return renderToStaticMarkup(createElement(Root, { children: form }));
+  return renderToStaticMarkup(createElement(FormProvider, { children: form }));
 }
 
 const inputValues = (html: string) =>

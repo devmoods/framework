@@ -1,9 +1,10 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router';
 
-import { Root } from './Root.js';
-import { AddFilterForm, RowFilters } from './RowFilters.js';
+import { forms, LazyForm } from './LazyForm.js';
+import { RowFilters } from './RowFilters.js';
 
 import { type TableDefinition } from '../types.js';
 
@@ -48,22 +49,42 @@ test('shows each filter, with a button that removes it', () => {
   expect(html).toContain('aria-label="Remove filter id:gte:5"');
 });
 
-test('the form starts with the first column and its operators', () => {
-  const form = createElement(AddFilterForm, {
-    table,
-    filters: [],
-    search: '',
-    onAdd: () => {},
+function renderFilter(client: QueryClient) {
+  const form = createElement(LazyForm, {
+    // oxlint-disable-next-line react/no-children-prop -- no JSX in .spec.ts
+    children: ({ AddFilterForm }) =>
+      createElement(AddFilterForm, {
+        table,
+        filters: [],
+        search: '',
+        onAdd: () => {},
+      }),
   });
-  const text = getText(
-    renderToStaticMarkup(
-      // oxlint-disable-next-line react/no-children-prop -- no JSX in .spec.ts
-      createElement(Root, { children: form }),
-    ),
+
+  return renderToStaticMarkup(
+    createElement(QueryClientProvider, { client }, form),
   );
+}
+
+test('the form starts with the first column and its operators', async () => {
+  const client = new QueryClient();
+  await client.query(forms);
+
+  const text = getText(renderFilter(client));
 
   expect(text).toContain('idnote');
   expect(text).toContain('isis notis less than');
   expect(text).toContain('Value');
   expect(text).not.toContain('NULL');
+});
+
+test('a failed form download throws so the route can show its error page', () => {
+  const client = new QueryClient();
+  const error = new Error('Could not load forms');
+  client
+    .getQueryCache()
+    .build(client, { queryKey: forms.queryKey })
+    .setState({ status: 'error', error });
+
+  expect(() => renderFilter(client)).toThrow(error);
 });

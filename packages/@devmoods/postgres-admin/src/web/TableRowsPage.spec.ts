@@ -2,8 +2,16 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter, Route, Routes } from 'react-router';
 
+import { Root } from './Root.js';
 import { defaultConfig, type TableConfig } from './state.js';
 import { TableRowsPage } from './TableRowsPage.js';
+
+const widgets = vi.hoisted(() => ({ loaded: false }));
+
+vi.mock(import('./columnWidgets.js'), async (importOriginal) => {
+  widgets.loaded = true;
+  return importOriginal();
+});
 
 const table = {
   tableId: 'public.bookings',
@@ -50,18 +58,29 @@ vi.mock('./queries.js', () => ({
   useDeleteTableRowMutation: () => ({ isPending: false }),
 }));
 
-test('search results use the visible columns and their display settings', () => {
+function renderRows() {
   const route = createElement(Route, {
     path: '/:tableId/*',
     element: createElement(TableRowsPage),
   });
-  const html = renderToStaticMarkup(
-    createElement(
-      MemoryRouter,
-      { initialEntries: ['/public.bookings'] },
-      createElement(Routes, null, route),
-    ),
+  const page = createElement(
+    MemoryRouter,
+    { initialEntries: ['/public.bookings'] },
+    createElement(Routes, null, route),
   );
+
+  // oxlint-disable-next-line react/no-children-prop -- no JSX in .spec.ts
+  return renderToStaticMarkup(createElement(Root, { children: page }));
+}
+
+test('listing rows does not load the form widgets', () => {
+  renderRows();
+
+  expect(widgets.loaded).toBe(false);
+});
+
+test('search results use the visible columns and their display settings', () => {
+  const html = renderRows();
   const cells = Array.from(html.matchAll(/<td>(.*?)<\/td>/g), ([, cell]) =>
     cell.replaceAll(/<[^>]+>/g, ''),
   );
