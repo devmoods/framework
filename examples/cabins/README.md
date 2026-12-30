@@ -64,6 +64,11 @@ When you sort by price or altitude, the search calculates ratings only for
 the cabins on the page (up to nine). The default sort ranks all matching
 cabins by rating before it picks the page.
 
+Migration 3 adds `rating` to the index on `reviews.cabin_id`. PostgreSQL can
+then calculate the average and count without reading the table pages marked
+all-visible. It may still read pages with recent reviews. The index can take
+more space, and writes to `reviews` wait while the index builds.
+
 The cabin page loads details, booked dates and reviews in parallel. Only
 the details request calculates the average rating and review count.
 
