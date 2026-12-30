@@ -100,7 +100,7 @@ const sendWelcome = jobs.job(async function sendWelcome(to: string) {
       cause.command === 'RCPT TO' &&
       'response' in cause &&
       typeof cause.response === 'string' &&
-      /^550 5\.1\.1(?: |$)/.test(cause.response)
+      /^550[ -]5\.1\.1(?:\s|$)/.test(cause.response)
     ) {
       throw new PermanentJobError('No such mailbox', { cause });
     }
