@@ -11,6 +11,7 @@ import {
 
 import { type cabinSearchResult, type CabinSummary } from '../api/schemas.js';
 import { postgres } from '../api/setup.js';
+import * as dates from '../shared/dates.js';
 
 const isolate = testIsolation(postgres);
 
@@ -90,16 +91,20 @@ test(
   }),
 );
 
-async function reviewScans(statement: SqlStatement | string) {
+async function tableScans(
+  table: 'bookings' | 'reviews',
+  statement: SqlStatement | string,
+) {
   interface Plan {
     'Node Type': string;
     'Relation Name'?: string;
+    'Index Cond'?: string;
     'Actual Loops': number;
     Plans?: Plan[];
   }
 
   const scans = (node: Plan): Plan[] =>
-    node['Relation Name'] === 'reviews'
+    node['Relation Name'] === table
       ? [node]
       : (node.Plans ?? []).flatMap(scans);
 
@@ -121,9 +126,9 @@ test(
     const queries = vi.spyOn(postgres, 'all');
     await visitor.get('/api/v1/cabins');
 
-    expect(await reviewScans(queries.mock.lastCall![0])).toMatchObject([
-      { 'Node Type': 'Index Only Scan' },
-    ]);
+    expect(
+      await tableScans('reviews', queries.mock.lastCall![0]),
+    ).toMatchObject([{ 'Node Type': 'Index Only Scan' }]);
   }),
 );
 
@@ -139,9 +144,9 @@ test.each(['price', 'altitude'])(
     const queries = vi.spyOn(postgres, 'all');
     await visitor.get(`/api/v1/cabins?sort=${sort}&page=2`);
 
-    expect(await reviewScans(queries.mock.lastCall![0])).toMatchObject([
-      { 'Actual Loops': 2 },
-    ]);
+    expect(
+      await tableScans('reviews', queries.mock.lastCall![0]),
+    ).toMatchObject([{ 'Actual Loops': 2 }]);
   }),
 );
 
@@ -236,22 +241,56 @@ test.each(['bookings', 'reviews'])(
 
     await visitor.get(`/api/v1/cabins/${slug}/${list}`);
 
-    expect(await reviewScans(lookups.mock.lastCall![0])).toEqual([]);
+    expect(await tableScans('reviews', lookups.mock.lastCall![0])).toEqual([]);
   }),
 );
 
 test(
-  'GET /api/v1/cabins/:slug/bookings shows dates and nothing about the guests',
+  'the calendar shows only the dates of current and future confirmed stays',
   isolate.transaction(async () => {
     const visitor = await (await createApp()).visit();
     const user = await createTestUser();
     const cabin = await createCabin();
-    await createBooking(cabin.id, user.id, inDays(-10), inDays(-8));
-    await createBooking(cabin.id, user.id, inDays(3), inDays(5));
+    const path = `/api/v1/cabins/${cabin.slug}/bookings`;
+    const today = vi.spyOn(dates, 'today').mockReturnValue('2026-05-03');
+    const book = (checkIn: string, checkOut: string) =>
+      createBooking(cabin.id, user.id, checkIn, checkOut);
 
-    await expect(
-      await visitor.get(`/api/v1/cabins/${cabin.slug}/bookings`),
-    ).toMatchResponse(200, [{ checkIn: inDays(3), checkOut: inDays(5) }]);
+    await book('2026-05-08', '2026-05-10');
+    await book('2026-05-01', '2026-05-03');
+    await book('2026-05-03', '2026-05-05');
+    const cancelled = await book('2026-05-06', '2026-05-07');
+    await postgres.query(sql`
+      UPDATE bookings SET status = 'cancelled' WHERE id = ${cancelled.id}
+    `);
+
+    const stays = [
+      { checkIn: '2026-05-03', checkOut: '2026-05-05' },
+      { checkIn: '2026-05-08', checkOut: '2026-05-10' },
+    ];
+
+    await expect(await visitor.get(path)).toMatchResponse(200, stays);
+
+    today.mockReturnValue('2026-05-04');
+
+    await expect(await visitor.get(path)).toMatchResponse(200, stays);
+  }),
+);
+
+test(
+  'the calendar can skip past stays in the index',
+  isolate.transaction(async () => {
+    const visitor = await (await createApp()).visit();
+    const { slug } = await createCabin();
+    await postgres.query(sql`SET LOCAL enable_seqscan = off`);
+    await postgres.query(sql`SET LOCAL enable_bitmapscan = off`);
+
+    const queries = vi.spyOn(postgres, 'all');
+    await visitor.get(`/api/v1/cabins/${slug}/bookings`);
+
+    expect(
+      await tableScans('bookings', queries.mock.lastCall![0]),
+    ).toMatchObject([{ 'Index Cond': expect.stringContaining('&&') }]);
   }),
 );
 
