@@ -15,14 +15,14 @@ export async function checkPermanentJobError(
   const cause = new Error('Recipient rejected');
   const permanent = new PermanentJobError('No such mailbox', { cause });
   let attempts = 0;
-  const send = jobs.job({ retry: 1 }, async function send() {
+  const send = jobs.job(async function send() {
     attempts++;
     if (attempts === 1) {
       throw permanent;
     }
     if (attempts === 2) {
-      // An ordinary error with the same name still gets its retry.
-      throw Object.assign(new Error('Try later'), {
+      // Neither the name nor the cause makes this error permanent.
+      throw Object.assign(new Error('Try later', { cause: permanent }), {
         name: 'PermanentJobError',
       });
     }
@@ -31,8 +31,10 @@ export async function checkPermanentJobError(
   const worker = backend.createWorker({ queues: [queue], jobs: [send] });
   const distribution = vi.spyOn(metrics, 'distribution');
   const captureError = vi.fn();
+  const write = vi.fn().mockReturnValue(true);
   const logs = createLoggerFactory({
-    outputs: [{ captureError, write: () => true }],
+    level: 'error',
+    outputs: [{ captureError, write }],
   });
 
   try {
@@ -54,6 +56,14 @@ export async function checkPermanentJobError(
       expect.objectContaining({ jobName: 'send', jobId: id }),
     );
     expect(permanent.cause).toBe(cause);
+    expect(write).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        level: 'error',
+        message: 'job failed',
+        jobName: 'send',
+        jobId: id,
+      }),
+    );
 
     expect(await backend.retryFailedJob(id)).toBe(true);
     await vi.waitFor(() => expect(attempts).toBe(3), { timeout: 3000 });
