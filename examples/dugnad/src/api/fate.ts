@@ -61,6 +61,11 @@ router.post('/', async (req, res) => {
 });
 
 router.all('/live', async (req, res) => {
-  const response = await fate.handleLiveRequest(toFetchRequest(req, res));
+  // Keep the session until the response finishes, also on a disconnect.
+  using lifetime = new DisposableStack();
+  const response = await fate.handleLiveRequest(
+    toFetchRequest(req, res),
+    lifetime,
+  );
   await sendFetchResponse(res, response);
 });

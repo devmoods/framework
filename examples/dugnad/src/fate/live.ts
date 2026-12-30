@@ -66,7 +66,10 @@ export function createSharedLiveEventBus(
   // Chaining Promise.all([pending, sent]) kept one result array per event.
   const pending = new Set<Promise<void>>();
   // Aborted to close the streams of a user, by user id
-  const streams = new Map<string, AbortController>();
+  const streams = new Map<
+    string,
+    { controller: AbortController; requests: number }
+  >();
 
   function deliver(raw: string) {
     let message: LiveMessage;
@@ -91,8 +94,9 @@ export function createSharedLiveEventBus(
       return;
     }
     if (message.kind === 'closeStreams') {
-      streams.get(message.userId)?.abort();
+      const group = streams.get(message.userId);
       streams.delete(message.userId);
+      group?.controller.abort();
       return;
     }
     local[message.kind](message.type, message.id, message.options as never);
@@ -202,17 +206,27 @@ export function createSharedLiveEventBus(
     },
   };
 
-  /** For `live.session` of the fate server. */
-  function getStreamSession(userId: string) {
-    let controller = streams.get(userId);
-    if (!controller) {
-      controller = new AbortController();
-      streams.set(userId, controller);
-    }
+  /** fate checks the session on the stream GET and each control POST. */
+  function getStreamSession(userId: string, lifetime: DisposableStack) {
+    const group = streams.get(userId) ?? {
+      controller: new AbortController(),
+      requests: 0,
+    };
+
+    lifetime.defer(() => {
+      group.requests--;
+      // A reconnect after closeStreams() can already have a new controller.
+      if (group.requests === 0 && streams.get(userId) === group) {
+        streams.delete(userId);
+      }
+    });
+
+    group.requests++;
+    streams.set(userId, group);
     return {
       key: userId,
       expiresAt: Date.now() + STREAM_EXPIRES_MS,
-      signal: controller.signal,
+      signal: group.controller.signal,
     };
   }
 
