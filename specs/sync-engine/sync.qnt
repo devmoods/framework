@@ -566,6 +566,9 @@ module sync {
    * A pull: `pull(spaceId, since, epoch)`, in one snapshot. The page is the
    * `pageSize` log entries with the lowest revisions after `from`. A row is
    * in the log once, so the order in the page does not matter.
+   * One query suffices when the positive cursor equals the revision,
+   * reset is false and entries is empty. A failed match contributes no
+   * data to the page.
    */
   pure def page(sv: Server, since: int, epoch: int, pageSize: int): Response = {
     // A cursor from the future means the database was restored from a backup
