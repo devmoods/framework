@@ -94,6 +94,10 @@ developer tools.
 - Everybody on a trip can edit all of it, also delete it. The engine checks
   access per space, not per row.
 - The server decides who is on a trip, so that needs the network.
+- When a member leaves or is removed, the server revokes all invitations to
+  that trip. The index on `trip_invites.trip_id` also helps PostgreSQL find
+  invitations to delete when `manage prune` deletes old trips. Writes to
+  `trip_invites` wait while migration 5 builds the index.
 - `crypto.randomUUID()` needs HTTPS or localhost. To try it on a phone, use
   something like `tailscale serve`.
 
