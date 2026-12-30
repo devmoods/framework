@@ -119,12 +119,25 @@ export function compileTrustProxy(option: TrustProxyOption): TrustProxyFn {
     addEntryToBlockList(blockList, entry);
   }
 
-  return (ip: string) => {
+  // The rules are fixed. Keep one result for the socket peer (hop 0),
+  // so checking X-Forwarded-For never replaces it.
+  let lastPeer: string | undefined;
+  let lastTrusted = false;
+
+  return (ip, hop) => {
+    if (hop === 0 && ip === lastPeer) {
+      return lastTrusted;
+    }
     const normalized = normalizeIp(ip);
     if (!normalized) {
       return false;
     }
-    return blockList.check(normalized.ip, normalized.family);
+    const trusted = blockList.check(normalized.ip, normalized.family);
+    if (hop === 0) {
+      lastPeer = ip;
+      lastTrusted = trusted;
+    }
+    return trusted;
   };
 }
 

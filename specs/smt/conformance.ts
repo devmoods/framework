@@ -205,10 +205,16 @@ async function trustProxyConformance() {
   section('trustProxy: the model against the code');
   await check(
     'resolveClientIp(), resolveProtocol() and resolveHost()',
-    fc.record({ option: fc.constantFrom(...trustOptions), peer }),
-    async ({ option, peer: p }) => {
+    fc.record({
+      option: fc.constantFrom(...trustOptions),
+      previous: fc.constantFrom(...addresses),
+      peer,
+    }),
+    async ({ option, previous, peer: p }) => {
+      // Compare a rule set used across requests with fresh checks in the model.
       const trust = compileTrustProxy(option);
-      const h = trustHelpers(trust);
+      trust(previous, 0);
+      const h = trustHelpers((ip, hop) => compileTrustProxy(option)(ip, hop));
       const req = peerTerms(p);
       const entries = p.forwardedFor.map((ip) => S(ip));
       const real = incoming(p);
