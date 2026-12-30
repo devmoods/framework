@@ -53,10 +53,6 @@ export function useTrips() {
   return all.filter((trip) => !deleted.includes(trip.id));
 }
 
-export function useTrip(tripId: string) {
-  return useTrips().find((trip) => trip.id === tripId);
-}
-
 /**
  * What the server says, and the trips on this device to keep that it does not
  * have, like one that is made here and not sent.
