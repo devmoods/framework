@@ -383,9 +383,9 @@ export const sync = createSyncClient<Entities>({
 ```
 
 IndexedDB answers with promises, so a space has no rows until it is read,
-right after the first render. Until then `status().loaded` is false, and so
-are `pulled` and `pending`. To count unsent edits, e.g. before logging out,
-wait for the read first:
+right after the first render. Until then `loaded` and `pulled` are false and
+`pending` is zero. Wait for the read before you use the count, for example
+before logging out.
 
 ```ts
 await sync.load(listId);
@@ -452,9 +452,11 @@ function List({ listId }: { listId: string }) {
 The hooks keep the space in sync while mounted: they sync on mount, on server
 events, on focus, when coming online and every 30 seconds. Components share one
 connection per space. `status` is `offline`, `error`, `syncing`, `pending` or
-`synced`; `pending` counts edits not yet sent; `pulled` is false until the
-space has been pulled once on this device; `loaded` is false until the space
-is read from the store. Rows are not sorted.
+`synced`. `pending` counts edits the server has not confirmed yet, including
+those still waiting for a push reply. Repeated calls to `sync.status` reuse
+the count until the client writes or reloads the space or the outbox grows.
+`pulled` is false until the space has been pulled once on this device.
+`loaded` is false until the space is read from the store. Rows are not sorted.
 
 The hooks accept a missing space ID (`null` or `undefined`) and return no rows
 until there is one.

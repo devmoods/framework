@@ -18,7 +18,7 @@ export type SyncStatus = 'offline' | 'error' | 'syncing' | 'pending' | 'synced';
 
 export interface SpaceStatus {
   status: SyncStatus;
-  /** Local edits not yet sent to the server. */
+  /** Local edits the server has not confirmed yet. */
   pending: number;
   /** A pull has completed on this device, so an empty space really is empty. */
   pulled: boolean;
@@ -384,6 +384,7 @@ export function createSyncClient<E extends Entities<E>>({
     state: LocalState;
     tables?: Tables;
     arrays: Map<string, Row[]>;
+    pending?: { length: number; count: number };
   }
   /** The spaces as stored, once read. */
   const entries = new Map<string, Entry>();
@@ -773,12 +774,30 @@ export function createSyncClient<E extends Entities<E>>({
     return getRow(tables(spaceId), entity, id) as E[K] | undefined;
   }
 
+  function pendingEdits(cached: Entry) {
+    const { outbox } = cached.state;
+    if (outbox.length === 0) {
+      return 0;
+    }
+
+    // A write or reload replaces the entry even if only the revisions
+    // changed. A caller that kept the transaction can still append edits.
+    if (cached.pending?.length !== outbox.length) {
+      cached.pending = {
+        length: outbox.length,
+        count: outbox.reduce(
+          (count, edit) => (edit.revision === undefined ? count + 1 : count),
+          0,
+        ),
+      };
+    }
+    return cached.pending.count;
+  }
+
   function status(spaceId: string): SpaceStatus {
     const current = entries.get(spaceId) ?? loaded(spaceId);
-    const { state } = isPromise(current) ? blank() : current;
-    const pending = state.outbox.filter(
-      (operation) => operation.revision === undefined,
-    ).length;
+    const cached = isPromise(current) ? blank() : current;
+    const pending = pendingEdits(cached);
     const next: SpaceStatus = {
       status: isOffline()
         ? 'offline'
@@ -791,7 +810,7 @@ export function createSyncClient<E extends Entities<E>>({
               ? 'pending'
               : 'synced',
       pending,
-      pulled: state.pulled,
+      pulled: cached.state.pulled,
       loaded: !isPromise(current),
     };
     const previous = statuses.get(spaceId);
