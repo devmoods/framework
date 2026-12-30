@@ -67,6 +67,9 @@ To send them to [Mailpit](https://mailpit.axllent.org) on port 1025, leave
   and the session cookie of express-extras. fate's server answers a Fetch
   `Request` with a Fetch `Response`, and `src/api/fate.ts` turns the Express
   request into one and back.
+- When fate loads tasks for several projects together,
+  `src/fate/postgresSource.ts` groups the rows by project in one pass.
+  Each project gets its tasks in the requested order.
 - The live views are server-sent events from `GET /api/v1/fate/live`. A
   mutation tells fate what changed (`live.bus.update('Task', id)`), and fate
   reads the object again for each viewer, with their access, and sends it.
