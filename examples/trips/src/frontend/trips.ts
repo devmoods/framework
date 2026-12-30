@@ -3,7 +3,7 @@ import { useCallback, useSyncExternalStore } from 'react';
 import { api } from './api.js';
 import { session } from './session.js';
 import { createStore, useStore } from './store.js';
-import { sync } from './sync.js';
+import { getSyncErrorCount, sync } from './sync.js';
 import { type TemplateItem } from './templates.js';
 
 import { type Trip } from '../api/trips.js';
@@ -39,7 +39,21 @@ export function useTrips() {
   const all = useStore(trips);
   const subscribe = useCallback(
     (listener: () => void) => {
-      const stops = all.map((trip) => sync.subscribe(trip.id, listener));
+      // Each card follows its own row. Ask React to check the list when a
+      // trip appears or disappears, or after an error to retry failed reads.
+      let seenErrors = getSyncErrorCount();
+      const stops = all.map(({ id }) => {
+        let deleted = isDeleted(id);
+        return sync.subscribe(id, () => {
+          const next = isDeleted(id);
+          const errors = getSyncErrorCount();
+          if (next !== deleted || errors !== seenErrors) {
+            deleted = next;
+            seenErrors = errors;
+            listener();
+          }
+        });
+      });
       return () => stops.forEach((stop) => stop());
     },
     [all],

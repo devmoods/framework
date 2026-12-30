@@ -35,6 +35,16 @@ export function onSyncProblem(listener: (problem: SyncProblem) => void) {
 const report = (problem: SyncProblem) =>
   listeners.forEach((listener) => listener(problem));
 
+let syncErrors = 0;
+
+/**
+ * An initial read from IndexedDB can fail without a trip notification.
+ * The list checks this count so the next notification retries the read.
+ */
+export function getSyncErrorCount() {
+  return syncErrors;
+}
+
 /**
  * Every trip is a space. The edits are stored here until they are sent, in
  * IndexedDB, which holds far more than localStorage. Devices that kept their
@@ -53,6 +63,7 @@ export const sync = createSyncClient<Entities>({
     return csrfFetch(url, { ...init, headers });
   },
   onError(error, tripId) {
+    syncErrors++;
     if (!(error instanceof SyncHttpError)) {
       // No coverage. The client tries again by itself.
       return;
