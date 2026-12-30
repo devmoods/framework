@@ -73,6 +73,9 @@ To send them to [Mailpit](https://mailpit.axllent.org) on port 1025, leave
 - The live views are server-sent events from `GET /api/v1/fate/live`. A
   mutation tells fate what changed (`live.bus.update('Task', id)`), and fate
   reads the object again for each viewer, with their access, and sends it.
+- Each task card subscribes to its own updates. When the board moves a task
+  to another column, React can skip the other cards that keep the same fate
+  reference (`src/frontend/components/TaskItem.tsx`).
 - In `TaskPage.tsx`, the list passes the same delete function to every
   comment. When a reply arrives, React can skip comments with the same
   fate ref. Each comment still reads its own data with `useView`.

@@ -8,6 +8,7 @@ import {
   Text,
   useToast,
 } from '@devmoods/ui';
+import { memo } from 'react';
 import { useFateClient, useLiveView, type ViewRef } from 'react-fate';
 import { Link } from 'react-router';
 
@@ -80,7 +81,7 @@ export function useTaskActions() {
   };
 }
 
-export function TaskItem({
+export const TaskItem = memo(function TaskItem({
   task: ref,
   showStatus = false,
 }: {
@@ -159,4 +160,4 @@ export function TaskItem({
       }
     />
   );
-}
+});
