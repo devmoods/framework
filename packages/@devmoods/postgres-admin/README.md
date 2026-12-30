@@ -42,6 +42,10 @@ tokens. So:
 
 ## Form fields
 
+The browser loads the form code the first time you add a filter, open the
+table display settings, or insert or edit a row. If the download fails, use
+**Try again** to reload the page.
+
 The field of a column fits its type:
 
 | Column                                                | Field                                              |

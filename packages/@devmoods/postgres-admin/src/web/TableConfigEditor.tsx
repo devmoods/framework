@@ -5,7 +5,6 @@ import {
   type SchemaValueType,
   type SubmitHandler,
 } from '@devmoods/forms';
-import { Modal } from '@devmoods/ui';
 import { useCallback, useMemo } from 'react';
 import isDeepEqual from 'react-fast-compare';
 
@@ -16,20 +15,8 @@ import {
   useTableConfig,
   type TableConfig,
 } from './state.js';
-import { useCloseModal } from './useCloseModal.js';
 
 import { displayTypes, type TableDefinition } from '../types.js';
-
-export function TableConfigEditorModal({ table }: { table: TableDefinition }) {
-  const onDismiss = useCloseModal();
-  return (
-    <>
-      <Modal title={`UI for ${table.tableName}`} onDismiss={onDismiss}>
-        <TableConfigEditor table={table} onSubmit={onDismiss} />
-      </Modal>
-    </>
-  );
-}
 
 export function TableConfigEditor({
   table,

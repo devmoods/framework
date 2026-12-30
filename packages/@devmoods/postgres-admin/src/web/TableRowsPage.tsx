@@ -24,6 +24,7 @@ import {
   useSearchParams,
 } from 'react-router';
 
+import { RowEditorModal, TableConfigEditorModal } from './EditorModals.js';
 import {
   formatDateTime,
   formatLimitedCount,
@@ -37,7 +38,6 @@ import {
   useMatchingRowCount,
   useTableRows,
 } from './queries.js';
-import { RowEditorModal } from './RowEditorModal.js';
 import { RowFilters } from './RowFilters.js';
 import {
   defaultConfig,
@@ -45,7 +45,6 @@ import {
   useTableConfig,
   type TableConfig,
 } from './state.js';
-import { TableConfigEditorModal } from './TableConfigEditor.js';
 
 import {
   MIN_SEARCH_LENGTH,

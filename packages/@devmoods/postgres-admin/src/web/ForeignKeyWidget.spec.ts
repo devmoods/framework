@@ -9,12 +9,12 @@ import { renderToStaticMarkup } from 'react-dom/server';
 
 import { ForeignKeyWidget } from './ForeignKeyWidget.js';
 import { FormRenderer } from './FormRenderer.js';
+import { FormProvider } from './Forms.js';
 import {
   type Database,
   searchForeignKeyRows,
   useForeignKeyRow,
 } from './queries.js';
-import { Root } from './Root.js';
 import { StoreProvider } from './state.js';
 
 import {
@@ -95,7 +95,7 @@ function renderField(
   });
   const html = renderToStaticMarkup(
     // oxlint-disable-next-line react/no-children-prop -- no JSX in .spec.ts
-    createElement(Root, {
+    createElement(FormProvider, {
       // oxlint-disable-next-line react/no-children-prop
       children: createElement(StoreProvider, { database, children: form }),
     }),
