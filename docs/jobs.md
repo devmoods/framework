@@ -296,19 +296,22 @@ test(
 So the test also sees when a job is dropped with a transaction that rolls back,
 and what the arguments look like after JSON.
 
-- It runs the jobs one at a time, the highest `priority` first and else in the
-  order they were added, until none is due. Jobs that these jobs add run too. A
-  worker does not promise the order of jobs from one transaction.
+- It runs the jobs one at a time until none is due, also the jobs that these
+  jobs add. The highest `priority` is first, then the earliest `at`. Jobs without
+  `at` run in the order they were added. A worker does not promise that for jobs
+  from one transaction.
 - It runs jobs from all queues, also those no worker takes.
 - `jobs` and `jobContext` are the same as for `createJobWorker()`. It rejects
   when it finds a job that is not in `jobs`.
 - When a job fails, it rejects with the error of the job, and the jobs after it
   do not run. There are no retries, but the job stays, so the next call runs it
-  again.
+  again. Not when a query in the job failed: then Postgres refuses all queries
+  until the transaction is rolled back.
 - A job with an `at` that is later than now stays in the table.
 - Give `table` if the backend has another one than `express_extras_jobs`.
 - It runs and deletes all jobs it can see. Only call it in a transaction or a
-  database that is for the test, like with `testIsolation()`.
+  database that is for the test, like with `testIsolation()`. Wait for one call
+  before the next, else a job can run twice.
 
 There is no such helper for Redis and Faktory. [`examples/trips`](../examples/trips)
 has `takeEmails()` in `src/__tests__/utils.ts`, which runs the jobs and returns

@@ -35,8 +35,9 @@ export interface RunPostgresJobsOptions<GlobalContext> extends Pick<
  * ```
  *
  * It rejects with the error of the first job that fails, and there are no
- * retries. That job stays in the table, so the next call runs it again. A job
- * with an `at` that is later than now does not run.
+ * retries. That job stays in the table, so the next call runs it again, unless
+ * a query in it failed: then Postgres refuses all queries until the transaction
+ * is rolled back. A job with an `at` that is later than now does not run.
  *
  * It takes all jobs it can see, so call it in a transaction or a database that
  * only the test uses, like with `testIsolation()` from

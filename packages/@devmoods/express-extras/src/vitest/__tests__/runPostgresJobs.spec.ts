@@ -235,6 +235,25 @@ test(
 );
 
 test(
+  'rejects with the error of a query in a job',
+  inTransaction(async () => {
+    const { job } = setUp();
+    const failing = job(async function failing() {
+      await postgres.query('SELECT 1 / 0');
+    });
+    await failing.delay();
+
+    await expect(
+      runPostgresJobs(postgres, { jobs: [failing] }),
+    ).rejects.toThrow('division by zero');
+    // Postgres refuses all queries until the transaction is rolled back
+    await expect(
+      runPostgresJobs(postgres, { jobs: [failing] }),
+    ).rejects.toThrow('current transaction is aborted');
+  }),
+);
+
+test(
   'rejects when it does not know the job',
   inTransaction(async () => {
     const { note } = setUp();
