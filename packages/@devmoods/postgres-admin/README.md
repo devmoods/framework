@@ -101,6 +101,10 @@ is `cancelled`. With more than one filter, a row must match all of them. The
 filters are in the URL, so you can send the link to others. The search text,
 the page and the order are not.
 
+The row list searches when `search.length >= 3`. Shorter text shares the
+cached rows and count with an empty search for the same filters. Typing
+still takes you back to page 1.
+
 The browser saves the search for each table. A search with filters leaves
 the saved search alone. When only the saved search changes, the table
 reuses the rows on screen. The sidebar checks each table's display name

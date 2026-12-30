@@ -19,7 +19,11 @@ import {
   updateTableRow,
 } from './api.client.js';
 
-import { type TableDefinition, type UnknownTableRow } from '../types.js';
+import {
+  MIN_SEARCH_LENGTH,
+  type TableDefinition,
+  type UnknownTableRow,
+} from '../types.js';
 
 export interface Database {
   databaseName: string;
@@ -83,10 +87,17 @@ interface UseTableRowsOptions {
   filters: string[];
 }
 
+// The API ignores shorter searches. Keep one cache entry for the same rows.
+function rowSearch(text: string) {
+  return text.length >= MIN_SEARCH_LENGTH ? text : '';
+}
+
 export function useTableRows(
   tableId: string,
-  { order, limit, page, search, filters }: UseTableRowsOptions,
+  { order, limit, page, search: text, filters }: UseTableRowsOptions,
 ) {
+  const search = rowSearch(text);
+
   return useSuspenseQuery({
     queryKey: ['tables', tableId, { order, limit, page, search, filters }],
     queryFn: () =>
@@ -99,8 +110,10 @@ export function useTableRows(
 function matchingRowCountOptions(
   tableId: string,
   filters: string[],
-  search: string,
+  text: string,
 ) {
+  const search = rowSearch(text);
+
   return queryOptions({
     queryKey: ['tables', tableId, 'count', filters, search],
     queryFn: () =>
