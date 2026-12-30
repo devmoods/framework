@@ -90,6 +90,35 @@ describe('reading', () => {
   );
 
   test(
+    'keeps the tasks of each project in order when read together',
+    isolate.transaction(async () => {
+      const { ola, projectId } = await setUp();
+      const other = await createProject(ola);
+      const empty = await createProject(ola);
+      await ola.mutate('task.create', { projectId, title: 'Rake' });
+      await ola.mutate('task.create', { projectId: other, title: 'Paint' });
+      await ola.mutate('task.create', { projectId, title: 'Mow' });
+
+      const projects = await ola.list('projects', ['tasks.title']);
+
+      expect(projects.items).toMatchObject([
+        { node: { id: empty, tasks: { items: [] } } },
+        {
+          node: { id: other, tasks: { items: [{ node: { title: 'Paint' } }] } },
+        },
+        {
+          node: {
+            id: projectId,
+            tasks: {
+              items: [{ node: { title: 'Rake' } }, { node: { title: 'Mow' } }],
+            },
+          },
+        },
+      ]);
+    }),
+  );
+
+  test(
     'gives nothing of projects the viewer is not on',
     isolate.transaction(async () => {
       const { nils, projectId, ola, users } = await setUp();

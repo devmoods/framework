@@ -455,12 +455,8 @@ export function createPostgresSourceAdapter<Context>({
     }
 
     await hydrate(ctx, child, node, found);
-    const byParent = new Map<unknown, AnyRecord[]>();
+    const byParent = Map.groupBy(found, (row) => row[relation.foreignKey]);
 
-    for (const row of found) {
-      const parent = row[relation.foreignKey];
-      byParent.set(parent, [...(byParent.get(parent) ?? []), row]);
-    }
     if (take !== null && backward) {
       for (const siblings of byParent.values()) {
         siblings.reverse();
