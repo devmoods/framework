@@ -58,6 +58,19 @@ module sync_test {
 
   def outbox(d: int): List[Op] = s.store.get(d).outbox
 
+  /** A poll at the current revision still needs to check the epoch. */
+  run pollAtCurrentRevisionTest =
+    initDevices
+      .then(edit(0, "insert", "p1", 1, "", false))
+      .then(syncOnce(0))
+      .expect(page(s.server, 1, 0, 1) == { ...NO_RESPONSE, status: 200, cursor: 1 })
+      .then(bumpEpoch)
+      .expect(and {
+        page(s.server, 1, 0, 1).reset,
+        page(s.server, 1, 0, 1).changes.size() == 1,
+        page(s.server, 1, NONE, 1) == { ...NO_RESPONSE, status: 200, cursor: 1, epoch: 1 },
+      })
+
   /** Two devices see each other's edits. */
   run twoDevicesConvergeTest =
     initDevices

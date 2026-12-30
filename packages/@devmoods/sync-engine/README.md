@@ -133,6 +133,13 @@ It serves `GET /sync/:spaceId?since=&epoch=` (pull), `POST /sync/:spaceId`
 shutdown to end open event streams. Without `events`, clients still sync on
 focus, when coming online and every 30 seconds.
 
+After authorization, a pull with a positive cursor first checks the space
+and its change log in one query. If the revision matches, the log has
+nothing newer and the epoch matches or was omitted, that query is enough.
+Otherwise the check costs one extra query before the server reads the page
+in a repeatable read transaction. Pulls from zero and calls to `pull()`
+inside your own transaction skip the check.
+
 To serve the event stream on a route of your own, e.g. an older URL:
 
 ```ts

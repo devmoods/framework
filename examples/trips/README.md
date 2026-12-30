@@ -21,6 +21,8 @@ logging in and inviting others works.
 | Reusing unchanged packing list rows with the React Compiler  | `src/frontend/pages/PackingPage.tsx`                 |
 | Reusing date formatters for plans, expenses and trip dates   | `src/shared/days.ts`                                 |
 | Keeping trips in IndexedDB, moved over from localStorage     | `src/frontend/sync.ts`                               |
+| Reading only the open trip from IndexedDB when offline       | `src/frontend/pages/TripLayout.tsx`                  |
+| Checking one trip for deletion on a sync update              | `src/frontend/trips.ts`                              |
 | Sending only the changed fields, so edits are merged         | `src/shared/pickChanged.ts`                          |
 | Opening the app offline, with a small service worker         | `service-worker.js`, `vite.config.ts`                |
 | Staying logged in offline, and changing user on a device     | `src/frontend/session.ts`, `src/frontend/account.ts` |
@@ -62,6 +64,12 @@ To send them to [Mailpit](https://mailpit.axllent.org) on port 1025, leave
 `EMAIL_DIR` in `.env` empty.
 
 ### Offline
+
+The trip list reads all saved trips. Each card follows its own trip.
+When the device goes offline, the sync client sends one notification per
+trip. For N trips the list subscription makes N deletion checks if no trip
+appears or disappears and there are no sync errors. After a sync error the
+next notification also checks the whole list so a failed read can run again.
 
 There is no service worker in development, so you can only lose the network
 after the page has loaded. To open the app offline, run the built one:

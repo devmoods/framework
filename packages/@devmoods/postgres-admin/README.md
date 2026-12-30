@@ -61,8 +61,11 @@ The field of a column fits its type:
   field. So does a list with an empty text in it, and a check on a domain.
 - A date that the picker can not show, like `infinity` or a year before 100,
   is edited as text.
-- When you edit a row, only the fields you changed are saved. If you changed
-  none, nothing is saved.
+- When you edit a row, the form sends only the fields you changed. If you
+  changed none, nothing is saved.
+- When saving an edit, the admin locks the row and reads only the
+  `updated_at` and `modified_time` values it needs to compare with the
+  request. The update returns the full row.
 - An empty field is `NULL`. But text you clear in a row is saved as empty text,
   if the column is `NOT NULL` or has no unique index. A text that is `NULL`
   stays `NULL` until you write something. In a new row, an empty field gets the
@@ -100,7 +103,8 @@ the page and the order are not.
 
 The browser saves the search for each table. A search with filters leaves
 the saved search alone. When only the saved search changes, the table
-reuses the rows on screen while you type.
+reuses the rows on screen. The sidebar checks each table's display name
+and reuses the links.
 
 | Column                                               | Filters                                                         |
 | ---------------------------------------------------- | --------------------------------------------------------------- |

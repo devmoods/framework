@@ -76,6 +76,9 @@ To send them to [Mailpit](https://mailpit.axllent.org) on port 1025, leave
 - Each task card subscribes to its own updates. When the board moves a task
   to another column, React can skip the other cards that keep the same fate
   reference (`src/frontend/components/TaskItem.tsx`).
+- In `TaskPage.tsx`, the list passes the same delete function to every
+  comment. When a reply arrives, React can skip comments with the same
+  fate ref. Each comment still reads its own data with `useView`.
 - fate keeps the live connections in memory. `src/fate/live.ts` sends each
   event through PostgreSQL `NOTIFY` first, so a change made in one process
   reaches the viewers in the others. A browser still needs to talk to the

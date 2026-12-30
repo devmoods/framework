@@ -476,6 +476,32 @@ describe('redact helpers', () => {
     expect(scrubBreadcrumb({})).toEqual({});
   });
 
+  test('scrubStreamedSpan reads only the values it needs to redact', () => {
+    const readStatus = vi.fn(() => 200);
+    const attributes = {
+      'http.request.header.Referer': ['https://example.com/?code=secret'],
+      get 'http.response.status_code'() {
+        return readStatus();
+      },
+    };
+
+    scrubStreamedSpan({
+      trace_id: 't',
+      span_id: 's',
+      name: 'GET /cabins',
+      start_timestamp: 0,
+      status: 'ok',
+      is_segment: true,
+      attributes,
+    });
+
+    expect(readStatus).not.toHaveBeenCalled();
+    expect(attributes).toEqual({
+      'http.request.header.Referer': ['https://example.com/?code=[redacted]'],
+      'http.response.status_code': 200,
+    });
+  });
+
   test('scrubStreamedSpan and scrubTransaction scrub all URL, query and header attributes', () => {
     const token = makeTemporaryToken('sp');
 

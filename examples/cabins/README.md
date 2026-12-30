@@ -78,6 +78,11 @@ more space, and writes to `reviews` wait while the index builds.
 The cabin page loads details, booked dates and reviews in parallel. Only
 the details request calculates the average rating and review count.
 
+The calendar request returns the dates of confirmed stays with at least
+one night left. It checks for overlap from today in Oslo onward. PostgreSQL
+can use the index that prevents double bookings to skip stays that end
+today or earlier.
+
 The booking list checks every stay against the same Oslo date per request.
 Pages and emails show ranges like `30 Sep – 2 Oct 2026`. If the formatter
 cannot read either date, the range is blank.

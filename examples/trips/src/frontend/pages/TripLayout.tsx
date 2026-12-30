@@ -14,8 +14,9 @@ import { Contours } from '../components/Contours.js';
 import { LoginBanner } from '../components/LoginBanner.js';
 import { SyncBadge } from '../components/SyncBadge.js';
 import { type TripContext } from '../hooks.js';
+import { useStore } from '../store.js';
 import { sync } from '../sync.js';
-import { useTrip } from '../trips.js';
+import { trips } from '../trips.js';
 
 const tabs = [
   { to: '.', label: 'Pack', Icon: HiOutlineCheckCircle },
@@ -26,10 +27,10 @@ const tabs = [
 
 export function TripLayout() {
   const { tripId = '' } = useParams<'tripId'>();
-  const trip = useTrip(tripId);
+  const trip = useStore(trips).find(({ id }) => id === tripId);
   // While this is mounted, the trip is kept in sync
   const row = useRows(sync, tripId, 'trips').find(({ id }) => id === tripId);
-  const { pulled, loaded } = useSyncStatus(sync, tripId);
+  const { pulled, loaded, pending } = useSyncStatus(sync, tripId);
 
   if (!loaded) {
     // Read from IndexedDB right after the first render
@@ -39,9 +40,11 @@ export function TripLayout() {
   // Without `trip` the user is not on it any more, and then the rows on this
   // device are nothing to go on.
   if (!row || !trip) {
+    // A trip made and deleted offline has pending edits even before its first pull.
+    const waiting = trip && !pulled && pending === 0;
     return (
       <main className="page">
-        {trip && !pulled ? (
+        {waiting ? (
           <p role="status">
             Getting the trip. It is not on this device yet, so you need to be
             online.

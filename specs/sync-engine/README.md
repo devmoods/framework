@@ -41,7 +41,9 @@ These steps are atomic, as the code makes them:
 - A push on the server. Writers to a space take turns on the
   `select ... for update` of `sync_engine_spaces`. Each operation has its
   savepoint, so a refused one is rolled back, its operation id too.
-- A pull on the server. It reads one snapshot (`repeatable read`).
+- A pull on the server. An up-to-date poll can use the snapshot of a single
+  query. If the check misses, the server reads the page from a fresh
+  snapshot in a `repeatable read` transaction.
 - A read, change and write of the stored space (`updateState`). It holds the
   Web Lock of the space, so tabs take turns. A read without the lock
   (`load`) sees one stored value. The only write without the lock is the

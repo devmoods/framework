@@ -1042,6 +1042,28 @@ export function createSyncEngine<
     if (postgres.getCurrentTransaction()) {
       return read();
     }
+
+    // Most polls find nothing new. Check both tables in one snapshot.
+    // On a miss, read both again in the transaction below.
+    if (since > 0 && Number.isSafeInteger(since)) {
+      const current = await postgres.first<{ epoch: number }>(sql`
+        select epoch from sync_engine_spaces
+        where space_id = ${spaceId} and revision = ${since}
+          and not exists (
+            select 1 from sync_engine_changes c
+            where c.space_id = ${spaceId} and c.revision > ${since}
+          )
+      `);
+      if (current && (epoch === undefined || epoch === current.epoch)) {
+        return {
+          changes: [],
+          cursor: since,
+          epoch: current.epoch,
+          hasMore: false,
+        };
+      }
+    }
+
     // Read space state, change log and entity tables from one consistent snapshot.
     return postgres.transaction(async () => {
       await postgres.query(
