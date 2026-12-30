@@ -9,13 +9,14 @@ import {
   useMutation,
   useToast,
 } from '@devmoods/ui';
-import { useState, type SubmitEvent } from 'react';
+import { Suspense, useState, type ReactNode, type SubmitEvent } from 'react';
 import { useFateClient, useListView, useRequest, useView } from 'react-fate';
 import { Link } from 'react-router';
 
-import { Passkeys } from '../components/Passkeys.js';
+import { Passkeys, usePasskeys } from '../components/Passkeys.js';
 import { TaskItem } from '../components/TaskItem.js';
 import { errorMessage, unwrap } from '../errors.js';
+import { Spinner } from '../PageState.js';
 import { useSession } from '../session.js';
 import { OpenTasksView, ViewerView } from '../views.js';
 
@@ -70,6 +71,18 @@ function Name({ name }: { name: string }) {
 }
 
 export function MyTasksPage() {
+  // Start the REST request even while fate suspends for the viewer.
+  const passkeys = usePasskeys();
+  return (
+    <Suspense fallback={<Spinner />}>
+      <Viewer>
+        <Passkeys passkeys={passkeys} />
+      </Viewer>
+    </Suspense>
+  );
+}
+
+function Viewer({ children }: { children: ReactNode }) {
   // Always from the server: tasks given to you elsewhere are not in the cache
   const { viewer: ref } = useRequest(
     { viewer: { view: ViewerView } },
@@ -115,7 +128,7 @@ export function MyTasksPage() {
           <Name name={viewer.name} />
         </Stack>
       </Panel>
-      <Passkeys />
+      {children}
     </Stack>
   );
 }

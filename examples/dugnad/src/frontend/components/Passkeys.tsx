@@ -21,14 +21,21 @@ import {
 } from '../passkeys.js';
 
 /** The passkeys of the user: plain REST, like the login. */
-export function Passkeys() {
-  const toast = useToast();
-  const confirm = useConfirm();
-  const { formatDate } = useFormat();
-  const passkeys = useQuery(
+export function usePasskeys() {
+  return useQuery(
     (signal) => api<PasskeyItem[]>('GET', '/passkeys', undefined, signal),
     [],
   );
+}
+
+export function Passkeys({
+  passkeys,
+}: {
+  passkeys: ReturnType<typeof usePasskeys>;
+}) {
+  const toast = useToast();
+  const confirm = useConfirm();
+  const { formatDate } = useFormat();
   const add = useMutation(async () => {
     await addPasskey();
     passkeys.refetch();
