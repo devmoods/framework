@@ -67,6 +67,11 @@ To send them to [Mailpit](https://mailpit.axllent.org) on port 1025, leave
 
 ### Offline
 
+When the service worker installs, it can reuse files from the browser's
+HTTP cache under `/assets/`. Vite gives them new names when they change.
+The worker always reloads `index.html`, the manifest and the icons because
+their names stay the same.
+
 The trip list reads all saved trips. Each card follows its own trip.
 When the device goes offline, the sync client sends one notification per
 trip. For N trips the list subscription makes N deletion checks if no trip

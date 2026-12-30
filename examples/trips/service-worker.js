@@ -1,6 +1,6 @@
 /**
- * Keeps the app itself on the device, so it opens without coverage. The data
- * is not its business: that is in localStorage, see `src/frontend/sync.ts`.
+ * Keeps the app itself on the device, so it opens without coverage.
+ * `src/frontend/sync.ts` keeps the trip data in IndexedDB.
  *
  * The two placeholders are filled in by `vite.config.ts`.
  */
@@ -8,16 +8,18 @@
 const cacheName = `sekk-${'__VERSION__'}`;
 const files = ['__FILES__'];
 
+function installRequest(file) {
+  // Vite changes the names in /assets/ when the content changes. The page
+  // may have just downloaded these files. Reload files with fixed names.
+  const cache = file.startsWith('/assets/') ? 'default' : 'reload';
+  return new Request(file, { cache });
+}
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(cacheName)
-      // `reload` goes past the HTTP cache, which may have old files
-      .then((cache) =>
-        cache.addAll(
-          files.map((file) => new Request(file, { cache: 'reload' })),
-        ),
-      )
+      .then((cache) => cache.addAll(files.map(installRequest)))
       .then(() => self.skipWaiting()),
   );
 });
