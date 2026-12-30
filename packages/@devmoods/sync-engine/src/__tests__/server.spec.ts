@@ -2,6 +2,7 @@ import { createServer } from 'node:http';
 import { type AddressInfo } from 'node:net';
 
 import {
+  createPostgres,
   createRouter,
   errorHandler,
   Forbidden,
@@ -658,6 +659,48 @@ test('clients start over after a restore or when the epoch changes', async () =>
     cursor: 0,
     epoch: 0,
     hasMore: false,
+  });
+});
+
+test('an up-to-date pull takes one query', async () => {
+  const space = id();
+  await createTestEngine().apply(
+    space,
+    [insert('tasks', id(), { title: 'Milk', done: false })],
+    alice,
+  );
+  const onLogStatement = vi.fn();
+  const reader = createPostgres({
+    url: postgres.connectionString,
+    onLogStatement,
+  });
+  onTestFinished(() => reader.end());
+  const engine = createTestEngine({ postgres: reader });
+
+  const page = await engine.pull(space, 1, 0);
+
+  expect(page).toEqual({ changes: [], cursor: 1, epoch: 0, hasMore: false });
+  expect(onLogStatement).toHaveBeenCalledTimes(1);
+});
+
+test('a pull sees a change logged past the revision of the space', async () => {
+  const engine = createTestEngine();
+  const space = id();
+  const task = id();
+  await engine.apply(
+    space,
+    [insert('tasks', task, { title: 'Milk', done: false })],
+    alice,
+  );
+  await postgres.query(sql`
+    update sync_engine_changes set revision = 2 where space_id = ${space}
+  `);
+
+  const page = await engine.pull(space, 1, 0);
+
+  expect(page).toMatchObject({
+    changes: [{ id: task, op: 'upsert' }],
+    cursor: 2,
   });
 });
 
