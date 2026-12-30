@@ -118,6 +118,21 @@ test('status counts edits again when another tab gets a push reply', () => {
   expect(reads).toBeLessThanOrEqual(4);
 });
 
+test('status recounts edits when a retained transaction appends one', async () => {
+  const { client } = setup();
+  const transaction = await client.mutate('home', (tx) => {
+    tx.insert('projects', { name: 'House' });
+    return tx;
+  });
+
+  expect(client.status('home').pending).toBe(1);
+
+  // The write already finished, so this only changes the in-memory outbox.
+  transaction.insert('projects', { name: 'Cabin' });
+
+  expect(client.status('home').pending).toBe(2);
+});
+
 test('a connected space syncs now, on focus, when back online and every 30 seconds', async () => {
   const { browser, server, client } = setup();
   const listener = vi.fn();
