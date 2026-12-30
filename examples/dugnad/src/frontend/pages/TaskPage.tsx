@@ -16,7 +16,7 @@ import {
   useMutation,
   useToast,
 } from '@devmoods/ui';
-import { useState, type SubmitEvent } from 'react';
+import { memo, useState, type SubmitEvent } from 'react';
 import {
   useFateClient,
   useLiveListView,
@@ -54,12 +54,12 @@ function useTask(ref: ViewRef<'Task'>) {
   return useLiveView(TaskDetailView, ref);
 }
 
-function Comment({
+const Comment = memo(function Comment({
   comment: ref,
   onDelete,
 }: {
   comment: ViewRef<'Comment'>;
-  onDelete: (id: string) => void;
+  onDelete: (id: string) => Promise<void>;
 }) {
   const comment = useView(CommentView, ref);
   const { author } = comment;
@@ -78,14 +78,18 @@ function Comment({
       description={<span className="notes">{comment.body}</span>}
       end={
         author?.id === user.id ? (
-          <Button size="s" variant="text" onClick={() => onDelete(comment.id)}>
+          <Button
+            size="s"
+            variant="text"
+            onClick={() => void onDelete(comment.id)}
+          >
             Delete
           </Button>
         ) : null
       }
     />
   );
-}
+});
 
 function Comments({ task }: { task: Task }) {
   const fate = useFateClient();
@@ -140,11 +144,7 @@ function Comments({ task }: { task: Task }) {
         {comments.length > 0 ? (
           <ListGroup flush>
             {comments.map(({ node }) => (
-              <Comment
-                key={node.id}
-                comment={node}
-                onDelete={(id) => void remove(id)}
-              />
+              <Comment key={node.id} comment={node} onDelete={remove} />
             ))}
           </ListGroup>
         ) : (
