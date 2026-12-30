@@ -150,7 +150,10 @@ await initSentry({
 `beforeSendSpan`, and in `beforeSendTransaction` when `traceLifecycle` is
 `'static'`. It covers request URLs, query strings, `referer` and `location`
 headers, transaction names, span URL and header attributes, and HTTP and
-navigation breadcrumbs. In console breadcrumbs, only tokens from
+navigation breadcrumbs. The redactor checks each span attribute name without
+regard to case and reads only the values of matching attributes.
+
+In console breadcrumbs, only tokens from
 `auth.createTemporaryToken()` in `message` and string `arguments` are hidden,
 not query params or values inside objects.
 
