@@ -100,7 +100,8 @@ the page and the order are not.
 
 The browser saves the search for each table. A search with filters leaves
 the saved search alone. When only the saved search changes, the table
-reuses the rows on screen while you type.
+reuses the rows on screen. The sidebar checks each table's display name
+and reuses the links.
 
 | Column                                               | Filters                                                         |
 | ---------------------------------------------------- | --------------------------------------------------------------- |

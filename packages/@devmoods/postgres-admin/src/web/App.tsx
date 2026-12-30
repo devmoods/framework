@@ -8,22 +8,22 @@ import {
 import { Link, NavLink, Outlet } from 'react-router';
 
 import { useDatabase } from './queries.js';
-import { StoreProvider, useTableConfig } from './state.js';
+import { StoreProvider, useTableDisplayNames } from './state.js';
 
 function Sidebar() {
   const { data: database } = useDatabase();
-  const tableConfig = useTableConfig();
   const tableIds = database.tableIds || [];
+  const displayNames = useTableDisplayNames(tableIds);
 
   return (
     <ResponsiveSidebarAppSidebarSection title="Tables" defaultOpen>
-      {tableIds.map((tableId) => (
+      {tableIds.map((tableId, index) => (
         <ResponsiveSidebarAppSidebarMenuItem
           key={tableId}
           as={NavLink}
           to={encodeURIComponent(tableId)}
         >
-          {tableConfig[tableId]?.displayName || tableId}
+          {displayNames[index]}
         </ResponsiveSidebarAppSidebarMenuItem>
       ))}
     </ResponsiveSidebarAppSidebarSection>

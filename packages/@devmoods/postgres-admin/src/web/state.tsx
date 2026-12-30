@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import { createStore, useStore } from 'zustand';
 import { devtools, persist } from 'zustand/middleware';
+import { useShallow } from 'zustand/react/shallow';
 
 import { getDefaultRecordLabel } from './labels.js';
 import { type Database } from './queries.js';
@@ -203,6 +204,16 @@ export const useStoreContext = () => {
 export const useTableConfig = () => {
   const context = useStoreContext();
   return useStore(context, (state) => state.config);
+};
+
+export const useTableDisplayNames = (tableIds: string[]) => {
+  const context = useStoreContext();
+  return useStore(
+    context,
+    useShallow((state) =>
+      tableIds.map((id) => state.config[id]?.displayName || id),
+    ),
+  );
 };
 
 export const useSetTableConfig = () => {
