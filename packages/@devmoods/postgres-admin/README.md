@@ -106,6 +106,9 @@ the saved search alone. When only the saved search changes, the table
 reuses the rows on screen. The sidebar checks each table's display name
 and reuses the links.
 
+The row list keeps its column settings on first render and when only the
+row count changes. This lets it skip rendering unchanged rows again.
+
 | Column                                               | Filters                                                         |
 | ---------------------------------------------------- | --------------------------------------------------------------- |
 | Text, `uuid`, and types not in this table            | is, is not, contains                                            |

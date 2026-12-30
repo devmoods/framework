@@ -77,6 +77,55 @@ test('a new search keeps the same column settings', () => {
   expect(updated.columns).toBe(columns);
 });
 
+test('a schema refresh adds and removes columns and keeps saved settings', () => {
+  setup();
+  const store = createTableConfigStore(database);
+  const id = 'public.users';
+  store.getState().setConfig(id, { displayName: 'Guests' });
+  const users = { ...database.tables[id], columnNames: ['id', 'email'] };
+  const updated = { ...database, tables: { ...database.tables, [id]: users } };
+
+  store.getState().syncDatabase(updated);
+
+  const config = store.getState().config[id];
+
+  expect(Object.keys(config.columns)).toEqual(['id', 'email']);
+  expect(config.displayName).toBe('Guests');
+
+  store.getState().syncDatabase(database);
+
+  expect(Object.keys(store.getState().config[id].columns)).toEqual([
+    'id',
+    'name',
+  ]);
+});
+
+test('the first sync saves the settings without replacing them', () => {
+  setup();
+  const store = createTableConfigStore(database);
+  const initial = store.getState().config;
+
+  store.getState().syncDatabase(database);
+
+  expect(store.getState().config).toBe(initial);
+  expect(localStorage.getItem('tableConfig:app')).not.toBeNull();
+});
+
+test('a new row count keeps the settings after a schema refresh', () => {
+  setup();
+  const store = createTableConfigStore(database);
+  const updated = { ...database, tables: { ...database.tables } };
+  store.getState().syncDatabase(updated);
+  store.getState().setConfig('public.users', { search: 'alice' });
+  const settings = store.getState().config;
+
+  store
+    .getState()
+    .syncDatabase({ ...updated, rowCounts: { 'public.users': 9 } });
+
+  expect(store.getState().config).toBe(settings);
+});
+
 test('old default labels are replaced once, and labels of the user are kept', () => {
   const config = {
     'public.users': { recordLabel: '{{ id }}', columns: {}, limit: 50 },

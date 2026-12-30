@@ -124,6 +124,8 @@ function replaceOldDefaultLabels(
 }
 
 export function createTableConfigStore(database: Database) {
+  let tables = database.tables;
+
   return createStore<
     TableConfigStore,
     [['zustand/devtools', never], ['zustand/persist', TableConfigStore]]
@@ -145,9 +147,17 @@ export function createTableConfigStore(database: Database) {
             }));
           },
           syncDatabase: (nextDatabase) => {
-            set((state) => ({
-              config: createDatabaseConfig(nextDatabase, state.config),
-            }));
+            set((state) => {
+              // On mount and on row count changes, keep the column settings
+              // so the rows can skip rendering. Persist still saves them.
+              if (nextDatabase.tables === tables) {
+                return state;
+              }
+
+              const config = createDatabaseConfig(nextDatabase, state.config);
+              tables = nextDatabase.tables;
+              return { config };
+            });
           },
         }),
         {
