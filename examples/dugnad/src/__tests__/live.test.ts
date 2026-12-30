@@ -103,18 +103,33 @@ describe('the shared live bus', () => {
     const backend = new MemoryEventStreamBackend();
     const one = await startProcess(backend);
     const two = await startProcess(backend);
-    const ola = two.getStreamSession('ola');
-    const kari = two.getStreamSession('kari');
+    using tab = new DisposableStack();
+    using otherTab = new DisposableStack();
+    using otherUser = new DisposableStack();
+    const ola = two.getStreamSession('ola', tab);
+    const kari = two.getStreamSession('kari', otherUser);
+    two.getStreamSession('ola', otherTab);
+    otherTab.dispose();
 
     one.closeStreams('ola');
     await one.flush();
 
     expect(ola.signal.aborted).toBe(true);
     expect(kari.signal.aborted).toBe(false);
-    // The next stream of Ola is a new one
-    expect(two.getStreamSession('ola').signal.aborted).toBe(false);
     // The rest goes by themselves, when the message is lost
     expect(ola.expiresAt).toBeLessThanOrEqual(Date.now() + 15 * 60 * 1000);
+
+    // The old response finishes after Ola has connected again.
+    using next = new DisposableStack();
+    const reopened = two.getStreamSession('ola', next);
+    tab.dispose();
+
+    expect(reopened.signal.aborted).toBe(false);
+
+    one.closeStreams('ola');
+    await one.flush();
+
+    expect(reopened.signal.aborted).toBe(true);
   });
 
   test('sends nothing for a change that was not saved', async () => {
@@ -287,7 +302,9 @@ async function liveViewTest() {
 
   const controller = new AbortController();
   onTestFinished(() => controller.abort());
+  const sessions = vi.spyOn(live, 'getStreamSession');
   const stream = await openLive(app.url, kari, controller.signal);
+  const original = sessions.mock.results[0]!.value.signal;
 
   // Like the client: subscribe to the task with the fields on the screen
   expect(
@@ -344,6 +361,12 @@ async function liveViewTest() {
   await new Promise((resolve) => setImmediate(resolve));
 
   expect(error).not.toHaveBeenCalled();
+
+  const reconnect = new AbortController();
+  onTestFinished(() => reconnect.abort());
+  await openLive(app.url, kari, reconnect.signal);
+
+  expect(sessions.mock.results.at(-1)!.value.signal).not.toBe(original);
 }
 
 /** Starts the live bus for the test: the database is gone after it. */

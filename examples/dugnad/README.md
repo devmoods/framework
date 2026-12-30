@@ -100,9 +100,12 @@ To send them to [Mailpit](https://mailpit.axllent.org) on port 1025, leave
 
 - Everybody on a dugnad can change the tasks and the dugnad. Only the owner
   can delete it or remove others, and the owner can not leave.
-- To delete a passkey logs out all other devices. fate does not check the
-  session of an open live view, so `closeStreams()` in `src/fate/live.ts` closes
-  them in all processes. The ones who are logged in connect again.
+- Deleting a passkey logs out all other devices. A live stream can stay
+  open for up to 15 minutes, so `closeStreams()` in `src/fate/live.ts` tells
+  all processes to close that user's streams. Devices still logged in can
+  reconnect. Each process shares one abort controller across the user's
+  live requests, including control POSTs. It drops the controller when it
+  gets the close message or the last request ends.
 - One person can invite 50 people a day, so the app can not be used to send
   spam.
 - The access checks of a change run in its transaction, and lock the
