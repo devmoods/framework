@@ -63,7 +63,16 @@ function escapeHtml(value: string) {
 // The server is bundled into dist/index.js, next to dist/client.
 const clientDir = fileURLToPath(new URL('./client/', import.meta.url));
 
-/** Compares a time from the request body with one from `selectColumns()`. */
+function selectFields(table: TableDefinition, columns: string[]) {
+  const fields = columns.map(
+    (column) =>
+      sql`${selectValue(table.columnMetadata[column], sourceColumn(column))} AS ${sql.identifier(column)}`,
+  );
+
+  return joinStatements(fields, ', ');
+}
+
+/** Compares a time from the request body with one from `selectValue()`. */
 function isSameTime(sent: unknown, current: unknown) {
   return (
     sent === current ||
@@ -150,10 +159,6 @@ export function createAdminRouter({
         );
       }
 
-      const fields = columns.map(
-        (column) =>
-          sql`${selectValue(definition.columnMetadata[column], sourceColumn(column))} AS ${sql.identifier(column)}`,
-      );
       const matches = (getPattern: (column: string) => string) =>
         joinStatements(
           columns.map(
@@ -183,7 +188,7 @@ export function createAdminRouter({
       }
 
       const statement = sql`
-        SELECT ${joinStatements(fields, ', ')}
+        SELECT ${selectFields(definition, columns)}
         FROM ${qualifiedTable(definition)} ${sourceTable}
       `;
 
@@ -517,8 +522,11 @@ export function createAdminRouter({
       }
 
       return await postgres.transaction(async () => {
+        // Lock the row even when there are no times to compare. RETURNING
+        // below gives us the full row after the edit.
+        const sent = updatedAtColumns.filter((column) => column in data);
         const current = await postgres.get<UnknownTableRow>(sql`
-          SELECT ${selectColumns(definition)}
+          SELECT ${sent.length ? selectFields(definition, sent) : sql`1`}
           FROM ${qualifiedTable(definition)} ${sourceTable}
           WHERE ${sourceColumn(primaryKey)} = ${pk}
           FOR UPDATE
