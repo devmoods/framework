@@ -1,6 +1,7 @@
 import * as crypto from 'node:crypto';
 
 import { loadConfig } from '@devmoods/config';
+import { decodeJwt } from 'jose';
 
 import {
   type AuthOptions,
@@ -17,6 +18,8 @@ import { impress } from '../../listen.js';
 import { after, before } from '../../middleware.js';
 import { createRedis } from '../../redis.js';
 import { createTestClient } from '../../vitest/index.js';
+
+vi.mock(import('jose'), { spy: true });
 
 interface User {
   id: string;
@@ -172,6 +175,31 @@ describe.each(['redis', 'memory'])(
       await expect(client.get('/session-id')).resolves.toMatchResponse(200, {
         sessionId: null,
       });
+    });
+
+    test('both storage reads use one decode of the session cookie', async () => {
+      const { app } = setup(tokenStorage);
+      const { token, expiresIn } = await createAccessToken({ uid: user.id });
+
+      // Older sessions use the hash of the token, including any spaces.
+      const cookie = ` ${token} `;
+      const sessionId = sha256(cookie);
+      await tokenStorage.set(sessionId, user.id, expiresIn);
+
+      const client = await createTestClient(app);
+      await client.cookieJar.setCookie(
+        `access_token=${encodeURIComponent(cookie)}`,
+        'http://localhost',
+      );
+
+      vi.mocked(decodeJwt).mockClear();
+      const get = vi.spyOn(tokenStorage, 'get');
+
+      const response = await client.get('/session-id');
+
+      await expect(response).toMatchResponse(200, { sessionId });
+      expect(get).toHaveBeenCalledWith(`session-epoch:${user.id}`);
+      expect(decodeJwt).toHaveBeenCalledExactlyOnceWith(token);
     });
 
     test('a refresh changes refreshedAt and keeps the rest', async () => {
