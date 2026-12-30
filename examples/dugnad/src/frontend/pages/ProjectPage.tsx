@@ -19,7 +19,13 @@ import {
   useMutation,
   useToast,
 } from '@devmoods/ui';
-import { useState, type SubmitEvent } from 'react';
+import {
+  memo,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type SubmitEvent,
+} from 'react';
 import {
   useFateClient,
   useLiveListView,
@@ -173,7 +179,7 @@ function Column({
   );
 }
 
-function Member({
+const Member = memo(function Member({
   membership: ref,
   isOwner,
   onRemove,
@@ -205,7 +211,7 @@ function Member({
       }
     />
   );
-}
+});
 
 function Members({ project, isOwner }: { project: Project; isOwner: boolean }) {
   const fate = useFateClient();
@@ -225,7 +231,15 @@ function Members({ project, isOwner }: { project: Project; isOwner: boolean }) {
     ),
   );
 
+  // The connection changes when a neighbour joins or leaves. Read it on
+  // click so the other rows can keep the same remove function.
+  const connection = useRef(project.members);
+  useLayoutEffect(() => {
+    connection.current = project.members;
+  }, [project.members]);
+
   const remove = async (id: string, name: string, isMe: boolean) => {
+    const from = connection.current;
     const confirmed = await confirm({
       intent: 'danger',
       title: isMe ? 'Leave the dugnad?' : `Remove ${name}?`,
@@ -240,7 +254,7 @@ function Members({ project, isOwner }: { project: Project; isOwner: boolean }) {
         fate.mutations.member.remove({
           input: { id },
           remove: {
-            from: project.members,
+            from,
             node: { __typename: 'Membership', id } as never,
           },
         }),
