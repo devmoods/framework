@@ -109,6 +109,12 @@ The row list searches when `search.length >= 3`. Shorter text shares the
 cached rows and count with an empty search for the same filters. Typing
 still takes you back to page 1.
 
+For a new search or filter, the browser can ask for the rows and the
+count at the same time. It shows the rows even if the count is slow or
+fails. If the count fails before the rows arrive, the list can ask for
+it again. If you leave the page or the rows fail to load, the count can
+go unused.
+
 The browser saves the search for each table. A search with filters leaves
 the saved search alone. When only the saved search changes, the table
 reuses the rows on screen. The sidebar checks each table's display name
