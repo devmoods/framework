@@ -19,6 +19,7 @@ logging in and inviting others works.
 | The sync client with CSRF, lost logins and refused edits     | `src/frontend/sync.ts`, `src/frontend/App.tsx`       |
 | `useRows` and `useSyncStatus`                                | `src/frontend/pages`                                 |
 | Reusing unchanged packing list rows with the React Compiler  | `src/frontend/pages/PackingPage.tsx`                 |
+| Reusing expense rows after a read from IndexedDB             | `src/frontend/pages/ExpensesPage.tsx`                |
 | Reusing date formatters for plans, expenses and trip dates   | `src/shared/days.ts`                                 |
 | Keeping trips in IndexedDB, moved over from localStorage     | `src/frontend/sync.ts`                               |
 | Reading only the open trip from IndexedDB when offline       | `src/frontend/pages/TripLayout.tsx`                  |
