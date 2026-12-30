@@ -115,6 +115,7 @@ describe('createCsrfFetch({ url })', () => {
       status: (token) => (token === 't1' ? 403 : 200),
     });
     const csrfFetch = createCsrfFetch({ url: TOKEN_URL, fetch: server.fetch });
+    const clone = vi.spyOn(Request.prototype, 'clone');
 
     const response = await csrfFetch('http://localhost/a', {
       method: 'POST',
@@ -122,6 +123,7 @@ describe('createCsrfFetch({ url })', () => {
     });
 
     expect(response.status).toBe(200);
+    expect(clone).toHaveBeenCalledTimes(1);
     expect(server.sent).toEqual([
       expect.objectContaining({ token: 't1', body: 'data' }),
       expect.objectContaining({ token: 't2', body: 'data' }),
@@ -267,17 +269,46 @@ describe('createCsrfFetch({ token })', () => {
     expect(server.tokenRequests()).toBe(0);
   });
 
+  test('takes the body stream before waiting for the token', async () => {
+    const server = fakeFetch();
+    const csrfFetch = createCsrfFetch({
+      token: async () => 'm1',
+      fetch: server.fetch,
+    });
+    const body = new Blob(['streamed']).stream();
+    const init = { method: 'POST', body, duplex: 'half' } as const;
+
+    const response = csrfFetch('http://localhost/a', init);
+    const locked = body.locked;
+    await response;
+
+    expect(locked).toBe(true);
+    expect(server.sent).toEqual([
+      expect.objectContaining({ token: 'm1', body: 'streamed' }),
+    ]);
+  });
+
   test('gives a 403, since there is no other token', async () => {
     const server = fakeFetch({ status: () => 403 });
     const csrfFetch = createCsrfFetch({
       token: () => 'm1',
       fetch: server.fetch,
     });
+    const request = new Request('http://localhost/a', {
+      method: 'POST',
+      headers: { 'X-CSRF-Token': 'old' },
+      body: 'data',
+    });
+    const clone = vi.spyOn(Request.prototype, 'clone');
 
-    const response = await csrfFetch('http://localhost/a', { method: 'POST' });
+    const response = await csrfFetch(request);
 
     expect(response.status).toBe(403);
-    expect(server.sent).toHaveLength(1);
+    expect(clone).not.toHaveBeenCalled();
+    expect(server.sent).toEqual([
+      expect.objectContaining({ token: 'm1', body: 'data' }),
+    ]);
+    expect(request.headers.get('X-CSRF-Token')).toBe('old');
   });
 });
 

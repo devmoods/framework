@@ -89,20 +89,17 @@ export function createCsrfFetch(
     return token;
   }
 
-  const getToken = (): Promise<string> => {
-    if (options.url === undefined) {
-      return Promise.resolve(options.token());
-    }
-    pending ??= fetchToken(options.url);
+  function getToken(url: string) {
+    pending ??= fetchToken(url);
     return pending;
-  };
+  }
 
-  async function sendWithToken(request: Request) {
-    const used = getToken();
-    // A copy, so the body can be sent again after a 403
-    const copy = request.clone();
-    copy.headers.set('X-CSRF-Token', await used);
-    return { response: await send(copy), used };
+  async function sendWithToken(
+    request: Request,
+    token: string | Promise<string>,
+  ) {
+    request.headers.set('X-CSRF-Token', await token);
+    return send(request);
   }
 
   return async (input, init) => {
@@ -110,8 +107,21 @@ export function createCsrfFetch(
     if (safeMethods.has(request.method)) {
       return send(request);
     }
-    const { response, used } = await sendWithToken(request);
-    if (options.url === undefined || !(await isTokenError(response))) {
+
+    if (options.url === undefined) {
+      const token = options.token();
+      // A stream in init.body still belongs to the caller. Transfer it
+      // before waiting for the token, just as we did for a Request input.
+      return sendWithToken(
+        init && request.body ? new Request(request) : request,
+        token,
+      );
+    }
+
+    // Keep the original body for the one possible retry.
+    const used = getToken(options.url);
+    const response = await sendWithToken(request.clone(), used);
+    if (!(await isTokenError(response))) {
       return response;
     }
     // Only forget the token the change was sent with: another change can
@@ -119,7 +129,7 @@ export function createCsrfFetch(
     if (pending === used) {
       pending = undefined;
     }
-    return (await sendWithToken(request)).response;
+    return sendWithToken(request, getToken(options.url));
   };
 }
 
