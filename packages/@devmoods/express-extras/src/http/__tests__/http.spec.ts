@@ -318,6 +318,56 @@ describe('serializeCookie', () => {
 });
 
 describe('TrieRouter & Response helpers', () => {
+  test('a mounted router keeps a JSON override on just that response', async () => {
+    const app = createRouter();
+    const api = createRouter();
+    api.get('/', () => ({ ok: true }));
+
+    app.use('/wrapped', (_req, res, next) => {
+      const json = res.json.bind(res);
+      res.json = (body) => json({ wrapped: body });
+      next();
+    });
+    app.use('/wrapped', api);
+    app.use('/plain', api);
+
+    const client = await createTestClient(app);
+    const [wrapped, plain] = await Promise.all([
+      client.get('/wrapped'),
+      client.get('/plain'),
+    ]);
+
+    await expect(wrapped).toMatchResponse(200, { wrapped: { ok: true } });
+    await expect(plain).toMatchResponse(200, { ok: true });
+  });
+
+  test('responses reuse the same six helper functions', async () => {
+    const app = createRouter();
+    const descriptors: PropertyDescriptorMap[] = [];
+    app.get('/', (_req, res) => {
+      descriptors.push(Object.getOwnPropertyDescriptors(res));
+      return 204;
+    });
+
+    const client = await createTestClient(app);
+    await client.get('/');
+    await client.get('/');
+
+    for (const name of [
+      'status',
+      'append',
+      'cookie',
+      'json',
+      'send',
+      'redirect',
+    ]) {
+      const method = descriptors[0][name].value;
+
+      expect(method, name).toBeTypeOf('function');
+      expect(descriptors[1][name].value, name).toBe(method);
+    }
+  });
+
   test('supports omitting {}, sibling param names, partial-segment params, wildcards, and HEAD', async () => {
     const app = createRouter();
     const matchedEvents: RouteMatchEvent[] = [];
