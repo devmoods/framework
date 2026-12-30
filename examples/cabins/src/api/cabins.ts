@@ -175,12 +175,14 @@ router.get(
   async ({ params }) => {
     const cabin = await getCabinBySlug(params.slug);
     // Only the dates. Who booked is nobody else's business.
+    // Check for overlap from today onward so the bookings_no_overlap
+    // index can skip stays that end today or earlier.
     return postgres.all<BookedRange>(sql`
       SELECT check_in::text AS "checkIn", check_out::text AS "checkOut"
       FROM bookings
       WHERE cabin_id = ${cabin.id}
         AND status = 'confirmed'
-        AND check_out > ${today()}::date
+        AND daterange(check_in, check_out) && daterange(${today()}::date, NULL)
       ORDER BY check_in
     `);
   },
