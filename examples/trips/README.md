@@ -21,6 +21,7 @@ logging in and inviting others works.
 | Reusing unchanged packing list rows with the React Compiler  | `src/frontend/pages/PackingPage.tsx`                 |
 | Reusing date formatters for plans, expenses and trip dates   | `src/shared/days.ts`                                 |
 | Keeping trips in IndexedDB, moved over from localStorage     | `src/frontend/sync.ts`                               |
+| Reading only the open trip from IndexedDB when offline       | `src/frontend/pages/TripLayout.tsx`                  |
 | Sending only the changed fields, so edits are merged         | `src/shared/pickChanged.ts`                          |
 | Opening the app offline, with a small service worker         | `service-worker.js`, `vite.config.ts`                |
 | Staying logged in offline, and changing user on a device     | `src/frontend/session.ts`, `src/frontend/account.ts` |
