@@ -6,6 +6,7 @@ import {
   CheckboxGroup,
   EmptyState,
   Input,
+  isDeepEqual,
   ListGroup,
   ListGroupItem,
   Modal,
@@ -16,7 +17,7 @@ import {
   Stat,
   useToast,
 } from '@devmoods/ui';
-import { useState, type SubmitEvent } from 'react';
+import { memo, useState, type SubmitEvent } from 'react';
 import { HiOutlinePencil } from 'react-icons/hi2';
 
 import { toDay, formatDays } from '../../shared/days.js';
@@ -102,23 +103,11 @@ export function ExpensesPage() {
           <h2 id="expenses">Expenses</h2>
           <ListGroup>
             {[...expenses].sort(byDay).map((expense) => (
-              <ListGroupItem
+              <ExpenseItem
                 key={expense.id}
-                title={expense.title}
-                description={`${getName(expense.paidById)} paid, ${formatDays(expense.spentOn, null)}`}
-                end={
-                  <span className="expense-end">
-                    <Money minorUnits value={expense.amount} />
-                    <Button
-                      variant="text"
-                      size="s"
-                      aria-label={`Edit ${expense.title}`}
-                      onClick={() => setEditing(expense)}
-                    >
-                      <HiOutlinePencil aria-hidden />
-                    </Button>
-                  </span>
-                }
+                expense={expense}
+                payer={getName(expense.paidById)}
+                onEdit={setEditing}
               />
             ))}
           </ListGroup>
@@ -135,6 +124,38 @@ export function ExpensesPage() {
     </Stack>
   );
 }
+
+// IndexedDB gives us fresh objects. Compare the whole expense, since Edit
+// needs the split even though the list does not show it.
+const ExpenseItem = memo(function ExpenseItem({
+  expense,
+  payer,
+  onEdit,
+}: {
+  expense: ExpenseRow;
+  payer: string;
+  onEdit: (expense: ExpenseRow) => void;
+}) {
+  return (
+    <ListGroupItem
+      title={expense.title}
+      description={`${payer} paid, ${formatDays(expense.spentOn, null)}`}
+      end={
+        <span className="expense-end">
+          <Money minorUnits value={expense.amount} />
+          <Button
+            variant="text"
+            size="s"
+            aria-label={`Edit ${expense.title}`}
+            onClick={() => onEdit(expense)}
+          >
+            <HiOutlinePencil aria-hidden />
+          </Button>
+        </span>
+      }
+    />
+  );
+}, isDeepEqual);
 
 function ExpenseModal({
   expense,
