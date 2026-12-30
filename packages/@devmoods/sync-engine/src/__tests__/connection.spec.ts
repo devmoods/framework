@@ -1,6 +1,6 @@
 import { FakeEventSource, stubBrowser, type TestEntities } from './browser.js';
 
-import { createSyncClient } from '../client.js';
+import { createSyncClient, localStorageStore } from '../client.js';
 
 beforeEach(() => {
   vi.useFakeTimers({
@@ -64,6 +64,59 @@ async function settle() {
 }
 
 const sources = () => FakeEventSource.instances;
+
+test('status counts edits again when another tab gets a push reply', () => {
+  const browser = stubBrowser();
+  let confirmed = false;
+  let reads = 0;
+  const edit = (id: string, revision?: number) => ({
+    id,
+    operationId: id,
+    entity: 'projects',
+    op: 'delete',
+    sent: true,
+    get revision() {
+      reads++;
+      return revision;
+    },
+  });
+  const client = createSyncClient<TestEntities>({
+    name: 'test',
+    url: '/sync',
+    store: {
+      ...localStorageStore('test'),
+      get: () => ({
+        version: 1,
+        cursor: 0,
+        pulled: true,
+        rows: {},
+        outbox: [edit('a', 1), edit('b', confirmed ? 2 : undefined)],
+      }),
+    },
+  });
+
+  expect(client.status('home')).toMatchObject({
+    status: 'pending',
+    pending: 1,
+  });
+
+  browser.setOnline(false);
+
+  expect(client.status('home')).toMatchObject({
+    status: 'offline',
+    pending: 1,
+  });
+
+  // Both edits stay in the outbox until a pull includes them.
+  confirmed = true;
+  browser.storageEvent('test:sync:home');
+
+  const status = client.status('home');
+
+  expect(status.pending).toBe(0);
+  expect(client.status('home')).toBe(status);
+  expect(reads).toBeLessThanOrEqual(4);
+});
 
 test('a connected space syncs now, on focus, when back online and every 30 seconds', async () => {
   const { browser, server, client } = setup();
