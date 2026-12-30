@@ -6,6 +6,7 @@ import { metrics } from '@devmoods/observability';
 import { createPostgres, type Postgres } from '@devmoods/postgres';
 
 import { jobsOutOfModel } from './jobsOutOfModel.js';
+import { checkPermanentJobError } from './permanentJobError.js';
 
 import { useJobId } from '../context.js';
 import { createJobWorker, createJobs, type JobWorker } from '../jobs.js';
@@ -434,6 +435,10 @@ test('a failed Postgres job runs again later, and is kept when out of retries', 
   ).toBe(0);
   expect(await backend.deleteFailedJobs()).toBeGreaterThanOrEqual(1);
   expect(await rows(queue)).toEqual([]);
+});
+
+test('Postgres skips automatic retries for PermanentJobError', async () => {
+  await checkPermanentJobError(newBackend());
 });
 
 test('an unknown Postgres job fails at once, also for what is not an Error', async () => {

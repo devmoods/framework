@@ -9,6 +9,7 @@ import {
   createJobWorker,
   createJobs,
   FaktoryJobBackend,
+  PermanentJobError,
 } from '../faktory.js';
 import { getLogger } from '../logger.js';
 import { resources, withResources } from '../resources.js';
@@ -189,6 +190,15 @@ test('faktory worker records how runs end, as the server retries them', async ()
   expect(await outcome({})).toBe('retried');
   expect(await outcome({ retry: 0 })).toBe('failed');
   expect(await outcome({ retry: -1 })).toBe('failed');
+
+  const logError = vi.spyOn(getLogger('faktory'), 'error');
+  const permanent = new PermanentJobError('No such mailbox');
+
+  expect((await run({ retry: 2 }, permanent))?.[2]?.outcome).toBe('retried');
+  expect(logError).toHaveBeenCalledExactlyOnceWith(permanent, 'job failed', {
+    jobName: 'ping',
+    jobId: 'j',
+  });
 
   distribution.mockClear();
   await run({

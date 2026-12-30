@@ -27,6 +27,7 @@ import {
   type JobWorkerOptions,
   type JobWorkerTraceState,
   type JobWorkerTraceStep,
+  PermanentJobError,
   recordJobLag,
   recordJobRun,
   type ListFailedJobsOptions,
@@ -359,9 +360,9 @@ export class PostgresJobBackend implements JobBackend {
     const values = `$1::text, $2::text, $3::text, $4::jsonb, $5::double precision,
       COALESCE($6::timestamptz, now()), $7::integer`;
     // With a key, the job is not added while one with the same id waits or
-    // runs. One that used up its retries does not hold the key, so it is
-    // deleted first: the insert reads what the delete returns, so it runs
-    // after it. DO NOTHING does not lock the row, so a transaction that adds
+    // runs. A failed job does not hold the key, so it is deleted first.
+    // The insert reads what the delete returns, so it runs after it.
+    // DO NOTHING does not lock the row, so a transaction that adds
     // a job does not keep a worker from ending the job that runs.
     const insert =
       job.key === undefined
@@ -411,8 +412,8 @@ export class PostgresJobBackend implements JobBackend {
   }
 
   /**
-   * Deletes jobs that used up their retries, and failed before `before`
-   * (default: now). Returns how many it deleted.
+   * Deletes jobs that failed before `before` (default: now).
+   * Returns how many it deleted.
    */
   async deleteFailedJobs({ before }: { before?: Date } = {}) {
     const result = await this.postgres.query(
@@ -816,8 +817,16 @@ export class PostgresJobBackend implements JobBackend {
       } finally {
         clearInterval(heartbeat);
       }
-      trace({ step: 'jobReturns', worker, run: number, threw: !succeeded });
-      const failed = !registered || row.attempts + 1 > row.max_retries;
+      const permanent = jobError instanceof PermanentJobError;
+      trace({
+        step: 'jobReturns',
+        worker,
+        run: number,
+        threw: !succeeded,
+        permanent,
+      });
+      const failed =
+        !registered || permanent || row.attempts + 1 > row.max_retries;
       recordJobRun(
         row.job_name,
         row.queue,

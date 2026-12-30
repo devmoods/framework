@@ -73,6 +73,49 @@ await sendReminder.delay(booking.id, {
 With Redis and Postgres, delivery is at least once, so a job must be fine to
 run twice.
 
+## Skip retries for a permanent error
+
+Postgres and Redis retry a job up to 25 times by default. Set `retry: 0` to
+skip retries for every error. To skip retries only for a particular failure,
+throw `PermanentJobError` from the job. The worker counts the attempt, logs
+the error once and keeps the job in [Failed jobs](#failed-jobs). You can
+still retry it by hand.
+
+For example, this job sends to one address. It stops when the mail server
+reports a missing mailbox (`550 5.1.1`) for that recipient. `email.send()`
+does not make this choice for you. Other 5xx replies can mean the sender
+needs to fix the mail setup.
+
+```typescript
+import { createEmail, PermanentJobError } from '@devmoods/express-extras';
+
+const email = createEmail();
+const sendWelcome = jobs.job(async function sendWelcome(to: string) {
+  try {
+    await email.send({ to, subject: 'Welcome', message: 'Hello!' });
+  } catch (cause) {
+    if (
+      cause instanceof Error &&
+      'command' in cause &&
+      cause.command === 'RCPT TO' &&
+      'response' in cause &&
+      typeof cause.response === 'string' &&
+      /^550[ -]5\.1\.1(?:\s|$)/.test(cause.response)
+    ) {
+      throw new PermanentJobError('No such mailbox', { cause });
+    }
+    throw cause;
+  }
+});
+```
+
+Throw the error itself. Wrapping it in another error leaves the usual
+retry policy in place. The job can still run again if the worker loses
+its lease or cannot save the failure.
+
+Faktory handles `PermanentJobError` like any other error. Its server decides
+whether to retry.
+
 ## Add a job only once
 
 Give a `key` to add a job only once, for example for a webhook that can come
@@ -86,7 +129,7 @@ await processStripeWebhookJob.delay(event, { key: event.id });
 - The job id is then `<jobName>:<key>`, and `delay()` returns it also when it
   added nothing.
 - The job that waits keeps its own options, also `at`.
-- The key is free again when the job is done or has used up its retries, so a
+- The key is free again when the job is done or in the failed list, so a
   job that comes later runs again. Postgres replaces a failed job with the new
   one. Redis keeps the failed one in its `failed` set.
 - A retried failed job takes its key again, and stays failed when another job
@@ -152,7 +195,7 @@ minute. Give `listenConnectionString` when queries go through PgBouncer in
 transaction mode.
 
 Retries, leases and `concurrency` work as for Redis. A job that is done is
-deleted. A job that used up its retries stays in the table with `failed_at` and
+deleted. A failed job stays in the table with `failed_at` and
 `last_error` (see [Failed jobs](#failed-jobs)). The backend also takes `table`
 (default `express_extras_jobs`) and `leaseMs`. `worker.stop()` waits for
 Postgres without a limit, so set `query_timeout` on `createPostgres()` if it
@@ -166,8 +209,8 @@ updates and deletes give autovacuum a lot of work. Use Redis for such queues.
 The Redis worker runs one job at a time by default, retries failures with
 exponential backoff, and takes back jobs when the lease of a worker ends. Each
 claim gets its own lock ID in `<prefix><queue>:locks`, so a stalled worker
-cannot extend or finish a reservation that another worker took back. Jobs that
-used up their retries stay in the `failed` sorted set of the queue, with the
+cannot extend or finish a reservation that another worker took back. Failed
+jobs stay in the `failed` sorted set of the queue, with the
 last error in `lastError` (see [Failed jobs](#failed-jobs)).
 
 Options: `keyPrefix`, `leaseMs`, `stopTimeoutMs`, `concurrency` and `idleMs`.
@@ -224,8 +267,9 @@ Faktory has its own web UI for failed jobs.
 
 ## Failed jobs
 
-`PostgresJobBackend` and `RedisJobBackend` keep the jobs that used up their
-retries. When you have fixed the cause, run them again:
+`PostgresJobBackend` and `RedisJobBackend` keep jobs that ran out of retries,
+threw `PermanentJobError` or were unknown to the worker. When you have fixed
+the cause, run them again:
 
 ```typescript
 // The last to fail first, at most `limit` (default 100).
@@ -325,9 +369,10 @@ All three backends record metrics with `metrics` from
 - `jobs_enqueued_total` (counter) with `job` and `queue`, when `delay()` added
   the job. So not when a job with the same `key` waits or runs. A job added in
   a Postgres transaction that rolls back is counted too.
-- `job_duration_seconds` (distribution) with `job`, `queue` and `outcome`:
-  `succeeded`, `retried`, or `failed` when the job will not run again. That is
-  when it is out of retries, or, with Redis and Postgres, unknown to the worker.
+- `job_duration_seconds` (distribution) with `job`, `queue` and `outcome`.
+  The outcome is `succeeded`, `retried` or `failed`. A job counts as `failed`
+  when it runs out of retries. Redis and Postgres also count it as `failed`
+  if it throws `PermanentJobError` or the worker does not know the job.
 - `job_lag_seconds` (distribution) with `job` and `queue`: how long a job
   waited for a worker after it was due. Alert when it grows. A job that runs
   again after its lease ended counts from when it was due, and a failed job you

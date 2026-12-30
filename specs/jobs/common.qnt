@@ -22,7 +22,7 @@ module common {
     concurrency: int,
     /** `delay()` calls, with or without a key. At most MAX_JOBS. */
     maxJobs: int,
-    /** `retry` of every job: it runs at most `maxRetries + 1` times. */
+    /** Automatic retries per job after an ordinary error. */
     maxRetries: int,
     /**
      * Stalls longer than the lease, crashes, failed or lost replies, and
@@ -80,6 +80,9 @@ module common {
    */
   pure val OUTCOMES = Set("ok", "error", "lostReply")
 
+  /** A return, an ordinary error, or PermanentJobError. */
+  pure val JOB_RESULTS = Set("success", "error", "permanent")
+
   // ---------------------------------------------------------------------
   // Types
   // ---------------------------------------------------------------------
@@ -114,6 +117,8 @@ module common {
     keyed: bool,
     /** Runs that threw, since the job was added or retried. */
     failedRuns: int,
+    /** The last run whose finish held the lease threw PermanentJobError. */
+    permanent: bool,
     /** It succeeded: the job is gone. */
     done: bool,
     /** It was failed, then deleted, or replaced by a job with the same key. */
@@ -121,7 +126,7 @@ module common {
   }
 
   pure def newJob(keyed: bool): JobInfo =
-    { keyed: keyed, failedRuns: 0, done: false, removed: false }
+    { keyed: keyed, failedRuns: 0, permanent: false, done: false, removed: false }
 
   // ---------------------------------------------------------------------
   // The worker
