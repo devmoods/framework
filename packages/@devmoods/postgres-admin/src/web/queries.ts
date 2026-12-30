@@ -100,10 +100,20 @@ export function useTableRows(
 
   return useSuspenseQuery({
     queryKey: ['tables', tableId, { order, limit, page, search, filters }],
-    queryFn: () =>
-      fetchTableRows(tableId, order, limit, page, search, filters).then(
-        (r) => r.jsonData!,
-      ),
+    queryFn: async ({ client }) => {
+      const rows = fetchTableRows(tableId, order, limit, page, search, filters);
+
+      // The list suspends here. Start a new count now and leave refetches
+      // and errors to useMatchingRowCount when the rows arrive.
+      if (search || filters.length > 0) {
+        const count = matchingRowCountOptions(tableId, filters, search);
+        if (!client.getQueryState(count.queryKey)) {
+          void client.query(count).catch(() => {});
+        }
+      }
+
+      return (await rows).jsonData!;
+    },
   });
 }
 
