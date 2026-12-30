@@ -78,6 +78,12 @@ more space, and writes to `reviews` wait while the index builds.
 The cabin page loads details, booked dates and reviews in parallel. Only
 the details request calculates the average rating and review count.
 
+The guest book shows the newest 50 reviews for the cabin. Migration 4 adds
+an index on `(cabin_id, created_at DESC, id)` so PostgreSQL can stop after
+50 reviews, even when several have the same timestamp. The index takes
+extra space and adds work to review inserts. Writes to `reviews` wait
+while it builds.
+
 The calendar request returns the dates of confirmed stays with at least
 one night left. It checks for overlap from today in Oslo onward. PostgreSQL
 can use the index that prevents double bookings to skip stays that end

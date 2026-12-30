@@ -99,6 +99,7 @@ async function tableScans(
     'Node Type': string;
     'Relation Name'?: string;
     'Index Cond'?: string;
+    'Actual Rows': number;
     'Actual Loops': number;
     Plans?: Plan[];
   }
@@ -114,12 +115,33 @@ async function tableScans(
   return scans(result['QUERY PLAN'][0].Plan);
 }
 
+async function createReviewedCabin() {
+  const user = await createTestUser();
+  const cabin = await createCabin();
+
+  // Review 520 is the newest. The others have the same timestamp.
+  await postgres.query(sql`
+    WITH stays AS (
+      INSERT INTO bookings (cabin_id, user_id, check_in, check_out, guests, total_price)
+      SELECT ${cabin.id}, ${user.id}, current_date - n - 1, current_date - n, 2, 1000
+      FROM generate_series(1, 520) n
+      RETURNING id, current_date - check_out AS n
+    )
+    INSERT INTO reviews (id, cabin_id, booking_id, user_id, rating, title, content, created_at)
+    SELECT lpad(n::text, 32, '0')::uuid, ${cabin.id}, id, ${user.id}, 5, 'Stay ' || n,
+      'A nice stay', CASE WHEN n = 520 THEN current_date ELSE current_date - 1 END
+    FROM stays
+  `);
+  // On an empty table the two review indexes can cost the same.
+  await postgres.query(sql`ANALYZE reviews`);
+  return cabin;
+}
+
 test(
   'the default search can read ratings from the index alone',
   isolate.transaction(async () => {
     const visitor = await (await createApp()).visit();
-    await createCabin();
-    // Check which index scan is possible even on a tiny table.
+    await createReviewedCabin();
     await postgres.query(sql`SET LOCAL enable_seqscan = off`);
     await postgres.query(sql`SET LOCAL enable_bitmapscan = off`);
 
@@ -291,6 +313,27 @@ test(
     expect(
       await tableScans('bookings', queries.mock.lastCall![0]),
     ).toMatchObject([{ 'Index Cond': expect.stringContaining('&&') }]);
+  }),
+);
+
+test(
+  'the guest book can stop after the newest 50 reviews, breaking ties by id',
+  isolate.transaction(async () => {
+    const visitor = await (await createApp()).visit();
+    const cabin = await createReviewedCabin();
+
+    const queries = vi.spyOn(postgres, 'all');
+    const response = await visitor.get<{ title: string }[]>(
+      `/api/v1/cabins/${cabin.slug}/reviews`,
+    );
+
+    expect(response.jsonData!.map((review) => review.title)).toEqual([
+      'Stay 520',
+      ...Array.from({ length: 49 }, (_, i) => `Stay ${i + 1}`),
+    ]);
+    expect(
+      await tableScans('reviews', queries.mock.lastCall![0]),
+    ).toMatchObject([{ 'Actual Rows': 50, 'Actual Loops': 1 }]);
   }),
 );
 
