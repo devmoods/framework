@@ -138,6 +138,8 @@ export async function proofs() {
   await clientIpProofs();
   section('trustProxy: an untrusted peer');
   await untrustedPeerProofs();
+  section('trustProxy: the last peer');
+  await lastPeerProof();
   section('trustProxy: IPv4-mapped IPv6 addresses');
   await mappedProofs();
 }
@@ -365,6 +367,39 @@ async function untrustedPeerProofs() {
       Z3.And(
         (await resolveProtocol(a, h)).eq(await resolveProtocol(b, h)),
         (await resolveHost(a, h)).eq(await resolveHost(b, h)),
+      ),
+    ),
+  );
+}
+
+/** One call with a fixed set of rules. An empty cache has no invariant to meet. */
+async function lastPeerProof() {
+  const valid = Z3.Function.declare('valid', Z3.String.sort(), Z3.Bool.sort());
+  const matches = Z3.Function.declare(
+    'matches',
+    Z3.String.sort(),
+    Z3.Bool.sort(),
+  );
+  const check = (ip: Str) =>
+    Z3.And(valid.call(ip) as Bool, matches.call(ip) as Bool);
+  const ip = Z3.String.const('ip');
+  const peer = Z3.Int.const('hop').eq(0);
+  const filled = Z3.Bool.const('filled');
+  const lastPeer = Z3.String.const('lastPeer');
+  const lastTrusted = Z3.Bool.const('lastTrusted');
+  const hit = Z3.And(peer, filled, ip.eq(lastPeer));
+  const store = Z3.And(peer, Z3.Not(hit), valid.call(ip) as Bool);
+  const result = Z3.If(hit, lastTrusted, check(ip));
+  const nextPeer = Z3.If(store, ip, lastPeer) as Str;
+  const nextTrusted = Z3.If(store, result, lastTrusted);
+
+  await prove(
+    'the answer and any saved answer agree with a fresh check',
+    Z3.Implies(
+      Z3.Implies(filled, lastTrusted.eq(check(lastPeer))),
+      Z3.And(
+        result.eq(check(ip)),
+        Z3.Implies(Z3.Or(filled, store), nextTrusted.eq(check(nextPeer))),
       ),
     ),
   );

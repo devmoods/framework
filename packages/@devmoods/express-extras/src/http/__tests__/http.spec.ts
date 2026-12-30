@@ -1,5 +1,6 @@
 import * as fs from 'node:fs/promises';
 import { type IncomingMessage } from 'node:http';
+import { BlockList } from 'node:net';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
@@ -47,7 +48,7 @@ describe('trustProxy', () => {
   });
 
   test('requests reuse the proxy getters and read their own headers', async () => {
-    const app = createRouter().setTrustProxy(true);
+    const app = createRouter().setTrustProxy(DEFAULT_TRUST_PROXY);
     const client = await createTestClient(app);
     const descriptors: PropertyDescriptorMap[] = [];
     app.get('/', (req) => {
@@ -67,6 +68,37 @@ describe('trustProxy', () => {
       expect(getter, name).toBeTypeOf('function');
       expect(descriptors[1][name].get, name).toBe(getter);
     }
+  });
+
+  test('only the last peer reuses its subnet check in the same rule set', () => {
+    const trust = compileTrustProxy(DEFAULT_TRUST_PROXY);
+    const other = compileTrustProxy('loopback');
+    const proxy = '::ffff:10.0.0.1';
+    const client = '203.0.113.5';
+    const check = vi.spyOn(BlockList.prototype, 'check');
+
+    expect(trust(proxy, 0)).toBe(true);
+    expect(other(proxy, 0)).toBe(false);
+    expect(trust(client, 1)).toBe(false);
+    expect(trust(proxy, 0)).toBe(true);
+    expect(check).toHaveBeenCalledTimes(3);
+
+    expect(trust(client, 0)).toBe(false);
+    expect(trust(client, 1)).toBe(false);
+    expect(trust(client, 0)).toBe(false);
+    expect(trust(proxy, 0)).toBe(true);
+    expect(check).toHaveBeenCalledTimes(6);
+  });
+
+  test('a custom trust function can change its answer for the same peer', () => {
+    let allowed = true;
+    const trust = compileTrustProxy(() => allowed);
+
+    expect(trust('127.0.0.1', 0)).toBe(true);
+
+    allowed = false;
+
+    expect(trust('127.0.0.1', 0)).toBe(false);
   });
 
   test('compileTrustProxy supports booleans, numbers, functions, presets, IPs, and CIDRs', () => {

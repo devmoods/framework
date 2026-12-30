@@ -14,6 +14,11 @@ The router shares the getters for `req.ip`, `req.protocol`, `req.secure` and
 If you call `app.setTrustProxy(option)` during a request, the new setting
 applies to later requests.
 
+For address and subnet rules, including the default, the router remembers
+the last valid socket IP and whether it was trusted. It reuses that result
+only for the same IP under the same rules. It still checks each hop it visits
+in `X-Forwarded-For`. A custom trust function runs on every check.
+
 ## Behind Cloudflare and nginx
 
 With Cloudflare and nginx on the same server, `req.ip` is the client address,

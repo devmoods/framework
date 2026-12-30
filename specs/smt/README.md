@@ -77,6 +77,10 @@ on the inputs it tries.
   same for up to 6 entries.
 - From a peer that is not trusted, the three functions give the remote
   address, the protocol of the socket and `Host`, for any `X-Forwarded-*`.
+- With fixed address rules, reusing the last peer's result gives the same
+  answer as checking again. Each call keeps that property for the next one.
+  The conformance check compares a rule set used across requests with fresh
+  checks in the model.
 - On 32- and 128-bit numbers: an IPv4 rule matches `a.b.c.d` iff the rule
   `::ffff:` + it, with 96 more bits of prefix, matches `::ffff:a.b.c.d`. And
   an IPv6 rule matches the mapped addresses of one IPv4 subnet, or none. So
