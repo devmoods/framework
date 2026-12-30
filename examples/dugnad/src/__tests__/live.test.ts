@@ -72,6 +72,33 @@ describe('the shared live bus', () => {
     controller.abort();
   });
 
+  test('flush and shutdown wait for a slow first publish', async () => {
+    const backend = new MemoryEventStreamBackend();
+    const process = await startProcess(backend);
+    const slow = Promise.withResolvers<number>();
+    vi.spyOn(backend, 'publish').mockReturnValueOnce(slow.promise);
+    const done = vi.fn();
+
+    process.bus.update('Task', 't1');
+    process.bus.update('Task', 't2');
+    const flushed = process.flush().then(done);
+    const stopped = Promise.resolve(process.resource.beforeShutdown!()).then(
+      done,
+    );
+
+    try {
+      await new Promise((resolve) => setImmediate(resolve));
+
+      expect(done).not.toHaveBeenCalled();
+    } finally {
+      slow.resolve(1);
+    }
+
+    await Promise.all([flushed, stopped]);
+
+    expect(await process.flush()).toEqual([]);
+  });
+
   test('closes the streams of one user in all processes', async () => {
     const backend = new MemoryEventStreamBackend();
     const one = await startProcess(backend);
@@ -140,6 +167,7 @@ describe('the shared live bus', () => {
     await process.flush();
 
     expect(error).toHaveBeenCalledWith(failure, 'fate live: could not publish');
+    expect(await process.flush()).toEqual([]);
   });
 
   test('subscribes again when the subscription is lost', async () => {
