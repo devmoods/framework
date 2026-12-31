@@ -1,3 +1,4 @@
+import * as extras from '@devmoods/express-extras';
 import { IntegrityError, sql } from '@devmoods/postgres';
 import { testIsolation } from '@devmoods/postgres/vitest';
 
@@ -8,7 +9,7 @@ import { seed } from '../api/seed.js';
 import { email, postgres } from '../api/setup.js';
 import { toFateError } from '../fate/errors.js';
 import { live } from '../fate/live.js';
-import { INVITES_PER_DAY } from '../fate/server.js';
+import { fate, INVITES_PER_DAY } from '../fate/server.js';
 
 const isolate = testIsolation(postgres);
 
@@ -704,6 +705,39 @@ describe('comments', () => {
       await kari.mutate('comment.delete', { id: comment.id });
     }),
   );
+});
+
+test('fate gets the first Fetch request built for a POST', async () => {
+  const app = await createApp();
+  const browser = await app.open();
+  const create = vi.spyOn(extras, 'createFetchRequest');
+  const handle = vi.spyOn(fate, 'handleRequest');
+
+  await browser.query('viewer', ['id']);
+
+  expect(handle.mock.calls[0]![0]).toBe(create.mock.results[0]!.value);
+});
+
+test('fate reads JSON in the charset accepted by before()', async () => {
+  const app = await createApp();
+  const { client, headers } = await app.open();
+  const body = JSON.stringify({
+    version: 4,
+    operations: [{ id: '🐝', kind: 'query', name: 'viewer', select: ['id'] }],
+  });
+
+  const response = await client.post('/api/v1/fate', {
+    headers: {
+      ...headers,
+      'content-type': 'application/json; charset=utf-16le',
+    },
+    body: Buffer.from(body, 'utf16le'),
+  });
+
+  expect(response.jsonData).toEqual({
+    version: 4,
+    results: [{ id: '🐝', ok: true, data: null }],
+  });
 });
 
 test(

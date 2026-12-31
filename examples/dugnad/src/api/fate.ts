@@ -11,21 +11,14 @@ import {
 
 import { fate } from '../fate/server.js';
 
-/**
- * fate answers Fetch `Request`s with Fetch `Response`s. express-extras has
- * `createFetchRequest()` for the first half, but nothing for the second, so
- * this copies the response back by hand.
- *
- * `before()` parses JSON bodies, and then `createFetchRequest()` sends no
- * body at all. So the parsed body is put back as JSON.
- */
 function toFetchRequest(req: Request, res: Response) {
-  const request = createFetchRequest(req, res);
   if (!req.readableDidRead || req.method === 'GET' || req.method === 'HEAD') {
-    return request;
+    return createFetchRequest(req, res);
   }
-  return new globalThis.Request(request, {
-    body: JSON.stringify(req.body ?? null),
+
+  // fate reads UTF-8 even when before() parsed JSON in another charset.
+  return createFetchRequest(req, res, {
+    bodyAfterParsing: JSON.stringify(req.body ?? null),
   });
 }
 

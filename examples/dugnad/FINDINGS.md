@@ -11,6 +11,11 @@ Express to Fetch bridge (66) and the error mapping (59).
 
 ## express-extras
 
+Update on 1 and 2 below. express-extras now has `fetchHandler()` and
+`sendFetchResponse()`. Its parsers keep the body bytes. Dugnad still
+copies the response itself and passes the parsed JSON as UTF-8 to
+`createFetchRequest()` in `src/api/fate.ts`.
+
 1. **No way to mount a Fetch handler.** fate, Hono, tRPC's fetch adapter and
    most new libraries take a Fetch `Request` and give a `Response`.
    `createFetchRequest()` does the first half. The second half,
