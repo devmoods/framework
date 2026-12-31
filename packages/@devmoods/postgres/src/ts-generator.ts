@@ -172,13 +172,16 @@ async function readStructure(connectionString: string, schema: string) {
       JOIN pg_namespace n ON n.oid = c.relnamespace
       WHERE n.nspname = ${schema} AND a.attidentity <> '' AND NOT a.attisdropped
     `);
+
+    // PostgreSQL names can contain dots, but never a zero byte.
+    const byColumn = new Map(
+      identities.map((row) => [`${row.table}\0${row.column}`, row.identity]),
+    );
+
     return {
       db,
       identityOf: (column: Column) =>
-        identities.find(
-          (row) =>
-            row.table === column.parent.name && row.column === column.name,
-        )?.identity,
+        byColumn.get(`${column.parent.name}\0${column.name}`),
     };
   } catch (error: any) {
     // A failed connection to `localhost` is an AggregateError without a message,
