@@ -313,13 +313,23 @@ function deliver(
   channel: string,
   message: string,
 ) {
+  // A subscriber that joins during delivery waits for the next message.
   for (const subscriber of [...(channels.get(channel) ?? [])]) {
-    for (const listener of [...(subscriber.subscriptions.get(channel) ?? [])]) {
-      // A listener may have closed it: it gets no more messages.
-      if (subscriber.closed) {
+    if (subscriber.closed) {
+      continue;
+    }
+
+    // Listeners can only be added until the subscriber closes. Stop at
+    // the size the set had when this subscriber's turn began.
+    const listeners = subscriber.subscriptions.get(channel)!;
+    let remaining = listeners.size;
+
+    for (const listener of listeners) {
+      listener(message);
+      remaining--;
+      if (remaining === 0 || subscriber.closed) {
         break;
       }
-      listener(message);
     }
   }
 }

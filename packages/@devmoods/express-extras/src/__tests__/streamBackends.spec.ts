@@ -675,6 +675,64 @@ test('Redis backend keeps the wire channel prefix and shares SUBSCRIBE between s
   logError.mockRestore();
 });
 
+test('Redis checks listeners when each subscriber gets its turn', async () => {
+  const { backend, connections } = createFakeRedis();
+  const first = await backend.createSubscriber();
+  const second = await backend.createSubscriber();
+  const third = await backend.createSubscriber();
+  const addedToFirst = vi.fn();
+  const addedToSecond = vi.fn();
+  const addedToThird = vi.fn();
+  const pending: Promise<void>[] = [];
+
+  await first.subscribe(['shared'], (message) => {
+    if (message === 'one') {
+      pending.push(
+        first.subscribe(['shared'], addedToFirst),
+        second.subscribe(['shared'], addedToSecond),
+        third.subscribe(['shared'], addedToThird),
+      );
+    }
+  });
+  await second.subscribe(['shared'], vi.fn());
+  const channel = `${config.REDIS_KEY_PREFIX}events:shared`;
+
+  deliver(connections[0], channel, 'one');
+  await Promise.all(pending);
+  deliver(connections[0], channel, 'two');
+
+  expect(addedToFirst).toHaveBeenCalledExactlyOnceWith('two');
+  expect(addedToSecond.mock.calls).toEqual([['one'], ['two']]);
+  expect(addedToThird).toHaveBeenCalledExactlyOnceWith('two');
+
+  await backend.close();
+});
+
+test('Redis delivers a message without iterating a copy of the listeners', async () => {
+  const { backend, connections } = createFakeRedis();
+  const subscriber = await backend.createSubscriber();
+  const listener = vi.fn();
+  await subscriber.subscribe(['one'], listener);
+  const iterate = Array.prototype[Symbol.iterator];
+  let copied = false;
+
+  // A Vitest spy would itself iterate arrays.
+  Array.prototype[Symbol.iterator] = function () {
+    copied ||= this[0] === listener;
+    return iterate.call(this);
+  };
+  try {
+    deliver(connections[0], `${config.REDIS_KEY_PREFIX}events:one`, 'hello');
+  } finally {
+    Array.prototype[Symbol.iterator] = iterate;
+  }
+
+  expect(listener).toHaveBeenCalledExactlyOnceWith('hello');
+  expect(copied).toBe(false);
+
+  await backend.close();
+});
+
 test('a Redis subscriber that a listener closes gets no more messages', async () => {
   const { backend, connections } = createFakeRedis();
   const first = await backend.createSubscriber();

@@ -26,6 +26,14 @@ can publish straight to the Redis or Postgres channel. Invalid messages are
 logged as a warning and dropped. Clients get the schema output, so transforms
 are applied.
 
+## Listeners
+
+When Redis or Postgres delivers a message, the backend takes one copy of
+the channel's subscriber list. It reads each subscriber's listeners in
+place when that subscriber's turn starts. A listener added during that
+turn waits for the next message. Closing the subscriber stops delivery to
+its remaining listeners.
+
 ## Memory
 
 `MemoryEventStreamBackend` needs no other service. Channels are local to each
