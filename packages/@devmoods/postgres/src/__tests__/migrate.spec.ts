@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { promisify } from 'node:util';
+import { promisify, styleText } from 'node:util';
 
 import { overrideConfig } from '@devmoods/config';
 import { Command } from 'commander';
@@ -11,7 +11,7 @@ import { createTestPostgres } from './utils.js';
 
 import { asCli, Migrator } from '../migrate.js';
 import { PostgresError } from '../postgres.js';
-import { sql } from '../sql.js';
+import { formatSql, sql } from '../sql.js';
 
 const defaultPathToMigrations = path.resolve(
   process.cwd(),
@@ -231,9 +231,29 @@ test('migrate only reads markers that are on a line of their own', async () => {
   }
 });
 
+test('migrate sends formatted SQL to the default and custom loggers', async () => {
+  await using handle = await createTestPostgres({ printSql: false });
+  const migrator = new Migrator({ postgres: handle.postgres });
+  const migration = { up: () => 'select 1', down() {} };
+  const formatted = styleText('yellow', formatSql('select 1'));
+  using output = vi.spyOn(console, 'log').mockImplementation(() => {});
+
+  await migrator.migrate(migration, 'up');
+
+  expect(output).toHaveBeenCalledExactlyOnceWith(formatted);
+
+  migrator.verbose = false;
+  const log = vi.fn();
+  migrator.log = log;
+  await migrator.migrate(migration, 'up');
+
+  expect(log).toHaveBeenCalledExactlyOnceWith(formatted);
+});
+
 test('migrate passes values to the query, and keeps the error of a failed migration', async () => {
-  await using handle = await createTestPostgres();
+  await using handle = await createTestPostgres({ printSql: false });
   const { postgres } = handle;
+  using format = vi.spyOn(await import('../sql.js'), 'formatSql');
 
   const migrator = new Migrator({
     postgres,
@@ -268,6 +288,8 @@ test('migrate passes values to the query, and keeps the error of a failed migrat
 
     return true;
   });
+
+  expect(format).not.toHaveBeenCalled();
 });
 
 test('migrate.create', async () => {

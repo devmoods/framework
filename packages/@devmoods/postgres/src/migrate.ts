@@ -383,7 +383,12 @@ export async function down(query: MigrationQuery) {
       }
 
       const queryWithLog: MigrationQuery = (statement, values) => {
-        this.log(styleText('yellow', formatSql(statement)));
+        // An override of log() can use the SQL even when verbose is false.
+        const log = this.log;
+        if (log !== defaultLog || this.verbose) {
+          log.call(this, styleText('yellow', formatSql(statement)));
+        }
+
         return this.postgres.query(statement, values);
       };
 
@@ -467,6 +472,8 @@ export async function down(query: MigrationQuery) {
     return migrations.filter((migration) => migration.version > currentVersion);
   }
 }
+
+const defaultLog = Migrator.prototype.log;
 
 function notNullOrUndefined<T>(x: T | null | undefined): x is T {
   return x != null;
