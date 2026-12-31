@@ -82,12 +82,28 @@ export function filterUser(user: User): FilteredUser {
 
 const ACTIVE_STATUSES = ['active', 'trialing', 'past_due'];
 
+interface UserRow extends Pick<
+  DB['users'],
+  | 'id'
+  | 'name'
+  | 'email'
+  | 'password'
+  | 'is_superuser'
+  | 'stripe_customer_id'
+  | 'google_id'
+> {
+  verified: boolean;
+  status: string | null;
+}
+
 async function findUserByAttribute(
   attribute: 'id' | 'email' | 'stripe_customer_id' | 'google_id',
   value: string,
 ) {
-  const user = await postgres.first<DB['users']>(sql`
-    SELECT *
+  const user = await postgres.first<UserRow>(sql`
+    SELECT id, name, email, password, is_superuser, stripe_customer_id, google_id,
+      email_verified_at IS NOT NULL AS verified,
+      stripe_subscription->>'status' AS status
     FROM users
     WHERE ${sql.identifier(attribute)} = ${
       attribute === 'email' ? normalizeEmail(value) : value
@@ -103,11 +119,11 @@ async function findUserByAttribute(
     name: user.name,
     email: user.email,
     password: user.password,
-    isEmailVerified: user.email_verified_at != null,
+    isEmailVerified: user.verified,
     isSuperuser: user.is_superuser,
     stripeCustomerId: user.stripe_customer_id,
     googleId: user.google_id,
-    isMember: ACTIVE_STATUSES.includes(user.stripe_subscription?.status),
+    isMember: user.status !== null && ACTIVE_STATUSES.includes(user.status),
   };
 }
 
