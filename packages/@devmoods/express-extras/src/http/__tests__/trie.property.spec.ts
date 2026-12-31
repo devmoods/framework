@@ -927,6 +927,53 @@ describe('TrieRouter differential & property-based tests', () => {
     );
   });
 
+  test.each([
+    [
+      '/orgs/:org',
+      '/orgs/a%2Fb//items?q=/a?b',
+      '/orgs/a%2Fb',
+      '//items?q=/a?b',
+      '//items',
+    ],
+    ['/api/v1', '/api/v1?next=/a', '/api/v1', '/?next=/a', '/'],
+    ['/files/*path', '/files/a//b/?x', '/files/a//b', '/?x', '/'],
+    ['/api/v1', 'api/v1?x', '/api/v1', '/?x', '/'],
+  ])(
+    'keeps the raw prefix and query when mounting %s on %s',
+    (mount, url, baseUrl, rest, path) => {
+      const router = new TrieRouter();
+      const events: TraceEvent[] = [];
+      router.addMiddleware(mount, [
+        makeHandler('mount', { kind: 'pass' }, events),
+      ]);
+      const { rawReq, rawRes } = createMockReqRes('GET', url);
+
+      router.handle(rawReq, rawRes, {} as Application);
+
+      expect(events[0]).toMatchObject({ baseUrl, url: rest, path });
+    },
+  );
+
+  test('a mount takes its prefix from the URL without joining segments', () => {
+    const router = new TrieRouter();
+    const events: TraceEvent[] = [];
+    router.addMiddleware('/api/v1', [
+      makeHandler('api', { kind: 'pass' }, events),
+    ]);
+    const { rawReq, rawRes } = createMockReqRes('GET', '/api/v1/cabins?page=2');
+    const join = vi.spyOn(Array.prototype, 'join');
+
+    router.handle(rawReq, rawRes, {} as Application);
+    const joins = join.mock.calls.filter(([separator]) => separator === '/');
+    join.mockRestore();
+
+    expect(events[0]).toMatchObject({
+      baseUrl: '/api/v1',
+      url: '/cabins?page=2',
+    });
+    expect(joins).toHaveLength(0);
+  });
+
   test('overlapping path variants match once per registration in order', () => {
     const router = new TrieRouter();
     const events: TraceEvent[] = [];

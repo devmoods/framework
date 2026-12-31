@@ -20,6 +20,11 @@ api.use('/users', usersRouter);
 
 A router has `get()`, `post()`, `put()`, `patch()`, `delete()` and `all()`.
 
+For `/api/v1/users/42?tab=posts`, the users router sees
+`req.baseUrl` as `/api/v1/users`, `req.url` as `/42?tab=posts` and
+`req.path` as `/42`. The router takes the prefix from the raw path,
+so `%2F` in a mount parameter stays `%2F` in `req.baseUrl`.
+
 `req.accepts(['html', 'json'])` checks the current `Accept` header against
 the types you pass in. It returns the best match or `false`. With a missing
 or blank header it returns the first type. The router keeps up to eight
