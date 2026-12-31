@@ -137,6 +137,8 @@ nothing was found there either.
 - `convergence`: a client at the server's revision with no edits left sees
   what the server has. Its view (`createView(state.rows)` with the outbox) is
   the rows of the space.
+- `entityViews`: applying just the edits of one entity gives the same rows
+  for it as applying the whole outbox. This holds for parents and children.
 - `noFlicker`: an edit stays in the outbox until the pulled rows include it,
   that is until the cursor is at or past the revision of the push the server
   handled it in. Unless the server refused it, it was reset, or a restore

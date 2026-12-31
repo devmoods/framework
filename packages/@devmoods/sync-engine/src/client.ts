@@ -296,10 +296,35 @@ function stripUndefined(data: Record<string, unknown>) {
 const getTable = (tables: Tables, entity: string) =>
   Object.hasOwn(tables, entity) ? tables[entity] : undefined;
 
-const getRow = (tables: Tables, entity: string, id: string) => {
-  const table = getTable(tables, entity);
-  return table && Object.hasOwn(table, id) ? table[id] : undefined;
-};
+const getRow = (table: Tables[string] | undefined, id: string) =>
+  table && Object.hasOwn(table, id) ? table[id] : undefined;
+
+function applyLocal(table: Tables[string], operation: Operation) {
+  const current = getRow(table, operation.id);
+  if (operation.op === 'delete') {
+    delete table[operation.id];
+  } else if (operation.op === 'insert' || current) {
+    table[operation.id] = {
+      ...current,
+      ...stripUndefined(operation.data),
+      id: operation.id,
+    };
+  }
+}
+
+function groupEdits(outbox: Operation[]) {
+  const groups = new Map<string, Operation[]>();
+
+  for (const edit of outbox) {
+    const edits = groups.get(edit.entity);
+    if (edits) {
+      edits.push(edit);
+    } else {
+      groups.set(edit.entity, [edit]);
+    }
+  }
+  return groups;
+}
 
 /** The rows with the outbox applied. Shares unchanged tables with `rows`. */
 function createView(rows: Tables) {
@@ -310,19 +335,7 @@ function createView(rows: Tables) {
       tables[operation.entity] = { ...getTable(tables, operation.entity) };
       copied.add(operation.entity);
     }
-    const table = tables[operation.entity];
-    const current = Object.hasOwn(table, operation.id)
-      ? table[operation.id]
-      : undefined;
-    if (operation.op === 'delete') {
-      delete table[operation.id];
-    } else if (operation.op === 'insert' || current) {
-      table[operation.id] = {
-        ...current,
-        ...stripUndefined(operation.data),
-        id: operation.id,
-      };
-    }
+    applyLocal(tables[operation.entity], operation);
   };
   return { tables, apply };
 }
@@ -382,7 +395,7 @@ export function createSyncClient<E extends Entities<E>>({
 
   interface Entry {
     state: LocalState;
-    tables?: Tables;
+    view?: { tables: Tables; unread: Map<string, Operation[]> };
     arrays: Map<string, Row[]>;
     pending?: { length: number; count: number };
   }
@@ -741,14 +754,28 @@ export function createSyncClient<E extends Entities<E>>({
     );
   }
 
-  function tables(spaceId: string) {
-    const cached = entry(spaceId);
-    if (!cached.tables) {
-      const view = createView(cached.state.rows);
-      cached.state.outbox.forEach(view.apply);
-      cached.tables = view.tables;
+  /** Group the outbox once. Only copy and edit a table when someone reads it. */
+  function readTable(cached: Entry, entity: string) {
+    if (!cached.view) {
+      const { state } = cached;
+      cached.view = {
+        tables: state.outbox.length === 0 ? state.rows : { ...state.rows },
+        unread: groupEdits(state.outbox),
+      };
     }
-    return cached.tables;
+
+    const { tables, unread } = cached.view;
+    const edits = unread.get(entity);
+    if (edits) {
+      const copy = { ...getTable(tables, entity) };
+
+      for (const edit of edits) {
+        applyLocal(copy, edit);
+      }
+      tables[entity] = copy;
+      unread.delete(entity);
+    }
+    return getTable(tables, entity);
   }
 
   /** The rows of an entity, including local edits. The array is stable until they change. */
@@ -759,7 +786,7 @@ export function createSyncClient<E extends Entities<E>>({
     const cached = entry(spaceId);
     let list = cached.arrays.get(entity);
     if (!list) {
-      const table = getTable(tables(spaceId), entity);
+      const table = readTable(cached, entity);
       list = table ? Object.values(table) : noRows;
       cached.arrays.set(entity, list);
     }
@@ -771,7 +798,7 @@ export function createSyncClient<E extends Entities<E>>({
     entity: K,
     id: string,
   ): E[K] | undefined {
-    return getRow(tables(spaceId), entity, id) as E[K] | undefined;
+    return getRow(readTable(entry(spaceId), entity), id) as E[K] | undefined;
   }
 
   function pendingEdits(cached: Entry) {
@@ -875,7 +902,7 @@ export function createSyncClient<E extends Entities<E>>({
           return view.tables[entity][id] as E[typeof entity];
         },
         update(entity, id, patch) {
-          if (!getRow(view.tables, entity, id)) {
+          if (!getRow(getTable(view.tables, entity), id)) {
             return undefined;
           }
           const { id: _, ...data } = patch as Patch<E[typeof entity]> & {
@@ -894,7 +921,9 @@ export function createSyncClient<E extends Entities<E>>({
           add({ operationId: operationId(), entity, id, op: 'delete' });
         },
         get: (entity, id) =>
-          getRow(view.tables, entity, id) as E[typeof entity] | undefined,
+          getRow(getTable(view.tables, entity), id) as
+            | E[typeof entity]
+            | undefined,
         rows: (entity) =>
           Object.values(
             getTable(view.tables, entity) ?? {},

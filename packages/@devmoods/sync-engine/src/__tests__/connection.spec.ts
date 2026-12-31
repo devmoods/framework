@@ -65,6 +65,76 @@ async function settle() {
 
 const sources = () => FakeEventSource.instances;
 
+test('get and rows share edits in order until another tab writes', () => {
+  const browser = stubBrowser();
+  let title = 'Milk';
+  const taskData = vi.fn(() => ({
+    title,
+    done: false,
+    projectId: 'a',
+    dueAt: null,
+  }));
+  const client = createSyncClient<TestEntities>({
+    name: 'test',
+    url: '/sync',
+    store: {
+      ...localStorageStore('test'),
+      get: () => ({
+        version: 1,
+        cursor: 1,
+        pulled: true,
+        rows: { projects: { a: { id: 'a', name: 'House' } } },
+        outbox: [
+          {
+            operationId: '1',
+            entity: 'tasks',
+            id: 'a',
+            op: 'insert',
+            get data() {
+              return taskData();
+            },
+            sent: true,
+            revision: 2,
+          },
+          {
+            operationId: '2',
+            entity: 'projects',
+            id: 'a',
+            op: 'update',
+            data: { name: 'Home' },
+          },
+          {
+            operationId: '3',
+            entity: 'tasks',
+            id: 'a',
+            op: 'update',
+            data: { done: true },
+          },
+        ],
+      }),
+    },
+  });
+
+  const project = client.get('home', 'projects', 'a');
+
+  expect(project).toEqual({ id: 'a', name: 'Home' });
+  expect(taskData).not.toHaveBeenCalled();
+
+  const tasks = client.rows('home', 'tasks');
+
+  expect(tasks).toEqual([
+    { id: 'a', title: 'Milk', done: true, projectId: 'a', dueAt: null },
+  ]);
+  expect(client.get('home', 'tasks', 'a')).toBe(tasks[0]);
+  expect(client.rows('home', 'projects')[0]).toBe(project);
+  expect(taskData).toHaveBeenCalledTimes(1);
+
+  title = 'Bread';
+  browser.storageEvent('test:sync:home');
+
+  expect(client.get('home', 'tasks', 'a')?.title).toBe('Bread');
+});
+
 test('status counts edits again when another tab gets a push reply', () => {
   const browser = stubBrowser();
   let confirmed = false;
