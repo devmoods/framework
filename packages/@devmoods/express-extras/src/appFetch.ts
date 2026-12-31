@@ -165,9 +165,10 @@ function dispatch(
         {
           status,
           statusText: res.statusMessage,
-          headers: parseHeaderBlock((res as any)._header as string),
         },
       );
+      // Passing a Headers object to Response would copy and validate it again.
+      appendHeaders(response.headers, (res as any)._header as string);
       // Like a response from fetch(), so cookie jars know where it came from.
       Object.defineProperty(response, 'url', { value: request.url });
       resolve(response);
@@ -272,8 +273,8 @@ function dispatch(
  * The headers in Node's raw header block, as `HTTP/1.1 200 OK\r\nName:
  * value\r\n...`. Node checks names and values, so they have no line breaks.
  */
-function parseHeaderBlock(block: string): Headers {
-  const headers = new Headers();
+function appendHeaders(headers: Headers, block: string) {
+  let namesWithEmptyValues: Set<string> | undefined;
 
   for (const line of block.split('\r\n').slice(1)) {
     const colon = line.indexOf(':');
@@ -281,11 +282,25 @@ function parseHeaderBlock(block: string): Headers {
       continue;
     }
     const name = line.slice(0, colon).trim().toLowerCase();
-    if (!SKIPPED_RESPONSE_HEADERS.has(name)) {
-      headers.append(name, line.slice(colon + 1).trim());
+    if (SKIPPED_RESPONSE_HEADERS.has(name)) {
+      continue;
+    }
+
+    const value = line.slice(colon + 1).trim();
+    headers.append(name, value);
+    if (value === '' && name !== 'set-cookie') {
+      (namesWithEmptyValues ??= new Set()).add(name);
     }
   }
-  return headers;
+
+  // An empty last value leaves a trailing space ("one, "). Like copying
+  // Headers into Response, set() trims it after all values have been joined.
+  // Set-Cookie values stay separate.
+  if (namesWithEmptyValues) {
+    for (const name of namesWithEmptyValues) {
+      headers.set(name, headers.get(name)!);
+    }
+  }
 }
 
 function getParentIp(store: Map<string, any> | undefined) {
