@@ -213,6 +213,11 @@ cannot extend or finish a reservation that another worker took back. Failed
 jobs stay in the `failed` sorted set of the queue, with the
 last error in `lastError` (see [Failed jobs](#failed-jobs)).
 
+With more than one queue, a worker looks in all of them in one call to Redis. It
+takes turns between the queues that have jobs. `priority` only counts inside a
+queue. If Redis runs in cluster mode, all these keys must be in one hash slot:
+use a `keyPrefix` with a hash tag, like `{jobs}:`.
+
 Options: `keyPrefix`, `leaseMs`, `stopTimeoutMs`, `concurrency` and `idleMs`.
 The default prefix is `REDIS_KEY_PREFIX` followed by `jobs:`.
 

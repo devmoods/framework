@@ -15,6 +15,14 @@ Not released yet.
 before. If a test double has type `ReturnType<typeof createCsrfFetch>`,
 give it that method too, or use `typeof fetch` if the code only calls it.
 
+### A Redis job worker looks in all its queues in one call
+
+A `RedisJobBackend` worker with more than one queue ran one script for each queue.
+Now one script gets the keys of all the queues. You only need to do something
+if Redis runs in cluster mode and the hash tag is in the queue names: then use a
+`keyPrefix` with a hash tag, see [Redis](jobs.md#redis). Jobs under the old prefix
+are not moved, so let the workers empty the queues before you change it.
+
 ### A failed `delay()` no longer logs job `args`
 
 When `enqueue()` failed, `delay()` logged the serialized `args` in the

@@ -104,6 +104,118 @@ test('Redis jobs take queue, priority and schedule from delay()', async () => {
   }
 });
 
+describe('a Redis worker with more than one queue', () => {
+  /** Adds the jobs, and returns the task and the names it ran, in order. */
+  async function addJobs(queues: string[], added: [string, string, Date?][]) {
+    const received: string[] = [];
+    const jobs = createJobs({ queues, backend });
+    const task = jobs.job(async function task(name: string) {
+      received.push(name);
+    });
+
+    for (const [queue, name, at] of added) {
+      await task.delay(name, { queue, at });
+    }
+    return { received, worker: backend.createWorker({ queues, jobs: [task] }) };
+  }
+
+  test('takes turns between the queues that have jobs', async () => {
+    const { received, worker } = await addJobs(
+      ['turn-a', 'turn-b', 'turn-c', 'turn-d'],
+      [
+        ['turn-a', 'a'],
+        ['turn-a', 'a'],
+        ['turn-a', 'a'],
+        ['turn-b', 'b'],
+        ['turn-d', 'd'],
+        ['turn-d', 'd'],
+      ],
+    );
+    try {
+      await worker.start();
+      await vi.waitFor(() => expect(received).toHaveLength(6));
+
+      expect(received).toEqual(['a', 'b', 'd', 'a', 'd', 'a']);
+    } finally {
+      await worker.stop();
+    }
+  });
+
+  test.each(['due-a', 'due-c'])(
+    'waits for the first job that is due, in %s',
+    async (first) => {
+      const prefixed = (queue: string) => `${first}:${queue}`;
+      const queues = ['due-a', 'due-b', 'due-c'].map(prefixed);
+      const last = first === 'due-a' ? 'due-c' : 'due-a';
+      const { received, worker } = await addJobs(queues, [
+        [prefixed(first), 'soon', new Date(Date.now() + 200)],
+        [prefixed(last), 'later', new Date(Date.now() + 60_000)],
+      ]);
+      try {
+        await worker.start();
+        // Less than idleMs, when it would look again anyway.
+        await vi.waitFor(() => expect(received).toEqual(['soon']), 2000);
+      } finally {
+        await worker.stop();
+      }
+    },
+  );
+
+  test('runs the jobs of the other queues when one queue fails', async () => {
+    const logError = vi
+      .spyOn(getLogger('redis-jobs'), 'error')
+      .mockImplementation(() => {});
+    await redis.set(`${prefix}broken-b:ready`, 'not a sorted set');
+    const { received, worker } = await addJobs(
+      ['broken-a', 'broken-b', 'broken-c'],
+      [
+        ['broken-a', 'a1'],
+        ['broken-a', 'a2'],
+        ['broken-c', 'c1'],
+        ['broken-c', 'c2'],
+      ],
+    );
+    try {
+      await worker.start();
+      await vi.waitFor(() =>
+        expect(received.toSorted()).toEqual(['a1', 'a2', 'c1', 'c2']),
+      );
+
+      expect(logError).toHaveBeenCalledWith(
+        expect.objectContaining({
+          message: expect.stringContaining('WRONGTYPE'),
+        }),
+        'redis job worker error',
+      );
+    } finally {
+      await worker.stop();
+    }
+  });
+
+  test('looks in all queues with one script', async () => {
+    const { received, worker } = await addJobs(
+      ['calls-a', 'calls-b', 'calls-c', 'calls-d'],
+      [
+        ['calls-c', 'c'],
+        ['calls-c', 'c'],
+        ['calls-c', 'c'],
+      ],
+    );
+    const evalSpy = vi.spyOn(redis, 'evalSha');
+    try {
+      await worker.start();
+      await vi.waitFor(() => expect(received).toHaveLength(3));
+
+      // A claim for each job, and a finish for the first two. The third can
+      // have ended too, and the worker can have looked again.
+      expect(evalSpy.mock.calls.length).toBeLessThanOrEqual(7);
+    } finally {
+      await worker.stop();
+      evalSpy.mockRestore();
+    }
+  });
+});
+
 test('Redis skips automatic retries for PermanentJobError', async () => {
   await checkPermanentJobError(backend);
 });
