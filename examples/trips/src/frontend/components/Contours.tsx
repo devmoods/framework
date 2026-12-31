@@ -3,13 +3,32 @@ import { useMemo } from 'react';
 const RINGS = 7;
 const POINTS = 40;
 
+// The list unmounts when a trip opens. Keep up to 128 drawings for the
+// header and the return to the list. Only the hash affects the paths.
+const pathsByHash = new Map<number, readonly string[]>();
+
 /** Height curves like on a map. The same trip always has the same hill. */
-function createContours(seed: string) {
+function getContours(seed: string) {
   let hash = 0;
 
   for (const char of seed) {
     hash = (Math.imul(hash, 31) + char.charCodeAt(0)) >>> 0;
   }
+
+  const cached = pathsByHash.get(hash);
+  if (cached) {
+    return cached;
+  }
+
+  const paths = createContours(hash);
+  if (pathsByHash.size === 128) {
+    pathsByHash.delete(pathsByHash.keys().next().value!);
+  }
+  pathsByHash.set(hash, paths);
+  return paths;
+}
+
+function createContours(hash: number) {
   const part = (shift: number) => ((hash >>> shift) % 100) / 100;
   const center = { x: 250 + part(3) * 110, y: 40 + part(7) * 60 };
 
@@ -31,7 +50,7 @@ function createContours(seed: string) {
 }
 
 export function Contours({ seed }: { seed: string }) {
-  const paths = useMemo(() => createContours(seed), [seed]);
+  const paths = useMemo(() => getContours(seed), [seed]);
   return (
     <svg
       className="contours"

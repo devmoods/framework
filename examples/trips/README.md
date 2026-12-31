@@ -26,6 +26,7 @@ logging in and inviting others works.
 | Reading only the open trip from IndexedDB when offline       | `src/frontend/pages/TripLayout.tsx`                  |
 | Updating the badge alone when only the sync status changes   | `src/frontend/pages/TripLayout.tsx`                  |
 | Checking one trip for deletion on a sync update              | `src/frontend/trips.ts`                              |
+| Reusing the contour lines when returning to the trip list    | `src/frontend/components/Contours.tsx`               |
 | Sending only the changed fields, so edits are merged         | `src/shared/pickChanged.ts`                          |
 | Opening the app offline, with a small service worker         | `service-worker.js`, `vite.config.ts`                |
 | Staying logged in offline, and changing user on a device     | `src/frontend/session.ts`, `src/frontend/account.ts` |
@@ -78,6 +79,11 @@ When the device goes offline, the sync client sends one notification per
 trip. For N trips the list subscription makes N deletion checks if no trip
 appears or disappears and there are no sync errors. After a sync error the
 next notification also checks the whole list so a failed read can run again.
+
+The trip cards and the trip header share up to 128 drawings in memory.
+Each entry holds a hash of the trip ID and seven SVG paths. A new drawing
+replaces the oldest one when the cache is full. On longer lists, going
+back can mean drawing almost every hill again.
 
 There is no service worker in development, so you can only lose the network
 after the page has loaded. To open the app offline, run the built one:
