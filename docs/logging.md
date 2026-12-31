@@ -67,6 +67,10 @@ skips both lines and the metric.
   They are also hidden inside `next`, where `auth.protect()` puts the page that
   was asked for. The app still gets the values in `req.query`.
 
+The `query` field of `http request` holds a copy of each array it logs for
+repeated params. Changing the original array in the route does not change
+the log.
+
 Tokens from `auth.createTemporaryToken()`, like the ones in login and password
 reset links, are logged as `[redacted]` too, also with `redactQuery: []`. They are
 hidden in the `url`, `path`, `query` and `referer` of the request log, in the
