@@ -31,16 +31,25 @@ setGlobalLoggerContext(() => ({
 
 ## Request logs
 
-`before()` logs two lines per request: `http request` when it starts, and
-`http response` with the status and duration. Both have the full `path`,
-without the query string, also when `before()` or the router that sends the
-response is mounted. The `http response` line is always logged, also when a
-middleware in `before()` fails, and when the client goes away before the
-response is done. Then it has `aborted: true`, no `status` if no headers were
-sent, and no `http_request_duration_seconds` metric is recorded.
+`before()` logs `http request` after any auth middleware in `before()` and
+`http response` with the status and duration when the response closes.
+Both have the full `path` without the query string, even when you mount
+`before()` or the router that sends the response. The response line also
+covers failures in `before()` and clients that leave early. An unfinished
+response has `aborted: true`, no `status` if no headers were sent, and no
+`http_request_duration_seconds` metric.
 
-- `logRequestStart: false` logs the `http request` line at `debug` level, so you
-  get one line per request.
+Both lines default to `info`. For a line below the active log level,
+`before()` skips preparing the log fields, including redacting the URL.
+It also skips reading `req.ip` for a disabled `http request` line, so a
+custom `trustProxy` function can get fewer calls.
+
+Raising the log level leaves the duration metric on. For paths excluded
+from request logging, like the configured `analyticsScript`, `before()`
+skips both lines and the metric.
+
+- `logRequestStart: false` moves the `http request` line to `debug`. At
+  `info` you get just the response line.
 - `anonymousCookie: false` turns off the `aid` cookie. It is a random id, set
   on every request without one, and read with `useAnonymousSession()`. It
   defaults to `cookies`.

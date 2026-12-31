@@ -6,6 +6,8 @@ import { inspect } from 'node:util';
 import { config } from '@devmoods/config';
 import { type LoggerAdapter } from '@devmoods/observability';
 
+import { logEnabled } from './logLevel.js';
+
 export type LoggerContext = Record<string, any>;
 
 function safeJsonStringify(value: unknown): string {
@@ -268,7 +270,7 @@ function makeLogger(
     });
   }
 
-  return {
+  const logger: Logger = {
     debug(message: string, context: LoggerContext = {}) {
       return logWithContext(LEVELS.DEBUG, message, context);
     },
@@ -285,6 +287,11 @@ function makeLogger(
       return logError(LEVELS.FATAL, first, second, third);
     },
   };
+
+  logEnabled.set(logger, (method) =>
+    isEnabled(getState(), method === 'debug' ? LEVELS.DEBUG : LEVELS.INFO),
+  );
+  return logger;
 }
 
 /**

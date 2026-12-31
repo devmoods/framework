@@ -42,6 +42,7 @@ import {
   type Response,
 } from './http/types.js';
 import { getLogger } from './logger.js';
+import { logEnabled } from './logLevel.js';
 
 // The parsers keep the bytes they read, so `createFetchRequest()` and
 // `fetchHandler()` can still give the body to a `Request`.
@@ -76,6 +77,7 @@ export function staticMiddleware(
 }
 
 const logger = getLogger('http');
+const isLogEnabled = logEnabled.get(logger)!;
 
 export { asyncMiddleware as route };
 
@@ -106,8 +108,8 @@ export interface BeforeMiddlewareOptions {
   anonymousCookie?: boolean;
   /**
    * Log an `http request` line at info level when a request starts. When
-   * false, the line is logged at debug level. The `http response` line is
-   * always logged.
+   * false, the line is logged at debug level. The `http response` line
+   * stays at info level.
    *
    * Defaults to `true`.
    */
@@ -418,16 +420,18 @@ function logResponse(
         const duration = timer.getDuration();
         const route = getRouteLabel(req);
         const finished = res.writableFinished;
-        logger.info('http response', {
-          method: req.method,
-          url: getLoggedUrl(req.originalUrl, redacted),
-          path: hideTemporaryTokens(path),
-          route,
-          duration,
-          // Node's default 200 is not a response the client got
-          status: res.headersSent ? res.statusCode : undefined,
-          ...(finished ? {} : { aborted: true }),
-        });
+        if (isLogEnabled('info')) {
+          logger.info('http response', {
+            method: req.method,
+            url: getLoggedUrl(req.originalUrl, redacted),
+            path: hideTemporaryTokens(path),
+            route,
+            duration,
+            // Node's default 200 is not a response the client got
+            status: res.headersSent ? res.statusCode : undefined,
+            ...(finished ? {} : { aborted: true }),
+          });
+        }
 
         // Not for responses cut off before the end, like event streams
         if (finished) {
@@ -451,7 +455,10 @@ function logRequest(
   redacted: ReadonlySet<string>,
 ): RequestHandler {
   return function logRequestMiddleware(req, res, next) {
-    if (!requestContext.getStore()?.has(REQUEST_TIMER_KEY)) {
+    if (
+      !requestContext.getStore()?.has(REQUEST_TIMER_KEY) ||
+      !isLogEnabled(level)
+    ) {
       return next();
     }
 
