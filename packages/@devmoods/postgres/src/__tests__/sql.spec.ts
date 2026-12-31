@@ -1,3 +1,7 @@
+import { createRequire } from 'node:module';
+
+import type * as sqlFormatter from 'sql-formatter';
+
 import { escapePostgresIdentifier } from '../postgres.js';
 import { formatSql, joinStatements, sql } from '../sql.js';
 
@@ -248,6 +252,75 @@ test('sql.spreadInsert handles as many rows as postgres has parameters for', () 
 test('formatSql returns the statement as it is when it can not be parsed', () => {
   expect(formatSql('SELECT (1')).toEqual('SELECT (1');
   expect(formatSql(sql`SELECT ${1})`)).toEqual('SELECT $1)');
+});
+
+test('formatSql follows the text when a statement changes', () => {
+  const statement = sql`select id from users where id = ${11}`;
+  const formatted = 'SELECT\n  id\nFROM\n  users\nWHERE\n  id = $1';
+
+  expect(formatSql(statement)).toBe(formatted);
+  expect(formatSql(statement.text)).toBe(formatted);
+
+  statement.append(sql` and name = ${'Ann'}`);
+
+  expect(formatSql(statement)).toBe(`${formatted}\n  AND name = $2`);
+});
+
+function spyOnFormat() {
+  // Use the same CommonJS export as formatSql().
+  const formatter: typeof sqlFormatter = createRequire(import.meta.url)(
+    'sql-formatter',
+  );
+  return vi.spyOn(formatter, 'format');
+}
+
+test('formatSql tries again after a formatter error', () => {
+  using format = spyOnFormat();
+  format.mockImplementationOnce(() => {
+    throw new Error('formatter failed');
+  });
+
+  expect(formatSql('select 1 as retry')).toBe('select 1 as retry');
+  expect(formatSql('select 1 as retry')).toBe('SELECT\n  1 AS retry');
+});
+
+test('formatSql reuses the text across values and keeps 32 distinct queries', () => {
+  using format = spyOnFormat();
+  const query = (id: number) => sql`select name from users where id = ${id}`;
+
+  formatSql(query(1));
+
+  for (let i = 0; i < 31; i++) {
+    formatSql(`select ${i} as n`);
+  }
+
+  formatSql(query(2));
+  formatSql(query(3).text);
+
+  expect(format).toHaveBeenCalledTimes(32);
+
+  formatSql('select 31 as n');
+  formatSql(query(4));
+
+  expect(format).toHaveBeenCalledTimes(34);
+});
+
+test.each([
+  ['keeps an empty query', '', 1],
+  ['keeps a query of 4096 code units', 'select 2'.padEnd(4096), 1],
+  ['skips caching a query of 4097 code units', 'select 1'.padEnd(4097), 2],
+  [
+    'skips caching a result over 4096 code units',
+    `select ${'n,'.repeat(1000)}n`,
+    2,
+  ],
+] as const)('formatSql %s', (_, query, calls) => {
+  using format = spyOnFormat();
+
+  formatSql(query);
+  formatSql(query);
+
+  expect(format).toHaveBeenCalledTimes(calls);
 });
 
 test('SqlStatement rejects interpolated undefined values', () => {

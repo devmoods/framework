@@ -301,6 +301,11 @@ export function joinStatements(statements: SqlStatement[], separator: string) {
 // formatSql() is synchronous. Load the formatter and its dialects on first use.
 let formatter: typeof sqlFormatter;
 
+// Query logs often repeat the same SQL with different parameter values.
+// Keep only the text. Formatting can add whitespace, so limit both lengths.
+const recentFormats = new Map<string, string>();
+const MAX_CACHED_LENGTH = 4096;
+
 /**
  * Returns a pretty-printed SQL statement.
  *
@@ -309,9 +314,15 @@ let formatter: typeof sqlFormatter;
  */
 export const formatSql = (statement: SqlStatement | string) => {
   const value = statement instanceof SqlStatement ? statement.text : statement;
+  const cached = recentFormats.get(value);
+  if (cached !== undefined) {
+    return cached;
+  }
+
   formatter ??= createRequire(import.meta.url)('sql-formatter');
+  let formatted: string;
   try {
-    return formatter.format(value, {
+    formatted = formatter.format(value, {
       language: 'postgresql',
       keywordCase: 'upper',
       tabWidth: 2,
@@ -320,4 +331,15 @@ export const formatSql = (statement: SqlStatement | string) => {
   } catch {
     return value;
   }
+
+  if (
+    value.length <= MAX_CACHED_LENGTH &&
+    formatted.length <= MAX_CACHED_LENGTH
+  ) {
+    if (recentFormats.size === 32) {
+      recentFormats.delete(recentFormats.keys().next().value!);
+    }
+    recentFormats.set(value, formatted);
+  }
+  return formatted;
 };
