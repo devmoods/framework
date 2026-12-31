@@ -8,6 +8,13 @@ first. For `@devmoods/postgres`, see
 
 Not released yet.
 
+### Start fetching a CSRF token early
+
+`createCsrfFetch()` now returns a fetch function with a
+[`preloadToken()` method](csrf.md#double-submit). Existing calls work as
+before. If a test double has type `ReturnType<typeof createCsrfFetch>`,
+give it that method too, or use `typeof fetch` if the code only calls it.
+
 ### A failed `delay()` no longer logs job `args`
 
 When `enqueue()` failed, `delay()` logged the serialized `args` in the
