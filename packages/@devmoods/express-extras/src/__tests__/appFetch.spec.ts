@@ -7,7 +7,7 @@ import {
   useRequestContext,
   useRequestId,
 } from '../context.js';
-import { getLogger } from '../logger.js';
+import { createLoggerFactory, getLogger } from '../logger.js';
 import { before, route, useCspNonce } from '../middleware.js';
 import { createRouter } from '../router.js';
 
@@ -259,12 +259,13 @@ test('an aborted signal stops the request', async () => {
 });
 
 test('the app logs the response before the reader gets the end', async () => {
+  const logs = createLoggerFactory({ level: 'info', outputs: [] });
   const info = vi.spyOn(getLogger('http'), 'info');
   const app = createRouter();
   app.use(before());
   app.get('/', (req, res) => void res.send('ok'));
 
-  const response = await createAppFetch(app)(URL);
+  const response = await logs.run(() => createAppFetch(app)(URL));
   await response.text();
 
   expect(info).toHaveBeenCalledWith(

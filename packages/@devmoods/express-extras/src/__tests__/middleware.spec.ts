@@ -13,7 +13,7 @@ import { useAnonymousSession, useRequestId } from '../context.js';
 import { errorHandler } from '../errors.js';
 import { type RequestHandler } from '../http/types.js';
 import { createExpressServer } from '../listen.js';
-import { getLogger } from '../logger.js';
+import { createLoggerFactory, getLogger } from '../logger.js';
 import {
   after,
   before,
@@ -30,6 +30,10 @@ vi.mock(import('node:querystring'), async (importOriginal) => {
   const original = await importOriginal();
   return { ...original, unescape: vi.fn(original.unescape) };
 });
+
+// Enable the lines these tests spy on, without writing them to stdout.
+const logs = createLoggerFactory({ level: 'debug', outputs: [] });
+aroundEach((run) => logs.run(run));
 
 test('middleware before()', async () => {
   const app = createRouter();
@@ -725,6 +729,47 @@ test.each([
     debug.mockRestore();
   },
 );
+
+test('before() skips redaction for disabled lines and keeps the metric', async () => {
+  const app = createRouter();
+  app.use(before({ logRequestStart: false }));
+  app.get('/cb', () => 204);
+  await using client = await createTestClient(app);
+  const distribution = vi.spyOn(metrics, 'distribution');
+  const write = vi.fn(() => true);
+  const decode = vi.mocked(querystring.unescape);
+
+  for (const level of ['warn', 'info', 'debug']) {
+    const factory = createLoggerFactory({
+      level,
+      outputs: [{ write, captureError() {} }],
+    });
+    decode.mockClear();
+    await factory.run(() => client.get('/cb?%63ode=secret'));
+
+    // At info only the response needs the URL. At warn neither line does.
+    if (level !== 'debug') {
+      expect(decode).toHaveBeenCalledTimes(level === 'warn' ? 0 : 1);
+    }
+  }
+
+  const response = expect.objectContaining({
+    message: 'http response',
+    url: '/cb?%63ode=[redacted]',
+  });
+
+  expect(write.mock.calls).toEqual([
+    [response],
+    [
+      expect.objectContaining({
+        message: 'http request',
+        query: { code: '[redacted]' },
+      }),
+    ],
+    [response],
+  ]);
+  expect(distribution).toHaveBeenCalledTimes(3);
+});
 
 test('before() skips decoding plain query names in the logs', async () => {
   vi.mocked(querystring.unescape).mockClear();

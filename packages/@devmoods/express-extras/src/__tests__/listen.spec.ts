@@ -9,7 +9,7 @@ import {
   impress,
   stoppable,
 } from '../listen.js';
-import { getLogger } from '../logger.js';
+import { createLoggerFactory, getLogger } from '../logger.js';
 import { createRouter } from '../router.js';
 import { createTestClient } from '../vitest/testClient.js';
 
@@ -572,7 +572,8 @@ test.each(['/health', '/health/live', '/health/ready'])(
     const app = impress();
     await using client = await createTestClient(app);
 
-    const response = await client.get(path);
+    const logs = createLoggerFactory({ level: 'debug', outputs: [] });
+    const response = await logs.run(() => client.get(path));
 
     expect(response.status).toEqual(200);
     expect(await response.json()).toMatchObject({ status: 'ok' });
