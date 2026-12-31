@@ -12,6 +12,11 @@ request, and the auth middleware does not check the token again.
 
 [Server-side rendering](ssr.md) uses it for `options.fetch()`.
 
+The app's response headers go straight into `response.headers`, including
+headers set with `writeHead()`. Each `Set-Cookie` stays separate. Use
+`response.headers.getSetCookie()` to read them. The response leaves out
+`Connection`, `Keep-Alive` and `Transfer-Encoding`.
+
 ## Tests
 
 `await createTestClient(app)` from `@devmoods/express-extras/vitest` uses it

@@ -87,6 +87,41 @@ test('keeps headers given to writeHead(), and writes of any type', async () => {
   expect(await response.text()).toEqual('abcd');
 });
 
+test('appends headers directly to the response', async () => {
+  const fetch = createAppFetch((req, res) => {
+    res.setHeader('X-Test', 'value');
+    res.end();
+  });
+  const append = vi.spyOn(Headers.prototype, 'append');
+
+  const response = await fetch(URL);
+
+  expect(append.mock.contexts[0]).toBe(response.headers);
+});
+
+test('keeps empty header values and trims joined values only at the end', async () => {
+  const fetch = createAppFetch((req, res) => {
+    res.sendDate = false;
+    res.writeHead(200, {
+      'X-Empty': '',
+      'X-Tags': ['one', '  '],
+      'X-Middle': ['first', '', 'last'],
+      'Set-Cookie': ['a=1; Path=/', ''],
+    });
+    res.end();
+  });
+
+  const response = await fetch(URL);
+
+  expect([...response.headers]).toEqual([
+    ['set-cookie', 'a=1; Path=/'],
+    ['set-cookie', ''],
+    ['x-empty', ''],
+    ['x-middle', 'first, , last'],
+    ['x-tags', 'one,'],
+  ]);
+});
+
 test('gives no body for HEAD and 204, once the app is done', async () => {
   const app = createRouter();
   const closed: string[] = [];
