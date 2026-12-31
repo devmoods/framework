@@ -57,6 +57,11 @@ pnpm run start
 Log in as `ola@example.com` or `kari@example.com` to see the demo trip. Any
 other email makes a new account. Open a second browser to see them sync.
 
+When you open the email form or a login link online, the app asks for a CSRF
+token if it needs one. This can save a round trip after you click **Send code**
+or **Log in**. If you leave without clicking, the request can go unused.
+The app only uses the login link when you click **Log in**.
+
 The login code comes by email. Emails are saved as text files in
 `.cache/emails`. To read the newest one:
 

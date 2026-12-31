@@ -1,12 +1,20 @@
 import { getSafeNext } from '@devmoods/express-extras/client';
 import { Alert, Button, Input, Stack } from '@devmoods/ui';
-import { useState, type ReactNode, type SubmitEvent } from 'react';
+import { useEffect, useState, type ReactNode, type SubmitEvent } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
 
 import { logInWithCode, logInWithToken, requestCode } from '../account.js';
+import { csrfFetch } from '../api.js';
 import { useRequest } from '../hooks.js';
 
 function Frame({ children }: { children: ReactNode }) {
+  useEffect(() => {
+    // The first POST shares this request or retries it if it already failed.
+    if (navigator.onLine) {
+      void csrfFetch.preloadToken().catch(() => {});
+    }
+  }, []);
+
   return (
     <main className="login">
       <img src="/icon.svg" alt="" width={72} height={72} />
