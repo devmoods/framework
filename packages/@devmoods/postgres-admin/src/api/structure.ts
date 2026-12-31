@@ -8,7 +8,7 @@ import {
 } from 'pg-structure';
 import { pgStructure } from 'pg-structure/dist/main.js';
 
-import { parseCheckChoices } from './checkChoices.js';
+import { checkChoicesByColumn } from './checkChoices.js';
 
 import {
   type DisplayType,
@@ -101,19 +101,20 @@ const textTypes = new Set([
  * With '' as a value there are none: the form can not show it, as an empty
  * field is no choice.
  */
-function getChoices(column: Column): string[] | null {
-  const { type } = getColumnType(column);
-  let choices: string[] | null = null;
+function getChoices(table: Table) {
+  const choices = checkChoicesByColumn(table);
 
-  if ('values' in type) {
-    choices = (type as EnumType).values;
-  } else {
-    for (const check of column.table?.checkConstraints ?? []) {
-      choices ??= parseCheckChoices(check.expression, column.name);
+  for (const column of table.columns) {
+    const { type } = getColumnType(column);
+    if ('values' in type) {
+      choices.set(column.name, (type as EnumType).values);
+    }
+    if (choices.get(column.name)?.includes('')) {
+      choices.delete(column.name);
     }
   }
 
-  return choices?.includes('') ? null : choices;
+  return choices;
 }
 
 function hasUniqueIndex(column: Column) {
@@ -135,16 +136,15 @@ function isLongText(column: Column) {
  * If '' is a value of the column or its items. Not for a unique text that can
  * be NULL: two rows can not both have '', but they can both have NULL.
  */
-function allowsEmptyText(column: Column, isForeignKey: boolean) {
+function allowsEmptyText(
+  column: Column,
+  isForeignKey: boolean,
+  hasChoices: boolean,
+) {
   const { name, isArray } = getColumnType(column);
   const isOptionalKey = !isArray && !column.notNull && hasUniqueIndex(column);
 
-  return (
-    textTypes.has(name) &&
-    !isForeignKey &&
-    !isOptionalKey &&
-    !getChoices(column)
-  );
+  return textTypes.has(name) && !isForeignKey && !isOptionalKey && !hasChoices;
 }
 
 function getDefault(column: Column): unknown {
@@ -177,10 +177,9 @@ function getDefault(column: Column): unknown {
 }
 
 /** The field for one value of the column, so for an array one item. */
-function toFieldSchema(column: Column) {
+function toFieldSchema(column: Column, choices: string[] | undefined) {
   const { name, isArray } = getColumnType(column);
   const type = getPrimitiveType(name);
-  const choices = getChoices(column);
 
   if (choices) {
     return {
@@ -226,6 +225,7 @@ function toJsonSchemaProperty(
   column: Column,
   tableId: (table: Table) => string,
   foreignKey: ForeignKey | undefined,
+  choices: string[] | undefined,
 ) {
   const defaultValue = getDefault(column);
   const { name, isArray } = getColumnType(column);
@@ -235,7 +235,7 @@ function toJsonSchemaProperty(
     return {
       type: 'array',
       title: column.name,
-      items: toFieldSchema(column),
+      items: toFieldSchema(column, choices),
       description,
     };
   }
@@ -252,7 +252,7 @@ function toJsonSchemaProperty(
           },
         },
       }
-    : toFieldSchema(column);
+    : toFieldSchema(column, choices);
 
   return {
     ...fieldSchema,
@@ -272,6 +272,7 @@ function toJsonSchema(
   tableId: (table: Table) => string,
   identityColumns: Set<string>,
   keysByColumn: Map<string, ForeignKey[]>,
+  choices: Map<string, string[]>,
 ): TableSchema {
   const required: string[] = [];
   const properties: TableSchema['properties'] = {};
@@ -285,6 +286,7 @@ function toJsonSchema(
       column,
       tableId,
       keysByColumn.get(column.name)?.[0],
+      choices.get(column.name),
     );
     if (column.notNull && !column.isSerial && column.default == null) {
       required.push(column.name);
@@ -404,6 +406,7 @@ export async function readTables(
 
   const toMetadata = (
     column: Column,
+    hasChoices: boolean,
     foreignKeys: ForeignKey[] = [],
   ): TableColumnMetadata => {
     const { name, isArray } = getColumnType(column);
@@ -413,7 +416,11 @@ export async function readTables(
       displayType: getDisplayType(name),
       dbType: name,
       isArray,
-      allowsEmptyText: allowsEmptyText(column, foreignKeys.length > 0),
+      allowsEmptyText: allowsEmptyText(
+        column,
+        foreignKeys.length > 0,
+        hasChoices,
+      ),
       hasDefault: column.default != null || column.isSerial,
       isGenerated: column.isGenerated,
       isIdentity: identityColumns.has(
@@ -451,6 +458,7 @@ export async function readTables(
   for (const table of structure.tables) {
     const foreignKeys = table.foreignKeys;
     const keysByColumn = groupForeignKeys(foreignKeys);
+    const choices = getChoices(table);
     const belongsTo = toBelongsTo(foreignKeys);
     const columnsArray = table.columns.mapToArray((column) => column);
     const primaryKeyColumns =
@@ -467,10 +475,20 @@ export async function readTables(
       columnMetadata: Object.fromEntries(
         columnsArray.map((column) => [
           column.name,
-          toMetadata(column, keysByColumn.get(column.name)),
+          toMetadata(
+            column,
+            choices.has(column.name),
+            keysByColumn.get(column.name),
+          ),
         ]),
       ),
-      schema: toJsonSchema(table, tableId, identityColumns, keysByColumn),
+      schema: toJsonSchema(
+        table,
+        tableId,
+        identityColumns,
+        keysByColumn,
+        choices,
+      ),
     });
   }
 
