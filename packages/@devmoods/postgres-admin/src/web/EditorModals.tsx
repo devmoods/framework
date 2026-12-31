@@ -4,7 +4,7 @@ import { useParams } from 'react-router';
 
 import { formatRecordLabel } from './labels.js';
 import { forms, LazyForm } from './LazyForm.js';
-import { useTableRowData } from './queries.js';
+import { useDatabase, useRowReferences, useTableRowData } from './queries.js';
 import { RowReferences } from './RowReferences.js';
 import { useTableConfig } from './state.js';
 import { useCloseModal } from './useCloseModal.js';
@@ -16,9 +16,24 @@ export function RowEditorModal({ table }: { table: TableDefinition }) {
   const closeModal = useCloseModal();
   const tableConfig = useTableConfig();
 
-  // Start the download before the row query suspends.
   usePrefetchQuery(forms);
-  const { data } = useTableRowData(table.tableId, pk);
+  const { data, isPending } = useTableRowData(table.tableId, pk);
+  const { data: database } = useDatabase({ refetchOnMount: pk != null });
+  const canHaveReferences =
+    pk != null &&
+    Object.values(database.tables).some((other) =>
+      other.belongsTo.some((b) => b.belongsToTableId === table.tableId),
+    );
+  const references = useRowReferences(
+    table.tableId,
+    canHaveReferences ? pk : null,
+  );
+
+  // The row and its references load together. Only the row holds up the form.
+  if (isPending) {
+    return null;
+  }
+
   const initialValues = data ?? {};
 
   const recordLabel = tableConfig[table.tableId]?.recordLabel;
@@ -33,7 +48,9 @@ export function RowEditorModal({ table }: { table: TableDefinition }) {
 
   return (
     <Modal title={title} isOpen onDismiss={closeModal}>
-      {pk != null && <RowReferences table={table} pk={pk} />}
+      {canHaveReferences && (
+        <RowReferences query={references} tables={database.tables} />
+      )}
 
       <LazyForm>
         {({ RowForm }) => (

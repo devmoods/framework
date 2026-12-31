@@ -1,12 +1,14 @@
-import { createElement } from 'react';
+import { createElement, type ComponentProps } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router';
 
-import { type Database, useRowReferences } from './queries.js';
+import { type Database } from './queries.js';
 import { RowReferences } from './RowReferences.js';
 import { StoreProvider } from './state.js';
 
 import { type RowReference, type TableDefinition } from '../types.js';
+
+vi.mock('./api.client.js', () => ({}));
 
 const createTable = (tableName: string, belongsToTableIds: string[] = []) =>
   ({
@@ -30,11 +32,6 @@ const database = {
   tables: { 'public.users': users, 'public.bookings': bookings },
 } as unknown as Database;
 
-vi.mock('./queries.js', () => ({
-  useDatabase: () => ({ data: database }),
-  useRowReferences: vi.fn<typeof useRowReferences>(),
-}));
-
 const reference: RowReference = {
   tableId: 'public.bookings',
   column: 'user_id',
@@ -44,19 +41,15 @@ const reference: RowReference = {
 };
 
 function render(
-  result: Partial<
-    Pick<
-      ReturnType<typeof useRowReferences>,
-      'data' | 'errorUpdateCount' | 'isFetching'
-    >
-  >,
-  table = users,
+  result: Partial<ComponentProps<typeof RowReferences>['query']>,
 ) {
-  vi.mocked(useRowReferences).mockReturnValue({
+  const query = {
+    data: undefined,
     errorUpdateCount: 0,
     isFetching: false,
+    refetch: vi.fn(),
     ...result,
-  } as ReturnType<typeof useRowReferences>);
+  };
 
   return renderToStaticMarkup(
     createElement(
@@ -65,7 +58,10 @@ function render(
       createElement(StoreProvider, {
         database,
         // oxlint-disable-next-line react/no-children-prop -- no JSX in .spec.ts
-        children: createElement(RowReferences, { table, pk: '1' }),
+        children: createElement(RowReferences, {
+          query,
+          tables: database.tables,
+        }),
       }),
     ),
   );
@@ -130,8 +126,4 @@ test('keeps the list when a later request fails', () => {
 
   expect(text).toContain('bookings 30 rows');
   expect(text).not.toContain('Try again');
-});
-
-test('shows nothing for a table that no table points to', () => {
-  expect(render({ data: [] }, bookings)).toEqual('');
 });

@@ -2,11 +2,11 @@ import { LoadError, Text } from '@devmoods/ui';
 import { Link } from 'react-router';
 
 import { formatLimitedCount } from './labels.js';
-import { useDatabase, useRowReferences } from './queries.js';
+import { type Database, type useRowReferences } from './queries.js';
 import { useTableConfig } from './state.js';
 
 import { formatRowFilter, toFilterParams } from '../rowFilters.js';
-import { type RowReference, type TableDefinition } from '../types.js';
+import { type RowReference } from '../types.js';
 
 const deleteTexts: Record<RowReference['onDelete'], string> = {
   stop: 'stop a delete of this row',
@@ -16,33 +16,23 @@ const deleteTexts: Record<RowReference['onDelete'], string> = {
 };
 
 interface RowReferencesProps {
-  table: TableDefinition;
-  pk: string;
+  tables: Database['tables'];
+  query: Pick<
+    ReturnType<typeof useRowReferences>,
+    'data' | 'errorUpdateCount' | 'isFetching' | 'refetch'
+  >;
 }
 
 /** Links to the rows in other tables that point to the row. */
-export function RowReferences({ table, pk }: RowReferencesProps) {
-  const { data: database } = useDatabase();
-  const canHaveReferences = Object.values(database.tables).some((other) =>
-    other.belongsTo.some((b) => b.belongsToTableId === table.tableId),
-  );
-
-  return canHaveReferences ? <RowReferenceList table={table} pk={pk} /> : null;
-}
-
-function RowReferenceList({ table, pk }: RowReferencesProps) {
-  const { data: database } = useDatabase();
+export function RowReferences({ tables, query }: RowReferencesProps) {
   const tableConfig = useTableConfig();
-  const { data, errorUpdateCount, isFetching, refetch } = useRowReferences(
-    table.tableId,
-    pk,
-  );
+  const { data, errorUpdateCount, isFetching, refetch } = query;
   // `isError` is false while a new try runs, and the button would go away.
   const hasFailed = !data && errorUpdateCount > 0;
 
   // A table that is newer than the page has no list to link to.
   const references = data?.filter(
-    ({ tableId, rows }) => tableId in database.tables && rows?.count !== 0,
+    ({ tableId, rows }) => tableId in tables && rows?.count !== 0,
   );
 
   return (
