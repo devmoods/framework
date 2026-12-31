@@ -115,8 +115,11 @@ created_at timestamptz NOT NULL DEFAULT clock_timestamp()
 **Migration:** interpolating `undefined` in `` sql`...` `` now throws a `TypeError`. It used to drop the value silently, which made invalid SQL. Pass `null` for SQL `NULL`, or ` sql`` ` for an empty fragment.
 
 `formatSql()` formats a string or a `SqlStatement`. If parsing fails, it returns
-the original SQL text. The first call loads `sql-formatter`. The migration
-runner and query logging with `printSql: true` call it too.
+the original SQL text. The first call loads `sql-formatter`.
+
+The migration runner formats SQL for its log by default.
+`new Migrator({ verbose: false })` skips that work unless you override `log()`.
+Query logging with `printSql: true` still formats SQL independently.
 
 ## Migrations
 
