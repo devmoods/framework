@@ -162,6 +162,11 @@ headers, transaction names, span URL and header attributes, and HTTP and
 navigation breadcrumbs. The redactor checks each span attribute name without
 regard to case and reads only the values of matching attributes.
 
+For a raw query string like `region=Lyngen&sort=price`, the redactor looks
+for temporary tokens in one pass. It splits the query into params only if a
+name contains `%` or non-ASCII text, or if a listed name or `next` has an
+`=` after it. Names match regardless of case.
+
 In console breadcrumbs, only tokens from
 `auth.createTemporaryToken()` in `message` and string `arguments` are hidden,
 not query params or values inside objects.

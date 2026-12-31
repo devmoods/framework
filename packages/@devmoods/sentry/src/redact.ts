@@ -39,6 +39,14 @@ const REDACTED_QUERY_PARAMS: ReadonlySet<string> = new Set([
   'refresh_token',
 ]);
 
+// Check names up to the first '=' of each param. Leave percent escapes and
+// non-ASCII names to the decoder and toLowerCase() below.
+const checkedNames = [...REDACTED_QUERY_PARAMS, 'next'].join('|');
+const NEEDS_QUERY_PARSING = new RegExp(
+  `(?:^|&)(?:[^&=]*[%\u0080-\uffff]|(?:${checkedNames})=)`,
+  'i',
+);
+
 /** Span attributes whose string (or string[]) value can be a URL. */
 const URL_SPAN_ATTRIBUTES: ReadonlySet<string> = new Set([
   'url.full',
@@ -60,8 +68,9 @@ export function hideTemporaryTokens(text: string): string {
 export function redactQueryString(query: string, isNext = false): string {
   const hasLeadingQuestion = query.startsWith('?');
   const body = hasLeadingQuestion ? query.slice(1) : query;
-  if (body === '') {
-    return query;
+  if (!NEEDS_QUERY_PARSING.test(body)) {
+    // A base64url token cannot cross an '&' or '='.
+    return hideTemporaryTokens(query);
   }
 
   const redacted = body
