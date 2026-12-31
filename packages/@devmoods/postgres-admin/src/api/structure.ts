@@ -117,8 +117,30 @@ function getChoices(table: Table) {
   return choices;
 }
 
+// column.indexes scans the table's indexes for each column. pg-structure
+// gives each schema read new Table objects.
+const uniqueIndexColumns = new WeakMap<Table, Set<string>>();
+
 function hasUniqueIndex(column: Column) {
-  return column.indexes.some((index) => index.isUnique);
+  const table = column.table!;
+  let names = uniqueIndexColumns.get(table);
+  if (!names) {
+    names = new Set<string>();
+
+    for (const index of table.indexes) {
+      if (!index.isUnique) {
+        continue;
+      }
+
+      for (const { name } of index.columns) {
+        names.add(name);
+      }
+    }
+
+    uniqueIndexColumns.set(table, names);
+  }
+
+  return names.has(column.name);
 }
 
 /** An index entry has a size limit, so a unique text is a key or a name. */
