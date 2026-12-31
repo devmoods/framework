@@ -110,6 +110,44 @@ describe('createCsrfFetch({ url })', () => {
     );
   });
 
+  test('a change shares a token request started early', async () => {
+    const server = fakeFetch();
+    const csrfFetch = createCsrfFetch({ url: TOKEN_URL, fetch: server.fetch });
+
+    const preload = csrfFetch.preloadToken();
+
+    expect(server.tokenRequests()).toBe(1);
+
+    await Promise.all([
+      preload,
+      csrfFetch.preloadToken(),
+      csrfFetch('http://localhost/a', { method: 'POST' }),
+    ]);
+
+    expect(server.tokenRequests()).toBe(1);
+    expect(server.sent).toEqual([expect.objectContaining({ token: 't1' })]);
+  });
+
+  test('a failed preload stops a waiting change and the next one retries', async () => {
+    const offline = new TypeError('offline');
+    const server = fakeFetch({ tokens: [offline, 't1'] });
+    const csrfFetch = createCsrfFetch({ url: TOKEN_URL, fetch: server.fetch });
+
+    const preload = csrfFetch.preloadToken();
+    const change = csrfFetch('http://localhost/a', { method: 'POST' });
+
+    await Promise.all([
+      expect(preload).rejects.toBe(offline),
+      expect(change).rejects.toBe(offline),
+    ]);
+
+    expect(server.sent).toEqual([]);
+
+    await csrfFetch('http://localhost/a', { method: 'POST' });
+
+    expect(server.sent).toEqual([expect.objectContaining({ token: 't1' })]);
+  });
+
   test('gets a new token and sends the change again once on 403', async () => {
     const server = fakeFetch({
       status: (token) => (token === 't1' ? 403 : 200),
@@ -260,6 +298,7 @@ describe('createCsrfFetch({ token })', () => {
       .mockResolvedValueOnce('m2');
     const csrfFetch = createCsrfFetch({ token, fetch: server.fetch });
 
+    await csrfFetch.preloadToken();
     await csrfFetch('http://localhost/a');
     await csrfFetch('http://localhost/a', { method: 'POST' });
     await csrfFetch('http://localhost/a', { method: 'PATCH' });

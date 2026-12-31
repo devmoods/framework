@@ -66,6 +66,12 @@ one tries again. A failed request for the token throws `HttpError` from the
 version of `@devmoods/fetch`, `instanceof HttpError` in the app is false for
 it.
 
+With a token URL you can call `csrfFetch.preloadToken()` to start the
+request early. It returns a promise that resolves when the token is ready.
+Changes share the same request. If it fails, the preload and any changes
+waiting for it reject. The next call that needs the token tries again.
+With a `token` callback, `preloadToken()` does nothing.
+
 A `403` from the check of the token has `code: 'csrf_token'` in the problem.
 Then it gets a new token and sends the change once more: the cookie of the
 token can be gone. Other `403`s, like a `Forbidden()` from the app, are not

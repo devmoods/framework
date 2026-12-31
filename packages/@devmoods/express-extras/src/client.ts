@@ -61,7 +61,10 @@ async function isTokenError(response: Response) {
  */
 export function createCsrfFetch(
   options: CsrfFetchOptions,
-): typeof globalThis.fetch {
+): typeof globalThis.fetch & {
+  /** Start the shared token request early. Does nothing with a token callback. */
+  preloadToken(): Promise<void>;
+} {
   const send: typeof globalThis.fetch = (input, init) =>
     (options.fetch ?? globalThis.fetch)(input, init);
 
@@ -102,7 +105,7 @@ export function createCsrfFetch(
     return send(request);
   }
 
-  return async (input, init) => {
+  const csrfFetch: typeof globalThis.fetch = async (input, init) => {
     const request = new Request(input, init);
     if (safeMethods.has(request.method)) {
       return send(request);
@@ -131,6 +134,14 @@ export function createCsrfFetch(
     }
     return sendWithToken(request, getToken(options.url));
   };
+
+  return Object.assign(csrfFetch, {
+    async preloadToken() {
+      if (options.url !== undefined) {
+        await getToken(options.url);
+      }
+    },
+  });
 }
 
 /**
