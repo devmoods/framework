@@ -162,7 +162,7 @@ Migrations run in the order of their versions, and each one stores its version i
 
 ## Database types
 
-`generateDatabaseTypes()` writes a TypeScript interface for each selected table, with the types `pg` returns for the columns. To build the insert types, it indexes the schema's identity columns once by table and column name.
+`generateDatabaseTypes()` writes a TypeScript interface for each selected table, with the types `pg` returns for the columns.
 
 It also writes `NewDB`, with a type for a new row in each table. A column with a default, an identity or `NULL` can be left out. Generated columns and `GENERATED ALWAYS AS IDENTITY` are not there, since you can not insert them. Dates also take a string like `'2026-11-30'`, and `bigint` and `numeric` also take a number. Give it to `spreadInsert()` and `spreadUpdate()`, and TypeScript finds a wrong column name or a missing column:
 
