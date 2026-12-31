@@ -18,15 +18,18 @@ afterAll(async () => {
   );
 });
 
-test('readTables reads foreign keys once per table', async () => {
+test('readTables reads foreign keys and checks once per table', async () => {
   const keys = vi.spyOn(Table.prototype, 'foreignKeys', 'get');
+  const checks = vi.spyOn(Table.prototype, 'checkConstraints', 'get');
 
   try {
     const { tables } = await readTables();
 
     expect(keys).toHaveBeenCalledTimes(tables.length);
+    expect(checks).toHaveBeenCalledTimes(tables.length);
   } finally {
     keys.mockRestore();
+    checks.mockRestore();
   }
 });
 
@@ -216,6 +219,8 @@ test('check (x in (...)) gives the choices, other checks do not', async () => {
         a_char char(3) CHECK (a_char IN ('a', 'b')),
         "Quoted ""name" text CHECK ("Quoted ""name" IN ('a', 'b')),
         two_checks text CHECK (length(two_checks) = 1) CHECK (two_checks IN ('a', 'b')),
+        status text CONSTRAINT z_status CHECK (status IN ('new', 'done'))
+          CONSTRAINT a_status CHECK (status IN ('done', 'sent')),
         with_empty text CHECK (with_empty IN ('', 'a')),
         with_or text CHECK (with_or IN ('a', 'b') OR length(with_or) > 5),
         with_and text CHECK (with_and IN ('a', 'b') AND length(with_and) > 5),
@@ -227,7 +232,7 @@ test('check (x in (...)) gives the choices, other checks do not', async () => {
       );
     `);
     await readTables(postgres.connectionString);
-    const { schema } = await getTable(
+    const { schema, columnMetadata } = await getTable(
       'checks.items',
       postgres.connectionString,
     );
@@ -244,7 +249,10 @@ test('check (x in (...)) gives the choices, other checks do not', async () => {
       a_char: ['a', 'b'],
       'Quoted "name': ['a', 'b'],
       two_checks: ['a', 'b'],
+      status: ['done', 'sent'],
     });
+    expect(columnMetadata.status.allowsEmptyText).toBe(false);
+    expect(columnMetadata.with_empty.allowsEmptyText).toBe(true);
   } finally {
     await postgres.query('DROP SCHEMA IF EXISTS checks CASCADE');
     await postgres.end();

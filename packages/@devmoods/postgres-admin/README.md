@@ -63,6 +63,8 @@ The field of a column fits its type:
 - The choices of a `check` are read when it is only a list of two or more
   texts. A check like `status in ('a', 'b') or status is null` gives a text
   field. So does a list with an empty text in it, and a check on a domain.
+  The admin reads each table's `CHECK` expressions once per schema load.
+  It uses the choices for the form and to decide if a field can be empty text.
 - A date that the picker can not show, like `infinity` or a year before 100,
   is edited as text.
 - When you edit a row, the form sends only the fields you changed. If you
