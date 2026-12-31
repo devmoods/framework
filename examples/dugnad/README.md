@@ -80,6 +80,9 @@ To send them to [Mailpit](https://mailpit.axllent.org) on port 1025, leave
   query for the IDs the viewer may read. A task's list of comments shares
   that check. If the query fails, fate refuses those subscriptions. The
   next request checks again.
+- In `ProjectPage.tsx`, the board reads only the status of each task to
+  group the cards. A new comment updates the count on its card without
+  grouping all the tasks again.
 - When the board moves a task to another column, React can skip the other
   cards that keep the same fate reference (`src/frontend/components/TaskItem.tsx`).
 - When a project is deleted or a member leaves or is removed, `src/fate/live.ts`

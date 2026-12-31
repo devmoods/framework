@@ -72,9 +72,11 @@ export const ProjectCardView = view<Project>()({
   taskCount: true,
 });
 
+export const TaskStatusView = view<Task>()({ status: true });
+
 export const TasksView = {
   args: { first: 200 },
-  items: { node: TaskCardView },
+  items: { node: { ...TaskCardView, ...TaskStatusView } },
   live: { append: 'visible' },
 } as const;
 

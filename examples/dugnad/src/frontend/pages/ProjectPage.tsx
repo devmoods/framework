@@ -49,6 +49,7 @@ import {
   ProjectView,
   TaskCardView,
   TasksView,
+  TaskStatusView,
 } from '../views.js';
 
 type Project = ReturnType<typeof useProject>;
@@ -113,10 +114,9 @@ function AddTask({ project }: { project: Project }) {
 
 function Board({ project }: { project: Project }) {
   const [items, loadMore] = useLiveListView(TasksView, project.tasks);
-  // Read the status of all of them, to put them in columns. The columns get
-  // the refs, not the data: `TaskItem` reads its own view from the ref.
+  // Only the status decides the column. TaskItem reads the full card.
   const refs = items.map(({ node }) => node);
-  const tasks = useViews(TaskCardView, refs);
+  const tasks = useViews(TaskStatusView, refs);
   const columns = (['todo', 'doing', 'done'] as const).map((status) => ({
     status,
     tasks: refs.filter((_, index) => tasks[index]?.status === status),

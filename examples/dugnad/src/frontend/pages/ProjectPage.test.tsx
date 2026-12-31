@@ -7,7 +7,7 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 
 import { ProjectPage } from './ProjectPage.js';
 
-import { MembershipView, TaskCardView } from '../views.js';
+import { MembershipView, TaskCardView, TasksView } from '../views.js';
 
 vi.mock('../session.js', () => ({
   useSession: () => ({ user: { id: 'me', name: 'Ola' } }),
@@ -149,6 +149,28 @@ test('moving a task skips the other card, which still gets live updates', async 
   );
 
   expect(columns[0]?.textContent).toContain('1 comment');
+});
+
+test('a new comment updates the card without rendering the board', async () => {
+  const useLiveListView = vi.spyOn(fate, 'useLiveListView');
+  const { container, tasks, updates } = await renderBoard();
+  const columns = container.querySelectorAll('.board-column');
+  const paint = { ...tasks[1], commentCount: 1 };
+
+  expect(useLiveListView).toHaveBeenCalledWith(TasksView, expect.anything());
+
+  useLiveListView.mockClear();
+  await act(async () => updates.get('Paint')!(paint));
+
+  expect(columns[0]?.textContent).toContain('1 comment');
+  expect(useLiveListView).not.toHaveBeenCalledWith(
+    TasksView,
+    expect.anything(),
+  );
+
+  await act(async () => updates.get('Paint')!({ ...paint, status: 'done' }));
+
+  expect(columns[2]?.textContent).toContain('1 comment');
 });
 
 test('joining and leaving skip the owner row, which still shows a new name', async () => {
