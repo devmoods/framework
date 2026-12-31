@@ -1,4 +1,11 @@
-import { Card, type CardProps, LinkOverlay, Money } from '@devmoods/ui';
+import {
+  Card,
+  type CardProps,
+  isDeepEqual,
+  LinkOverlay,
+  Money,
+} from '@devmoods/ui';
+import { memo } from 'react';
 import { Link } from 'react-router';
 
 import { CabinScene } from './CabinScene.js';
@@ -6,7 +13,8 @@ import { Stars } from './Stars.js';
 
 import { type CabinSummary } from '../models.js';
 
-export function CabinCard({
+// Each search returns fresh objects, even when only the order changed.
+export const CabinCard = memo(function CabinCard({
   cabin,
   search = '',
   titleAs,
@@ -49,7 +57,7 @@ export function CabinCard({
       }
     />
   );
-}
+}, isDeepEqual);
 
 export function CabinGrid({
   cabins,

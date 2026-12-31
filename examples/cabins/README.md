@@ -74,6 +74,10 @@ When you sort by price or altitude, the search calculates ratings only for
 the cabins on the page (up to nine). The default sort ranks all matching
 cabins by rating before it picks the page.
 
+When you sort the results in the browser, React can reuse a cabin card
+even if it moves. The card updates if the search returns a new rating
+or if the dates or guest count in the link change.
+
 Migration 3 adds `rating` to the index on `reviews.cabin_id`. PostgreSQL can
 then calculate the average and count without reading the table pages marked
 all-visible. It may still read pages with recent reviews. The index can take
