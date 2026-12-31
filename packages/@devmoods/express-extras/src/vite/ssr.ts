@@ -115,6 +115,7 @@ export function createSsrMiddleware<InitialData = unknown>({
   async function buildHandler(myGen: number): Promise<RequestHandler> {
     const dev = useDevServer ?? config.VITE_USE_DEV_SERVER;
     let devServer: ViteDevServer | undefined;
+    let entry: { file: string; module: { render: EntryRenderFn } } | undefined;
     let assetLinks: AssetLinks = {
       preload: '',
       css: '',
@@ -175,11 +176,13 @@ export function createSsrMiddleware<InitialData = unknown>({
           if (dev) {
             render = (await devServer!.ssrLoadModule(DEV_SERVER_ENTRY)).render;
           } else {
-            render = (
-              await import(
-                pathToFileURL(resolve('dist/server/entry-server.js')).href
-              )
-            ).render;
+            // A relative root can resolve to a different file after chdir().
+            // Keep the module so the render export stays live.
+            const file = resolve('dist/server/entry-server.js');
+            if (entry?.file !== file) {
+              entry = { file, module: await import(pathToFileURL(file).href) };
+            }
+            render = entry.module.render;
           }
 
           const request = createFetchRequest(req, res);

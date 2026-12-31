@@ -38,6 +38,12 @@ app.use(errorHandler());
 
 Without `start()`, as in tests, it starts on the first request.
 
+In production, the middleware imports `dist/server/entry-server.js` on the
+first page render. It reuses the module while the path stays the same and
+reads its `render` export for each page. Calling `stop()` clears the middleware's
+reference to the module. Node still has its own module cache. With the Vite
+dev server enabled, the middleware asks Vite for the module on each render.
+
 ## Caching of JS and CSS
 
 In production, the middleware serves `dist/client`. Files that Vite gave a hash

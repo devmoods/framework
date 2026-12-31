@@ -684,7 +684,7 @@ test('replaceSsrPlaceholders()', () => {
   `);
 });
 
-describe('Cache-Control of the files in dist/client', () => {
+describe('the production build', () => {
   const REVALIDATED = 'public, max-age=0';
   const IMMUTABLE = 'public, max-age=31536000, immutable';
   let root: string;
@@ -728,6 +728,31 @@ describe('Cache-Control of the files in dist/client', () => {
     app.use(after(), errorHandler());
     return createTestClient(app);
   }
+
+  test('retries a missing entry and keeps the render export live', async () => {
+    const client = await createClient();
+    const missing = await client.get('/');
+
+    expect(missing.status).toBe(500);
+
+    const server = path.join(root, 'dist/server');
+    await fs.mkdir(server);
+    await fs.writeFile(
+      path.join(server, 'entry-server.js'),
+      `
+        export let render = async () => {
+          render = async (req) => new Response(new URL(req.url).pathname);
+          return new Response(null, { status: 204 });
+        };
+      `,
+    );
+
+    const first = await client.get('/');
+    const second = await client.get('/next', { json: false });
+
+    expect(first.status).toBe(204);
+    expect(await second.text()).toBe('/next');
+  });
 
   // `send` reads the files with `createReadStream()`
   function mockRead(read: (stream: Readable) => Promise<void>) {
@@ -845,6 +870,31 @@ describe('createSsrMiddleware lifecycle', () => {
 
   afterEach(() => {
     viteMock.onCreateServer = undefined;
+  });
+
+  test('reuses the production entry until stop()', async () => {
+    const middleware = createSsrMiddleware({ root, useDevServer: false });
+    const app = createRouter();
+    app.use(before(), middleware, after(), errorHandler());
+    const client = await createTestClient(app);
+    await client.get('/');
+
+    const entry = path.join(root, 'dist/server/entry-server.js');
+    const load = vi.fn(() => ({ render: () => new Response(null) }));
+    vi.doMock(entry, load);
+    try {
+      await client.get('/');
+
+      expect(load).not.toHaveBeenCalled();
+
+      await middleware.stop();
+      await client.get('/');
+
+      expect(load).toHaveBeenCalledOnce();
+    } finally {
+      vi.doUnmock(entry);
+      await middleware.stop();
+    }
   });
 
   test('does no I/O or Vite startup on creation', async () => {
