@@ -1,5 +1,5 @@
 import { createPostgres, sql } from '@devmoods/express-extras';
-import { Table } from 'pg-structure';
+import { Column, Table } from 'pg-structure';
 import { afterAll, expect, test, vi } from 'vitest';
 
 import { getTable, readTables } from '../structure.js';
@@ -18,18 +18,21 @@ afterAll(async () => {
   );
 });
 
-test('readTables reads foreign keys and checks once per table', async () => {
+test('readTables groups foreign keys, checks and unique indexes by table', async () => {
   const keys = vi.spyOn(Table.prototype, 'foreignKeys', 'get');
   const checks = vi.spyOn(Table.prototype, 'checkConstraints', 'get');
+  const indexes = vi.spyOn(Column.prototype, 'indexes', 'get');
 
   try {
     const { tables } = await readTables();
 
     expect(keys).toHaveBeenCalledTimes(tables.length);
     expect(checks).toHaveBeenCalledTimes(tables.length);
+    expect(indexes).not.toHaveBeenCalled();
   } finally {
     keys.mockRestore();
     checks.mockRestore();
+    indexes.mockRestore();
   }
 });
 
@@ -111,6 +114,10 @@ test('the form fields and metadata fit the column types', async () => {
         id serial PRIMARY KEY,
         slug text NOT NULL UNIQUE,
         email text UNIQUE,
+        region text,
+        code text,
+        alias text,
+        UNIQUE (region, code),
         unique_tags text[] UNIQUE,
         body text,
         short varchar(20),
@@ -130,6 +137,8 @@ test('the form fields and metadata fit the column types', async () => {
         amount numeric DEFAULT 10,
         count integer DEFAULT 3
       );
+      CREATE INDEX ON fields.items (body);
+      CREATE UNIQUE INDEX ON fields.items (lower(alias));
     `);
     await readTables(postgres.connectionString);
     const { schema, columnMetadata } = await getTable(
@@ -149,6 +158,9 @@ test('the form fields and metadata fit the column types', async () => {
       id: undefined,
       slug: undefined,
       email: undefined,
+      region: undefined,
+      code: undefined,
+      alias: 'LongTextWidget',
       unique_tags: undefined,
       body: 'LongTextWidget',
       short: undefined,
@@ -199,7 +211,15 @@ test('the form fields and metadata fit the column types', async () => {
       Object.keys(columnMetadata).filter(
         (name) => columnMetadata[name].allowsEmptyText,
       ),
-    ).toEqual(['slug', 'unique_tags', 'body', 'short', 'long', 'tags']);
+    ).toEqual([
+      'slug',
+      'alias',
+      'unique_tags',
+      'body',
+      'short',
+      'long',
+      'tags',
+    ]);
   } finally {
     await postgres.query('DROP SCHEMA IF EXISTS fields CASCADE');
     await postgres.end();

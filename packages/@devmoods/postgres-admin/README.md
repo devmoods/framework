@@ -65,6 +65,9 @@ The field of a column fits its type:
   field. So does a list with an empty text in it, and a check on a domain.
   The admin reads each table's `CHECK` expressions once per schema load.
   It uses the choices for the form and to decide if a field can be empty text.
+- For each schema load, the admin checks each table's indexes at most once
+  to find the columns in unique indexes. It uses these columns to choose text
+  fields and decide if an empty field means `NULL`.
 - A date that the picker can not show, like `infinity` or a year before 100,
   is edited as text.
 - When you edit a row, the form sends only the fields you changed. If you
