@@ -299,6 +299,7 @@ function TableDetailsInner({
               table={table}
               row={row}
               visibleColumns={visibleColumns}
+              locationSearch={locationSearch}
             />
           )}
           items={rows}
@@ -359,12 +360,13 @@ const TableRow = memo(function TableRow({
   table,
   row,
   visibleColumns,
+  locationSearch,
 }: {
   table: TableDefinition;
   row: UnknownTableRow;
   visibleColumns: [string, ColumnConfig][];
+  locationSearch: string;
 }) {
-  const { search } = useLocation();
   const deleteMutation = useDeleteTableRowMutation(table.tableId);
   const confirm = useBoolean();
   const primaryKey = table.primaryKey;
@@ -398,7 +400,7 @@ const TableRow = memo(function TableRow({
               variant="text"
               to={{
                 pathname: `edit/${encodeURIComponent(String(primaryKeyValue))}`,
-                search,
+                search: locationSearch,
               }}
             >
               Edit

@@ -127,6 +127,8 @@ and reuses the links.
 
 The row list keeps its column settings on first render and when only the
 row count changes. This lets it skip rendering unchanged rows again.
+The list passes the URL query string to each row for its Edit link. It can
+reuse the rows when only the editor path changes.
 
 | Column                                               | Filters                                                         |
 | ---------------------------------------------------- | --------------------------------------------------------------- |
