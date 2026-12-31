@@ -69,6 +69,51 @@ test('takes a Request', async () => {
   expect(await response.text()).toEqual('PUT');
 });
 
+test('lists the final request headers in object key order', async () => {
+  const fetch = createAppFetch((req, res) => {
+    res.end(JSON.stringify(req.rawHeaders));
+  });
+
+  const response = await fetch(URL, {
+    method: 'POST',
+    headers: [
+      ['10', 'ten'],
+      ['2', 'two'],
+      ['X-Tags', 'one'],
+      ['x-tags', 'two'],
+      ['__proto__', 'plain'],
+      ['X-Empty', ''],
+    ],
+    body: new TextEncoder().encode('é'),
+  });
+
+  expect(await response.json()).toEqual(
+    [
+      ['2', 'two'],
+      ['10', 'ten'],
+      ['__proto__', 'plain'],
+      ['x-empty', ''],
+      ['x-tags', 'one, two'],
+      ['host', 'localhost'],
+      ['content-length', '2'],
+    ].flat(),
+  );
+});
+
+test('fills rawHeaders without making an array of pairs', async () => {
+  const fetch = createAppFetch((req, res) => {
+    const pairs = entries.mock.calls.filter(([obj]) => obj === req.headers);
+    entries.mockRestore();
+
+    expect(pairs).toHaveLength(0);
+
+    res.writeHead(204).end();
+  });
+  const entries = vi.spyOn(Object, 'entries');
+
+  await fetch(URL, { headers: { Accept: 'application/json' } });
+});
+
 test('keeps headers given to writeHead(), and writes of any type', async () => {
   const app = createRouter();
   app.get('/', (req, res) => {

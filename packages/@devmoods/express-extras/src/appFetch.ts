@@ -122,7 +122,11 @@ function dispatch(
     req.push(body);
   }
   req.headers = headers;
-  req.rawHeaders = Object.entries(headers).flat();
+
+  for (const name of Object.keys(headers)) {
+    req.rawHeaders.push(name, headers[name]);
+  }
+
   req.push(null);
   req.complete = true;
 

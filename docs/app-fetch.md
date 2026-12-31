@@ -12,6 +12,10 @@ request, and the auth middleware does not check the token again.
 
 [Server-side rendering](ssr.md) uses it for `options.fetch()`.
 
+The app gets `req.rawHeaders` as alternating names and values from
+`req.headers`, in object key order. This includes the host and, for a request
+with a body, its length in bytes.
+
 The app's response headers go straight into `response.headers`, including
 headers set with `writeHead()`. Each `Set-Cookie` stays separate. Use
 `response.headers.getSetCookie()` to read them. The response leaves out
