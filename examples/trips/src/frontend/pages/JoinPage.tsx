@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 
 import { api, getErrorMessage, getStatus } from '../api.js';
 import { useRequest } from '../hooks.js';
-import { syncEverything } from '../trips.js';
+import { syncJoinedTrip } from '../trips.js';
 
 export function JoinPage() {
   const { token = '' } = useParams<'token'>();
@@ -24,7 +24,7 @@ export function JoinPage() {
       'POST',
       `/invites/${token}/accept`,
     );
-    await syncEverything();
+    await syncJoinedTrip(tripId);
     await navigate(`/trips/${tripId}`, { replace: true });
   });
 
