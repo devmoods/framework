@@ -163,7 +163,7 @@ type CabinLookup = Pick<
   'id' | 'slug' | 'name' | 'guests' | 'pricePerNight'
 >;
 
-/** Bookings, reviews and live updates do not need the rating. */
+/** Creating a booking or review and subscribing to updates need no rating. */
 export function getCabinBySlug(slug: string) {
   return postgres.get<CabinLookup>(sql`
     SELECT id, slug, name, guests, price_per_night AS "pricePerNight"
@@ -172,23 +172,32 @@ export function getCabinBySlug(slug: string) {
   `);
 }
 
-router.get(
-  '/:slug/bookings',
-  { response: bookedRange.array() },
-  async ({ params }) => {
-    const cabin = await getCabinBySlug(params.slug);
-    // Only the dates. Who booked is nobody else's business.
-    // Check for overlap from today onward so the bookings_no_overlap
-    // index can skip stays that end today or earlier.
-    return postgres.all<BookedRange>(sql`
+// The outer query finds no row for a hidden or missing cabin (404).
+// For a published cabin with no matching rows, json_agg returns null.
+async function getCabinList<T>(slug: string, rows: SqlStatement) {
+  const { items } = await postgres.get<{ items: T[] | null }>(sql`
+    SELECT (SELECT json_agg(item) FROM (${rows}) item) AS items
+    FROM cabins
+    WHERE ${publishedCabin(slug)}
+  `);
+  return items ?? [];
+}
+
+router.get('/:slug/bookings', { response: bookedRange.array() }, ({ params }) =>
+  // Only the dates. Who booked is nobody else's business.
+  // Check for overlap from today onward so the bookings_no_overlap
+  // index can skip stays that end today or earlier.
+  getCabinList<BookedRange>(
+    params.slug,
+    sql`
       SELECT check_in::text AS "checkIn", check_out::text AS "checkOut"
       FROM bookings
-      WHERE cabin_id = ${cabin.id}
+      WHERE cabin_id = cabins.id
         AND status = 'confirmed'
         AND daterange(check_in, check_out) && daterange(${today()}::date, NULL)
       ORDER BY check_in
-    `);
-  },
+    `,
+  ),
 );
 
 const reviewColumns = sql`
@@ -200,19 +209,17 @@ const reviewColumns = sql`
   to_char(reviews.created_at, 'YYYY-MM-DD') AS "createdAt"
 `;
 
-router.get(
-  '/:slug/reviews',
-  { response: review.array() },
-  async ({ params }) => {
-    const cabin = await getCabinBySlug(params.slug);
-    return postgres.all<Review>(sql`
+router.get('/:slug/reviews', { response: review.array() }, ({ params }) =>
+  getCabinList<Review>(
+    params.slug,
+    sql`
       SELECT ${reviewColumns}
       FROM reviews JOIN users ON users.id = reviews.user_id
-      WHERE reviews.cabin_id = ${cabin.id}
+      WHERE reviews.cabin_id = cabins.id
       ORDER BY reviews.created_at DESC, reviews.id
       LIMIT 50
-    `);
-  },
+    `,
+  ),
 );
 
 export const reviewRateLimit: ReturnType<typeof rateLimit> = rateLimit(redis, {

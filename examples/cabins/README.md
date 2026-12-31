@@ -82,6 +82,11 @@ more space, and writes to `reviews` wait while the index builds.
 The cabin page loads details, booked dates and reviews in parallel. Only
 the details request calculates the average rating and review count.
 
+The calendar and guest book each check that the cabin is published and
+read their list in one database round trip. PostgreSQL builds the list as
+JSON. It also plans the list query for a missing or hidden cabin, which
+still gives a 404.
+
 The guest book shows the newest 50 reviews for the cabin. Migration 4 adds
 an index on `(cabin_id, created_at DESC, id)` so PostgreSQL can stop after
 50 reviews, even when several have the same timestamp. The index takes

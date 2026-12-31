@@ -282,6 +282,18 @@ test.each(['bookings', 'reviews'])(
     const visitor = await (await createApp()).visit();
     const cabin = await createCabin();
     const hidden = await createCabin({ is_published: false });
+    const user = await createTestUser();
+    const stay = await createBooking(
+      hidden.id,
+      user.id,
+      inDays(-3),
+      inDays(-1),
+    );
+    await createBooking(hidden.id, user.id, inDays(1), inDays(3));
+    await postgres.query(sql`
+      INSERT INTO reviews (cabin_id, booking_id, user_id, rating, title, content)
+      VALUES (${hidden.id}, ${stay.id}, ${user.id}, 5, 'Great', 'A lovely stay')
+    `);
 
     const get = (slug: string) => visitor.get(`/api/v1/cabins/${slug}/${list}`);
 
@@ -292,15 +304,20 @@ test.each(['bookings', 'reviews'])(
 );
 
 test.each(['bookings', 'reviews'])(
-  'looking up the cabin for %s skips the ratings',
+  'GET /api/v1/cabins/:slug/%s uses one query and skips the ratings',
   isolate.transaction(async (list: string) => {
     const visitor = await (await createApp()).visit();
     const { slug } = await createCabin();
     const lookups = vi.spyOn(postgres, 'get');
+    const lists = vi.spyOn(postgres, 'all');
 
     await visitor.get(`/api/v1/cabins/${slug}/${list}`);
+    const queries = [...lookups.mock.calls, ...lists.mock.calls];
 
-    expect(await tableScans('reviews', lookups.mock.lastCall![0])).toEqual([]);
+    expect(queries).toHaveLength(1);
+    expect(await tableScans('reviews', queries[0]![0])).toHaveLength(
+      list === 'reviews' ? 1 : 0,
+    );
   }),
 );
 
@@ -344,7 +361,7 @@ test(
     await postgres.query(sql`SET LOCAL enable_seqscan = off`);
     await postgres.query(sql`SET LOCAL enable_bitmapscan = off`);
 
-    const queries = vi.spyOn(postgres, 'all');
+    const queries = vi.spyOn(postgres, 'get');
     await visitor.get(`/api/v1/cabins/${slug}/bookings`);
 
     expect(
@@ -359,7 +376,7 @@ test(
     const visitor = await (await createApp()).visit();
     const cabin = await createReviewedCabin();
 
-    const queries = vi.spyOn(postgres, 'all');
+    const queries = vi.spyOn(postgres, 'get');
     const response = await visitor.get<{ title: string }[]>(
       `/api/v1/cabins/${cabin.slug}/reviews`,
     );
