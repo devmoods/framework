@@ -111,6 +111,10 @@ These go to the fate project, not to our trackers.
 - A failed request stays in the cache, so "Try again" in an `ErrorBoundary`
   shows the same error and sends nothing. Call `client.clearFailedReads()`
   before the reset, as in `BoundaryFallback` in `src/frontend/LoggedIn.tsx`.
+- `useRequest` suspends when the data is not in the cache. React 19 then
+  shows the page at the earliest 300 ms after the fallback, also when the
+  server answers in 10 ms. The pages load with `useIsLoaded()`
+  (`src/frontend/useIsLoaded.ts`) first, so a first visit does not suspend.
 - `useView` does not subscribe. Each live card needs its own `useLiveView`,
   so a board of 200 tasks is 200 subscriptions.
 - A live view is read again only when a field it shows changed. A member who

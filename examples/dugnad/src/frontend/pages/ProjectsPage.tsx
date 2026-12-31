@@ -22,6 +22,8 @@ import { Link, useNavigate } from 'react-router';
 import { toDay } from '../../shared/days.js';
 import { Day } from '../components/Day.js';
 import { errorMessage, unwrap } from '../errors.js';
+import { Spinner } from '../PageState.js';
+import { useIsLoaded } from '../useIsLoaded.js';
 import { ProjectCardView, ProjectsView } from '../views.js';
 
 function ProjectCard({ project: ref }: { project: ViewRef<'Project'> }) {
@@ -131,8 +133,14 @@ function NewProject({
   );
 }
 
+const projectsRequest = { projects: ProjectsView };
+
 export function ProjectsPage() {
-  const { projects } = useRequest({ projects: ProjectsView });
+  return useIsLoaded(projectsRequest) ? <LoadedProjects /> : <Spinner />;
+}
+
+function LoadedProjects() {
+  const { projects } = useRequest(projectsRequest);
   const modal = useModal();
 
   return (

@@ -42,7 +42,9 @@ import { fromDay, toDay } from '../../shared/days.js';
 import { Day } from '../components/Day.js';
 import { statusLabels, TaskItem } from '../components/TaskItem.js';
 import { errorMessage, unwrap } from '../errors.js';
+import { Spinner } from '../PageState.js';
 import { useSession } from '../session.js';
+import { useIsLoaded } from '../useIsLoaded.js';
 import {
   MembershipView,
   MembersView,
@@ -492,10 +494,17 @@ function ProjectDetails({ project: ref }: { project: ViewRef<'Project'> }) {
   );
 }
 
+const projectRequest = (id: string) => ({
+  project: { id, view: ProjectView },
+});
+
 export function ProjectPage() {
   const { projectId = '' } = useParams<'projectId'>();
-  const { project } = useRequest({
-    project: { id: projectId, view: ProjectView },
-  });
+  const isLoaded = useIsLoaded(projectRequest(projectId));
+  return isLoaded ? <LoadedProject id={projectId} /> : <Spinner />;
+}
+
+function LoadedProject({ id }: { id: string }) {
+  const { project } = useRequest(projectRequest(id));
   return <ProjectDetails project={project} />;
 }
