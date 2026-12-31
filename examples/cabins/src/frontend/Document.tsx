@@ -34,17 +34,6 @@ export function Document({
         <meta name="theme-color" content="#24483e" />
         <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
         <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link
-          rel="preconnect"
-          href="https://fonts.gstatic.com"
-          crossOrigin="anonymous"
-        />
-        <link
-          rel="stylesheet"
-          href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Young+Serif&display=swap"
-          precedence="fonts"
-        />
         <meta name="csrf-token" content={store.csrfToken} />
         <script async data-domain={store.analyticsDomain} src="/analytics.js" />
       </head>

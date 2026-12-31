@@ -1,5 +1,7 @@
 import '@devmoods/ui/global.css';
 import '@devmoods/ui/styles.css';
+import '@fontsource-variable/figtree/index.css';
+import '@fontsource/young-serif/index.css';
 import './index.css';
 import {
   ErrorBoundary,
@@ -12,7 +14,7 @@ import { type ReactNode, StrictMode } from 'react';
 
 const theme = createTheme({
   fonts: {
-    base: "'Figtree', 'Avenir Next', sans-serif",
+    base: "'Figtree Variable', 'Avenir Next', sans-serif",
     heading: "'Young Serif', Georgia, serif",
   },
   colors: {

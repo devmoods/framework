@@ -242,6 +242,12 @@ importers:
       '@devmoods/ui':
         specifier: ^2.31.0
         version: 2.31.0(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react-icons@5.7.0(react@19.3.1))(react@19.3.1)
+      '@fontsource-variable/figtree':
+        specifier: ^6.0.1
+        version: 6.0.1
+      '@fontsource/young-serif':
+        specifier: ^6.0.2
+        version: 6.0.2
       '@zxcvbn-ts/core':
         specifier: ^4.3.0
         version: 4.3.0
@@ -1023,6 +1029,12 @@ packages:
 
   '@floating-ui/utils@0.2.12':
     resolution: {integrity: sha512-HpCo8tmWzLVad5s2d19EhAz5zqrrQ6s69qd6moPMQvkOuSwDT1YgRfWSVuc4ennqrgv3OHppiOGMQ7oC13yIww==}
+
+  '@fontsource-variable/figtree@6.0.1':
+    resolution: {integrity: sha512-F85BdAajd8zdEcFGm+98Po8N64bls9ME7SfFD+YJzi983zN0Kzps5r8oiQTqpq5hmOHMVIet4wKMUwpPVtzUiw==}
+
+  '@fontsource/young-serif@6.0.2':
+    resolution: {integrity: sha512-kVbFeEJoAJHBYH+ZTWgJnkKjb1XoSvbSOfW6viPWcDr1CHT6WV+xJMYUf80pbPsO5gyoKrVQAes4f4T2gVhl0Q==}
 
   '@hexagon/base64@1.1.28':
     resolution: {integrity: sha512-lhqDEAvWixy3bZ+UOYbPwUbBkwBq5C1LAJ/xPC8Oi+lL54oyakv/npbA0aU2hgCsx/1NUd4IBvV03+aUBWxerw==}
@@ -3821,6 +3833,10 @@ snapshots:
       '@floating-ui/utils': 0.2.12
 
   '@floating-ui/utils@0.2.12': {}
+
+  '@fontsource-variable/figtree@6.0.1': {}
+
+  '@fontsource/young-serif@6.0.2': {}
 
   '@hexagon/base64@1.1.28': {}
 

@@ -23,6 +23,35 @@ test('the cabin page is complete without JavaScript', async () => {
   expect(html).not.toContain('<b>everything</b>');
 });
 
+test('the page gets its CSS and fonts from the app only', async () => {
+  const visitor = await (await createApp()).visit();
+  const { html } = await visitor.page('/');
+  const stylesheets = html
+    .match(/<link[^>]+rel="stylesheet"[^>]*>/g)!
+    .map((link) => /href="([^"]+)"/.exec(link)![1]!);
+
+  // A stylesheet on another host holds back the first paint
+  expect(stylesheets).toEqual([
+    expect.stringMatching(/^\/assets\/[^/]+\.css$/),
+  ]);
+
+  const { html: css } = await visitor.page(stylesheets[0]!);
+  const fontFaces = css.match(/@font-face\s*\{[^}]+\}/g)!;
+
+  for (const family of ['Figtree Variable', 'Young Serif']) {
+    // The one with the letters A to Z
+    const latin = fontFaces.find(
+      (face) => face.includes(family) && face.includes('U+20-7E'),
+    )!;
+    const file = /url\(["']?(\/assets\/[^"')]+)/.exec(latin)![1]!;
+    const { response } = await visitor.page(file);
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-type')).toBe('font/woff2');
+    expect(response.headers.get('cache-control')).toContain('immutable');
+  }
+});
+
 test('every inline script has the nonce of the page', async () => {
   const visitor = await (await createApp()).visit();
 
