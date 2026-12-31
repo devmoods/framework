@@ -401,6 +401,10 @@ module sync {
 
   pure def viewOf(local: Local): str -> LocalRow = local.outbox.foldl(local.rows, (rows, o) => applyLocal(rows, o))
 
+  /** One entity, either parents or children. */
+  pure def table(rows: str -> LocalRow, child: bool): str -> LocalRow =
+    rows.keys().filter(r => isChild(r) == child).mapBy(r => rows.get(r))
+
   /**
    * The outbox with an edit added, as `add` in `mutate`. Consecutive edits
    * of one row become one operation, with the id of the new one, unless
@@ -1362,6 +1366,16 @@ module sync {
       implies viewOf(s.store.get(d)) == liveRows(s.server)
   )
 
+  /** Reading one entity applies just its own edits. It agrees with the full view in mutate. */
+  val entityViews = s.store.keys().forall(d => {
+    val local = s.store.get(d)
+    val full = viewOf(local)
+    Set(false, true).forall(child => {
+      val edits = local.outbox.select(o => isChild(o.row) == child)
+      edits.foldl(table(local.rows, child), (rows, o) => applyLocal(rows, o)) == table(full, child)
+    })
+  })
+
   /**
    * No flicker: an edit stays in the outbox until the pulled rows include
    * it, that is until the cursor is at or past the revision of the push
@@ -1454,6 +1468,7 @@ module sync {
   val allInvariants = and {
     rowsMatchServer,
     convergence,
+    entityViews,
     noFlicker,
     outboxInOrder,
     parentFirst,

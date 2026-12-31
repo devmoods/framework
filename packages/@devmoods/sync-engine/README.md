@@ -374,6 +374,10 @@ await sync.mutate(listId, (tx) => {
 Pass only the fields you change to `update`. That is what lets two people edit
 different fields of a row at the same time.
 
+The first `sync.get()` or `sync.rows()` after a space is loaded or written
+groups its local edits by entity. Each entity gets its edits in order when
+you first read it. Reading a list can skip applying edits to its items.
+
 ### Where the data is kept
 
 By default each space is kept in `localStorage`. It holds a few MB, and the
