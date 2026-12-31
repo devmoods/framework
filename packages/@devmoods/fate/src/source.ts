@@ -476,8 +476,8 @@ export function createPostgresSources<Context>({
       ),
       () => loadCounts(ctx, config, node, rows),
     ];
-    // A transaction has one connection, and @devmoods/postgres throws on
-    // queries at the same time in it
+    // A transaction has one connection. Wait for each read before starting
+    // the next one.
     if (postgres.getCurrentTransaction()) {
       for (const load of loads) {
         await load();
@@ -641,6 +641,16 @@ export function createPostgresSources<Context>({
       : sql``;
   }
 
+  function canReadCountsTogether(size: number) {
+    if (size < 2 || postgres.getCurrentTransaction()) {
+      return false;
+    }
+    // Opening a connection can take longer than a count. Other reads may
+    // already be waiting for some of the idle connections.
+    const pool = postgres.getCurrentPool();
+    return pool.idleCount - pool.waitingCount >= size;
+  }
+
   /** `count('tasks', { where })` in memo fields, as `_count.tasks`. */
   async function loadCounts(
     ctx: Context,
@@ -651,9 +661,12 @@ export function createPostgresSources<Context>({
     const counts = [...node.computeds.values()].flatMap((computed) =>
       Object.values(computed.select ?? {}).filter(isCount),
     );
+    if (counts.length === 0) {
+      return;
+    }
     const seen = new Set<string>();
 
-    for (const count of counts) {
+    async function read(count: CountSelection) {
       const relation = Object.hasOwn(config.relations, count.relation)
         ? config.relations[count.relation]
         : undefined;
@@ -685,6 +698,21 @@ export function createPostgresSources<Context>({
         GROUP BY 1
       `);
       const byParent = new Map(found.map((row) => [row.parent, row.count]));
+      return { localKey, byParent };
+    }
+
+    // Keep the order of the fields and the first error even when a later
+    // count finishes first.
+    const results = canReadCountsTogether(counts.length)
+      ? await Promise.allSettled(counts.map(read))
+      : undefined;
+
+    for (const [index, count] of counts.entries()) {
+      const result = results?.[index];
+      if (result?.status === 'rejected') {
+        throw result.reason;
+      }
+      const { localKey, byParent } = result ? result.value : await read(count);
 
       for (const row of rows) {
         row._count = {

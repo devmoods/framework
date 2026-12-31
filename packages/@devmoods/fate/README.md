@@ -111,7 +111,12 @@ A table takes:
   `IS NULL`), or `sql`. Only one count per relation in a view: fate keeps one
   `_count.comments`.
 - In a transaction it runs the queries one by one, since a transaction has
-  one connection. Outside one, the relations of a level run at the same time.
+  one connection.
+- Outside a transaction it starts the relations of a level together. It also
+  starts the counts for a view together if the pool has enough idle
+  connections after allowing for waiting queries. Otherwise it reads the
+  counts one by one. When counts run together it waits for them all and
+  reports the first count error in selection order.
 
 ### Paging
 
