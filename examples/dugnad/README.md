@@ -95,6 +95,10 @@ To send them to [Mailpit](https://mailpit.axllent.org) on port 1025, leave
 - In `TaskPage.tsx`, the list passes the same delete function to every
   comment. When a reply arrives, React can skip comments with the same
   fate ref. Each comment still reads its own data with `useView`.
+- The pages wait for their data with `useIsLoaded()` before they call
+  `useRequest()`. If a page suspends, React waits until 300 ms after it
+  showed the fallback before it shows the page, also when the data came
+  sooner. Data that is marked stale in the cache can still suspend.
 - On “My tasks”, `MyTasksPage.tsx` starts loading passkeys over REST while
   fate loads the viewer and their tasks. The panel stays hidden until
   there is a viewer. A failed passkey request can be retried on its own.

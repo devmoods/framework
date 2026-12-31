@@ -18,6 +18,7 @@ import { TaskItem } from '../components/TaskItem.js';
 import { errorMessage, unwrap } from '../errors.js';
 import { Spinner } from '../PageState.js';
 import { useSession } from '../session.js';
+import { useIsLoaded } from '../useIsLoaded.js';
 import { OpenTasksView, ViewerView } from '../views.js';
 
 function Name({ name }: { name: string }) {
@@ -70,9 +71,20 @@ function Name({ name }: { name: string }) {
   );
 }
 
+const viewerRequest = { viewer: { view: ViewerView } };
+
+// Always from the server: tasks given to you elsewhere are not in the cache
+const viewerOptions = { mode: 'stale-while-revalidate' } as const;
+
 export function MyTasksPage() {
-  // Start the REST request even while fate suspends for the viewer.
+  // Start the REST request even while fate loads the viewer.
   const passkeys = usePasskeys();
+  const isLoaded = useIsLoaded(viewerRequest, viewerOptions);
+
+  if (!isLoaded) {
+    return <Spinner />;
+  }
+
   return (
     <Suspense fallback={<Spinner />}>
       <Viewer>
@@ -83,11 +95,7 @@ export function MyTasksPage() {
 }
 
 function Viewer({ children }: { children: ReactNode }) {
-  // Always from the server: tasks given to you elsewhere are not in the cache
-  const { viewer: ref } = useRequest(
-    { viewer: { view: ViewerView } },
-    { mode: 'stale-while-revalidate' },
-  );
+  const { viewer: ref } = useRequest(viewerRequest, viewerOptions);
   const viewer = useView(ViewerView, ref);
   const [tasks, loadMore] = useListView(OpenTasksView, viewer?.openTasks);
 

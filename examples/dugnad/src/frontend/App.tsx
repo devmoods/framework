@@ -23,7 +23,7 @@ import { LoginLinkPage, LoginPage } from './pages/LoginPage.js';
 import { ErrorView, Spinner } from './PageState.js';
 import { RequireSession } from './session.js';
 
-// A second Suspense around the one for fate can delay the first page by 300 ms.
+// No Suspense here: it can delay the first page by 300 ms, see `useIsLoaded()`.
 function SessionPages() {
   const app = useQuery(() => {
     // The first fate POST shares this request or retries a failed preload.

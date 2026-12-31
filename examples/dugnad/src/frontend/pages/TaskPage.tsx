@@ -32,7 +32,9 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { type Project, type TaskStatus } from '../../fate/views.js';
 import { statusLabels, useTaskActions } from '../components/TaskItem.js';
 import { errorMessage, unwrap } from '../errors.js';
+import { Spinner } from '../PageState.js';
 import { useSession } from '../session.js';
+import { useIsLoaded } from '../useIsLoaded.js';
 import {
   CommentsView,
   CommentView,
@@ -354,11 +356,28 @@ function TaskDetails({
   );
 }
 
+const taskRequest = (projectId: string, taskId: string) => ({
+  task: { id: taskId, view: TaskDetailView },
+  project: { id: projectId, view: TaskProjectView },
+});
+
 export function TaskPage() {
   const { projectId = '', taskId = '' } = useParams<'projectId' | 'taskId'>();
-  const { task, project } = useRequest({
-    task: { id: taskId, view: TaskDetailView },
-    project: { id: projectId, view: TaskProjectView },
-  });
+  const isLoaded = useIsLoaded(taskRequest(projectId, taskId));
+  return isLoaded ? (
+    <LoadedTask projectId={projectId} taskId={taskId} />
+  ) : (
+    <Spinner />
+  );
+}
+
+function LoadedTask({
+  projectId,
+  taskId,
+}: {
+  projectId: string;
+  taskId: string;
+}) {
+  const { task, project } = useRequest(taskRequest(projectId, taskId));
   return <TaskDetails task={task} project={project} />;
 }
