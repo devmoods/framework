@@ -121,6 +121,18 @@ export function enhanceResponse(rawRes: ServerResponse): Response {
   return res;
 }
 
+function sendText(res: Response, text: string) {
+  if (res.req.method === 'HEAD') {
+    res.setHeader('Content-Length', Buffer.byteLength(text));
+    res.end();
+  } else {
+    const buf = Buffer.from(text, 'utf8');
+    res.setHeader('Content-Length', buf.byteLength);
+    res.end(buf);
+  }
+  return res;
+}
+
 const methods = {
   status(this: Response, code: number) {
     this.statusCode = code;
@@ -157,14 +169,7 @@ const methods = {
     if (!this.getHeader('content-type')) {
       this.setHeader('Content-Type', 'application/json; charset=utf-8');
     }
-    const buf = Buffer.from(payload, 'utf8');
-    this.setHeader('Content-Length', buf.byteLength);
-    if (this.req.method === 'HEAD') {
-      this.end();
-    } else {
-      this.end(buf);
-    }
-    return this;
+    return sendText(this, payload);
   },
 
   send(this: Response, body?: unknown) {
@@ -202,14 +207,7 @@ const methods = {
       ) {
         this.setHeader('Content-Type', `${contentType}; charset=utf-8`);
       }
-      const buf = Buffer.from(body, 'utf8');
-      this.setHeader('Content-Length', buf.byteLength);
-      if (this.req.method === 'HEAD') {
-        this.end();
-      } else {
-        this.end(buf);
-      }
-      return this;
+      return sendText(this, body);
     }
 
     return this.json(body);

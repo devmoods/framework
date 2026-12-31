@@ -36,6 +36,10 @@ Responses share the functions for `res.status()`, `res.append()`, `res.cookie()`
 on one response, even before a mounted router handles it. Keep request data
 off the functions themselves.
 
+A `GET` route also handles `HEAD` requests. For `HEAD`, `res.send(string)` and
+`res.json()` count the UTF-8 bytes for `Content-Length` without making a buffer
+for the body. The handler still runs and `res.json()` still calls `JSON.stringify()`.
+
 ## Paths
 
 Paths use the Express 5 syntax:
