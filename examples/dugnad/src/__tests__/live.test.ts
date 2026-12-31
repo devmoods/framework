@@ -19,9 +19,13 @@ import {
 const isolate = testIsolation(postgres);
 const logger = getLogger();
 
-/** What a fate bus gets for one object. */
-function collect(bus: LiveEventBus, type: string, id: string) {
-  const events: unknown[] = [];
+/** Collect events in delivery order, optionally across several objects. */
+function collect(
+  bus: LiveEventBus,
+  type: string,
+  id: string,
+  events: unknown[] = [],
+) {
   const controller = new AbortController();
   bus.listen!(type, id, (event) => events.push(event), {
     signal: controller.signal,
@@ -440,6 +444,28 @@ test(
       });
     }),
   ),
+);
+
+test(
+  'listeners see the project deleted before its only task',
+  isolate.db(async () => {
+    const { ola, projectId, taskId } = await setUpProject();
+
+    await withLive(async () => {
+      const events: unknown[] = [];
+      collect(live.bus, 'Project', projectId, events);
+      collect(live.bus, 'Task', taskId, events);
+
+      await ola.mutate('project.delete', { id: projectId });
+
+      await vi.waitFor(() =>
+        expect(events).toMatchObject([
+          { type: 'delete', id: projectId },
+          { type: 'delete', id: taskId },
+        ]),
+      );
+    });
+  }),
 );
 
 test(

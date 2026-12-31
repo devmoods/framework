@@ -261,16 +261,6 @@ export function publishTaskChanges(
   change: 'delete' | 'unassign',
 ) {
   const options = { changed: ['assignee'] };
-  if (tasks.length === 1) {
-    const { id } = tasks[0]!;
-    if (change === 'delete') {
-      live.bus.delete('Task', id);
-    } else {
-      live.bus.update('Task', id, options);
-    }
-    return;
-  }
-
   const batchSize = 200;
 
   for (let i = 0; i < tasks.length; i += batchSize) {
