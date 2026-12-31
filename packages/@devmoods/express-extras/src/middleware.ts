@@ -362,26 +362,45 @@ function redactQueryValues(
   query: Request['query'],
   redacted: ReadonlySet<string>,
 ): Record<string, unknown> {
-  return Object.fromEntries(
-    Object.entries(query).map(([name, value]) => {
-      if (redacted.has(name.toLowerCase())) {
-        return [name, REDACTED];
-      }
+  // Object.entries() is slow on Node 26 for the parser's objects with no
+  // prototype. Like it, check each field just before reading it. A getter
+  // can hide a later field or change an array we have already read.
+  const entries: [string, unknown][] = [];
 
-      const getShown = (item: unknown) =>
-        // A middleware before `before()` can put anything in the query
-        typeof item === 'string'
-          ? hideTemporaryTokens(
-              name === 'next' ? redactUrl(item, redacted, true) : item,
-            )
-          : item;
-      return [
-        // `/login?<token>` has the token as a name
-        hideTemporaryTokens(name),
-        Array.isArray(value) ? value.map(getShown) : getShown(value),
-      ];
-    }),
-  );
+  for (const name of Object.getOwnPropertyNames(query)) {
+    if (Object.prototype.propertyIsEnumerable.call(query, name)) {
+      entries.push([name, query[name]]);
+    }
+  }
+
+  // Reuse the pairs. Object.fromEntries keeps __proto__ as an own field.
+  for (const entry of entries) {
+    const [name, value] = entry;
+    if (redacted.has(name.toLowerCase())) {
+      entry[1] = REDACTED;
+      continue;
+    }
+
+    // `/login?<token>` has the token as a name.
+    entry[0] = hideTemporaryTokens(name);
+    entry[1] = Array.isArray(value)
+      ? value.map((item) => shownQueryValue(name, item, redacted))
+      : shownQueryValue(name, value, redacted);
+  }
+  return Object.fromEntries(entries);
+}
+
+function shownQueryValue(
+  name: string,
+  value: unknown,
+  redacted: ReadonlySet<string>,
+) {
+  // A middleware before `before()` can put anything in the query.
+  return typeof value === 'string'
+    ? hideTemporaryTokens(
+        name === 'next' ? redactUrl(value, redacted, true) : value,
+      )
+    : value;
 }
 
 /**

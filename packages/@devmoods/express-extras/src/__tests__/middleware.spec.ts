@@ -1029,6 +1029,55 @@ describe('temporary tokens in the request log', () => {
   });
 });
 
+test('before() keeps __proto__ as a query field and copies repeated values', async () => {
+  const info = vi.spyOn(getLogger('http'), 'info');
+  const app = createRouter();
+  app.use(before());
+  app.get('/cb', (req) => {
+    const values = req.query['__proto__'];
+    if (Array.isArray(values)) {
+      values.push('later');
+    }
+    return 204;
+  });
+  await using client = await createTestClient(app);
+
+  await client.get('/cb?__proto__=a&__proto__=b&code=secret');
+
+  const query = info.mock.calls.find(([m]) => m === 'http request')?.[1]?.query;
+
+  expect(Object.getPrototypeOf(query)).toBe(Object.prototype);
+  expect(query).toEqual({ ['__proto__']: ['a', 'b'], code: '[redacted]' });
+});
+
+test('before() reads only the enumerable query fields in order', async () => {
+  const info = vi.spyOn(getLogger('http'), 'info');
+  const app = createRouter();
+  app.use((req, _res, next) => {
+    const tags = ['ski'];
+    req.query = {
+      tags,
+      get page() {
+        tags.push('hike');
+        Object.defineProperty(this, 'private', { enumerable: false });
+        return '2';
+      },
+      private: 'hidden',
+      [Symbol('extra')]: 'hidden',
+    };
+    next();
+  });
+  app.use(before());
+  app.get('/cb', () => 204);
+  await using client = await createTestClient(app);
+
+  await client.get('/cb');
+
+  const query = info.mock.calls.find(([m]) => m === 'http request')?.[1]?.query;
+
+  expect(query).toEqual({ tags: ['ski', 'hike'], page: '2' });
+});
+
 test('before() logs query values that are not text as they are', async () => {
   const info = vi.spyOn(getLogger('http'), 'info');
 

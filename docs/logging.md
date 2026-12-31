@@ -67,6 +67,13 @@ skips both lines and the metric.
   They are also hidden inside `next`, where `auth.protect()` puts the page that
   was asked for. The app still gets the values in `req.query`.
 
+For the `query` field of `http request`, `before()` makes one list of name
+and value pairs and redacts that list. It copies the arrays it logs for
+repeated params, so changing them in the route does not change the log.
+This saves work on the parser's objects, which have no prototype. If earlier
+middleware replaces `req.query` with an ordinary object, preparing the field
+can take longer than before.
+
 Tokens from `auth.createTemporaryToken()`, like the ones in login and password
 reset links, are logged as `[redacted]` too, also with `redactQuery: []`. They are
 hidden in the `url`, `path`, `query` and `referer` of the request log, in the
