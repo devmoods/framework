@@ -203,6 +203,22 @@ test('status recounts edits when a retained transaction appends one', async () =
   expect(client.status('home').pending).toBe(2);
 });
 
+test('a small push needs no UTF-8 buffer to pick the batch', async () => {
+  const { client, server } = setup();
+  await client.mutate('home', (tx) => {
+    tx.insert('projects', { name: 'House' });
+    tx.insert('projects', { name: 'Cabin 🏔️' });
+  });
+  const encode = vi.spyOn(TextEncoder.prototype, 'encode');
+
+  await client.sync('home');
+
+  expect(server.requests).toBe(2);
+  expect(encode).not.toHaveBeenCalledWith(
+    expect.stringContaining('"operationId"'),
+  );
+});
+
 test('a connected space syncs now, on focus, when back online and every 30 seconds', async () => {
   const { browser, server, client } = setup();
   const listener = vi.fn();

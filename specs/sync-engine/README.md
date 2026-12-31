@@ -99,7 +99,9 @@ What it leaves out:
   view is computed from the stored space.
 - `syncPending`, scheduled pushes and the retry after a failed sync: every
   tab is connected, and polls.
-- Batches by bytes: a push gets a 413 at any size.
+- The protocol model uses operation counts. A push can get a 413 at any
+  size. Separately, `batchBytesTest` checks when the client can skip
+  measuring UTF-8 bytes, with a budget of 8 bytes.
 - How long things take, and the `failed` state.
 - A user who never may write again, and a 403 for a pull.
 

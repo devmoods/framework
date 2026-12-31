@@ -58,6 +58,22 @@ module sync_test {
 
   def outbox(d: int): List[Op] = s.store.get(d).outbox
 
+  /**
+   * One size check in unsent(). Count the separator now. The text since
+   * the last encoding, including this operation, has between one and three
+   * UTF-8 bytes per UTF-16 code unit. Check against counting every byte.
+   */
+  run batchBytesTest = initDevices.expect({
+    val limit = 8
+    0.to(limit).forall(counted => 1.to(limit + 1).forall(units =>
+      units.to(3 * units).forall(actual => {
+        val bytes = counted + 1
+        val measured = if (bytes + 3 * units > limit) bytes + actual else bytes
+        (measured > limit) == (bytes + actual > limit)
+      })
+    ))
+  })
+
   /** A poll at the current revision still needs to check the epoch. */
   run pollAtCurrentRevisionTest =
     initDevices

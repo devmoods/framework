@@ -50,8 +50,12 @@ it doesn't do.
   can still reach the server after the next one, and would undo the edit.
 - **Unknown fields are ignored and unknown entities are stored**, so old and
   new clients and servers can run side by side during a deploy.
-- **Pushes are batched at 50 operations or 64 kB**, under Express's default
-  100 kB body limit.
+- **A push starts with a limit of 50 operations.** The client also budgets
+  64 KiB for the JSON of the operations plus one byte per operation. The
+  commas and brackets add up to one byte more than that allowance. The
+  first operation always goes in, even if it alone exceeds the budget.
+  Each UTF-16 code unit takes at most three UTF-8 bytes, so the client
+  only measures the text when it might exceed the budget.
 - **The engine's tables are `sync_engine_*`**, so they don't collide with an
   app's own `sync_*` tables. Their `space_id` can be any type, for example
   `uuid` with a foreign key to the app's own spaces table.
