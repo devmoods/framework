@@ -110,6 +110,11 @@ The booking list checks every stay against the same Oslo date per request.
 Pages and emails show ranges like `30 Sep – 2 Oct 2026`. If the formatter
 cannot read either date, the range is blank.
 
+Migration 5 indexes confirmed bookings by check-in date. For
+`send-reminders`, PostgreSQL can look up tomorrow's arrivals and check
+which still need a reminder. The index takes space and adds work when a
+stay is booked or cancelled. Writes to `bookings` wait while it builds.
+
 When Cabins looks up a user for a session, PostgreSQL returns a flag for
 email verification and just the status from the Stripe subscription.
 The query leaves out the last login time, IP address and user agent.
