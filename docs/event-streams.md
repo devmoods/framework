@@ -40,10 +40,21 @@ its remaining listeners.
 backend instance. Use the same instance to connect more event streams in the
 same process. Messages go to the current subscribers, and are not kept.
 
-`backend.publish()` checks each subscriber in turn. It calls the listeners
-on that channel without copying the list. A listener added during its own
-subscriber's turn waits for the next message. Closing the subscriber stops
-delivery to its remaining listeners.
+`backend.publish()` looks up the subscribers by channel. Closing a subscriber
+removes it from each of its channels. The backend drops empty channels.
+
+Delivery follows the order in which subscribers finish their first successful
+`subscribe()` call. When an existing subscriber joins another channel, the
+next publish on that channel sorts its subscribers once.
+
+If a listener adds a channel to an existing subscriber during delivery,
+the backend checks the remaining subscribers in order. A subscriber whose
+turn is still ahead can receive the message on the new channel. A new
+subscriber waits for the next message.
+
+The backend calls each subscriber's listeners without copying the list.
+A listener added during its own subscriber's turn waits for the next
+message. Closing the subscriber stops delivery to its remaining listeners.
 
 ## Redis
 

@@ -497,6 +497,53 @@ test('memory subscribers can be closed repeatedly, including before subscribing'
   expect(await backend.publish('one', 'ignored')).toBe(0);
 });
 
+test('the memory backend looks up the channel once with ten subscribers', async () => {
+  const backend = new MemoryEventStreamBackend();
+  const channel = randomUUID();
+
+  for (let i = 0; i < 10; i++) {
+    const subscriber = await backend.createSubscriber();
+    await subscriber.subscribe([i === 0 ? channel : String(i)], () => {});
+  }
+
+  const get = vi.spyOn(Map.prototype, 'get');
+  const sent = backend.publish(channel, 'hello');
+  const lookups = get.mock.calls.filter(([key]) => key === channel).length;
+  get.mockRestore();
+
+  expect(await sent).toBe(1);
+  expect(lookups).toBe(1);
+
+  await backend.close();
+});
+
+test('a failed first memory subscription waits for a successful retry', async () => {
+  const backend = new MemoryEventStreamBackend();
+  const subscriber = await backend.createSubscriber();
+  const channels = ['one', 'two'];
+  const failure = new Error('could not read the second channel');
+  Object.defineProperty(channels, 1, {
+    get() {
+      throw failure;
+    },
+  });
+
+  await expect(subscriber.subscribe(channels, vi.fn())).rejects.toBe(failure);
+  expect(await backend.publish('one', 'ignored')).toBe(0);
+
+  await subscriber.subscribe(['two'], vi.fn());
+
+  expect(await backend.publish('one', 'after retry')).toBe(1);
+
+  subscriber.close();
+
+  await expect(subscriber.subscribe(channels, vi.fn())).rejects.toThrow(
+    'Subscriber is closed',
+  );
+
+  await backend.close();
+});
+
 test('the memory backend checks listeners when each subscriber gets its turn', async () => {
   const backend = new MemoryEventStreamBackend();
   const first = await backend.createSubscriber();
@@ -517,6 +564,81 @@ test('the memory backend checks listeners when each subscriber gets its turn', a
   await backend.publish('shared', 'two');
 
   expect(addedToFirst).toHaveBeenCalledExactlyOnceWith('two');
+
+  await backend.close();
+});
+
+test('memory delivery follows the first subscription, even when a channel is added later', async () => {
+  const backend = new MemoryEventStreamBackend();
+  const newcomer = await backend.createSubscriber();
+  const first = await backend.createSubscriber();
+  const middle = await backend.createSubscriber();
+  const last = await backend.createSubscriber();
+  const other = await backend.createSubscriber();
+  const calls: string[] = [];
+  const record = (name: string) => (message: string) => {
+    calls.push(`${name} ${message}`);
+  };
+  let nested: Promise<number> | undefined;
+
+  await first.subscribe(['one'], (message) => {
+    calls.push(`first ${message}`);
+    if (message === 'outer') {
+      void middle.subscribe(['one'], record('middle'));
+      void newcomer.subscribe(['one'], record('new'));
+      nested = backend.publish('one', 'inner');
+    }
+  });
+  await middle.subscribe([], vi.fn());
+  await last.subscribe(['one'], record('last'));
+  await other.subscribe(['two'], record('other'));
+
+  expect(await backend.publish('one', 'outer')).toBe(3);
+  expect(await nested).toBe(4);
+  expect(calls).toEqual([
+    'first outer',
+    'first inner',
+    'middle inner',
+    'last inner',
+    'new inner',
+    'middle outer',
+    'last outer',
+  ]);
+
+  await backend.close();
+});
+
+test('a first subscription during memory delivery waits for the next message', async () => {
+  const backend = new MemoryEventStreamBackend();
+  const first = await backend.createSubscriber();
+  const next = await backend.createSubscriber();
+  const listener = vi.fn();
+
+  await first.subscribe(['one'], () => {
+    void next.subscribe(['one'], listener);
+  });
+
+  expect(await backend.publish('one', 'before')).toBe(1);
+  expect(await backend.publish('one', 'after')).toBe(2);
+  expect(listener).toHaveBeenCalledExactlyOnceWith('after');
+
+  await backend.close();
+});
+
+test('memory delivery can continue after the only subscriber on a channel closes', async () => {
+  const backend = new MemoryEventStreamBackend();
+  const first = await backend.createSubscriber();
+  const second = await backend.createSubscriber();
+  const listener = vi.fn();
+
+  await first.subscribe(['one'], () => {
+    first.close();
+    void second.subscribe(['one'], listener);
+  });
+  await second.subscribe(['other'], vi.fn());
+
+  expect(await backend.publish('one', 'message')).toBe(2);
+  expect(listener).toHaveBeenCalledExactlyOnceWith('message');
 
   await backend.close();
 });
