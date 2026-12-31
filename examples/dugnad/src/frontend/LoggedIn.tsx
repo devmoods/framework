@@ -39,8 +39,9 @@ function BoundaryFallback({
 }
 
 /**
- * fate suspends while it loads and throws when it fails, so every page is in
- * a Suspense and an ErrorBoundary. A new page starts with a new boundary.
+ * A page throws when its data fails to load, and fate can suspend for data
+ * that is stale. So every page is in a Suspense and an ErrorBoundary. A new
+ * page starts with a new boundary.
  */
 function Boundary({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
