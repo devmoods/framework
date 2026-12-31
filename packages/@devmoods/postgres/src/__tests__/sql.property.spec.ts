@@ -54,7 +54,7 @@ function assertPlaceholdersMatchValues(statement: SqlStatement) {
   expect(placeholders).toEqual(expected);
 }
 
-// Reference computation directly from stringsAndValues (no caching, no <=10 split)
+// Compute the text and values without any caches.
 function computeReference(statement: SqlStatement): {
   text: string;
   values: unknown[];
@@ -335,7 +335,6 @@ describe('SqlStatement property-based tests', () => {
         // Placeholders $1..$n in .text match .values.length 1-to-1 in order
         assertPlaceholdersMatchValues(statement);
 
-        // Matches reference computation (covers both <=10 and >10 _buildText paths)
         const ref = computeReference(statement);
 
         expect(statement.text).toBe(ref.text);

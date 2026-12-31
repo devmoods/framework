@@ -111,6 +111,8 @@ created_at timestamptz NOT NULL DEFAULT clock_timestamp()
 ## SQL templates
 
 `` sql`...` `` parameterizes interpolated values safely.
+The placeholder cache fills on demand from `$1` through `$8192`. It holds
+neither the SQL nor the values. Higher numbers still work.
 
 **Migration:** interpolating `undefined` in `` sql`...` `` now throws a `TypeError`. It used to drop the value silently, which made invalid SQL. Pass `null` for SQL `NULL`, or ` sql`` ` for an empty fragment.
 
