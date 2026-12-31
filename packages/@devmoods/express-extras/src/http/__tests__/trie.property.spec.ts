@@ -766,7 +766,8 @@ function buildAndRun(
         }
       }
       trieRouter.addMiddleware(spec.path, [
-        (req, res, next) => sub.handle(req, res, dummyApp, next),
+        (req: Request, res: Response, next: NextFunction) =>
+          sub.handle(req, res, dummyApp, next),
       ]);
     } else {
       const h = makeHandler(spec.id, spec.behavior, trieEvents);
@@ -827,7 +828,8 @@ function buildAndRun(
         }
       }
       refRouter.addMiddleware(spec.path, [
-        (req, res, next) => sub.handle(req, res, next),
+        (req: Request, res: Response, next: NextFunction) =>
+          sub.handle(req, res, next),
       ]);
     } else {
       const h = makeHandler(spec.id, spec.behavior, refEvents);
@@ -974,6 +976,65 @@ describe('TrieRouter differential & property-based tests', () => {
     expect(joins).toHaveLength(0);
   });
 
+  test('decodes params without building key-value pairs', () => {
+    const router = new TrieRouter();
+    let params: ParamsDictionary | undefined;
+    router.addRoute('GET', '/:org/:id', [
+      (req: Request) => {
+        params = req.params;
+      },
+    ]);
+    const { rawReq, rawRes } = createMockReqRes('GET', '/a%2Fb/42');
+    const entries = vi.spyOn(Object, 'entries');
+
+    router.handle(rawReq, rawRes, {} as Application);
+    const calls = entries.mock.calls.filter(([obj]) =>
+      Object.hasOwn(obj, 'org'),
+    );
+    entries.mockRestore();
+
+    expect(params).toEqual({ org: 'a/b', id: '42' });
+    expect(calls).toHaveLength(0);
+  });
+
+  test('each matching route gets its own decoded params and wildcard', () => {
+    const router = new TrieRouter();
+    const events: TraceEvent[] = [];
+    router.addRoute('GET', '/:org/*path', [
+      (req: Request, _res: Response, next: NextFunction) => {
+        req.params.extra = 'first';
+        if (Array.isArray(req.params.path)) {
+          req.params.path.push('changed');
+        }
+        next();
+      },
+    ]);
+    router.addRoute('GET', '/:org/*path', [
+      makeHandler('second', { kind: 'pass' }, events),
+    ]);
+    const { rawReq, rawRes } = createMockReqRes('GET', '/a%2Fb/c%252Fd/e');
+
+    router.handle(rawReq, rawRes, {} as Application);
+
+    expect(events[0].params).toEqual({ org: 'a/b', path: ['c%2Fd', 'e'] });
+  });
+
+  test('a wildcard named __proto__ leaves the params prototype alone', () => {
+    const router = new TrieRouter();
+    let params: ParamsDictionary | undefined;
+    router.addRoute('GET', '/:org/*__proto__', [
+      (req: Request) => {
+        params = req.params;
+      },
+    ]);
+    const { rawReq, rawRes } = createMockReqRes('GET', '/a%2Fb/c/d');
+
+    router.handle(rawReq, rawRes, {} as Application);
+
+    expect(Object.getPrototypeOf(params!)).toBe(Object.prototype);
+    expect(params).toEqual({ org: 'a/b' });
+  });
+
   test('overlapping path variants match once per registration in order', () => {
     const router = new TrieRouter();
     const events: TraceEvent[] = [];
@@ -1032,7 +1093,7 @@ describe('TrieRouter differential & property-based tests', () => {
           const router = new TrieRouter();
           let captured: ParamsDictionary | null = null;
           router.addRoute('GET', pattern, [
-            (req, res) => {
+            (req: Request, res: Response) => {
               captured = cloneParams(req.params);
               res.status(200).end();
             },
@@ -1065,7 +1126,7 @@ describe('TrieRouter differential & property-based tests', () => {
     const router = new TrieRouter();
     let captured: ParamsDictionary | null = null;
     router.addRoute('GET', '/:a:b', [
-      (req, res) => {
+      (req: Request, res: Response) => {
         captured = cloneParams(req.params);
         res.status(200).end();
       },
@@ -1088,7 +1149,7 @@ describe('TrieRouter differential & property-based tests', () => {
   test('a partial-segment pattern needs a value for its param', () => {
     const router = new TrieRouter();
     router.addRoute('GET', '/v:version', [
-      (_req, res) => {
+      (_req: Request, res: Response) => {
         res.status(200).end();
       },
     ]);
@@ -1109,7 +1170,7 @@ describe('TrieRouter differential & property-based tests', () => {
   test('pathological partial-segment inputs do not catastrophically backtrack', () => {
     const router = new TrieRouter();
     router.addRoute('GET', '/:a-:b-:c-:d-:e-:f-:g-:h-end', [
-      (_req, res) => {
+      (_req: Request, res: Response) => {
         res.status(200).end();
       },
     ]);
@@ -1177,7 +1238,7 @@ describe('TrieRouter differential & property-based tests', () => {
     // Inline optional text group `/{a}b` compiles to static segments without error
     const router = new TrieRouter();
     router.addRoute('GET', '/{a}b', [
-      (_req, res) => {
+      (_req: Request, res: Response) => {
         res.status(200).end();
       },
     ]);

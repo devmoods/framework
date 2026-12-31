@@ -224,15 +224,23 @@ function decodeSegment(raw: string): string {
   }
 }
 
-function decodeParams(rawParams: ParamsDictionary): ParamsDictionary {
-  const decoded: ParamsDictionary = {};
+function decodeParams(
+  prevParams: ParamsDictionary,
+  rawParams: ParamsDictionary,
+  keys: string[],
+): ParamsDictionary {
+  const params = { ...prevParams };
+  // Assigning a wildcard named __proto__ can set the prototype. Keep that
+  // assignment on a separate object and copy only its own properties.
+  const decoded: ParamsDictionary = keys.includes('__proto__') ? {} : params;
 
-  for (const [key, value] of Object.entries(rawParams)) {
+  for (const key of keys) {
+    const value = rawParams[key];
     decoded[key] = Array.isArray(value)
       ? value.map(decodeSegment)
       : decodeSegment(value);
   }
-  return decoded;
+  return decoded === params ? params : { ...params, ...decoded };
 }
 
 function escapeHtml(value: string): string {
@@ -610,9 +618,10 @@ export class TrieRouter {
       const prevPath = req.path;
       const prevParams = req.params;
 
-      if (Object.keys(entry.params).length > 0) {
+      const keys = Object.keys(entry.params);
+      if (keys.length > 0) {
         try {
-          req.params = { ...prevParams, ...decodeParams(entry.params) };
+          req.params = decodeParams(prevParams, entry.params, keys);
         } catch (decodeErr) {
           if (err == null) {
             req.params = prevParams;
