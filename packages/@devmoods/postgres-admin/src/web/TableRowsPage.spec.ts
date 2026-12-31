@@ -1,12 +1,17 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { MemoryRouter, Route, Routes } from 'react-router';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 
 import { Root } from './Root.js';
 import { defaultConfig, type TableConfig } from './state.js';
 import { TableRowsPage } from './TableRowsPage.js';
 
 const widgets = vi.hoisted(() => ({ loaded: false }));
+
+vi.mock(import('react-router'), async (importOriginal) => {
+  const router = await importOriginal();
+  return { ...router, useLocation: vi.fn(router.useLocation) };
+});
 
 vi.mock(import('./columnWidgets.js'), async (importOriginal) => {
   widgets.loaded = true;
@@ -58,14 +63,14 @@ vi.mock('./queries.js', () => ({
   useDeleteTableRowMutation: () => ({ isPending: false }),
 }));
 
-function renderRows() {
+function renderRows(search = '') {
   const route = createElement(Route, {
     path: '/:tableId/*',
     element: createElement(TableRowsPage),
   });
   const page = createElement(
     MemoryRouter,
-    { initialEntries: ['/public.bookings'] },
+    { initialEntries: [`/public.bookings${search}`] },
     createElement(Routes, null, route),
   );
 
@@ -77,6 +82,25 @@ test('listing rows does not load the form widgets', () => {
   renderRows();
 
   expect(widgets.loaded).toBe(false);
+});
+
+test('Edit keeps the list filters and foreign key links leave them out', () => {
+  const html = renderRows(
+    '?filter=paid%3Ais%3Afalse&filter=user_id%3Anot-null',
+  );
+
+  expect(html).toContain(
+    'href="/public.bookings/edit/42?filter=paid%3Ais%3Afalse&amp;filter=user_id%3Anot-null"',
+  );
+  expect(html).toContain('href="/public.users/edit/a%2Fb"');
+});
+
+test('the list reads the location once for all Edit links', () => {
+  vi.mocked(useLocation).mockClear();
+
+  renderRows();
+
+  expect(useLocation).toHaveBeenCalledTimes(1);
 });
 
 test('search results use the visible columns and their display settings', () => {
