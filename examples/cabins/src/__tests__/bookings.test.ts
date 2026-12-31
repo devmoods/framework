@@ -240,6 +240,26 @@ test(
 );
 
 test(
+  'PostgreSQL can look up reminders by check-in date in the index',
+  isolate.transaction(async () => {
+    // A table scan can cost less on the empty test database.
+    await postgres.query(sql`SET LOCAL enable_seqscan = off`);
+    await postgres.query(sql`SET LOCAL enable_bitmapscan = off`);
+    const queries = vi.spyOn(postgres, 'all');
+
+    await sendReminders(async () => {});
+
+    const plan = await postgres.get<{ 'QUERY PLAN': unknown }>(
+      sql`EXPLAIN (FORMAT JSON) `.append(queries.mock.lastCall![0]),
+    );
+
+    expect(plan['QUERY PLAN']).toMatchObject([
+      { Plan: { 'Index Cond': expect.stringContaining('check_in') } },
+    ]);
+  }),
+);
+
+test(
   'reminders are sent once, the day before',
   isolate.transaction(async () => {
     const user = await createTestUser();
