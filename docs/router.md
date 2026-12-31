@@ -67,9 +67,11 @@ like [arktype](https://arktype.io/), or JSON Schema with
 `400`. The body has one key per invalid field, like `"a.b"`, and `"/"` for
 the root.
 
-`jsonSchema()` throws on keywords that Ajv does not know. Pass the ones you
-use, like `jsonSchema(schema, { keywords: ['$enumNames'] })`. The schemas
-share one Ajv, so make each schema once, like at the top of a module.
+`jsonSchema()` loads Ajv on its first call and compiles the schema right away.
+This can happen when you set up routes, including the built-in auth routes.
+It throws on keywords that Ajv does not know. Pass the ones you use, like
+`jsonSchema(schema, { keywords: ['$enumNames'] })`. Schemas with the same set
+of keywords share one Ajv, so make each schema once, like at the top of a module.
 
 - Return `[status, body]` or `[status, body, headers]` to set the status. It
   is only read like this when `status` is an integer from 100 to 599, and

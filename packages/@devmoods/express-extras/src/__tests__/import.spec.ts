@@ -14,12 +14,12 @@ afterEach(() => {
   loadConfig(config);
 });
 
-test('resolves redis only on the first call to createRedis()', async () => {
+test.each(['redis', 'ajv'])('resolves %s only on first use', async (name) => {
   // vi.doMock() does not intercept createRequire().
   let resolutions = 0;
   const hooks = registerHooks({
     resolve(specifier, context, next) {
-      if (specifier === 'redis') {
+      if (specifier === name) {
         resolutions++;
       }
       return next(specifier, context);
@@ -28,12 +28,14 @@ test('resolves redis only on the first call to createRedis()', async () => {
 
   try {
     vi.resetModules();
-    const { createRedis } = await import('../index.js');
+    const { createRedis, jsonSchema } = await import('../index.js');
+    const create =
+      name === 'redis' ? createRedis : () => jsonSchema({ type: 'string' });
 
     expect(resolutions).toBe(0);
 
-    createRedis();
-    createRedis();
+    create();
+    create();
 
     expect(resolutions).toBe(1);
   } finally {
@@ -69,8 +71,8 @@ test('a logger reads LOG_LEVEL when it logs', async () => {
   expect(() => factoryLogger.info('hello')).toThrow('access before init');
 });
 
-// Keep optional peers and the Redis client out of the main import.
-test.each(['faktory-worker', 'arktype', 'redis'])(
+// Keep optional peers, Redis and Ajv out of the main import.
+test.each(['faktory-worker', 'arktype', 'redis', 'ajv'])(
   'imports ../index.js without loading %s',
   async (name) => {
     vi.resetModules();

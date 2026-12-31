@@ -1,6 +1,9 @@
+import { createRequire } from 'node:module';
+
+import type * as AjvModule from 'ajv';
+
 import { standardValidate, ValidationError } from '@devmoods/fetch';
 import { type StandardSchemaV1 } from '@standard-schema/spec';
-import _Ajv, { type ErrorObject } from 'ajv';
 
 import { BadRequest } from './errors.js';
 import {
@@ -9,8 +12,6 @@ import {
   type RequestHandler,
   type Response,
 } from './http/types.js';
-
-const Ajv = _Ajv as unknown as typeof _Ajv.default;
 
 export type ValidationSchema =
   | {
@@ -339,7 +340,7 @@ function fromStandardJsonSchema<Input>(
 }
 
 function transformAjvErrors(
-  errors: ErrorObject[] | null | undefined,
+  errors: AjvModule.ErrorObject[] | null | undefined,
 ): StandardSchemaV1.Issue[] {
   /* v8 ignore next -- @preserve */
   if (errors == null) {
@@ -366,7 +367,11 @@ export interface JsonSchemaOptions {
   keywords?: readonly string[];
 }
 
+// jsonSchema() compiles synchronously. Load Ajv on its first call.
+let Ajv: typeof AjvModule.Ajv;
+
 function createAjv(keywords: readonly string[]) {
+  Ajv ??= createRequire(import.meta.url)('ajv');
   const ajv = new Ajv({
     allErrors: true,
     validateFormats: false,
@@ -383,7 +388,7 @@ function createAjv(keywords: readonly string[]) {
 }
 
 /** One Ajv for each set of keywords, shared by the schemas that use it. */
-const sharedAjv = new Map<string, InstanceType<typeof Ajv>>();
+const sharedAjv = new Map<string, AjvModule.Ajv>();
 
 function compileJsonSchema(schema: ValidationSchema, keywords: string[]) {
   const key = JSON.stringify(keywords);
