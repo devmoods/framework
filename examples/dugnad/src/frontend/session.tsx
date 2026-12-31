@@ -1,7 +1,7 @@
 import { useQuery } from '@devmoods/ui';
 import { createContext, use, useMemo, type ReactNode } from 'react';
 
-import { api, csrfFetch, getStatus } from './api.js';
+import { api, csrfFetch, getStatus, preloadCsrfToken } from './api.js';
 
 import { type User } from '../api/users.js';
 
@@ -39,6 +39,10 @@ export function RequireSession({
   failed: (retry: () => void, isRetrying: boolean) => ReactNode;
 }) {
   const me = useQuery(async (signal) => {
+    // Both the first fate POST and the login form need the token, so do not
+    // wait for the answer about who it is.
+    preloadCsrfToken();
+
     try {
       return await api<User>('GET', '/auth/me', undefined, signal);
     } catch (error) {

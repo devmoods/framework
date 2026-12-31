@@ -12,6 +12,11 @@ import { createFetch, HttpError } from '@devmoods/fetch';
  */
 export const csrfFetch = createCsrfFetch({ url: '/api/v1/csrf' });
 
+/** The next change waits for this request, or tries again if it has failed. */
+export function preloadCsrfToken() {
+  void csrfFetch.preloadToken().catch(() => {});
+}
+
 const apiFetch = createFetch({
   fetch: csrfFetch,
   getRootUrl: () => '/api/v1',

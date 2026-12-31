@@ -113,10 +113,10 @@ To send them to [Mailpit](https://mailpit.axllent.org) on port 1025, leave
   signed-in pages. `LoginPage.tsx` starts loading that script while you
   wait for an email code or a passkey. If the script is not cached, the
   first signed-in page needs one more request for JavaScript.
-  Once `/api/v1/auth/me` returns a user, `App.tsx` starts fetching the CSRF
-  token while it loads the script. The first fate POST shares that request
-  or retries it if it has already failed. If the script fails to load, the
-  token can go unused.
+- `session.tsx` starts fetching the CSRF token together with
+  `/api/v1/auth/me`, and `LoginLinkPage` when the login link opens. The
+  first POST waits for that request, or sends a new one if it has already
+  failed. If you leave before the first POST, the token goes unused.
 
 ## Good to know
 

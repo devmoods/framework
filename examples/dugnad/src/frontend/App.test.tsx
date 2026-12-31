@@ -12,7 +12,7 @@ vi.mock('./LoggedIn.js', async () => {
   return { LoggedIn: () => <p>Signed in</p> };
 });
 
-test('starts the token request while the signed-in pages load', async () => {
+test('starts the token request before it knows who is logged in', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   const session = Promise.withResolvers<unknown>();
   vi.spyOn(api, 'api').mockReturnValue(session.promise);
@@ -32,13 +32,10 @@ test('starts the token request while the signed-in pages load', async () => {
 
   await act(async () => root.render(<App />));
 
-  expect(fetch).not.toHaveBeenCalled();
-
-  await act(async () => session.resolve({ id: 'me', name: 'Ola' }));
-
   expect(fetch.mock.calls.map(([url]) => url)).toEqual(['/api/v1/csrf']);
 
-  // A failed preload must not stop the script from loading.
+  // A failed preload must not stop the login or the script.
+  await act(async () => session.resolve({ id: 'me', name: 'Ola' }));
   await act(async () => {
     pages.resolve();
     await vi.dynamicImportSettled();

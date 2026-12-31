@@ -7,10 +7,10 @@ import {
   Text,
   useMutation,
 } from '@devmoods/ui';
-import { useState, type ReactNode, type SubmitEvent } from 'react';
+import { useEffect, useState, type ReactNode, type SubmitEvent } from 'react';
 import { useParams } from 'react-router';
 
-import { api, getErrorMessage } from '../api.js';
+import { api, getErrorMessage, preloadCsrfToken } from '../api.js';
 import {
   getPasskeyErrorMessage,
   logInWithPasskey,
@@ -155,6 +155,10 @@ export function LoginPage() {
 /** The link in the email. A button, since the link only works once. */
 export function LoginLinkPage() {
   const { token = '' } = useParams<'token'>();
+
+  // This page is not in `RequireSession`, which does it for the other pages.
+  useEffect(preloadCsrfToken, []);
+
   const logIn = useMutation(async () => {
     await api('POST', '/auth/passwordless/login', { type: 'token', token });
     reload();
