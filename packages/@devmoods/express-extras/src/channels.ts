@@ -65,35 +65,113 @@ export interface EventStreamBackend {
 
 const backendClosedError = () => new Error('Event stream backend is closed');
 
+type Listener = (message: string) => void;
+
+interface MemorySubscription {
+  order: number;
+  listeners: Set<Listener>;
+}
+
+interface MemoryChannel {
+  subscribers: Map<number, MemorySubscription>;
+  needsSort: boolean;
+}
+
+function notifyListeners(listeners: Set<Listener>, message: string) {
+  // Closing clears the set. Additions wait for the next message.
+  let remaining = listeners.size;
+
+  for (const listener of listeners) {
+    listener(message);
+    if (--remaining === 0) {
+      break;
+    }
+  }
+}
+
 /** In-process Pub/Sub. Share an instance to share channels; messages are not retained. */
 export class MemoryEventStreamBackend implements EventStreamBackend {
-  private subscribers = new Set<Map<string, Set<(message: string) => void>>>();
+  private channels = new Map<string, MemoryChannel>();
+  private subscribers = new Set<number>();
+  private nextOrder = 0;
+  // Counts channels added after a subscriber's first subscribe() call.
+  private lateJoins = 0;
   private closers = new Set<() => void>();
   private closed = false;
 
   async publish(channel: string, message: string): Promise<number> {
+    const group = this.channels.get(channel);
+    if (!group) {
+      return 0;
+    }
+
+    // Delivery follows the first subscribe() on any channel. Only a
+    // subscriber joining another channel later can be out of order.
+    if (group.needsSort) {
+      group.subscribers = new Map(
+        [...group.subscribers].sort(([a], [b]) => a - b),
+      );
+      group.needsSort = false;
+    }
+
+    // A new subscriber waits for the next message.
+    const end = this.nextOrder;
+    const lateJoins = this.lateJoins;
     let count = 0;
 
-    for (const subscriptions of [...this.subscribers]) {
-      const listeners = subscriptions.get(channel);
-      if (!listeners) {
-        continue;
+    for (const { order, listeners } of group.subscribers.values()) {
+      if (order >= end) {
+        break;
       }
+      notifyListeners(listeners, message);
       count++;
 
-      // Listeners can only be added, or the whole subscriber closed.
-      // Stop at the original size so additions wait for the next message.
-      let remaining = listeners.size;
-
-      for (const listener of listeners) {
-        listener(message);
-        remaining--;
-        if (remaining === 0 || subscriptions.size === 0) {
-          break;
-        }
+      if (lateJoins !== this.lateJoins) {
+        return count + this.publishRemaining(channel, message, order, end);
       }
     }
     return count;
+  }
+
+  // A listener may have added this channel to a subscriber whose turn
+  // hasn't come yet. Check the remaining subscribers once in order, even
+  // if more join during delivery.
+  private publishRemaining(
+    channel: string,
+    message: string,
+    after: number,
+    end: number,
+  ) {
+    let count = 0;
+
+    for (const order of this.subscribers) {
+      if (order <= after || order >= end) {
+        continue;
+      }
+      const subscription = this.channels.get(channel)?.subscribers.get(order);
+      if (subscription) {
+        notifyListeners(subscription.listeners, message);
+        count++;
+      }
+    }
+    return count;
+  }
+
+  private join(
+    channel: string,
+    subscription: MemorySubscription,
+    late: boolean,
+  ) {
+    let group = this.channels.get(channel);
+    if (!group) {
+      group = { subscribers: new Map(), needsSort: false };
+      this.channels.set(channel, group);
+    }
+    group.subscribers.set(subscription.order, subscription);
+    if (late) {
+      group.needsSort = true;
+      this.lateJoins++;
+    }
   }
 
   async createSubscriber({
@@ -102,12 +180,25 @@ export class MemoryEventStreamBackend implements EventStreamBackend {
     if (this.closed) {
       throw backendClosedError();
     }
-    const subscriptions = new Map<string, Set<(message: string) => void>>();
+    const subscriptions = new Map<string, Set<Listener>>();
+    let order: number | undefined;
     let closed = false;
     const close = () => {
       closed = true;
       this.closers.delete(closeWithError);
-      this.subscribers.delete(subscriptions);
+      if (order !== undefined) {
+        this.subscribers.delete(order);
+
+        for (const [channel, listeners] of subscriptions) {
+          listeners.clear();
+          const { subscribers } = this.channels.get(channel)!;
+          subscribers.delete(order);
+          if (subscribers.size === 0) {
+            this.channels.delete(channel);
+          }
+        }
+        order = undefined;
+      }
       subscriptions.clear();
     };
 
@@ -121,15 +212,29 @@ export class MemoryEventStreamBackend implements EventStreamBackend {
         if (closed) {
           throw new Error('Subscriber is closed');
         }
+
         for (const channel of channels) {
           let listeners = subscriptions.get(channel);
           if (!listeners) {
             listeners = new Set();
             subscriptions.set(channel, listeners);
+            if (order !== undefined) {
+              this.join(channel, { order, listeners }, true);
+            }
           }
           listeners.add(listener);
         }
-        this.subscribers.add(subscriptions);
+
+        // Register only after reading the first list, even an empty one.
+        // An array getter can throw before registration.
+        if (order === undefined) {
+          order = this.nextOrder++;
+          this.subscribers.add(order);
+
+          for (const [channel, listeners] of subscriptions) {
+            this.join(channel, { order, listeners }, false);
+          }
+        }
       },
       close,
     };
@@ -292,8 +397,6 @@ function traceSubscribe(
     });
   }
 }
-
-type Listener = (message: string) => void;
 
 interface SharedSubscriber {
   /** For the trace. */
