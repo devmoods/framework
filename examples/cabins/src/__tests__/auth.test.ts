@@ -3,10 +3,36 @@ import { randomUUID } from 'node:crypto';
 import { createTestClient } from '@devmoods/express-extras/vitest';
 import { testIsolation } from '@devmoods/postgres/vitest';
 
+import { createTestUser } from './utils.js';
+
 import { app } from '../api/index.js';
 import { postgres } from '../api/setup.js';
+import { getUserById, updateUser } from '../api/users.js';
 
 const isolate = testIsolation(postgres);
+
+test(
+  'a session lookup leaves the last login details in Postgres',
+  isolate.transaction(async () => {
+    const user = await createTestUser();
+    await updateUser(user.id, {
+      last_login_at: new Date(),
+      last_login_ip: '192.0.2.1',
+      last_login_user_agent: 'Test browser',
+      is_superuser: true,
+      stripe_subscription: { status: 'past_due' },
+    });
+    const lookup = vi.spyOn(postgres, 'first');
+
+    const current = await getUserById(user.id);
+    const row = await lookup.mock.results[0]!.value;
+
+    expect(current).toEqual({ ...user, isSuperuser: true, isMember: true });
+    expect(row).not.toHaveProperty('last_login_at');
+    expect(row).not.toHaveProperty('last_login_ip');
+    expect(row).not.toHaveProperty('last_login_user_agent');
+  }),
+);
 
 test(
   'GET /api/v1/auth/me',
