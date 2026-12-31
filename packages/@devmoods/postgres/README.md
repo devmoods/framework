@@ -117,9 +117,16 @@ created_at timestamptz NOT NULL DEFAULT clock_timestamp()
 `formatSql()` formats a string or a `SqlStatement`. If parsing fails, it returns
 the original SQL text. The first call loads `sql-formatter`.
 
+For repeated queries, `formatSql()` keeps up to 32 SQL texts and their
+formatted results in memory. It skips caching if either string exceeds 4096
+UTF-16 code units. The cache includes literals written into the SQL and
+leaves out bound parameter values. If formatting fails, the next call tries
+again.
+
 The migration runner formats SQL for its log by default.
 `new Migrator({ verbose: false })` skips that work unless you override `log()`.
-Query logging with `printSql: true` still formats SQL independently.
+With `printSql: true`, query logging also calls `formatSql()` and prints the
+values and duration of each query.
 
 ## Migrations
 
