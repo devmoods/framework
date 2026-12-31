@@ -1,4 +1,5 @@
 import { EventEmitter } from 'node:events';
+import { Readable } from 'node:stream';
 
 import {
   type ConnectMiddleware,
@@ -190,6 +191,62 @@ test('createFetchHeaders skips HTTP/2 pseudo-headers and appends array values', 
   expect(headers.get('x-multi')).toBe('a, b');
   expect(headers.get('x-single')).toBe('c');
   expect([...headers.keys()]).toEqual(['x-multi', 'x-single']);
+});
+
+function makeRequest(headers: Request['headers'], method = 'GET') {
+  return {
+    protocol: 'https',
+    get: () => 'example.com',
+    originalUrl: '/',
+    method,
+    headers,
+  } as unknown as Request;
+}
+
+test.each(['GET', 'POST'])(
+  'writes headers straight to the %s Request after parsing',
+  (method) => {
+    const req = Object.assign(
+      makeRequest({ accept: 'application/json' }, method),
+      {
+        readableDidRead: true,
+      },
+    );
+    const res = new EventEmitter() as Response;
+    const set = vi.spyOn(Headers.prototype, 'set');
+
+    const request = createFetchRequest(req, res, { bodyAfterParsing: '{}' });
+
+    expect(set.mock.contexts[0]).toBe(request.headers);
+  },
+);
+
+test('createFetchRequest keeps repeated headers and drops connection headers', () => {
+  const req = makeRequest({
+    ':method': 'GET',
+    Connection: 'close',
+    'x-tags': ['one', 'two', ''],
+    'set-cookie': ['a=1', 'b=2'],
+  });
+  const res = new EventEmitter() as Response;
+
+  const request = createFetchRequest(req, res);
+
+  expect([...request.headers]).toEqual([
+    ['set-cookie', 'a=1'],
+    ['set-cookie', 'b=2'],
+    ['x-tags', 'one, two,'],
+  ]);
+});
+
+test('createFetchRequest rejects bad headers before reading the stream', () => {
+  const req = makeRequest({ 'x-bad': 'a\nb' }, 'POST');
+  const res = new EventEmitter() as Response;
+  const toWeb = vi.spyOn(Readable, 'toWeb');
+
+  expect(() => createFetchRequest(req, res)).toThrow(/header value/i);
+  expect(toWeb).not.toHaveBeenCalled();
+  expect(res.eventNames()).toEqual([]);
 });
 
 test('createFetchRequest anchors protocol-relative URLs, handles missing Host, and tracks response lifecycle', () => {

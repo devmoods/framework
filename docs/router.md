@@ -192,6 +192,11 @@ router.all(
 `createFetchRequest(req, res)` and `sendFetchResponse(res, response)` do each
 half, if you need more control.
 
+`createFetchRequest()` fills the headers on the `Request` directly for GET,
+HEAD and requests a parser has read. It still uses a separate `Headers` object
+when any value is an array, so Fetch normalizes the joined values. For an
+unread body it checks the headers before it starts reading the stream.
+
 Call `createFetchRequest(req, res, { bodyAfterParsing: text })` to use your
 own string when `req.readableDidRead` is true. It uses UTF-8, sets
 `Content-Length` in bytes and removes `Content-Encoding`. It keeps any
