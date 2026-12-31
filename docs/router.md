@@ -20,6 +20,12 @@ api.use('/users', usersRouter);
 
 A router has `get()`, `post()`, `put()`, `patch()`, `delete()` and `all()`.
 
+`req.accepts(['html', 'json'])` checks the current `Accept` header against
+the types you pass in. It returns the best match or `false`. With a missing
+or blank header it returns the first type. The router keeps up to eight
+parsed headers across requests. It only keeps headers with a comma and at
+most 256 UTF-16 code units.
+
 Responses share the functions for `res.status()`, `res.append()`, `res.cookie()`,
 `res.json()`, `res.send()` and `res.redirect()`. Middleware can replace a method
 on one response, even before a mounted router handles it. Keep request data

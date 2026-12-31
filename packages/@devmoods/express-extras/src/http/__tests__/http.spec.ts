@@ -254,6 +254,46 @@ describe('trustProxy', () => {
 });
 
 describe('negotiateAccept', () => {
+  test('matches each list of candidates against the current header', () => {
+    const html = 'text/html, application/json;q=0.5';
+    const json = 'text/html;q=0, application/json';
+
+    expect(negotiateAccept(html, ['json', 'html'])).toBe('html');
+    expect(negotiateAccept(json, 'html')).toBe(false);
+    expect(negotiateAccept(html, 'json')).toBe('json');
+    expect(negotiateAccept(json, ['html', 'json'])).toBe('json');
+  });
+
+  function splitsFor(header: string) {
+    const split = vi.spyOn(String.prototype, 'split');
+
+    negotiateAccept(header, 'html');
+    const calls = split.mock.calls.length;
+    split.mockRestore();
+    return calls;
+  }
+
+  test('keeps at most eight parsed lists and reuses them across calls', () => {
+    const headers = Array.from({ length: 9 }, (_, i) =>
+      `text/html, application/json;q=0.${i}`.padEnd(256),
+    );
+
+    for (const header of headers) {
+      negotiateAccept(header, 'json');
+    }
+
+    expect(splitsFor(headers[1])).toBe(0);
+    expect(splitsFor(headers[0])).toBeGreaterThan(0);
+  });
+
+  test('does not keep single values or lists longer than 256 characters', () => {
+    for (const header of ['text/html', 'text/html, */*'.padEnd(257)]) {
+      negotiateAccept(header, 'html');
+
+      expect(splitsFor(header)).toBeGreaterThan(0);
+    }
+  });
+
   test('handles missing header, empty candidates, wildcards, q-values, and invalid specs', () => {
     expect(negotiateAccept(undefined, [])).toBe(false);
     expect(negotiateAccept(undefined, ['html', 'json'])).toBe('html');
