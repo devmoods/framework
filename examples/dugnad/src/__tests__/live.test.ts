@@ -2,6 +2,7 @@ import {
   type EventStreamBackend,
   getLogger,
   MemoryEventStreamBackend,
+  sql,
 } from '@devmoods/express-extras';
 import { testIsolation } from '@devmoods/postgres/vitest';
 import { type LiveEventBus } from '@nkzw/fate/server';
@@ -9,14 +10,22 @@ import { type LiveEventBus } from '@nkzw/fate/server';
 import { type Browser, createApp, createProject, createUser } from './utils.js';
 
 import { postgres } from '../api/setup.js';
-import { createSharedLiveEventBus, live } from '../fate/live.js';
+import {
+  createSharedLiveEventBus,
+  live,
+  publishTaskChanges,
+} from '../fate/live.js';
 
 const isolate = testIsolation(postgres);
 const logger = getLogger();
 
-/** What a fate bus gets for one object. */
-function collect(bus: LiveEventBus, type: string, id: string) {
-  const events: unknown[] = [];
+/** Collect events in delivery order, optionally across several objects. */
+function collect(
+  bus: LiveEventBus,
+  type: string,
+  id: string,
+  events: unknown[] = [],
+) {
   const controller = new AbortController();
   bus.listen!(type, id, (event) => events.push(event), {
     signal: controller.signal,
@@ -433,6 +442,112 @@ test(
         id: 'l1',
         event: { type: 'appendNode', edge: { node: { id, title: 'Paint' } } },
       });
+    }),
+  ),
+);
+
+test(
+  'listeners see the project deleted before its only task',
+  isolate.db(async () => {
+    const { ola, projectId, taskId } = await setUpProject();
+
+    await withLive(async () => {
+      const events: unknown[] = [];
+      collect(live.bus, 'Project', projectId, events);
+      collect(live.bus, 'Task', taskId, events);
+
+      await ola.mutate('project.delete', { id: projectId });
+
+      await vi.waitFor(() =>
+        expect(events).toMatchObject([
+          { type: 'delete', id: projectId },
+          { type: 'delete', id: taskId },
+        ]),
+      );
+    });
+  }),
+);
+
+test(
+  'each task gets its own event when a member leaves and the project is deleted',
+  isolate.db(() =>
+    withLive(async () => {
+      const { ola, users, projectId } = await setUpProject();
+      const member = await postgres.get<{ id: string }>(sql`
+        SELECT id FROM project_members
+        WHERE project_id = ${projectId} AND user_id = ${users.kari.id}
+      `);
+      const tasks = await postgres.all<{ id: string }>(sql`
+        INSERT INTO tasks (project_id, title, assignee_id)
+        SELECT ${projectId}, 'Paint bench ' || n, ${users.kari.id}
+        FROM generate_series(1, 201) n
+        RETURNING id
+      `);
+      const seen = tasks.map(({ id }) => collect(live.bus, 'Task', id));
+      const queries = vi.spyOn(postgres, 'query');
+      const publishes = () =>
+        queries.mock.calls.filter(([statement]) =>
+          (typeof statement === 'string' ? statement : statement.text).includes(
+            'pg_notify',
+          ),
+        ).length;
+
+      await ola.mutate('member.remove', { id: member.id });
+      const removed = publishes();
+      queries.mockClear();
+      await ola.mutate('project.delete', { id: projectId });
+
+      const expected = tasks.map(({ id }) => [
+        { type: 'update', id, changed: ['assignee'] },
+        { type: 'delete', id },
+      ]);
+      await vi.waitFor(() => expect(seen).toMatchObject(expected));
+
+      // Two batches of tasks and one event for the membership or the project.
+      expect([removed, publishes()]).toEqual([3, 3]);
+    }),
+  ),
+);
+
+test(
+  'task notifications wait for commit and a failed batch does not stop the next',
+  isolate.db(() =>
+    withLive(async () => {
+      const tasks = Array.from({ length: 201 }, () => ({
+        id: crypto.randomUUID(),
+      }));
+      const last = tasks.at(-1)!.id;
+      const seen = collect(live.bus, 'Task', last);
+      const queries = vi.spyOn(postgres, 'query');
+      const rollback = new Error('rollback');
+
+      await expect(
+        postgres.transaction(() => {
+          publishTaskChanges(tasks, 'delete');
+          throw rollback;
+        }),
+      ).rejects.toBe(rollback);
+
+      expect(queries).not.toHaveBeenCalled();
+
+      const failure = new Error('connection lost');
+      const error = vi.spyOn(logger, 'error').mockImplementation(() => {});
+      await postgres.transaction(() => {
+        postgres
+          .getCurrentTransaction()!
+          .trace({ step: 'outOfModel', reason: 'query() is mocked' });
+        queries.mockRejectedValueOnce(failure);
+        publishTaskChanges(tasks, 'delete');
+      });
+
+      expect(error).toHaveBeenCalledExactlyOnceWith(
+        failure,
+        'fate live: could not publish',
+      );
+
+      await vi.waitFor(() =>
+        expect(seen).toMatchObject([{ type: 'delete', id: last }]),
+      );
     }),
   ),
 );

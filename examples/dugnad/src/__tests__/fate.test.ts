@@ -422,22 +422,9 @@ describe('projects', () => {
         kari.mutate('project.delete', { id: projectId }),
       ).rejects.toMatchObject({ code: 'FORBIDDEN' });
 
-      const { id: taskId } = await ola.mutate(
-        'task.create',
-        { projectId, title: 'Rake' },
-        ['id'],
-      );
-      const deleted = vi.spyOn(live.bus, 'delete');
-      onTestFinished(() => deleted.mockRestore());
-
       await ola.mutate('project.delete', { id: projectId });
 
       expect(await ola.byId('Project', [projectId], ['title'])).toEqual([]);
-      // Open pages of its tasks hear of it too
-      expect(deleted.mock.calls).toEqual([
-        ['Project', projectId],
-        ['Task', taskId],
-      ]);
     }),
   );
 });

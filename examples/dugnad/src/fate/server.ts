@@ -16,7 +16,7 @@ import { type } from 'arktype';
 
 import { type Context } from './context.js';
 import { guard } from './errors.js';
-import { live } from './live.js';
+import { live, publishTaskChanges } from './live.js';
 import { sources } from './sources.js';
 import {
   commentDataView,
@@ -330,9 +330,7 @@ export const fate = createFateServer({
             );
             live.bus.delete('Project', input.id);
             // An open task page of the project shows that it is gone
-            for (const task of tasks) {
-              live.bus.delete('Task', task.id);
-            }
+            publishTaskChanges(tasks, 'delete');
           });
           return { id: input.id };
         }),
@@ -464,9 +462,7 @@ ${config.PUBLIC_URL}/projects/${input.projectId}
               RETURNING id
             `);
 
-            for (const task of tasks) {
-              live.bus.update('Task', task.id, { changed: ['assignee'] });
-            }
+            publishTaskChanges(tasks, 'unassign');
             live.bus
               .connection('Project.members', { id: membership.project_id })
               .deleteEdge('Membership', input.id);
