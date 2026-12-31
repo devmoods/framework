@@ -369,6 +369,44 @@ test('cache.decorate shares entries when given the same explicit key', async () 
   expect(await withB()).toBe('A');
 });
 
+test('cache.decorate skips the JSON replacer for simple arguments', async () => {
+  const cache = createCache(createMemoryCacheAdapter());
+  const load = cache.decorate(
+    { key: 'page' },
+    (...args: unknown[]) => args.length,
+  );
+  const args = ['Ål', 0, true, null, undefined, NaN];
+  const key = `page-${cache.hashKey(args)}`;
+  await cache.set(key, 42);
+  const stringify = vi.spyOn(JSON, 'stringify');
+
+  const result = load(...args);
+  const calls = stringify.mock.calls.slice();
+  stringify.mockRestore();
+
+  expect(await result).toBe(42);
+  expect(calls).toEqual([[args]]);
+
+  await load.clear(...args);
+
+  expect(await cache.lookup(key)).toBeNull();
+});
+
+test('cache.decorate sorts nested keys even when a function supplies toJSON', async () => {
+  const cache = createCache(createMemoryCacheAdapter());
+  const load = cache.decorate({ key: 'search' }, (value: unknown) =>
+    String(value),
+  );
+  const filters = Object.assign(() => 'unused', {
+    toJSON: () => ({ by: { z: 2, a: 1 } }),
+  });
+  await cache.set('search-[{"by":{"a":1,"z":2}}]', 'cached');
+
+  expect(await load(filters)).toBe('cached');
+  expect(await load({ by: { z: 2, a: 1 } })).toBe('cached');
+  await expect(load(1n)).rejects.toThrow(TypeError);
+});
+
 test.each([
   [null, 1],
   [{ expiresMs: 10 }, 2],
@@ -416,7 +454,10 @@ test('cache.wrap throws when key exceeds 256 bytes', async () => {
 
 test('cache.decorate throws when generated key exceeds 256 bytes', async () => {
   const cache = createCache(createMemoryCacheAdapter());
-  const bar = cache.decorate({ key: 'x'.repeat(250) }, async () => 1);
+  const bar = cache.decorate(
+    { key: 'x'.repeat(250) },
+    (value: string) => value,
+  );
 
   await expect(bar('foo')).rejects.toThrow('Cache key exceeds 256 bytes');
 });
@@ -434,7 +475,9 @@ test.each([null, undefined])(
   'cache memory caches %s results in wrap and decorate',
   async (result) => {
     const cache = createCache(createMemoryCacheAdapter());
-    const fn = vi.fn(async () => result);
+    const fn = vi.fn<(id?: number) => Promise<typeof result>>(
+      async () => result,
+    );
     const decorated = cache.decorate({ key: 'nullish' }, fn);
 
     expect(await cache.wrap('nullish', null, fn)).toBe(result);
@@ -459,7 +502,9 @@ test.each([null, undefined])(
         keyPrefix: `test-cache-${randomUUID()}:`,
       }),
     );
-    const fn = vi.fn(async () => result);
+    const fn = vi.fn<(id?: number) => Promise<typeof result>>(
+      async () => result,
+    );
     const decorated = cache.decorate({ key: 'nullish' }, fn);
 
     try {

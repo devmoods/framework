@@ -22,6 +22,14 @@ that expires under load runs `fn` once per process, not once per request.
 - Calls in other processes do not share it.
 - Give `fn` a timeout. While it runs, all calls for the key wait on it.
 
+## Keys for decorated functions
+
+Given `const load = cache.decorate({ key: 'page' }, fn)`, both `load(...args)`
+and `load.clear(...args)` use `'page-' + cache.hashKey(args)`.
+The JSON replacer sorts the keys of plain objects, including nested ones.
+When all arguments are strings, numbers, booleans, `null` or `undefined`, the
+decorator can write the same JSON without the replacer.
+
 ## Limit the memory cache
 
 `createMemoryCacheAdapter({ maxSize: 1000 })` keeps at most 1,000 entries.
