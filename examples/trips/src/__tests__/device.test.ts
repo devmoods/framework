@@ -29,6 +29,7 @@ import {
   forgetIfGone,
   refreshTrips,
   syncEverything,
+  syncJoinedTrip,
   trips,
 } from '../frontend/trips.js';
 
@@ -189,8 +190,9 @@ test(
     expect(sync.status(tripId).pending).toBe(1);
 
     await join(owner, tripId, member);
-    await syncEverything();
+    await syncJoinedTrip(tripId);
 
+    expect(trips.get()).toEqual([expect.objectContaining({ id: tripId })]);
     expect(sync.status(tripId).pending).toBe(0);
     expect(sync.get(tripId, 'trips', tripId)).toMatchObject({
       name: 'Not for me',

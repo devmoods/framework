@@ -179,6 +179,25 @@ export async function syncEverything() {
   );
 }
 
+/**
+ * Gets a trip that the user just joined to the device. To open it takes only
+ * the list and its rows, so they are fetched at the same time. The other trips
+ * are synced after the list, and nobody waits for them.
+ */
+export async function syncJoinedTrip(tripId: string) {
+  const refreshAndSyncOthers = async () => {
+    await refreshTrips();
+
+    for (const { id } of trips.get()) {
+      if (id !== tripId) {
+        void sync.sync(id);
+      }
+    }
+  };
+
+  await Promise.all([refreshAndSyncOthers(), sync.sync(tripId)]);
+}
+
 export async function countUnsent() {
   await loadTrips();
   return trips
