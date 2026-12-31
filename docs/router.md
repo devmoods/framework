@@ -48,6 +48,11 @@ Paths use the Express 5 syntax:
 Routes and middleware match in registration order. If a path matches both
 with and without an optional part, it counts as one match per registration.
 
+The router decodes path params into a copy of the current `req.params`.
+For example, `/files/*path` matches `/files/a%2Fb/c` with
+`req.params.path` set to `['a/b', 'c']`. Each match of this wildcard gets
+its own array.
+
 ## Typed routes
 
 Give a schema for the request and the response, and the handler gets a typed
