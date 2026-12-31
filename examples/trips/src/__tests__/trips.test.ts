@@ -218,21 +218,31 @@ test(
   }),
 );
 
-test(
-  'Postgres can use an index to revoke invitations for one trip',
-  isolate.transaction(async () => {
+test.each([
+  {
+    action: 'revoke invitations for one trip',
+    statement: sql`DELETE FROM trip_invites WHERE trip_id = ${randomUUID()}`,
+    column: 'trip_id',
+  },
+  {
+    action: 'prune old sync operations',
+    statement: sql`DELETE FROM sync_engine_operations WHERE created_at < ${new Date()}`,
+    column: 'created_at',
+  },
+])(
+  'Postgres can use an index to $action',
+  isolate.transaction(async ({ statement, column }) => {
     // A scan of the whole table can be cheaper in the test database.
     await postgres.query(sql`SET LOCAL enable_seqscan = off`);
     await postgres.query(sql`SET LOCAL enable_bitmapscan = off`);
 
-    const result = await postgres.get<{ 'QUERY PLAN': unknown }>(sql`
-      EXPLAIN (FORMAT JSON)
-      DELETE FROM trip_invites WHERE trip_id = ${randomUUID()}
-    `);
+    const result = await postgres.get<{ 'QUERY PLAN': unknown }>(
+      sql`EXPLAIN (FORMAT JSON) ${statement}`,
+    );
 
     expect(result['QUERY PLAN']).toMatchObject([
       {
-        Plan: { Plans: [{ 'Index Cond': expect.stringContaining('trip_id') }] },
+        Plan: { Plans: [{ 'Index Cond': expect.stringContaining(column) }] },
       },
     ]);
   }),

@@ -99,6 +99,10 @@ developer tools.
   that trip. The index on `trip_invites.trip_id` also helps PostgreSQL find
   invitations to delete when `manage prune` deletes old trips. Writes to
   `trip_invites` wait while migration 5 builds the index.
+- `manage prune` deletes sync operation IDs older than 90 days across all
+  trips. Migration 6 indexes `sync_engine_operations.created_at` so PostgreSQL
+  can find them by age. Writes to that table wait while the index builds.
+  Each new operation ID also gets an index entry.
 - `crypto.randomUUID()` needs HTTPS or localhost. To try it on a phone, use
   something like `tailscale serve`.
 
