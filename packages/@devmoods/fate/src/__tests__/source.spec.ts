@@ -18,6 +18,7 @@ import {
   createTestPostgres,
   labelView,
   nodes,
+  projectView,
   seed,
   tables,
   taskView,
@@ -539,6 +540,8 @@ describe('relations', () => {
       await task(projects.spring, 'Two', { status: 'done' });
       await task(projects.spring, 'Three');
       await task(projects.spring, 'Old', { status: 'archived' });
+      setPoolCounts(2);
+      const reads = trackReads();
 
       const [project] = await ola.byId(
         'Project',
@@ -547,6 +550,7 @@ describe('relations', () => {
       );
 
       expect(project).toMatchObject({ taskCount: 4, doneCount: 2 });
+      expect(reads.peak).toBe(1);
     }),
   );
 });
@@ -1002,6 +1006,52 @@ test('reads at the same time outside a transaction', async () => {
   expect(query).toHaveBeenCalledTimes(4);
 });
 
+function setPoolCounts(idle: number, waiting = 0) {
+  const pool = postgres.getCurrentPool();
+  vi.spyOn(pool, 'idleCount', 'get').mockReturnValue(idle);
+  vi.spyOn(pool, 'waitingCount', 'get').mockReturnValue(waiting);
+}
+
+function trackReads() {
+  const all = postgres.all;
+  let active = 0;
+  const reads = { total: 0, peak: 0 };
+
+  vi.spyOn(postgres, 'all').mockImplementation(async (...args) => {
+    reads.total++;
+    active++;
+    reads.peak = Math.max(reads.peak, active);
+    try {
+      return await all(...args);
+    } finally {
+      active--;
+    }
+  });
+
+  return reads;
+}
+
+test.each([
+  { idle: 2, waiting: 0, peak: 2 },
+  { idle: 1, waiting: 0, peak: 1 },
+  { idle: 2, waiting: 1, peak: 1 },
+])(
+  'schedules project counts with idleCount=$idle and waitingCount=$waiting',
+  async ({ idle, waiting, peak }) => {
+    const { ola, projects, task } = await setUp();
+    await task(projects.spring, 'Rake', { status: 'done' });
+    await task(projects.spring, 'Sweep');
+    setPoolCounts(idle, waiting);
+    const reads = trackReads();
+
+    const page = await ola.list('projects', ['taskCount', 'doneCount']);
+
+    expect(nodes(page, 'taskCount')).toEqual([2]);
+    expect(nodes(page, 'doneCount')).toEqual([1]);
+    expect(reads).toEqual({ total: 3, peak });
+  },
+);
+
 /** The sources, with another view of projects with only the task lists. */
 function withProjectView(view: View) {
   const { tasks, openTasks } = tables().projects!.relations!;
@@ -1019,6 +1069,35 @@ function withProjectView(view: View) {
 }
 
 describe('errors', () => {
+  test('reports the first count failure in selection order and can retry', async () => {
+    const { users, projects, sources } = await setUp();
+    setPoolCounts(2);
+    const read = () =>
+      resolveSourceById({
+        ctx: { userId: users.ola },
+        id: projects.spring,
+        input: { select: ['taskCount', 'doneCount'] },
+        registry: sources.registry,
+        source: sources.getSource(projectView),
+      });
+    const first = new Error('task count failed');
+    const all = postgres.all;
+    const query = vi
+      .spyOn(postgres, 'all')
+      .mockImplementationOnce(all)
+      .mockImplementationOnce(async () => {
+        await new Promise((resolve) => setImmediate(resolve));
+        throw first;
+      })
+      .mockRejectedValueOnce(new Error('done count failed'));
+
+    await expect(read()).rejects.toBe(first);
+
+    query.mockRestore();
+
+    await expect(read()).resolves.toMatchObject({ taskCount: 0, doneCount: 0 });
+  });
+
   test(
     'go through mapError',
     isolate.transaction(async () => {
