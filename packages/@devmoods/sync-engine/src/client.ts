@@ -979,13 +979,25 @@ export function createSyncClient<E extends Entities<E>>({
         const batch: Operation[] = [];
         let marked = false;
         let bytes = 0;
+        let unmeasured = '';
 
         for (const pending of state.outbox) {
           if (pending.revision !== undefined) {
             continue;
           }
           const { sent, revision: _, ...operation } = pending;
-          bytes += encoder.encode(JSON.stringify(operation)).length + 1;
+          // Count one separator per operation. Even ASCII reaches the limit
+          // at this many code units, so keep at most that much for sizing.
+          bytes++;
+          unmeasured += JSON.stringify(operation).slice(0, pushBatchBytes);
+
+          // One UTF-16 code unit takes at most three UTF-8 bytes. Only
+          // encode the accumulated text if it might put us over the limit.
+          if (bytes + 3 * unmeasured.length > pushBatchBytes) {
+            bytes += encoder.encode(unmeasured).length;
+            unmeasured = '';
+          }
+
           if (
             batch.length === limit ||
             (batch.length > 0 && bytes > pushBatchBytes)

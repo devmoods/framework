@@ -594,9 +594,10 @@ changes need no coordination.
   rows, not millions. IndexedDB holds much more, but large spaces are still
   slow to write. Most syncs that find nothing new do not write: see
   [DESIGN.md](./DESIGN.md#design-decisions).
-- Pushes are batched to stay under 64 kB, but a single operation must fit in
-  the server's JSON body limit (100 kB by default in Express). Limit long text
-  fields with their validators.
+- The client aims for [batches](./DESIGN.md#design-decisions) of at most
+  50 operations and about 64 KiB. A larger operation goes on its own and
+  must fit in the server's JSON body limit (100 KiB by default with
+  `jsonParser()`). Limit long text fields with their validators.
 - Every row that was ever deleted keeps an entry in `sync_engine_changes`, and every
   operation one in `sync_engine_operations`. `sync.prune` deletes old
   operations, and deleted rows from your tables if you ask for it. Entries of

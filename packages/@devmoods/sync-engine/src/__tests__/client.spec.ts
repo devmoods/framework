@@ -245,13 +245,29 @@ test('a long outbox is pushed in batches', async () => {
   expect(alice.status(space).pending).toBe(0);
 });
 
-test('a push stays well under the size limit for request bodies', async () => {
+test.each([
+  {
+    kind: 'ASCII',
+    names: ['A', 'B', 'C'].map((letter) => letter.repeat(30_000)),
+    batches: [2, 1],
+  },
+  {
+    kind: 'mixed',
+    names: [
+      'A'.repeat(10_000),
+      '雪'.repeat(12_000),
+      '😀'.repeat(4_600),
+      'B'.repeat(800),
+    ],
+    batches: [3, 1],
+  },
+])('a push counts UTF-8 bytes for $kind text', async ({ names, batches }) => {
   stubBrowser();
   const alice = device('alice');
   const space = id();
 
-  for (const letter of ['A', 'B', 'C']) {
-    await alice.insert(space, 'projects', { name: letter.repeat(30_000) });
+  for (const name of names) {
+    await alice.insert(space, 'projects', { name });
   }
   await alice.sync(space);
 
@@ -259,9 +275,9 @@ test('a push stays well under the size limit for request bodies', async () => {
     alice.requests
       .filter((request) => request.method === 'POST')
       .map((request) => request.body.length),
-  ).toEqual([2, 1]);
-  // The server refuses names that long, so all three are dropped.
-  expect(alice.rejections).toHaveLength(3);
+  ).toEqual(batches);
+  // The server refuses names that long.
+  expect(alice.rejections).toHaveLength(names.length);
 });
 
 test('edits in a transaction are written together', async () => {
