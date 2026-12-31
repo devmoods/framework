@@ -29,6 +29,29 @@ interface AcceptSpec {
   order: number;
 }
 
+// Browsers send the same list on many page loads. Bound both the number
+// and the length of the headers we keep, since clients supply them.
+const recentAcceptLists: { header: string; specs: AcceptSpec[] }[] = [];
+
+function getAcceptSpecs(header: string): readonly AcceptSpec[] {
+  if (header.length > 256 || !header.includes(',')) {
+    return parseAcceptHeader(header);
+  }
+
+  for (const entry of recentAcceptLists) {
+    if (entry.header === header) {
+      return entry.specs;
+    }
+  }
+
+  const specs = parseAcceptHeader(header);
+  if (recentAcceptLists.length === 8) {
+    recentAcceptLists.shift();
+  }
+  recentAcceptLists.push({ header, specs });
+  return specs;
+}
+
 function parseAcceptHeader(header: string): AcceptSpec[] {
   const specs: AcceptSpec[] = [];
   const parts = header.split(',');
@@ -103,7 +126,7 @@ export function negotiateAccept(
     return candidates[0];
   }
 
-  const specs = parseAcceptHeader(acceptHeader);
+  const specs = getAcceptSpecs(acceptHeader);
   if (specs.length === 0) {
     return false;
   }
