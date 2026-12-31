@@ -347,7 +347,13 @@ export function createCache(adapter: CacheAdapter) {
     const baseKey = explicitKey ?? randomUUID();
 
     const getCacheKey = (...args: Arguments) => {
-      const cacheKey = `${baseKey}-${hashKey(args)}`;
+      // These arguments have no keys to sort. An inherited toJSON on
+      // the array could still return an object.
+      const hash =
+        !('toJSON' in args) && args.every(isSimpleArgument)
+          ? JSON.stringify(args)
+          : hashKey(args);
+      const cacheKey = `${baseKey}-${hash}`;
       assertCacheKeySize(cacheKey);
       return cacheKey;
     };
@@ -390,6 +396,15 @@ function getExpiresMs(options: CacheOptions | number | null) {
   return typeof options === 'number' || options == null
     ? options
     : options.expiresMs;
+}
+
+function isSimpleArgument(value: unknown): boolean {
+  return (
+    value == null ||
+    typeof value === 'string' ||
+    typeof value === 'number' ||
+    typeof value === 'boolean'
+  );
 }
 
 function hashKey(obj: unknown): string {
