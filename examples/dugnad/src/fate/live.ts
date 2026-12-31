@@ -3,6 +3,7 @@ import {
   type EventStreamBackend,
   type EventStreamSubscriber,
   getLogger,
+  postgresChannelName,
   PostgresEventStreamBackend,
 } from '@devmoods/express-extras';
 import { createLiveEventBus, type LiveEventBus } from '@nkzw/fate/server';
@@ -39,6 +40,7 @@ type LiveMessage =
     }
   | { kind: 'closeStreams'; userId: string };
 
+const NAMESPACE = 'dugnad';
 const CHANNEL = 'fate';
 
 /**
@@ -103,9 +105,12 @@ export function createSharedLiveEventBus(
   }
 
   function publish(message: LiveMessage) {
+    publishAfterCommit(() => backend.publish(CHANNEL, JSON.stringify(message)));
+  }
+
+  function publishAfterCommit(write: () => Promise<unknown>) {
     const send = async () => {
-      const sent = backend
-        .publish(CHANNEL, JSON.stringify(message))
+      const sent = write()
         .then(() => {})
         .catch((error: unknown) => {
           // The data is saved. A lost event only makes live views wait for
@@ -232,6 +237,7 @@ export function createSharedLiveEventBus(
 
   return {
     bus,
+    publishAfterCommit,
     resource,
     getStreamSession,
     /**
@@ -245,6 +251,44 @@ export function createSharedLiveEventBus(
 }
 
 export const live = createSharedLiveEventBus(
-  new PostgresEventStreamBackend(postgres, { namespace: 'dugnad' }),
+  new PostgresEventStreamBackend(postgres, { namespace: NAMESPACE }),
   { afterCommit: (hook) => postgres.onCommit(hook) },
 );
+
+/** One query per 200 tasks. Each NOTIFY still carries just one task. */
+export function publishTaskChanges(
+  tasks: { id: string }[],
+  change: 'delete' | 'unassign',
+) {
+  const options = { changed: ['assignee'] };
+  if (tasks.length === 1) {
+    const { id } = tasks[0]!;
+    if (change === 'delete') {
+      live.bus.delete('Task', id);
+    } else {
+      live.bus.update('Task', id, options);
+    }
+    return;
+  }
+
+  const batchSize = 200;
+
+  for (let i = 0; i < tasks.length; i += batchSize) {
+    const batch = tasks.slice(i, i + batchSize);
+    live.publishAfterCommit(() => {
+      // The IDs are distinct UUIDs from the database, so messages cannot
+      // coincide or reach the 8000-byte limit.
+      const messages = batch.map(({ id }) => {
+        const event: LiveMessage =
+          change === 'delete'
+            ? { kind: 'delete', type: 'Task', id }
+            : { kind: 'update', type: 'Task', id, options };
+        return JSON.stringify(event);
+      });
+      return postgres.query(
+        'SELECT pg_notify($1, message) FROM unnest($2::text[]) AS message',
+        [postgresChannelName(NAMESPACE, CHANNEL), messages],
+      );
+    });
+  }
+}

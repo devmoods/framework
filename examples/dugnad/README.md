@@ -76,6 +76,10 @@ To send them to [Mailpit](https://mailpit.axllent.org) on port 1025, leave
 - Each task card subscribes to its own updates. When the board moves a task
   to another column, React can skip the other cards that keep the same fate
   reference (`src/frontend/components/TaskItem.tsx`).
+- When a project is deleted or a member leaves or is removed, `src/fate/live.ts`
+  sends one PostgreSQL notification per affected task after commit. It sends
+  up to 200 in one query. If that query fails, the app logs the error and
+  continues with the next batch. Live views can miss the failed batch.
 - In `ProjectPage.tsx`, Remove and Leave read the project's member list on
   click, before asking for confirmation. The rows share the same handler,
   so React can skip unchanged members when a task or a neighbour is added.
