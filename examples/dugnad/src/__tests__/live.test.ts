@@ -552,6 +552,98 @@ test(
   ),
 );
 
+function subscribeTask(entityId: string, index: number) {
+  return {
+    id: String(index),
+    kind: 'subscribe',
+    type: 'Task',
+    entityId,
+    select: ['title'],
+  };
+}
+
+test(
+  'a board checks each task for the viewer on this request',
+  isolate.db(() =>
+    withLive(async () => {
+      const { ola, projectId, taskId, stream, users } = await setUpProject();
+      const other = await createProject(ola);
+      const hidden = await ola.mutate<{ id: string }>(
+        'task.create',
+        { projectId: other, title: 'Paint' },
+        ['id'],
+      );
+      const second = await ola.mutate<{ id: string }>(
+        'task.create',
+        { projectId, title: 'Sweep' },
+        ['id'],
+      );
+      const kari = await stream('kari');
+      const nils = await stream('nils');
+      const tasks = [
+        ...[taskId, hidden.id, second.id, 'invalid', taskId].map(subscribeTask),
+        {
+          id: 'comments',
+          kind: 'subscribeConnection',
+          procedure: 'Task.comments',
+          type: 'Comment',
+          args: { id: taskId },
+          select: ['body'],
+        },
+      ];
+      const reads = vi.spyOn(postgres, 'all');
+
+      const [member, stranger] = await Promise.all([
+        kari.control(tasks),
+        nils.control(tasks),
+      ]);
+
+      expect(member.results).toMatchObject([
+        { ok: true },
+        refused,
+        { ok: true },
+        refused,
+        { ok: true },
+        { ok: true },
+      ]);
+      expect(stranger.results).toMatchObject(tasks.map(() => refused));
+      expect(reads).toHaveBeenCalledTimes(2);
+
+      await postgres.query(sql`
+        DELETE FROM project_members
+        WHERE project_id = ${projectId} AND user_id = ${users.kari.id}
+      `);
+      const again = await kari.control(tasks);
+
+      expect(again.results).toMatchObject(tasks.map(() => refused));
+    }),
+  ),
+);
+
+test(
+  'a failed task lookup refuses subscriptions and the next request tries again',
+  isolate.db(() =>
+    withLive(async () => {
+      const { taskId, stream } = await setUpProject();
+      const kari = await stream('kari');
+      const tasks = [taskId, crypto.randomUUID()].map(subscribeTask);
+      const failure = new Error('connection lost');
+      const error = vi.spyOn(logger, 'error').mockImplementation(() => {});
+      const reads = vi.spyOn(postgres, 'all').mockRejectedValue(failure);
+
+      const failed = await kari.control(tasks);
+      reads.mockRestore();
+
+      expect(failed.results).toMatchObject([refused, refused]);
+      expect(error).toHaveBeenCalledWith(failure, 'fate resolver failed');
+
+      const retry = await kari.control(tasks);
+
+      expect(retry.results).toMatchObject([{ ok: true }, refused]);
+    }),
+  ),
+);
+
 test(
   'live views are only for those who may see them',
   isolate.db(() =>

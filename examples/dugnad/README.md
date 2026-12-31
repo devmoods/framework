@@ -75,9 +75,13 @@ To send them to [Mailpit](https://mailpit.axllent.org) on port 1025, leave
 - The live views are server-sent events from `GET /api/v1/fate/live`. A
   mutation tells fate what changed (`live.bus.update('Task', id)`), and fate
   reads the object again for each viewer, with their access, and sends it.
-- Each task card subscribes to its own updates. When the board moves a task
-  to another column, React can skip the other cards that keep the same fate
-  reference (`src/frontend/components/TaskItem.tsx`).
+- Each task card subscribes to its own updates. For the tasks that fate
+  checks together in one live POST, `src/fate/server.ts` makes at most one
+  query for the IDs the viewer may read. A task's list of comments shares
+  that check. If the query fails, fate refuses those subscriptions. The
+  next request checks again.
+- When the board moves a task to another column, React can skip the other
+  cards that keep the same fate reference (`src/frontend/components/TaskItem.tsx`).
 - When a project is deleted or a member leaves or is removed, `src/fate/live.ts`
   sends one PostgreSQL notification per affected task after commit. It sends
   up to 200 in one query. If that query fails, the app logs the error and

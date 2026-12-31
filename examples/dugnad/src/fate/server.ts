@@ -9,6 +9,7 @@ import {
   createFateServer,
   FateRequestError,
   resolveSourceById,
+  resolveSourceByIds,
   type SourceDefinition,
   type SourceInput,
 } from '@nkzw/fate/server';
@@ -172,6 +173,36 @@ function taskLink(projectId: string, taskId: string) {
   return `${config.PUBLIC_URL}/projects/${projectId}/tasks/${taskId}`;
 }
 
+// fate checks the subscriptions of one control POST together. Collect the
+// task IDs until the next microtask, then use the same scoped read as canRead().
+const pendingTasks = new WeakMap<
+  Context,
+  { ids: Set<string>; visible: Promise<Set<unknown>> }
+>();
+
+async function canReadTask(ctx: Context, taskId: string) {
+  let batch = pendingTasks.get(ctx);
+  if (!batch) {
+    const ids = new Set<string>();
+    const visible = Promise.resolve().then(async () => {
+      pendingTasks.delete(ctx);
+      const rows = await resolveSourceByIds({
+        ctx,
+        ids: [...ids],
+        input: { select: ['id'] },
+        registry: sources.registry,
+        source: sources.getSource(taskDataView),
+      });
+      return new Set(rows.map((row) => row.id));
+    });
+    batch = { ids, visible };
+    pendingTasks.set(ctx, batch);
+  }
+
+  batch.ids.add(taskId);
+  return (await batch.visible).has(taskId);
+}
+
 export const fate = createFateServer({
   context: ({
     adapterContext,
@@ -194,6 +225,15 @@ export const fate = createFateServer({
     authorize({ canRead, ctx, topic }) {
       if (!ctx.user) {
         return false;
+      }
+      if (topic.kind === 'entity' && topic.type === 'Task') {
+        return canReadTask(ctx, topic.id);
+      }
+      if (topic.kind === 'connection' && topic.procedure === 'Task.comments') {
+        // The task and its list of comments share one access check.
+        return (
+          typeof topic.args.id === 'string' && canReadTask(ctx, topic.args.id)
+        );
       }
       if (topic.kind === 'connection' && topic.procedure === 'User.openTasks') {
         return topic.args.id === ctx.user.id;
