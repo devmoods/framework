@@ -173,6 +173,10 @@ only those rows. The filter is in the URL, so you can send the link to others.
   link can be slow too. An index with a `where` does not count.
 - A foreign key of more than one column is not listed.
 
+If the schema shows a single-column foreign key to this table, the editor
+requests the list while it loads the row. The form can open before the list
+arrives. If the row fails to load, the request for the list can go unused.
+
 ## Row counts
 
 The table list counts the rows in tables the planner thinks have fewer than

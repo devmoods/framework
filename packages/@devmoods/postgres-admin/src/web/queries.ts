@@ -1,7 +1,9 @@
 import { useToast } from '@devmoods/ui';
 import {
   queryOptions,
+  skipToken,
   useMutation,
+  usePrefetchQuery,
   useQuery,
   useQueryClient,
   useSuspenseQuery,
@@ -52,9 +54,10 @@ function updateCachedRowCount(
   });
 }
 
-export function useDatabase() {
+export function useDatabase({ refetchOnMount = true } = {}) {
   return useSuspenseQuery({
     queryKey: ['database'],
+    refetchOnMount,
     queryFn: async () => {
       const response = await fetchTables();
       const tableIds: string[] = [];
@@ -154,10 +157,13 @@ export function useCheckFilters(tableId: string) {
     queryClient.query(matchingRowCountOptions(tableId, filters, search));
 }
 
-export function useRowReferences(tableId: string, pk: string) {
+export function useRowReferences(tableId: string, pk: string | null) {
   return useQuery({
     queryKey: ['tables', tableId, 'references', pk],
-    queryFn: () => fetchRowReferences(tableId, pk).then((r) => r.jsonData!),
+    queryFn:
+      pk != null
+        ? () => fetchRowReferences(tableId, pk).then((r) => r.jsonData!)
+        : skipToken,
   });
 }
 
@@ -216,7 +222,7 @@ export function useTableRowData(
   tableId: string,
   pk: string | number | null | undefined,
 ) {
-  return useSuspenseQuery({
+  const row = queryOptions({
     queryKey: ['tables', tableId, 'rows', pk],
     queryFn: () => {
       if (pk == null) {
@@ -224,10 +230,17 @@ export function useTableRowData(
       }
       return fetchTableRow(tableId, pk).then((r) => r.jsonData);
     },
-    // The form saves what is not like this row. So it opens with a new one,
-    // and the row does not change while the form is open.
-    gcTime: 0,
+    // Keep the one-second minimums of useSuspenseQuery.
+    gcTime: 1000,
+    staleTime: 1000,
+  });
+
+  usePrefetchQuery(row);
+  return useQuery({
+    ...row,
+    // The form compares edits with this row. Keep it when going back online.
     refetchOnReconnect: false,
+    throwOnError: (_, query) => query.state.data === undefined,
   });
 }
 
