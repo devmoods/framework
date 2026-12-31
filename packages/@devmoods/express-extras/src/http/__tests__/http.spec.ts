@@ -440,6 +440,31 @@ describe('TrieRouter & Response helpers', () => {
     }
   });
 
+  test.each([
+    ['text', 'Café 🏡'],
+    ['JSON', { name: 'Café 🏡' }],
+  ] as const)(
+    'HEAD counts the UTF-8 bytes of the %s response without copying it',
+    async (_, body) => {
+      const app = createRouter();
+      app.get('/', () => body);
+      const fetch = createAppFetch(app);
+      const url = 'http://localhost/';
+
+      const payload = await (await fetch(url)).text();
+      const from = vi.spyOn(Buffer, 'from');
+
+      const head = await fetch(url, { method: 'HEAD' });
+      const copied = from.mock.calls.some(([value]) => value === payload);
+      from.mockRestore();
+
+      expect(head.headers.get('content-length')).toBe(
+        String(Buffer.byteLength(payload)),
+      );
+      expect(copied).toBe(false);
+    },
+  );
+
   test('supports omitting {}, sibling param names, partial-segment params, wildcards, and HEAD', async () => {
     const app = createRouter();
     const matchedEvents: RouteMatchEvent[] = [];
