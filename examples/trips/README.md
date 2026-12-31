@@ -24,6 +24,7 @@ logging in and inviting others works.
 | Reusing date formatters for plans, expenses and trip dates   | `src/shared/days.ts`                                 |
 | Keeping trips in IndexedDB, moved over from localStorage     | `src/frontend/sync.ts`                               |
 | Reading only the open trip from IndexedDB when offline       | `src/frontend/pages/TripLayout.tsx`                  |
+| Updating the badge alone when only the sync status changes   | `src/frontend/pages/TripLayout.tsx`                  |
 | Checking one trip for deletion on a sync update              | `src/frontend/trips.ts`                              |
 | Sending only the changed fields, so edits are merged         | `src/shared/pickChanged.ts`                          |
 | Opening the app offline, with a small service worker         | `service-worker.js`, `vite.config.ts`                |

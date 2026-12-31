@@ -30,38 +30,11 @@ export function TripLayout() {
   const trip = useStore(trips).find(({ id }) => id === tripId);
   // While this is mounted, the trip is kept in sync
   const row = useRows(sync, tripId, 'trips').find(({ id }) => id === tripId);
-  const { pulled, loaded, pending } = useSyncStatus(sync, tripId);
-
-  if (!loaded) {
-    // Read from IndexedDB right after the first render
-    return <main className="page" />;
-  }
 
   // Without `trip` the user is not on it any more, and then the rows on this
   // device are nothing to go on.
   if (!row || !trip) {
-    // A trip made and deleted offline has pending edits even before its first pull.
-    const waiting = trip && !pulled && pending === 0;
-    return (
-      <main className="page">
-        {waiting ? (
-          <p role="status">
-            Getting the trip. It is not on this device yet, so you need to be
-            online.
-          </p>
-        ) : (
-          <EmptyState
-            title="There is no trip here"
-            description="It is deleted, or you are not on it any more."
-            actions={
-              <Button as={Link} to="/">
-                My trips
-              </Button>
-            }
-          />
-        )}
-      </main>
-    );
+    return <MissingTrip tripId={tripId} isMember={!!trip} />;
   }
 
   const context: TripContext = {
@@ -101,5 +74,44 @@ export function TripLayout() {
         <Outlet context={context} />
       </main>
     </div>
+  );
+}
+
+// Once the trip is visible, only SyncBadge needs to follow its sync status.
+function MissingTrip({
+  tripId,
+  isMember,
+}: {
+  tripId: string;
+  isMember: boolean;
+}) {
+  const { pulled, loaded, pending } = useSyncStatus(sync, tripId);
+
+  if (!loaded) {
+    // Read from IndexedDB right after the first render
+    return <main className="page" />;
+  }
+
+  // A trip made and deleted offline has pending edits even before its first pull.
+  const waiting = isMember && !pulled && pending === 0;
+  return (
+    <main className="page">
+      {waiting ? (
+        <p role="status">
+          Getting the trip. It is not on this device yet, so you need to be
+          online.
+        </p>
+      ) : (
+        <EmptyState
+          title="There is no trip here"
+          description="It is deleted, or you are not on it any more."
+          actions={
+            <Button as={Link} to="/">
+              My trips
+            </Button>
+          }
+        />
+      )}
+    </main>
   );
 }
