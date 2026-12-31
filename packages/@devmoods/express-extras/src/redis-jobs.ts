@@ -46,36 +46,42 @@ interface RedisJob extends JobSubmission {
 // How many failed jobs one ZSCAN asks for, and one script moves.
 const scanCount = 100;
 
-// One atomic claim moves due or abandoned jobs to the ready set, then reserves
-// the highest priority job with a per-claim lock id. A worker renews its
-// reservation while it runs. Without a job, it returns when the next scheduled
-// job or lease is due.
+// One atomic claim for all queues of a worker. KEYS has four keys for each queue,
+// in the order to look. For each queue, it moves due or abandoned jobs to the
+// ready set, then reserves the highest priority job with a per-claim lock id. It
+// stops at the first queue with a job, and returns the index of that queue and
+// the job. A worker renews its reservation while it runs. Without a job, it
+// returns when the next scheduled job or lease is due.
 const claimScript = defineLuaScript(`
-for _, source in ipairs({KEYS[2], KEYS[3]}) do
-  local due = redis.call('ZRANGEBYSCORE', source, '-inf', ARGV[1], 'LIMIT', 0, 100)
-  for _, job in ipairs(due) do
-    if redis.call('ZREM', source, job) == 1 then
-      if source == KEYS[3] then
-        redis.call('HDEL', KEYS[4], job)
+local nextAt = nil
+for k = 1, #KEYS, 4 do
+  local ready, scheduled = KEYS[k], KEYS[k + 1]
+  local processing, locks = KEYS[k + 2], KEYS[k + 3]
+  for _, source in ipairs({scheduled, processing}) do
+    local due = redis.call('ZRANGEBYSCORE', source, '-inf', ARGV[1], 'LIMIT', 0, 100)
+    for _, job in ipairs(due) do
+      if redis.call('ZREM', source, job) == 1 then
+        if source == processing then
+          redis.call('HDEL', locks, job)
+        end
+        redis.call('ZADD', ready, tonumber(cjson.decode(job).priority) or 0, job)
       end
-      redis.call('ZADD', KEYS[1], tonumber(cjson.decode(job).priority) or 0, job)
     end
   end
-end
-local claimed = redis.call('ZPOPMAX', KEYS[1], 1)
-if #claimed == 0 then
-  local nextAt = nil
-  for _, source in ipairs({KEYS[2], KEYS[3]}) do
+  local claimed = redis.call('ZPOPMAX', ready, 1)
+  if #claimed > 0 then
+    redis.call('ZADD', processing, ARGV[2], claimed[1])
+    redis.call('HSET', locks, claimed[1], ARGV[3])
+    return {(k - 1) / 4, claimed[1]}
+  end
+  for _, source in ipairs({scheduled, processing}) do
     local first = redis.call('ZRANGE', source, 0, 0, 'WITHSCORES')
     if #first > 0 and (nextAt == nil or tonumber(first[2]) < nextAt) then
       nextAt = tonumber(first[2])
     end
   end
-  return nextAt
 end
-redis.call('ZADD', KEYS[3], ARGV[2], claimed[1])
-redis.call('HSET', KEYS[4], claimed[1], ARGV[3])
-return claimed[1]
+return nextAt
 `);
 
 // Extends a reservation only while this claim still owns it.
@@ -522,9 +528,14 @@ export class RedisJobBackend implements JobBackend {
     return true;
   }
 
-  /** Returns the claimed job, or when the next job is due (null: no jobs). */
-  private async claim(queue: string): Promise<
+  /**
+   * Takes a job from the first of `queues` that has one that is due. Returns it,
+   * or when the next job is due (null: no jobs).
+   */
+  private async claim(queues: string[]): Promise<
     | {
+        /** The index in `queues` of the queue it came from. */
+        queueIndex: number;
         job: RedisJob;
         raw: string;
         lockId: string;
@@ -538,20 +549,22 @@ export class RedisJobBackend implements JobBackend {
     const now = Date.now();
     const leaseEnds = now + this.leaseMs;
     const lockId = randomUUID();
-    const value = await runLuaScript(this.redis, claimScript, {
-      keys: [
+    const value = (await runLuaScript(this.redis, claimScript, {
+      keys: queues.flatMap((queue) => [
         this.key(queue, 'ready'),
         this.key(queue, 'scheduled'),
         this.key(queue, 'processing'),
         this.key(queue, 'locks'),
-      ],
+      ]),
       arguments: [String(now), String(leaseEnds), lockId],
-    });
-    if (value == null || typeof value === 'number') {
-      return value as number | null;
+    })) as [queueIndex: number, raw: string] | number | null;
+
+    if (!Array.isArray(value)) {
+      return value;
     }
-    const raw = String(value);
-    return { job: JSON.parse(raw) as RedisJob, raw, lockId, now, leaseEnds };
+    const [queueIndex, raw] = value;
+    const job = JSON.parse(raw) as RedisJob;
+    return { queueIndex, job, raw, lockId, now, leaseEnds };
   }
 
   /** Renews the lease until `leaseEnds`. */
@@ -617,7 +630,15 @@ export class RedisJobBackend implements JobBackend {
     let loop: Promise<void> | undefined;
     let loopId = 0;
     let wake: (() => void) | undefined;
-    let queueIndex = 0;
+    // The queues in the order the next claim looks in them.
+    let claimOrder = queues;
+    /** The next claim starts after the queue at `index` in `claimOrder`. */
+    const startAfter = (index: number) => {
+      claimOrder = [
+        ...claimOrder.slice(index + 1),
+        ...claimOrder.slice(0, index + 1),
+      ];
+    };
     const onStop = new Set<() => void>();
     const concurrency = this.options.concurrency ?? 1;
     const idleMs = this.idleMs;
@@ -677,7 +698,7 @@ export class RedisJobBackend implements JobBackend {
         });
       });
 
-    const claim = (queue: string) => answer(this.claim(queue));
+    const claim = () => answer(this.claim(claimOrder));
 
     const finish = async (
       raw: string,
@@ -976,54 +997,49 @@ export class RedisJobBackend implements JobBackend {
               try {
                 trace({ step: 'claimStart', worker });
                 jobsChanged = false;
-                let found = false;
-                let nextAt = Infinity;
+                const claimed = await claim();
 
-                for (let i = 0; i < queues.length && running; i++) {
-                  const queue = queues[queueIndex++ % queues.length];
-                  const claimed = await claim(queue);
-                  if (typeof claimed === 'number') {
-                    nextAt = Math.min(nextAt, claimed);
-                  } else if (claimed) {
-                    found = true;
-                    const number = runCount++;
-                    trace({
-                      step: 'claimed',
-                      worker,
-                      job: {
-                        run: number,
-                        job: claimed.job.jid,
-                        attempts: claimed.job.attempt,
-                        registered: availableJobs.has(claimed.job.jobName),
-                        claimedAt: claimed.now,
-                        leaseEnds: claimed.leaseEnds,
-                      },
-                      sleeps: false,
-                      now: false,
-                    });
-                    run(claimed, number);
-                    break;
-                  }
-                }
-                if (!found) {
-                  // +1: the job is due when its score is at most now.
-                  const dueMs = nextAt - Date.now() + 1;
-                  const kind = listening ? 'idle' : 'poll';
-                  const ms = timeout(kind, dueMs);
-                  const sleeps = running && !jobsChanged;
+                if (claimed !== null && typeof claimed === 'object') {
+                  // Takes turns, so a busy queue does not hold back the others.
+                  startAfter(claimed.queueIndex);
+                  const number = runCount++;
                   trace({
                     step: 'claimed',
                     worker,
-                    job: null,
-                    sleeps,
-                    now: ms === 0,
+                    job: {
+                      run: number,
+                      job: claimed.job.jid,
+                      attempts: claimed.job.attempt,
+                      registered: availableJobs.has(claimed.job.jobName),
+                      claimedAt: claimed.now,
+                      leaseEnds: claimed.leaseEnds,
+                    },
+                    sleeps: false,
+                    now: false,
                   });
-                  if (sleeps) {
-                    await wait(ms, kind);
-                  }
+                  run(claimed, number);
+                  continue;
+                }
+                // +1: the job is due when its score is at most now.
+                const dueMs = (claimed ?? Infinity) - Date.now() + 1;
+                const kind = listening ? 'idle' : 'poll';
+                const ms = timeout(kind, dueMs);
+                const sleeps = running && !jobsChanged;
+                trace({
+                  step: 'claimed',
+                  worker,
+                  job: null,
+                  sleeps,
+                  now: ms === 0,
+                });
+                if (sleeps) {
+                  await wait(ms, kind);
                 }
               } catch (error) {
                 trace({ step: 'loopFails', worker });
+                // One queue can fail each time, like with a key of another
+                // type. Start at the next one, so the others get their turn.
+                startAfter(0);
                 logger.error(error as Error, 'redis job worker error');
                 if (running) {
                   await wait(timeout('poll', Infinity), 'poll');
