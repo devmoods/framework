@@ -203,17 +203,33 @@ test('Postgres jobs take priority and schedule from delay()', async () => {
   const backend = newBackend({ idleMs: 60_000 });
   const jobs = createJobs({ queues: [queue], backend });
   const received: string[] = [];
+  let laterStartedAt: number | undefined;
   const task = jobs.job({ priority: 5 }, async function task(name: string) {
+    if (name === 'later') {
+      laterStartedAt = Date.now();
+    }
     received.push(name);
   });
 
-  await task.delay('later', { at: new Date(Date.now() + 300) });
+  // The worker must skip this job even though it outranks 'low'.
+  const future = new Date(Date.now() + 60_000);
+  const futureId = await task.delay('future', { at: future });
   await task.delay('low', { priority: 1 });
   await task.delay('high');
+
+  // Give 'later' the lowest priority in case it is due when the worker starts.
+  const at = new Date(Date.now() + 300);
+  await task.delay('later', { at, priority: 0 });
   await startWorker(backend, { queues: [queue], jobs: [task] });
 
   await vi.waitFor(() => expect(received).toEqual(['high', 'low', 'later']), {
     timeout: 2000,
+  });
+
+  expect(laterStartedAt).toBeGreaterThanOrEqual(at.getTime());
+
+  await vi.waitFor(async () => {
+    expect(await rows(queue)).toMatchObject([{ id: futureId, run_at: future }]);
   });
 });
 
