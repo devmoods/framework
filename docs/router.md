@@ -192,6 +192,12 @@ router.all(
 `createFetchRequest(req, res)` and `sendFetchResponse(res, response)` do each
 half, if you need more control.
 
+Call `createFetchRequest(req, res, { bodyAfterParsing: text })` to use your
+own string when `req.readableDidRead` is true. It uses UTF-8, sets
+`Content-Length` in bytes and removes `Content-Encoding`. It keeps any
+existing `Content-Type`. The option has no effect on an unread stream or
+on a GET or HEAD request.
+
 ## Routes and OpenAPI
 
 `parseRoutes()`, `toOpenAPISpec()`, `createDocsRouter()` and the `routes`

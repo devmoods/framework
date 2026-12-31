@@ -64,9 +64,11 @@ To send them to [Mailpit](https://mailpit.axllent.org) on port 1025, leave
 ## How it fits together
 
 - The client sends fate requests to `POST /api/v1/fate`, with the CSRF token
-  and the session cookie of express-extras. fate's server answers a Fetch
-  `Request` with a Fetch `Response`, and `src/api/fate.ts` turns the Express
-  request into one and back.
+  and the session cookie of express-extras. In `src/api/fate.ts`, the app
+  builds one Fetch `Request` per POST, including live subscriptions.
+  It passes the JSON that `before()` parsed to `createFetchRequest()`
+  as a string in `bodyAfterParsing`. That gives fate UTF-8 even when
+  the client sent JSON in another charset.
 - When fate loads tasks for several projects together,
   `src/fate/postgresSource.ts` groups the rows by project in one pass.
   Each project gets its tasks in the requested order.

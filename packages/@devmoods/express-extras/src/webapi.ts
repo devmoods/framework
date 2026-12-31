@@ -46,6 +46,10 @@ const HOP_BY_HOP_HEADERS = [
 export function createFetchRequest(
   req: HttpRequest,
   res: HttpResponse,
+  options: {
+    /** UTF-8 text to send if a parser has already read the request stream. */
+    bodyAfterParsing?: string;
+  } = {},
 ): Request {
   const host = req.get('host') || 'localhost';
   const origin = `${req.protocol}://${host}`;
@@ -95,15 +99,13 @@ export function createFetchRequest(
   const method = req.method.toUpperCase();
   if (method !== 'GET' && method !== 'HEAD') {
     if (req.readableDidRead) {
-      // A body parser read the stream. Ours keep the bytes, after undoing
-      // `Content-Encoding`. Another parser (like `express.json()`) does not,
-      // and then the body is sent empty, not rebuilt from `req.body`.
+      // Our parsers keep the bytes after undoing Content-Encoding.
       headers.delete('content-encoding');
-      const rawBody = getRawBody(req);
-      if (rawBody) {
+      const body = options.bodyAfterParsing ?? getRawBody(req);
+      if (body !== undefined) {
         // `Request` copies the bytes, so each one gets its own body.
-        init.body = rawBody as Uint8Array<ArrayBuffer>;
-        headers.set('content-length', String(rawBody.byteLength));
+        init.body = body as string | Uint8Array<ArrayBuffer>;
+        headers.set('content-length', String(Buffer.byteLength(body)));
       } else {
         headers.delete('content-length');
       }

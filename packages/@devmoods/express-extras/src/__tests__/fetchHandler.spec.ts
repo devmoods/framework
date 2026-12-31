@@ -268,13 +268,14 @@ describe('createFetchRequest() after a body parser', () => {
   async function capture(
     parser: ReturnType<typeof jsonParser>,
     init: RequestInit,
+    bodyAfterParsing?: string,
   ) {
     let seen: { bodies: string[]; headers: Headers } | undefined;
     const app = createRouter();
     app.use(parser);
     app.use(async (req, res) => {
       // Twice, to show that each `Request` gets the body
-      const first = createFetchRequest(req, res);
+      const first = createFetchRequest(req, res, { bodyAfterParsing });
       const second = createFetchRequest(req, res);
       seen = {
         bodies: [
@@ -303,6 +304,38 @@ describe('createFetchRequest() after a body parser', () => {
     }
     return seen!;
   }
+
+  test.each(['{"name":"Åse"}', ''])(
+    'can send %j after parsing without replacing the saved bytes',
+    async (body) => {
+      const original = '{ "name": "Ola" }';
+      const seen = await capture(
+        jsonParser(),
+        { headers: { 'content-type': 'application/json' }, body: original },
+        body,
+      );
+
+      expect(seen.bodies).toEqual([body, original]);
+      expect(seen.headers.get('content-length')).toEqual(
+        String(Buffer.byteLength(body)),
+      );
+    },
+  );
+
+  test('keeps the stream when the parser skipped the body', async () => {
+    const url = await serve((app) => {
+      app.post('/', async (req, res) => {
+        const request = createFetchRequest(req, res, {
+          bodyAfterParsing: '{}',
+        });
+        res.end(await request.text());
+      });
+    });
+
+    const response = await fetch(url, { method: 'POST', body: 'plain text' });
+
+    expect(await response.text()).toBe('plain text');
+  });
 
   test('gives the bytes with the Content-Encoding undone', async () => {
     const json = JSON.stringify({ a: 'å' });
