@@ -254,17 +254,25 @@ function stripUrlPrefix(
   url: string,
   segments: string[],
   prefixSegmentCount: number,
+  pathname: string,
 ): { matchedPrefix: string; strippedUrl: string } {
-  const matchedPrefix = `/${segments.slice(0, prefixSegmentCount).join('/')}`;
-  const qIndex = url.indexOf('?');
-  const rawPath = qIndex === -1 ? url : url.slice(0, qIndex);
-  const query = qIndex === -1 ? '' : url.slice(qIndex);
+  // The segments are still encoded. Count one slash per segment.
+  let end = 0;
 
-  let rest = rawPath.slice(matchedPrefix.length);
-  if (!rest || rest.charCodeAt(0) !== 47) {
-    rest = `/${rest}`;
+  for (let i = 0; i < prefixSegmentCount; i++) {
+    end += 1 + segments[i].length;
   }
-  return { matchedPrefix, strippedUrl: `${rest}${query}` };
+
+  // Even for a URL without a leading slash, the prefix has one. Never
+  // strip past the end of the path into the query.
+  const matchedPrefix = pathname.startsWith('/')
+    ? pathname.slice(0, end)
+    : `/${pathname.slice(0, end - 1)}`;
+  const rest = url.slice(Math.min(end, pathname.length));
+  return {
+    matchedPrefix,
+    strippedUrl: rest.startsWith('/') ? rest : `/${rest}`,
+  };
 }
 
 function invokeHandlers(
@@ -623,6 +631,7 @@ export class TrieRouter {
           prevUrl,
           segments,
           entry.prefixSegmentCount,
+          pathname,
         );
         req.baseUrl = `${prevBaseUrl}${matchedPrefix}`;
         reqWithBase[ROUTE_BASE] = `${prevRouteBase}${layer.mountPath!}`;
