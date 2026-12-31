@@ -105,7 +105,7 @@ test('Redis jobs take queue, priority and schedule from delay()', async () => {
 });
 
 describe('a Redis worker with more than one queue', () => {
-  /** Adds the jobs, and returns the task and the names it ran, in order. */
+  /** Adds jobs. Returns a worker, and the names of the jobs it ran, in order. */
   async function addJobs(queues: string[], added: [string, string, Date?][]) {
     const received: string[] = [];
     const jobs = createJobs({ queues, backend });
@@ -116,6 +116,7 @@ describe('a Redis worker with more than one queue', () => {
     for (const [queue, name, at] of added) {
       await task.delay(name, { queue, at });
     }
+
     return { received, worker: backend.createWorker({ queues, jobs: [task] }) };
   }
 
@@ -151,6 +152,7 @@ describe('a Redis worker with more than one queue', () => {
         [prefixed(first), 'soon', new Date(Date.now() + 200)],
         [prefixed(last), 'later', new Date(Date.now() + 60_000)],
       ]);
+
       try {
         await worker.start();
         // Less than idleMs, when it would look again anyway.
@@ -193,22 +195,24 @@ describe('a Redis worker with more than one queue', () => {
   });
 
   test('looks in all queues with one script', async () => {
-    const { received, worker } = await addJobs(
-      ['calls-a', 'calls-b', 'calls-c', 'calls-d'],
-      [
-        ['calls-c', 'c'],
-        ['calls-c', 'c'],
-        ['calls-c', 'c'],
-      ],
-    );
+    const queues = ['calls-a', 'calls-b', 'calls-c', 'calls-d'];
+    const jobs = createJobs({ queues, backend });
     const evalSpy = vi.spyOn(redis, 'evalSha');
+    const callsAtStart: number[] = [];
+    const task = jobs.job({ queue: 'calls-c' }, async function task() {
+      callsAtStart.push(evalSpy.mock.calls.length);
+    });
+    await task.delay();
+    await task.delay();
+    await task.delay();
+
+    const worker = backend.createWorker({ queues, jobs: [task] });
     try {
       await worker.start();
-      await vi.waitFor(() => expect(received).toHaveLength(3));
+      await vi.waitFor(() => expect(callsAtStart).toHaveLength(3));
 
-      // A claim for each job, and a finish for the first two. The third can
-      // have ended too, and the worker can have looked again.
-      expect(evalSpy.mock.calls.length).toBeLessThanOrEqual(7);
+      // One claim for each job, and one finish for each job before it.
+      expect(callsAtStart).toEqual([1, 3, 5]);
     } finally {
       await worker.stop();
       evalSpy.mockRestore();
