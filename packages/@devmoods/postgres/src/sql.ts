@@ -39,6 +39,22 @@ function appendValue(target: StringAndValue[], prefix: string, value: unknown) {
   }
 }
 
+// Reuse the numbered placeholders in bulk inserts. Keep only the first
+// 8192, and make each one when a statement first needs it.
+const placeholders: string[] = [];
+
+function placeholder(index: number): string {
+  if (index < placeholders.length) {
+    return placeholders[index]!;
+  }
+
+  const text = `$${index + 1}`;
+  if (index < 8192) {
+    placeholders.push(text);
+  }
+  return text;
+}
+
 export class SqlStatement {
   stringsAndValues: StringAndValue[];
   #valuesCache: unknown[] | null = null;
@@ -107,41 +123,24 @@ export class SqlStatement {
   }
 
   private _buildText(): string {
-    // For small strings, concatenation is actually faster than array.join()
-    // Use array.join() only for larger strings
     const pairs = this.stringsAndValues;
     const length = pairs.length;
+    let result = '';
+    let paramIndex = 0;
 
-    if (length <= 10) {
-      let result = '';
-      let paramIndex = 1;
-
-      for (let i = 0; i < length; i++) {
-        const pair = pairs[i]!;
-        if (pair[1] === undefined) {
-          result += pair[0];
-        } else {
-          result += `${pair[0]}$${paramIndex}`;
-          paramIndex++;
-        }
+    for (let i = 0; i < length; i++) {
+      const pair = pairs[i]!;
+      // An invalid escape gives a template part of undefined. The old
+      // join('') treated it as empty only for statements over ten parts.
+      const prefix = length > 10 ? (pair[0] ?? '') : pair[0];
+      if (pair[1] === undefined) {
+        result += prefix;
+      } else {
+        result += prefix + placeholder(paramIndex);
+        paramIndex++;
       }
-      return result;
-    } else {
-      // For larger strings, use array.join()
-      const parts: string[] = [];
-      let paramIndex = 1;
-
-      for (let i = 0; i < length; i++) {
-        const pair = pairs[i]!;
-        if (pair[1] === undefined) {
-          parts.push(pair[0]);
-        } else {
-          parts.push(pair[0], `$${paramIndex}`);
-          paramIndex++;
-        }
-      }
-      return parts.join('');
     }
+    return result;
   }
 }
 

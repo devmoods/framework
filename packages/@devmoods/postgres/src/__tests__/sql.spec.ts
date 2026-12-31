@@ -23,6 +23,16 @@ test('SqlStatement parameterizes null values', () => {
   expect(statement.values).toEqual([null, 'next']);
 });
 
+test('an invalid escape keeps the old SQL text on both sides of ten parts', () => {
+  // JavaScript passes undefined for the part with the invalid escape.
+  const part = sql`\xZZ${1}`;
+
+  expect(part.text).toBe('undefined$1');
+  expect(joinStatements([part, part, part, part], ', ').text).toBe(
+    '$1, $2, $3, $4',
+  );
+});
+
 test('SqlStatement does not mistake JSON values for raw SQL', () => {
   const value = { raw: true, name: "'); DROP TABLE users; --" };
   const statement = sql`SELECT ${value}::jsonb`;
@@ -247,6 +257,29 @@ test('sql.spreadInsert handles as many rows as postgres has parameters for', () 
   expect(sql`WITH new_items AS (`.append(statement).values.length).toEqual(
     60_000,
   );
+});
+
+test('a bulk insert keeps numbering parameters across the placeholder cache limit', () => {
+  const rows = Array.from({ length: 4097 }, (_, i) => ({ a: i, b: i + 1 }));
+  const insert = sql`INSERT INTO items ${sql.spreadInsert(rows)}`;
+
+  expect(insert.text.endsWith('($8191, $8192), ($8193, $8194)')).toBe(true);
+
+  insert.append(sql` RETURNING ${'ok'}`);
+
+  expect(insert.text.endsWith('($8193, $8194) RETURNING $8195')).toBe(true);
+  expect(insert.values.slice(-3)).toEqual([4096, 4097, 'ok']);
+});
+
+test('building the text of a bulk insert skips joining an array of SQL parts', () => {
+  const rows = Array.from({ length: 100 }, (_, id) => ({ id }));
+  const insert = sql`INSERT INTO items ${sql.spreadInsert(rows)}`;
+
+  using join = vi.spyOn(Array.prototype, 'join');
+  void insert.text;
+  const joins = join.mock.calls.filter(([separator]) => separator === '');
+
+  expect(joins).toHaveLength(0);
 });
 
 test('formatSql returns the statement as it is when it can not be parsed', () => {
