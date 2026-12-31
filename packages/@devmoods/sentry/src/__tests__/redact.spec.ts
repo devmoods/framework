@@ -381,6 +381,42 @@ describe('redact helpers', () => {
     expect(redactQueryString('%ZZ=bad&next=%ZZ')).toBe('%ZZ=bad&next=%ZZ');
   });
 
+  test('hides temporary tokens without splitting an ordinary search into params', () => {
+    const token = makeTemporaryToken('search');
+    const query = `?region=Troms%C3%B8&&${token}=1&tag=${token}&${token}&`;
+    const split = vi.spyOn(String.prototype, 'split');
+
+    const shown = redactQueryString(query);
+    const calls = split.mock.calls.length;
+    split.mockRestore();
+
+    expect(shown).toBe(
+      '?region=Troms%C3%B8&&[redacted]=1&tag=[redacted]&[redacted]&',
+    );
+    expect(calls).toBe(0);
+  });
+
+  test.each([
+    'code',
+    'STATE',
+    'token',
+    'access_token',
+    'id_token',
+    'refresh_token',
+    'co%64e',
+    'to\u212Aen', // The Kelvin sign lowercases to k.
+  ])('redacts %s after an ordinary param', (name) => {
+    expect(redactQueryString(`?page=2&${name}=secret`)).toBe(
+      `?page=2&${name}=[redacted]`,
+    );
+  });
+
+  test.each(['NEXT', 'n%65xt'])('redacts the URL in %s', (name) => {
+    expect(redactQueryString(`${name}=%2Fcb%3Fcode%3Dsecret`)).toBe(
+      `${name}=%2Fcb%3Fcode%3D%5Bredacted%5D`,
+    );
+  });
+
   test('redactUrl preserves hash fragments and redacts tokens in them', () => {
     const token = makeTemporaryToken('h');
 
