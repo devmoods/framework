@@ -123,6 +123,10 @@ test.each(acceptTypes)('auth/google', async (accept) => {
   );
 
   // A query value given twice is a list, not a string.
+  response = await client.get('/auth/google/login?next=/a&next=/b');
+
+  await expect(response).toMatchResponse(400);
+
   response = await client.get(
     '/auth/google/callback?code=1&code=2&scope=email openid profile&state=456',
   );

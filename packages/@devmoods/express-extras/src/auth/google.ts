@@ -8,6 +8,7 @@ import {
   verifyGoogleIdToken,
 } from './google-client.js';
 import { createLoginUrl, getSafeNext } from './next.js';
+import { routeSchema } from './routeSchema.js';
 import { createTokenResponse } from './token.js';
 import { type AnyUser, type AuthProvider } from './types.js';
 
@@ -66,7 +67,7 @@ const redirectWithSession = (res: Response, path: string) => {
   );
 };
 
-const loginQuerySchema = jsonSchema<{ next?: string }>({
+const getLoginQuerySchema = routeSchema<{ next?: string }>({
   type: 'object',
   properties: { next: { type: 'string' } },
 });
@@ -156,7 +157,7 @@ export function GoogleAuthProvider<UserModel extends AnyUser>({
     setupRoutes(router, context) {
       router.get(
         '/google/login',
-        { query: loginQuerySchema },
+        { query: getLoginQuerySchema() },
         async (req, res) => {
           const next = getSafeNext(req.query.next);
           const state = await context.createTemporaryToken(null, {

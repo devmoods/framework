@@ -13,6 +13,7 @@ import { config } from '@devmoods/config';
 import { DoesNotExistError } from '@devmoods/postgres';
 
 import { InvalidToken } from './errors.js';
+import { routeSchema } from './routeSchema.js';
 import { createTokenResponse } from './token.js';
 import {
   type AnyUser,
@@ -24,7 +25,7 @@ import { CURRENT_USER_CONTEXT_KEY, useRequestContext } from '../context.js';
 import { BadRequest, Conflict } from '../errors.js';
 import { importOptional } from '../importOptional.js';
 import { getLogger } from '../logger.js';
-import { jsonSchema, type ValidationSchema } from '../validate.js';
+import { type ValidationSchema } from '../validate.js';
 
 const logger = getLogger('auth');
 
@@ -171,7 +172,7 @@ const credentialSchema = <Response extends { clientDataJSON: string }>(
   properties: Record<keyof Response & string, ValidationSchema>,
   required: (keyof Response & string)[],
 ) =>
-  jsonSchema<{
+  routeSchema<{
     id: string;
     rawId: string;
     type: 'public-key';
@@ -188,7 +189,7 @@ const credentialSchema = <Response extends { clientDataJSON: string }>(
     required: ['id', 'rawId', 'type', 'response'],
   });
 
-const registrationSchema = credentialSchema<{
+const getRegistrationSchema = credentialSchema<{
   clientDataJSON: string;
   attestationObject: string;
   transports?: string[];
@@ -205,7 +206,7 @@ const registrationSchema = credentialSchema<{
   ['clientDataJSON', 'attestationObject'],
 );
 
-const authenticationSchema = credentialSchema<{
+const getAuthenticationSchema = credentialSchema<{
   clientDataJSON: string;
   authenticatorData: string;
   signature: string;
@@ -325,7 +326,7 @@ export function PasskeyAuthProvider<UserModel extends AnyUser>({
 
       router.post(
         '/passkey/register',
-        { request: registrationSchema, successStatus: 201 },
+        { request: getRegistrationSchema(), successStatus: 201 },
         context.middleware(),
         async (req) => {
           const user = getCurrentUser();
@@ -379,7 +380,7 @@ export function PasskeyAuthProvider<UserModel extends AnyUser>({
 
       router.post(
         '/passkey/login',
-        { request: authenticationSchema },
+        { request: getAuthenticationSchema() },
         async (req, res) => {
           const { verifyAuthenticationResponse } = await loadWebAuthn();
           const expectedSite = getExpectedSite();
