@@ -13,9 +13,14 @@ import { getLogger } from './logger.js';
 export function createFetchHeaders(
   requestHeaders: HttpRequest['headers'],
 ): Headers {
-  const headers = new Headers();
+  return copyHeaders(Object.entries(requestHeaders));
+}
 
-  for (const [key, values] of Object.entries(requestHeaders)) {
+function copyHeaders(
+  entries: [string, string | string[] | undefined][],
+  headers = new Headers(),
+) {
+  for (const [key, values] of entries) {
     if (key.startsWith(':')) {
       continue;
     }
@@ -67,18 +72,55 @@ export function createFetchRequest(
 
   let controller: AbortController | null = new AbortController();
 
-  const headers = createFetchHeaders(req.headers);
+  // `duplex` is required by Node for streaming bodies but missing from the DOM types
+  const init: RequestInit & { duplex?: 'half' } = {
+    method: req.method,
+    signal: controller.signal,
+  };
+
+  const method = req.method.toUpperCase();
+  const canHaveBody = method !== 'GET' && method !== 'HEAD';
+  const streaming = canHaveBody && !req.readableDidRead;
+  const entries = Object.entries(req.headers);
+
+  // Validate before taking the stream. For arrays, let Request normalize
+  // the joined values and keep each Set-Cookie separate.
+  if (streaming || entries.some(([, value]) => Array.isArray(value))) {
+    init.headers = copyHeaders(entries);
+  }
+
+  const parsed = canHaveBody && !streaming;
+  const body = parsed
+    ? (options.bodyAfterParsing ?? getRawBody(req))
+    : undefined;
+  if (streaming) {
+    init.body = Readable.toWeb(req) as ReadableStream<Uint8Array>;
+    init.duplex = 'half';
+  } else if (body !== undefined) {
+    // `Request` copies the bytes, so each one gets its own body.
+    init.body = body as string | Uint8Array<ArrayBuffer>;
+  }
+
+  const request = new Request(url.href, init);
+  const { headers } = request;
+  if (!init.headers) {
+    // Fill the Request directly so Node does not copy and validate them twice.
+    copyHeaders(entries, headers);
+  }
 
   for (const name of HOP_BY_HOP_HEADERS) {
     headers.delete(name);
   }
 
-  // `duplex` is required by Node for streaming bodies but missing from the DOM types
-  const init: RequestInit & { duplex?: 'half' } = {
-    method: req.method,
-    headers,
-    signal: controller.signal,
-  };
+  if (parsed) {
+    // Our parsers keep the bytes after undoing Content-Encoding.
+    headers.delete('content-encoding');
+    if (body !== undefined) {
+      headers.set('content-length', String(Buffer.byteLength(body)));
+    } else {
+      headers.delete('content-length');
+    }
+  }
 
   if (res.destroyed && !res.writableFinished) {
     controller.abort();
@@ -96,26 +138,7 @@ export function createFetchRequest(
     res.once('close', onClose);
   }
 
-  const method = req.method.toUpperCase();
-  if (method !== 'GET' && method !== 'HEAD') {
-    if (req.readableDidRead) {
-      // Our parsers keep the bytes after undoing Content-Encoding.
-      headers.delete('content-encoding');
-      const body = options.bodyAfterParsing ?? getRawBody(req);
-      if (body !== undefined) {
-        // `Request` copies the bytes, so each one gets its own body.
-        init.body = body as string | Uint8Array<ArrayBuffer>;
-        headers.set('content-length', String(Buffer.byteLength(body)));
-      } else {
-        headers.delete('content-length');
-      }
-    } else {
-      init.body = Readable.toWeb(req) as ReadableStream<Uint8Array>;
-      init.duplex = 'half';
-    }
-  }
-
-  return new Request(url.href, init);
+  return request;
 }
 
 /**
