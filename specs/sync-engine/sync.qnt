@@ -524,7 +524,7 @@ module sync {
 
   /**
    * One operation of a push, in `apply`: skipped if its id was applied, and
-   * rolled back to its savepoint if it is refused (its id too).
+   * rolled back to its savepoint if it is refused (its id is not saved).
    */
   pure def applyOne(acc: Applied, o: Op, restored: bool, dropped: Set[str]): Applied = {
     val sv = acc.server

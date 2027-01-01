@@ -40,7 +40,9 @@ These steps are atomic, as the code makes them:
 
 - A push on the server. Writers to a space take turns on the
   `select ... for update` of `sync_engine_spaces`. Each operation has its
-  savepoint, so a refused one is rolled back, its operation id too.
+  savepoint, so a refused one is rolled back, and its operation id is not
+  saved. The ids, the change log and the revision are saved together at the
+  end of the push.
 - A pull on the server. An up-to-date poll can use the snapshot of a single
   query. If the check misses, the server reads the page from a fresh
   snapshot in a `repeatable read` transaction.
