@@ -20,6 +20,14 @@ same as before. You only need to do something if:
   now, like `201` for a login, so `PostAuthLoginResponses[200]` is now
   `PostAuthLoginResponses[201]`. `GetAuthGoogleLoginResponses` is gone, since that
   route only redirects.
+- your code casts the answer of `GET /auth/me` or `POST /auth/token/refresh`, which
+  was `unknown`: the user is now an object with any fields, so a cast of it can
+  need `as unknown as User`.
+- your app does not use `errorHandler()`, or answers errors in another way: all 4xx
+  and 5xx errors in the spec have `Problem` now, before only `400` had a body. Give
+  `createDocsRouter()` your own `Problem`, and save the JSON of that route as
+  `openapi.json` before you run `manage generate-api`. `manage routes --openapi`
+  can not change it.
 - you add your own `components` to what `toOpenAPISpec()` returns: keep
   `components.schemas.Problem`, since the errors point to it.
   `createDocsRouter()` keeps both by itself.
