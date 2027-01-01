@@ -187,6 +187,7 @@ test('an email with its own auth does not use the login of the app', async () =>
   const users = sessions.flatMap(({ user, recipients }) =>
     recipients.map((to) => `${to} ${user}`),
   );
+
   expect(users.toSorted()).toEqual([
     'a@example.com app',
     'b@example.com other',
@@ -242,6 +243,7 @@ test('send throws, and does not send twice, when the server got the email but di
   await expect(send('b@example.com')).rejects.toThrow();
 
   const recipients = sessions.flatMap((session) => session.recipients);
+
   expect(recipients).toEqual(['a@example.com', 'b@example.com']);
 });
 
@@ -259,6 +261,7 @@ test('send throws when the server refuses the email, and the next one is sent', 
     response: '550 no such user',
     responseCode: 550,
   });
+
   await send('a@example.com');
 
   expect(sessions.flatMap(({ recipients }) => recipients)).toEqual([
