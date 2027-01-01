@@ -14,8 +14,8 @@ Not released yet.
 for one second after an email, and the next email can use it, see
 [Email](email.md#email). You only need to do something if:
 
-- you call `email.transporter.close()`: `send` throws after that. Before, it
-  still worked.
+- you call `email.transporter.close()`: `send` throws after that, but not for an
+  email with its own `auth`. Before, it still worked for all emails.
 - a script must end right after its last email: call
   `email.transporter.close()` then.
 - a test mocks `nodemailer` and reads the options given to `createTransport()`:
