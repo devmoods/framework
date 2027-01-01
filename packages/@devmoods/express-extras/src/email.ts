@@ -4,10 +4,19 @@ import * as path from 'node:path';
 
 import { config } from '@devmoods/config';
 import * as nodemailer from 'nodemailer';
+import SMTPPool from 'nodemailer/lib/smtp-pool';
+import SMTPTransport from 'nodemailer/lib/smtp-transport';
 
 import { getLogger } from './logger.js';
 
 const logger = getLogger('email');
+
+/**
+ * How long a connection waits for the next email. Short, since a script only
+ * ends when its connections are closed, and since mail servers close idle
+ * connections too.
+ */
+const SMTP_IDLE_MS = 1000;
 
 export interface EmailOptions {
   host?: string;
@@ -90,6 +99,39 @@ function createFileTransporter(dir: string) {
   });
 }
 
+/**
+ * Sends an email on a connection that is open and free, or else on a new one.
+ * To connect with TLS and log in takes more round trips than to send a short
+ * email, so this helps a worker that sends many in a row.
+ */
+class ReusedSmtpTransport extends SMTPPool {
+  constructor(options: nodemailer.SMTPTransportOptions) {
+    super({
+      ...options,
+      // Emails sent at once do not wait for each other
+      maxConnections: Infinity,
+      // Once more on a new connection, if the server closes the connection
+      // before it gets any of the email
+      maxRequeues: 1,
+      idleTimeout: SMTP_IDLE_MS,
+    });
+  }
+
+  override send(...[mail, callback]: Parameters<SMTPPool['send']>) {
+    if (!mail.data.auth) {
+      return super.send(mail, callback);
+    }
+
+    // The pool has one login for all emails, and ignores the one of the email
+    const transport = new SMTPTransport(this.options);
+    transport.mailer = this.mailer;
+    transport.getSocket = this.getSocket;
+    transport.send(mail, callback);
+
+    return true;
+  }
+}
+
 export function createEmail({
   host = config.EMAIL_HOST,
   port = config.EMAIL_PORT,
@@ -104,14 +146,19 @@ export function createEmail({
   const transporter =
     dir && process.env.NODE_ENV !== 'production'
       ? createFileTransporter(dir)
-      : nodemailer.createTransport({
-          host,
-          port,
-          // Port 465 uses TLS from the start. Other ports upgrade with STARTTLS.
-          secure: port === 465,
-          requireTLS,
-          auth: user && pass ? { user, pass } : undefined,
-        });
+      : nodemailer.createTransport<
+          nodemailer.SMTPSentMessageInfo,
+          nodemailer.SMTPTransportOptions
+        >(
+          new ReusedSmtpTransport({
+            host,
+            port,
+            // Port 465 uses TLS from the start. Other ports upgrade with STARTTLS.
+            secure: port === 465,
+            requireTLS,
+            auth: user && pass ? { user, pass } : undefined,
+          }),
+        );
 
   if (!senderName || !senderAddress) {
     throw new Error('Email: missing sender name or address');

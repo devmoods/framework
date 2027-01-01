@@ -95,13 +95,17 @@ test('createEmail requires TLS in production', () => {
   createEmail();
 
   expect(nodemailer.createTransport).toHaveBeenLastCalledWith(
-    expect.objectContaining({ requireTLS: true }),
+    expect.objectContaining({
+      options: expect.objectContaining({ requireTLS: true }),
+    }),
   );
 
   createEmail({ requireTLS: false });
 
   expect(nodemailer.createTransport).toHaveBeenLastCalledWith(
-    expect.objectContaining({ requireTLS: false }),
+    expect.objectContaining({
+      options: expect.objectContaining({ requireTLS: false }),
+    }),
   );
 });
 
@@ -109,7 +113,9 @@ test('createEmail does not require TLS outside production', () => {
   createEmail();
 
   expect(nodemailer.createTransport).toHaveBeenLastCalledWith(
-    expect.objectContaining({ requireTLS: false }),
+    expect.objectContaining({
+      options: expect.objectContaining({ requireTLS: false }),
+    }),
   );
 });
 
@@ -121,7 +127,9 @@ test.each([
   createEmail({ port });
 
   expect(nodemailer.createTransport).toHaveBeenLastCalledWith(
-    expect.objectContaining({ port, secure }),
+    expect.objectContaining({
+      options: expect.objectContaining({ port, secure }),
+    }),
   );
 });
 
