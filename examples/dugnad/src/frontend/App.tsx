@@ -17,7 +17,6 @@ import {
   useRouteError,
 } from 'react-router';
 
-import { csrfFetch } from './api.js';
 import { type Pages } from './LoggedIn.js';
 import { LoginLinkPage, LoginPage } from './pages/LoginPage.js';
 import { ErrorView, Spinner } from './PageState.js';
@@ -25,11 +24,7 @@ import { RequireSession } from './session.js';
 
 // No Suspense here: it can delay the first page by 300 ms, see `useIsLoaded()`.
 function SessionPages() {
-  const app = useQuery(() => {
-    // The first fate POST shares this request or retries a failed preload.
-    void csrfFetch.preloadToken().catch(() => {});
-    return import('./LoggedIn.js');
-  }, []);
+  const app = useQuery(() => import('./LoggedIn.js'), []);
   if (app.lastError) {
     // Reload the HTML too, in case a deploy changed the file name.
     return (
