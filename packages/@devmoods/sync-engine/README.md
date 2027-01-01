@@ -133,12 +133,14 @@ It serves `GET /sync/:spaceId?since=&epoch=` (pull), `POST /sync/:spaceId`
 shutdown to end open event streams. Without `events`, clients still sync on
 focus, when coming online and every 30 seconds.
 
-After authorization, a pull with a positive cursor first checks the space
-and its change log in one query. If the revision matches, the log has
-nothing newer and the epoch matches or was omitted, that query is enough.
-Otherwise the check costs one extra query before the server reads the page
-in a repeatable read transaction. Pulls from zero and calls to `pull()`
-inside your own transaction skip the check.
+After authorization, a pull reads the space and a page of its change log in
+one query, or two when the client must start over. With nothing new, that is
+enough. Otherwise it takes one more query for each entity with rows to send.
+Those only give rows while the space still has the same revision and epoch, so
+a page never mixes rows from before and after a write that changes one of
+them. If a write came in between, or a row is gone without the engine, the
+server reads the page again in a repeatable read transaction. `pull()` inside
+your own transaction does not start another.
 
 To serve the event stream on a route of your own, e.g. an older URL:
 
@@ -290,7 +292,10 @@ once, after the last operation. SQL in `beforeWrite` or a trigger sees the rows
 written so far, but not yet those entries in the `sync_engine_*` tables.
 
 Rows written some other way (SQL, a backfill, an admin panel) are not seen by
-clients. `touch` marks them as changed, so clients pull them:
+clients. `touch` marks them as changed, so clients pull them. Call it in the
+transaction that writes the rows. Otherwise a pull between the two can have
+some of the new rows and not the others. If the engine has already seen all the
+rows, you can bump the epoch in that transaction instead.
 
 ```ts
 // These rows. One that is gone from the space is pulled as deleted.
@@ -608,8 +613,8 @@ changes need no coordination.
   deleted rows are kept.
 - Writes that bypass the engine (SQL, an admin panel such as
   `@devmoods/postgres-admin`) aren't seen by clients until the row changes
-  through the engine. Write through `sync.apply`, call `sync.touch`, or bump
-  the epoch.
+  through the engine. Write through `sync.apply`, call `sync.touch`, or, for
+  rows the engine has already seen, bump the epoch.
 
 [DESIGN.md](./DESIGN.md) has the design decisions and the full list of known
 shortcomings.

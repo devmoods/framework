@@ -862,6 +862,128 @@ test('an up-to-date pull takes one query', async () => {
   expect(onLogStatement).toHaveBeenCalledTimes(1);
 });
 
+test('a pull of changes takes one query, and one for each entity in the page', async () => {
+  const space = id();
+  const project = id();
+  await createTestEngine().apply(
+    space,
+    [
+      insert('projects', project, { name: 'Home' }),
+      insert('tasks', id(), { projectId: project, title: 'Milk', done: false }),
+      insert('tasks', id(), { projectId: project, title: 'Eggs', done: false }),
+    ],
+    alice,
+  );
+  const onLogStatement = vi.fn();
+  const reader = createPostgres({
+    url: postgres.connectionString,
+    onLogStatement,
+  });
+  onTestFinished(() => reader.end());
+  const engine = createTestEngine({ postgres: reader });
+
+  expect((await engine.pull(space, 2)).changes).toHaveLength(1);
+  expect(onLogStatement).toHaveBeenCalledTimes(2);
+
+  onLogStatement.mockClear();
+
+  // With another epoch. The log is read from the start already.
+  expect((await engine.pull(space, 0, 7)).changes).toHaveLength(3);
+  expect(onLogStatement).toHaveBeenCalledTimes(3);
+});
+
+test.each([
+  { since: 0, reads: 1, when: 'after the log' },
+  { since: 0, reads: 2, when: 'after the rows of the first entity' },
+  { since: 1, reads: 1, when: 'after the log, for a client with a copy' },
+  { since: 9, reads: 1, when: 'before the log is read from the start' },
+  { since: 9, reads: 2, when: 'after the log, for a client that starts over' },
+  // Like a migration, see "Change data with SQL" in the README
+  { since: 0, reads: 1, when: 'after the log', sql: true },
+  { since: 0, reads: 2, when: 'after the rows of the first entity', sql: true },
+])(
+  'a pull gives one snapshot when a write comes $when (SQL: $sql)',
+  async ({ since, reads, sql: withSql = false }) => {
+    const writer = createTestEngine();
+    const space = id();
+    const project = id();
+    const task = id();
+    await writer.apply(
+      space,
+      [
+        insert('projects', project, { name: 'Old' }),
+        insert('tasks', task, { title: 'Old', done: false }),
+        update('projects', project, { name: 'Old' }),
+      ],
+      alice,
+    );
+    const reader = createPostgres({ url: postgres.connectionString });
+    onTestFinished(() => reader.end());
+    const all = reader.all;
+    let count = 0;
+    vi.spyOn(reader, 'all').mockImplementation((async (
+      ...args: Parameters<typeof all>
+    ) => {
+      const rows = await all(...args);
+      if (++count === reads && withSql) {
+        await postgres.transaction(async () => {
+          await postgres.query(
+            sql`update projects set name = 'New' where id = ${project}`,
+          );
+          await postgres.query(
+            sql`update tasks set title = 'New' where id = ${task}`,
+          );
+          await postgres.query(sql`
+            update sync_engine_spaces set epoch = epoch + 1
+            where space_id = ${space}
+          `);
+        });
+      } else if (count === reads) {
+        await writer.apply(
+          space,
+          [
+            update('projects', project, { name: 'New' }),
+            update('tasks', task, { title: 'New' }),
+          ],
+          alice,
+        );
+      }
+      return rows;
+    }) as typeof all);
+
+    const { changes, cursor, epoch } = await createTestEngine({
+      postgres: reader,
+    }).pull(space, since);
+
+    expect(count).toBeGreaterThan(reads);
+
+    const version = cursor === 3 && epoch === 0 ? 'Old' : 'New';
+
+    expect(withSql ? [3] : [3, 5]).toContain(cursor);
+    expect(
+      Object.fromEntries(
+        changes.map(({ entity, data }) => [entity, data?.name ?? data?.title]),
+      ),
+    ).toEqual({ projects: version, tasks: version });
+  },
+);
+
+test('a cursor too large for a bigint starts over', async () => {
+  const engine = createTestEngine();
+  const space = id();
+  await engine.apply(
+    space,
+    [insert('projects', id(), { name: 'Home' })],
+    alice,
+  );
+
+  expect(await engine.pull(space, 1e30)).toMatchObject({
+    changes: [{ entity: 'projects', op: 'upsert' }],
+    cursor: 1,
+    reset: true,
+  });
+});
+
 test('a pull sees a change logged past the revision of the space', async () => {
   const engine = createTestEngine();
   const space = id();

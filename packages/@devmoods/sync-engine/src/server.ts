@@ -314,6 +314,24 @@ async function validate<Output>(
 const toColumn = (field: string) =>
   field.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
 
+interface LogEntry {
+  entity: string;
+  entity_id: string;
+  revision: string;
+  deleted: boolean;
+}
+
+/** What a pull reads before the rows. */
+interface LogPage {
+  revision: number;
+  epoch: number;
+  entries: LogEntry[];
+  hasMore: boolean;
+  /** The cursor the entries are after. 0 after a reset. */
+  from: number;
+  reset: boolean;
+}
+
 const pullQuery = jsonSchema<{ since?: string; epoch?: string }>({
   type: 'object',
   properties: {
@@ -984,14 +1002,73 @@ export function createSyncEngine<
     return { operations: Number(operations), rows: Number(rows) };
   }
 
+  /**
+   * The space and a page of its change log after `since`, or from the start
+   * when the client must start over. Both are read in one statement, so they
+   * are from the same snapshot.
+   */
+  async function readLog(
+    spaceId: string,
+    since: number,
+    epoch: number | undefined,
+  ): Promise<LogPage> {
+    const readAfter = async (from: number) => {
+      const rows = await postgres.all<{
+        space_revision: string;
+        epoch: number;
+        entity: string | null;
+        entity_id: string;
+        revision: string;
+        deleted: boolean;
+      }>(sql`
+        select s.revision as space_revision, s.epoch,
+          c.entity, c.entity_id, c.revision, c.deleted
+        from sync_engine_spaces s
+        left join lateral (
+          select entity, entity_id, revision, deleted from sync_engine_changes
+          where space_id = s.space_id and revision > ${from}
+            ${from === 0 ? sql`and not deleted` : sql``}
+          order by revision limit ${pageSize + 1}
+        ) c on true
+        where s.space_id = ${spaceId}
+        order by c.revision
+      `);
+      // One row without a change when the log has nothing after `from`
+      const entries = rows.flatMap(({ entity, entity_id, revision, deleted }) =>
+        entity === null ? [] : [{ entity, entity_id, revision, deleted }],
+      );
+      return {
+        revision: Number(rows[0]?.space_revision ?? 0),
+        epoch: rows[0]?.epoch ?? 0,
+        entries: entries.slice(0, pageSize),
+        hasMore: entries.length > pageSize,
+      };
+    };
+
+    // A larger number may not fit in a bigint. No revision gets that high, so
+    // it is a reset either way.
+    const log = await readAfter(Math.min(since, Number.MAX_SAFE_INTEGER));
+    // A cursor from the future means the database was restored from a backup.
+    const reset =
+      since > log.revision || (epoch !== undefined && epoch !== log.epoch);
+    return reset && since !== 0
+      ? { ...(await readAfter(0)), from: 0, reset }
+      : { ...log, from: since, reset };
+  }
+
+  /**
+   * The rows of the changes, by entity and ID. With `state`, only while the
+   * space has that revision and epoch. It stops when it does not find them all.
+   */
   async function loadRows(
     spaceId: string,
-    entries: { entity: string; entity_id: string }[],
+    entries: LogEntry[],
+    state?: Pick<LogPage, 'revision' | 'epoch'>,
   ) {
     const ids = new Map<string, string[]>();
 
     for (const entry of entries) {
-      if (entityConfig(entry.entity)) {
+      if (!entry.deleted && entityConfig(entry.entity)) {
         let list = ids.get(entry.entity);
         if (!list) {
           list = [];
@@ -1017,6 +1094,15 @@ export function createSyncEngine<
       const found = await postgres.all<Row>(sql`
         select ${columns} from ${sql.identifier(entity.table)}
         where ${space} = ${spaceId} and deleted_at is null and id = any(${list})
+          ${
+            state
+              ? sql`and exists (
+                  select 1 from sync_engine_spaces
+                  where space_id = ${spaceId}
+                    and revision = ${state.revision} and epoch = ${state.epoch}
+                )`
+              : sql``
+          }
       `);
       rows.set(
         name,
@@ -1024,8 +1110,50 @@ export function createSyncEngine<
           found.map((row) => [String(row.id), { ...row, id: String(row.id) }]),
         ),
       );
+      if (state && found.length < list.length) {
+        break;
+      }
     }
     return rows;
+  }
+
+  function toPullResponse(
+    log: LogPage,
+    rows: Map<string, Map<string, Row>>,
+  ): PullResponse {
+    const changes: Change[] = [];
+
+    for (const entry of log.entries) {
+      if (!entityConfig(entry.entity)) {
+        continue;
+      }
+      const data = entry.deleted
+        ? undefined
+        : rows.get(entry.entity)!.get(entry.entity_id);
+      if (data) {
+        changes.push({
+          entity: entry.entity,
+          id: entry.entity_id,
+          op: 'upsert',
+          data,
+        });
+      } else if (log.from > 0) {
+        // A client starting from scratch has nothing to delete.
+        changes.push({
+          entity: entry.entity,
+          id: entry.entity_id,
+          op: 'delete',
+        });
+      }
+    }
+    const last = Number(log.entries.at(-1)?.revision ?? log.from);
+    return {
+      changes,
+      cursor: log.hasMore ? last : Math.max(last, log.revision),
+      epoch: log.epoch,
+      hasMore: log.hasMore,
+      ...(log.reset ? { reset: true } : {}),
+    };
   }
 
   /**
@@ -1038,95 +1166,31 @@ export function createSyncEngine<
     epoch?: number,
   ): Promise<PullResponse> {
     const read = async (): Promise<PullResponse> => {
-      const state = await postgres.first<{ revision: string; epoch: number }>(
-        sql`select revision, epoch from sync_engine_spaces where space_id = ${spaceId}`,
-      );
-      const current = {
-        revision: Number(state?.revision ?? 0),
-        epoch: state?.epoch ?? 0,
-      };
-      // A cursor from the future means the database was restored from a backup.
-      const reset =
-        since > current.revision ||
-        (epoch !== undefined && epoch !== current.epoch);
-      const from = reset ? 0 : since;
-      const entries = await postgres.all<{
-        entity: string;
-        entity_id: string;
-        revision: string;
-        deleted: boolean;
-      }>(sql`
-        select entity, entity_id, revision, deleted from sync_engine_changes
-        where space_id = ${spaceId} and revision > ${from}
-          ${from === 0 ? sql`and not deleted` : sql``}
-        order by revision limit ${pageSize + 1}
-      `);
-      const hasMore = entries.length > pageSize;
-      const page = entries.slice(0, pageSize);
-      const rows = await loadRows(
-        spaceId,
-        page.filter((entry) => !entry.deleted),
-      );
-      const changes: Change[] = [];
-
-      for (const entry of page) {
-        if (!entityConfig(entry.entity)) {
-          continue;
-        }
-        const data = entry.deleted
-          ? undefined
-          : rows.get(entry.entity)!.get(entry.entity_id);
-        if (data) {
-          changes.push({
-            entity: entry.entity,
-            id: entry.entity_id,
-            op: 'upsert',
-            data,
-          });
-        } else if (from > 0) {
-          // A client starting from scratch has nothing to delete.
-          changes.push({
-            entity: entry.entity,
-            id: entry.entity_id,
-            op: 'delete',
-          });
-        }
-      }
-      const last = Number(page.at(-1)?.revision ?? from);
-      return {
-        changes,
-        cursor: hasMore ? last : Math.max(last, current.revision),
-        epoch: current.epoch,
-        hasMore,
-        ...(reset ? { reset: true } : {}),
-      };
+      const log = await readLog(spaceId, since, epoch);
+      return toPullResponse(log, await loadRows(spaceId, log.entries));
     };
     if (postgres.getCurrentTransaction()) {
       return read();
     }
 
-    // Most polls find nothing new. Check both tables in one snapshot.
-    // On a miss, read both again in the transaction below.
-    if (since > 0 && Number.isSafeInteger(since)) {
-      const current = await postgres.first<{ epoch: number }>(sql`
-        select epoch from sync_engine_spaces
-        where space_id = ${spaceId} and revision = ${since}
-          and not exists (
-            select 1 from sync_engine_changes c
-            where c.space_id = ${spaceId} and c.revision > ${since}
-          )
-      `);
-      if (current && (epoch === undefined || epoch === current.epoch)) {
-        return {
-          changes: [],
-          cursor: since,
-          epoch: current.epoch,
-          hasMore: false,
-        };
-      }
+    // Each write through the engine gives the space a new revision, in the
+    // same transaction, and a migration bumps the epoch. So rows read while
+    // both are as in the log are from the same state, without a transaction
+    // around the reads.
+    const log = await readLog(spaceId, since, epoch);
+    const rows = await loadRows(spaceId, log.entries, log);
+    const foundAll = log.entries.every(
+      (entry) =>
+        entry.deleted ||
+        !entityConfig(entry.entity) ||
+        rows.get(entry.entity)?.has(entry.entity_id),
+    );
+    if (foundAll) {
+      return toPullResponse(log, rows);
     }
 
-    // Read space state, change log and entity tables from one consistent snapshot.
+    // Somebody wrote to the space in between, or a row is gone without the
+    // engine. Read it all again from one snapshot.
     return postgres.transaction(async () => {
       await postgres.query(
         'set transaction isolation level repeatable read read only',
