@@ -111,7 +111,9 @@ export class RedisCacheAdapter extends CacheAdapter {
     do {
       const result = await this.redis.scan(cursor, {
         MATCH: pattern,
-        COUNT: 100,
+        // SCAN reads all keys in the database, not only ours. Each round trip
+        // reads about COUNT of them.
+        COUNT: 1000,
       });
 
       cursor = result.cursor;

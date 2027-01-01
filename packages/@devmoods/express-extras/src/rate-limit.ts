@@ -149,7 +149,9 @@ export function rateLimit(
       // Use SCAN instead of KEYS - non-blocking iteration
       const result = await redis.scan(cursor, {
         MATCH: pattern,
-        COUNT: 100, // Process in batches of 100
+        // SCAN reads all keys in the database, not only ours. Each round trip
+        // reads about COUNT of them.
+        COUNT: 1000,
       });
 
       cursor = result.cursor;
