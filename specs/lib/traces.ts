@@ -41,7 +41,10 @@ export interface Trace<E extends TraceEvent> {
 export interface TraceModel<E extends TraceEvent> {
   /** The folder of the model. */
   specDir: string;
-  /** The Quint module with the steps, in `specDir`. */
+  /**
+   * The Quint module with the steps, in `specDir`. It has the type
+   * `CodeState`, and `stepCheck` that takes one.
+   */
   module: string;
   /** What a trace is, like "transactions". */
   noun: string;
@@ -58,7 +61,10 @@ export interface TraceModel<E extends TraceEvent> {
   skipReason(trace: Trace<E>): string | null;
   /** The first line of the run, and how many events it takes. */
   init(trace: Trace<E>): { text: string; events: number };
-  /** The state of the code before the event, as a Quint value. */
+  /**
+   * The state of the code before the event, as a Quint value of the type
+   * `CodeState`. It can not read the state of the model.
+   */
   state(event: E, trace: Trace<E>): string;
   /**
    * True when the event has the state of the code after its step, not
@@ -78,6 +84,8 @@ interface Line {
   text: string;
   /** The index of the event the line checks, if any. */
   event?: number;
+  /** The state of the code that the line has the name of, if any. */
+  state?: string;
 }
 
 export function readTraces<E extends TraceEvent>(
@@ -149,6 +157,17 @@ export async function checkTraces<E extends TraceEvent>(
   mkdirSync(join(specDir, '.traces'), { recursive: true });
   const outDir = mkdtempSync(join(specDir, '.traces', 'run-'));
 
+  /** The name of each state of the code: the same state has one name. */
+  const stateNames = new Map<string, string>();
+  const stateName = (state: string): string => {
+    let name = stateNames.get(state);
+    if (!name) {
+      name = `codeState${stateNames.size}`;
+      stateNames.set(state, name);
+    }
+    return name;
+  };
+
   /**
    * The run of a trace. Before each step (after it, with `stateAfter`),
    * `stepCheck` checks that the model has the state of the code. One line
@@ -170,9 +189,11 @@ export async function checkTraces<E extends TraceEvent>(
 
     for (let i = init.events; i < end; i++) {
       const event = trace.events[i];
+      const state = model.state(event, trace);
       const check = {
-        text: `      .then(stepCheck(${model.state(event, trace)}))`,
+        text: `      .then(stepCheck(${stateName(state)}))`,
         event: i,
+        state,
       };
       const step = {
         text: `      .then(${model.step(event, trace)})`,
@@ -188,7 +209,12 @@ export async function checkTraces<E extends TraceEvent>(
     return lines;
   };
 
-  /** Writes `<name>.qnt` in `outDir`, and returns its lines. */
+  /**
+   * Writes `<name>.qnt` in `outDir`, and returns its lines. Each state of
+   * the code is written once, and the runs use its name. Quint takes most of
+   * its time to infer the types and effects of the runs: with a record in
+   * each check, a run of 570 steps took five times as much CPU time.
+   */
   const writeModule = (name: string, runs: Line[][]): Line[] => {
     const lines: Line[] = [
       { text: '// Written by check-traces.ts. Do not edit.' },
@@ -196,6 +222,13 @@ export async function checkTraces<E extends TraceEvent>(
       { text: `  import ${model.module}.* from "../../${model.module}"` },
     ];
 
+    const states = new Set(runs.flat().flatMap(({ state }) => state ?? []));
+
+    for (const state of states) {
+      lines.push({
+        text: `  pure val ${stateName(state)}: CodeState = ${state}`,
+      });
+    }
     for (const run of runs) {
       lines.push({ text: '' }, ...run);
     }
