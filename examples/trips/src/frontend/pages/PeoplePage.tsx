@@ -13,9 +13,14 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router';
 
 import { pickChanged } from '../../shared/pickChanged.js';
-import { api } from '../api.js';
+import { api, getStatus } from '../api.js';
 import { TripFormModal } from '../components/TripForm.js';
-import { useIsOnline, useRequest, useTripContext } from '../hooks.js';
+import {
+  useIsOnline,
+  usePreloadCsrfToken,
+  useRequest,
+  useTripContext,
+} from '../hooks.js';
 import { useUser } from '../session.js';
 import { sync } from '../sync.js';
 import { deleteTrip, refreshTrips, type Member } from '../trips.js';
@@ -26,6 +31,8 @@ export function PeoplePage() {
   const { tripId, row, role, members } = useTripContext();
   const user = useUser()!;
   const navigate = useNavigate();
+  usePreloadCsrfToken();
+
   const [isEditing, setIsEditing] = useState(false);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
 
@@ -141,18 +148,29 @@ export function PeoplePage() {
   );
 }
 
+async function makeInvite(tripId: string) {
+  const post = () => api<{ url: string }>('POST', `/trips/${tripId}/invites`);
+
+  // At the same time, since the server most often has the trip
+  const synced = sync.sync(tripId);
+  try {
+    return (await post()).url;
+  } catch (error) {
+    if (getStatus(error) !== 404) {
+      throw error;
+    }
+    // The server may not have heard of the trip yet. The sync sends it.
+    await synced;
+    return (await post()).url;
+  }
+}
+
 function Invite({ tripId, tripName }: { tripId: string; tripName: string }) {
   const isOnline = useIsOnline();
   const [url, setUrl] = useState<string | null>(null);
 
   const invite = useRequest(async () => {
-    // The server may not have heard of the trip yet
-    await sync.sync(tripId);
-    const response = await api<{ url: string }>(
-      'POST',
-      `/trips/${tripId}/invites`,
-    );
-    setUrl(response.url);
+    setUrl(await makeInvite(tripId));
   });
 
   return (

@@ -1,7 +1,7 @@
-import { useState, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useOutletContext } from 'react-router';
 
-import { getErrorMessage } from './api.js';
+import { csrfFetch, getErrorMessage } from './api.js';
 import { type TripRow } from './sync.js';
 
 import { type Trip } from '../api/trips.js';
@@ -17,6 +17,19 @@ function subscribeToNetwork(listener: () => void) {
 
 export function useIsOnline() {
   return useSyncExternalStore(subscribeToNetwork, () => navigator.onLine);
+}
+
+/**
+ * Asks for the CSRF token when the page opens online. For pages where the user
+ * most likely clicks on a change next, so the click can skip that wait.
+ */
+export function usePreloadCsrfToken() {
+  useEffect(() => {
+    // The first POST shares this request or retries it if it already failed.
+    if (navigator.onLine) {
+      void csrfFetch.preloadToken().catch(() => {});
+    }
+  }, []);
 }
 
 export interface TripContext {

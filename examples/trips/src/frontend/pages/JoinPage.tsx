@@ -2,12 +2,13 @@ import { Alert, Button, LoadError, Stack, useQuery } from '@devmoods/ui';
 import { Link, useNavigate, useParams } from 'react-router';
 
 import { api, getErrorMessage, getStatus } from '../api.js';
-import { useRequest } from '../hooks.js';
+import { usePreloadCsrfToken, useRequest } from '../hooks.js';
 import { syncJoinedTrip } from '../trips.js';
 
 export function JoinPage() {
   const { token = '' } = useParams<'token'>();
   const navigate = useNavigate();
+  usePreloadCsrfToken();
 
   const invite = useQuery(
     () =>
