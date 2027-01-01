@@ -28,6 +28,7 @@ import {
   type Booking,
   type CabinDetails,
 } from '../models.js';
+import { showSavedBooking } from '../savedBooking.js';
 import { parseSearch, pickStay } from '../search.js';
 
 const toLocalDate = (date: string) => new Date(`${date}T00:00:00`);
@@ -104,7 +105,10 @@ export function BookingPanel({
         method: 'POST',
         body: JSON.stringify({ slug: cabin.slug, checkIn, checkOut, guests }),
       });
-      await navigate(`/bookings/${response.jsonData!.id}?new`);
+      const booking = response.jsonData!;
+      await showSavedBooking(booking, () =>
+        navigate(`/bookings/${booking.id}?new`),
+      );
     } catch (bookingError) {
       setError(getErrorMessage(bookingError));
       if (

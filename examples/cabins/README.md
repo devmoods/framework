@@ -106,6 +106,10 @@ Changing the guest count reuses the calendar while the selected dates,
 bookings and local day stay the same. The calendar checks the dates again
 when a live update brings in a new list of bookings.
 
+After you book or cancel, the booking page shows the booking from the
+answer to `POST` or `DELETE`, and does not ask the API for it again
+(`src/frontend/savedBooking.ts`). Later visits and reloads ask the API.
+
 The booking list checks every stay against the same Oslo date per request.
 Pages and emails show ranges like `30 Sep – 2 Oct 2026`. If the formatter
 cannot read either date, the range is blank.
