@@ -6,6 +6,19 @@ It reads its settings, like `POSTGRES_URL`, with `@devmoods/config`. Install
 that in your app too: it is a peer dependency, so the app and this package
 share one copy. See [Config](https://github.com/devmoods/framework/blob/main/docs/config.md).
 
+## Idle connections
+
+`createPostgres()` takes the options of [pg.Pool](https://node-postgres.com/apis/pool). Two of them have another default here:
+
+- `idleTimeoutMillis` is 180000 (three minutes), not 10 seconds. A visit to a quiet app can then use a connection that is open, and does not wait for a new one. Connections for advisory locks still close after 10 seconds, unless you set this option.
+- `allowExitOnIdle` is `true`, so a script that does not call `postgres.end()` can exit while it has idle connections.
+
+**Migration:** after a busy moment, a process can now keep up to `max` connections (default 10) open for three minutes. Check that `max_connections` on the database has room for all your processes. A database that pauses when it has no connections does so later. Set a lower `idleTimeoutMillis` if this is a problem, or if your network drops idle connections sooner:
+
+```ts
+const postgres = createPostgres({ idleTimeoutMillis: 10_000 });
+```
+
 ## Advisory locks
 
 `postgres.advisoryLock()` uses PostgreSQL **session-level advisory locks**.
@@ -22,7 +35,7 @@ If `advisoryLock()` is called inside `postgres.transaction(...)`, the advisory l
 
 Use `advisoryLock()` to serialize access to a callback across processes or workers. Do not assume it protects the full lifetime of an outer transaction.
 
-Lock connections do not come from the pool that runs your queries. Many callers waiting for the same lock can therefore not take all the connections the callback needs. The lock pool has the same options as the main pool, so a process can open up to `max` extra connections while locks are in use.
+Lock connections do not come from the pool that runs your queries. Many callers waiting for the same lock can therefore not take all the connections the callback needs. The lock pool has the same options as the main pool, except for `min` and the default of `idleTimeoutMillis` (see [Idle connections](#idle-connections)), so a process can open up to `max` extra connections while locks are in use.
 
 **Migration:** lock connections used to come from the main pool. Check that `max_connections` on the database has room for the extra ones. `{ timeout: 0 }` used to block indefinitely and now tries once; negative/non-finite `timeout` and non-positive `retryInterval` now throw a `RangeError`.
 
