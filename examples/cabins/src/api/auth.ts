@@ -14,7 +14,7 @@ import {
   verifyEmailEmail,
 } from './emails.js';
 import { sendEmailJob } from './jobs.js';
-import { postgres, redis } from './setup.js';
+import { redis } from './setup.js';
 import {
   markUserEmailAsVerified,
   getUserById,
@@ -53,17 +53,17 @@ export const auth = createAuth({
     }),
     EmailAndPasswordAuthProvider({
       /**
-       * Lookup a user in the db and verify that the passwords match
+       * Lookup a user in the db and verify that the passwords match. Not in a
+       * transaction: the check is slow, and a transaction holds a database
+       * connection that other requests wait for.
        */
       async login(email, verifyPassword) {
-        return postgres.transaction(async () => {
-          const [user, password] = await getUserAndPasswordByEmail(email);
-          const updatedHash = await verifyPassword(password);
-          if (updatedHash && password !== updatedHash) {
-            await updateUser(user.id, { password: updatedHash });
-          }
-          return user;
-        });
+        const [user, password] = await getUserAndPasswordByEmail(email);
+        const updatedHash = await verifyPassword(password);
+        if (updatedHash && password !== updatedHash) {
+          await updateUser(user.id, { password: updatedHash });
+        }
+        return user;
       },
       /**
        * Use this hook to let the users know that they can reset their password by
