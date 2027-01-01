@@ -21,9 +21,24 @@ export default mergeConfig(
   }),
   defineConfig({
     test: {
-      // They share a database, and pg-structure fails when another test file
-      // drops a table while it reads the tables.
-      fileParallelism: false,
+      projects: [
+        {
+          extends: true,
+          test: { name: 'web', exclude: ['src/api/**'] },
+        },
+        {
+          extends: true,
+          test: {
+            // Tests that use the database must be in src/api. They share it,
+            // and pg-structure fails when another test file drops a table
+            // while it reads the tables.
+            name: 'api',
+            fileParallelism: false,
+            // Not `include`: it would be added to the one in the root config
+            exclude: ['src/*.spec.ts', 'src/!(api)/**'],
+          },
+        },
+      ],
     },
     build: {
       rolldownOptions: {
