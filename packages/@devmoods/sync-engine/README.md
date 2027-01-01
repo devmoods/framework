@@ -293,8 +293,9 @@ written so far, but not yet those entries in the `sync_engine_*` tables.
 
 Rows written some other way (SQL, a backfill, an admin panel) are not seen by
 clients. `touch` marks them as changed, so clients pull them. Call it in the
-transaction that writes the rows, or bump the epoch there: a pull in between
-can have some of the new rows and not the others.
+transaction that writes the rows. Otherwise a pull between the two can have
+some of the new rows and not the others. If the engine has already seen all the
+rows, you can bump the epoch in that transaction instead.
 
 ```ts
 // These rows. One that is gone from the space is pulled as deleted.
@@ -612,8 +613,8 @@ changes need no coordination.
   deleted rows are kept.
 - Writes that bypass the engine (SQL, an admin panel such as
   `@devmoods/postgres-admin`) aren't seen by clients until the row changes
-  through the engine. Write through `sync.apply`, call `sync.touch`, or bump
-  the epoch.
+  through the engine. Write through `sync.apply`, call `sync.touch`, or, for
+  rows the engine has already seen, bump the epoch.
 
 [DESIGN.md](./DESIGN.md) has the design decisions and the full list of known
 shortcomings.
