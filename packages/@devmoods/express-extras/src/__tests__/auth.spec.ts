@@ -1225,7 +1225,7 @@ test('a request made in the process for a logged-in request does not check the t
 });
 
 describe('the user is looked up while the session is read', () => {
-  async function setup(
+  function setup(
     getUserById: (id: string) => Promise<{ id: string }> = async (id) => ({
       id,
     }),
@@ -1270,7 +1270,7 @@ describe('the user is looked up while the session is read', () => {
 
   test('the lookup does not wait for the session', async () => {
     const getUserById = vi.fn(async (id: string) => ({ id }));
-    const { auth, tokenStorage, get } = await setup(getUserById);
+    const { auth, tokenStorage, get } = setup(getUserById);
     const { token, sessionId } = await auth.createSession({ id: '1' });
 
     // The session is not there before the lookup has started
@@ -1290,7 +1290,7 @@ describe('the user is looked up while the session is read', () => {
   });
 
   test('a user that is found does not log in with an ended session', async () => {
-    const { auth, get } = await setup();
+    const { auth, get } = setup();
     const removed = await auth.createSession({ id: '1' });
     const ended = await auth.createSession({ id: '2' });
     await auth.endSession('1', removed.sessionId);
@@ -1306,7 +1306,7 @@ describe('the user is looked up while the session is read', () => {
 
   test('a token with a bad signature gives no lookup', async () => {
     const getUserById = vi.fn(async (id: string) => ({ id }));
-    const { auth, get } = await setup(getUserById);
+    const { auth, get } = setup(getUserById);
     const { sessionId } = await auth.createSession({ id: '1' });
     const { token: forged } = await createAccessToken(
       { uid: '1', sid: sessionId },
@@ -1320,7 +1320,7 @@ describe('the user is looked up while the session is read', () => {
 
   test('a failed lookup does not hide what is wrong with the session', async () => {
     // Not vi.fn(): it handles the promises it returns
-    const { auth, tokenStorage, get } = await setup(async () => {
+    const { auth, tokenStorage, get } = setup(async () => {
       throw new Error('database is down');
     });
     const { token: gone } = await createAccessToken({ uid: '1', sid: 'gone' });
