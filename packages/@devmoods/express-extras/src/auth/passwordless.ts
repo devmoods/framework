@@ -147,6 +147,7 @@ export function PasswordlessAuthProvider<UserModel extends AnyUser>(
           logger.info('passwordless login', { tokenType, uid: user.id });
 
           if (prefersHtml(req)) {
+            // `never`: the redirect is the answer, so there is no body to return
             return res.redirect(getSafeNext(req.body.next)) as never;
           }
 
