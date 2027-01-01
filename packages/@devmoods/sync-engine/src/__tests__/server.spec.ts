@@ -887,7 +887,8 @@ test('a pull of changes takes one query, and one for each entity in the page', a
 
   onLogStatement.mockClear();
 
-  expect((await engine.pull(space, 0)).changes).toHaveLength(3);
+  // With another epoch. The log is read from the start already.
+  expect((await engine.pull(space, 0, 7)).changes).toHaveLength(3);
   expect(onLogStatement).toHaveBeenCalledTimes(3);
 });
 
@@ -895,6 +896,7 @@ test.each([
   { since: 0, reads: 1, when: 'after the log' },
   { since: 0, reads: 2, when: 'after the rows of the first entity' },
   { since: 1, reads: 1, when: 'after the log, for a client with a copy' },
+  { since: 9, reads: 1, when: 'before the log is read from the start' },
   { since: 9, reads: 2, when: 'after the log, for a client that starts over' },
 ])(
   'a pull gives one snapshot when a push comes $when',

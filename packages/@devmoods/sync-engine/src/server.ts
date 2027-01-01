@@ -325,8 +325,8 @@ interface LogEntry {
 interface LogPage {
   revision: number;
   epoch: number;
-  /** One more than a page when there are more. */
   entries: LogEntry[];
+  hasMore: boolean;
   /** The cursor the entries are after. 0 after a reset. */
   from: number;
   reset: boolean;
@@ -1003,8 +1003,9 @@ export function createSyncEngine<
   }
 
   /**
-   * The space and a page of its change log after `since`, in one statement,
-   * so both are from the same snapshot.
+   * The space and a page of its change log after `since`, or from the start
+   * when the client must start over. Both are read in one statement, so they
+   * are from the same snapshot.
    */
   async function readLog(
     spaceId: string,
@@ -1032,13 +1033,15 @@ export function createSyncEngine<
         where s.space_id = ${spaceId}
         order by c.revision
       `);
+      // One row without a change when the log has nothing after `from`
+      const entries = rows.flatMap(({ entity, entity_id, revision, deleted }) =>
+        entity === null ? [] : [{ entity, entity_id, revision, deleted }],
+      );
       return {
         revision: Number(rows[0]?.space_revision ?? 0),
         epoch: rows[0]?.epoch ?? 0,
-        // One row without a change when the log has nothing after `from`
-        entries: rows.flatMap(({ entity, entity_id, revision, deleted }) =>
-          entity === null ? [] : [{ entity, entity_id, revision, deleted }],
-        ),
+        entries: entries.slice(0, pageSize),
+        hasMore: entries.length > pageSize,
       };
     };
 
@@ -1048,7 +1051,7 @@ export function createSyncEngine<
     // A cursor from the future means the database was restored from a backup.
     const reset =
       since > log.revision || (epoch !== undefined && epoch !== log.epoch);
-    return reset
+    return reset && since !== 0
       ? { ...(await readAfter(0)), from: 0, reset }
       : { ...log, from: since, reset };
   }
@@ -1117,11 +1120,9 @@ export function createSyncEngine<
     log: LogPage,
     rows: Map<string, Map<string, Row>>,
   ): PullResponse {
-    const hasMore = log.entries.length > pageSize;
-    const page = log.entries.slice(0, pageSize);
     const changes: Change[] = [];
 
-    for (const entry of page) {
+    for (const entry of log.entries) {
       if (!entityConfig(entry.entity)) {
         continue;
       }
@@ -1144,12 +1145,12 @@ export function createSyncEngine<
         });
       }
     }
-    const last = Number(page.at(-1)?.revision ?? log.from);
+    const last = Number(log.entries.at(-1)?.revision ?? log.from);
     return {
       changes,
-      cursor: hasMore ? last : Math.max(last, log.revision),
+      cursor: log.hasMore ? last : Math.max(last, log.revision),
       epoch: log.epoch,
-      hasMore,
+      hasMore: log.hasMore,
       ...(log.reset ? { reset: true } : {}),
     };
   }
@@ -1165,8 +1166,7 @@ export function createSyncEngine<
   ): Promise<PullResponse> {
     const read = async (): Promise<PullResponse> => {
       const log = await readLog(spaceId, since, epoch);
-      const rows = await loadRows(spaceId, log.entries.slice(0, pageSize));
-      return toPullResponse(log, rows);
+      return toPullResponse(log, await loadRows(spaceId, log.entries));
     };
     if (postgres.getCurrentTransaction()) {
       return read();
@@ -1176,9 +1176,8 @@ export function createSyncEngine<
     // same transaction. So rows read while it is still at the revision of the
     // log are from the same snapshot, without a transaction around them.
     const log = await readLog(spaceId, since, epoch);
-    const page = log.entries.slice(0, pageSize);
-    const rows = await loadRows(spaceId, page, log.revision);
-    const foundAll = page.every(
+    const rows = await loadRows(spaceId, log.entries, log.revision);
+    const foundAll = log.entries.every(
       (entry) =>
         entry.deleted ||
         !entityConfig(entry.entity) ||
