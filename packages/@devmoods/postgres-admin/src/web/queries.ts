@@ -117,9 +117,20 @@ export function preloadTableRows(
   const { order, limit, page, search, filters } = options;
   const queryKey = tableRowsKey(tableId, options);
 
-  // First, so the server reads the schema once for both requests. The hook
-  // shows the error.
-  void queryClient.query(databaseOptions).catch(() => {});
+  // First, so the server reads the schema once for both requests. The hooks
+  // handle the errors.
+  queryClient
+    .query(databaseOptions)
+    .then(async ({ tables }) => {
+      // The list shares the early request for the rows, so it does not start
+      // the count itself. The count needs the schema that the tables have read.
+      if (tables[tableId] && (rowSearch(search) || filters.length > 0)) {
+        await queryClient.query(
+          matchingRowCountOptions(tableId, filters, search),
+        );
+      }
+    })
+    .catch(() => {});
 
   queryClient
     .query({

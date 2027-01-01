@@ -3,7 +3,11 @@ import { createElement, Suspense } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createMemoryRouter } from 'react-router';
 
-import { fetchTableRows, fetchTables } from './api.client.js';
+import {
+  fetchMatchingRowCount,
+  fetchTableRows,
+  fetchTables,
+} from './api.client.js';
 import { preloadPage } from './preload.js';
 import { useTableRows } from './queries.js';
 import { defaultConfig } from './state.js';
@@ -26,6 +30,7 @@ const savedConfig = {
 };
 
 beforeEach(() => {
+  vi.mocked(fetchMatchingRowCount).mockClear();
   vi.mocked(fetchTables)
     .mockReset()
     .mockResolvedValue({} as never);
@@ -117,6 +122,27 @@ test('with filters, the saved page and search are not used', () => {
   expect(vi.mocked(fetchTableRows).mock.calls).toEqual([
     [users, ['-name'], 50, 1, '', [filter], fresh],
     [users, ['-name'], 50, 1, 'bob', [filter], fresh],
+  ]);
+});
+
+test('counts the matching rows when the tables are here, also if the rows are slow', async () => {
+  const tables = Promise.withResolvers<never>();
+  vi.mocked(fetchTables).mockReturnValue(tables.promise);
+  vi.mocked(fetchTableRows).mockReturnValue(new Promise(() => {}));
+  const filter = 'name:is:Ann';
+
+  open(`/${users}?filter=${filter}`);
+  open(`/${users}`);
+  open(`/public.nope?filter=${filter}`);
+  await settle();
+
+  expect(fetchMatchingRowCount).not.toHaveBeenCalled();
+
+  tables.resolve({ jsonData: { tables: [{ tableId: users }] } } as never);
+  await settle();
+
+  expect(vi.mocked(fetchMatchingRowCount).mock.calls).toEqual([
+    [users, [filter], ''],
   ]);
 });
 
