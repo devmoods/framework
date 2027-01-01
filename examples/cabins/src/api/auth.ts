@@ -4,6 +4,9 @@ import {
   PasswordlessAuthProvider,
   RedisTokenStorage,
   GoogleAuthProvider,
+  type Request,
+  type Response,
+  setAccessTokenCookie,
 } from '@devmoods/express-extras';
 
 import { afterSave } from './afterSave.js';
@@ -103,6 +106,21 @@ export const auth = createAuth({
   ],
   filterUser,
 });
+
+/**
+ * Log in a user who just signed up, like `POST /auth/login` does. That one
+ * would check the password we just hashed, and takes at least 0.5 s, to not
+ * show which emails have an account.
+ */
+export async function logInNewUser(req: Request, res: Response, user: User) {
+  const metadata = {
+    ip: req.ip ?? '',
+    userAgent: req.get('User-Agent') ?? '',
+  };
+  await setLastLoginAt(user.id, metadata);
+  const { token } = await auth.createSession(user, metadata);
+  setAccessTokenCookie(res, token);
+}
 
 /**
  * The user has proved that the address is theirs, but somebody else may have

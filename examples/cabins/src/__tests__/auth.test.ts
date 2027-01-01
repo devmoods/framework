@@ -1,13 +1,15 @@
 import { randomUUID } from 'node:crypto';
 
+import { sql } from '@devmoods/express-extras';
 import { createTestClient } from '@devmoods/express-extras/vitest';
 import { testIsolation } from '@devmoods/postgres/vitest';
 
-import { createTestUser } from './utils.js';
+import { createApp, createTestUser } from './utils.js';
 
+import { auth } from '../api/auth.js';
 import { app } from '../api/index.js';
 import { postgres } from '../api/setup.js';
-import { getUserById, updateUser } from '../api/users.js';
+import { getUserByEmail, getUserById, updateUser } from '../api/users.js';
 
 const isolate = testIsolation(postgres);
 
@@ -31,6 +33,94 @@ test(
     expect(row).not.toHaveProperty('last_login_at');
     expect(row).not.toHaveProperty('last_login_ip');
     expect(row).not.toHaveProperty('last_login_user_agent');
+  }),
+);
+
+test(
+  'a sign-up logs the new user in, like a login does',
+  isolate.transaction(async () => {
+    const visitor = await (await createApp()).visit();
+    const email = `${randomUUID()}@example.com`;
+
+    const response = await visitor.post('/api/v1/users', {
+      name: 'Kari',
+      email,
+      password: 'password',
+    });
+
+    await expect(response).toMatchResponse(
+      201,
+      expect.objectContaining({ email }),
+    );
+    await expect(visitor.get('/api/v1/auth/me')).resolves.toMatchResponse(
+      200,
+      expect.objectContaining({ email }),
+    );
+
+    const user = await getUserByEmail(email);
+
+    await expect(auth.listSessions(user.id)).resolves.toEqual([
+      expect.objectContaining({ ip: expect.stringMatching(/./) }),
+    ]);
+    await expect(
+      postgres.get(sql`
+        SELECT last_login_at IS NOT NULL AS "hasLoggedIn",
+          last_login_ip AS ip
+        FROM users WHERE id = ${user.id}
+      `),
+    ).resolves.toEqual({
+      hasLoggedIn: true,
+      ip: expect.stringMatching(/./),
+    });
+  }),
+);
+
+test(
+  'a user who was saved but not logged in can still log in',
+  isolate.transaction(async () => {
+    const visitor = await (await createApp()).visit();
+    const credentials = {
+      email: `${randomUUID()}@example.com`,
+      password: 'password',
+    };
+    const createSession = vi
+      .spyOn(auth, 'createSession')
+      .mockRejectedValueOnce(new Error('Redis is down'));
+    onTestFinished(() => createSession.mockRestore());
+
+    await expect(
+      visitor.post('/api/v1/users', { name: 'Kari', ...credentials }),
+    ).resolves.toMatchResponse(500, expect.any(Object));
+    await expect(visitor.get('/api/v1/auth/me')).resolves.toMatchResponse(
+      401,
+      expect.any(Object),
+    );
+
+    await expect(
+      visitor.post('/api/v1/auth/login', credentials),
+    ).resolves.toMatchResponse(201, expect.any(Object));
+  }),
+);
+
+test(
+  'a sign-up with a known email logs nobody in',
+  isolate.transaction(async () => {
+    const user = await createTestUser();
+    const visitor = await (await createApp()).visit();
+
+    await expect(
+      visitor.post('/api/v1/users', {
+        name: 'Somebody else',
+        email: user.email,
+        password: 'password',
+      }),
+    ).resolves.toMatchResponse(409, expect.any(Object));
+
+    await expect(visitor.get('/api/v1/auth/me')).resolves.toMatchResponse(
+      401,
+      expect.any(Object),
+    );
+    await expect(auth.listSessions(user.id)).resolves.toEqual([]);
   }),
 );
 

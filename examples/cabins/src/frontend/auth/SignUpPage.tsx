@@ -19,13 +19,10 @@ export function SignUpPage() {
   const next = useNext();
   const authLink = useAuthLink();
   const form = useForm(async ({ name, email, password }) => {
+    // Logs the user in too
     await fetch('/users', {
       method: 'POST',
       body: JSON.stringify({ name, email, password }),
-    });
-    await fetch('/auth/login', {
-      method: 'POST',
-      body: JSON.stringify({ email, password }),
     });
     window.location.href = next;
   });
