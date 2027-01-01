@@ -18,8 +18,7 @@ import {
   useLocation,
 } from 'react-router';
 
-import { checkSession } from './account.js';
-import { getStatus } from './api.js';
+import { catchUp } from './account.js';
 import { ErrorPage } from './pages/ErrorPage.js';
 import { ExpensesPage } from './pages/ExpensesPage.js';
 import { JoinPage } from './pages/JoinPage.js';
@@ -32,7 +31,7 @@ import { TripLayout } from './pages/TripLayout.js';
 import { TripsPage } from './pages/TripsPage.js';
 import { expired, useUser } from './session.js';
 import { onSyncProblem } from './sync.js';
-import { forgetIfGone, syncEverything } from './trips.js';
+import { forgetIfGone } from './trips.js';
 
 const theme = createTheme({
   fonts: {
@@ -46,23 +45,11 @@ const theme = createTheme({
   borderRadius: { s: '6px', m: '10px' },
 });
 
-async function catchUp() {
-  try {
-    await checkSession();
-    await syncEverything();
-  } catch (error) {
-    if (getStatus(error) === 401) {
-      expired.set(true);
-    }
-    // Otherwise there is no coverage. We try again later.
-  }
-}
-
 /** Keeps the device up to date, and tells the user when that goes wrong. */
 function Background() {
   const toast = useToast();
-  const user = useUser();
 
+  // A login syncs the trips itself, see `account.ts`
   useEffect(() => {
     void catchUp();
     const onWake = () => void catchUp();
@@ -72,7 +59,7 @@ function Background() {
       window.removeEventListener('online', onWake);
       window.removeEventListener('focus', onWake);
     };
-  }, [user?.id]);
+  }, []);
 
   useEffect(
     () =>

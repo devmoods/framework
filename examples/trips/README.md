@@ -63,6 +63,11 @@ trip after the click on **Send code**, **Log in**, **Join the trip** or **Make a
 link**. If you leave without clicking, the request can go unused.
 The app only uses the login link when you click **Log in**.
 
+After a login on a device with no trips, the app asks for the user and the trips
+at the same time. If there are trips on the device, it sends their changes
+first, and then asks for the list. Trips of another user are removed from the
+device and not sent.
+
 The login code comes by email. Emails are saved as text files in
 `.cache/emails`. To read the newest one:
 

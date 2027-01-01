@@ -95,7 +95,12 @@ async function loadTrips() {
   await Promise.all(trips.get().map((trip) => sync.load(trip.id)));
 }
 
-export async function refreshTrips() {
+export function fetchTrips() {
+  return api<Trip[]>('GET', '/trips');
+}
+
+/** `answer` is from `fetchTrips()`, when the list is asked for already. */
+export async function refreshTrips(answer?: Promise<Trip[]>) {
   await loadTrips();
   const sent = new Set(
     trips
@@ -103,7 +108,7 @@ export async function refreshTrips() {
       .map((trip) => trip.id)
       .filter(isSent),
   );
-  const server = await api<Trip[]>('GET', '/trips');
+  const server = await (answer ?? fetchTrips());
 
   // Not the ones that are made, changed or sent while the server was answering
   const known = new Set(server.map((trip) => trip.id));
@@ -145,7 +150,7 @@ export async function forgetIfGone(tripId: string) {
   if (!loaded || (!pulled && sync.get(tripId, 'trips', tripId))) {
     return undefined;
   }
-  const server = await api<Trip[]>('GET', '/trips');
+  const server = await fetchTrips();
   const lost = trips.get().find((trip) => trip.id === tripId);
   if (!lost || server.some((trip) => trip.id === tripId)) {
     return undefined;
@@ -162,15 +167,19 @@ export async function forgetIfGone(tripId: string) {
 /**
  * Sends what is waiting, and gets all trips to the device before it is
  * needed. Opening a trip keeps that one in sync after that.
+ *
+ * A login asks for the list early, and gives it as `answer`. It is only used
+ * when there was nothing to send first. Else a trip that was just sent would be
+ * missing in it, and be removed from the device.
  */
-export async function syncEverything() {
+export async function syncEverything(answer?: Promise<Trip[]>) {
   if (!session.get() || navigator.onLine === false) {
     return;
   }
   // First what is made here, so it is in the answer from the server
   await Promise.all(trips.get().map((trip) => sync.sync(trip.id)));
   const synced = new Set(trips.get().map((trip) => trip.id));
-  await refreshTrips();
+  await refreshTrips(synced.size === 0 ? answer : undefined);
   await Promise.all(
     trips
       .get()

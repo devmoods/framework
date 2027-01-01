@@ -48,6 +48,9 @@ test('the email link gets the CSRF token early but waits for a click to log in',
     if (path === '/api/v1/auth/passwordless/login') {
       return Response.json({ token: 'access' }, { status: 201 });
     }
+    if (path === '/api/v1/trips') {
+      return Response.json([]);
+    }
     return Response.json({ id: 'me', name: 'Ola', email: 'ola@example.com' });
   });
 
@@ -60,6 +63,7 @@ test('the email link gets the CSRF token early but waits for a click to log in',
   expect(calls()).toEqual([
     'GET /api/v1/csrf',
     'POST /api/v1/auth/passwordless/login',
+    'GET /api/v1/trips',
     'GET /api/v1/auth/me',
   ]);
 

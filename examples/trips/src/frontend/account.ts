@@ -3,8 +3,9 @@ import { HttpError } from '@devmoods/fetch';
 import { api, csrfFetch, getStatus } from './api.js';
 import { expired, session } from './session.js';
 import { sync } from './sync.js';
-import { trips } from './trips.js';
+import { fetchTrips, syncEverything, trips } from './trips.js';
 
+import { type Trip } from '../api/trips.js';
 import { type User } from '../api/users.js';
 
 /** Removes everything of the user from the device, also what is not sent. */
@@ -28,6 +29,29 @@ async function refreshUser() {
   session.set(user);
 }
 
+async function syncTrips(answer?: Promise<Trip[]>) {
+  try {
+    await syncEverything(answer);
+  } catch (error) {
+    if (getStatus(error) === 401) {
+      expired.set(true);
+    }
+    // Otherwise there is no coverage. We try again later.
+  }
+}
+
+/** Resolves when we know who logged in. The trips come after that. */
+async function finishLogin() {
+  // With no trips on the device there is nothing to send first, so ask for the
+  // list now. Until it is here, the app says that there are no trips.
+  const answer = trips.get().length === 0 ? fetchTrips() : undefined;
+  // If this fails, `syncTrips()` handles it, or nobody needs the list
+  answer?.catch(() => {});
+
+  await refreshUser();
+  void syncTrips(answer);
+}
+
 export async function requestCode(email: string) {
   const { challengeId } = await api<{ challengeId: string }>(
     'POST',
@@ -43,16 +67,16 @@ export async function logInWithCode(challengeId: string, otp: string) {
     challengeId,
     otp,
   });
-  await refreshUser();
+  await finishLogin();
 }
 
 export async function logInWithToken(token: string) {
   await api('POST', '/auth/passwordless/login', { type: 'token', token });
-  await refreshUser();
+  await finishLogin();
 }
 
 /** Sees if the login is still good. Being offline says nothing about that. */
-export async function checkSession() {
+async function checkSession() {
   if (!session.get() || navigator.onLine === false) {
     return;
   }
@@ -63,6 +87,12 @@ export async function checkSession() {
       expired.set(true);
     }
   }
+}
+
+/** Sees if the login is still good, and then syncs the trips. */
+export async function catchUp() {
+  await checkSession();
+  await syncTrips();
 }
 
 export async function changeName(name: string) {
