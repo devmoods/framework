@@ -8,6 +8,19 @@ first. For `@devmoods/postgres`, see
 
 Not released yet.
 
+### Emails in a row use one SMTP connection
+
+`createEmail()` made a new connection for each email. Now a connection stays open
+for one second after an email, and the next email can use it, see
+[Email](email.md#email). You only need to do something if:
+
+- you call `email.transporter.close()`: `send` throws after that, but not for an
+  email with its own `auth`. Before, it still worked for all emails.
+- a script must end right after its last email: call
+  `email.transporter.close()` then.
+- a test mocks `nodemailer` and reads the options given to `createTransport()`:
+  they are now in `options` of the transport it gets.
+
 ### At most three passwords are hashed at once
 
 Before, many logins at once could use all threads in the pool of Node, and then

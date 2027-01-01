@@ -17,6 +17,14 @@ TLS, `send` throws, and no login or mail is sent.
 Set `EMAIL_REQUIRE_TLS` to `true` or `false` (or pass `requireTLS`) to choose
 yourself, like `false` for Mailpit or a mail relay on localhost.
 
+When `send` is done, the connection to the SMTP server stays open for one
+second, and the next email can use it. So many emails in a row, like login codes
+from a worker, go out faster. Emails sent at once do not wait for each other. An
+email with its own `auth` always gets its own connection. A script that sends
+emails can take one second more to end. To end it at once, call
+`email.transporter.close()` after the last email. `send` throws after that,
+but not for an email with its own `auth`.
+
 If a job sends to a mailbox that does not exist, see how to
 [skip retries for a permanent error](jobs.md#skip-retries-for-a-permanent-error).
 
