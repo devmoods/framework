@@ -83,6 +83,25 @@ test('cache redis rejects an empty keyPrefix before any SCAN/UNLINK', () => {
   expect(redis.del).not.toHaveBeenCalled();
 });
 
+test('cache redis clear() scans every page, 1000 keys at a time', async () => {
+  const scan = vi
+    .fn()
+    .mockResolvedValueOnce({ cursor: '7', keys: [] })
+    .mockResolvedValueOnce({ cursor: '3', keys: ['app:a', 'app:b'] })
+    .mockResolvedValueOnce({ cursor: '0', keys: ['app:c'] });
+  const unlink = vi.fn().mockResolvedValue(1);
+  const cache = createCache(
+    createRedisCacheAdapter({ scan, unlink } as any, { keyPrefix: 'app:' }),
+  );
+
+  await cache.clear();
+
+  expect(scan.mock.calls).toEqual(
+    ['0', '7', '3'].map((cursor) => [cursor, { MATCH: 'app:*', COUNT: 1000 }]),
+  );
+  expect(unlink.mock.calls).toEqual([[['app:a', 'app:b']], [['app:c']]]);
+});
+
 test('cache redis clear() only removes keys under its literal prefix', async () => {
   const redis = createRedis();
   await redis.connect();

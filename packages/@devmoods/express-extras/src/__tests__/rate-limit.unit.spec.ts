@@ -157,7 +157,7 @@ test('clearAll scans every page, skips empty batches, and counts actual deletion
   expect(redis.scan.mock.calls).toEqual(
     ['0', '1', '2'].map((cursor) => [
       cursor,
-      { MATCH: 'app:\\*\\?\\[x\\]\\\\:rate-limit:v2:policy\\*:*', COUNT: 100 },
+      { MATCH: 'app:\\*\\?\\[x\\]\\\\:rate-limit:v2:policy\\*:*', COUNT: 1000 },
     ]),
   );
   expect(redis.unlink.mock.calls).toEqual([
