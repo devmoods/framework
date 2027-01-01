@@ -343,6 +343,21 @@ export async function getTable(
 }
 
 /**
+ * `getTable()` with the tables as they are now. Waits for the `readTables()`
+ * that runs already, if there is one, or else reads the tables again.
+ */
+export async function getFreshTable(
+  tableId: string,
+  connectionString = readEnv('POSTGRES_URL'),
+  postgres?: Postgres,
+) {
+  await (runningReads.get(connectionString!) ??
+    readTables(connectionString, postgres));
+
+  return getTable(tableId, connectionString, postgres);
+}
+
+/**
  * pg-structure runs its queries in parallel on one client, which pg 9 removes.
  * Passing `pool.query` checks out a client per query instead, and reuses the
  * caller's pool when given one.
@@ -410,8 +425,31 @@ function isSingleColumn(key: ForeignKey) {
   return key.columns.length === 1 && key.referencedColumns.length === 1;
 }
 
+export function getDatabaseName(connectionString: string) {
+  return new URL(connectionString).pathname.slice(1);
+}
+
+/** The last started `readTables()` that still runs, by connection string. */
+const runningReads = new Map<string, Promise<unknown>>();
+
 export async function readTables(
   connectionString = readEnv('POSTGRES_URL'),
+  postgres?: Postgres,
+) {
+  const read = readAndCacheTables(connectionString, postgres);
+  runningReads.set(connectionString!, read);
+
+  try {
+    return await read;
+  } finally {
+    if (runningReads.get(connectionString!) === read) {
+      runningReads.delete(connectionString!);
+    }
+  }
+}
+
+async function readAndCacheTables(
+  connectionString: string | undefined,
   postgres?: Postgres,
 ) {
   const { structure, identityRows } = await readDatabase(
@@ -530,7 +568,7 @@ export async function readTables(
   }
 
   return {
-    databaseName: new URL(connectionString!).pathname.slice(1),
+    databaseName: getDatabaseName(connectionString!),
     tables,
   };
 }

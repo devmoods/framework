@@ -38,6 +38,9 @@ tokens. So:
   the same as the path in `app.use()`, as the page uses it for the API and its
   assets.
 - `indexHtml`: the page template. The default is the one in the package.
+  A template of your own needs `<meta name="x-database" content="{{ database }}" />`
+  in `<head>` to load the rows of a table early, see
+  [Opening a table](#opening-a-table).
 - `uiOptions.title`: the page title. The default is `Posterboi`.
 
 ## Form fields
@@ -177,6 +180,18 @@ If the schema shows a single-column foreign key to this table, the editor
 requests the list while it loads the row. The form can open before the list
 arrives. If the row fails to load, the request for the list can go unused.
 
+## Opening a table
+
+When you open or reload the page of a table, the browser asks for the list of
+tables and for the rows at the same time. Both use the columns as they are
+then, also after a migration. The rows are for the limit and sorting that the
+browser has saved for the table, and the saved page and search if the URL has
+no filters. These settings are saved per database, so the page has the name of
+the database.
+
+If the list of tables takes more than a second longer than the rows, the
+browser asks for the rows once more when it shows them.
+
 ## Row counts
 
 The table list counts the rows in tables the planner thinks have fewer than
@@ -199,6 +214,15 @@ estimates of its partitions, as autovacuum does not analyze the parent.
   now, unless you changed its value in the form.
 
 ## Upgrading
+
+### After 0.28.0
+
+- The page asks for the rows of a table together with the list of tables. With
+  an `indexHtml` of your own, add
+  `<meta name="x-database" content="{{ database }}" />` in `<head>` to get
+  this. Without it, the page works as before.
+- `GET /api/tables/:table` takes `?schema=fresh`, to use the columns as they
+  are now.
 
 ### After 0.27.0
 

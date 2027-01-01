@@ -7,7 +7,7 @@ import { StrictMode } from 'react';
 
 import { postgresAdminDarkTheme, postgresAdminTheme } from './theme.js';
 
-const queryClient = new QueryClient({
+export const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       retry: false,

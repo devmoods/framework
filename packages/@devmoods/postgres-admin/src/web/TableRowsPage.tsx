@@ -32,6 +32,7 @@ import {
   formatRowCount,
   getPagedTotal,
 } from './labels.js';
+import { getFilteredView, getFilters } from './preload.js';
 import {
   useDatabase,
   useDeleteTableRowMutation,
@@ -138,7 +139,7 @@ export function TableRowsPage() {
   const [searchParams] = useSearchParams();
   const { data: database } = useDatabase();
   const table = database?.tables[tableId];
-  const filters = [...new Set(searchParams.getAll('filter'))];
+  const filters = getFilters(searchParams);
 
   if (!table) {
     return null;
@@ -170,13 +171,12 @@ function TableDetailsInner({
   const { search: locationSearch, state: locationState } = useLocation();
   const setTableState = useSetTableConfig();
 
-  // The saved page and search are for the whole table, and could hide the rows
-  // of a filter. `RowFilters` sends the search that the user sees.
+  // `RowFilters` sends the search that the user sees in the location state.
+  // `preloadPage()` starts loading the same rows, so keep them in sync.
   const hasFilters = filters.length > 0;
-  const [filteredView, setFilteredView] = useState({
-    page: 1,
-    search: (locationState as { search?: string } | null)?.search ?? '',
-  });
+  const [filteredView, setFilteredView] = useState(() =>
+    getFilteredView(locationState),
+  );
   const { page, search } = hasFilters ? filteredView : state;
 
   const setView = (view: { page: number; search?: string }) => {

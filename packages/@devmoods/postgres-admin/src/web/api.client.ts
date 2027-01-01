@@ -35,6 +35,7 @@ export async function fetchTableRows<Data extends UnknownTableRow>(
   page: number,
   search: string,
   filters: string[],
+  { freshSchema = false } = {},
 ) {
   const searchParams = toFilterParams(filters);
 
@@ -45,6 +46,9 @@ export async function fetchTableRows<Data extends UnknownTableRow>(
   searchParams.append('page', page.toString());
   if (search) {
     searchParams.append('search', search);
+  }
+  if (freshSchema) {
+    searchParams.append('schema', 'fresh');
   }
   return fetch<Data[]>(
     `/tables/${encodeURIComponent(tableId)}?${searchParams.toString()}`,

@@ -1,5 +1,6 @@
 import { useToast } from '@devmoods/ui';
 import {
+  type QueryClient,
   queryOptions,
   skipToken,
   useMutation,
@@ -54,31 +55,30 @@ function updateCachedRowCount(
   });
 }
 
+const databaseOptions = queryOptions({
+  queryKey: ['database'],
+  queryFn: async () => {
+    const response = await fetchTables();
+    const tableIds: string[] = [];
+    const tables: Record<string, TableDefinition> = {};
+
+    for (const table of response.jsonData?.tables ?? []) {
+      tableIds.push(table.tableId);
+      tables[table.tableId] = table;
+    }
+
+    return {
+      tableIds,
+      tables,
+      rowCounts: response.jsonData?.rowCounts ?? {},
+      estimatedRowCounts: new Set(response.jsonData?.estimatedRowCounts ?? []),
+      databaseName: response.jsonData?.databaseName ?? 'unknown',
+    } as Database;
+  },
+});
+
 export function useDatabase({ refetchOnMount = true } = {}) {
-  return useSuspenseQuery({
-    queryKey: ['database'],
-    refetchOnMount,
-    queryFn: async () => {
-      const response = await fetchTables();
-      const tableIds: string[] = [];
-      const tables: Record<string, TableDefinition> = {};
-
-      for (const table of response.jsonData?.tables ?? []) {
-        tableIds.push(table.tableId);
-        tables[table.tableId] = table;
-      }
-
-      return {
-        tableIds,
-        tables,
-        rowCounts: response.jsonData?.rowCounts ?? {},
-        estimatedRowCounts: new Set(
-          response.jsonData?.estimatedRowCounts ?? [],
-        ),
-        databaseName: response.jsonData?.databaseName ?? 'unknown',
-      } as Database;
-    },
-  });
+  return useSuspenseQuery({ ...databaseOptions, refetchOnMount });
 }
 
 interface UseTableRowsOptions {
@@ -95,6 +95,55 @@ function rowSearch(text: string) {
   return text.length >= MIN_SEARCH_LENGTH ? text : '';
 }
 
+function tableRowsKey(
+  tableId: string,
+  { order, limit, page, search: text, filters }: UseTableRowsOptions,
+) {
+  const search = rowSearch(text);
+
+  return ['tables', tableId, { order, limit, page, search, filters }];
+}
+
+/**
+ * Starts loading the tables and the first rows of one of them, before React
+ * renders. Else the rows are not asked for until the tables are here. The
+ * hooks use the same requests.
+ */
+export function preloadTableRows(
+  queryClient: QueryClient,
+  tableId: string,
+  options: UseTableRowsOptions,
+) {
+  const { order, limit, page, search, filters } = options;
+  const queryKey = tableRowsKey(tableId, options);
+
+  // First, so the server reads the schema once for both requests. The hook
+  // shows the error.
+  void queryClient.query(databaseOptions).catch(() => {});
+
+  queryClient
+    .query({
+      queryKey,
+      queryFn: () =>
+        fetchTableRows(
+          tableId,
+          order,
+          limit,
+          page,
+          rowSearch(search),
+          filters,
+          // The columns can have changed since the server last read them
+          { freshSchema: true },
+        ).then((response) => response.jsonData!),
+    })
+    .catch(() => {
+      // The list has not asked for the rows yet, so let it try itself.
+      if (!queryClient.getQueryData(databaseOptions.queryKey)) {
+        queryClient.removeQueries({ queryKey, exact: true });
+      }
+    });
+}
+
 export function useTableRows(
   tableId: string,
   { order, limit, page, search: text, filters }: UseTableRowsOptions,
@@ -102,7 +151,7 @@ export function useTableRows(
   const search = rowSearch(text);
 
   return useSuspenseQuery({
-    queryKey: ['tables', tableId, { order, limit, page, search, filters }],
+    queryKey: tableRowsKey(tableId, { order, limit, page, search, filters }),
     queryFn: async ({ client }) => {
       const rows = fetchTableRows(tableId, order, limit, page, search, filters);
 

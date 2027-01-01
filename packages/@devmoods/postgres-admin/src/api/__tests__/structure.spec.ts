@@ -2,7 +2,7 @@ import { createPostgres, sql } from '@devmoods/express-extras';
 import { Column, Table } from 'pg-structure';
 import { afterAll, expect, test, vi } from 'vitest';
 
-import { getTable, readTables } from '../structure.js';
+import { getFreshTable, getTable, readTables } from '../structure.js';
 
 // Node shows each deprecation once per process, so this covers the whole file.
 const warnings: string[] = [];
@@ -95,6 +95,46 @@ test('readTables refreshes cached table metadata', async () => {
       getTable(`public.${tableName}`, postgres.connectionString),
     ).resolves.toMatchObject({ tableName });
   } finally {
+    await postgres.end();
+  }
+});
+
+test('getFreshTable shares a read that runs, and else reads again', async () => {
+  const postgres = createPostgres();
+  const tableName = `fresh_${crypto.randomUUID().replaceAll('-', '')}`;
+  const table = sql.identifier(tableName);
+  const query = vi.spyOn(postgres.getCurrentPool(), 'query');
+  const getFresh = () =>
+    getFreshTable(tableName, postgres.connectionString, postgres);
+
+  // Each read of the schema has one query for the identity columns.
+  const countReads = () =>
+    query.mock.calls.filter(([text]) =>
+      String(text).includes("is_identity = 'YES'"),
+    ).length;
+
+  try {
+    await postgres.query(sql`CREATE TABLE ${table} (id serial PRIMARY KEY)`);
+    const [, shared] = await Promise.all([
+      readTables(postgres.connectionString, postgres),
+      getFresh(),
+    ]);
+
+    expect(shared.columnNames).toEqual(['id']);
+    expect(countReads()).toBe(1);
+
+    await postgres.query(sql`ALTER TABLE ${table} ADD COLUMN name text`);
+    const again = await getFresh();
+
+    expect(again.columnNames).toEqual(['id', 'name']);
+    expect(countReads()).toBe(2);
+
+    query.mockRejectedValueOnce(new Error('db down'));
+
+    await expect(getFresh()).rejects.toThrow('db down');
+    await expect(getFresh()).resolves.toMatchObject({ tableName });
+  } finally {
+    await postgres.query(sql`DROP TABLE IF EXISTS ${table}`);
     await postgres.end();
   }
 });

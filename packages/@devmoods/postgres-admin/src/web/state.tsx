@@ -44,6 +44,25 @@ interface TableConfigStore {
   syncDatabase: (database: Database) => void;
 }
 
+const storageKey = (databaseName: string) => `tableConfig:${databaseName}`;
+
+/** The settings of a table saved in the browser, as they are. */
+export function readSavedTableConfig(
+  databaseName: string,
+  tableId: string,
+): TableConfig {
+  let saved: Partial<TableConfig> | undefined;
+
+  try {
+    const item = localStorage.getItem(storageKey(databaseName));
+    saved = JSON.parse(item ?? 'null')?.state?.config?.[tableId];
+  } catch {
+    // No storage, or not JSON: as if nothing is saved.
+  }
+
+  return { ...defaultConfig, ...saved };
+}
+
 function createTableConfig(
   table: TableDefinition,
   existing?: TableConfig,
@@ -161,7 +180,7 @@ export function createTableConfigStore(database: Database) {
           },
         }),
         {
-          name: `tableConfig:${database.databaseName}`,
+          name: storageKey(database.databaseName),
           version: 1,
           migrate: (persisted) => {
             const state = persisted as TableConfigStore;
