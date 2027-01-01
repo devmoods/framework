@@ -7,6 +7,7 @@ import { decodeJwt } from 'jose';
 import { prefersHtml } from './auth/contentNegotiation.js';
 import { InvalidToken, PermissionDenied } from './auth/errors.js';
 import { createLoginUrl, getNextFromPage } from './auth/next.js';
+import { routeSchema } from './auth/routeSchema.js';
 import {
   createNextSessionEpoch,
   createSessionIndex,
@@ -52,9 +53,25 @@ import {
 } from './http/types.js';
 import { getLogger } from './logger.js';
 import { createRouter, type TypedRouter } from './router.js';
-import { jsonSchema } from './validate.js';
+import { jsonSchema, type ValidationSchema } from './validate.js';
 
 const logger = getLogger('auth');
+
+/** What `filterUser` gives. Only the app knows the fields. */
+const userSchema: ValidationSchema = { type: 'object' };
+const getUserSchema = routeSchema<Record<string, unknown>>(userSchema);
+
+const getRefreshSchema = routeSchema<{
+  token: string | null;
+  user: Record<string, unknown> | null;
+}>({
+  type: 'object',
+  properties: {
+    token: { anyOf: [{ type: 'string' }, { type: 'null' }] },
+    user: { anyOf: [userSchema, { type: 'null' }] },
+  },
+  required: ['token', 'user'],
+});
 
 export * from './auth/types.js';
 export * from './auth/emailAndPassword.js';
@@ -461,7 +478,7 @@ export function createAuth<UserModel extends AnyUser>({
   const createAuthRouter = () => {
     const router = createRouter();
 
-    router.get('/me', {}, middleware(), () => {
+    router.get('/me', { response: getUserSchema() }, middleware(), () => {
       const user = useCurrentUser()!;
       return filterUser(user);
     });
@@ -486,27 +503,32 @@ export function createAuth<UserModel extends AnyUser>({
       async () => 200,
     );
 
-    router.post('/token/refresh', {}, middleware(false), async (req, res) => {
-      const user = useCurrentUser()!;
-      if (!user) {
-        setAccessTokenCookie(res, null);
-        return { token: null, user: null };
-      }
-      let token: string;
-      try {
-        ({ token } = await providerContext.login(req, res, user, true));
-      } catch (error) {
-        // The session ended after the middleware accepted the token
-        if (error instanceof InvalidToken) {
+    router.post(
+      '/token/refresh',
+      { response: getRefreshSchema() },
+      middleware(false),
+      async (req, res) => {
+        const user = useCurrentUser()!;
+        if (!user) {
           setAccessTokenCookie(res, null);
           return { token: null, user: null };
         }
-        /* v8 ignore next -- @preserve */
-        throw error;
-      }
-      logger.info('refreshed token');
-      return { token, user: filterUser(user) };
-    });
+        let token: string;
+        try {
+          ({ token } = await providerContext.login(req, res, user, true));
+        } catch (error) {
+          // The session ended after the middleware accepted the token
+          if (error instanceof InvalidToken) {
+            setAccessTokenCookie(res, null);
+            return { token: null, user: null };
+          }
+          /* v8 ignore next -- @preserve */
+          throw error;
+        }
+        logger.info('refreshed token');
+        return { token, user: filterUser(user) };
+      },
+    );
 
     for (const provider of providers) {
       provider.setupRoutes(router, providerContext);

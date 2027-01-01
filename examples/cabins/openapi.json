@@ -28,33 +28,47 @@
     "/api/v1/auth/me": {
       "get": {
         "operationId": "getAuthMe",
-        "tags": ["Auth"],
+        "tags": [
+          "Auth"
+        ],
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Successful response"
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           },
           "400": {
             "description": "Bad Request",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "type": {
-                      "type": "string"
-                    },
-                    "title": {
-                      "type": "string"
-                    },
-                    "detail": {
-                      "type": "string"
-                    },
-                    "status": {
-                      "type": "number"
-                    }
-                  },
-                  "required": ["type", "title", "status"]
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -65,7 +79,9 @@
     "/api/v1/auth/logout": {
       "post": {
         "operationId": "postAuthLogout",
-        "tags": ["Auth"],
+        "tags": [
+          "Auth"
+        ],
         "parameters": [],
         "responses": {
           "204": {
@@ -76,22 +92,27 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "type": {
-                      "type": "string"
-                    },
-                    "title": {
-                      "type": "string"
-                    },
-                    "detail": {
-                      "type": "string"
-                    },
-                    "status": {
-                      "type": "number"
-                    }
-                  },
-                  "required": ["type", "title", "status"]
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -102,7 +123,9 @@
     "/api/v1/auth/reset/{token}": {
       "get": {
         "operationId": "getAuthResetByToken",
-        "tags": ["Auth"],
+        "tags": [
+          "Auth"
+        ],
         "parameters": [
           {
             "name": "token",
@@ -124,22 +147,27 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "type": {
-                      "type": "string"
-                    },
-                    "title": {
-                      "type": "string"
-                    },
-                    "detail": {
-                      "type": "string"
-                    },
-                    "status": {
-                      "type": "number"
-                    }
-                  },
-                  "required": ["type", "title", "status"]
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -150,33 +178,73 @@
     "/api/v1/auth/token/refresh": {
       "post": {
         "operationId": "postAuthTokenRefresh",
-        "tags": ["Auth"],
+        "tags": [
+          "Auth"
+        ],
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Successful response"
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "token": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "user": {
+                      "anyOf": [
+                        {
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "token",
+                    "user"
+                  ]
+                }
+              }
+            }
           },
           "400": {
             "description": "Bad Request",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "type": {
-                      "type": "string"
-                    },
-                    "title": {
-                      "type": "string"
-                    },
-                    "detail": {
-                      "type": "string"
-                    },
-                    "status": {
-                      "type": "number"
-                    }
-                  },
-                  "required": ["type", "title", "status"]
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -187,7 +255,9 @@
     "/api/v1/auth/google/login": {
       "get": {
         "operationId": "getAuthGoogleLogin",
-        "tags": ["Auth"],
+        "tags": [
+          "Auth"
+        ],
         "parameters": [
           {
             "name": "next",
@@ -199,7 +269,7 @@
           }
         ],
         "responses": {
-          "200": {
+          "302": {
             "description": "Successful response"
           },
           "400": {
@@ -207,22 +277,27 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "type": {
-                      "type": "string"
-                    },
-                    "title": {
-                      "type": "string"
-                    },
-                    "detail": {
-                      "type": "string"
-                    },
-                    "status": {
-                      "type": "number"
-                    }
-                  },
-                  "required": ["type", "title", "status"]
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -233,7 +308,9 @@
     "/api/v1/auth/google/callback": {
       "get": {
         "operationId": "getAuthGoogleCallback",
-        "tags": ["Auth"],
+        "tags": [
+          "Auth"
+        ],
         "parameters": [
           {
             "name": "code",
@@ -269,30 +346,50 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "Successful response"
+          "201": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "token": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "token"
+                  ]
+                }
+              }
+            }
           },
           "400": {
             "description": "Bad Request",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "type": {
-                      "type": "string"
-                    },
-                    "title": {
-                      "type": "string"
-                    },
-                    "detail": {
-                      "type": "string"
-                    },
-                    "status": {
-                      "type": "number"
-                    }
-                  },
-                  "required": ["type", "title", "status"]
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -303,7 +400,9 @@
     "/api/v1/auth/passwordless/login": {
       "post": {
         "operationId": "postAuthPasswordlessLogin",
-        "tags": ["Auth"],
+        "tags": [
+          "Auth"
+        ],
         "parameters": [],
         "requestBody": {
           "content": {
@@ -313,7 +412,10 @@
                 "properties": {
                   "type": {
                     "type": "string",
-                    "enum": ["otp", "token"]
+                    "enum": [
+                      "otp",
+                      "token"
+                    ]
                   },
                   "challengeId": {
                     "type": "string"
@@ -328,36 +430,58 @@
                     "type": "string"
                   }
                 },
-                "required": ["type"]
+                "required": [
+                  "type"
+                ]
               }
             }
           }
         },
         "responses": {
-          "200": {
-            "description": "Successful response"
+          "201": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "token": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "token"
+                  ]
+                }
+              }
+            }
           },
           "400": {
             "description": "Bad Request",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "type": {
-                      "type": "string"
-                    },
-                    "title": {
-                      "type": "string"
-                    },
-                    "detail": {
-                      "type": "string"
-                    },
-                    "status": {
-                      "type": "number"
-                    }
-                  },
-                  "required": ["type", "title", "status"]
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -368,7 +492,9 @@
     "/api/v1/auth/passwordless/request-token": {
       "post": {
         "operationId": "postAuthPasswordlessRequestToken",
-        "tags": ["Auth"],
+        "tags": [
+          "Auth"
+        ],
         "parameters": [],
         "requestBody": {
           "content": {
@@ -383,36 +509,58 @@
                     "type": "string"
                   }
                 },
-                "required": ["email"]
+                "required": [
+                  "email"
+                ]
               }
             }
           }
         },
         "responses": {
-          "200": {
-            "description": "Successful response"
+          "202": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "challengeId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "challengeId"
+                  ]
+                }
+              }
+            }
           },
           "400": {
             "description": "Bad Request",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "type": {
-                      "type": "string"
-                    },
-                    "title": {
-                      "type": "string"
-                    },
-                    "detail": {
-                      "type": "string"
-                    },
-                    "status": {
-                      "type": "number"
-                    }
-                  },
-                  "required": ["type", "title", "status"]
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -423,7 +571,9 @@
     "/api/v1/auth/login": {
       "post": {
         "operationId": "postAuthLogin",
-        "tags": ["Auth"],
+        "tags": [
+          "Auth"
+        ],
         "parameters": [],
         "requestBody": {
           "content": {
@@ -440,36 +590,59 @@
                     "minLength": 8
                   }
                 },
-                "required": ["email", "password"]
+                "required": [
+                  "email",
+                  "password"
+                ]
               }
             }
           }
         },
         "responses": {
-          "200": {
-            "description": "Successful response"
+          "201": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "token": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "token"
+                  ]
+                }
+              }
+            }
           },
           "400": {
             "description": "Bad Request",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "type": {
-                      "type": "string"
-                    },
-                    "title": {
-                      "type": "string"
-                    },
-                    "detail": {
-                      "type": "string"
-                    },
-                    "status": {
-                      "type": "number"
-                    }
-                  },
-                  "required": ["type", "title", "status"]
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -480,7 +653,9 @@
     "/api/v1/auth/change-password": {
       "post": {
         "operationId": "postAuthChangePassword",
-        "tags": ["Auth"],
+        "tags": [
+          "Auth"
+        ],
         "parameters": [],
         "requestBody": {
           "content": {
@@ -498,7 +673,10 @@
                     "minLength": 8
                   }
                 },
-                "required": ["token", "password"]
+                "required": [
+                  "token",
+                  "password"
+                ]
               }
             }
           }
@@ -512,22 +690,27 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "type": {
-                      "type": "string"
-                    },
-                    "title": {
-                      "type": "string"
-                    },
-                    "detail": {
-                      "type": "string"
-                    },
-                    "status": {
-                      "type": "number"
-                    }
-                  },
-                  "required": ["type", "title", "status"]
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -538,7 +721,9 @@
     "/api/v1/auth/verify-email-request": {
       "post": {
         "operationId": "postAuthVerifyEmailRequest",
-        "tags": ["Auth"],
+        "tags": [
+          "Auth"
+        ],
         "parameters": [],
         "requestBody": {
           "content": {
@@ -551,13 +736,15 @@
                     "minLength": 4
                   }
                 },
-                "required": ["email"]
+                "required": [
+                  "email"
+                ]
               }
             }
           }
         },
         "responses": {
-          "200": {
+          "202": {
             "description": "Successful response"
           },
           "400": {
@@ -565,22 +752,27 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "type": {
-                      "type": "string"
-                    },
-                    "title": {
-                      "type": "string"
-                    },
-                    "detail": {
-                      "type": "string"
-                    },
-                    "status": {
-                      "type": "number"
-                    }
-                  },
-                  "required": ["type", "title", "status"]
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -591,7 +783,9 @@
     "/api/v1/auth/verify-email": {
       "post": {
         "operationId": "postAuthVerifyEmail",
-        "tags": ["Auth"],
+        "tags": [
+          "Auth"
+        ],
         "parameters": [],
         "requestBody": {
           "content": {
@@ -609,7 +803,10 @@
                     "minLength": 4
                   }
                 },
-                "required": ["token", "email"]
+                "required": [
+                  "token",
+                  "email"
+                ]
               }
             }
           }
@@ -623,22 +820,27 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "type": {
-                      "type": "string"
-                    },
-                    "title": {
-                      "type": "string"
-                    },
-                    "detail": {
-                      "type": "string"
-                    },
-                    "status": {
-                      "type": "number"
-                    }
-                  },
-                  "required": ["type", "title", "status"]
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -649,7 +851,9 @@
     "/api/v1/auth/reset": {
       "post": {
         "operationId": "postAuthReset",
-        "tags": ["Auth"],
+        "tags": [
+          "Auth"
+        ],
         "parameters": [],
         "requestBody": {
           "content": {
@@ -662,13 +866,15 @@
                     "minLength": 4
                   }
                 },
-                "required": ["email"]
+                "required": [
+                  "email"
+                ]
               }
             }
           }
         },
         "responses": {
-          "200": {
+          "202": {
             "description": "Successful response"
           },
           "400": {
@@ -676,22 +882,27 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "type": {
-                      "type": "string"
-                    },
-                    "title": {
-                      "type": "string"
-                    },
-                    "detail": {
-                      "type": "string"
-                    },
-                    "status": {
-                      "type": "number"
-                    }
-                  },
-                  "required": ["type", "title", "status"]
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -702,7 +913,9 @@
     "/api/v1/users/": {
       "post": {
         "operationId": "postUsers",
-        "tags": ["Users"],
+        "tags": [
+          "Users"
+        ],
         "parameters": [],
         "requestBody": {
           "content": {
@@ -712,9 +925,7 @@
                 "type": "object",
                 "properties": {
                   "email": {
-                    "type": "string",
-                    "pattern": "^[\\w%+.-]+@[\\d.A-Za-z-]+\\.[A-Za-z]{2,}$",
-                    "format": "email"
+                    "type": "string"
                   },
                   "name": {
                     "type": "string",
@@ -727,7 +938,11 @@
                     "minLength": 8
                   }
                 },
-                "required": ["email", "name", "password"]
+                "required": [
+                  "email",
+                  "name",
+                  "password"
+                ]
               }
             }
           }
@@ -777,22 +992,27 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "type": {
-                      "type": "string"
-                    },
-                    "title": {
-                      "type": "string"
-                    },
-                    "detail": {
-                      "type": "string"
-                    },
-                    "status": {
-                      "type": "number"
-                    }
-                  },
-                  "required": ["type", "title", "status"]
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -803,7 +1023,9 @@
     "/api/v1/cabins/": {
       "get": {
         "operationId": "getCabins",
-        "tags": ["Cabins"],
+        "tags": [
+          "Cabins"
+        ],
         "parameters": [
           {
             "name": "checkIn",
@@ -852,7 +1074,12 @@
             "in": "query",
             "required": false,
             "schema": {
-              "enum": ["altitude", "price", "recommended"]
+              "type": "string",
+              "enum": [
+                "altitude",
+                "price",
+                "recommended"
+              ]
             }
           }
         ],
@@ -936,7 +1163,12 @@
                       "type": "number"
                     }
                   },
-                  "required": ["cabins", "page", "pageSize", "total"]
+                  "required": [
+                    "cabins",
+                    "page",
+                    "pageSize",
+                    "total"
+                  ]
                 }
               }
             }
@@ -946,22 +1178,27 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "type": {
-                      "type": "string"
-                    },
-                    "title": {
-                      "type": "string"
-                    },
-                    "detail": {
-                      "type": "string"
-                    },
-                    "status": {
-                      "type": "number"
-                    }
-                  },
-                  "required": ["type", "title", "status"]
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -972,7 +1209,9 @@
     "/api/v1/cabins/regions": {
       "get": {
         "operationId": "getCabinsRegions",
-        "tags": ["Cabins"],
+        "tags": [
+          "Cabins"
+        ],
         "parameters": [],
         "responses": {
           "200": {
@@ -994,22 +1233,27 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "type": {
-                      "type": "string"
-                    },
-                    "title": {
-                      "type": "string"
-                    },
-                    "detail": {
-                      "type": "string"
-                    },
-                    "status": {
-                      "type": "number"
-                    }
-                  },
-                  "required": ["type", "title", "status"]
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -1020,7 +1264,9 @@
     "/api/v1/cabins/{slug}": {
       "get": {
         "operationId": "getCabinsBySlug",
-        "tags": ["Cabins"],
+        "tags": [
+          "Cabins"
+        ],
         "parameters": [
           {
             "name": "slug",
@@ -1114,22 +1360,27 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "type": {
-                      "type": "string"
-                    },
-                    "title": {
-                      "type": "string"
-                    },
-                    "detail": {
-                      "type": "string"
-                    },
-                    "status": {
-                      "type": "number"
-                    }
-                  },
-                  "required": ["type", "title", "status"]
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -1140,7 +1391,9 @@
     "/api/v1/cabins/{slug}/bookings": {
       "get": {
         "operationId": "getCabinsBySlugBookings",
-        "tags": ["Cabins"],
+        "tags": [
+          "Cabins"
+        ],
         "parameters": [
           {
             "name": "slug",
@@ -1169,7 +1422,10 @@
                         "type": "string"
                       }
                     },
-                    "required": ["checkIn", "checkOut"]
+                    "required": [
+                      "checkIn",
+                      "checkOut"
+                    ]
                   }
                 }
               }
@@ -1180,22 +1436,27 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "type": {
-                      "type": "string"
-                    },
-                    "title": {
-                      "type": "string"
-                    },
-                    "detail": {
-                      "type": "string"
-                    },
-                    "status": {
-                      "type": "number"
-                    }
-                  },
-                  "required": ["type", "title", "status"]
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -1206,7 +1467,9 @@
     "/api/v1/cabins/{slug}/reviews": {
       "get": {
         "operationId": "getCabinsBySlugReviews",
-        "tags": ["Cabins"],
+        "tags": [
+          "Cabins"
+        ],
         "parameters": [
           {
             "name": "slug",
@@ -1265,22 +1528,27 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "type": {
-                      "type": "string"
-                    },
-                    "title": {
-                      "type": "string"
-                    },
-                    "detail": {
-                      "type": "string"
-                    },
-                    "status": {
-                      "type": "number"
-                    }
-                  },
-                  "required": ["type", "title", "status"]
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -1289,7 +1557,9 @@
       },
       "post": {
         "operationId": "postCabinsBySlugReviews",
-        "tags": ["Cabins"],
+        "tags": [
+          "Cabins"
+        ],
         "parameters": [
           {
             "name": "slug",
@@ -1308,26 +1578,10 @@
                 "type": "object",
                 "properties": {
                   "bookingId": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "description": "a UUID",
-                        "format": "uuid",
-                        "pattern": "^[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}$"
-                      },
-                      {
-                        "const": "00000000-0000-0000-0000-000000000000",
-                        "description": "a UUID",
-                        "format": "uuid"
-                      },
-                      {
-                        "const": "ffffffff-ffff-ffff-ffff-ffffffffffff",
-                        "description": "a UUID",
-                        "format": "uuid"
-                      }
-                    ],
+                    "type": "string",
                     "description": "a UUID",
-                    "format": "uuid"
+                    "format": "uuid",
+                    "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
                   },
                   "content": {
                     "type": "string",
@@ -1345,7 +1599,12 @@
                     "minLength": 3
                   }
                 },
-                "required": ["bookingId", "content", "rating", "title"]
+                "required": [
+                  "bookingId",
+                  "content",
+                  "rating",
+                  "title"
+                ]
               }
             }
           }
@@ -1395,22 +1654,27 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "type": {
-                      "type": "string"
-                    },
-                    "title": {
-                      "type": "string"
-                    },
-                    "detail": {
-                      "type": "string"
-                    },
-                    "status": {
-                      "type": "number"
-                    }
-                  },
-                  "required": ["type", "title", "status"]
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -1421,7 +1685,9 @@
     "/api/v1/bookings/": {
       "get": {
         "operationId": "getBookings",
-        "tags": ["Bookings"],
+        "tags": [
+          "Bookings"
+        ],
         "parameters": [],
         "responses": {
           "200": {
@@ -1447,7 +1713,11 @@
                             "type": "string"
                           }
                         },
-                        "required": ["name", "region", "slug"]
+                        "required": [
+                          "name",
+                          "region",
+                          "slug"
+                        ]
                       },
                       "canCancel": {
                         "type": "boolean"
@@ -1468,7 +1738,11 @@
                         "type": "string"
                       },
                       "status": {
-                        "enum": ["cancelled", "confirmed"]
+                        "type": "string",
+                        "enum": [
+                          "cancelled",
+                          "confirmed"
+                        ]
                       },
                       "totalPrice": {
                         "type": "number"
@@ -1495,22 +1769,27 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "type": {
-                      "type": "string"
-                    },
-                    "title": {
-                      "type": "string"
-                    },
-                    "detail": {
-                      "type": "string"
-                    },
-                    "status": {
-                      "type": "number"
-                    }
-                  },
-                  "required": ["type", "title", "status"]
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -1519,7 +1798,9 @@
       },
       "post": {
         "operationId": "postBookings",
-        "tags": ["Bookings"],
+        "tags": [
+          "Bookings"
+        ],
         "parameters": [],
         "requestBody": {
           "content": {
@@ -1542,7 +1823,12 @@
                     "type": "string"
                   }
                 },
-                "required": ["checkIn", "checkOut", "guests", "slug"]
+                "required": [
+                  "checkIn",
+                  "checkOut",
+                  "guests",
+                  "slug"
+                ]
               }
             }
           }
@@ -1569,7 +1855,11 @@
                           "type": "string"
                         }
                       },
-                      "required": ["name", "region", "slug"]
+                      "required": [
+                        "name",
+                        "region",
+                        "slug"
+                      ]
                     },
                     "canCancel": {
                       "type": "boolean"
@@ -1590,7 +1880,11 @@
                       "type": "string"
                     },
                     "status": {
-                      "enum": ["cancelled", "confirmed"]
+                      "type": "string",
+                      "enum": [
+                        "cancelled",
+                        "confirmed"
+                      ]
                     },
                     "totalPrice": {
                       "type": "number"
@@ -1616,22 +1910,27 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "type": {
-                      "type": "string"
-                    },
-                    "title": {
-                      "type": "string"
-                    },
-                    "detail": {
-                      "type": "string"
-                    },
-                    "status": {
-                      "type": "number"
-                    }
-                  },
-                  "required": ["type", "title", "status"]
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -1642,33 +1941,19 @@
     "/api/v1/bookings/{id}": {
       "get": {
         "operationId": "getBookingsById",
-        "tags": ["Bookings"],
+        "tags": [
+          "Bookings"
+        ],
         "parameters": [
           {
             "name": "id",
             "in": "path",
             "required": true,
             "schema": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "description": "a UUID",
-                  "format": "uuid",
-                  "pattern": "^[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}$"
-                },
-                {
-                  "const": "00000000-0000-0000-0000-000000000000",
-                  "description": "a UUID",
-                  "format": "uuid"
-                },
-                {
-                  "const": "ffffffff-ffff-ffff-ffff-ffffffffffff",
-                  "description": "a UUID",
-                  "format": "uuid"
-                }
-              ],
+              "type": "string",
               "description": "a UUID",
-              "format": "uuid"
+              "format": "uuid",
+              "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
             }
           }
         ],
@@ -1694,7 +1979,11 @@
                           "type": "string"
                         }
                       },
-                      "required": ["name", "region", "slug"]
+                      "required": [
+                        "name",
+                        "region",
+                        "slug"
+                      ]
                     },
                     "canCancel": {
                       "type": "boolean"
@@ -1715,7 +2004,11 @@
                       "type": "string"
                     },
                     "status": {
-                      "enum": ["cancelled", "confirmed"]
+                      "type": "string",
+                      "enum": [
+                        "cancelled",
+                        "confirmed"
+                      ]
                     },
                     "totalPrice": {
                       "type": "number"
@@ -1741,22 +2034,27 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "type": {
-                      "type": "string"
-                    },
-                    "title": {
-                      "type": "string"
-                    },
-                    "detail": {
-                      "type": "string"
-                    },
-                    "status": {
-                      "type": "number"
-                    }
-                  },
-                  "required": ["type", "title", "status"]
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -1765,33 +2063,19 @@
       },
       "delete": {
         "operationId": "deleteBookingsById",
-        "tags": ["Bookings"],
+        "tags": [
+          "Bookings"
+        ],
         "parameters": [
           {
             "name": "id",
             "in": "path",
             "required": true,
             "schema": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "description": "a UUID",
-                  "format": "uuid",
-                  "pattern": "^[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}$"
-                },
-                {
-                  "const": "00000000-0000-0000-0000-000000000000",
-                  "description": "a UUID",
-                  "format": "uuid"
-                },
-                {
-                  "const": "ffffffff-ffff-ffff-ffff-ffffffffffff",
-                  "description": "a UUID",
-                  "format": "uuid"
-                }
-              ],
+              "type": "string",
               "description": "a UUID",
-              "format": "uuid"
+              "format": "uuid",
+              "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
             }
           }
         ],
@@ -1817,7 +2101,11 @@
                           "type": "string"
                         }
                       },
-                      "required": ["name", "region", "slug"]
+                      "required": [
+                        "name",
+                        "region",
+                        "slug"
+                      ]
                     },
                     "canCancel": {
                       "type": "boolean"
@@ -1838,7 +2126,11 @@
                       "type": "string"
                     },
                     "status": {
-                      "enum": ["cancelled", "confirmed"]
+                      "type": "string",
+                      "enum": [
+                        "cancelled",
+                        "confirmed"
+                      ]
                     },
                     "totalPrice": {
                       "type": "number"
@@ -1864,22 +2156,27 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "type": {
-                      "type": "string"
-                    },
-                    "title": {
-                      "type": "string"
-                    },
-                    "detail": {
-                      "type": "string"
-                    },
-                    "status": {
-                      "type": "number"
-                    }
-                  },
-                  "required": ["type", "title", "status"]
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -1890,7 +2187,9 @@
     "/api/v1/membership/plans": {
       "get": {
         "operationId": "getMembershipPlans",
-        "tags": ["Membership"],
+        "tags": [
+          "Membership"
+        ],
         "parameters": [],
         "responses": {
           "200": {
@@ -1910,7 +2209,11 @@
                         "type": "string"
                       },
                       "interval": {
-                        "enum": ["month", "year"]
+                        "type": "string",
+                        "enum": [
+                          "month",
+                          "year"
+                        ]
                       },
                       "name": {
                         "type": "string"
@@ -1940,22 +2243,27 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "type": {
-                      "type": "string"
-                    },
-                    "title": {
-                      "type": "string"
-                    },
-                    "detail": {
-                      "type": "string"
-                    },
-                    "status": {
-                      "type": "number"
-                    }
-                  },
-                  "required": ["type", "title", "status"]
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -1966,7 +2274,9 @@
     "/api/v1/membership/": {
       "post": {
         "operationId": "postMembership",
-        "tags": ["Membership"],
+        "tags": [
+          "Membership"
+        ],
         "parameters": [],
         "requestBody": {
           "content": {
@@ -1979,7 +2289,9 @@
                     "type": "string"
                   }
                 },
-                "required": ["priceKey"]
+                "required": [
+                  "priceKey"
+                ]
               }
             }
           }
@@ -1997,7 +2309,9 @@
                       "type": "string"
                     }
                   },
-                  "required": ["url"]
+                  "required": [
+                    "url"
+                  ]
                 }
               }
             }
@@ -2007,22 +2321,27 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "type": {
-                      "type": "string"
-                    },
-                    "title": {
-                      "type": "string"
-                    },
-                    "detail": {
-                      "type": "string"
-                    },
-                    "status": {
-                      "type": "number"
-                    }
-                  },
-                  "required": ["type", "title", "status"]
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -2033,7 +2352,9 @@
     "/api/v1/membership/sync": {
       "post": {
         "operationId": "postMembershipSync",
-        "tags": ["Membership"],
+        "tags": [
+          "Membership"
+        ],
         "parameters": [],
         "responses": {
           "200": {
@@ -2044,22 +2365,27 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "type": {
-                      "type": "string"
-                    },
-                    "title": {
-                      "type": "string"
-                    },
-                    "detail": {
-                      "type": "string"
-                    },
-                    "status": {
-                      "type": "number"
-                    }
-                  },
-                  "required": ["type", "title", "status"]
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -2070,7 +2396,9 @@
     "/api/v1/updates/{slug}": {
       "get": {
         "operationId": "getUpdatesBySlug",
-        "tags": ["Updates"],
+        "tags": [
+          "Updates"
+        ],
         "parameters": [
           {
             "name": "slug",
@@ -2090,27 +2418,104 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "type": {
-                      "type": "string"
-                    },
-                    "title": {
-                      "type": "string"
-                    },
-                    "detail": {
-                      "type": "string"
-                    },
-                    "status": {
-                      "type": "number"
-                    }
-                  },
-                  "required": ["type", "title", "status"]
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
           }
         }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Problem": {
+        "type": "object",
+        "description": "The body of an error (RFC 7807)",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer"
+          },
+          "reason": {
+            "description": "Why the request is not valid: a message, or the messages from the validation of the body, query and params",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "body": {
+                    "type": "object",
+                    "description": "The messages for each field",
+                    "additionalProperties": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "query": {
+                    "type": "object",
+                    "description": "The messages for each field",
+                    "additionalProperties": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "params": {
+                    "type": "object",
+                    "description": "The messages for each field",
+                    "additionalProperties": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "additionalProperties": true
+              }
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "detail",
+          "status"
+        ]
       }
     }
   }

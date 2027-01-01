@@ -22,19 +22,26 @@ export function createDocsRouter(
   extras: Record<string, any> = {},
   options: OpenAPISpecOptions = {},
 ) {
-  const { title, version, description, ...rest } = extras;
+  const { title, version, description, components, ...rest } = extras;
   return route(async () => {
+    const spec = toOpenAPISpec(
+      source,
+      {
+        title: title || 'API Documentation',
+        version: version || '1.0.0',
+        description,
+      },
+      options,
+    );
+
     return {
       ...rest,
-      ...toOpenAPISpec(
-        source,
-        {
-          title: title || 'API Documentation',
-          version: version || '1.0.0',
-          description,
-        },
-        options,
-      ),
+      ...spec,
+      components: {
+        ...components,
+        // The app can have its own `Problem`
+        schemas: { ...spec.components.schemas, ...components?.schemas },
+      },
     };
   });
 }
@@ -222,6 +229,49 @@ const OPENAPI_METHODS = new Set([
   'trace',
 ]);
 
+const fieldMessages = {
+  type: 'object',
+  description: 'The messages for each field',
+  additionalProperties: { type: 'array', items: { type: 'string' } },
+};
+
+/** What `errorHandler()` answers, see `mapToProblem()`. */
+const problemSchema = {
+  type: 'object',
+  description: 'The body of an error (RFC 7807)',
+  properties: {
+    type: { type: 'string' },
+    title: { type: 'string' },
+    detail: { type: 'string' },
+    status: { type: 'integer' },
+    reason: {
+      description:
+        'Why the request is not valid: a message, or the messages from the validation of the body, query and params',
+      anyOf: [
+        { type: 'string' },
+        {
+          type: 'object',
+          properties: {
+            body: fieldMessages,
+            query: fieldMessages,
+            params: fieldMessages,
+          },
+          // `BadRequest()` takes any object
+          additionalProperties: true,
+        },
+      ],
+    },
+  },
+  required: ['type', 'title', 'detail', 'status'],
+};
+
+const problemResponse = (description: string) => ({
+  description,
+  content: {
+    'application/json': { schema: { $ref: '#/components/schemas/Problem' } },
+  },
+});
+
 export function toOpenAPISpec(
   source: RouteSource,
   info: {
@@ -330,23 +380,10 @@ export function toOpenAPISpec(
               },
             } as Record<string, any>;
           })(),
-          '400': {
-            description: 'Bad Request',
-            content: {
-              'application/json': {
-                schema: {
-                  type: 'object',
-                  properties: {
-                    type: { type: 'string' },
-                    title: { type: 'string' },
-                    detail: { type: 'string' },
-                    status: { type: 'number' },
-                  },
-                  required: ['type', 'title', 'status'],
-                },
-              },
-            },
-          },
+          '400': problemResponse('Bad Request'),
+          // Not `default`: that would say that a redirect has this body too
+          '4XX': problemResponse('Client Error'),
+          '5XX': problemResponse('Server Error'),
         },
       };
     }
@@ -361,5 +398,6 @@ export function toOpenAPISpec(
     },
     tags: Array.from(allTags).map((tag) => ({ name: tag })),
     paths,
+    components: { schemas: { Problem: problemSchema } },
   };
 }

@@ -249,6 +249,56 @@ The spec has the schemas of `jsonSchema()`, and of libraries with
 and `params` show the input of a transform, and `response` the output. A
 schema that can not be converted gets `{}`.
 
+### Errors in the spec
+
+Each route has `400`, `4XX` and `5XX`, with the schema `Problem`: the body that
+[`errorHandler()`](#errors) answers with. After a failed validation, `reason` has
+the messages for each field, in `body`, `query` or `params`. `BadRequest()` can
+also give a message, or an object with other keys.
+
+`manage generate-api` makes a type `Problem` of it:
+
+```typescript
+import { type Problem } from './types/api-gen/types.gen.js';
+
+export function getFieldErrors({ reason }: Problem) {
+  return typeof reason === 'object' ? reason.body : undefined;
+}
+```
+
+The spec does not say which statuses a route gives, like `404` or `409`.
+
+If your app answers errors in another way, give `createDocsRouter()` your own
+`Problem`. `toOpenAPISpec()` and `manage routes --openapi` always have the one
+above:
+
+```typescript
+const components = {
+  schemas: {
+    Problem: {
+      type: 'object',
+      properties: { message: { type: 'string' } },
+      required: ['message'],
+    },
+  },
+};
+api.use('/docs', createDocsRouter(app, { components }));
+```
+
+### The auth routes in the spec
+
+The built-in routes of `auth.createRouter()` have the status they answer with, and
+a schema when they answer with JSON. Routes in your own `AuthProvider` have what you
+give them. Two things are not in it:
+
+- The fields of the user in `GET /me` and `POST /token/refresh`. Only your
+  `filterUser` knows them, so the user is an object with any fields.
+- What a browser gets when it asks for HTML. `POST /logout`,
+  `POST /passwordless/login` and `GET /google/callback` then answer with a
+  redirect, or for Google with `AUTH_COOKIE_SAME_SITE=strict` a page that
+  sends the browser on. When Google sends an error to the
+  callback, it always redirects to the login page.
+
 ## Not like Express 5
 
 - Routes are case-sensitive.

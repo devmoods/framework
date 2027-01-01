@@ -43,7 +43,13 @@ export const tokenSchema: ValidationSchema = {
   maxLength: 512,
 };
 
-export function createTokenResponse(accessToken: AccessToken) {
+export function createTokenResponse(
+  accessToken: AccessToken,
+): [
+  status: 201,
+  body: { token: string },
+  headers: { 'Cache-Control': string },
+] {
   return [
     201,
     {
@@ -52,7 +58,7 @@ export function createTokenResponse(accessToken: AccessToken) {
     {
       'Cache-Control': 'no-store',
     },
-  ] as const;
+  ];
 }
 
 export type AccessToken = Awaited<ReturnType<typeof createAccessToken>>;

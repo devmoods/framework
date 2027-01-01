@@ -6,6 +6,8 @@ import { createHash } from 'node:crypto';
 import type {
   AuthenticationResponseJSON,
   AuthenticatorTransport,
+  PublicKeyCredentialCreationOptionsJSON,
+  PublicKeyCredentialRequestOptionsJSON,
   RegistrationResponseJSON,
 } from '@simplewebauthn/server';
 
@@ -13,7 +15,7 @@ import { config } from '@devmoods/config';
 import { DoesNotExistError } from '@devmoods/postgres';
 
 import { InvalidToken } from './errors.js';
-import { routeSchema } from './routeSchema.js';
+import { getTokenResponseSchema, routeSchema } from './routeSchema.js';
 import { createTokenResponse } from './token.js';
 import {
   type AnyUser,
@@ -221,6 +223,93 @@ const getAuthenticationSchema = credentialSchema<{
   ['clientDataJSON', 'authenticatorData', 'signature', 'userHandle'],
 );
 
+/** How much the site wants something: for `residentKey` and `userVerification`. */
+const requirement: ValidationSchema = {
+  type: 'string',
+  enum: ['required', 'preferred', 'discouraged'],
+};
+
+/** What `createPasskey()` in `client.ts` takes. */
+const getRegisterOptionsSchema =
+  routeSchema<PublicKeyCredentialCreationOptionsJSON>({
+    type: 'object',
+    properties: {
+      rp: {
+        type: 'object',
+        properties: { id: { type: 'string' }, name: { type: 'string' } },
+        required: ['name'],
+      },
+      user: {
+        type: 'object',
+        properties: {
+          id: { type: 'string' },
+          name: { type: 'string' },
+          displayName: { type: 'string' },
+        },
+        required: ['id', 'name', 'displayName'],
+      },
+      challenge: { type: 'string' },
+      pubKeyCredParams: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            type: { type: 'string', enum: ['public-key'] },
+            alg: { type: 'integer' },
+          },
+          required: ['type', 'alg'],
+        },
+      },
+      timeout: { type: 'number' },
+      excludeCredentials: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            id: { type: 'string' },
+            type: { type: 'string', enum: ['public-key'] },
+            transports: { type: 'array', items: { type: 'string' } },
+          },
+          required: ['id', 'type'],
+        },
+      },
+      authenticatorSelection: {
+        type: 'object',
+        properties: {
+          residentKey: requirement,
+          requireResidentKey: { type: 'boolean' },
+          userVerification: requirement,
+        },
+      },
+      hints: { type: 'array', items: { type: 'string' } },
+      attestation: { type: 'string' },
+      extensions: {
+        type: 'object',
+        properties: { credProps: { type: 'boolean' } },
+      },
+    },
+    required: ['rp', 'user', 'challenge', 'pubKeyCredParams'],
+  });
+
+const getPasskeyIdSchema = routeSchema<{ id: string }>({
+  type: 'object',
+  properties: { id: { type: 'string' } },
+  required: ['id'],
+});
+
+/** What `getPasskey()` in `client.ts` takes. */
+const getLoginOptionsSchema =
+  routeSchema<PublicKeyCredentialRequestOptionsJSON>({
+    type: 'object',
+    properties: {
+      challenge: { type: 'string' },
+      rpId: { type: 'string' },
+      timeout: { type: 'number' },
+      userVerification: requirement,
+    },
+    required: ['challenge'],
+  });
+
 /**
  * Login with a passkey (WebAuthn): Face ID, a fingerprint, the PIN of the
  * device or a security key. Needs the package `@simplewebauthn/server`. Use it
@@ -292,7 +381,7 @@ export function PasskeyAuthProvider<UserModel extends AnyUser>({
       /** The options for `createPasskey()` in the browser. */
       router.post(
         '/passkey/register-options',
-        {},
+        { response: getRegisterOptionsSchema() },
         context.middleware(),
         async () => {
           const user = getCurrentUser();
@@ -326,7 +415,11 @@ export function PasskeyAuthProvider<UserModel extends AnyUser>({
 
       router.post(
         '/passkey/register',
-        { request: getRegistrationSchema(), successStatus: 201 },
+        {
+          request: getRegistrationSchema(),
+          response: getPasskeyIdSchema(),
+          successStatus: 201,
+        },
         context.middleware(),
         async (req) => {
           const user = getCurrentUser();
@@ -359,28 +452,36 @@ export function PasskeyAuthProvider<UserModel extends AnyUser>({
           });
           logger.info('passkey added', { uid: user.id });
 
-          return [201, { id }] as const;
+          return [201, { id }];
         },
       );
 
       /** The options for `getPasskey()` in the browser. */
-      router.post('/passkey/login-options', {}, async () => {
-        const { generateAuthenticationOptions } = await loadWebAuthn();
-        // No `allowCredentials`: the user picks one of the passkeys that the
-        // device has for this domain.
-        const options = await generateAuthenticationOptions({
-          rpID: getRpId(),
-          timeout: CHALLENGE_EXPIRES * 1000,
-          userVerification: 'required',
-        });
-        await save(options.challenge, 'login');
+      router.post(
+        '/passkey/login-options',
+        { response: getLoginOptionsSchema() },
+        async () => {
+          const { generateAuthenticationOptions } = await loadWebAuthn();
+          // No `allowCredentials`: the user picks one of the passkeys that the
+          // device has for this domain.
+          const options = await generateAuthenticationOptions({
+            rpID: getRpId(),
+            timeout: CHALLENGE_EXPIRES * 1000,
+            userVerification: 'required',
+          });
+          await save(options.challenge, 'login');
 
-        return options;
-      });
+          return options;
+        },
+      );
 
       router.post(
         '/passkey/login',
-        { request: getAuthenticationSchema() },
+        {
+          request: getAuthenticationSchema(),
+          response: getTokenResponseSchema(),
+          successStatus: 201,
+        },
         async (req, res) => {
           const { verifyAuthenticationResponse } = await loadWebAuthn();
           const expectedSite = getExpectedSite();

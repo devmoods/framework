@@ -4,6 +4,10 @@ import { config } from '@devmoods/config';
 import { startTimer } from '@devmoods/observability';
 
 import { InvalidToken } from './errors.js';
+import {
+  getChallengeResponseSchema,
+  getTokenResponseSchema,
+} from './routeSchema.js';
 import { createTokenResponse } from './token.js';
 import { type AnyUser, type AuthProvider } from './types.js';
 
@@ -75,6 +79,8 @@ export function ChangeEmailAuthProvider<UserModel extends AnyUser>(
             },
             required: ['email'],
           }),
+          response: getChallengeResponseSchema(),
+          successStatus: 202,
         },
         context.middleware(),
         async (req) => {
@@ -107,7 +113,7 @@ export function ChangeEmailAuthProvider<UserModel extends AnyUser>(
             });
             logger.info('email change requested', { uid: user.id });
 
-            return [202, { challengeId }] as const;
+            return [202, { challengeId }];
           } finally {
             // The hook may be faster or slower for an address with an account
             await context.jitter(timer.getDuration());
@@ -131,6 +137,8 @@ export function ChangeEmailAuthProvider<UserModel extends AnyUser>(
             },
             required: ['challengeId', 'currentEmailOtp', 'newEmailOtp'],
           }),
+          response: getTokenResponseSchema(),
+          successStatus: 201,
         },
         context.middleware(),
         async (req, res) => {

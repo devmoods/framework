@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 
 import { useAuthLink, useNext } from './AuthContext.js';
 
+import { type PostAuthPasswordlessRequestTokenResponse } from '../../types/api-gen/types.gen.js';
 import { SignInWithGoogleButton } from '../components/SignInWithGoogleButton.js';
 import { fetch } from '../fetch.js';
 import { useForm } from '../useForm.js';
@@ -81,7 +82,7 @@ function MagicLinkForm() {
   const next = useNext();
   const authLink = useAuthLink();
   const form = useForm(async ({ email }) => {
-    const response = await fetch<{ challengeId: string }>(
+    const response = await fetch<PostAuthPasswordlessRequestTokenResponse>(
       '/auth/passwordless/request-token',
       { method: 'POST', body: JSON.stringify({ email, next }) },
     );

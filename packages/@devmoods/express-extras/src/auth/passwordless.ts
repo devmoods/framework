@@ -6,6 +6,10 @@ import { DoesNotExistError } from '@devmoods/postgres';
 import { prefersHtml } from './contentNegotiation.js';
 import { InvalidToken } from './errors.js';
 import { getSafeNext } from './next.js';
+import {
+  getChallengeResponseSchema,
+  getTokenResponseSchema,
+} from './routeSchema.js';
 import { createTokenResponse } from './token.js';
 import { type AnyUser, type AuthProvider } from './types.js';
 
@@ -77,6 +81,9 @@ export function PasswordlessAuthProvider<UserModel extends AnyUser>(
             },
             required: ['type'],
           }),
+          // A browser that sends a form gets a redirect
+          response: getTokenResponseSchema(),
+          successStatus: 201,
         },
         async (req, res) => {
           const {
@@ -140,7 +147,7 @@ export function PasswordlessAuthProvider<UserModel extends AnyUser>(
           logger.info('passwordless login', { tokenType, uid: user.id });
 
           if (prefersHtml(req)) {
-            return res.redirect(getSafeNext(req.body.next));
+            return res.redirect(getSafeNext(req.body.next)) as never;
           }
 
           return createTokenResponse(accessToken);
@@ -164,6 +171,8 @@ export function PasswordlessAuthProvider<UserModel extends AnyUser>(
             },
             required: ['email'],
           }),
+          response: getChallengeResponseSchema(),
+          successStatus: 202,
         },
         async (req) => {
           const { email, next } = req.body;
@@ -174,7 +183,7 @@ export function PasswordlessAuthProvider<UserModel extends AnyUser>(
 
             if (!user) {
               logger.warn('passwordless: user not found', { email });
-              return [202, { challengeId: crypto.randomUUID() }] as const;
+              return [202, { challengeId: crypto.randomUUID() }];
             }
 
             const token = await context.createTemporaryToken(user, {
@@ -189,7 +198,7 @@ export function PasswordlessAuthProvider<UserModel extends AnyUser>(
               getSafeNext(next),
             );
             logger.info('passwordless login requested', { email });
-            return [202, { challengeId }] as const;
+            return [202, { challengeId }];
           } finally {
             // Unknown emails would answer faster than known ones
             await context.jitter(timer.getDuration());

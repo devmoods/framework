@@ -8,6 +8,22 @@ first. For `@devmoods/postgres`, see
 
 Not released yet.
 
+### The OpenAPI spec has the real errors, and the answers of the auth routes
+
+The body of an error is now the schema `Problem`, with `reason`, and each route has
+`4XX` and `5XX` too. The auth routes have the status and the body they answer
+with. See [Errors in the spec](router.md#errors-in-the-spec). The routes answer the
+same as before. You only need to do something if:
+
+- you have made types or a client from the spec: make them again. The error types
+  get the keys `'4XX'` and `'5XX'`. Many auth routes have another status than `200`
+  now, like `201` for a login, so `PostAuthLoginResponses[200]` is now
+  `PostAuthLoginResponses[201]`. `GetAuthGoogleLoginResponses` is gone, since that
+  route only redirects.
+- you add your own `components` to what `toOpenAPISpec()` returns: keep
+  `components.schemas.Problem`, since the errors point to it.
+  `createDocsRouter()` keeps both by itself.
+
 ### Emails in a row use one SMTP connection
 
 `createEmail()` made a new connection for each email. Now a connection stays open
