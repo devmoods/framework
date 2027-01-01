@@ -3,6 +3,7 @@ import 'fake-indexeddb/auto';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter, Route, Routes } from 'react-router';
 
+import { csrfFetch } from '../frontend/api.js';
 import { JoinPage } from '../frontend/pages/JoinPage.js';
 import { session } from '../frontend/session.js';
 import { sync } from '../frontend/sync.js';
@@ -116,6 +117,16 @@ async function openInvite() {
     join: () => container.querySelector('button')!.click(),
   };
 }
+
+test('the page asks for the CSRF token before the user joins', async () => {
+  const server = serve();
+  const preload = vi.spyOn(csrfFetch, 'preloadToken');
+
+  await openInvite();
+
+  expect(preload).toHaveBeenCalledOnce();
+  expect(server.calls).toEqual([paths.invite]);
+});
 
 test('joining opens the trip with its rows, and syncs each trip once', async () => {
   const server = serve();
