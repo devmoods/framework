@@ -211,9 +211,9 @@ export async function checkTraces<E extends TraceEvent>(
 
   /**
    * Writes `<name>.qnt` in `outDir`, and returns its lines. Each state of
-   * the code is written once, and the runs use its name: Quint takes most of
-   * its time to infer the types and effects of the runs, and a record in
-   * each check made that more than twice as slow.
+   * the code is written once, and the runs use its name. Quint takes most of
+   * its time to infer the types and effects of the runs: with a record in
+   * each check, a run of 570 steps took five times as much CPU time.
    */
   const writeModule = (name: string, runs: Line[][]): Line[] => {
     const lines: Line[] = [
@@ -222,9 +222,7 @@ export async function checkTraces<E extends TraceEvent>(
       { text: `  import ${model.module}.* from "../../${model.module}"` },
     ];
 
-    const states = new Set(
-      runs.flat().flatMap(({ state }) => (state === undefined ? [] : [state])),
-    );
+    const states = new Set(runs.flat().flatMap(({ state }) => state ?? []));
 
     for (const state of states) {
       lines.push({
