@@ -224,10 +224,9 @@ export function GoogleAuthProvider<UserModel extends AnyUser>({
             logger.error(new Error(`Google callback error: ${error}`));
             // Google gives the state here too
             const next = readLoginCookie(loginCookie, state ?? '')?.next;
-            // `never`: the redirect is the answer, so there is no body to return
             return res.redirect(
               createLoginUrl(context.loginUrl, { next, error: 'google_login' }),
-            ) as never;
+            );
           }
 
           if (!code || !scope || !state) {
@@ -303,8 +302,7 @@ export function GoogleAuthProvider<UserModel extends AnyUser>({
           logger.info('google-login', { email: user.email });
 
           if (prefersHtml(req)) {
-            // `never`: the answer is sent
-            return redirectWithSession(res, login.next) as never;
+            return redirectWithSession(res, login.next);
           }
 
           return createTokenResponse(accessToken);
