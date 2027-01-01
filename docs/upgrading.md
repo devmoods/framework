@@ -8,6 +8,13 @@ first. For `@devmoods/postgres`, see
 
 Not released yet.
 
+### At most three passwords are hashed at once
+
+Before, many logins at once could use all threads in the pool of Node, and then
+reading a file had to wait for them. Now one thread is left free, unless the
+pool has only one. To hash more at once, set `UV_THREADPOOL_SIZE` (default 4), see
+[Many logins at once](auth.md#many-logins-at-once).
+
 ### Start fetching a CSRF token early
 
 `createCsrfFetch()` now returns a fetch function with a

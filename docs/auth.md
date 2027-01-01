@@ -520,6 +520,23 @@ EmailAndPasswordAuthProvider<User>({
 `/verify-email-request` and `/reset` use `login` too. They answer `202` also when
 something is down, and log the error. `/verify-email` answers `401` then.
 
+### Many logins at once
+
+`verifyPassword` and `hashPassword()` are slow on purpose. Do not call them in a
+`postgres.transaction()` or after `withTransaction()`: the transaction holds a
+database connection while they run. With many logins at once, other requests that
+need the database must wait. Hash the password first, and then start the
+transaction.
+
+They run in the thread pool of Node, which also reads files. So one process runs
+at most one fewer than `UV_THREADPOOL_SIZE` of them at once (at least one). That
+is three with the default size of four. The others wait for their turn.
+
+An unknown email has no password to check, so it does not wait. When the wait and
+the check take longer than 0.3 s together, known emails answer slower than
+unknown ones. A low [rate limit](rate-limiting.md) for logins by IP address makes
+it harder for one client to fill the queue.
+
 ### Errors in `onLoginRequest`
 
 When `onLoginRequest` throws, `/passwordless/request-token` answers with the

@@ -16,6 +16,39 @@ const emailSchema: ValidationSchema = { type: 'string', minLength: 4 };
 
 const logger = getLogger('auth');
 
+/**
+ * Passwords are hashed in the thread pool of Node, which also reads files. So
+ * many logins at once leave one thread free, unless the pool has only one.
+ */
+const MAX_HASHES = Math.max(
+  1,
+  (Number(process.env.UV_THREADPOOL_SIZE) || 4) - 1,
+);
+
+let runningHashes = 0;
+const waitingHashes: (() => void)[] = [];
+
+/** Runs `hash` when fewer than `MAX_HASHES` run, in the order of the calls. */
+async function limitHashes<T>(hash: () => Promise<T>): Promise<T> {
+  if (runningHashes < MAX_HASHES) {
+    runningHashes++;
+  } else {
+    // The one that finishes gives its place to this one
+    await new Promise<void>((resolve) => waitingHashes.push(resolve));
+  }
+
+  try {
+    return await hash();
+  } finally {
+    const startNext = waitingHashes.shift();
+    if (startNext) {
+      startNext();
+    } else {
+      runningHashes--;
+    }
+  }
+}
+
 export interface AuthPasswordChangedMetadata {
   ip: string;
   userAgent: string;
@@ -332,9 +365,8 @@ export async function checkIfPasswordsMatch(
 
   // Migrate from bcrypt to argon2id
   if (hashedUserPassword.startsWith('$2')) {
-    const validPassword = await bcrypt.compare(
-      attemptedPassword,
-      hashedUserPassword,
+    const validPassword = await limitHashes(() =>
+      bcrypt.compare(attemptedPassword, hashedUserPassword),
     );
 
     if (!validPassword) {
@@ -347,9 +379,8 @@ export async function checkIfPasswordsMatch(
     // Like `!` for a locked account. argon2 would throw a plain `TypeError`.
     throw new InvalidPassword('The stored password is not a known hash');
   } else {
-    const validPassword = await argon2.verify(
-      hashedUserPassword,
-      attemptedPassword,
+    const validPassword = await limitHashes(() =>
+      argon2.verify(hashedUserPassword, attemptedPassword),
     );
 
     if (!validPassword) {
@@ -365,8 +396,8 @@ export async function checkIfPasswordsMatch(
  */
 export function hashPassword(password: string, useArgon2Id: boolean = true) {
   if (useArgon2Id) {
-    return argon2.hash(password);
+    return limitHashes(() => argon2.hash(password));
   }
 
-  return bcrypt.hash(password, 10);
+  return limitHashes(() => bcrypt.hash(password, 10));
 }

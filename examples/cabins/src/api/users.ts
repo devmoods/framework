@@ -7,7 +7,6 @@ import {
   IntegrityError,
   rateLimit,
   sql,
-  withTransaction,
 } from '@devmoods/express-extras';
 import { type } from 'arktype';
 
@@ -47,12 +46,12 @@ router.post(
     successStatus: 201,
   },
   userRateLimit,
-  withTransaction(postgres),
   async (req) => {
     const { email, password, name } = req.body;
-    const user = await createUser({ email, password, name });
-
-    await sendEmailVerification(user);
+    const user = await createUser(
+      { email, password, name },
+      { beforeCommit: sendEmailVerification },
+    );
 
     logger.info('user created', { userId: user.id });
 
@@ -152,30 +151,50 @@ interface CreateUserInput {
   isEmailVerified?: boolean;
 }
 
-export async function createUser(input: CreateUserInput) {
-  return postgres.transaction(async () => {
-    try {
-      const { id } = await postgres.get<Pick<DB['users'], 'id'>>(sql`
-        INSERT INTO users ${sql.spreadInsert<NewDB['users']>({
-          name: input.name,
-          email: normalizeEmail(input.email),
-          password: input.password ? await hashPassword(input.password) : '',
-          email_verified_at: input.isEmailVerified ? new Date() : null,
-          google_id: input.googleId,
-        })}
-        RETURNING id
-      `);
+interface CreateUserOptions {
+  /** Runs in the transaction. The user is not saved if it fails. */
+  beforeCommit?: (user: User) => Promise<void>;
+}
 
-      return await getUserById(id);
-    } catch (error) {
-      if (error instanceof IntegrityError) {
-        throw Conflict('A user with this email already exists', {
-          cause: error,
-        });
-      }
-      throw error;
-    }
+export async function createUser(
+  input: CreateUserInput,
+  { beforeCommit }: CreateUserOptions = {},
+) {
+  // Before the transaction. Hashing is slow, and a transaction holds a
+  // database connection that other requests wait for.
+  const password = input.password ? await hashPassword(input.password) : '';
+
+  return postgres.transaction(async () => {
+    const user = await insertUser({ ...input, password });
+    await beforeCommit?.(user);
+
+    return user;
   });
+}
+
+/** `password` is the hash, or empty for a user without a password. */
+async function insertUser(input: CreateUserInput & { password: string }) {
+  try {
+    const { id } = await postgres.get<Pick<DB['users'], 'id'>>(sql`
+      INSERT INTO users ${sql.spreadInsert<NewDB['users']>({
+        name: input.name,
+        email: normalizeEmail(input.email),
+        password: input.password,
+        email_verified_at: input.isEmailVerified ? new Date() : null,
+        google_id: input.googleId,
+      })}
+      RETURNING id
+    `);
+
+    return await getUserById(id);
+  } catch (error) {
+    if (error instanceof IntegrityError) {
+      throw Conflict('A user with this email already exists', {
+        cause: error,
+      });
+    }
+    throw error;
+  }
 }
 
 export async function updateUser(
