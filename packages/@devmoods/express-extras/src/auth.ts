@@ -575,7 +575,19 @@ export function createAuth<UserModel extends AnyUser>({
         // Not used when the session is gone, so do not let it go unhandled
         sessionEpochRead.catch(() => {});
 
-        const value = await tokenStorage.get(unverified.sessionId);
+        const sessionRead = tokenStorage.get(unverified.sessionId);
+
+        // Look up the user at the same time, to save one more round trip. The
+        // signature is checked first, so a forged token gives no lookup. Only
+        // use the user when the session is good.
+        const decodedToken = decodeAccessToken(token);
+        const userRead = decodedToken.then(({ uid }) =>
+          getUserById(uid as string),
+        );
+        // Also fails when the token does, so this covers both
+        userRead.catch(() => {});
+
+        const value = await sessionRead;
 
         if (!value) {
           if (!authenticate) {
@@ -585,7 +597,7 @@ export function createAuth<UserModel extends AnyUser>({
           throw new InvalidToken('session token expired');
         }
 
-        const decoded = await decodeAccessToken(token);
+        const decoded = await decodedToken;
         verifiedSessionId = getSessionId(token, decoded);
 
         if (decoded.v !== sessionTokenVersion) {
@@ -605,7 +617,7 @@ export function createAuth<UserModel extends AnyUser>({
 
         let user: UserModel | undefined;
         try {
-          user = await getUserById(decoded.uid as string);
+          user = await userRead;
         } catch (error) {
           if (error instanceof DoesNotExistError) {
             throw new InvalidToken('User not found', { cause: error });

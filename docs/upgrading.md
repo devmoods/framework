@@ -32,6 +32,17 @@ same as before. You only need to do something if:
   `components.schemas.Problem`, since the errors point to it.
   `createDocsRouter()` keeps both by itself.
 
+### The user is read at the same time as the session
+
+The auth middleware waited for the session before it called `getUserById`. Now it
+does both at the same time, so with sessions in Redis, a request from a logged-in
+user waits for one round trip less. You only need to do something if your
+`getUserById` does more than read the user, like saving when they were last seen:
+it is now also called for a token that is valid, but where the session has ended.
+Do that after the auth middleware instead, when `auth.useCurrentUser()` has a
+user. See
+[End all sessions of a user](auth.md#end-all-sessions-of-a-user).
+
 ### Emails in a row use one SMTP connection
 
 `createEmail()` made a new connection for each email. Now a connection stays open

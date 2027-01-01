@@ -70,10 +70,12 @@ Good to know:
   "session epoch" for the user under `session-epoch:<userId>`, and a session is
   only valid in the epoch it was started in. The keys of ended sessions are
   removed when they are used the next time, or when they expire.
-- The auth middleware decodes the token once to start two `tokenStorage.get`
-  calls in parallel, one for the session and one for the user's epoch. If
-  decoding fails or `uid` is missing, it skips the epoch read. If it finds a
-  session, it verifies the token before it uses the epoch or looks up the user.
+- The auth middleware starts three reads at the same time: the session, the
+  session epoch of the user, and the user (`getUserById`). `getUserById` is only
+  called when the signature of the token is right and it has not expired. It is
+  also called when the session has ended, or the token has an old
+  `sessionTokenVersion`. Then its result is not used, and an error from it is not
+  logged. The epoch is not read if the token can not be decoded or has no `uid`.
 - A small race is left: a login that has checked the old password, but has not
   started its session yet when the password changes, still gets a session.
 

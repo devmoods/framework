@@ -1224,6 +1224,134 @@ test('a request made in the process for a logged-in request does not check the t
   );
 });
 
+describe('the user is looked up while the session is read', () => {
+  function setup(
+    getUserById: (id: string) => Promise<{ id: string }> = async (id) => ({
+      id,
+    }),
+  ) {
+    const tokenStorage = new MemoryTokenStorage();
+    const auth = createAuth({
+      getUserById,
+      filterUser: (user) => user,
+      tokenStorage,
+      providers: [],
+    });
+
+    const app = createRouter();
+    app.use(before());
+    app.get(
+      '/me',
+      auth.middleware(),
+      route(() => auth.useCurrentUser()),
+    );
+    app.get(
+      '/maybe',
+      auth.middleware(false),
+      route(() => ({ id: auth.useCurrentUser()?.id ?? null })),
+    );
+    app.use(errorHandler({ onError: () => {} }));
+
+    const fetch = createAppFetch(app);
+    const get = (path: string, token: string) =>
+      fetch(`http://localhost${path}`, {
+        headers: {
+          accept: 'application/json',
+          authorization: `Bearer ${token}`,
+        },
+      });
+
+    return { auth, tokenStorage, get };
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  test('the lookup does not wait for the session', async () => {
+    const getUserById = vi.fn(async (id: string) => ({ id }));
+    const { auth, tokenStorage, get } = setup(getUserById);
+    const { token, sessionId } = await auth.createSession({ id: '1' });
+
+    // The session is not there before the lookup has started
+    const read = tokenStorage.get.bind(tokenStorage);
+    vi.spyOn(tokenStorage, 'get').mockImplementation(async (key) => {
+      if (key === sessionId) {
+        await vi.waitFor(() => expect(getUserById).toHaveBeenCalled());
+      }
+      return read(key);
+    });
+
+    const response = await get('/me', token);
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ id: '1' });
+    expect(getUserById).toHaveBeenCalledExactlyOnceWith('1');
+  });
+
+  test('a user that is found does not log in with an ended session', async () => {
+    const { auth, get } = setup();
+    const removed = await auth.createSession({ id: '1' });
+    const ended = await auth.createSession({ id: '2' });
+    await auth.endSession('1', removed.sessionId);
+    await auth.endSessions('2');
+
+    for (const { token } of [removed, ended]) {
+      const response = await get('/maybe', token);
+
+      await expect(response.json()).resolves.toEqual({ id: null });
+      expect((await get('/me', token)).status).toBe(401);
+    }
+  });
+
+  test('a token with a bad signature gives no lookup', async () => {
+    const getUserById = vi.fn(async (id: string) => ({ id }));
+    const { auth, get } = setup(getUserById);
+    const { sessionId } = await auth.createSession({ id: '1' });
+    const { token: forged } = await createAccessToken(
+      { uid: '1', sid: sessionId },
+      '1',
+      'another secret',
+    );
+
+    expect((await get('/me', forged)).status).toBe(401);
+    expect(getUserById).not.toHaveBeenCalled();
+  });
+
+  test('a failed lookup does not hide what is wrong with the session', async () => {
+    // Not vi.fn(): it handles the promises it returns
+    const { auth, tokenStorage, get } = setup(async () => {
+      throw new Error('database is down');
+    });
+    const { token: gone } = await createAccessToken({ uid: '1', sid: 'gone' });
+    const { token: live } = await auth.createSession({ id: '1' });
+    const error = vi.spyOn(getLogger('auth'), 'error').mockReturnValue();
+
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+    onTestFinished(() => {
+      process.off('unhandledRejection', unhandled);
+    });
+
+    expect((await get('/me', gone)).status).toBe(401);
+    expect((await get('/me', 'not-a-token')).status).toBe(401);
+    expect((await get('/maybe', gone)).status).toBe(200);
+    expect(error).not.toHaveBeenCalled();
+
+    tokenStorage.get = async () => {
+      throw new Error('storage is down');
+    };
+
+    expect((await get('/me', live)).status).toBe(500);
+    expect(error).toHaveBeenCalledExactlyOnceWith(new Error('storage is down'));
+
+    // Node reports unhandled rejections after the microtasks have run
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(unhandled).not.toHaveBeenCalled();
+  });
+});
+
 describe('auth failures are logged', () => {
   async function setup(
     getUserById: (id: string) => Promise<{ id: string }> = async (id) => ({
