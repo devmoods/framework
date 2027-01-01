@@ -66,6 +66,11 @@ In production, `bin/server` loads `instrument-server.js` before it runs
 the server, worker or command. The server loads Sentry at shutdown if
 it has not already loaded it.
 
+The fonts come from npm (`@fontsource-variable/figtree` and
+`@fontsource/young-serif`), and the app serves them with its own CSS. The
+first paint does not wait for another host. `src/frontend/Root.tsx` imports
+them.
+
 Search counts and pages the same set of cabins in one query. With both
 check-in and check-out dates, the count and the page share one availability
 check. A page past the last match still gives the total.

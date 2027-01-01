@@ -28,6 +28,8 @@
     "@devmoods/postgres-admin": "workspace:*",
     "@devmoods/sentry": "workspace:*",
     "@devmoods/ui": "^2.31.0",
+    "@fontsource-variable/figtree": "^6.0.1",
+    "@fontsource/young-serif": "^6.0.2",
     "@zxcvbn-ts/core": "^4.3.0",
     "arktype": "^3.0.10",
     "faktory-worker": "^4.7.2",
