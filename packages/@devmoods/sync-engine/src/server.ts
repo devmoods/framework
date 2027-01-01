@@ -293,6 +293,17 @@ function getReason(error: Error): string {
     : error.message;
 }
 
+/** Why an operation can't have the ID, if it can't. */
+function getIdIssue(operationId: string): string | undefined {
+  if (operationId.length === 0 || operationId.length > 128) {
+    return 'Operation ID must have 1–128 characters';
+  }
+  // Postgres can't store these, and looks up all IDs in a push at once.
+  return operationId.includes('\0')
+    ? 'Operation ID must not have null characters'
+    : undefined;
+}
+
 async function validate<Output>(
   schema: StandardSchemaV1<unknown, Output>,
   value: unknown,
@@ -420,18 +431,68 @@ export function createSyncEngine<
   interface ChangeLog {
     revision: number;
     changes: RowChange[];
+    /** The operations that made them, also those that changed nothing. */
+    operationIds: Set<string>;
   }
 
-  async function record(spaceId: string, log: ChangeLog, change: RowChange) {
-    const { entity, id, deleted } = change;
+  /** Takes the next revision. `saveOperations` writes the change to the log. */
+  function record(log: ChangeLog, change: RowChange) {
     log.revision += 1;
-    await postgres.query(sql`
-      insert into sync_engine_changes (space_id, entity, entity_id, revision, deleted)
-      values (${spaceId}, ${entity}, ${id}, ${log.revision}, ${deleted})
-      on conflict (space_id, entity, entity_id) do update
-      set revision = excluded.revision, deleted = excluded.deleted
-    `);
     log.changes.push(change);
+  }
+
+  /** The IDs that are applied already. The space must be locked. */
+  async function findApplied(spaceId: string, operationIds: string[]) {
+    if (operationIds.length === 0) {
+      return new Set<string>();
+    }
+    const rows = await postgres.all<{ id: string }>(sql`
+      select operation_id as id from sync_engine_operations
+      where space_id = ${spaceId} and operation_id = any(${operationIds})
+    `);
+    return new Set(rows.map((row) => row.id));
+  }
+
+  /**
+   * Saves the IDs of the operations, their changes and the new revision, in
+   * one statement for all of them. It can wait until all are applied: other
+   * writers to the space wait for its lock.
+   */
+  async function saveOperations(
+    spaceId: string,
+    start: number,
+    log: ChangeLog,
+  ) {
+    // The log has one entry per row, with its last change.
+    const last = new Map<string, { change: RowChange; revision: number }>();
+
+    for (const [index, change] of log.changes.entries()) {
+      last.set(`${change.entity}\0${change.id}`, {
+        change,
+        revision: start + index + 1,
+      });
+    }
+    const logged = [...last.values()];
+
+    await postgres.query(sql`
+      with operations as (
+        insert into sync_engine_operations (space_id, operation_id)
+        select ${spaceId}, unnest(${[...log.operationIds]}::text[])
+        on conflict do nothing
+      ), changes as (
+        insert into sync_engine_changes (space_id, entity, entity_id, revision, deleted)
+        select ${spaceId}, * from unnest(
+          ${logged.map(({ change }) => change.entity)}::text[],
+          ${logged.map(({ change }) => change.id)}::text[],
+          ${logged.map(({ revision }) => revision)}::bigint[],
+          ${logged.map(({ change }) => change.deleted)}::boolean[]
+        )
+        on conflict (space_id, entity, entity_id) do update
+        set revision = excluded.revision, deleted = excluded.deleted
+      )
+      update sync_engine_spaces set revision = ${log.revision}
+      where space_id = ${spaceId} and revision <> ${log.revision}
+    `);
   }
 
   /**
@@ -517,32 +578,22 @@ export function createSyncEngine<
     log: ChangeLog,
   ) {
     for (const child of children.get(name) ?? []) {
-      // One statement per child entity level, with the revisions numbered in it.
+      // One statement per child entity level.
       const rows = await postgres.all<{ id: string }>(sql`
-        with deleted as (
-          update ${sql.identifier(entities[child.entity].table)}
-          set deleted_at = now(), updated_at = now()
-          where ${sql.identifier(child.column)} = any(${parentIds})
-            and ${space} = ${spaceId} and deleted_at is null
-          returning id::text as id
-        )
-        insert into sync_engine_changes (space_id, entity, entity_id, revision, deleted)
-        select ${spaceId}, ${child.entity}::text, deleted.id,
-          ${log.revision}::bigint + row_number() over (), true
-        from deleted
-        on conflict (space_id, entity, entity_id) do update
-        set revision = excluded.revision, deleted = excluded.deleted
-        returning entity_id as id
+        update ${sql.identifier(entities[child.entity].table)}
+        set deleted_at = now(), updated_at = now()
+        where ${sql.identifier(child.column)} = any(${parentIds})
+          and ${space} = ${spaceId} and deleted_at is null
+        returning id::text as id
       `);
       if (rows.length === 0) {
         continue;
       }
-      log.revision += rows.length;
       const ids: string[] = [];
 
       for (const row of rows) {
         ids.push(row.id);
-        log.changes.push({
+        record(log, {
           entity: child.entity,
           id: row.id,
           deleted: true,
@@ -613,7 +664,7 @@ export function createSyncEngine<
         returning id
       `);
       if (deleted) {
-        await record(spaceId, log, {
+        record(log, {
           entity: operation.entity,
           id: String(deleted.id),
           deleted: true,
@@ -689,7 +740,7 @@ export function createSyncEngine<
             returning id, true as existed
           `);
     if (row) {
-      await record(spaceId, log, {
+      record(log, {
         entity: operation.entity,
         id: String(row.id),
         deleted: false,
@@ -724,9 +775,15 @@ export function createSyncEngine<
         select revision from sync_engine_spaces where space_id = ${spaceId} for update
       `);
       const start = Number(row.revision);
-      const log: ChangeLog = { revision: start, changes: [] };
+      const log: ChangeLog = {
+        revision: start,
+        changes: [],
+        operationIds: new Set(),
+      };
       await work(log);
-      if (log.revision !== start) {
+      if (log.operationIds.size) {
+        await saveOperations(spaceId, start, log);
+      } else if (log.revision !== start) {
         await postgres.query(sql`
           update sync_engine_spaces set revision = ${log.revision} where space_id = ${spaceId}
         `);
@@ -766,23 +823,28 @@ export function createSyncEngine<
   ): Promise<PushResponse> {
     const rejected: PushResponse['rejected'] = [];
     const { revision } = await write(spaceId, context, async (log) => {
+      const applied = await findApplied(
+        spaceId,
+        operations.flatMap(({ operationId }) =>
+          operationId != null && !getIdIssue(operationId) ? [operationId] : [],
+        ),
+      );
+
       for (const operation of operations) {
         const operationId = operation.operationId ?? randomUUID();
         const before = { revision: log.revision, changes: log.changes.length };
         try {
-          await postgres.transaction(async () => {
-            if (operationId.length === 0 || operationId.length > 128) {
-              throw new Rejection('Operation ID must have 1–128 characters');
-            }
-            const fresh = await postgres.first(sql`
-              insert into sync_engine_operations (space_id, operation_id)
-              values (${spaceId}, ${operationId})
-              on conflict do nothing returning operation_id
-            `);
-            if (fresh) {
-              await applyOperation(spaceId, operation, context, log);
-            }
-          });
+          const issue = getIdIssue(operationId);
+          if (issue) {
+            throw new Rejection(issue);
+          }
+          if (applied.has(operationId) || log.operationIds.has(operationId)) {
+            continue;
+          }
+          await postgres.transaction(() =>
+            applyOperation(spaceId, operation, context, log),
+          );
+          log.operationIds.add(operationId);
         } catch (error) {
           log.revision = before.revision;
           log.changes.length = before.changes;

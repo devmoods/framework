@@ -283,6 +283,10 @@ const { rejected } = await sync.apply(
 when it's done. Inside your own transaction, that is when it commits, with
 `postgres.onCommit()`. If it is rolled back, clients are not told.
 
+`apply` and a push save the operation IDs, the change log and the new revision
+once, after the last operation. SQL in `beforeWrite` or a trigger sees the rows
+written so far, but not yet those entries in the `sync_engine_*` tables.
+
 **Migration:** this needs an `@devmoods/express-extras` that has `postgres.onCommit()` (newer than 0.78.2). `onChange` in your own transaction now runs after the commit, on its own connection, not in your transaction.
 
 Rows written some other way (SQL, a backfill, an admin panel) are not seen by

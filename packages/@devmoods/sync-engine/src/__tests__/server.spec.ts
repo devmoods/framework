@@ -165,6 +165,141 @@ test('an operation is applied once', async () => {
   });
 });
 
+test('an operation that is twice in a push is applied once', async () => {
+  const engine = createTestEngine();
+  const space = id();
+  const task = id();
+  const rename = update('tasks', task, { title: 'Oat milk' });
+
+  const result = await engine.apply(
+    space,
+    [
+      insert('tasks', task, { title: 'Milk', done: false }),
+      rename,
+      update('tasks', task, { title: 'Soy milk' }),
+      rename,
+    ],
+    alice,
+  );
+
+  expect(result).toEqual({ revision: 3, rejected: [] });
+  expect(
+    await postgres.get(sql`select title from tasks where id = ${task}`),
+  ).toEqual({ title: 'Soy milk' });
+});
+
+test('the ID of a refused operation can be used again, also in the same push', async () => {
+  const engine = createTestEngine();
+  const space = id();
+  const task = insert('tasks', id(), { title: 'Milk', done: false });
+  const subtask = insert('subtasks', id(), { taskId: task.id, title: 'Buy' });
+
+  // The first time, the task is not there yet.
+  const result = await engine.apply(space, [subtask, task, subtask], alice);
+
+  expect(result).toEqual({
+    revision: 2,
+    rejected: [
+      {
+        operationId: subtask.operationId,
+        reason: 'The tasks row does not exist',
+      },
+    ],
+  });
+  expect((await engine.pull(space, 0)).changes).toMatchObject([
+    { entity: 'tasks', id: task.id },
+    { entity: 'subtasks', id: subtask.id },
+  ]);
+});
+
+test('an operation that changed nothing is not applied later', async () => {
+  const engine = createTestEngine();
+  const space = id();
+  const task = id();
+  const early = update('tasks', task, { title: 'Too early' });
+
+  expect(await engine.apply(space, [early], alice)).toEqual({
+    revision: 0,
+    rejected: [],
+  });
+
+  await engine.apply(
+    space,
+    [insert('tasks', task, { title: 'Milk', done: false })],
+    alice,
+  );
+
+  expect(await engine.apply(space, [early], alice)).toEqual({
+    revision: 1,
+    rejected: [],
+  });
+  expect(
+    await postgres.get(sql`select title from tasks where id = ${task}`),
+  ).toEqual({ title: 'Milk' });
+});
+
+test('a child that is changed and then deleted with its parent is pulled as deleted', async () => {
+  const engine = createTestEngine();
+  const space = id();
+  const project = id();
+  const task = id();
+  const { revision } = await engine.apply(
+    space,
+    [
+      insert('projects', project, { name: 'Home' }),
+      insert('tasks', task, { projectId: project, title: 'Milk', done: false }),
+    ],
+    alice,
+  );
+
+  const result = await engine.apply(
+    space,
+    [update('tasks', task, { done: true }), remove('projects', project)],
+    alice,
+  );
+
+  expect(result).toEqual({ revision: revision + 3, rejected: [] });
+  expect(await engine.pull(space, revision)).toEqual({
+    changes: [
+      { entity: 'projects', id: project, op: 'delete' },
+      { entity: 'tasks', id: task, op: 'delete' },
+    ],
+    cursor: revision + 3,
+    epoch: 0,
+    hasMore: false,
+  });
+});
+
+test('a push saves operation IDs and the change log once, not per operation', async () => {
+  const space = id();
+  const tasks = Array.from({ length: 20 }, () => id());
+  await createTestEngine().apply(
+    space,
+    tasks.map((task) => insert('tasks', task, { title: 'Milk', done: false })),
+    alice,
+  );
+  const onLogStatement = vi.fn();
+  const writer = createPostgres({
+    url: postgres.connectionString,
+    onLogStatement,
+  });
+  onTestFinished(() => writer.end());
+  const engine = createTestEngine({ postgres: writer });
+  const edits = tasks.map((task) => update('tasks', task, { done: true }));
+
+  await engine.apply(space, edits, alice);
+
+  // BEGIN, COMMIT and four for the push. Each edit has its savepoint, the
+  // update and the release.
+  expect(onLogStatement).toHaveBeenCalledTimes(6 + 3 * edits.length);
+
+  onLogStatement.mockClear();
+  await engine.apply(space, edits, alice);
+
+  // Nothing is left to do for a push that is sent again.
+  expect(onLogStatement).toHaveBeenCalledTimes(5);
+});
+
 test('server code can write without operation IDs or a user', async () => {
   const engine = createTestEngine();
   const space = id();
@@ -520,9 +655,11 @@ test('deleting a parent deletes all children and grandchildren in the space', as
   );
   const expectedCount = 1 + tasks.length + subtasks.length;
 
-  // One statement per child entity level (tasks, subtasks), not per row.
-  expect(allSpy).toHaveBeenCalledTimes(2);
-  expect(querySpy).toHaveBeenCalledTimes(3);
+  // One statement per child entity level (tasks, subtasks), not per row, and
+  // one that looks up the operation ID.
+  expect(allSpy).toHaveBeenCalledTimes(3);
+  // The space, and the change log for all rows.
+  expect(querySpy).toHaveBeenCalledTimes(2);
 
   expect(deleted).toEqual({
     revision: setup.revision + expectedCount,
@@ -860,6 +997,7 @@ test('malformed operations are rejected one by one', async () => {
         ...insert('projects', id(), { name: 'E' }),
         operationId: 'x'.repeat(129),
       },
+      { ...insert('projects', id(), { name: 'F' }), operationId: 'x\0' },
       insert('projects', id(), { name: 'Home' }),
     ],
     alice,
@@ -875,6 +1013,7 @@ test('malformed operations are rejected one by one', async () => {
     'Unknown operation {"toString":1}',
     'Operation ID must have 1–128 characters',
     'Operation ID must have 1–128 characters',
+    'Operation ID must not have null characters',
   ]);
 });
 
