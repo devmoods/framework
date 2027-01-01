@@ -148,7 +148,7 @@ What it can not check:
   methods, and such tests call `tx.trace({ step: 'outOfModel', ... })`. The
   check skips these transactions, and says how many.
 - A transaction with more than 250 steps is skipped: Quint is slow on long
-  runs, more than a minute for 500 steps. Now these are a few around property
+  runs, about 13 s of CPU time for 570 steps. Now these are a few around property
   tests in fate (`testIsolation().transaction`), and one in sync-engine that
   pushes a long outbox.
 - The transactions in the tests of the examples are not checked.

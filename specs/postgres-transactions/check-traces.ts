@@ -63,9 +63,9 @@ const RESULTS = new Set([
 ]);
 
 /**
- * Quint takes about a minute for a run of 500 steps, and more than twice as
- * long for twice as many. A transaction with more is skipped, like one
- * around a property test with hundreds of queries.
+ * Quint takes about 13 s of CPU time for a run of 570 steps, 19 s for 720.
+ * A transaction with more steps than this is skipped, like one around a
+ * property test with hundreds of queries.
  */
 const MAX_STEPS = 250;
 
