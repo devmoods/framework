@@ -244,6 +244,8 @@ When making code changes:
   `./api.client.js` or `./queries.js`. Name the file `.spec.ts`, not
   `.spec.tsx`: `tsconfig.json` only leaves out `.spec.ts`, so the types of
   the other end up in `dist/`.
+  Put tests that use the database in `src/api`: those files run one at a
+  time, the others in parallel (`vite.config.ts`).
 
 ## Releases
 
