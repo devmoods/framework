@@ -4,6 +4,43 @@ export type ClientOptions = {
   baseUrl: `${string}://${string}` | (string & {});
 };
 
+/**
+ * The body of an error (RFC 7807)
+ */
+export type Problem = {
+  type: string;
+  title: string;
+  detail: string;
+  status: number;
+  /**
+   * Why the request is not valid: a message, or the messages from the validation of the body, query and params
+   */
+  reason?:
+    | string
+    | {
+        /**
+         * The messages for each field
+         */
+        body?: {
+          [key: string]: Array<string>;
+        };
+        /**
+         * The messages for each field
+         */
+        query?: {
+          [key: string]: Array<string>;
+        };
+        /**
+         * The messages for each field
+         */
+        params?: {
+          [key: string]: Array<string>;
+        };
+        [key: string]: unknown;
+      };
+  [key: string]: unknown;
+};
+
 export type GetAuthMeData = {
   body?: never;
   path?: never;
@@ -15,12 +52,15 @@ export type GetAuthMeErrors = {
   /**
    * Bad Request
    */
-  400: {
-    type: string;
-    title: string;
-    detail?: string;
-    status: number;
-  };
+  400: Problem;
+  /**
+   * Client Error
+   */
+  '4XX': Problem;
+  /**
+   * Server Error
+   */
+  '5XX': Problem;
 };
 
 export type GetAuthMeError = GetAuthMeErrors[keyof GetAuthMeErrors];
@@ -29,8 +69,12 @@ export type GetAuthMeResponses = {
   /**
    * Successful response
    */
-  200: unknown;
+  200: {
+    [key: string]: unknown;
+  };
 };
+
+export type GetAuthMeResponse = GetAuthMeResponses[keyof GetAuthMeResponses];
 
 export type PostAuthLogoutData = {
   body?: never;
@@ -43,12 +87,15 @@ export type PostAuthLogoutErrors = {
   /**
    * Bad Request
    */
-  400: {
-    type: string;
-    title: string;
-    detail?: string;
-    status: number;
-  };
+  400: Problem;
+  /**
+   * Client Error
+   */
+  '4XX': Problem;
+  /**
+   * Server Error
+   */
+  '5XX': Problem;
 };
 
 export type PostAuthLogoutError =
@@ -77,12 +124,15 @@ export type GetAuthResetByTokenErrors = {
   /**
    * Bad Request
    */
-  400: {
-    type: string;
-    title: string;
-    detail?: string;
-    status: number;
-  };
+  400: Problem;
+  /**
+   * Client Error
+   */
+  '4XX': Problem;
+  /**
+   * Server Error
+   */
+  '5XX': Problem;
 };
 
 export type GetAuthResetByTokenError =
@@ -106,12 +156,15 @@ export type PostAuthTokenRefreshErrors = {
   /**
    * Bad Request
    */
-  400: {
-    type: string;
-    title: string;
-    detail?: string;
-    status: number;
-  };
+  400: Problem;
+  /**
+   * Client Error
+   */
+  '4XX': Problem;
+  /**
+   * Server Error
+   */
+  '5XX': Problem;
 };
 
 export type PostAuthTokenRefreshError =
@@ -121,8 +174,16 @@ export type PostAuthTokenRefreshResponses = {
   /**
    * Successful response
    */
-  200: unknown;
+  200: {
+    token: string | null;
+    user: {
+      [key: string]: unknown;
+    } | null;
+  };
 };
+
+export type PostAuthTokenRefreshResponse =
+  PostAuthTokenRefreshResponses[keyof PostAuthTokenRefreshResponses];
 
 export type GetAuthGoogleLoginData = {
   body?: never;
@@ -137,23 +198,19 @@ export type GetAuthGoogleLoginErrors = {
   /**
    * Bad Request
    */
-  400: {
-    type: string;
-    title: string;
-    detail?: string;
-    status: number;
-  };
+  400: Problem;
+  /**
+   * Client Error
+   */
+  '4XX': Problem;
+  /**
+   * Server Error
+   */
+  '5XX': Problem;
 };
 
 export type GetAuthGoogleLoginError =
   GetAuthGoogleLoginErrors[keyof GetAuthGoogleLoginErrors];
-
-export type GetAuthGoogleLoginResponses = {
-  /**
-   * Successful response
-   */
-  200: unknown;
-};
 
 export type GetAuthGoogleCallbackData = {
   body?: never;
@@ -171,12 +228,15 @@ export type GetAuthGoogleCallbackErrors = {
   /**
    * Bad Request
    */
-  400: {
-    type: string;
-    title: string;
-    detail?: string;
-    status: number;
-  };
+  400: Problem;
+  /**
+   * Client Error
+   */
+  '4XX': Problem;
+  /**
+   * Server Error
+   */
+  '5XX': Problem;
 };
 
 export type GetAuthGoogleCallbackError =
@@ -186,8 +246,13 @@ export type GetAuthGoogleCallbackResponses = {
   /**
    * Successful response
    */
-  200: unknown;
+  201: {
+    token: string;
+  };
 };
+
+export type GetAuthGoogleCallbackResponse =
+  GetAuthGoogleCallbackResponses[keyof GetAuthGoogleCallbackResponses];
 
 export type PostAuthPasswordlessLoginData = {
   body?: {
@@ -206,12 +271,15 @@ export type PostAuthPasswordlessLoginErrors = {
   /**
    * Bad Request
    */
-  400: {
-    type: string;
-    title: string;
-    detail?: string;
-    status: number;
-  };
+  400: Problem;
+  /**
+   * Client Error
+   */
+  '4XX': Problem;
+  /**
+   * Server Error
+   */
+  '5XX': Problem;
 };
 
 export type PostAuthPasswordlessLoginError =
@@ -221,8 +289,13 @@ export type PostAuthPasswordlessLoginResponses = {
   /**
    * Successful response
    */
-  200: unknown;
+  201: {
+    token: string;
+  };
 };
+
+export type PostAuthPasswordlessLoginResponse =
+  PostAuthPasswordlessLoginResponses[keyof PostAuthPasswordlessLoginResponses];
 
 export type PostAuthPasswordlessRequestTokenData = {
   body?: {
@@ -238,12 +311,15 @@ export type PostAuthPasswordlessRequestTokenErrors = {
   /**
    * Bad Request
    */
-  400: {
-    type: string;
-    title: string;
-    detail?: string;
-    status: number;
-  };
+  400: Problem;
+  /**
+   * Client Error
+   */
+  '4XX': Problem;
+  /**
+   * Server Error
+   */
+  '5XX': Problem;
 };
 
 export type PostAuthPasswordlessRequestTokenError =
@@ -253,8 +329,13 @@ export type PostAuthPasswordlessRequestTokenResponses = {
   /**
    * Successful response
    */
-  200: unknown;
+  202: {
+    challengeId: string;
+  };
 };
+
+export type PostAuthPasswordlessRequestTokenResponse =
+  PostAuthPasswordlessRequestTokenResponses[keyof PostAuthPasswordlessRequestTokenResponses];
 
 export type PostAuthLoginData = {
   body?: {
@@ -270,12 +351,15 @@ export type PostAuthLoginErrors = {
   /**
    * Bad Request
    */
-  400: {
-    type: string;
-    title: string;
-    detail?: string;
-    status: number;
-  };
+  400: Problem;
+  /**
+   * Client Error
+   */
+  '4XX': Problem;
+  /**
+   * Server Error
+   */
+  '5XX': Problem;
 };
 
 export type PostAuthLoginError = PostAuthLoginErrors[keyof PostAuthLoginErrors];
@@ -284,8 +368,13 @@ export type PostAuthLoginResponses = {
   /**
    * Successful response
    */
-  200: unknown;
+  201: {
+    token: string;
+  };
 };
+
+export type PostAuthLoginResponse =
+  PostAuthLoginResponses[keyof PostAuthLoginResponses];
 
 export type PostAuthChangePasswordData = {
   body?: {
@@ -301,12 +390,15 @@ export type PostAuthChangePasswordErrors = {
   /**
    * Bad Request
    */
-  400: {
-    type: string;
-    title: string;
-    detail?: string;
-    status: number;
-  };
+  400: Problem;
+  /**
+   * Client Error
+   */
+  '4XX': Problem;
+  /**
+   * Server Error
+   */
+  '5XX': Problem;
 };
 
 export type PostAuthChangePasswordError =
@@ -332,12 +424,15 @@ export type PostAuthVerifyEmailRequestErrors = {
   /**
    * Bad Request
    */
-  400: {
-    type: string;
-    title: string;
-    detail?: string;
-    status: number;
-  };
+  400: Problem;
+  /**
+   * Client Error
+   */
+  '4XX': Problem;
+  /**
+   * Server Error
+   */
+  '5XX': Problem;
 };
 
 export type PostAuthVerifyEmailRequestError =
@@ -347,7 +442,7 @@ export type PostAuthVerifyEmailRequestResponses = {
   /**
    * Successful response
    */
-  200: unknown;
+  202: unknown;
 };
 
 export type PostAuthVerifyEmailData = {
@@ -364,12 +459,15 @@ export type PostAuthVerifyEmailErrors = {
   /**
    * Bad Request
    */
-  400: {
-    type: string;
-    title: string;
-    detail?: string;
-    status: number;
-  };
+  400: Problem;
+  /**
+   * Client Error
+   */
+  '4XX': Problem;
+  /**
+   * Server Error
+   */
+  '5XX': Problem;
 };
 
 export type PostAuthVerifyEmailError =
@@ -395,12 +493,15 @@ export type PostAuthResetErrors = {
   /**
    * Bad Request
    */
-  400: {
-    type: string;
-    title: string;
-    detail?: string;
-    status: number;
-  };
+  400: Problem;
+  /**
+   * Client Error
+   */
+  '4XX': Problem;
+  /**
+   * Server Error
+   */
+  '5XX': Problem;
 };
 
 export type PostAuthResetError = PostAuthResetErrors[keyof PostAuthResetErrors];
@@ -409,7 +510,7 @@ export type PostAuthResetResponses = {
   /**
    * Successful response
    */
-  200: unknown;
+  202: unknown;
 };
 
 export type PostUsersData = {
@@ -427,12 +528,15 @@ export type PostUsersErrors = {
   /**
    * Bad Request
    */
-  400: {
-    type: string;
-    title: string;
-    detail?: string;
-    status: number;
-  };
+  400: Problem;
+  /**
+   * Client Error
+   */
+  '4XX': Problem;
+  /**
+   * Server Error
+   */
+  '5XX': Problem;
 };
 
 export type PostUsersError = PostUsersErrors[keyof PostUsersErrors];
@@ -471,12 +575,15 @@ export type GetCabinsErrors = {
   /**
    * Bad Request
    */
-  400: {
-    type: string;
-    title: string;
-    detail?: string;
-    status: number;
-  };
+  400: Problem;
+  /**
+   * Client Error
+   */
+  '4XX': Problem;
+  /**
+   * Server Error
+   */
+  '5XX': Problem;
 };
 
 export type GetCabinsError = GetCabinsErrors[keyof GetCabinsErrors];
@@ -518,12 +625,15 @@ export type GetCabinsRegionsErrors = {
   /**
    * Bad Request
    */
-  400: {
-    type: string;
-    title: string;
-    detail?: string;
-    status: number;
-  };
+  400: Problem;
+  /**
+   * Client Error
+   */
+  '4XX': Problem;
+  /**
+   * Server Error
+   */
+  '5XX': Problem;
 };
 
 export type GetCabinsRegionsError =
@@ -552,12 +662,15 @@ export type GetCabinsBySlugErrors = {
   /**
    * Bad Request
    */
-  400: {
-    type: string;
-    title: string;
-    detail?: string;
-    status: number;
-  };
+  400: Problem;
+  /**
+   * Client Error
+   */
+  '4XX': Problem;
+  /**
+   * Server Error
+   */
+  '5XX': Problem;
 };
 
 export type GetCabinsBySlugError =
@@ -600,12 +713,15 @@ export type GetCabinsBySlugBookingsErrors = {
   /**
    * Bad Request
    */
-  400: {
-    type: string;
-    title: string;
-    detail?: string;
-    status: number;
-  };
+  400: Problem;
+  /**
+   * Client Error
+   */
+  '4XX': Problem;
+  /**
+   * Server Error
+   */
+  '5XX': Problem;
 };
 
 export type GetCabinsBySlugBookingsError =
@@ -637,12 +753,15 @@ export type GetCabinsBySlugReviewsErrors = {
   /**
    * Bad Request
    */
-  400: {
-    type: string;
-    title: string;
-    detail?: string;
-    status: number;
-  };
+  400: Problem;
+  /**
+   * Client Error
+   */
+  '4XX': Problem;
+  /**
+   * Server Error
+   */
+  '5XX': Problem;
 };
 
 export type GetCabinsBySlugReviewsError =
@@ -670,10 +789,7 @@ export type PostCabinsBySlugReviewsData = {
     /**
      * a UUID
      */
-    bookingId:
-      | string
-      | '00000000-0000-0000-0000-000000000000'
-      | 'ffffffff-ffff-ffff-ffff-ffffffffffff';
+    bookingId: string;
     content: string;
     rating: number;
     title: string;
@@ -689,12 +805,15 @@ export type PostCabinsBySlugReviewsErrors = {
   /**
    * Bad Request
    */
-  400: {
-    type: string;
-    title: string;
-    detail?: string;
-    status: number;
-  };
+  400: Problem;
+  /**
+   * Client Error
+   */
+  '4XX': Problem;
+  /**
+   * Server Error
+   */
+  '5XX': Problem;
 };
 
 export type PostCabinsBySlugReviewsError =
@@ -728,12 +847,15 @@ export type GetBookingsErrors = {
   /**
    * Bad Request
    */
-  400: {
-    type: string;
-    title: string;
-    detail?: string;
-    status: number;
-  };
+  400: Problem;
+  /**
+   * Client Error
+   */
+  '4XX': Problem;
+  /**
+   * Server Error
+   */
+  '5XX': Problem;
 };
 
 export type GetBookingsError = GetBookingsErrors[keyof GetBookingsErrors];
@@ -778,12 +900,15 @@ export type PostBookingsErrors = {
   /**
    * Bad Request
    */
-  400: {
-    type: string;
-    title: string;
-    detail?: string;
-    status: number;
-  };
+  400: Problem;
+  /**
+   * Client Error
+   */
+  '4XX': Problem;
+  /**
+   * Server Error
+   */
+  '5XX': Problem;
 };
 
 export type PostBookingsError = PostBookingsErrors[keyof PostBookingsErrors];
@@ -818,10 +943,7 @@ export type DeleteBookingsByIdData = {
     /**
      * a UUID
      */
-    id:
-      | string
-      | '00000000-0000-0000-0000-000000000000'
-      | 'ffffffff-ffff-ffff-ffff-ffffffffffff';
+    id: string;
   };
   query?: never;
   url: '/api/v1/bookings/{id}';
@@ -831,12 +953,15 @@ export type DeleteBookingsByIdErrors = {
   /**
    * Bad Request
    */
-  400: {
-    type: string;
-    title: string;
-    detail?: string;
-    status: number;
-  };
+  400: Problem;
+  /**
+   * Client Error
+   */
+  '4XX': Problem;
+  /**
+   * Server Error
+   */
+  '5XX': Problem;
 };
 
 export type DeleteBookingsByIdError =
@@ -872,10 +997,7 @@ export type GetBookingsByIdData = {
     /**
      * a UUID
      */
-    id:
-      | string
-      | '00000000-0000-0000-0000-000000000000'
-      | 'ffffffff-ffff-ffff-ffff-ffffffffffff';
+    id: string;
   };
   query?: never;
   url: '/api/v1/bookings/{id}';
@@ -885,12 +1007,15 @@ export type GetBookingsByIdErrors = {
   /**
    * Bad Request
    */
-  400: {
-    type: string;
-    title: string;
-    detail?: string;
-    status: number;
-  };
+  400: Problem;
+  /**
+   * Client Error
+   */
+  '4XX': Problem;
+  /**
+   * Server Error
+   */
+  '5XX': Problem;
 };
 
 export type GetBookingsByIdError =
@@ -931,12 +1056,15 @@ export type GetMembershipPlansErrors = {
   /**
    * Bad Request
    */
-  400: {
-    type: string;
-    title: string;
-    detail?: string;
-    status: number;
-  };
+  400: Problem;
+  /**
+   * Client Error
+   */
+  '4XX': Problem;
+  /**
+   * Server Error
+   */
+  '5XX': Problem;
 };
 
 export type GetMembershipPlansError =
@@ -972,12 +1100,15 @@ export type PostMembershipErrors = {
   /**
    * Bad Request
    */
-  400: {
-    type: string;
-    title: string;
-    detail?: string;
-    status: number;
-  };
+  400: Problem;
+  /**
+   * Client Error
+   */
+  '4XX': Problem;
+  /**
+   * Server Error
+   */
+  '5XX': Problem;
 };
 
 export type PostMembershipError =
@@ -1006,12 +1137,15 @@ export type PostMembershipSyncErrors = {
   /**
    * Bad Request
    */
-  400: {
-    type: string;
-    title: string;
-    detail?: string;
-    status: number;
-  };
+  400: Problem;
+  /**
+   * Client Error
+   */
+  '4XX': Problem;
+  /**
+   * Server Error
+   */
+  '5XX': Problem;
 };
 
 export type PostMembershipSyncError =
@@ -1037,12 +1171,15 @@ export type GetUpdatesBySlugErrors = {
   /**
    * Bad Request
    */
-  400: {
-    type: string;
-    title: string;
-    detail?: string;
-    status: number;
-  };
+  400: Problem;
+  /**
+   * Client Error
+   */
+  '4XX': Problem;
+  /**
+   * Server Error
+   */
+  '5XX': Problem;
 };
 
 export type GetUpdatesBySlugError =

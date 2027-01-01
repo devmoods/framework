@@ -1,7 +1,10 @@
+import { Ajv } from 'ajv';
 import { type } from 'arktype';
 
+import { BadRequest, Conflict, errorHandler, makeError } from '../errors.js';
 import { type RequestHandler } from '../http/types.js';
-import { route } from '../middleware.js';
+import { impress } from '../listen.js';
+import { before, route } from '../middleware.js';
 import { createRouter } from '../router.js';
 import {
   convertPathToOperationId,
@@ -55,6 +58,35 @@ test('createDocsRouter', async () => {
   expect(spec.title).toBeUndefined();
   expect(spec.version).toBeUndefined();
   expect(spec.description).toBeUndefined();
+});
+
+test('createDocsRouter keeps the components of the app', async () => {
+  const app = createRouter();
+  const components = {
+    securitySchemes: { token: { type: 'http', scheme: 'bearer' } },
+    schemas: { Cabin: { type: 'object' } },
+  };
+  const ownProblem = { type: 'object', title: 'Own' };
+  app.use('/docs', createDocsRouter(app, { components }));
+  app.use(
+    '/docs-own-problem',
+    createDocsRouter(app, {
+      components: { schemas: { Problem: ownProblem } },
+    }),
+  );
+  const client = await createTestClient(app);
+
+  const spec = (await client.get('/docs')).jsonData as any;
+  const ownSpec = (await client.get('/docs-own-problem')).jsonData as any;
+
+  expect(spec.components).toEqual({
+    securitySchemes: components.securitySchemes,
+    schemas: {
+      Cabin: { type: 'object' },
+      Problem: toOpenAPISpec(app).components.schemas.Problem,
+    },
+  });
+  expect(ownSpec.components).toEqual({ schemas: { Problem: ownProblem } });
 });
 
 test('createDocsRouter sees routes added after it', async () => {
@@ -476,6 +508,108 @@ test('toOpenAPISpec uses successStatus when provided', () => {
   const spec = toOpenAPISpec(app);
 
   expect(spec.paths['/api/v1/create'].post.responses).toHaveProperty('201');
+});
+
+test('the errors in the spec have the body that errorHandler() answers with', async () => {
+  const email = type({ email: 'string.email' });
+  const app = impress();
+  app.use(before({ csrf: false }));
+  app.post('/api/body', { request: email }, () => 200);
+  app.get('/api/query', { query: email }, () => 200);
+  app.get('/api/message', {}, () => {
+    throw BadRequest('Pick a date');
+  });
+  app.get('/api/fields', {}, () => {
+    throw BadRequest({ date: ['Pick a date'] });
+  });
+  app.get('/api/conflict', {}, () => {
+    throw Conflict();
+  });
+  app.get('/api/crash', {}, () => {
+    throw new Error('Secret');
+  });
+  app.use(errorHandler({ onError: () => {} }));
+
+  const spec = toOpenAPISpec(app);
+  const { Problem } = spec.components.schemas;
+  const validate = new Ajv().compile({
+    ...Problem,
+    additionalProperties: false,
+  });
+  const client = await createTestClient(app, { retryOn: () => () => false });
+
+  const getError = async (method: 'get' | 'post', path: string) => {
+    const { responses } = spec.paths[path][method];
+    const { status, jsonData } = await client[method]<any>(path, {
+      ...(method === 'post' && { body: '{}' }),
+    });
+    const documented =
+      responses[status] ?? responses[`${Math.floor(status / 100)}XX`];
+
+    expect(documented.content['application/json'].schema).toEqual({
+      $ref: '#/components/schemas/Problem',
+    });
+
+    validate(jsonData);
+
+    expect({ path, errors: validate.errors }).toEqual({ path, errors: null });
+
+    return [status, jsonData.reason];
+  };
+
+  await expect(getError('post', '/api/body')).resolves.toEqual([
+    400,
+    { body: { email: [expect.any(String)] } },
+  ]);
+  await expect(getError('get', '/api/query')).resolves.toEqual([
+    400,
+    { query: { email: [expect.any(String)] } },
+  ]);
+  await expect(getError('get', '/api/message')).resolves.toEqual([
+    400,
+    'Pick a date',
+  ]);
+  await expect(getError('get', '/api/fields')).resolves.toEqual([
+    400,
+    { date: ['Pick a date'] },
+  ]);
+  await expect(getError('get', '/api/conflict')).resolves.toEqual([
+    409,
+    undefined,
+  ]);
+  await expect(getError('get', '/api/crash')).resolves.toEqual([
+    500,
+    undefined,
+  ]);
+
+  // The messages for a field are always a list
+  expect(
+    validate({
+      type: 'x',
+      title: 'x',
+      detail: '',
+      status: 400,
+      reason: { body: { email: 'not a list' } },
+    }),
+  ).toEqual(false);
+});
+
+test('an error in the spec can have the payload of makeError()', async () => {
+  const app = impress();
+  app.use(before({ csrf: false }));
+  app.get('/api/code', {}, () => {
+    throw makeError(403, 'No token', { code: 'csrf_token' });
+  });
+  app.use(errorHandler({ onError: () => {} }));
+  const client = await createTestClient(app, { retryOn: () => () => false });
+
+  const { jsonData } = await client.get<any>('/api/code');
+  const { Problem } = toOpenAPISpec(app).components.schemas;
+
+  expect(jsonData.code).toEqual('csrf_token');
+  // The generated type only has other fields when the schema says so
+  expect(Problem.additionalProperties).toEqual(true);
+  expect(new Ajv().validate(Problem, jsonData)).toEqual(true);
 });
 
 test('toOpenAPISpec expands optional path parameters into valid paths', () => {

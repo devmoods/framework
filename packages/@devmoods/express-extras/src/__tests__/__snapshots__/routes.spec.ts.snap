@@ -2,6 +2,79 @@
 
 exports[`toOpenAPISpec 1`] = `
 {
+  "components": {
+    "schemas": {
+      "Problem": {
+        "additionalProperties": true,
+        "description": "The body of an error (RFC 7807)",
+        "properties": {
+          "detail": {
+            "type": "string",
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+              },
+              {
+                "additionalProperties": true,
+                "properties": {
+                  "body": {
+                    "additionalProperties": {
+                      "items": {
+                        "type": "string",
+                      },
+                      "type": "array",
+                    },
+                    "description": "The messages for each field",
+                    "type": "object",
+                  },
+                  "params": {
+                    "additionalProperties": {
+                      "items": {
+                        "type": "string",
+                      },
+                      "type": "array",
+                    },
+                    "description": "The messages for each field",
+                    "type": "object",
+                  },
+                  "query": {
+                    "additionalProperties": {
+                      "items": {
+                        "type": "string",
+                      },
+                      "type": "array",
+                    },
+                    "description": "The messages for each field",
+                    "type": "object",
+                  },
+                },
+                "type": "object",
+              },
+            ],
+            "description": "Why the request is not valid: a message, or the messages from the validation of the body, query and params",
+          },
+          "status": {
+            "type": "integer",
+          },
+          "title": {
+            "type": "string",
+          },
+          "type": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "type",
+          "title",
+          "detail",
+          "status",
+        ],
+        "type": "object",
+      },
+    },
+  },
   "info": {
     "title": "API Documentation",
     "version": "1.0.0",
@@ -46,30 +119,31 @@ exports[`toOpenAPISpec 1`] = `
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "detail": {
-                      "type": "string",
-                    },
-                    "status": {
-                      "type": "number",
-                    },
-                    "title": {
-                      "type": "string",
-                    },
-                    "type": {
-                      "type": "string",
-                    },
-                  },
-                  "required": [
-                    "type",
-                    "title",
-                    "status",
-                  ],
-                  "type": "object",
+                  "$ref": "#/components/schemas/Problem",
                 },
               },
             },
             "description": "Bad Request",
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem",
+                },
+              },
+            },
+            "description": "Client Error",
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem",
+                },
+              },
+            },
+            "description": "Server Error",
           },
         },
         "tags": [
@@ -129,30 +203,31 @@ exports[`toOpenAPISpec 1`] = `
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "detail": {
-                      "type": "string",
-                    },
-                    "status": {
-                      "type": "number",
-                    },
-                    "title": {
-                      "type": "string",
-                    },
-                    "type": {
-                      "type": "string",
-                    },
-                  },
-                  "required": [
-                    "type",
-                    "title",
-                    "status",
-                  ],
-                  "type": "object",
+                  "$ref": "#/components/schemas/Problem",
                 },
               },
             },
             "description": "Bad Request",
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem",
+                },
+              },
+            },
+            "description": "Client Error",
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem",
+                },
+              },
+            },
+            "description": "Server Error",
           },
         },
         "tags": [
@@ -213,30 +288,31 @@ exports[`toOpenAPISpec 1`] = `
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "detail": {
-                      "type": "string",
-                    },
-                    "status": {
-                      "type": "number",
-                    },
-                    "title": {
-                      "type": "string",
-                    },
-                    "type": {
-                      "type": "string",
-                    },
-                  },
-                  "required": [
-                    "type",
-                    "title",
-                    "status",
-                  ],
-                  "type": "object",
+                  "$ref": "#/components/schemas/Problem",
                 },
               },
             },
             "description": "Bad Request",
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem",
+                },
+              },
+            },
+            "description": "Client Error",
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem",
+                },
+              },
+            },
+            "description": "Server Error",
           },
         },
         "tags": [

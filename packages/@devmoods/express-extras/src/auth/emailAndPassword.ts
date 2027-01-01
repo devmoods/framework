@@ -4,6 +4,7 @@ import argon2 from 'argon2';
 import bcrypt from 'bcrypt';
 
 import { InvalidPassword } from './errors.js';
+import { getTokenResponseSchema } from './routeSchema.js';
 import { createTokenResponse, tokenSchema } from './token.js';
 import { type AnyUser, type AuthProvider } from './types.js';
 
@@ -147,6 +148,8 @@ export function EmailAndPasswordAuthProvider<UserModel extends AnyUser>(
             },
             required: ['email', 'password'],
           }),
+          response: getTokenResponseSchema(),
+          successStatus: 201,
         },
         async (req, res) => {
           const { email, password } = req.body;
@@ -243,6 +246,7 @@ export function EmailAndPasswordAuthProvider<UserModel extends AnyUser>(
             properties: { email: emailSchema },
             required: ['email'],
           }),
+          successStatus: 202,
         },
         async (req) => {
           const { email } = req.body;
@@ -319,6 +323,7 @@ export function EmailAndPasswordAuthProvider<UserModel extends AnyUser>(
             properties: { email: emailSchema },
             required: ['email'],
           }),
+          successStatus: 202,
         },
         context.middleware(false),
         async (req) => {
