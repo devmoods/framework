@@ -74,22 +74,16 @@ jobs:
       - name: Build and test
         run: pnpm run test
 
-      # Each postgres.transaction() in the tests of postgres and the
-      # packages that use it, checked against the model in
-      # specs/postgres-transactions
-      - name: Check transaction traces
-        run: specs/postgres-transactions/check.sh traces
-
-      # Each Postgres and Redis event stream backend in the express-extras
-      # tests, checked against the model in specs/lifecycle/pubsub.qnt, and
-      # each app against specs/lifecycle/resources.qnt
-      - name: Check Pub/Sub and resources traces
-        run: specs/lifecycle/check.sh traces
-
-      # Each PostgresJobBackend and RedisJobBackend in the express-extras
-      # tests, checked against the models in specs/jobs
-      - name: Check job backend traces
-        run: specs/jobs/check.sh traces
+      # Runs of the code in the tests, checked against the models in specs/:
+      # - each postgres.transaction() in the tests of postgres and the
+      #   packages that use it, against specs/postgres-transactions
+      # - each Postgres and Redis event stream backend in the express-extras
+      #   tests, against specs/lifecycle/pubsub.qnt, and each app, against
+      #   specs/lifecycle/resources.qnt
+      # - each PostgresJobBackend and RedisJobBackend in the express-extras
+      #   tests, against specs/jobs
+      - name: Check traces
+        run: specs/check-traces.sh
 
       # The Z3 proofs in specs/smt, and their models against the built code
       # and the Lua scripts in Redis

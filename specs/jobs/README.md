@@ -170,7 +170,8 @@ of the model (see below), so about half of them are checked.
 specs/jobs/check.sh traces
 ```
 
-CI runs it on each push. It needs Postgres, Redis and the packages built,
+CI runs it on each push, with `specs/check-traces.sh`, which runs the tests
+once for all the trace checks. It needs Postgres, Redis and the packages built,
 like the tests. How it works:
 
 1. `postgres-jobs.ts` and `redis-jobs.ts` publish each step of the backend

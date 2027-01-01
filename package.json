@@ -13,7 +13,7 @@
     "test": "pnpm run build && pnpm run -r test --run --coverage",
     "lint": "oxlint --disable-nested-config .",
     "specs": "specs/jobs/check.sh && specs/lifecycle/check.sh && specs/postgres-transactions/check.sh && specs/sync-engine/check.sh && specs/smt/check.sh",
-    "specs:traces": "pnpm run build && specs/jobs/check.sh traces && specs/lifecycle/check.sh traces && specs/postgres-transactions/check.sh traces && specs/smt/check.sh conformance",
+    "specs:traces": "pnpm run build && specs/check-traces.sh && specs/smt/check.sh conformance",
     "format": "oxfmt ."
   },
   "devDependencies": {

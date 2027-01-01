@@ -52,7 +52,7 @@ bounds, and what it found.
 (`fate`, `sync-engine`, `postgres-admin` and `express-extras`), with each step
 of every `postgres.transaction()` written to a file. Each
 transaction must then be a run of the model, with the same state as the code
-before each step. CI runs it on each push. See
+before each step. See
 [Traces of the code](../specs/postgres-transactions/README.md#traces-of-the-code).
 
 `specs/lifecycle/check.sh traces` does the same for the Pub/Sub sessions: it
@@ -60,8 +60,7 @@ runs the express-extras tests that make a backend, and each
 `PostgresEventStreamBackend` and `RedisEventStreamBackend` in them must be a
 run of the model in
 `pubsub.qnt`. It also runs the tests that make an app, and the steps of
-`start()` and the shutdown of each app must be a run of `resources.qnt`. CI
-runs it on each push too. See
+`start()` and the shutdown of each app must be a run of `resources.qnt`. See
 [Traces of the code](../specs/lifecycle/README.md#traces-of-the-code) and
 [Traces of the resources](../specs/lifecycle/README.md#traces-of-the-resources).
 
@@ -72,9 +71,12 @@ only knows what its statements and commands returned, so the check is on that:
 whether `enqueue()` added the job, which jobs a claim took, and whether a
 heartbeat or the end of a run held the lease, and on the state of the workers.
 With the times in the trace, it also checks that a claim only takes a job
-whose lease has ended.
-CI runs it on each push too. See
+whose lease has ended. See
 [Traces of the code](../specs/jobs/README.md#traces-of-the-code).
+
+CI runs all three on each push, with `specs/check-traces.sh`. It runs the
+tests once for all of them (`specs/lib/record-traces.sh`). Each
+`check.sh traces` also works alone, and then runs only the tests it needs.
 
 All use `specs/lib/traces.ts`, which writes the runs and runs `quint test`.
 It checks traces with the same steps once, and runs some `quint test`
