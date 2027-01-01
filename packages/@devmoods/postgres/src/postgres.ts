@@ -133,6 +133,13 @@ export const escapePostgresLiteral = pg.escapeLiteral;
 
 export type Postgres = ReturnType<typeof createPostgres>;
 
+/**
+ * How long a connection in the pool can be idle before it is closed. With the
+ * 10 seconds of pg-pool, a visit to a quiet app often waits for new ones. Less
+ * than 4 minutes, as some cloud networks then drop idle connections.
+ */
+const IDLE_TIMEOUT_MS = 3 * 60_000;
+
 export interface PostgresOptions extends PoolConfig, ConnectionOptions {
   /**
    * Called when a connection fails outside of a query, both for idle
@@ -800,6 +807,9 @@ export function createPostgres({
     overrides: PoolConfig = {},
   ) {
     const pool = new pg.Pool({
+      idleTimeoutMillis: IDLE_TIMEOUT_MS,
+      // Else a script that does not call end() waits for the idle timeout.
+      allowExitOnIdle: true,
       ...postgresOptions,
       connectionString,
       ...overrides,
@@ -838,7 +848,12 @@ export function createPostgres({
     const pool = getCurrentPool();
     let lockPool = lockPools.get(pool);
     if (!lockPool) {
-      lockPool = buildPool(pool.options.connectionString, { min: 0 });
+      lockPool = buildPool(pool.options.connectionString, {
+        min: 0,
+        // Locks are rare, so by default these close after the 10 seconds of
+        // pg-pool.
+        idleTimeoutMillis: postgresOptions.idleTimeoutMillis,
+      });
       lockPools.set(pool, lockPool);
     }
     return lockPool;

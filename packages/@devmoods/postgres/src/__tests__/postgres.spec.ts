@@ -230,6 +230,97 @@ test('postgres onError', async () => {
   expect(onError).toHaveBeenCalledWith(error, pool);
 });
 
+describe('idle connections', () => {
+  const readPid = (postgres: ReturnType<typeof createPostgres>) =>
+    postgres.get<{ pid: number }>('SELECT pg_backend_pid() AS pid');
+
+  const countSockets = () =>
+    process
+      .getActiveResourcesInfo()
+      .filter((resource) => resource === 'TCPSocketWrap').length;
+
+  /** Runs `query`, and then `ms` pass. Dropping the database needs real timers. */
+  async function thenIdle<T>(ms: number, query: () => Promise<T>) {
+    // pg-pool closes idle connections with setTimeout().
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+    try {
+      const result = await query();
+      vi.advanceTimersByTime(ms);
+      return result;
+    } finally {
+      vi.useRealTimers();
+    }
+  }
+
+  test('a query after a quiet minute uses the same connection', async () => {
+    await using handle = await createTestPostgres();
+    const { postgres } = handle;
+
+    const before = await thenIdle(60_000, () => readPid(postgres));
+
+    expect(await readPid(postgres)).toEqual(before);
+  });
+
+  test('a connection is closed after three idle minutes', async () => {
+    await using handle = await createTestPostgres();
+    const { postgres } = handle;
+
+    await thenIdle(3 * 60_000, () => readPid(postgres));
+
+    expect(postgres.getCurrentPool().totalCount).toBe(0);
+  });
+
+  test('idleTimeoutMillis sets another time', async () => {
+    await using handle = await createTestPostgres({ idleTimeoutMillis: 5000 });
+    const { postgres } = handle;
+
+    await thenIdle(5000, () => readPid(postgres));
+
+    expect(postgres.getCurrentPool().totalCount).toBe(0);
+  });
+
+  test('a connection for locks is closed after ten idle seconds', async () => {
+    await using handle = await createTestPostgres();
+    const { postgres } = handle;
+
+    const lockPid = await thenIdle(10_000, () =>
+      postgres.advisoryLock('idle', async () => {
+        const { pid } = await postgres.get<{ pid: number }>(
+          `SELECT pid FROM pg_locks
+          JOIN pg_database ON pg_database.oid = pg_locks.database
+          WHERE locktype = 'advisory' AND datname = current_database()`,
+        );
+
+        return pid;
+      }),
+    );
+
+    await vi.waitFor(async () => {
+      const sessions = await postgres.all(
+        sql`SELECT pid FROM pg_stat_activity WHERE pid = ${lockPid}`,
+      );
+
+      expect(sessions).toEqual([]);
+    });
+  });
+
+  test('an idle connection does not keep the process running', async () => {
+    await using handle = await createTestPostgres();
+    const { postgres } = handle;
+    const before = countSockets();
+
+    await postgres.transaction(async () => {
+      await readPid(postgres);
+
+      expect(countSockets()).toBe(before + 1);
+    });
+
+    expect(postgres.getCurrentPool().idleCount).toBe(1);
+    expect(countSockets()).toBe(before);
+  });
+});
+
 test('postgres.transaction rolls back when the callback throws', async () => {
   await using handle = await createTestPostgres();
   const { postgres } = handle;
