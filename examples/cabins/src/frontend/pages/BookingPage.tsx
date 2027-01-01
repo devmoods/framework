@@ -24,10 +24,15 @@ import { countNights, formatDateRange } from '../../shared/dates.js';
 import { Seo } from '../components/Seo.js';
 import { fetch, getErrorMessage, load } from '../fetch.js';
 import { type Booking } from '../models.js';
+import { getSavedBooking, showSavedBooking } from '../savedBooking.js';
 import { useForm } from '../useForm.js';
 
 export async function bookingLoader({ request, params }: LoaderFunctionArgs) {
-  return { booking: await load<Booking>(request, `/bookings/${params.id}`) };
+  return {
+    booking:
+      getSavedBooking(params.id) ??
+      (await load<Booking>(request, `/bookings/${params.id}`)),
+  };
 }
 
 export function BookingPage() {
@@ -87,8 +92,10 @@ function CancelButton({ booking }: { booking: Booking }) {
 
   const cancel = async () => {
     try {
-      await fetch(`/bookings/${booking.id}`, { method: 'DELETE' });
-      await revalidator.revalidate();
+      const response = await fetch<Booking>(`/bookings/${booking.id}`, {
+        method: 'DELETE',
+      });
+      await showSavedBooking(response.jsonData!, revalidator.revalidate);
     } catch (error) {
       toast({
         title: 'Could not cancel',
