@@ -43,9 +43,11 @@ These steps are atomic, as the code makes them:
   savepoint, so a refused one is rolled back, and its operation id is not
   saved. The ids, the change log and the revision are saved together at the
   end of the push.
-- A pull on the server. An up-to-date poll can use the snapshot of a single
-  query. If the check misses, the server reads the page from a fresh
-  snapshot in a `repeatable read` transaction.
+- A pull on the server. The space and its log are read in one query. The rows
+  are only used when the space is still at that revision, which each write
+  changes when it commits, so they are from the same state. Otherwise the
+  server reads the page again, from one snapshot in a `repeatable read`
+  transaction.
 - A read, change and write of the stored space (`updateState`). It holds the
   Web Lock of the space, so tabs take turns. A read without the lock
   (`load`) sees one stored value. The only write without the lock is the
