@@ -8,6 +8,20 @@ first. For `@devmoods/postgres`, see
 
 Not released yet.
 
+### The server build of the pages is loaded at start
+
+In production, the SSR middleware imported `dist/server/entry-server.js` on the first
+page, and other requests waited while it loaded. Now `start()` of the middleware
+does it. The first page after a deploy is faster, and the app listens
+a bit later. You only need to do something if:
+
+- a module that `src/entry-server.tsx` imports reads something at import that is
+  made later in the start, like in `onStart()` or in a resource after the one that
+  calls `ssr.start()`: read it in `render()`, or move that resource first. An error
+  at import is logged at start, and then all pages fail until the app starts again.
+- your start has a tight time limit, like a startup probe: Cabins listens about 0.3
+  seconds later.
+
 ### The OpenAPI spec has the real errors, and the answers of the auth routes
 
 The body of an error is now the schema `Problem`, with `reason`, and each route has

@@ -75,9 +75,11 @@ export interface SsrMiddlewareOptions<InitialData = unknown> {
 
 export interface SsrMiddleware extends RequestHandler {
   /**
-   * Starts the Vite dev server (in dev) or reads the client manifest (in
-   * production). Safe to call more than once; concurrent calls share the same
-   * initialization. Also runs on the first request if `start()` was not called.
+   * Starts the Vite dev server (in dev), or reads the client manifest and
+   * imports `dist/server/entry-server.js` (in production). If that import
+   * fails, it is logged, and each page tries again. Safe to call more than
+   * once; concurrent calls share the same initialization. Also runs on the
+   * first request if `start()` was not called.
    */
   start(): Promise<void>;
 
@@ -116,6 +118,17 @@ export function createSsrMiddleware<InitialData = unknown>({
     const dev = useDevServer ?? config.VITE_USE_DEV_SERVER;
     let devServer: ViteDevServer | undefined;
     let entry: { file: string; module: { render: EntryRenderFn } } | undefined;
+
+    /** The built `entry-server.js`, imported once. */
+    const loadEntry = async () => {
+      // A relative root can resolve to a different file after chdir().
+      const file = resolve('dist/server/entry-server.js');
+      if (entry?.file !== file) {
+        entry = { file, module: await import(pathToFileURL(file).href) };
+      }
+      return entry.module;
+    };
+
     let assetLinks: AssetLinks = {
       preload: '',
       css: '',
@@ -161,6 +174,21 @@ export function createSsrMiddleware<InitialData = unknown>({
         throw new Error('SSR middleware was stopped during startup');
       }
 
+      // Here, and not on the first page: the import takes a while and blocks
+      // the other requests too.
+      try {
+        await loadEntry();
+      } catch (error) {
+        // The rest of the app can still work, and each page tries again.
+        getLogger().error(
+          error as Error,
+          'SSR: could not load dist/server/entry-server.js at start',
+        );
+      }
+      if (generation !== myGen) {
+        throw new Error('SSR middleware was stopped during startup');
+      }
+
       middlewares.push(serveClientFiles(clientDir, manifest));
     }
 
@@ -176,13 +204,8 @@ export function createSsrMiddleware<InitialData = unknown>({
           if (dev) {
             render = (await devServer!.ssrLoadModule(DEV_SERVER_ENTRY)).render;
           } else {
-            // A relative root can resolve to a different file after chdir().
-            // Keep the module so the render export stays live.
-            const file = resolve('dist/server/entry-server.js');
-            if (entry?.file !== file) {
-              entry = { file, module: await import(pathToFileURL(file).href) };
-            }
-            render = entry.module.render;
+            // Read here, as the render export is live.
+            render = (await loadEntry()).render;
           }
 
           const request = createFetchRequest(req, res);

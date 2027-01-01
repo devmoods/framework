@@ -754,6 +754,28 @@ describe('the production build', () => {
     expect(await second.text()).toBe('/next');
   });
 
+  test('start() logs an entry it can not load, and the app still serves files', async () => {
+    const logError = vi.spyOn(getLogger(), 'error');
+    const middleware = createSsrMiddleware({ root, useDevServer: false });
+    await middleware.start();
+
+    expect(logError).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        message: expect.stringContaining('entry-server.js'),
+      }),
+      'SSR: could not load dist/server/entry-server.js at start',
+    );
+
+    const app = createRouter();
+    app.use(before({ cookies: false }), middleware, after(), errorHandler());
+    const client = await createTestClient(app);
+    const file = await client.get('/favicon.svg');
+    const page = await client.get('/');
+
+    expect(file.status).toBe(200);
+    expect(page.status).toBe(500);
+  });
+
   // `send` reads the files with `createReadStream()`
   function mockRead(read: (stream: Readable) => Promise<void>) {
     vi.spyOn(nodeFs, 'createReadStream').mockImplementation(() => {
@@ -894,6 +916,57 @@ describe('createSsrMiddleware lifecycle', () => {
     } finally {
       vi.doUnmock(entry);
       await middleware.stop();
+    }
+  });
+
+  test('start() loads the production entry, so the first page does not wait for it', async () => {
+    const entry = path.join(root, 'dist/server/entry-server.js');
+    const load = vi.fn(() => ({ render: () => new Response('the page') }));
+    vi.doMock(entry, load);
+    const middleware = createSsrMiddleware({ root, useDevServer: false });
+
+    try {
+      await middleware.start();
+
+      expect(load).toHaveBeenCalledOnce();
+
+      const app = createRouter();
+      app.use(before(), middleware, after(), errorHandler());
+      const client = await createTestClient(app);
+      const response = await client.get('/', { json: false });
+
+      expect(await response.text()).toBe('the page');
+      expect(load).toHaveBeenCalledOnce();
+    } finally {
+      vi.doUnmock(entry);
+      await middleware.stop();
+    }
+  });
+
+  test('stop() while start() loads the production entry aborts startup', async () => {
+    const entry = path.join(root, 'dist/server/entry-server.js');
+    const loading = Promise.withResolvers<void>();
+    const gate = Promise.withResolvers<void>();
+    vi.doMock(entry, async () => {
+      loading.resolve();
+      await gate.promise;
+      return { render: () => new Response(null) };
+    });
+    const middleware = createSsrMiddleware({ root, useDevServer: false });
+
+    try {
+      const startPromise = middleware.start();
+      await loading.promise;
+      const stopPromise = middleware.stop();
+      gate.resolve();
+
+      await expect(startPromise).rejects.toThrow(
+        'SSR middleware was stopped during startup',
+      );
+
+      await stopPromise;
+    } finally {
+      vi.doUnmock(entry);
     }
   });
 

@@ -38,9 +38,14 @@ app.use(errorHandler());
 
 Without `start()`, as in tests, it starts on the first request.
 
-In production, the middleware imports `dist/server/entry-server.js` on the
-first page render. It reuses the module while the path stays the same and
-reads its `render` export for each page. Calling `stop()` clears the middleware's
+In production, `start()` imports `dist/server/entry-server.js`, so the first page
+does not wait for it. If the import fails, the error is logged, the app still
+starts, and each page tries the import again. That helps when the file was
+missing, but Node keeps an error that the module itself threw: then the pages
+fail until the app starts again.
+
+The middleware reuses the module while the path stays the same and reads its
+`render` export for each page. Calling `stop()` clears the middleware's
 reference to the module. Node still has its own module cache. With the Vite
 dev server enabled, the middleware asks Vite for the module on each render.
 
