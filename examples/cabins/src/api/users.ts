@@ -10,7 +10,7 @@ import {
 } from '@devmoods/express-extras';
 import { type } from 'arktype';
 
-import { sendEmailVerification } from './auth.js';
+import { logInNewUser, sendEmailVerification } from './auth.js';
 import { postgres, redis } from './setup.js';
 
 import { type DB, type NewDB } from '../types/db.gen.js';
@@ -46,7 +46,7 @@ router.post(
     successStatus: 201,
   },
   userRateLimit,
-  async (req) => {
+  async (req, res) => {
     const { email, password, name } = req.body;
     const user = await createUser(
       { email, password, name },
@@ -54,6 +54,8 @@ router.post(
     );
 
     logger.info('user created', { userId: user.id });
+
+    await logInNewUser(req, res, user);
 
     return [201, filterUser(user)];
   },
