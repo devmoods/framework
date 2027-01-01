@@ -136,10 +136,11 @@ focus, when coming online and every 30 seconds.
 After authorization, a pull reads the space and a page of its change log in
 one query, or two when the client must start over. With nothing new, that is
 enough. Otherwise it takes one more query for each entity with rows to send.
-Those only give rows while the space is still at the same revision, so a page
-never mixes two revisions. If a write came in between, or a row is gone
-without the engine, the server reads the page again in a repeatable read
-transaction. `pull()` inside your own transaction does not start another.
+Those only give rows while the space still has the same revision and epoch, so
+a page never mixes rows from before and after a write that changes one of
+them. If a write came in between, or a row is gone without the engine, the
+server reads the page again in a repeatable read transaction. `pull()` inside
+your own transaction does not start another.
 
 To serve the event stream on a route of your own, e.g. an older URL:
 
@@ -292,8 +293,8 @@ written so far, but not yet those entries in the `sync_engine_*` tables.
 
 Rows written some other way (SQL, a backfill, an admin panel) are not seen by
 clients. `touch` marks them as changed, so clients pull them. Call it in the
-transaction that writes the rows: a pull before `touch` can have some of the
-new rows and not the others.
+transaction that writes the rows, or bump the epoch there: a pull in between
+can have some of the new rows and not the others.
 
 ```ts
 // These rows. One that is gone from the space is pulled as deleted.

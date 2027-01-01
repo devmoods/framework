@@ -1057,13 +1057,13 @@ export function createSyncEngine<
   }
 
   /**
-   * The rows of the changes, by entity and ID. With `revision`, only while the
-   * space is at that revision. It stops when it does not find them all.
+   * The rows of the changes, by entity and ID. With `state`, only while the
+   * space has that revision and epoch. It stops when it does not find them all.
    */
   async function loadRows(
     spaceId: string,
     entries: LogEntry[],
-    revision?: number,
+    state?: Pick<LogPage, 'revision' | 'epoch'>,
   ) {
     const ids = new Map<string, string[]>();
 
@@ -1095,12 +1095,13 @@ export function createSyncEngine<
         select ${columns} from ${sql.identifier(entity.table)}
         where ${space} = ${spaceId} and deleted_at is null and id = any(${list})
           ${
-            revision === undefined
-              ? sql``
-              : sql`and exists (
+            state
+              ? sql`and exists (
                   select 1 from sync_engine_spaces
-                  where space_id = ${spaceId} and revision = ${revision}
+                  where space_id = ${spaceId}
+                    and revision = ${state.revision} and epoch = ${state.epoch}
                 )`
+              : sql``
           }
       `);
       rows.set(
@@ -1109,7 +1110,7 @@ export function createSyncEngine<
           found.map((row) => [String(row.id), { ...row, id: String(row.id) }]),
         ),
       );
-      if (revision !== undefined && found.length < list.length) {
+      if (state && found.length < list.length) {
         break;
       }
     }
@@ -1173,10 +1174,11 @@ export function createSyncEngine<
     }
 
     // Each write through the engine gives the space a new revision, in the
-    // same transaction. So rows read while it is still at the revision of the
-    // log are from the same snapshot, without a transaction around them.
+    // same transaction, and a migration bumps the epoch. So rows read while
+    // both are as in the log are from the same state, without a transaction
+    // around the reads.
     const log = await readLog(spaceId, since, epoch);
-    const rows = await loadRows(spaceId, log.entries, log.revision);
+    const rows = await loadRows(spaceId, log.entries, log);
     const foundAll = log.entries.every(
       (entry) =>
         entry.deleted ||
