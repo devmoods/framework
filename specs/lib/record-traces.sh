@@ -8,7 +8,8 @@
 # - lifecycle: each Pub/Sub backend in pubsub, and each app in resources
 # - jobs: each job backend, in jobs/postgres and jobs/redis
 #
-# The express-extras tests run once for all of them. It needs Postgres, Redis
+# The express-extras tests run once for all of them. When a test fails, it
+# removes <dir>, as the traces are not complete. It needs Postgres, Redis
 # and the packages built, like the tests.
 set -euo pipefail
 
@@ -25,6 +26,8 @@ if [ -n "$(ls -A "$dir")" ]; then
   echo "$dir is not empty. Traces of two runs can not be in one folder." >&2
   exit 2
 fi
+
+trap 'rm -rf "$dir"' EXIT
 
 cd "$(dirname "$0")/../../packages/@devmoods"
 
@@ -77,3 +80,5 @@ files="$(sort -u <<<"$files")"
 # One argument per file
 # shellcheck disable=SC2086
 env "${variables[@]}" pnpm --dir express-extras run test --run $files
+
+trap - EXIT

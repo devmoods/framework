@@ -92,10 +92,7 @@ run_step() {
       local dir="${TRACES_DIR:-}"
       if [ -z "$dir" ]; then
         dir="$(mktemp -d)"
-        ../lib/record-traces.sh "$dir" lifecycle || {
-          rm -rf "$dir"
-          exit 1
-        }
+        ../lib/record-traces.sh "$dir" lifecycle
       fi
       node check-traces.ts "$dir/pubsub" || {
         echo "The traces are in $dir/pubsub." >&2

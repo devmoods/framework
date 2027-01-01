@@ -49,10 +49,7 @@ run_step() {
       local dir="${TRACES_DIR:-}" package
       if [ -z "$dir" ]; then
         dir="$(mktemp -d)"
-        ../lib/record-traces.sh "$dir" transactions || {
-          rm -rf "$dir"
-          exit 1
-        }
+        ../lib/record-traces.sh "$dir" transactions
       fi
       for package in postgres fate sync-engine postgres-admin express-extras; do
         echo "@devmoods/$package:"

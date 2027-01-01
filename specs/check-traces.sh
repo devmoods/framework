@@ -14,10 +14,7 @@ cd "$(dirname "$0")"
 TRACES_DIR="$(mktemp -d)"
 export TRACES_DIR
 
-lib/record-traces.sh "$TRACES_DIR" transactions lifecycle jobs || {
-  rm -rf "$TRACES_DIR"
-  exit 1
-}
+lib/record-traces.sh "$TRACES_DIR" transactions lifecycle jobs
 
 # When a check fails, it says where the traces are, so they stay
 for model in postgres-transactions lifecycle jobs; do

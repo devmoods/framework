@@ -71,10 +71,7 @@ run_step() {
       local dir="${TRACES_DIR:-}"
       if [ -z "$dir" ]; then
         dir="$(mktemp -d)"
-        ../lib/record-traces.sh "$dir" jobs || {
-          rm -rf "$dir"
-          exit 1
-        }
+        ../lib/record-traces.sh "$dir" jobs
       fi
       for model in postgres redis; do
         node "check-$model-traces.ts" "$dir/jobs/$model" || {
