@@ -2515,7 +2515,8 @@
           "title",
           "detail",
           "status"
-        ]
+        ],
+        "additionalProperties": true
       }
     }
   }

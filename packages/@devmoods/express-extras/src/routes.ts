@@ -263,6 +263,8 @@ const problemSchema = {
     },
   },
   required: ['type', 'title', 'detail', 'status'],
+  // The payload of `makeError()`, like `code` from the CSRF check
+  additionalProperties: true,
 };
 
 const problemResponse = (description: string) => ({

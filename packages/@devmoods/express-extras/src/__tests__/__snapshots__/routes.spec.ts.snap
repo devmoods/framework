@@ -5,6 +5,7 @@ exports[`toOpenAPISpec 1`] = `
   "components": {
     "schemas": {
       "Problem": {
+        "additionalProperties": true,
         "description": "The body of an error (RFC 7807)",
         "properties": {
           "detail": {

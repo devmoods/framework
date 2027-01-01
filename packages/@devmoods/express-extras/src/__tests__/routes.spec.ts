@@ -1,7 +1,7 @@
 import { Ajv } from 'ajv';
 import { type } from 'arktype';
 
-import { BadRequest, Conflict, errorHandler } from '../errors.js';
+import { BadRequest, Conflict, errorHandler, makeError } from '../errors.js';
 import { type RequestHandler } from '../http/types.js';
 import { impress } from '../listen.js';
 import { before, route } from '../middleware.js';
@@ -592,6 +592,24 @@ test('the errors in the spec have the body that errorHandler() answers with', as
       reason: { body: { email: 'not a list' } },
     }),
   ).toEqual(false);
+});
+
+test('an error in the spec can have the payload of makeError()', async () => {
+  const app = impress();
+  app.use(before({ csrf: false }));
+  app.get('/api/code', {}, () => {
+    throw makeError(403, 'No token', { code: 'csrf_token' });
+  });
+  app.use(errorHandler({ onError: () => {} }));
+  const client = await createTestClient(app, { retryOn: () => () => false });
+
+  const { jsonData } = await client.get<any>('/api/code');
+  const { Problem } = toOpenAPISpec(app).components.schemas;
+
+  expect(jsonData.code).toEqual('csrf_token');
+  // The generated type only has other fields when the schema says so
+  expect(Problem.additionalProperties).toEqual(true);
+  expect(new Ajv().validate(Problem, jsonData)).toEqual(true);
 });
 
 test('toOpenAPISpec expands optional path parameters into valid paths', () => {

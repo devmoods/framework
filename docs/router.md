@@ -254,7 +254,9 @@ schema that can not be converted gets `{}`.
 Each route has `400`, `4XX` and `5XX`, with the schema `Problem`: the body that
 [`errorHandler()`](#errors) answers with. After a failed validation, `reason` has
 the messages for each field, in `body`, `query` or `params`. `BadRequest()` can
-also give a message, or an object with other keys.
+also give a message, or an object with other keys. An error can have more fields,
+from the payload of `makeError()`, like `code` when the CSRF check fails. Their
+type is `unknown`.
 
 `manage generate-api` makes a type `Problem` of it:
 

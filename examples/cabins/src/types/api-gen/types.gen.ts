@@ -38,6 +38,7 @@ export type Problem = {
         };
         [key: string]: unknown;
       };
+  [key: string]: unknown;
 };
 
 export type GetAuthMeData = {
