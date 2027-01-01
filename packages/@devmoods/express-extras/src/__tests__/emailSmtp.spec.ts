@@ -229,6 +229,7 @@ test('an email is sent on a new connection when the server takes no more on the 
 });
 
 test('send throws, and does not send twice, when the server got the email but did not answer', async () => {
+  let sent = false;
   const { sessions, send } = await startSmtp((line, { socket }) => {
     if (line === '.' && sent) {
       socket.destroy();
@@ -236,7 +237,6 @@ test('send throws, and does not send twice, when the server got the email but di
     }
     return false;
   });
-  let sent = false;
   await send('a@example.com');
   sent = true;
 
