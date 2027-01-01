@@ -343,6 +343,54 @@ test('the page sets <base href> to the mount path, also on nested URLs', async (
   expect(rootHtml).toContain('<base href="/" />');
 });
 
+test('the page has the name of the database, if the URL has one', async () => {
+  const databaseMeta = async (url: string) => {
+    const db = createPostgres({ url });
+    const app = impress();
+    app.use(before());
+    app.use(
+      '/admin',
+      admin({ postgres: db, indexHtml: path.resolve('./_index.html') }),
+    );
+    const client = await createTestClient(app);
+    const response = await client.get('/admin');
+    await db.end();
+
+    return (await response.text()).match(/<meta name="x-database".*>/)?.[0];
+  };
+
+  expect(await databaseMeta('postgresql://localhost/a$&b')).toBe(
+    '<meta name="x-database" content="a$&amp;b" />',
+  );
+  expect(await databaseMeta('not a url')).toBe(
+    '<meta name="x-database" content="" />',
+  );
+});
+
+test('?schema=fresh uses the columns as they are now', async () => {
+  await postgres.query(
+    'CREATE TABLE fresh_items (id serial PRIMARY KEY); INSERT INTO fresh_items DEFAULT VALUES',
+  );
+
+  try {
+    const client = await createTestClient(createAdminApp());
+    const url = '/admin/api/tables/public.fresh_items?order=name';
+    await client.get('/admin/api/tables');
+    await postgres.query(
+      "ALTER TABLE fresh_items ADD COLUMN name text DEFAULT 'new'",
+    );
+
+    await expect(client.get(url)).resolves.toMatchResponse(400);
+    await expect(client.get(`${url}&schema=fresh`)).resolves.toMatchResponse(
+      200,
+      [{ id: 1, name: 'new' }],
+    );
+    await expect(client.get(`${url}&schema=old`)).resolves.toMatchResponse(400);
+  } finally {
+    await postgres.query('DROP TABLE fresh_items');
+  }
+});
+
 test('search matches % and _ as text, not as wildcards', async () => {
   await postgres.query(
     "CREATE TABLE search_items (id serial PRIMARY KEY, name text NOT NULL); INSERT INTO search_items (name) VALUES ('a_b'), ('axb'), ('100%'), ('1000')",

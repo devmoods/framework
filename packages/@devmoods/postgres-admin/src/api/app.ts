@@ -23,7 +23,12 @@ import { countUpToLimit, readRowReferences } from './references.js';
 import { getRowConditions, withValuesFromUrl } from './rowConditions.js';
 import { countRows } from './rowCounts.js';
 import { serveClientFiles } from './static.js';
-import { getTable, readTables } from './structure.js';
+import {
+  getDatabaseName,
+  getFreshTable,
+  getTable,
+  readTables,
+} from './structure.js';
 import {
   counter,
   escapeLike,
@@ -264,6 +269,8 @@ export function createAdminRouter({
   /**
    * Rows of the table. `?filter=` is like `status:is:cancelled` (see
    * `rowFilters.ts`). With more than one, a row must match all of them.
+   * `?schema=fresh` uses the columns as they are now, not as they were when
+   * the tables were last read.
    */
   router.get(
     '/api/tables/:table',
@@ -274,6 +281,7 @@ export function createAdminRouter({
         page: 'string.numeric?',
         search: 'string?',
         filter: 'string|string[]?',
+        schema: "'fresh'?",
       }),
     },
     async (req) => {
@@ -289,7 +297,8 @@ export function createAdminRouter({
         throw BadRequest('Page must be 1 or greater');
       }
 
-      const definition = await getTable(
+      const readTable = req.query.schema === 'fresh' ? getFreshTable : getTable;
+      const definition = await readTable(
         table,
         postgres.connectionString,
         postgres,
@@ -579,6 +588,11 @@ export function createAdminRouter({
   router.get('/{*splat}', {}, async (req, res) => {
     const content = await fs.readFile(indexHtml, 'utf-8');
     const title = escapeHtml(uiOptions.title ?? 'Posterboi');
+    // Without a valid URL the page still loads, and shows the API error.
+    const database = URL.canParse(postgres.connectionString)
+      ? getDatabaseName(postgres.connectionString)
+      : '';
+
     return content
       .replace(
         /{{ csrf_token }}/g,
@@ -586,6 +600,7 @@ export function createAdminRouter({
       )
       .replace(/{{ basename }}/g, escapeHtml(clientBasename))
       .replace(/{{ base_href }}/g, escapeHtml(baseHref))
+      .replace(/{{ database }}/g, () => escapeHtml(database))
       .replace(/{{ title }}/g, title);
   });
 
