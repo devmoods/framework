@@ -188,6 +188,48 @@ test('an operation that is twice in a push is applied once', async () => {
   ).toEqual({ title: 'Soy milk' });
 });
 
+test('a push that is sent twice at once is applied once', async () => {
+  const engine = createTestEngine();
+  const space = id();
+  const task = id();
+  const push = [
+    insert('tasks', task, { title: 'Milk', done: false }),
+    update('tasks', task, { title: 'Oat milk' }),
+  ];
+  await engine.apply(space, [], alice);
+  const other = createPostgres({ url: postgres.connectionString });
+  onTestFinished(() => other.end());
+
+  // Both wait for the lock of the space, before one of them is applied.
+  const { pushes } = await other.transaction(async () => {
+    await other.query(sql`
+      select 1 from sync_engine_spaces where space_id = ${space} for update
+    `);
+    const waitingPushes = [
+      engine.apply(space, push, alice),
+      engine.apply(space, push, alice),
+    ];
+
+    // Not in the transaction: there, PostgreSQL answers the same each time.
+    await vi.waitFor(async () => {
+      const { waiting } = await postgres.get<{ waiting: number }>(sql`
+        select count(*)::int as waiting from pg_stat_activity
+        where datname = current_database() and wait_event_type = 'Lock'
+          and query like '%from sync_engine_spaces%'
+      `);
+
+      expect(waiting).toBe(2);
+    }, 4_000);
+
+    return { pushes: waitingPushes };
+  });
+
+  expect(await Promise.all(pushes)).toEqual([
+    { revision: push.length, rejected: [] },
+    { revision: push.length, rejected: [] },
+  ]);
+});
+
 test('the ID of a refused operation can be used again, also in the same push', async () => {
   const engine = createTestEngine();
   const space = id();
