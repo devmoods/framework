@@ -185,6 +185,7 @@ export function createSsrMiddleware<InitialData = unknown>({
           'SSR: could not load dist/server/entry-server.js at start',
         );
       }
+
       if (generation !== myGen) {
         throw new Error('SSR middleware was stopped during startup');
       }
