@@ -342,6 +342,9 @@ export async function getTable(
   return value;
 }
 
+/** The last started `readTables()` that still runs, by connection string. */
+const runningReads = new Map<string, Promise<unknown>>();
+
 /**
  * `getTable()` with the tables as they are now. Waits for the `readTables()`
  * that runs already, if there is one, or else reads the tables again.
@@ -428,9 +431,6 @@ function isSingleColumn(key: ForeignKey) {
 export function getDatabaseName(connectionString: string) {
   return new URL(connectionString).pathname.slice(1);
 }
-
-/** The last started `readTables()` that still runs, by connection string. */
-const runningReads = new Map<string, Promise<unknown>>();
 
 export async function readTables(
   connectionString = readEnv('POSTGRES_URL'),
