@@ -210,6 +210,10 @@ estimates of its partitions, as autovacuum does not analyze the parent.
 - Rows with the same value in the sorted column are in the order of the
   primary key. Without a primary key of one column they have no fixed order,
   so a row can be on two pages and another on none.
+- An index on only the sorted column helps less when many rows have the same
+  value, as Postgres must also sort those by primary key. An index on both,
+  like `(status, id)`, avoids that. For the other direction it must be
+  `(status DESC, id)`.
 - Sorted by its own columns, a table is joined only for the rows on the page.
   Sorted by a column of a table it points to, like `user__email`, all rows that
   match are joined first. That can be slow in a big table.
