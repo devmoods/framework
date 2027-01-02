@@ -416,7 +416,12 @@ export function createExpressServer(
       // Never listened: there is nothing to drain, and onShutdown could hang on
       // connections onStart is still waiting for.
       if (server.listening) {
-        await delay(config.READINESS_PERIOD_MS + 1000);
+        // /health/ready answers 503 from now on. A load balancer needs time to
+        // see that, and until then it sends requests here. In development
+        // there is none, and `--watch` starts the new process only when this
+        // one has exited.
+        const isDevelopment = config.NODE_ENV === 'development';
+        await delay(isDevelopment ? 0 : config.READINESS_PERIOD_MS + 1000);
         trace({ step: 'shutdownResumes', phase: 'delay', ok: true });
         // A hook that fails is logged, and the rest still run.
         ok = await runHook('beforeShutdown', options.beforeShutdown);

@@ -76,6 +76,14 @@ other way, like `app.server.listen()`, gets the Node default on a signal, and
 `onShutdown` does not run. Call `start()`, or call `app.terminate()` from your
 own signal handler. It exits the process when done.
 
+When the app listens, a signal first makes `/health/ready` answer `503`. The app
+then goes on answering requests for `READINESS_PERIOD_MS` (default 0) and one
+second more, so a load balancer has time to send them elsewhere. Set it to how
+long that takes, like the period of your readiness probe times its failure
+threshold. With `NODE_ENV=development` there is no such wait, so `--watch`
+restarts the app sooner after a save. Then `beforeShutdown()` runs, and the server
+is drained: requests get `GRACE_PERIOD_MS` (default 20 seconds) to finish.
+
 `app.stop()` only stops the server. It leaves the resources open, so tests can
 use them.
 

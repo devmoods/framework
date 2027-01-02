@@ -1,6 +1,7 @@
 import * as http from 'node:http';
 import { type AddressInfo } from 'node:net';
 
+import { overrideConfig } from '@devmoods/config';
 import { createFetch, delay } from '@devmoods/fetch';
 
 import {
@@ -385,6 +386,52 @@ test('createExpressServer preserves signal handlers during shutdown', async () =
   expect(process.exit).toHaveBeenCalledWith(0);
   expect(process.listenerCount('SIGTERM')).toEqual(sigtermListeners);
   expect(process.listenerCount('SIGINT')).toEqual(sigintListeners);
+});
+
+describe('the wait for the load balancer at shutdown', () => {
+  /** How long a signal waits before it calls `beforeShutdown()`. */
+  async function measureWait(nodeEnv: string | undefined) {
+    vi.spyOn(process, 'exit').mockImplementation((code) => code as never);
+    const resetConfig = overrideConfig({
+      NODE_ENV: nodeEnv,
+      READINESS_PERIOD_MS: 500,
+    });
+    let waited: number | undefined;
+    const server = createExpressServer(createRouter(), {
+      beforeShutdown() {
+        waited = Date.now() - signalledAt;
+      },
+    });
+
+    await server.start();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    const signalledAt = Date.now();
+
+    try {
+      const terminating = server.terminate();
+      await vi.advanceTimersByTimeAsync(5000);
+      vi.useRealTimers();
+      await terminating;
+    } finally {
+      vi.useRealTimers();
+      resetConfig();
+    }
+
+    expect(process.exit).toHaveBeenCalledWith(0);
+
+    return waited;
+  }
+
+  test.each(['production', 'test', '', undefined])(
+    'is READINESS_PERIOD_MS and one second with NODE_ENV=%s',
+    async (nodeEnv) => {
+      expect(await measureWait(nodeEnv)).toEqual(1500);
+    },
+  );
+
+  test('is skipped in development', async () => {
+    expect(await measureWait('development')).toBeLessThan(10);
+  });
 });
 
 test('createExpressServer exits cleanly on a signal before it listens', async () => {
