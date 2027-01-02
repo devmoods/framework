@@ -36,6 +36,9 @@ export class InjectedFault extends Error {
   }
 }
 
+/** A statement that can send a notification, itself or as it commits. */
+const canNotify = /\bpg_notify\(|^\s*COMMIT\b/i;
+
 type Query = (...args: unknown[]) => Promise<pg.QueryResult>;
 
 /**
@@ -47,9 +50,10 @@ type Query = (...args: unknown[]) => Promise<pg.QueryResult>;
  * the scheduler picks, and a seed gives the same run each time.
  *
  * Postgres sends a notification when the transaction commits, and it comes
- * on the `LISTEN` connection when Postgres gets to it. Before the next task,
- * `run()` sends `SELECT 1` on each `LISTEN` connection and waits for the
- * answer: a notification of a commit that was done comes before it.
+ * on the `LISTEN` connection when Postgres gets to it. After a statement that
+ * can send one, `run()` sends `SELECT 1` on each `LISTEN` connection and waits
+ * for the answer before the next task: a notification of a commit that was
+ * done comes before it.
  *
  * The pool must have room for every client the code checks out at once: a
  * `connect()` that waits for a free client would wait for ever.
@@ -62,6 +66,8 @@ export function schedulePostgres(postgres: Postgres) {
   let sent = 0;
   let drops: boolean[] = [];
   let notified = 0;
+  /** A notification can be on its way to the `LISTEN` clients. */
+  let maybeNotified = false;
   let outOfModel: ((reason: string) => void) | undefined;
   /** The `LISTEN` clients that are open, with their own query. */
   const listening = new Map<pg.Client, Query>();
@@ -79,18 +85,19 @@ export function schedulePostgres(postgres: Postgres) {
   /** Waits until Postgres has answered, and the code has reacted. */
   async function settle() {
     for (;;) {
-      while (inflight.size) {
+      do {
         await Promise.allSettled([...inflight]);
         // Lets the code run until it waits for the scheduler again.
         await new Promise((resolve) => setImmediate(resolve));
+      } while (inflight.size);
+
+      if (!maybeNotified) {
+        return;
       }
+      maybeNotified = false;
       await Promise.allSettled(
         [...listening.values()].map((query) => query('SELECT 1')),
       );
-      await new Promise((resolve) => setImmediate(resolve));
-      if (!inflight.size) {
-        return;
-      }
     }
   }
 
@@ -107,6 +114,7 @@ export function schedulePostgres(postgres: Postgres) {
       if (fault === 'timeout') {
         throw new InjectedFault(fault);
       }
+      maybeNotified ||= canNotify.test(text);
       if (fault === 'lost') {
         // The trace check takes a statement that failed as one that did
         // not run, but for a heartbeat or a read.
