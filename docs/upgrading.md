@@ -8,6 +8,15 @@ first. For `@devmoods/postgres`, see
 
 Not released yet.
 
+### No wait for a load balancer in development
+
+At shutdown, the app waits `READINESS_PERIOD_MS` and one second before it drains
+the server. With `NODE_ENV=development` it does not wait any more, so `--watch`
+restarts it sooner after a save. Other values, or none, wait as before. You only
+need to do something if an app behind a load balancer runs with
+`NODE_ENV=development`: set it to something else there. See
+[Signals](app.md#signals).
+
 ### The OpenAPI spec has the real errors, and the answers of the auth routes
 
 The body of an error is now the schema `Problem`, with `reason`, and each route has
