@@ -410,13 +410,13 @@ export function createAdminRouter({
         ...new Set(orderBy.map((o) => joinsByColumn.get(o.column))),
       ].filter((join) => join !== undefined);
 
-      // Find the rows of the page first, with only the joins that the sort
-      // needs, and then join the other tables. Else Postgres can join every
-      // row of the table before it sorts or skips them. Each join finds at
-      // most one row, as a foreign key points to a unique column. Only a table
-      // that others inherit from can give more, and then the page is longer
-      // than the limit. A join can change the order, so ORDER BY is there
-      // twice.
+      // Find the rows of the page first, joined only with the tables in the
+      // sort, and then join all tables for those rows. Else Postgres can join
+      // every row of the table, and make the values to show, before it sorts
+      // or skips them. Each join finds at most one row, as a foreign key points
+      // to a unique column. Only a table that others inherit from can give
+      // more, and then the page is longer than the limit. A join can change
+      // the order, so ORDER BY is there twice.
       const statement =
         joins.length > 0
           ? sql`
