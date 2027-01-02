@@ -387,19 +387,23 @@ export function createAdminRouter({
           : sql``;
       const pageOfRows = sql`LIMIT ${limit} OFFSET ${limit * (page - 1)}`;
 
-      let order = sql``;
+      const sorting = orderBy.map(
+        (o) =>
+          // oxlint-disable-next-line devmoods/sql-raw-literal -- parseOrderBy() gives 'ASC' or 'DESC'
+          sql`${orderColumns.get(o.column)!} ${sql.raw(o.direction)}`,
+      );
+      const { primaryKey } = definition;
 
-      if (orderBy.length > 0) {
-        const columns = orderBy.map(
-          (o) =>
-            // oxlint-disable-next-line devmoods/sql-raw-literal -- parseOrderBy() gives 'ASC' or 'DESC'
-            sql`${orderColumns.get(o.column)!} ${sql.raw(o.direction)}`,
-        );
-        order = sql`ORDER BY ${joinStatements(columns, ', ')}`;
-      } else if (definition.primaryKey) {
-        order = sql`ORDER BY ${sourceColumn(definition.primaryKey)}`;
+      // Without it, rows with the same value have no fixed order. Then a row
+      // can be on two pages, and another on none.
+      if (primaryKey && !orderBy.some((o) => o.column === primaryKey)) {
+        sorting.push(sourceColumn(primaryKey));
       }
 
+      const order =
+        sorting.length > 0
+          ? sql`ORDER BY ${joinStatements(sorting, ', ')}`
+          : sql``;
       const isOrderedByOwnColumns = orderBy.every((o) =>
         definition.columnNames.includes(o.column),
       );

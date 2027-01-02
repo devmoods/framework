@@ -865,6 +865,31 @@ describe('pages of a table with foreign keys', () => {
     ).toEqual([198, 197]);
   });
 
+  test.each(['helper_id', '-helper_id', 'helper__name'])(
+    'each row is on one page when many have the same value: %s',
+    async (order) => {
+      const pages = await Promise.all(
+        Array.from({ length: 10 }, (_, index) =>
+          getRows(`order=${order}&limit=20&page=${index + 1}`),
+        ),
+      );
+      const rows = pages.flat() as { [column: string]: unknown; id: number }[];
+
+      expect(new Set(rows.map((row) => row.id)).size).toEqual(200);
+
+      // By primary key when the value is the same
+      const column = order.replace('-', '');
+
+      for (const value of new Set(rows.map((row) => row[column]))) {
+        const ids = rows
+          .filter((row) => row[column] === value)
+          .map((row) => row.id);
+
+        expect(ids).toEqual([...ids].sort((a, b) => a - b));
+      }
+    },
+  );
+
   test('a column of the table wins over a joined one with the same name', async () => {
     expect(await getIds('order=owner__name&order=id&limit=3')).toEqual([
       3, 6, 9,

@@ -207,6 +207,9 @@ estimates of its partitions, as autovacuum does not analyze the parent.
   opened, changed or deleted.
 - For each single-column foreign key, the row list joins the table it points
   to and gets all its columns. The search and the filters do not look in them.
+- Rows with the same value in the sorted column are in the order of the
+  primary key. Without a primary key of one column they have no fixed order,
+  so a row can be on two pages and another on none.
 - Sorted by its own columns, a table is joined only for the rows on the page.
   Sorted by a column of a table it points to, like `user__email`, all rows that
   match are joined first. That can be slow in a big table.
@@ -228,6 +231,8 @@ estimates of its partitions, as autovacuum does not analyze the parent.
   this. Without it, the page works as before.
 - `GET /api/tables/:table` takes `?schema=fresh`, to use the columns as they
   are now.
+- With `?order=`, `GET /api/tables/:table` sorts rows with the same value by
+  primary key, if that is one column. Before, they had no fixed order.
 
 ### After 0.27.0
 
