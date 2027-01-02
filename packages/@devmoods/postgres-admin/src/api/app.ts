@@ -379,32 +379,55 @@ export function createAdminRouter({
         }
       }
 
-      const statement = sql`
-        SELECT ${joinStatements(fieldsToSelect, ', ')}
-        FROM ${qualifiedTable(definition)} ${sourceTable} ${joinStatements(joins, ' ')}
-      `;
+      const fields = joinStatements(fieldsToSelect, ', ');
+      const from = sql`${qualifiedTable(definition)} ${sourceTable}`;
+      const where =
+        conditions.length > 0
+          ? sql`WHERE ${joinStatements(conditions, ' AND ')}`
+          : sql``;
+      const pageOfRows = sql`LIMIT ${limit} OFFSET ${limit * (page - 1)}`;
 
-      if (conditions.length > 0) {
-        statement.append(sql` WHERE ${joinStatements(conditions, ' AND ')}`);
+      const sorting = orderBy.map(
+        (o) =>
+          // oxlint-disable-next-line devmoods/sql-raw-literal -- parseOrderBy() gives 'ASC' or 'DESC'
+          sql`${orderColumns.get(o.column)!} ${sql.raw(o.direction)}`,
+      );
+      const { primaryKey } = definition;
+
+      // Without it, rows with the same value have no fixed order. Then a row
+      // can be on two pages, and another on none.
+      if (primaryKey && !orderBy.some((o) => o.column === primaryKey)) {
+        sorting.push(sourceColumn(primaryKey));
       }
 
-      if (orderBy.length > 0) {
-        statement.append(sql` ORDER BY `);
-        statement.append(
-          joinStatements(
-            orderBy.map(
-              (o) =>
-                // oxlint-disable-next-line devmoods/sql-raw-literal -- parseOrderBy() gives 'ASC' or 'DESC'
-                sql`${orderColumns.get(o.column)!} ${sql.raw(o.direction)}`,
-            ),
-            ', ',
-          ),
-        );
-      } else if (definition.primaryKey) {
-        statement.append(sql` ORDER BY ${sourceColumn(definition.primaryKey)}`);
-      }
+      const order =
+        sorting.length > 0
+          ? sql`ORDER BY ${joinStatements(sorting, ', ')}`
+          : sql``;
+      const isOrderedByOwnColumns = orderBy.every((o) =>
+        definition.columnNames.includes(o.column),
+      );
 
-      statement.append(sql` LIMIT ${limit} OFFSET ${limit * (page - 1)}`);
+      // Find the rows of the page first, and join only those. Else Postgres
+      // can join every row of the table before it sorts or skips them. Each
+      // join finds at most one row, as a foreign key points to a unique
+      // column. Only a table that others inherit from can give more, and then
+      // the page is longer than the limit. A join can change the order, so
+      // ORDER BY is there twice.
+      const statement =
+        joins.length > 0 && isOrderedByOwnColumns
+          ? sql`
+              SELECT ${fields}
+              FROM (
+                SELECT ${sourceTable}.* FROM ${from} ${where} ${order} ${pageOfRows}
+              ) ${sourceTable} ${joinStatements(joins, ' ')}
+              ${order}
+            `
+          : sql`
+              SELECT ${fields}
+              FROM ${from} ${joinStatements(joins, ' ')}
+              ${where} ${order} ${pageOfRows}
+            `;
 
       return withValuesFromUrl(() => postgres.all<UnknownTableRow>(statement));
     },

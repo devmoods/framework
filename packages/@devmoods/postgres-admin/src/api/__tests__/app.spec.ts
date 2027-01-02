@@ -9,6 +9,7 @@ import {
   impress,
   route,
   sql,
+  type SqlStatement,
 } from '@devmoods/express-extras';
 import { createTestClient } from '@devmoods/express-extras/vitest';
 import { afterAll } from 'vitest';
@@ -18,6 +19,19 @@ import { SUGGESTION_LIMIT } from '../../types.js';
 import { EXACT_COUNT_LIMIT } from '../rowCounts.js';
 
 const postgres = createPostgres();
+
+interface PlanNode {
+  'Node Type': string;
+  'Actual Rows': number;
+  'Join Type'?: string;
+  Plans?: PlanNode[];
+}
+
+function findJoins(node: PlanNode): PlanNode[] {
+  const below = (node.Plans ?? []).flatMap(findJoins);
+
+  return node['Join Type'] ? [node, ...below] : below;
+}
 
 afterAll(async () => {
   await postgres.end();
@@ -762,6 +776,145 @@ describe('rows that point to a row', () => {
 
     await postgres.query('DROP TABLE hotel.nights');
   });
+});
+
+describe('pages of a table with foreign keys', () => {
+  beforeAll(async () => {
+    await postgres.query(sql`
+      CREATE SCHEMA pages;
+      CREATE TABLE pages.people (id integer PRIMARY KEY, name text);
+      CREATE TABLE pages.tasks (
+        id integer PRIMARY KEY,
+        owner_id integer REFERENCES pages.people (id),
+        helper_id integer REFERENCES pages.people (id),
+        rank integer,
+        -- The same name as the joined name of the owner
+        owner__name text
+      );
+      INSERT INTO pages.people
+        SELECT i, 'Person ' || lpad(i::text, 2, '0') FROM generate_series(1, 20) i;
+      -- rank goes the other way than id, and every fifth task has no owner
+      INSERT INTO pages.tasks
+        SELECT i, CASE WHEN i % 5 > 0 THEN 1 + i % 20 END, 1 + (i * 7) % 20,
+          1000 - i, 'own ' || (i % 3)
+        FROM generate_series(1, 200) i;
+      ANALYZE pages.people, pages.tasks;
+    `);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  afterAll(async () => {
+    await postgres.query('DROP SCHEMA IF EXISTS pages CASCADE');
+  });
+
+  const getRows = async (query: string) => {
+    const client = await createTestClient(createAdminApp());
+    const response = await client.get(`/admin/api/tables/pages.tasks?${query}`);
+
+    expect(response.status).toEqual(200);
+
+    return response.jsonData as Record<string, unknown>[];
+  };
+
+  const getIds = async (query: string) =>
+    (await getRows(query)).map((row) => row.id);
+
+  test('the rows are in order, each with the rows it points to', async () => {
+    const rows = await getRows('order=rank&limit=3&page=2');
+
+    expect(rows).toEqual([
+      expect.objectContaining({
+        id: 197,
+        owner_id: 18,
+        owner__id: 18,
+        helper_id: 20,
+        helper__name: 'Person 20',
+      }),
+      expect.objectContaining({ id: 196, owner__id: 17, helper__id: 13 }),
+      expect.objectContaining({
+        id: 195,
+        owner_id: null,
+        owner__id: null,
+        helper__id: 6,
+      }),
+    ]);
+
+    expect(await getIds('limit=3&page=3')).toEqual([7, 8, 9]);
+    expect(await getIds('limit=150&page=2')).toHaveLength(50);
+    expect(await getIds('limit=150&page=3')).toEqual([]);
+  });
+
+  test('filters and the search come before the page', async () => {
+    expect(
+      await getIds('filter=owner_id:is:3&order=-id&limit=2&page=2'),
+    ).toEqual([142, 122]);
+    expect(
+      await getIds('search=own 1&filter=id:lt:20&order=-rank&limit=3&page=2'),
+    ).toEqual([10, 13, 16]);
+  });
+
+  test('can be sorted by a column of a row it points to', async () => {
+    expect(await getIds('order=-helper__name&order=id&limit=2')).toEqual([
+      17, 37,
+    ]);
+    expect(
+      await getIds('order=rank&order=helper__name&limit=2&page=2'),
+    ).toEqual([198, 197]);
+  });
+
+  test.each(['helper_id', '-helper_id', 'helper__name'])(
+    'each row is on one page when many have the same value: %s',
+    async (order) => {
+      const pages = await Promise.all(
+        Array.from({ length: 10 }, (_, index) =>
+          getRows(`order=${order}&limit=20&page=${index + 1}`),
+        ),
+      );
+      const rows = pages.flat() as { [column: string]: unknown; id: number }[];
+
+      expect(new Set(rows.map((row) => row.id)).size).toEqual(200);
+
+      // By primary key when the value is the same
+      const column = order.replace('-', '');
+
+      for (const value of new Set(rows.map((row) => row[column]))) {
+        const ids = rows
+          .filter((row) => row[column] === value)
+          .map((row) => row.id);
+
+        expect(ids).toEqual([...ids].sort((a, b) => a - b));
+      }
+    },
+  );
+
+  test('a column of the table wins over a joined one with the same name', async () => {
+    expect(await getIds('order=owner__name&order=id&limit=3')).toEqual([
+      3, 6, 9,
+    ]);
+  });
+
+  test.each(['order=rank', 'page=3', 'search=own&order=-rank'])(
+    'joins only the rows of the page: %s',
+    async (query) => {
+      const all = vi.spyOn(postgres, 'all');
+      await getRows(`limit=10&${query}`);
+
+      const statement = all.mock.calls.at(-1)![0] as SqlStatement;
+      const [{ 'QUERY PLAN': plans }] = await postgres.all<{
+        'QUERY PLAN': { Plan: PlanNode }[];
+      }>(sql`EXPLAIN (ANALYZE, FORMAT JSON) ${statement}`);
+      const joins = findJoins(plans[0].Plan);
+
+      expect(joins).toHaveLength(2);
+
+      for (const join of joins) {
+        expect(join['Actual Rows']).toEqual(10);
+      }
+    },
+  );
 });
 
 describe('filters of the row list', () => {
