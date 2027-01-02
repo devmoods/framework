@@ -133,7 +133,8 @@ model.
 specs/lifecycle/check.sh traces
 ```
 
-CI runs it on each push. It needs Postgres, Redis and the packages built,
+CI runs it on each push, with `specs/check-traces.sh`, which runs the tests
+once for all the trace checks. It needs Postgres, Redis and the packages built,
 like the tests. How it works:
 
 1. `channels.ts` publishes each step of the backend and its sessions on the
@@ -165,6 +166,8 @@ What it can not check:
   `src/__tests__/pubsubOutOfModel.ts`. The check skips these backends, and
   says how many.
 - The state after the last step of a backend.
+- All 100 runs of the job simulation (`postgresJobs.simulation.spec.ts`) when
+  CI runs it: with the traces of the jobs, the simulation does 20.
 - The memory backend, backends in other packages or the examples, and a
   backend that a test gets without naming one of those classes.
 

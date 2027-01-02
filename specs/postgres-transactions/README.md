@@ -104,7 +104,8 @@ and checks that each transaction in them is a run of the model.
 specs/postgres-transactions/check.sh traces
 ```
 
-CI runs it on each push. It needs Postgres, Redis and the packages built,
+CI runs it on each push, with `specs/check-traces.sh`, which runs the tests
+once for all the trace checks. It needs Postgres, Redis and the packages built,
 like the tests. It runs the tests of `@devmoods/postgres`, `fate`,
 `sync-engine` and `postgres-admin`, and the test files of `express-extras`
 that use Postgres, and checks the transactions of each package on their own. How it works:

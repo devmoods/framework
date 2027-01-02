@@ -5,6 +5,9 @@
 # Without arguments, it runs all of them but `traces`. `verify` needs Java 17
 # or newer. `traces` needs Postgres, Redis and the packages built, like the
 # tests.
+#
+# `traces` runs the tests first, or checks the traces in TRACES_DIR when it is
+# set, like specs/check-traces.sh does.
 set -euo pipefail
 
 cd "$(dirname "$0")"
@@ -42,38 +45,23 @@ run_step() {
     traces)
       # Runs of the real code: the tests write each step of every
       # transaction, and each must be a run of the model. The postgres tests,
-      # and the tests of the packages that use postgres.transaction(). In
-      # express-extras only the test files that name Postgres or call
-      # transaction(), as the others have no transactions. These still have
-      # tests that can fail under load, like postgresJobs.spec.ts and
-      # resources.spec.ts, which the jobs and lifecycle checks run too.
-      local dir files package
-      dir="$(mktemp -d)"
-      # The tests of a package, with the steps in a folder of its own
-      trace_tests() {
-        local package="$1"
-        shift
-        POSTGRES_TRACE_DIR="$dir/$package" \
-          pnpm --dir "../../packages/@devmoods/$package" run test --run "$@" || {
-          rm -rf "$dir"
-          exit 1
-        }
-      }
-      for package in postgres fate sync-engine postgres-admin; do
-        trace_tests "$package"
-      done
-      files="$(cd ../../packages/@devmoods/express-extras &&
-        grep -rliE 'postgres|transaction\(' src --include='*.spec.ts' | sort)"
-      # shellcheck disable=SC2086 -- one argument per file
-      trace_tests express-extras $files
+      # and the tests of the packages that use postgres.transaction().
+      local dir="${TRACES_DIR:-}" package
+      if [ -z "$dir" ]; then
+        dir="$(mktemp -d)"
+        ../lib/record-traces.sh "$dir" transactions
+      fi
       for package in postgres fate sync-engine postgres-admin express-extras; do
         echo "@devmoods/$package:"
-        node check-traces.ts "$dir/$package" || {
-          echo "The traces are in $dir/$package." >&2
+        node check-traces.ts "$dir/transactions/$package" || {
+          echo "The traces are in $dir/transactions/$package." >&2
           exit 1
         }
       done
-      rm -rf "$dir"
+      # check-traces.sh removes its own
+      if [ -z "${TRACES_DIR:-}" ]; then
+        rm -rf "$dir"
+      fi
       # A trace of a bug that is fixed, so the check must fail on it
       node check-traces.ts fixtures --expect-failure
       ;;

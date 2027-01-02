@@ -21,18 +21,19 @@ Tips and tricks for coding agents working in this monorepo.
   protocol of `@devmoods/sync-engine` (`server.ts` and `client.ts`): change
   it with them. CI does not check the models on push: run the `check.sh`,
   and the Specs workflow (`workflow_dispatch`) for a PR that changes them.
-  CI does run
-  `specs/postgres-transactions/check.sh traces`: it checks each
+  CI does run `specs/check-traces.sh`. It runs the tests once, and then
+  `check.sh traces` in three of the folders.
+  `specs/postgres-transactions/check.sh traces` checks each
   `postgres.transaction()` in the tests of postgres, fate, sync-engine,
   postgres-admin and express-extras against the model. A test that mocks
   `query()` must call `tx.trace({ step: 'outOfModel', reason })`.
-  It runs `specs/lifecycle/check.sh traces` too: each Postgres and Redis
+  `specs/lifecycle/check.sh traces` checks each Postgres and Redis
   event stream backend in the express-extras tests against `pubsub.qnt`,
   and each app (`start()` and the shutdown) against `resources.qnt`. A
   test whose fakes answer out of order calls `outOfModel(backend, reason)`
-  from `src/__tests__/pubsubOutOfModel.ts`. And `specs/jobs/check.sh traces`:
-  each `PostgresJobBackend` and `RedisJobBackend` in each express-extras test
-  against its model. A test that changes jobs by hand calls
+  from `src/__tests__/pubsubOutOfModel.ts`. And `specs/jobs/check.sh traces`
+  checks each `PostgresJobBackend` and `RedisJobBackend` in each
+  express-extras test against its model. A test that changes jobs by hand calls
   `jobsOutOfModel(backend, reason)` from `src/__tests__/jobsOutOfModel.ts`
 - `specs/smt` has Z3 proofs of `checkRequest()` in `csrf.ts`, the functions in
   `http/trustProxy.ts`, and the Lua scripts in `rate-limit.ts` and
@@ -452,7 +453,7 @@ pnpm --dir packages/@devmoods/express-extras run build
   "stoppable.inspect() with inflight request" in express-extras
   `listen.spec.ts`, "the device is only cleared when the server has logged
   out" in trips, "app integration" in postgres-admin, the tests that
-  `specs/postgres-transactions/check.sh traces` runs, and timeouts in
+  `specs/check-traces.sh` runs, and timeouts in
   `createTestPostgres` in `@devmoods/postgres`. A coverage
   run of express-extras can miss lines in `src/http/trie.ts` from the
   random seed of `trie.property.spec.ts`: rerun before you look for a gap.
