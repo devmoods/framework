@@ -1,7 +1,10 @@
 name: CI
 on: [push]
 jobs:
-  test:
+  # The tests and the trace checks take about the same time, and each uses all
+  # the cores of a runner. So they run at the same time, on a runner each.
+  check:
+    name: ${{ matrix.part }} (${{ matrix.node-version }})
     runs-on: ubuntu-latest
     env:
       CI: true
@@ -45,7 +48,10 @@ jobs:
           --health-retries 5
 
     strategy:
+      # When one part fails, still show what the other one finds
+      fail-fast: false
       matrix:
+        part: [tests, traces]
         node-version: [26.x]
 
     steps:
@@ -72,7 +78,32 @@ jobs:
 
       # Builds first, since packages import each other from dist/
       - name: Build and test
+        if: matrix.part == 'tests'
         run: pnpm run test
+
+      # The Z3 proofs in specs/smt, and their models against the built code
+      # and the Lua scripts in Redis
+      - name: Check SMT proofs
+        if: matrix.part == 'tests'
+        run: specs/smt/check.sh typecheck prove conformance
+
+      - name: Lint
+        if: matrix.part == 'tests'
+        run: pnpm run lint
+
+      - name: Migrate and seed examples
+        if: matrix.part == 'tests'
+        run: |
+          for app in cabins trips dugnad; do
+            cp examples/$app/.env.example examples/$app/.env
+            pnpm --dir examples/$app run manage migrate up
+            pnpm --dir examples/$app run manage seed
+          done
+
+      # The trace checks run no tests of the examples
+      - name: Build packages
+        if: matrix.part == 'traces'
+        run: pnpm run -r --filter './packages/**' build
 
       # Runs of the code in the tests, checked against the models in specs/:
       # - each postgres.transaction() in the tests of postgres and the
@@ -83,20 +114,21 @@ jobs:
       # - each PostgresJobBackend and RedisJobBackend in the express-extras
       #   tests, against specs/jobs
       - name: Check traces
+        if: matrix.part == 'traces'
         run: specs/check-traces.sh
 
-      # The Z3 proofs in specs/smt, and their models against the built code
-      # and the Lua scripts in Redis
-      - name: Check SMT proofs
-        run: specs/smt/check.sh typecheck prove conformance
-
-      - name: Lint
-        run: pnpm run lint
-
-      - name: Migrate and seed examples
+  # A merge needs the check with this name (see the ruleset of the repo), so
+  # it passes only when both parts did. `always()`: else GitHub skips it when a
+  # part fails, and a skipped check counts as passed.
+  test:
+    name: test (26.x)
+    needs: check
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Both parts passed
+        env:
+          RESULT: ${{ needs.check.result }}
         run: |
-          for app in cabins trips dugnad; do
-            cp examples/$app/.env.example examples/$app/.env
-            pnpm --dir examples/$app run manage migrate up
-            pnpm --dir examples/$app run manage seed
-          done
+          echo "tests and traces: $RESULT"
+          [ "$RESULT" = success ]

@@ -156,8 +156,8 @@ See [`@devmoods/oxc`](../packages/@devmoods/oxc/README.md#our-own-rules):
 ## Run the checks
 
 The property tests, type tests and lint rules run in CI on each push, as part
-of `pnpm run test` and `pnpm run lint`. So do the trace checks, after the
-tests. To run one of them:
+of `pnpm run test` and `pnpm run lint`. So do the trace checks, at the same
+time as the tests, in a job of their own. To run one of them:
 
 ```sh
 pnpm --dir packages/@devmoods/express-extras run test --run src/http/__tests__/trie.property.spec.ts
