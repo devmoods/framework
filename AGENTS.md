@@ -110,7 +110,7 @@ Some tests need external services.
 
 CI provides:
 
-- PostgreSQL on `localhost:5432`, with `fsync` off
+- PostgreSQL on `localhost:5432`
 - Redis on `localhost:6379`
 - Faktory on `localhost:7419`
 
