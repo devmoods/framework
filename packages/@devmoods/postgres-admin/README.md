@@ -207,6 +207,11 @@ estimates of its partitions, as autovacuum does not analyze the parent.
   opened, changed or deleted.
 - For each single-column foreign key, the row list joins the table it points
   to and gets all its columns. The search and the filters do not look in them.
+- Sorted by its own columns, a table is joined only for the rows on the page.
+  Sorted by a column of a table it points to, like `user__email`, all rows that
+  match are joined first. That can be slow in a big table.
+- A page far into a big table reads all the rows before it, so it is slower
+  than the first page.
 - A unique index on an expression, like `unique (lower(email))`, is not seen.
   Text you clear in that column is saved as empty text, also when the column
   can be `NULL`. So when you clear it in a second row, the save fails.

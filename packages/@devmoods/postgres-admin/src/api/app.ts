@@ -379,32 +379,51 @@ export function createAdminRouter({
         }
       }
 
-      const statement = sql`
-        SELECT ${joinStatements(fieldsToSelect, ', ')}
-        FROM ${qualifiedTable(definition)} ${sourceTable} ${joinStatements(joins, ' ')}
-      `;
+      const fields = joinStatements(fieldsToSelect, ', ');
+      const from = sql`${qualifiedTable(definition)} ${sourceTable}`;
+      const where =
+        conditions.length > 0
+          ? sql`WHERE ${joinStatements(conditions, ' AND ')}`
+          : sql``;
+      const pageOfRows = sql`LIMIT ${limit} OFFSET ${limit * (page - 1)}`;
 
-      if (conditions.length > 0) {
-        statement.append(sql` WHERE ${joinStatements(conditions, ' AND ')}`);
-      }
+      let order = sql``;
 
       if (orderBy.length > 0) {
-        statement.append(sql` ORDER BY `);
-        statement.append(
-          joinStatements(
-            orderBy.map(
-              (o) =>
-                // oxlint-disable-next-line devmoods/sql-raw-literal -- parseOrderBy() gives 'ASC' or 'DESC'
-                sql`${orderColumns.get(o.column)!} ${sql.raw(o.direction)}`,
-            ),
-            ', ',
-          ),
+        const columns = orderBy.map(
+          (o) =>
+            // oxlint-disable-next-line devmoods/sql-raw-literal -- parseOrderBy() gives 'ASC' or 'DESC'
+            sql`${orderColumns.get(o.column)!} ${sql.raw(o.direction)}`,
         );
+        order = sql`ORDER BY ${joinStatements(columns, ', ')}`;
       } else if (definition.primaryKey) {
-        statement.append(sql` ORDER BY ${sourceColumn(definition.primaryKey)}`);
+        order = sql`ORDER BY ${sourceColumn(definition.primaryKey)}`;
       }
 
-      statement.append(sql` LIMIT ${limit} OFFSET ${limit * (page - 1)}`);
+      const isOrderedByOwnColumns = orderBy.every((o) =>
+        definition.columnNames.includes(o.column),
+      );
+
+      // Find the rows of the page first, and join only those. Else Postgres
+      // can join every row of the table before it sorts or skips them. Each
+      // join finds at most one row, as a foreign key points to a unique
+      // column. Only a table that others inherit from can give more, and then
+      // the page is longer than the limit. A join can change the order, so
+      // ORDER BY is there twice.
+      const statement =
+        joins.length > 0 && isOrderedByOwnColumns
+          ? sql`
+              SELECT ${fields}
+              FROM (
+                SELECT ${sourceTable}.* FROM ${from} ${where} ${order} ${pageOfRows}
+              ) ${sourceTable} ${joinStatements(joins, ' ')}
+              ${order}
+            `
+          : sql`
+              SELECT ${fields}
+              FROM ${from} ${joinStatements(joins, ' ')}
+              ${where} ${order} ${pageOfRows}
+            `;
 
       return withValuesFromUrl(() => postgres.all<UnknownTableRow>(statement));
     },
