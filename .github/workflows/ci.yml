@@ -60,6 +60,10 @@ jobs:
 
       - name: Configure DBs
         run: |
+          # The data is thrown away, so Postgres does not have to wait for the disk
+          psql -d postgres -v ON_ERROR_STOP=1 \
+            -c 'ALTER SYSTEM SET fsync = off' \
+            -c 'SELECT pg_reload_conf()'
           createdb express_extras_cabins
           createdb express_extras_cabins_test
           createdb express_extras_trips
