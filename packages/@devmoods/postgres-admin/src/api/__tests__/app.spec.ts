@@ -865,6 +865,20 @@ describe('pages of a table with foreign keys', () => {
     ).toEqual([198, 197]);
   });
 
+  test('can be sorted by columns of two rows it points to', async () => {
+    const rows = await getRows(
+      'order=-owner__id&order=helper__name&filter=id:lt:60&limit=4&page=3',
+    );
+
+    // Tasks without an owner come first, by the name of the helper
+    expect(rows.map((row) => [row.id, row.owner__id, row.helper__id])).toEqual([
+      [5, null, 16],
+      [25, null, 16],
+      [45, null, 16],
+      [19, 20, 14],
+    ]);
+  });
+
   test.each(['helper_id', '-helper_id', 'helper__name'])(
     'each row is on one page when many have the same value: %s',
     async (order) => {
@@ -896,9 +910,19 @@ describe('pages of a table with foreign keys', () => {
     ]);
   });
 
-  test.each(['order=rank', 'page=3', 'search=own&order=-rank'])(
-    'joins only the rows of the page: %s',
-    async (query) => {
+  // 10 is the rows of the page, and 200 all rows of the table.
+  test.each([
+    { query: 'order=rank', joined: [10, 10] },
+    { query: 'page=3', joined: [10, 10] },
+    { query: 'search=own&order=-rank', joined: [10, 10] },
+    { query: 'order=owner__name', joined: [10, 10] },
+    { query: 'order=helper__name', joined: [10, 10, 200] },
+    { query: 'order=rank&order=-helper__name', joined: [10, 10, 200] },
+    { query: 'order=helper__name&order=helper__id', joined: [10, 10, 200] },
+    { query: 'order=owner__id&order=helper__id', joined: [10, 10, 200, 200] },
+  ])(
+    'joins all rows only with the tables in the sort: $query',
+    async ({ query, joined }) => {
       const all = vi.spyOn(postgres, 'all');
       await getRows(`limit=10&${query}`);
 
@@ -906,13 +930,9 @@ describe('pages of a table with foreign keys', () => {
       const [{ 'QUERY PLAN': plans }] = await postgres.all<{
         'QUERY PLAN': { Plan: PlanNode }[];
       }>(sql`EXPLAIN (ANALYZE, FORMAT JSON) ${statement}`);
-      const joins = findJoins(plans[0].Plan);
+      const rows = findJoins(plans[0].Plan).map((join) => join['Actual Rows']);
 
-      expect(joins).toHaveLength(2);
-
-      for (const join of joins) {
-        expect(join['Actual Rows']).toEqual(10);
-      }
+      expect(rows.sort((a, b) => a - b)).toEqual(joined);
     },
   );
 });
